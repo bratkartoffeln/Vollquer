@@ -36,6 +36,12 @@ In der hier geprüften Umgebung liegt Godot unter `/tmp/vollquer-tools/Godot_v4.
 
 `game/project.godot` kann direkt im Editor geöffnet werden. Die zehn benannten Aktionen aus Spielkonzept 04 sind in der Input Map mit Tastatur und Gamepad hinterlegt (8 % Totzone).
 
+## Kurven und Leitplanken ab 0.0.5
+
+Die Lenkung reagiert schneller und die Reifen bauen in der Kurve mehr Seitenkraft auf. Die Handbremse löst diese zusätzliche Führung. Bei starkem Ausbrechen unterstützt die Gegenlenkhilfe. Unter Last reduziert die Traktionskontrolle dann vor allem beim Kranich die Antriebskraft. Beide Hilfen lassen sich im Pausenmenü einzeln abschalten.
+
+Bei einem Streifkontakt gleitet der Wagen an der Bande entlang. Lenke wieder auf die Fahrbahn. Nach einem Frontalstopp gib Gas und lenke in die gewünschte Richtung. Wenn du gerade vor der Bande stehst und keine Richtung vorgibst, hilft der Wagen beim Eindrehen in Kursrichtung. [Vergleich und Tests](../reports/0.0.5/README.md)
+
 ## Daten
 
 `design/katalog.json` und `design/kranbogen.json` sind die Quellen. `tools/import_design.py` kopiert beide bytegleich nach `game/data/`; `--check` beendet sich bei einer fehlenden/veralteten Kopie mit Fehler und nennt den Reparaturbefehl. Die Kopien sind versionierbar. Der Godot-Loader liest ausschließlich `res://data/`, prüft Struktur, Version, IDs, Referenzen, Fortschritt, Prämien, Teile, Cups und Streckengeometrie. Ein Fehler verwirft den gesamten geladenen Stand. Abfragen und PI-Aufbau liefern verständliche Fehler für unbekannte IDs und doppelt belegte Slots.
@@ -47,6 +53,7 @@ python3 -m unittest discover -s tests -v
 godot --headless --path probe --script prueflauf.gd
 godot --headless --path game --script tests/headless.gd
 godot --headless --path game --fixed-fps 30 --script tests/track.gd
+godot --headless --path game --fixed-fps 30 --script tests/handling.gd
 godot --headless --path game --quit-after 120
 # Absichtlich Exitcode 1, mit Fehlermeldung zu V99:
 godot --headless --path game --script tests/headless.gd -- --car V99

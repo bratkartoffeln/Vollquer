@@ -1,5 +1,5 @@
 extends RigidBody3D
-## Shared starter drivetrain, setup 2. Local origin at the centre of mass, forward along -Z.
+## Shared starter drivetrain, setup 3. Local origin at the centre of mass, forward along -Z.
 const Easy = preload("../vendor/easy/wheel.gd")
 const Advanced = preload("../vendor/advanced/wheel.gd")
 const RADIUS := 0.29
@@ -26,6 +26,7 @@ var drag_area := 0.64
 var abs_enabled := true
 var traction := true
 var assist := true
+var driving_forward := false
 var reversing := false
 var reverse_time := 0.0
 var front_load := 0.60
@@ -74,6 +75,7 @@ func setup(candidate: String, stock: Dictionary) -> void:
 	center_of_mass = Vector3.ZERO
 	can_sleep = false
 	continuous_cd = true
+	max_contacts_reported = 8
 	linear_damp_mode = DAMP_MODE_REPLACE
 	angular_damp_mode = DAMP_MODE_REPLACE
 	collision_layer = 2
@@ -128,6 +130,7 @@ func setup(candidate: String, stock: Dictionary) -> void:
 func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 	global_transform = Transform3D(Basis(Vector3.UP, yaw), at)
 	linear_velocity = -global_basis.z * speed
+	driving_forward = false
 	reversing = false
 	reverse_time = 0.0
 	angular_velocity = Vector3.ZERO
@@ -182,15 +185,23 @@ func drive_input(dt: float, gas: float, brake: float, steer: float, handbrake: b
 		step(dt, gas, brake, steer, handbrake)
 
 func step(dt: float, gas: float, brake: float, steer: float, handbrake: bool = false) -> void:
+	driving_forward = gas > 0 and brake == 0 and not handbrake
 	delta_time += dt
-	steering = move_toward(steering, steer, dt / (0.12 if steer == 0 else 0.18))
+	var centering := steering * (steer - steering) < 0
+	steering = move_toward(steering, steer, dt / (0.075 if centering else 0.115))
 	var speed := -linear_velocity.dot(global_basis.z)
+	var max_angle := deg_to_rad(lerpf(39, 12, smoothstep(4, 33, absf(speed))))
 	var correction := 0.0
-	if assist and speed > 5.0 and contacts >= 3:
+	if not handbrake and speed > 5.0 and contacts >= 3:
 		var slip := atan2(linear_velocity.dot(global_basis.x), speed)
-		if absf(slip) > 0.12 and slip * angular_velocity.y > 0:
-			correction = clampf(slip * 0.85, -0.4, 0.4)
-	var max_angle := deg_to_rad(lerpf(32, 11, clampf(absf(speed) * 0.03, 0, 1)))
+		if absf(slip) > 0.10 and slip * angular_velocity.y > 0:
+			# Recover excess sideslip in radians, including at reduced steering lock.
+			var drift := absf(slip)-0.10
+			if assist:
+				correction = signf(slip)*minf(1.9,drift*3.2/max_angle)
+			if traction and gas > 0:
+				# Reserve rear lateral grip on power, especially for rear drive.
+				gas *= 1.0 - 0.8*(1.0-front_drive)*smoothstep(0.0,0.22,drift)
 	var ratio: float = GEARS[gear - 1] * final_drive
 	# Slip at the driven axle must not initiate an upshift.
 	var road_rpm := absf(speed) * ratio * 60 / (TAU * radius)
@@ -236,11 +247,75 @@ func step(dt: float, gas: float, brake: float, steer: float, handbrake: bool = f
 			w.apply_forces(0.0, dt)
 		if w.is_colliding():
 			contacts += 1
-			rolling += 0.029 if w.get_collider().is_in_group("Gravel") else 0.012
+			var loose: bool = w.get_collider().is_in_group("Gravel")
+			rolling += 0.029 if loose else 0.012
+			if not handbrake:
+				_corner(w,loose,speed)
 		elif (w.force_vector if w is Easy else w.force_vec).length_squared() > 0.000001:
 			airborne_force = true
 	apply_central_force(-linear_velocity * linear_velocity.length() * 0.5 * 1.225 * drag_area)
 	apply_central_force(-global_basis.z * clampf(speed, -1, 1) * mass * 9.8 * rolling / 4)
+
+# Extra lateral response at axle height. The tyre model already applies its own
+# force at the contact patch. Keep that weight transfer and leave straight-line
+# traction alone. Braking and throttle consume part of the lateral budget.
+func _corner(w: RayCast3D, loose: bool, speed: float) -> void:
+	var load_n: float = w.spring_force if w is Easy else w.y_force
+	var fx: float = w.force_vector.x if w is Easy else w.force_vec.x
+	var fz: float = w.force_vector.y if w is Easy else w.force_vec.y
+	var mu := 0.68 if loose else 1.0
+	if load_n <= 0 or absf(speed) < 1:
+		return
+	var longitudinal := clampf(fz/(mu*load_n),-1,1)
+	var gain := lerpf(1.45,2.18,smoothstep(4,23,absf(speed)))
+	var limit := load_n*mu*gain*sqrt(1-longitudinal*longitudinal)
+	var extra := clampf(fx*gain,-limit,limit)-fx
+	var side := w.global_basis.x.slide(w.get_collision_normal()).normalized()
+	apply_force(side*extra*smoothstep(1,5,absf(speed)),global_basis.z*w.position.z)
+
+func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	for i in state.get_contact_count():
+		var body := state.get_contact_collider_object(i)
+		if not body is StaticBody3D or not body.is_in_group("Bande"):
+			continue
+		var normal := state.get_contact_local_normal(i)
+		if absf(normal.y) > 0.35:
+			continue
+		normal.y = 0
+		normal = normal.normalized()
+		var v := state.linear_velocity
+		var along := v.slide(normal)
+		along.y = 0
+		var forward := -state.transform.basis.z
+		# A separating edge contact can have a normal nearly parallel to
+		# travel. Projecting onto it would erase the speed along the wall.
+		if v.dot(normal) > 2.0 and forward.dot(normal) > -0.1:
+			continue
+		var tangent := along.normalized()
+		if along.length() >= 2:
+			if forward.dot(tangent) < 0.25:
+				continue
+		else:
+			# A nose-first stop has no usable sliding direction. Only help
+			# pivot under power. Don't create any forward speed at the wall.
+			if not driving_forward or forward.dot(normal) > -0.5:
+				continue
+			tangent = normal.cross(Vector3.UP)
+			var aim := forward
+			if absf(steering) > 0.25:
+				aim = state.transform.basis.x*steering
+			elif absf(forward.dot(tangent)) < 0.25 and body.get_parent().has_method("nearest_frame"):
+				aim = -body.get_parent().nearest_frame(state.transform.origin).basis.z
+			if tangent.dot(aim) < 0:
+				tangent = -tangent
+		var turn := forward.signed_angle_to(tangent,Vector3.UP)
+		var omega := state.angular_velocity
+		omega.y = clampf(turn*6,-2.5,2.5)
+		state.angular_velocity = omega
+		var away := clampf(v.dot(normal),0.7,1.8)
+		var slide := (along + normal*away).limit_length(Vector2(v.x,v.z).length())
+		state.linear_velocity = slide + Vector3.UP*v.y
+		break
 
 func wheel_state(w: RayCast3D) -> Dictionary:
 	if w is Easy:
@@ -257,11 +332,13 @@ func snapshot() -> Dictionary:
 	var states: Array[Dictionary] = []
 	for w in wheels:
 		states.append(wheel_state(w))
-	return {"id":stock_id, "reverse":reversing, "hold":reverse_time, "model":model, "transform":global_transform, "linear":linear_velocity, "angular":angular_velocity,
+	return {"id":stock_id, "powered":driving_forward, "reverse":reversing, "hold":reverse_time, "model":model, "transform":global_transform, "linear":linear_velocity, "angular":angular_velocity,
 		"gear":gear, "rpm":rpm, "shift":shift_left, "time":delta_time, "steer":steering,
 		"contacts":contacts, "wheels":states}
 
 func restore(s: Dictionary) -> bool:
+	if not s.get("powered",false) is bool:
+		return false
 	if s.get("id") != stock_id or s.get("model") != model or not s.get("wheels") is Array or s.wheels.size() != 4:
 		return false
 	if not s.has_all(["reverse", "hold", "transform", "linear", "angular", "time", "gear", "rpm", "shift", "steer", "contacts"]):
@@ -278,6 +355,7 @@ func restore(s: Dictionary) -> bool:
 		for key: String in expected:
 			if typeof(expected[key]) != typeof(s.wheels[i][key]):
 				return false
+	driving_forward = s.get("powered",false)
 	reversing = s.reverse
 	reverse_time = s.hold
 	global_transform = s.transform
