@@ -2,6 +2,8 @@ extends Node3D
 const Fleet = preload("fleet.gd")
 const Weather = preload("weather.gd")
 var weather: Weather
+const Competition = preload("competition.gd")
+var race := Competition.new()
 const Level = preload("level.gd")
 const Car = preload("../drive/kiesel.gd")
 const Frame = preload("../race/input_frame.gd")
@@ -32,11 +34,25 @@ var elapsed_time := 0.0
 var launch_speed := 0.0
 var shell_scale := Vector3.ONE
 var shell_y := 0.0
+const Moving = preload("moving.gd")
+var snow: Moving
+var stunt_time := 0.0
+var stunt_start := Vector3.ZERO
+var stunt_end := Vector3.ZERO
+var stunt_yaw := 0.0
+var stunt_speed := 0.0
+var flipping := false
+var last_snow := Vector3.ZERO
+const Line = preload("racing_line.gd")
+var free_line: Line
+var free_distance := 0.0
 
 func _ready() -> void:
 	var canvas := CanvasLayer.new()
 	add_child(canvas)
 	canvas.add_child(hud)
+	race.host = self
+	canvas.add_child(race)
 	add_child(camera)
 	camera.arcade = true
 	art.lighting(self)
@@ -47,6 +63,7 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless":
 		fx = Effects.new()
 		add_child(fx)
+		fx.import_sounds(Level.path(0).get_base_dir())
 	add_child(blast)
 	imported = fleet.load_file()
 	if imported:
@@ -55,12 +72,14 @@ func _ready() -> void:
 	if data.load_files().is_empty():
 		for i in Level.FILES.size():
 			if FileAccess.file_exists(Level.path(i)) and choose(i):
+				if "--serie" in OS.get_cmdline_user_args():
+					race.menu()
 				return
 	hud.info = "Import fehlt oder ist beschädigt"
 
-func choose(i: int) -> bool:
+func choose(i: int, mirror := false) -> bool:
 	var next := Level.new()
-	if not next.build(i):
+	if not next.build(i,mirror):
 		next.free()
 		hud.info = "Strecke %d nicht lesbar" % (i+1)
 		hud.queue_redraw()
@@ -68,6 +87,8 @@ func choose(i: int) -> bool:
 	if level:
 		level.free()
 	level = next
+	free_line = Line.new(level.route)
+	free_distance = 0
 	add_child(level)
 	index = i
 	weather = Weather.new()
@@ -89,6 +110,7 @@ func spawn(i: int) -> void:
 		stock = data.lookup("cars","V0%d" % (model+1)).value
 	if fx:
 		fx.explosions = 0
+		fx.launches = 0
 		fx.stamps.clear()
 		fx.poses.clear()
 	car = Car.new()
@@ -125,6 +147,9 @@ func _inspect() -> void:
 		camera.ground_y = car.position.y-car.height
 
 func restore() -> void:
+	snow = null
+	flipping = false
+	weather.flip = false
 	inspect_car = false
 	jump = -1
 	overview = false
@@ -146,6 +171,8 @@ func restore() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_echo():
 		return
+	if event is InputEventKey and event.pressed and race.input_key(event.keycode):
+		return
 	if event.is_action_pressed("pause") or (event is InputEventKey and event.pressed and event.keycode in [KEY_8,KEY_ESCAPE]):
 		get_tree().set_meta("back_to_menu",true)
 		get_tree().change_scene_to_file("res://scenes/start.tscn")
@@ -160,9 +187,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			var idx := Fleet.ORDER.find(model-3)
 			var next := posmod(idx+step,Fleet.ORDER.size()) if idx >= 0 else 0
 			spawn(3+Fleet.ORDER[next])
-		elif car and event.keycode == KEY_G and car.visible and jump < 0 and not overview:
+		elif car and event.keycode == KEY_G and car.visible and not flipping and not snow and jump < 0 and not overview:
 			_inspect()
-		elif car and event.keycode == KEY_M and car.visible and jump < 0 and not inspect_car:
+		elif car and event.keycode == KEY_M and car.visible and not flipping and not snow and jump < 0 and not inspect_car:
 			overview = not overview
 			car.freeze = overview
 			if overview:
@@ -216,21 +243,88 @@ func _fly(dt: float) -> void:
 		hud.info = ""
 		air = 0
 
+func _stunt(actor: Moving) -> void:
+	snow = actor
+	flipping = actor == null
+	stunt_start = car.position
+	stunt_yaw = car.rotation.y
+	stunt_time = 0
+	stunt_speed = minf(18,car.linear_velocity.length()*0.55)
+	if snow:
+		last_snow = snow.position
+		hud.info = "Lawine!"
+	else:
+		var end := stunt_start + car.linear_velocity.slide(Vector3.UP).limit_length(10)*0.65
+		var ray := PhysicsRayQueryParameters3D.create(end+Vector3.UP*3,end-Vector3.UP*4,1)
+		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+		stunt_end = hit.position+Vector3.UP*(car.height+0.12) if hit else stunt_start
+		hud.info = "Blitztreffer!"
+	car.systems.boosting = false
+	car.systems.burst = 0
+	car.linear_velocity = Vector3.ZERO
+	car.angular_velocity = Vector3.ZERO
+	car.freeze = true
+
+func _carry(dt: float) -> void:
+	stunt_time += dt
+	var delta := snow.position-last_snow
+	last_snow = snow.position
+	# Do not follow a looping avalanche back up the slope.
+	if delta.length() < 3:
+		car.position += delta
+		car.rotation = Vector3(0.2*sin(10*stunt_time),stunt_yaw+stunt_time*3,stunt_time*1.6)
+		camera.ground_y = car.position.y-car.height
+	var from := car.position+Vector3.UP*4
+	var ray := PhysicsRayQueryParameters3D.create(from,from-Vector3.UP*9,1)
+	if delta.length() >= 3 or stunt_time > 1.65 or (stunt_time > 0.38 and not get_world_3d().direct_space_state.intersect_ray(ray)):
+		snow = null
+		car.systems.wrecked = true
+
+func _flip(dt: float) -> void:
+	stunt_time += dt
+	var t := minf(1,stunt_time/0.84)
+	car.position = stunt_start.lerp(stunt_end,t)+Vector3.UP*(15*t*(1-t))
+	car.basis = Basis(Vector3.UP,stunt_yaw)*Basis(Vector3.RIGHT,-TAU*t)
+	if t >= 1:
+		flipping = false
+		car.freeze = false
+		car.reset_at(stunt_end,stunt_speed,stunt_yaw)
+		car.systems.shield_until = car.systems.tick+72
+		air = 0
+		hud.info = ""
+
 func _physics_process(dt: float) -> void:
 	if not car:
 		return
-	if Input.is_action_just_pressed("reset_vehicle"):
+	if not race.step(dt):
+		return
+	if race.eliminated_time >= 0 and race.state == Competition.RUNNING and not car.visible:
+		car.systems.tick += 1
+		return
+	if Input.is_action_just_pressed("reset_vehicle") and not snow and not flipping and car.visible \
+			and (race.state == Competition.FREE or race.eliminated_time < 0):
 		restore()
 	if overview or inspect_car:
 		return
 	var s := car.systems
 	s.tick += 1
 	level.clock += dt
-	weather.advance(car,dt,car.visible and jump < 0 and s.tick >= s.shield_until)
+	var vulnerable := car.visible and jump < 0 and not flipping and not snow and s.tick >= s.shield_until
+	weather.advance(car,dt,vulnerable)
+	if weather.flip:
+		_stunt(null)
 	for actor in level.actors:
 		actor.move(level.clock,dt)
-		if jump < 0 and car.visible and not s.wrecked and s.tick >= s.shield_until:
-			actor.contact(car,absf(car.wheels[0].position.z)+0.6)
+		if (weather.enabled or actor.kind < 200) and vulnerable and not flipping and not snow and not s.wrecked and s.tick >= s.shield_until:
+			if actor.contact(car,absf(car.wheels[0].position.z)+0.6) and actor.kind in [304,357] and actor.route.size() > 1:
+				_stunt(actor)
+	if flipping:
+		_flip(dt)
+		return
+	if snow:
+		_carry(dt)
+		if snow:
+			return
 	var flat := clampf((s.flattened_until-s.tick)/12.0,0,1)
 	car.shell.scale = shell_scale*Vector3(1+0.38*flat,1-0.8*flat,1+0.10*flat)
 	car.shell.position.y = lerpf(shell_y,-car.height*0.62,flat)
@@ -259,7 +353,8 @@ func _physics_process(dt: float) -> void:
 		hud.info = "Zurück auf die Strecke!"
 	if not car.visible:
 		var elapsed := s.tick-s.exploded_at
-		blast.show_at(0,elapsed,s.crash_position,camera.ground_y)
+		if not hud.panel.sheet:
+			blast.show_at(0,elapsed,s.crash_position,camera.ground_y)
 		if elapsed >= Systems.CRASH:
 			restore()
 		return
@@ -294,19 +389,19 @@ func _process(dt: float) -> void:
 	elif not overview:
 		camera.surge = 1.0 if car.systems.boosting else 0.0
 		camera.follow(dt,car.get_global_transform_interpolated().origin-Vector3.UP*car.height,
-			car.linear_velocity,car.reversing,null,car.contacts >= 2,Input.is_action_pressed("look_back"))
+			car.linear_velocity,car.reversing,null,car.contacts >= 2 and not flipping and not snow,Input.is_action_pressed("look_back"))
+	hud.racing = race.state != Competition.FREE
+	hud.has_races = race.available()
 	if fx:
 		var pose := car.get_global_transform_interpolated()
 		level.paint.set_shader_parameter("driver",pose.origin)
 		level.paint.set_shader_parameter("heading",Vector2(pose.basis.z.x,pose.basis.z.z).normalized())
 		level.paint.set_shader_parameter("overview",overview)
 		level.paint.set_shader_parameter("mist",weather.fog)
-		fx.muted = overview or inspect_car
+		fx.muted = overview or inspect_car or race.state in [Competition.PAUSED,Competition.RESULTS,Competition.MENU]
 		fx.update(car,dt)
 	hud.hazard = ""
-	if car.systems.tick < car.systems.jam_until:
-		hud.hazard = "Blitztreffer   ·   Turbo gesperrt"
-	elif weather.countdown > 0 and weather.cooldown > 0:
+	if weather.countdown > 0 and weather.cooldown > 0:
 		hud.hazard = "Lava!   ·   Kreis verlassen" if weather.volcanic else "Blitz!   ·   Kreis verlassen"
 	elif weather.fog > 0.65:
 		hud.hazard = "Nebel   ·   Sicht eingeschränkt"
@@ -316,4 +411,23 @@ func _process(dt: float) -> void:
 	hud.charge = roundi(car.systems.energy)
 	hud.marker = hud.project(car.position)
 	hud.yaw = car.rotation.y
+	var panel := hud.panel
+	if panel.sheet:
+		panel.speed = hud.speed
+		panel.tick = car.systems.tick
+		panel.energy = maxi(hud.charge,roundi(99.0*car.systems.burst/Systems.BURST))
+		panel.timer = race.time if hud.racing else level.clock
+		panel.lap_time = race.time-race.lap_start if hud.racing else level.clock
+		panel.rank = 0
+		panel.warning = -1
+		if not hud.racing and free_line.length > 50:
+			free_distance = free_line.project(car.position,free_distance)
+			panel.warning = free_line.sign_at(free_distance,car.linear_velocity,level.lips)
+		if race.field and race.state in [Competition.GRID,Competition.RUNNING]:
+			panel.rank = race.field.order.find(0)+1 if race.mode != Competition.TRIAL else 0
+			panel.warning = race.field.line.sign_at(race.field.progress[0],car.linear_velocity,level.lips)
+		panel.reverse = car.reversing
+		panel.high = hud.speed >= 100
+		panel.rpm = clampf(car.rpm/7500.0,0,1)
+		panel.effects(camera,car.systems.crash_position,-1 if car.visible else car.systems.tick-car.systems.exploded_at,weather.spray)
 	hud.queue_redraw()

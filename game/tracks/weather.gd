@@ -1,5 +1,5 @@
 extends Node3D
-## Vollquer timing. Project high Canadian markers onto the road and use Brazilian lowlands.
+## Local mist and spray are inferred from the positions of effect markers.
 const Car = preload("../drive/kiesel.gd")
 const Level = preload("level.gd")
 const WARNING := 1.05
@@ -8,8 +8,9 @@ var zones := PackedVector3Array()
 var volcanic := false
 var target := Vector3.ZERO
 var fog := 0.0
-var low := INF
-var high := -INF
+var spray := PackedVector3Array()
+var flip := false
+var enabled := true
 var countdown := 0.0
 var cooldown := 0.0
 var struck := 0
@@ -17,10 +18,11 @@ var mesh := ImmediateMesh.new()
 var paint := StandardMaterial3D.new()
 
 func setup(level: Level, index: int) -> void:
-	if index == Level.FILES.find("brazil"):
-		for point in level.points:
-			low = minf(low,point.y)
-			high = maxf(high,point.y)
+	for i in level.sources.size():
+		var kind := level.source_types[i]
+		var point := level.sources[i]
+		if kind == 358 or (index == 5 and kind in [351,359]) or (index == 3 and kind == 359):
+			spray.append(point)
 	volcanic = index == Level.FILES.find("iceland")
 	for actor in level.actors:
 		if volcanic and actor.kind == 305:
@@ -47,10 +49,13 @@ func setup(level: Level, index: int) -> void:
 
 func advance(car: Car, dt: float, active: bool) -> void:
 	var density := 0.0
-	if high > low:
-		density = 1.0-smoothstep(low+1,lerpf(low,high,0.64),car.position.y)
+	flip = false
+	for p in spray:
+		var rel := car.position-p
+		rel.y *= 0.6
+		density = maxf(density,1-smoothstep(6,23,rel.length()))
 	fog = move_toward(fog,density,dt*1.6)
-	if zones.is_empty():
+	if zones.is_empty() or not enabled:
 		return
 	cooldown -= dt
 	if countdown > -0.22 and cooldown > 0:
@@ -60,9 +65,7 @@ func advance(car: Car, dt: float, active: bool) -> void:
 			if volcanic:
 				car.systems.wrecked = true
 			else:
-				car.systems.jam_until = car.systems.tick+180
-				car.systems.energy = maxf(0,car.systems.energy-40)
-				car.linear_velocity *= 0.42
+				flip = true
 			struck += 1
 		_draw_strike()
 	elif active and cooldown <= 0:

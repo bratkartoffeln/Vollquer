@@ -1,4 +1,4 @@
-# Vollquer · Arcade · 0.0.13
+# Vollquer · Arcade · 0.0.14
 
 Öffne mit `godot --path game -- --rennen` das [Rennmenü](../reports/0.0.9/auswahl.png). Aus der freien Fahrt kommst du mit **8** dorthin. ↑ und ↓ wählen die Zeile, ← und → ändern den Wert. Alternativ klickst du auf einen Wert, um weiterzuschalten. **Enter** startet den Lauf mit einer bis neun Runden.
 
@@ -14,7 +14,7 @@
 
 **Sprung oder Ausweichen?** Bei den gelben Markierungen rollen Kabeltrommeln quer über die Fahrbahn. Fahre in Rennrichtung mit mindestens 54 km/h über die grünen Pfeile. Die Landung füllt den Turbo. Jede Sprungfläche funktioniert einmal pro Runde. Auf der Schotterabkürzung wartet außerdem eine Schrottpresse. Rechts bleibt Platz zum Vorbeifahren.
 
-**Plattgedrückt.** Nach einem Treffer durch die Trommel oder Presse lenkst du 1,2 Sekunden lang seitenverkehrt. Die Anzeige zählt herunter. Ein aktiver Schild fängt einen Treffer ab. Bei einem harten Frontalaufprall an der Bande oder einem Abflug explodiert der Wagen und steht nach 0,8 Sekunden nahe der Unfallstelle wieder in Fahrtrichtung. Eine Sekunde lang können dich andere Autos nicht rammen. Streifkontakte bleiben gleitend.
+**Plattgedrückt.** Nach einem Treffer durch die Trommel oder Presse lenkst du 1,2 Sekunden lang seitenverkehrt. Die Anzeige zählt herunter. Ein aktiver Schild fängt einen Treffer ab. Bei einem Abflug explodiert der Wagen und steht nach 0,8 Sekunden nahe der Unfallstelle wieder in Fahrtrichtung. Eine Sekunde lang können dich andere Autos nicht rammen. Streifkontakte bleiben gleitend.
 
 **Grafik.** Dynamische Schatten sind zum Start ausgeschaltet. Du kannst sie unter Esc mit „Schatten“ einschalten. Die Einstellung wird lokal gespeichert.
 
@@ -43,6 +43,16 @@ Fahre über eine der drei farbigen Markierungen. **E** oder **X** setzt das Extr
 | GRIP | Profilband verbessert die Haftung auf Schotter drei Sekunden lang |
 | WIND | Windfang senkt den Luftwiderstand vier Sekunden lang um 30 Prozent |
 
+## Klassik und Rennserie
+
+Im Projektordner einmal `python3 tools/local_game.py ~/Downloads/BLEIFUSS.FUN.tar.gz` aufrufen. Das Werkzeug erwartet das vollständige deutsche Windows-Archiv mit Blei_win.exe, CARS, LEVELS, GENERAL, fonts und den Anzeigen im Stammverzeichnis. Die Quelldateien bleiben unter `build/ignition/Original`. Das Werkzeug führt keine Programmdatei aus.
+
+- **Klassik** mit `build/ignition/Bleifuss-Fun` starten. Der Starter verwendet Wine-GE 8-26 aus Lutris oder das verfügbare Wine mit 32-Bit-Unterstützung. Die Engine schreibt Einstellungen und Spielstände in die eigene Kopie `Klassik`. Die Pfeiltasten steuern den Wagen, die rechte Umschalttaste zündet den Turbo. Die Tasten des mitgebrachten Profils können abweichen.
+- **Arbeitskopie** mit `build/ignition/Bleifuss-Fun --mod` starten. Für Änderungen das Spiel schließen, unter `build/ignition/` die Datei `Fahrwerte.json` oder die CSV-Dateien in `Bewegungen/` bearbeiten. Dann `python3 tools/local_game.py` ohne Archiv aufrufen. Das ersetzt Blei_win.exe und die POS-Dateien unter `Spiel/` sowie die konvertierten Dateien unter `build/strecken/`. Klassik und die Originalablage bleiben erhalten.
+- **Godot** mit `godot --path game -- --import --serie` starten. Aus der freien Fahrt öffnet Enter bei aktuellen Importen das Rennmenü. Die Pfeiltasten wechseln Zeile und Wert. Enter startet, Esc pausiert, R startet aus der Pause neu und 8 kehrt zur Auswahl zurück. In der Auswahl führt Esc zur freien Fahrt.
+
+In Godot fahren sechs Autos um den Sieg. Das Zeitrennen speichert die schnellste Runde als Geist. Im Verfolgermodus trägt der Letzte die Bombe. Bei jedem Rundenabschluss der Spitze scheidet ein Wagen aus. Die Meisterschaft umfasst sieben Rennen mit Hindernissen und schaltet die nächste Klasse bis zum Spiegelmodus frei. Alle elf Importwagen sind direkt wählbar. [Umfang, Datenformate und Abweichungen](../reports/0.0.14/README.md)
+
 ## Strecken importieren
 
 Im Projektordner mit Python 3 und Godot 4.8 ausführen.
@@ -62,7 +72,7 @@ Der Import liest die fünf Dateien PLC, MSH, TRI, COL und TEX je Streckenordner 
 | R | Auf der Fahrbahn neu ansetzen |
 | Esc oder 8 | Zurück ins Rennmenü |
 
-Mit W/S und A/D fahren, Leertaste zieht die Handbremse. Shift löst bei vollem Speicher den Turbo aus. Die großen Sprünge unterstützt das Spiel bei Vorwärtsfahrt. Nach einem Absturz oder schweren Frontalaufprall setzt es den Wagen wieder auf die Strecke. Die importierten Kurse sind zum Erkunden im Einzelspieler gedacht. Züge, Felsen und die Lawine bewegen sich. Hütchen fliegen bei Berührung weg. Nach einem Fels- oder Lawinentreffer lenkst du 1,2 Sekunden seitenverkehrt. Verlasse die gelben Kreise vor Blitz oder Lava. In tiefen Lagen Brasiliens kann Nebel die Sicht verkürzen.
+Mit W/S und A/D fahren, Leertaste zieht die Handbremse. Shift löst bei vollem Speicher den Turbo aus. Die großen Sprünge unterstützt das Spiel bei Vorwärtsfahrt. Nach einem Absturz setzt das Spiel den Wagen wieder auf die Strecke. An Banden kannst du entlanggleiten. Hütchen fliegen bei Berührung weg. Nach einem Felsentreffer lenkst du 1,2 Sekunden seitenverkehrt. Die Lawine reißt dich mit, danach explodiert der Wagen und kehrt zurück. Verlasse die gelben Kreise vor Blitz oder Lava. Ein Blitz löst einen Salto aus. An einzelnen Stellen in Kanada, Brasilien und Island zieht Nebel auf.
 
 Für eine private Linux-Demo mit lokalen Strecken beim Bauen `--tracks` anhängen. Ohne diese Option bleibt das Paket frei von Importdaten. Die VQT-Dateien können auch nachträglich im Ordner `strecken/` neben dem Programm liegen. [Importdetails und Tests](../reports/0.0.11/README.md)
 
@@ -95,8 +105,8 @@ Unter Linux x86_64 das Archiv entpacken und im entpackten Ordner `./Vollquer` au
 
 ```sh
 python3 tools/package_demo.py /tmp/vollquer-tools/Godot_v4.8-stable_linux.x86_64
-tar -xzf build/Vollquer-0.0.13-linux-x86_64.tar.gz -C /tmp
-/tmp/Vollquer-0.0.13-linux-x86_64/Vollquer
+tar -xzf build/Vollquer-0.0.14-linux-x86_64.tar.gz -C /tmp
+/tmp/Vollquer-0.0.14-linux-x86_64/Vollquer
 ```
 
 ## Freie Fahrt und Bedienung

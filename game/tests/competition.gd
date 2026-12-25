@@ -1,0 +1,132 @@
+extends "res://tests/course.gd"
+const Drive = preload("../tracks/drive.gd")
+const Race = preload("../tracks/competition.gd")
+const Line = preload("../tracks/racing_line.gd")
+var drive: Drive
+var race: Race
+
+func ticks(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+func snap(title: String) -> void:
+	await process_frame
+	await process_frame
+	capture(title)
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() and not args[0].begins_with("--"):
+		folder = args[0]
+	drive = Drive.new()
+	drive.race.save_path = "user://test-series.cfg"
+	root.add_child(drive)
+	race = drive.race
+	race.config.clear()
+	race.unlock = 0
+	check(race.available(),"Serienimport")
+	if not race.available():
+		quit(1)
+		return
+	for i in 7:
+		drive.choose(i)
+		var line := Line.new(drive.level.route)
+		var distance := 0.0
+		var forward := -drive.car.basis.z
+		check(forward.dot(line.direction(0))>0.5,"Startausrichtung %d" % i)
+		for j in 401:
+			var d := line.length*j/400
+			distance = line.project(line.at(d),distance)
+		print(i," | Runde ",distance," / ",line.length)
+		check(absf(distance-line.length)<1,"Ziellinie %d" % i)
+		check(line.project(line.at(-10),0)<0,"Rückwärts")
+		check(absf(line.project(line.at(line.length*0.5),0))<line.length/4,"Abkürzung")
+		var at := drive.level.points[0]
+		drive.choose(i,true)
+		check(drive.level.points[0].is_equal_approx(at*Vector3(-1,1,1)),"Spiegel")
+		await ticks(92)
+		check(drive.car.contacts>=2,"Spiegel Startkontakt")
+	drive.choose(0)
+	race.input_key(KEY_ENTER)
+	await snap("auswahl")
+	check(race.state==Race.MENU,"Menü")
+	race.input_key(KEY_ENTER)
+	await ticks(32)
+	await snap("start")
+	check(race.field.order.size()==6 and race.field.profiles.size()==42,"Fahrer")
+	await ticks(340)
+	pedals(1,0,0)
+	await ticks(84)
+	Input.action_press("boost")
+	await ticks(48)
+	Input.action_release("boost")
+	await snap("rennen")
+	check(race.time>0 and race.field.progress[0]>2 and race.field.progress[1]>2,"Start")
+	race.input_key(KEY_ESCAPE)
+	var frozen := race.time
+	await ticks(24)
+	check(race.time==frozen,"Pause")
+	race.input_key(KEY_ENTER)
+	await ticks(100)
+	await snap("kurve")
+	pedals(0,0,0)
+	race.mode = Race.TRIAL
+	race.laps = 1
+	race.obstacles = false
+	race.start()
+	check(not drive.weather.enabled,"Hindernisse aus")
+	await ticks(370)
+	await lap()
+	check(race.state==Race.RESULTS and race.best<INF and race.samples.size()>10,"Geist gespeichert")
+	race.start()
+	await ticks(370)
+	check(race.ghost.visible,"Geist geladen")
+	race.mode = Race.CUP
+	race.track = 0
+	race.start()
+	for i in 7:
+		check(race.track==i and drive.weather.enabled,"Meisterschaft")
+		race.countdown = 0
+		await ticks(3)
+		await lap()
+		check(race.state==Race.RESULTS,"Etappenziel")
+		if i<6:
+			race.input_key(KEY_ENTER)
+	check(race.points[0]==70 and race.unlock==1,"Cupwertung")
+	await snap("tabelle")
+	race.mode = Race.PURSUIT
+	race.start()
+	race.countdown = 0
+	await ticks(3)
+	for j in 5:
+		await lap()
+	check(race.state==Race.RESULTS and race.field.order==[0],"Verfolger Sieg")
+	race.start()
+	race.countdown = 0
+	await ticks(3)
+	for i in range(1,6):
+		race.field.progress[i] = race.field.line.length+12*i
+	await ticks(98)
+	check(race.state==Race.RESULTS and race.field.eliminated and drive.car.systems.explosions==1,"Bombe")
+	race.input_key(KEY_ESCAPE)
+	race.input_key(KEY_ESCAPE)
+	check(race.state==Race.FREE and not drive.car.freeze,"Freie Fahrt")
+	drive.queue_free()
+	await process_frame
+	if DisplayServer.get_name()!="headless":
+		OS.delay_msec(300)
+	print("Rennen | Fehler ",failures)
+	quit(1 if failures else 0)
+
+func lap() -> void:
+	# Follow every part of the imported line, bypassing input but exercising
+	# the live clock, order, lap and elimination logic.
+	var line := race.field.line
+	drive.car.freeze = true
+	for i in range(1,122):
+		if race.state!=Race.RUNNING:
+			break
+		drive.car.position = line.at(line.length*i/120.0)+Vector3.UP*drive.car.height
+		drive.air = 0
+		drive.car.systems.shield_until = drive.car.systems.tick+150
+		await physics_frame

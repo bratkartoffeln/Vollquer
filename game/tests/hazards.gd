@@ -114,16 +114,25 @@ func snow() -> void:
 	drive.level.clock = 0.75
 	for i in 190:
 		await physics_frame
-		if drive.car.systems.squashes:
+		if drive.snow:
 			break
-	await ticks(8)
 	var s := drive.car.systems
-	print("Lawine | Treffer ",s.squashes," | Lenkung ",s.steering_for(1))
-	check(s.squashes == 1 and s.steering_for(1) == -1,"Lawine und vertauschte Lenkung")
+	var first := drive.car.position
+	await ticks(36)
+	check(drive.snow != null and drive.car.position.distance_to(first)>4,"Lawine reißt das Auto mit")
 	await process_frame
 	capture("lawine")
-	await ticks(150)
-	check(s.steering_for(1) == 1,"Lenkung erholt")
+	for i in 210:
+		await physics_frame
+		if s.explosions:
+			break
+	print("Lawine | Strecke ",first.distance_to(s.crash_position)," | Explosionen ",s.explosions)
+	check(s.squashes == 0 and s.explosions == 1 and not drive.car.visible,"Lawine und Explosion")
+	await ticks(32)
+	await process_frame
+	capture("explosion")
+	await ticks(135)
+	check(drive.car.visible and drive.car.contacts >= 2 and s.explosions == 1,"Rückkehr nach der Lawine")
 
 func markers() -> void:
 	drive.choose(6)
@@ -150,7 +159,13 @@ func weather() -> void:
 	await process_frame
 	capture("blitz")
 	print("Blitz | Treffer ",w.struck)
-	check(w.struck == 1 and drive.car.systems.jam_until > drive.car.systems.tick,"Blitz sperrt Turbo")
+	check(w.struck == 1 and drive.flipping,"Blitz startet Salto")
+	await ticks(42)
+	check(drive.car.basis.y.y < -0.85 and drive.car.position.y > w.target.y+3,"Salto über Kopf")
+	await process_frame
+	capture("salto")
+	await ticks(112)
+	check(not drive.flipping and drive.car.contacts >= 2 and drive.car.systems.explosions == 0,"Salto landet")
 	drive.choose(5)
 	check(drive.weather.zones.size() == 5,"Vulkane")
 	park(drive.weather.zones[2])
@@ -159,12 +174,19 @@ func weather() -> void:
 	await process_frame
 	capture("lava")
 	drive.choose(3)
-	var low := drive.level.points[0]
-	for p in drive.level.points:
-		if p.y < low.y:
-			low = p
-	park(low)
+	check(drive.weather.spray.size() == 22,"Sprühnebel aus Markierungen")
+	park(nearest(drive.weather.spray[6]))
 	await ticks(100)
 	check(drive.weather.fog > 0.9,"Nebel")
 	await process_frame
 	capture("nebel")
+	drive.safe = 0
+	drive.restore()
+	await ticks(115)
+	check(drive.weather.fog < 0.1,"Kein pauschaler Tiefennebel")
+	drive.choose(5)
+	check(drive.weather.spray.size() == 14,"Island Dampf")
+	park(nearest(drive.weather.spray[4]))
+	await ticks(90)
+	await process_frame
+	capture("dampf")

@@ -11,6 +11,7 @@ var bounds := AABB()
 var travel := Vector3.ZERO
 var thrown := 0.0
 var hits := 0
+var mirror := false
 
 func read(file: FileAccess, vertices: PackedVector3Array, coords: PackedVector2Array,
 		paint: ShaderMaterial, minimum: int) -> int:
@@ -68,18 +69,24 @@ func move(time: float, dt: float) -> void:
 		position = route[i].lerp(route[j],phase-i)
 		var a := angles[i]
 		var b := angles[j]
-		rotation = Vector3(lerp_angle(a.x,b.x,phase-i),lerp_angle(a.y,b.y,phase-i),
-			lerp_angle(a.z,b.z,phase-i))
+		basis = Basis.from_euler(Vector3(lerp_angle(a.x,b.x,phase-i),lerp_angle(a.y,b.y,phase-i),
+			lerp_angle(a.z,b.z,phase-i)))
+		if mirror:
+			basis.x *= -1
 		if i == 0:
 			reset_physics_interpolation()
 	elif thrown > 0:
 		thrown -= dt
 		var t := minf(1,4-thrown)
 		position = rest + travel*t + Vector3.UP*8*t*(1-t)
-		rotation = Vector3(t*7.85,t*5.5,t*TAU)
+		basis = Basis.from_euler(Vector3(t*7.85,t*5.5,t*TAU))
+		if mirror:
+			basis.x *= -1
 		if thrown <= 0:
 			position = rest
-			rotation = Vector3.ZERO
+			basis = Basis.IDENTITY
+			if mirror:
+				basis.x *= -1
 			reset_physics_interpolation()
 
 func overlaps(front: Vector3, back: Vector3, radius: float) -> bool:
@@ -118,6 +125,9 @@ func contact(car: Car, half_length: float) -> bool:
 		travel = car.linear_velocity.slide(Vector3.UP).limit_length(24)*0.32+outward*2.4
 		thrown = 4
 		car.linear_velocity *= 0.98
+	elif kind in [304,357] and route.size() > 1:
+		# Drive takes over the vehicle along this avalanche's POS samples.
+		pass
 	elif kind in [303,304,357]:
 		car.systems.squash()
 		car.linear_velocity *= 0.72

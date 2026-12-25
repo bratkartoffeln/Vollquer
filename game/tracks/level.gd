@@ -1,5 +1,5 @@
 extends Node3D
-## Data-only VQT1/VQT2 sidecar. No ResourceLoader access to external files.
+## Data-only VQT1–3 sidecar. No ResourceLoader access to external files.
 const Moving = preload("moving.gd")
 var actors: Array[Moving] = []
 var clock := 0.0
@@ -13,6 +13,9 @@ var angles := PackedFloat32Array()
 var lips := PackedVector3Array()
 var landings := PackedVector3Array()
 var directions := PackedFloat32Array()
+var route := PackedVector3Array()
+var sources := PackedVector3Array()
+var source_types := PackedInt32Array()
 var road := PackedVector3Array()
 
 static func path(index: int) -> String:
@@ -38,12 +41,22 @@ func _vertices(file: FileAccess, triangles: int) -> PackedVector3Array:
 		vertices[i] = v
 	return vertices
 
-func build(index: int) -> bool:
+func nearest_frame(at: Vector3) -> Transform3D:
+	var closest := 0
+	var distance := INF
+	for i in points.size():
+		var d := points[i].distance_squared_to(at)
+		if d < distance:
+			distance = d
+			closest = i
+	return Transform3D(Basis(Vector3.UP,angles[closest]),points[closest])
+
+func build(index: int, mirror := false) -> bool:
 	var file := FileAccess.open(path(index),FileAccess.READ)
 	if not file or file.get_length() < 28:
 		return false
 	var version := file.get_buffer(4).get_string_from_ascii()
-	if version not in ["VQT1","VQT2"]:
+	if version not in ["VQT1","VQT2","VQT3"]:
 		return false
 	var rows := file.get_32()
 	var faces := file.get_32()
@@ -92,7 +105,7 @@ func build(index: int) -> bool:
 		paint.shader = preload("terrain.gdshader")
 		paint.set_shader_parameter("atlas",ImageTexture.create_from_image(atlas))
 	file.seek(end)
-	if version == "VQT2":
+	if version != "VQT1":
 		if file.get_length() < end+ground+4:
 			return false
 		surfaces = file.get_buffer(ground)
@@ -108,8 +121,38 @@ func build(index: int) -> bool:
 				return false
 			actors.append(actor)
 			add_child(actor)
+		if version == "VQT3":
+			var n := file.get_32()
+			var effects := file.get_32()
+			if n < 1 or n > 2048 or effects > 512 or file.get_position()+12*n+16*effects != file.get_length():
+				return false
+			for i in n+effects:
+				if i >= n:
+					source_types.append(file.get_32())
+				var v := Vector3(file.get_float(),file.get_float(),file.get_float())
+				if not v.is_finite() or v.length() > 10000:
+					return false
+				if i < n:
+					route.append(v)
+				else:
+					sources.append(v)
 		if file.get_position() != file.get_length():
 			return false
+	if mirror:
+		for array: PackedVector3Array in [points,vertices,road,rails,lips,landings,route,sources]:
+			for i in array.size():
+				array[i].x *= -1
+		for array: PackedFloat32Array in [angles,directions]:
+			for i in array.size():
+				array[i] *= -1
+		for actor in actors:
+			actor.position.x *= -1
+			actor.rest.x *= -1
+			actor.mirror = true
+			actor.scale.x *= -1
+			for i in actor.route.size():
+				actor.route[i].x *= -1
+				actor.angles[i] *= Vector3(1,-1,-1)
 	var patches := {}
 	for i in ground:
 		var code := int(surfaces[i])%10 if surfaces.size() else 0

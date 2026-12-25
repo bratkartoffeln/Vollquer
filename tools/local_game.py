@@ -1,0 +1,166 @@
+"""Prepare an isolated reference game and editable numeric data from a local archive."""
+import argparse
+import csv
+import json
+from pathlib import Path
+import shutil
+import struct
+import tarfile
+import tempfile
+
+if __package__:
+    from .import_overlay import overlay
+    from . import import_cars, import_levels as levels, import_physics as physics
+else:
+    from import_overlay import overlay
+    import import_cars
+    import import_levels as levels
+    import import_physics as physics
+
+ROOT = levels.OUTPUT.parent / "ignition"
+
+
+def unpack(archive, dest):
+    seen = set()
+    total = 0
+    with tarfile.open(archive, "r:gz") as src:
+        for member in src:
+            if member.isdir():
+                continue
+            path = Path(member.name)
+            total += member.size
+            if (not member.isfile() or path.is_absolute() or ".." in path.parts
+                    or str(path).lower() in seen or len(seen) >= 1024
+                    or not 0 <= member.size <= 8*1024**2 or total > 128*1024**2):
+                raise ValueError(f"Unerwarteter Archivinhalt {path}")
+            seen.add(str(path).lower())
+            target = dest / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open("xb") as out:
+                shutil.copyfileobj(src.extractfile(member), out)
+    print(len(seen), "Dateien")
+
+
+def setup(archive, root=ROOT):
+    if root.exists():
+        raise FileExistsError(f"Lokale Änderungen bleiben erhalten in {root}")
+    root.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=root.parent) as temp:
+        stage = Path(temp) / "ignition"
+        original = stage / "Original"
+        unpack(archive, original)
+        data = (original / "Blei_win.exe").read_bytes()
+        tables = physics.parameters(data)
+        grips = struct.unpack_from("<11d", data, physics.LAYOUTS[0][0])
+        cars = [dict(grip=grips[i], mass=int(row[1]), turbo=int(row[2]), curves=list(map(int, row[3:])))
+                for i, row in enumerate(struct.iter_unpack("<19f", tables[44:]))]
+        (stage / "Fahrwerte.json").write_text(json.dumps(cars, indent=2))
+        moves = stage / "Bewegungen"
+        moves.mkdir()
+        tracks = levels.read_levels(archive)
+        for name in levels.TRACKS:
+            files = tracks[name]
+            count, = struct.unpack_from("<I", files["plc"])
+            with (moves / (name+".csv")).open("w", newline="") as out:
+                writer = csv.writer(out)
+                writer.writerow(("object", "frame", "x", "y", "z", "rx", "ry", "rz"))
+                for i, data in levels.paths(files, count).items():
+                    for j, frame in enumerate(struct.iter_unpack("<6i", data)):
+                        writer.writerow((i, j, *frame))
+        shutil.copytree(original, stage / "Spiel")
+        stage.rename(root)
+
+
+def tune(data, cars):
+    physics.parameters(data)
+    if len(cars) != 11:
+        raise ValueError("11 Fahrzeuge erwartet")
+    base, _ = physics.LAYOUTS[0]
+    result = bytearray(data)
+    for i, row in enumerate(cars):
+        struct.pack_into("<d", result, base+8*i, row["grip"])
+        struct.pack_into("<i", result, base+96+4*i, row["mass"])
+        struct.pack_into("<i", result, base+144+4*i, row["turbo"])
+        struct.pack_into("<16i", result, base+560+96*i, *row["curves"])
+    physics.parameters(result, editable=True)
+    return result
+
+
+def motions(files, rows):
+    data = bytearray(files["pos"])
+    count, = struct.unpack_from("<I", files["plc"])
+    for i, frames in levels.paths(files, count).items():
+        offset, = struct.unpack_from("<i", data, 4*i)
+        for frame in range(len(frames)//24):
+            row = list(map(int, next(rows, ())))
+            if len(row) != 8 or row[:2] != [i, frame] or max(map(abs, row[2:])) > 100000:
+                raise ValueError(f"Ungültige Bewegung {i}/{frame}")
+            struct.pack_into("<6i", data, 4*(offset+i)+8+24*frame, *row[2:])
+    if next(rows, None) is not None:
+        raise ValueError("Zusätzliche Bewegungen")
+    return data
+
+
+def classic(root):
+    # Preserve the save file and any settings written by the original runtime.
+    if not (root / "Klassik").exists():
+        with tempfile.TemporaryDirectory(dir=root) as temp:
+            clone = Path(temp) / "Klassik"
+            shutil.copytree(root / "Original", clone)
+            clone.rename(root / "Klassik")
+    launcher = root / "Bleifuss-Fun"
+    shutil.copyfile(Path(__file__).with_name("ignition.sh"), launcher)
+    launcher.chmod(0o755)
+
+
+def apply(root=ROOT, output=levels.OUTPUT):
+    original = root / "Original"
+    game = root / "Spiel"
+    output.mkdir(parents=True, exist_ok=True)
+    exe = tune((original / "Blei_win.exe").read_bytes(), json.loads((root / "Fahrwerte.json").read_text()))
+    updates = {game / "Blei_win.exe": exe, output / "handling.vqh": physics.parameters(exe, editable=True)}
+    cars = {p.suffix[1:].lower(): p.read_bytes() for p in (original / "CARS").glob("Cars.*")}
+    cars["col"] = (original / "sys.col").read_bytes()
+    updates[output / "cars.vqc"] = import_cars.geometry(cars)
+    updates[output / "panel.vqf"] = overlay(original)
+    profiles = []
+    for line in (original / "CARS/TEST.AIS").read_text().splitlines():
+        if line.strip():
+            key, value = line.split()
+            if key == "car":
+                profiles.append({})
+            elif key in ("acc", "aggr", "maintain", "curveinflu", "slopeinflu", "careother"):
+                profiles[-1][key] = float(value)
+    keys = ("acc", "aggr", "maintain", "curveinflu", "slopeinflu", "careother")
+    values = [profile[key] for profile in profiles for key in keys]
+    if len(values) != 42 or not all(0 <= v <= 1 for v in values):
+        raise ValueError("Unbekannte KI-Profile")
+    updates[output / "drivers.vqa"] = struct.pack("<42f", *values)
+    sounds = original / "GENERAL" / "SOUND"
+    updates[output / "boost.wav"] = (sounds / "Boost/00_boost.wav").read_bytes()
+    updates[output / "crash.wav"] = (sounds / "COLL/04_EXPLO.wav").read_bytes()
+    for name in levels.TRACKS:
+        files = {p.suffix[1:].lower(): p for p in (original / "LEVELS").glob("*/*")
+                 if p.stem.lower() == name and p.suffix[1:].lower() in levels.PARTS | levels.EXTRA}
+        track = {part: p.read_bytes() for part, p in files.items()}
+        with (root / "Bewegungen" / (name+".csv")).open(newline="") as stream:
+            rows = csv.reader(stream)
+            next(rows)
+            track["pos"] = motions(track, rows)
+        updates[game / files["pos"].relative_to(original)] = track["pos"]
+        updates[output / (name+".vqt")] = levels.geometry(track)
+    for dest, data in updates.items():
+        with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as temp:
+            temp.write(data)
+        Path(temp.name).replace(dest)
+    print("Arbeitskopie und Vollquer-Import aktualisiert")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", nargs="?", type=Path, help="Nur zur Ersteinrichtung angeben")
+    args = parser.parse_args()
+    if args.archive:
+        setup(args.archive)
+    classic(ROOT)
+    apply()

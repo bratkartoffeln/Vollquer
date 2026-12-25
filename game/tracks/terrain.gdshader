@@ -13,7 +13,14 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 texel = texture(atlas, UV);
+	bool water = UV.x < 0.0;
+	vec4 texel = texture(atlas, water ? UV + vec2(2.0,0.0) : UV);
+	if (water) {
+		float wave = sin(1.7*world.x + 2.4*world.z - 2.0*TIME) * 0.08;
+		float detail = dot(texel.rgb, vec3(0.3,0.5,0.2));
+		texel = vec4(mix(vec3(0.045,0.23,0.32),vec3(0.67,0.94,0.97),
+			clamp(0.12 + detail + wave,0.0,1.0)),1.0);
+	}
 	if (texel.a < 0.5) {
 		discard;
 	}
@@ -31,7 +38,7 @@ void fragment() {
 		if (mist > 0.0) {
 			float band = sin(world.z * 0.3 + TIME) + sin(world.x * 0.7 - TIME * 0.6);
 			float density = smoothstep(2.0, 23.0, length(rel.xz) + 1.8 * band);
-			texel.rgb = mix(texel.rgb, vec3(0.73, 0.83, 0.82), density * mist * 0.92);
+			texel.rgb = mix(texel.rgb, vec3(0.73, 0.83, 0.82), density * mist * 0.68);
 		}
 	}
 	ALBEDO = texel.rgb;

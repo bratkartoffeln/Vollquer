@@ -1,0 +1,72 @@
+"""Decode the supplied German high-resolution panels, digits and 4x4 effects."""
+import struct
+
+
+def effect_pixels(sheet, rgba, left, top, height, layers):
+    """Soften coverage inside each tile, never mixing adjacent animation frames."""
+    for y in range(top, top+height):
+        for x in range(left, left+256):
+            pos = y*1024+x
+            pixel = sheet[pos]
+            if not pixel:
+                continue
+            r, g, b = rgba[pos*4:pos*4+3]
+            if layers == "mist":
+                r, g, b = 216, 240, 249
+                alpha = {46: 52, 47: 108, 48: 168, 49: 215}.get(pixel, 64)
+            elif layers == "smoke":
+                if 34 <= pixel <= 44:
+                    r, g, b = 92, 83, 78
+                    alpha = (45-pixel)*13
+                else:
+                    alpha = 90
+            else:
+                alpha = {219: 65, 220: 116, 221: 178}.get(pixel, 235)
+            neighbors = sum(1 for dx, dy in ((1,0),(-1,0),(0,1),(0,-1))
+                            if 0 <= x%64+dx < 64 and 0 <= y%64+dy < 64
+                            and sheet[pos+dx+1024*dy])
+            rgba[pos*4:pos*4+4] = bytes((r, g, b, alpha*(neighbors+1)//5))
+
+
+def overlay(folder):
+    palette = (folder / "sys.col").read_bytes()[8:]
+    if len(palette) != 768:
+        raise ValueError("Ungültige Systempalette")
+    sheet = bytearray(1024*512)
+
+    def put(x, y, w, h, pixels):
+        if len(pixels) != w*h or x+w > 1024 or y+h > 512:
+            raise ValueError("Ungültige Grafik")
+        for j in range(h):
+            pos = (j+y)*1024+x
+            sheet[pos:pos+w] = pixels[j*w:(j+1)*w]
+
+    for i, name in enumerate(("H_pan1", "H_pan2", "H_signs")):
+        pic = (folder / (name+".pic")).read_bytes()
+        width, height = struct.unpack_from("<HH", pic, 6)
+        if (width, height) != (256, 320 if i == 1 else 256):
+            raise ValueError("Unbekanntes Grafikformat")
+        put(i*256, 0, width, height, pic[846:])
+    for name, x, y in (("BOOM", 768, 0), ("EXSMOKE", 768, 256), ("SMOKE", 0, 256)):
+        put(x, y, 256, 256, (folder / "GENERAL" / (name+".TEX")).read_bytes())
+    for name, chars, y, height, step in (("SPEED", "0123456789", 320, 29, 18),
+                                         ("YELLOW", "0123456789:", 352, 24, 20),
+                                         ("POS", "123456", 384, 66, 46)):
+        font = (folder / "fonts" / (name+"_H.LFT")).read_bytes()
+        if font[:4] != b"LFT\0" or font[10] != height:
+            raise ValueError("Unbekannte Schrift")
+        for j, char in enumerate(chars):
+            slot = ord(char)-32
+            offset = 2124+struct.unpack_from("<I", font, 12+4*slot)[0]
+            width, = struct.unpack_from("<H", font, 1676+2*slot)
+            if not 0 < width <= step:
+                raise ValueError("Unbekannte Zeichenbreite")
+            put(256+j*step+(step-width)//2, y, width, height, font[offset:offset+width*height])
+    rgba = bytearray(len(sheet)*4)
+    for i in range(3):
+        rgba[i::4] = sheet.translate(palette[i::3])
+    rgba[3::4] = sheet.translate(b"\0"+b"\xff"*255)
+    effect_pixels(sheet, rgba, 0, 256, 128, "mist")
+    effect_pixels(sheet, rgba, 768, 0, 256, "fire")
+    effect_pixels(sheet, rgba, 768, 256, 256, "smoke")
+    return b"VQF1"+rgba

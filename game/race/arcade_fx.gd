@@ -10,6 +10,9 @@ var engine := AudioStreamPlayer.new()
 var tyres := AudioStreamPlayer.new()
 var wind := AudioStreamPlayer.new()
 var muted := false
+var boost_sample := AudioStreamPlayer.new()
+var crash_sample: AudioStreamWAV
+var launches := 0
 var bang := AudioStreamPlayer.new()
 var explosions := 0
 var squashes := 0
@@ -25,6 +28,30 @@ func _ready() -> void:
 	_loop(tyres,1)
 	_loop(wind,2)
 	add_child(bang)
+	add_child(boost_sample)
+
+func import_sounds(folder: String) -> void:
+	for name in ["boost","crash"]:
+		var path := folder.path_join(name+".wav")
+		if FileAccess.file_exists(path) and FileAccess.get_size(path) < 524288:
+			# The retail WAVs have trailing metadata chunks. Decode the
+			# mono 8-bit PCM payload without passing the tail to the mixer.
+			var raw := FileAccess.get_file_as_bytes(path)
+			if raw.size() < 44 or raw.decode_u32(24) != RATE or raw.decode_u16(34) != 8 \
+					or raw.decode_u32(40) > raw.size()-44 or raw.slice(36,40).get_string_from_ascii() != "data":
+				continue
+			var sound := AudioStreamWAV.new()
+			sound.format = AudioStreamWAV.FORMAT_8_BITS
+			sound.mix_rate = RATE
+			var samples := raw.slice(44,44+raw.decode_u32(40))
+			for i in samples.size():
+				samples[i] ^= 128
+			sound.data = samples
+			if name == "boost":
+				boost_sample.stream = sound
+				boost_sample.volume_db = -6
+			else:
+				crash_sample = sound
 
 func _loop(voice: AudioStreamPlayer, kind: int) -> void:
 	var stream := AudioStreamWAV.new()
@@ -81,9 +108,18 @@ func update(car: Car, dt: float) -> void:
 	var s := car.systems
 	if s.explosions != explosions or s.squashes != squashes:
 		if not muted:
-			_impact(s.squashes != squashes)
+			if crash_sample and s.explosions > explosions:
+				bang.stream = crash_sample
+				bang.volume_db = -5
+				bang.play()
+			elif s.explosions > explosions or s.squashes > squashes:
+				_impact(s.squashes != squashes)
 		explosions = s.explosions
 		squashes = s.squashes
+	if boost_sample.stream and launches != s.launches:
+		if not muted and launches < s.launches:
+			boost_sample.play()
+		launches = s.launches
 	var speed := car.linear_velocity.length()
 	var drift := car.slide if car.contacts >= 2 and speed > 6 else 0.0
 	var blend := 1-exp(-12*dt)
@@ -97,7 +133,8 @@ func update(car: Car, dt: float) -> void:
 	tyres.volume_linear = lerpf(tyres.volume_linear,level*0.45*drift,blend)
 	wind.pitch_scale = 0.65+speed*0.016
 	wind.volume_linear = lerpf(wind.volume_linear,level*(0.60 if s.boosting else 0.08*smoothstep(20,46,speed)),blend)
-	_trails(car,s.boosting)
+	if not boost_sample.stream:
+		_trails(car,s.boosting)
 
 func _trails(car: Car, active: bool) -> void:
 	var tick := car.systems.tick
