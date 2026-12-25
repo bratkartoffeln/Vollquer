@@ -18,8 +18,8 @@ func build(plan: Dictionary, reverse: bool) -> String:
 	var error := track.build(plan,reverse)
 	if error:
 		return error
-	_collision("Tarmac",track.asphalt,1)
-	_collision("Gravel",track.gravel,1)
+	collision(self,"Tarmac",track.asphalt,1)
+	collision(self,"Gravel",track.gravel,1)
 	var geometry := MeshInstance3D.new()
 	geometry.mesh = mesh
 	add_child(geometry)
@@ -33,7 +33,7 @@ func build(plan: Dictionary, reverse: bool) -> String:
 	for i in track.borders.size():
 		# Outer ring and right edge of the shortcut face right in the source direction.
 		_rail(track.borders[i],1 if i == 0 or i == track.borders.size()-1 else -1)
-	_collision("Bande",walls,4)
+	collision(self,"Bande",walls,4)
 	mesh.surface_end()
 	art.lighting(self)
 	art.box(self,Vector3(740,1,540),Vector3(0,-1.3,-100),Color("337969"))
@@ -43,7 +43,7 @@ func build(plan: Dictionary, reverse: bool) -> String:
 	_debug_markers()
 	return ""
 
-func _collision(surface: String, faces: PackedVector3Array, layer: int) -> void:
+static func collision(root: Node3D, surface: String, faces: PackedVector3Array, layer: int, two_sided := false) -> void:
 	var body := StaticBody3D.new()
 	body.name = surface
 	body.add_to_group(surface)
@@ -54,12 +54,12 @@ func _collision(surface: String, faces: PackedVector3Array, layer: int) -> void:
 		rail.friction = 0.025
 		body.physics_material_override = rail
 	var shape := ConcavePolygonShape3D.new()
-	shape.backface_collision = layer == 4
+	shape.backface_collision = two_sided or layer == 4
 	shape.set_faces(faces)
 	var collider := CollisionShape3D.new()
 	collider.shape = shape
 	body.add_child(collider)
-	add_child(body)
+	root.add_child(body)
 
 func ground(at: Vector3) -> Dictionary:
 	var query := PhysicsRayQueryParameters3D.create(at+Vector3.UP*8,at-Vector3.UP*8,1)

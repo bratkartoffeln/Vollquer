@@ -1,0 +1,218 @@
+"""Convert local Ignition LEVELS archives to Vollquer's free-drive format."""
+import argparse
+import math
+from pathlib import Path
+import struct
+import tarfile
+import tempfile
+
+TRACKS = ("canada", "usa", "carib", "brazil", "austria", "iceland", "japan")
+PARTS = {"plc", "msh", "tri", "col", "tex"}
+OUTPUT = Path(__file__).resolve().parents[1] / "build" / "strecken"
+PAGE = 256 * 256
+XZ, Y = 0.045, 0.021
+
+
+def read_levels(path):
+    levels = {}
+    with tarfile.open(path, "r:gz") as archive:
+        for member in archive:
+            file = Path(member.name)
+            name, part = file.stem.lower(), file.suffix[1:].lower()
+            if name not in TRACKS or part not in PARTS or file.parent.name.lower() != name:
+                continue
+            if not member.isfile() or not 0 < member.size <= 2 * 1024**2:
+                raise ValueError(f"Ungültiger Eintrag {file}")
+            level = levels.setdefault(name, {})
+            if part in level:
+                raise ValueError(f"Doppelter Eintrag {file}")
+            level[part] = archive.extractfile(member).read()
+    if not levels:
+        raise ValueError("Keine Strecken gefunden")
+    for name, files in levels.items():
+        missing = PARTS - files.keys()
+        if missing:
+            raise ValueError(f"{name} fehlt {sorted(missing)}")
+    return levels
+
+
+def atlas(files, pages):
+    palette, pixels = files["col"][8:], files["tex"]
+    if len(palette) != 768 or not (pages - 1) * PAGE + 256 <= len(pixels) <= 17 * PAGE:
+        raise ValueError("Ungültige Palette oder Textur")
+    # Four columns keep even the largest atlas below 2048 pixels per axis.
+    rows = (pages + 3) // 4
+    pixels = pixels.ljust(rows * 4 * PAGE, b"\0")
+    indices = b"".join(pixels[i:i+256] for row in range(rows) for y in range(256)
+                       for i in ((row * 4 + col) * PAGE + y * 256 for col in range(4)))
+    rgba = bytearray(len(indices) * 4)
+    for channel in range(3):
+        rgba[channel::4] = indices.translate(palette[channel::3])
+    rgba[3::4] = indices.translate(b"\0" + b"\xff" * 255)
+    return rows, rgba
+
+
+def sections(files):
+    plc, mesh, tri = (files[key] for key in ("plc", "msh", "tri"))
+    count, = struct.unpack_from("<I", plc)
+    if not 0 < count <= 2048 or len(plc) != 4 + 20 * count:
+        raise ValueError("Ungültige Abschnittsliste")
+    offset = 0
+    for i, (word, flags, px, py, pz) in enumerate(struct.iter_unpack("<5i", plc[4:])):
+        if word * 4 != offset:
+            raise ValueError("Ungültiger Mesh-Offset")
+        nv, nf = struct.unpack_from("<II", mesh, offset)
+        offset += 8
+        end = offset + nv * 12
+        if end + nf * 44 > len(mesh):
+            raise ValueError("Mesh abgeschnitten")
+        vertices = [((px+x)*XZ, (py-y)*Y, (pz+z)*XZ)
+                    for x, y, z in struct.iter_unpack("<iii", mesh[offset:end])]
+        offset = end + nf * 44
+        kind = flags & 0xfff
+        gate = None
+        # Some scenery sections have no TRI record. Road entries reference
+        # the two edges across the beginning of a section, in driving order.
+        if kind <= 8 and 4 + (i+1)*500 <= len(tri):
+            a, b = struct.unpack_from("<H20xH", tri, 5 + i*500)
+            if max(a, b) < nv and 4 < math.dist(vertices[a], vertices[b]) < 50:
+                gate = vertices[a], vertices[b]
+        yield kind, gate, vertices, struct.iter_unpack("<10IHH", mesh[end:offset])
+    if offset != len(mesh):
+        raise ValueError("Unerwartetes Mesh-Ende")
+
+
+def project_gate(marker, triangles):
+    # The midpoint of a wide, cambered gate may be above the surface.
+    # Sample just inside the section and discard markers over a void.
+    x, y, z, yaw = marker
+    for distance in (1.8, 3.5, 0.5):
+        px, pz = x - distance*math.sin(yaw), z - distance*math.cos(yaw)
+        for a, b, c in triangles:
+            ux, uz, vx, vz = b[0]-a[0], b[2]-a[2], c[0]-a[0], c[2]-a[2]
+            det = ux*vz - uz*vx
+            if abs(det) < 0.0001:
+                continue
+            u = ((px-a[0])*vz - (pz-a[2])*vx) / det
+            v = ((pz-a[2])*ux - (px-a[0])*uz) / det
+            if u >= 0 and v >= 0 and u+v <= 1:
+                height = a[1] + u*(b[1]-a[1]) + v*(c[1]-a[1])
+                if abs(height-y) < 3:
+                    return px, height, pz, yaw
+    return None
+
+
+def jumps(entries):
+    # Paired ramps, plus the interrupted road over the Canadian waterfall.
+    for i, (kind, gate, triangles) in enumerate(entries[:-1]):
+        if not gate or not triangles:
+            continue
+        j = i+1
+        while j < len(entries) and entries[j][0] == 50:
+            j += 1
+        if j == len(entries):
+            break
+        next_kind, target, landing = entries[j]
+        if not target or not (kind == next_kind == 7 or (kind == next_kind == 2 and j > i+1)):
+            continue
+        dx, dz = target[0]-gate[0], target[2]-gate[2]
+        length = math.hypot(dx, dz)
+        if length < 25 or length > 80:
+            continue
+        def forward(p):
+            return ((p[0]-gate[0])*dx + (p[2]-gate[2])*dz) / length
+        far = max(forward(p) for tri in triangles for p in tri)
+        lip = {p for tri in triangles for p in tri if forward(p) > far-3}
+        if len(lip) >= 2:
+            exit_point = tuple(sum(axis)/len(axis) for axis in zip(*lip))
+            destination = project_gate(target, landing)
+            if destination:
+                yield (*exit_point, *destination)
+
+
+def geometry(files):
+    positions, texture, road, rails = bytearray(), [], bytearray(), bytearray()
+    pages, start, gates = 0, None, []
+    sides, borders, entries = {}, set(), []
+    parts = list(sections(files))
+    centers = [a for kind, gate, _, _ in parts if gate for a in gate]
+    for kind, gate, points, faces in parts:
+        # Some object templates sit in empty space outside the playable map.
+        if kind >= 200 and points and not any(math.dist(points[0], p) < 70 for p in centers):
+            continue
+        triangles = []
+        marker = None
+        if gate:
+            a, b = gate
+            yaw = math.atan2(a[2]-b[2], b[0]-a[0])
+            center = tuple((x+y)/2 for x, y in zip(a, b))
+            marker = (*center, yaw)
+        for flags, i, j, k, u, v, s, t, w, h, _, page in faces:
+            if max(i, j, k) >= len(points) or page > 16 or max(u, v, s, t, w, h) > 65536:
+                raise ValueError("Ungültiges Dreieck")
+            pages = max(pages, page+1)
+            surface = flags >> 16
+            p, q, r = points[i], points[j], points[k]
+            triangle = struct.pack("<9f", *p, *q, *r)
+            positions.extend(triangle)
+            for x, y in ((u, v), (s, t), (w, h)):
+                texture.append(((page % 4 + x/65536)/4, page//4 + y/65536))
+            if kind <= 8 and surface < 78:
+                road.extend(triangle)
+                triangles.append((p, q, r))
+            # Guard only longitudinal pavement edges adjoining scenery.
+            # Unconnected edges at jumps or across a fork stay open.
+            for x, y in ((p, q), (q, r), (r, p)):
+                edge = tuple(sorted((x, y)))
+                if surface >= 78:
+                    borders.add(edge)
+                elif gate:
+                    dx, dz = x[0]-y[0], x[2]-y[2]
+                    along = abs(dx*math.sin(yaw) + dz*math.cos(yaw))
+                    if along > 0.68 * math.hypot(dx, dz):
+                        sides[edge] = sides.get(edge, 0)+1
+        entries.append((kind, marker, triangles))
+        if marker and kind in (0, 1, 2, 4, 5, 6):
+            safe = project_gate(marker, triangles)
+            if kind == 1:
+                start = safe
+            elif safe:
+                gates.append(safe)
+    for (a, b), count in sides.items():
+        if count == 1 and (a, b) in borders:
+            c, d = (a[0], a[1]+1.4, a[2]), (b[0], b[1]+1.4, b[2])
+            rails.extend(struct.pack("<18f", *a, *b, *c, *b, *d, *c))
+    if not start or not road:
+        raise ValueError("Start oder Fahrbahn fehlt")
+    rows, pixels = atlas(files, pages)
+    ramps = list(jumps(entries))
+    header = struct.pack("<4s6I", b"VQT1", rows, len(positions)//36, len(road)//36,
+                         len(rails)//36, len(gates)+1, len(ramps))
+    markers = b"".join(struct.pack("<4f", *g) for g in [start, *gates])
+    markers += b"".join(struct.pack("<7f", *r) for r in ramps)
+    uv = b"".join(struct.pack("<2f", u, v/rows) for u, v in texture)
+    return header + markers + positions + uv + road + rails + pixels
+
+
+def convert(path, output=OUTPUT):
+    levels = read_levels(path)
+    output.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output) as temp:
+        for name, files in levels.items():
+            try:
+                data = geometry(files)
+            except (struct.error, ValueError) as error:
+                raise ValueError(f"{name} – {error}") from error
+            (Path(temp) / (name + ".vqt")).write_bytes(data)
+            print(name, "Atlaszeilen, Dreiecke, Fahrbahn, Banden, Rücksetzpunkte, Sprünge",
+                  struct.unpack_from("<6I", data, 4))
+        for file in Path(temp).iterdir():
+            file.replace(output / file.name)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("--output", type=Path, default=OUTPUT)
+    args = parser.parse_args()
+    convert(args.archive, args.output)

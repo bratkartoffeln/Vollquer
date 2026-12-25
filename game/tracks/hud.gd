@@ -1,0 +1,71 @@
+extends Control
+const Level = preload("level.gd")
+const INK := Color("0d1926ed")
+const GOLD := Color("ffbe37")
+const MINT := Color("43e8bb")
+var expanded := false
+var title := ""
+var info := ""
+var speed := 0
+var charge := 0
+var map := Node2D.new()
+var roads := PackedVector2Array()
+var center := Vector2.ZERO
+var zoom := 1.0
+var marker := Vector2.ZERO
+var yaw := 0.0
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(map)
+	map.show_behind_parent = true
+	map.draw.connect(_route)
+
+func project(point: Vector3) -> Vector2:
+	return (Vector2(point.x,point.z)-center)*zoom+Vector2(1164,116)
+
+func setup(level: Level, index: int, vehicle: String) -> void:
+	title = "%02d   /   %s     ·     %s" % [index+1,Level.TITLES[index].to_upper(),vehicle]
+	var bounds := Rect2(Vector2(level.points[0].x,level.points[0].z),Vector2.ZERO)
+	for v in level.road:
+		bounds = bounds.expand(Vector2(v.x,v.z))
+	center = bounds.get_center()
+	zoom = 158/maxf(1,maxf(bounds.size.x,bounds.size.y))
+	roads.clear()
+	for v in level.road:
+		roads.append(project(v))
+	map.queue_redraw()
+
+func _route() -> void:
+	map.draw_rect(Rect2(1068,20,192,192),INK)
+	for i in range(0,roads.size(),3):
+		var a := roads[i]
+		var b := roads[i+1]
+		var c := roads[i+2]
+		if absf((b-a).cross(c-a)) > 0.001:
+			map.draw_primitive(PackedVector2Array([a,b,c]),PackedColorArray([Color("b1d3d9")]),PackedVector2Array())
+
+func _text(at: Vector2, value: String, size: int, color := Color.WHITE) -> void:
+	draw_string(ThemeDB.fallback_font,at,value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
+
+func _draw() -> void:
+	draw_rect(Rect2(20,20,420,82),INK)
+	_text(Vector2(38,49),title,19,MINT)
+	_text(Vector2(38,85),"%03d km/h" % speed,24)
+	_text(Vector2(200,82),"TURBO",15,GOLD)
+	draw_rect(Rect2(268,68,150,13),Color("354753"))
+	draw_rect(Rect2(268,68,1.5*charge,13),GOLD)
+	draw_circle(marker,6,INK)
+	draw_circle(marker,4,GOLD)
+	draw_line(marker,marker+Vector2.UP.rotated(-yaw)*11,GOLD,3,true)
+	draw_rect(Rect2(20,656,1240,44),INK)
+	_text(Vector2(38,684),"1–7   Strecke      F1–F3   Wagen      R   Zurücksetzen      Shift   Turbo      M   Übersicht      Esc   Menü",17)
+	_text(Vector2(1068,684),"FREIE FAHRT",17,MINT)
+	if expanded:
+		draw_rect(Rect2(20,124,206,278),INK)
+		_text(Vector2(38,157),"STRECKEN",17,MINT)
+		for i in Level.TITLES.size():
+			_text(Vector2(38,192+31*i),"%d    %s" % [i+1,Level.TITLES[i]],18)
+	if info:
+		draw_rect(Rect2(440,118,400,44),INK)
+		draw_string(ThemeDB.fallback_font,Vector2(440,148),info,HORIZONTAL_ALIGNMENT_CENTER,400,21,GOLD)
