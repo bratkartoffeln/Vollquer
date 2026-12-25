@@ -1,0 +1,4 @@
+# Godot editor caches (both independent projects)
+**/.godot/
+**/__pycache__/
+*.pyc
