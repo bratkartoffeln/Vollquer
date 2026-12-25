@@ -16,8 +16,8 @@ var menu := Control.new()
 var hud := Control.new()
 var result := Control.new()
 var values: Array[Button] = []
-var choices := [2,0,0,2]
-var rows := [["Zeitfahrt","Einzelrennen","Club  ·  7 Gegner"],["Kiesel 73","Kranich S","Wildling"],["Normalrichtung","Gegenrichtung"],[]]
+var choices := [3,0,0,2]
+var rows := [["Zeitfahrt","Einzelrennen","Club pur","Freies Rennen"],["Kiesel 73","Kranich S","Wildling"],["Normalrichtung","Gegenrichtung"],[]]
 var selected := 0
 var info: Label
 var clock: Label
@@ -102,7 +102,7 @@ func build_menu(track: Track) -> void:
 	marker = _label(menu,418,425,20,"",Color.WHITE)
 	_label(menu,126,530,18,"Werkhalle    ·    Asphalt    ·    1.064 m",MINT)
 	_label(menu,126,562,18,"Gießhof       ·    Schotter   ·    1.003 m",GOLD)
-	_label(menu,126,604,15,"Serienwagen     /     Ohne Extras und Schaden",MUTED)
+	_label(menu,126,604,15,"Serienwagen     /     30 s Nachlauf im Fahrerfeld",MUTED)
 	_label(menu,731,98,19,"RENNEN EINRICHTEN",GOLD)
 	for i in 4:
 		var y := 149+i*72
@@ -142,7 +142,8 @@ func _refresh() -> void:
 	marker.text = "START   →" if choices[2] == 0 else "←   START"
 	info.text = ["Persönlicher Geist   ·   Reset macht Runde ungültig",
 		"Solo   ·   Die Uhr läuft beim Reset weiter",
-		"Club   ·   7 Gegner   ·   30 s Nachlauf"][choices[0]] + "\n↑ ↓   Auswahl      ← →   Ändern"
+		"7 Gegner   ·   Ohne Extras und Schaden",
+		"7 Gegner   ·   Schub, Schaden und Extras"][choices[0]] + "\n↑ ↓   Auswahl      ← →   Ändern"
 
 func handle(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_accept"):
@@ -201,7 +202,7 @@ func update_race(race: Director, record: float, message: String) -> void:
 	clock.text = Director.clock(d.finish if is_finite(d.finish) else maxf(race.tick-d.lap_start,0))
 	best.text = "Bestzeit    "+Director.clock(record)+"     ·     "+("Zeitfahrt" if race.trial else "Rennen")
 	if race.drivers.size() > 1:
-		best.text = "Bestzeit    "+Director.clock(record)+"     ·     Club"
+		best.text = "Bestzeit    "+Director.clock(record)+"     ·     "+("Freies Rennen" if d.systems else "Club")
 	lights.visible = race.tick < 90
 	if lights.visible:
 		for i in 3:
@@ -245,20 +246,36 @@ func _table(race: Director) -> void:
 		cell.free()
 	var player := race.drivers[0]
 	var place := race.results.find(player)+1
-	result_title.text = "CLUB    /    "+("DNF" if player.dnf else "Platz %d von 8" % place)
-	_row(["PL.","FAHRER","GESAMT","BESTE RUNDE","RESETS"],MUTED)
+	result_title.text = ("FREIES RENNEN    /    " if player.systems else "CLUB    /    ")+("DNF" if player.dnf else "Platz %d von 8" % place)
+	standings.columns = 7 if player.systems else 5
+	if player.systems:
+		_row(["PL.","FAHRER","GESAMT","RÜCKST.","BESTE","SCHADEN","RESET"],MUTED)
+	else:
+		_row(["PL.","FAHRER","GESAMT","BESTE RUNDE","RESETS"],MUTED)
 	for i in race.results.size():
 		var d := race.results[i]
 		var name: String = NAMES[d.slot]
 		if d.slot:
 			name = "#%d   %s" % [10+d.slot,name]
-		_row([str(i+1),name,"DNF" if d.dnf else Director.clock(d.finish),
-			Director.clock(d.best),str(d.resets)],MINT if d.slot == 0 else Color.WHITE)
+		var data := [str(i+1),name,"DNF" if d.dnf else Director.clock(d.finish)]
+		if player.systems:
+			data.append("–" if d.dnf or i == 0 else "+%.3f" % ((d.finish-race.results[0].finish)/Director.HZ))
+			data.append(Director.clock(d.best))
+			data.append("%.1f" % d.systems.damage.reduce(func(a,b): return a+b))
+		else:
+			data.append(Director.clock(d.best))
+		data.append(str(d.resets))
+		_row(data,MINT if d.slot == 0 else Color.WHITE)
+	if player.systems:
+		details.visible = true
+		details.position = Vector2(292,436)
+		details.text = "Extras genutzt   %d     ·     Service   %d     ·     %s" % [
+			player.systems.used,player.systems.services,player.reason if player.reason else "Keine Rücksetzung"]
 
 func _row(columns: Array, color: Color) -> void:
 	for i in columns.size():
-		var label := _label(standings,0,0,18,columns[i],color)
-		label.custom_minimum_size.x = [46,166,154,166,75][i]
+		var label := _label(standings,0,0,16 if columns.size() == 7 else 18,columns[i],color)
+		label.custom_minimum_size.x = [36,116,96,88,98,90,58][i] if columns.size() == 7 else [46,166,154,166,75][i]
 
 func show_result(race: Director, previous: float, message: String) -> void:
 	hud.hide()
@@ -269,6 +286,7 @@ func show_result(race: Director, previous: float, message: String) -> void:
 	if standings.visible:
 		_table(race)
 		return
+	details.position = Vector2(292,190)
 	var d := race.drivers[0]
 	result_title.text = "KRANBOGEN    /    "+("ZEITFAHRT" if race.trial else "ZIEL")
 	var delta := "Erste Bestzeit" if previous == INF else "%+.3f s zum Geist" % ((d.best-previous)/120.0)

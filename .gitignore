@@ -2,3 +2,6 @@
 **/.godot/
 **/__pycache__/
 *.pyc
+
+# Local playable Linux packages
+/build/Vollquer-*-linux-x86_64.tar.gz

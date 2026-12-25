@@ -1,6 +1,6 @@
 # Projektstand
 
-Vorbereitung am 25.12.2026. Die Daten- und Technikprobe wurden unter Linux mit Python und Godot 4.8-stable ausgeführt. Alle acht Datenprüfungen und der unabhängige Jolt-/ENet-Kurztest bestanden. M00 ist am 25.12.2026 abgeschlossen: Das eigenständige Grundprojekt unter `game/` wurde mit Godot 4.8-stable, Jolt und 120 Hz eingerichtet und geprüft. M01 ist ebenfalls abgeschlossen. M02 ist technisch umgesetzt. Die Abnahme durch Menschen steht noch aus. M03 und M04 sind abgeschlossen. M05 hat die automatische Abnahme bestanden. Die menschliche Einschätzung der Club-Schwierigkeit steht aus.
+Vorbereitung am 25.12.2026. Die Daten- und Technikprobe wurden unter Linux mit Python und Godot 4.8-stable ausgeführt. Alle acht Datenprüfungen und der unabhängige Jolt-/ENet-Kurztest bestanden. M00 ist am 25.12.2026 abgeschlossen: Das eigenständige Grundprojekt unter `game/` wurde mit Godot 4.8-stable, Jolt und 120 Hz eingerichtet und geprüft. M01 ist ebenfalls abgeschlossen. M02 ist technisch umgesetzt. Die Abnahme durch Menschen steht noch aus. M03 und M04 sind abgeschlossen. M05 und M06 haben die automatische Abnahme bestanden. Die erste Linux-Demo liegt vor. Die menschliche Einschätzung der Club-Schwierigkeit steht aus.
 
 ## Arbeitsliste
 
@@ -10,7 +10,7 @@ Vorbereitung am 25.12.2026. Die Daten- und Technikprobe wurden unter Linux mit P
 - [x] [M03 · Kranbogen bauen](prompts/M03.md)
 - [x] [M04 · Erstes vollständiges Rennen](prompts/M04.md)
 - [x] [M05 · Das erste Fahrerfeld](prompts/M05.md)
-- [ ] [M06 · Kontakt, Schub und Extras](prompts/M06.md)
+- [x] [M06 · Kontakt, Schub und Extras](prompts/M06.md)
 - [ ] [M07 · Erste Netzpartie](prompts/M07.md)
 - [ ] [M08 · Online-Fahrgefühl absichern](prompts/M08.md)
 - [ ] [M09 · Werkstatt und Profil](prompts/M09.md)
@@ -141,3 +141,15 @@ Die menschliche Abnahme von M02 bleibt offen. Der nächste Meilenstein ist weite
 **Prüfungen.** `godot --headless --path game --fixed-fps 30 --script tests/club.gd` bestand einschließlich des blockierten Fahrers. Die Serie lässt sich mit `godot --headless --path game --fixed-fps 15 --script tests/field.gd -- 0 40` wiederholen. `python3 tools/check_field.py reports/M05/feld.log` prüft die gespeicherten Läufe. `python3 -m unittest discover -s tests -v` bestand mit 15 Tests, `godot --headless --path probe --script prueflauf.gd` mit 7.680 Bodentreffern und lokalem ENet. Beide direkten Starts, 218 Godot-Prüfungen, 20 M01-Kurzläufe, Prüfgelände, Handling, T01 und M04 einschließlich Geist bestanden. Der isolierte Linux-Pakettest umfasste die Grundprüfungen, den Club-Test und ein vollständiges Feldrennen. Die vier Spielaufnahmen wurden geprüft. [Befehle und Grenzen](reports/M05/README.md#weitere-prüfungen).
 
 **Offen.** Die Schwierigkeit im Club und die Unterscheidbarkeit der drei Wagen aus M02 müssen noch von Menschen bewertet werden. Nächster Entwicklungsauftrag ist [M06 · Kontakt, Schub und Extras](prompts/M06.md).
+
+## M06 · 25.12.2026 · Version 0.0.8
+
+**Freies Rennen.** Mit `godot --path game -- --rennen` oder 8 die Auswahl öffnen. Enter startet drei Runden gegen sieben Club-Gegner. Shift hält den Schub, E löst ein Extra aus. Das HUD zeigt vier Schadenszonen, Ladung, Slot, aktive Sperren und die Werkhalle. Club pur, Zeitfahrt und Einzelrennen bleiben erhalten. Die portable Linux-Demo liegt lokal unter `build/Vollquer-0.0.8-linux-x86_64.tar.gz`. Nach dem Entpacken im Paketordner `./Vollquer` starten. [Bedienung und Paketbau](game/README.md#linux-demo)
+
+**Dateien.** Neu sind `game/race/{systems,equipment,instruments}.gd`, `game/tests/{impact,equipment,demo}.gd` samt UIDs, `tools/package_demo.py` und [reports/M06](reports/M06/README.md). Änderungen an `game/drive/kiesel.gd`, `game/race/{director,session,display,club}.gd`, `game/scripts/start.gd`, `game/tests/{club,field}.gd`, beiden README-Dateien, diesem Status und `.gitignore`. Die Radbibliotheken und der Katalog sind unverändert.
+
+**Abnahme.** Die beiden Läufe mit Startwert 73 und der Lauf in Gegenrichtung endeten mit jeweils acht von acht Wagen im Ziel. Beim Neustart blieben Reihenangebot und Platzierung gleich. Die Zielzeiten wichen um höchstens 0,449 s ab. 200 von 200 Anfahrten auf eine 20 cm starke Bande mit Schub blieben ohne Durchbruch. Der Frontaufprall verursachte bei 20, 40 und 60 km/h insgesamt 1,33, 13,18 und 37,35 Punkte. Zwei Sekunden Streifen zählten einmal. Acht Wagen in der Engstelle, alle Extras, Service, Schutzfristen, Doppelaufnahme, kombinierte Eingaben, Dachreset und Luftphase bestanden.
+
+**Prüfungen.** `python3 -m unittest discover -s tests -v` bestand mit 15 Tests, `godot --headless --path probe --script prueflauf.gd` mit 7.680 Treffern und lokalem ENet. Im Spiel liefen `godot --headless --path game --fixed-fps 30 --script tests/impact.gd`, derselbe Aufruf für `tests/equipment.gd` sowie `godot --headless --path game --fixed-fps 15 --script tests/demo.gd`. Die bisherigen Kurz- und Fahrprüfungen, zwei Club-Rennen und das entpackte Paket einschließlich eines gerenderten Rennens bestanden. [Befehle, Messungen und Aufnahmen](reports/M06/README.md)
+
+**Offen.** Der Versuch mit fünf neuen Fahrern steht aus. Das betrifft auch den Fahrzeugvergleich aus M02 und die Schwierigkeit aus M05. Windows, physisches Gamepad und Zielhardware bleiben ungeprüft. Nächster Entwicklungsauftrag ist [M07 · Erste Netzpartie](prompts/M07.md).

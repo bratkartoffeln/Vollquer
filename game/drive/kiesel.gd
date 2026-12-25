@@ -13,6 +13,11 @@ const HZ := 120
 const EASY := "Easy"
 const ADVANCED := "Advanced"
 
+const Systems = preload("../race/systems.gd")
+var systems: Systems
+var before_velocity: Vector3
+var before_spin: Vector3
+var before_position: Vector3
 var model: String
 var stock_id: String
 var front_drive := 1.0
@@ -129,6 +134,9 @@ func setup(candidate: String, stock: Dictionary) -> void:
 
 func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 	global_transform = Transform3D(Basis(Vector3.UP, yaw), at)
+	if systems:
+		systems.contacts.clear()
+		systems.inverted = 0
 	linear_velocity = -global_basis.z * speed
 	driving_forward = false
 	reversing = false
@@ -217,6 +225,11 @@ func step(dt: float, gas: float, brake: float, steer: float, handbrake: bool = f
 	var t := clampf(rpm / 1000.0 - 1, 0, 5.999)
 	var torque := lerpf(TORQUE[int(t)], TORQUE[int(t)+1], fmod(t, 1))
 	var drive := torque * torque_scale * gas * ratio * 0.90 * 0.5 if rpm < 6900 and shift_left == 0 else 0.0
+	if systems:
+		before_velocity = linear_velocity
+		before_spin = angular_velocity
+		before_position = global_position
+		drive *= systems.factor(0)*(1.35 if systems.boosting else 1.0)
 	shift_left = maxi(0, shift_left - 1)
 	contacts = 0
 	var rolling := 0.0
@@ -238,6 +251,8 @@ func step(dt: float, gas: float, brake: float, steer: float, handbrake: bool = f
 			braking *= 0.12
 		if handbrake and not front:
 			braking += 1400
+		if systems:
+			braking *= systems.factor(2)
 		var moment := 0.012 * ratio * ratio if axle > 0 else 0.0
 		if w is Easy:
 			w.process_torque(wheel_drive, moment, braking, false, dt)
@@ -249,17 +264,23 @@ func step(dt: float, gas: float, brake: float, steer: float, handbrake: bool = f
 			contacts += 1
 			var loose: bool = w.get_collider().is_in_group("Gravel")
 			rolling += 0.029 if loose else 0.012
+			var profile := 1.12 if systems and loose and systems.tick < systems.grip_until else 1.0
+			var grip := systems.lateral() if systems else 1.0
+			if profile != 1.0 or grip != 1.0:
+				var tire: Vector2 = w.force_vector if w is Easy else Vector2(w.force_vec.x,w.force_vec.y)
+				var correction_force := w.global_basis.x*tire.x*(profile*grip-1)+w.global_basis.z*tire.y*(profile-1)
+				apply_force(correction_force,w.get_collision_point()-global_position)
 			if not handbrake:
-				_corner(w,loose,speed)
+				_corner(w,loose,speed,profile,grip)
 		elif (w.force_vector if w is Easy else w.force_vec).length_squared() > 0.000001:
 			airborne_force = true
-	apply_central_force(-linear_velocity * linear_velocity.length() * 0.5 * 1.225 * drag_area)
+	apply_central_force(-linear_velocity * linear_velocity.length() * 0.5 * 1.225 * drag_area * (0.7 if systems and systems.tick < systems.wind_until else 1.0))
 	apply_central_force(-global_basis.z * clampf(speed, -1, 1) * mass * 9.8 * rolling / 4)
 
 # Extra lateral response at axle height. The tyre model already applies its own
 # force at the contact patch. Keep that weight transfer and leave straight-line
 # traction alone. Braking and throttle consume part of the lateral budget.
-func _corner(w: RayCast3D, loose: bool, speed: float) -> void:
+func _corner(w: RayCast3D, loose: bool, speed: float, profile: float, grip: float) -> void:
 	var load_n: float = w.spring_force if w is Easy else w.y_force
 	var fx: float = w.force_vector.x if w is Easy else w.force_vec.x
 	var fz: float = w.force_vector.y if w is Easy else w.force_vec.y
@@ -271,9 +292,24 @@ func _corner(w: RayCast3D, loose: bool, speed: float) -> void:
 	var limit := load_n*mu*gain*sqrt(1-longitudinal*longitudinal)
 	var extra := clampf(fx*gain,-limit,limit)-fx
 	var side := w.global_basis.x.slide(w.get_collision_normal()).normalized()
-	apply_force(side*extra*smoothstep(1,5,absf(speed)),global_basis.z*w.position.z)
+	apply_force(side*extra*profile*grip*smoothstep(1,5,absf(speed)),global_basis.z*w.position.z)
+
+func approach_at(point: Vector3) -> Vector3:
+	return before_velocity+before_spin.cross(point-before_position)
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	# Jolt has already resolved the impact here. Use both poses from before the step.
+	if systems:
+		for i in state.get_contact_count():
+			var body := state.get_contact_collider_object(i)
+			if not body or not (body.is_in_group("Bande") or body.has_method("approach_at")):
+				continue
+			var point := state.get_contact_local_position(i)
+			var v := approach_at(point)
+			if body.has_method("approach_at"):
+				v -= body.approach_at(point)
+			var normal := state.get_contact_local_normal(i)
+			systems.impact(body.get_instance_id(),-v.dot(normal),state.transform.basis.inverse()*normal)
 	for i in state.get_contact_count():
 		var body := state.get_contact_collider_object(i)
 		if not body is StaticBody3D or not body.is_in_group("Bande"):

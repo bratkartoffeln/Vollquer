@@ -45,11 +45,12 @@ func _init(seat: int, start_seed: int, lines: Array, at: Vector3) -> void:
 	_choose(lines,0,at)
 	lane_until = 2*HZ
 
-func _choose(lines: Array, current: int, at: Vector3) -> void:
+func _choose(lines: Array, current: int, at: Vector3, service := false) -> void:
 	lap = current
 	factor = rng.randf_range(0.90,0.95)
 	# With no damage or boost the shorter path saves distance, but has less grip.
 	var yard := rng.randf() < (0.65 if slot%2 else 0.35)
+	yard = yard and not service
 	line = lines[int(yard)]
 	index = line.nearest(at,0,23)
 	routes.append("G" if yard else "W")
@@ -118,7 +119,7 @@ func input(tick: int, d: Director.Driver, cars: Array[Car], lines: Array) -> Fra
 	if tick < response or tick < d.hold_until or d.finish != INF:
 		return frame
 	if d.laps.size() != lap:
-		_choose(lines,d.laps.size(),car.position)
+		_choose(lines,d.laps.size(),car.position,d.systems != null and d.systems.damage.max() > 15)
 	index = line.nearest(car.position,index)
 	# If contact pushed the car into the other route, follow the road it is on.
 	if index > line.entry and index < line.exit_index and car.position.distance_squared_to(line.points[index]) > 49:
@@ -162,6 +163,17 @@ func input(tick: int, d: Director.Driver, cars: Array[Car], lines: Array) -> Fra
 		# Ease off the rear axle while it is still rotating after turn-in.
 		frame.gas *= 1.0-smoothstep(0.35,1.05,absf(car.angular_velocity.y))
 	frame.brake = clampf((speed-target_speed)*0.24,0,1)
+	if d.systems and tick >= d.protected_until:
+		var s := d.systems
+		frame.boost = frame.gas > 0.7 and absf(frame.steer) < 0.16 and speed > 12 and cruise > 24
+		if s.item and tick%PLAN == slot:
+			match s.item:
+				1: frame.item = s.energy <= 60
+				2: frame.item = s.damage.max() > 0
+				3: frame.item = true
+				4,5,6: frame.item = tick >= 5*HZ
+				7: frame.item = line.shortcut and index >= line.entry-5 and index < line.exit_index
+				8: frame.item = cruise > 24
 	if frame.brake > 0.05:
 		braking += 1
 	lane_ticks[lane+1] += 1

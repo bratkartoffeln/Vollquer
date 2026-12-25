@@ -1,6 +1,6 @@
 # Vollquer – Nachtschicht in Funkenau
 
-Spielentwurf und Arbeitsordner für Codex, Stand 25.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden gegen sieben Club-Gegner. Die Pfeiltasten ändern Modus, Wagen, Richtung und Rundenzahl. Einzelrennen und Zeitfahrt bleiben als Solo-Modi verfügbar. Die Zeitfahrt speichert deine beste gültige Runde als Geist. [Messwerte und Aufnahmen](reports/M05/README.md).
+Spielentwurf und Arbeitsordner für Codex, Stand 25.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du das freie Rennen über drei Runden gegen sieben Gegner. Halte **Shift** für Schub und nutze **E** für das gesammelte Extra. Der Schraubenschlüssel zeigt den Service. Mit den Pfeiltasten wählst du Wagen, Richtung, Runden und Modus. Club pur, Einzelrennen und Zeitfahrt mit Geist bleiben verfügbar. [Demo und Tests](reports/M06/README.md).
 
 Für die freie Fahrt wählst du 6 oder 7, für das Prüfgelände 1–5. F1–F3 wechseln dort den Wagen. Esc öffnet die Steuerung und Fahrhilfen.
 
@@ -9,7 +9,7 @@ Für die freie Fahrt wählst du 6 oder 7, für das Prüfgelände 1–5. F1–F3 
 1. ZIP in ein eigenes, beschreibbares Verzeichnis entpacken. Diesen Ordner in Codex öffnen. Beim Einfügen in ein bestehendes Repository eigene Dateien wie README.md beibehalten, etwa durch einen separaten Unterordner.
 2. Das Grundprojekt unter `game/` ist eingerichtet; [Start und Tests](game/README.md) sind dokumentiert. Die Probe im Unterverzeichnis `probe/` hat ein eigenes project.godot und bleibt unverändert.
 3. Am Ende des Auftrags den [Stand](STATUS.md) und die Testergebnisse prüfen. Für weitere Arbeit [FOLGEPROMPT.txt](FOLGEPROMPT.txt) nutzen. Alle 18 Einzelaufträge sind in STATUS.md verlinkt.
-4. Der Stand der Abnahme steht in [STATUS.md](STATUS.md). Ein Rennen mit drei wählbaren Wagen, sieben Bots und allen Extras ist das Ziel von M06.
+4. Der Stand der Abnahme steht in [STATUS.md](STATUS.md). Die [Linux-Demo](game/README.md#linux-demo) enthält drei wählbare Wagen, sieben Bots und acht Extras.
 
 ## Arbeitsgrundlage
 

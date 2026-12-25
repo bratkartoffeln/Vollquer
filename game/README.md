@@ -1,14 +1,42 @@
-# Vollquer · Das erste Fahrerfeld · M05
+# Vollquer · Kontakt, Schub und Extras · M06
 
-Öffne mit `godot --path game -- --rennen` das [Rennmenü](../reports/M05/auswahl.png). Aus der freien Fahrt kommst du mit **8** dorthin. ↑ und ↓ wählen die Zeile, ← und → ändern den Wert. Alternativ klickst du auf einen Wert, um weiterzuschalten. **Enter** startet den Lauf mit einer bis neun Runden.
+Öffne mit `godot --path game -- --rennen` das [Rennmenü](../reports/M06/auswahl.png). Aus der freien Fahrt kommst du mit **8** dorthin. ↑ und ↓ wählen die Zeile, ← und → ändern den Wert. Alternativ klickst du auf einen Wert, um weiterzuschalten. **Enter** startet den Lauf mit einer bis neun Runden.
 
-- **Club** ist mit drei Runden voreingestellt. Du startest vorne links gegen sieben Gegner. Die Kamera zeigt zuerst alle acht Wagen und markiert deinen mit „DU“. Die Platzierung steht links oben. Nach dem ersten Zieleinlauf hast du noch höchstens 30 Sekunden. Wer dann noch unterwegs ist, erscheint als DNF in der [Ergebnistabelle](../reports/M05/ziel.png).
+- **Freies Rennen** ist mit drei Runden voreingestellt. Du startest vorne links gegen sieben Gegner. Die Kamera zeigt zuerst alle acht Wagen und markiert deinen mit „DU“. Die Platzierung steht links oben. Nach dem ersten Zieleinlauf hast du noch höchstens 30 Sekunden. Wer dann noch unterwegs ist, erscheint als DNF in der [Ergebnistabelle](../reports/M06/ziel.png).
+- **Club pur** nutzt dasselbe Fahrerfeld ohne Schaden, Schub und Extras.
 - **Zeitfahrt** beginnt direkt an der Messlinie. Eine Rücksetzung macht die aktuelle Runde ungültig. Der türkisfarbene Geist deiner besten gültigen Runde hat keine Kollision. Er wird lokal in `user://ghost-*.bin` für die Kursversion, Richtung, Regeln, Wagen, Radmodell und Fahrhilfen gespeichert.
 - **Einzelrennen** beginnt auf Startplatz 1. Die Uhr läuft ab Grün. Die erste Querung der Ziellinie zählt noch keine Runde. Hier fährst du allein.
 - Passiere K1 bis K4 in der angezeigten Richtung und fahre dann durchs Ziel. Zwischen K2 und K3 kannst du jede Runde neu wählen. Ein verpasstes Pflichttor führt zurück zum letzten bestätigten Anker. Bei einer Rücksetzung stehst du 1,5 s bei laufender Uhr.
 - **Enter** startet erneut. Mit **8** wechselst du zur Auswahl. Esc pausiert während der Fahrt und führt aus Auswahl oder Ergebnis zurück zur freien Fahrt. Fahrhilfen, die du im Rennen änderst, gelten ab dem nächsten Start. Das Radmodell wählst du vor dem Lauf in der freien Fahrt mit Tab.
 
-[Prüfbericht, Feldrennen und Bilder](../reports/M05/README.md)
+[Prüfbericht, Feldrennen und Bilder](../reports/M06/README.md)
+
+## Freies Rennen
+
+Halte **Shift** oder **RB** beim Beschleunigen. Schub erhöht das Drehmoment um 35 Prozent. Der Speicher startet mit 50 Einheiten. Nach einer Sekunde ohne Schub lädt er am Boden über 20 km/h wieder. Auf der Minikarte markiert ein Schraubenschlüssel die Werkhalle. Dort reparierst du pro Runde 25 Schadenspunkte oder erhältst bei intaktem Wagen 35 Schub.
+
+Fahre über eine der drei farbigen Markierungen. **E** oder **X** setzt das Extra ein. Du kannst einen Gegenstand tragen. Eine verfehlte Attacke bleibt im Slot. Die ersten fünf Sekunden sind Angriffe gesperrt.
+
+| Markierung | Wirkung |
+| --- | --- |
+| SCHUB | Schubkapsel für bis zu 45 Einheiten |
+| + FIX | Flicken für bis zu 20 Punkte am stärksten beschädigten System |
+| SCHILD | Vier Sekunden Schutz vor einem Angriff oder halber Schaden beim nächsten Stoß |
+| PAD | Klebepad hinter dem Wagen. Nach 0,6 s scharf, nach 6 s verschwunden |
+| STOSS | Luftstoß gegen den nächsten sichtbaren Gegner im Kegel bis 12 m |
+| FUNK | Funkstille sperrt beim bestplatzierten sichtbaren Ziel im Kegel bis 18 m den Schub für 1,5 s |
+| GRIP | Profilband verbessert die Haftung auf Schotter drei Sekunden lang |
+| WIND | Windfang senkt den Luftwiderstand vier Sekunden lang um 30 Prozent |
+
+## Linux-Demo
+
+Unter Linux x86_64 das Archiv entpacken und im entpackten Ordner `./Vollquer` ausführen. Godot, das Spielpaket und die Lizenztexte liegen bei. Zum lokalen Bauen aus dem Projektordner benötigst du die [geprüfte Godot-Datei](../docs/Abhaengigkeiten.md).
+
+```sh
+python3 tools/package_demo.py /tmp/vollquer-tools/Godot_v4.8-stable_linux.x86_64
+tar -xzf build/Vollquer-0.0.8-linux-x86_64.tar.gz -C /tmp
+/tmp/Vollquer-0.0.8-linux-x86_64/Vollquer
+```
 
 ## Freie Fahrt und Bedienung
 
@@ -22,7 +50,7 @@ Starte das Spiel vom Hauptordner mit `godot --path game`. W/S geben Gas und brem
 | 4 | Anlauf zur Rampe |
 | 5 | Markierte Acht mit zwei unterschiedlich schnellen Bögen |
 | 6 / 7 | Kranbogen in Normal- oder Gegenrichtung, Neustart auf Platz 1 |
-| 8 | Rennmenü mit Club, Zeitfahrt und Einzelrennen |
+| 8 | Freies Rennen, Club pur, Zeitfahrt und Einzelrennen |
 | F9 | Auf dem Kranbogen die Torebenen, den Bodenbelag und die Streckentangente zeigen |
 | F1 / F2 / F3 | Kiesel 73 (Front), Kranich S (Heck), Wildling (Allrad) |
 | F4 | Radwerte gemeinsam ein- und ausblenden |
@@ -33,7 +61,7 @@ Direkt auf die Strecke kommst du mit `godot --path game -- --kranbogen`. Fahre u
 
 Im [Pausenmenü](../reports/M02/belegung.png) wählst du für eine Aktion das Feld unter Tastatur oder Gamepad und drückst die neue Taste oder bewegst die Achse. Esc bricht eine Zuweisung ab. Die Prüfstandstasten bleiben reserviert. Standard setzt die Belegungen und Hilfen zurück. Das Spiel speichert die Änderungen in `user://controls.cfg`. Über „Beenden“ schließt du das Spiel.
 
-ABS, Traktionskontrolle und Gegenlenkhilfe sind anfangs eingeschaltet. Auto-Gas und Nordkamera sind optional. Die Totzone ist von 0 bis 40 % einstellbar. Die Radwerte zeigen Radlast in Newton, Längsschlupf und Radumdrehungen pro Minute. Die Aktionen Schub und Extra sind für M06 reserviert. [Messprotokoll und Kurvenaufnahmen](../reports/M02/README.md).
+ABS, Traktionskontrolle und Gegenlenkhilfe sind anfangs eingeschaltet. Auto-Gas und Nordkamera sind optional. Die Totzone ist von 0 bis 40 % einstellbar. Die Radwerte zeigen Radlast in Newton, Längsschlupf und Radumdrehungen pro Minute. Schub und Extras sind im freien Rennen aktiv. [Messprotokoll und Kurvenaufnahmen](../reports/M02/README.md).
 
 Der Kiesel 73 startet mit Easy. Die Anzeige nennt Modell, Geschwindigkeit, Gang, Drehzahl und Radkontakte. Für den [Vergleich](../reports/M01/README.md) laufen beide Kandidaten unter Godot 4.8-stable mit Jolt und 120 festen Physikschritten je Sekunde. Die zusätzlichen Manöver lassen sich mit `godot --headless --path game --fixed-fps 30 --script tests/compare.gd -- --quick` prüfen.
 
@@ -70,6 +98,9 @@ godot --headless --path game --fixed-fps 30 --script tests/handling.gd
 godot --headless --path game --fixed-fps 30 --script tests/race.gd
 godot --headless --path game --fixed-fps 30 --script tests/club.gd
 godot --headless --path game --fixed-fps 15 --script tests/field.gd -- 0 1
+godot --headless --path game --fixed-fps 30 --script tests/impact.gd
+godot --headless --path game --fixed-fps 30 --script tests/equipment.gd
+godot --headless --path game --fixed-fps 15 --script tests/demo.gd
 godot --headless --path game --quit-after 120
 # Absichtlich Exitcode 1, mit Fehlermeldung zu V99:
 godot --headless --path game --script tests/headless.gd -- --car V99
@@ -93,4 +124,4 @@ mkdir -p /tmp/vollquer-isolated
 godot --headless --path /tmp/vollquer-isolated --main-pack /tmp/vollquer.pck --script res://tests/headless.gd
 ```
 
-Dadurch läuft der vollständige Test aus einem ansonsten leeren Verzeichnis, ohne `design/` neben dem Spiel. Ausführbare Windows-/Linux-Exporte und reale Gamepadbedienung sind noch offen. Der [M05-Prüfbericht](../reports/M05/README.md) enthält die aktuellen Tests und Aufnahmen. [Abhängigkeiten und Lizenzen](../docs/Abhaengigkeiten.md).
+Dadurch läuft der vollständige Test aus einem ansonsten leeren Verzeichnis, ohne `design/` neben dem Spiel. Windows und reale Gamepadbedienung sind noch offen. Der [M06-Prüfbericht](../reports/M06/README.md) enthält die aktuellen Tests und Aufnahmen. [Abhängigkeiten und Lizenzen](../docs/Abhaengigkeiten.md).
