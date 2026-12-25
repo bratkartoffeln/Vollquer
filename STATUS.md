@@ -109,3 +109,11 @@ Der Kiesel 73 fährt mit beiden Radmodellen. Start vom Hauptordner mit `godot --
 **Regression.** `python3 -m unittest discover -s tests -v` bestand mit elf Tests. `godot --headless --path probe --script prueflauf.gd` bestand mit 7.680 Treffern und lokalem ENet. Beide direkten Spielstarts, 218 Godot-Prüfungen, 20 Kurzläufe, die M02-Fahrtests auf dem Prüfgelände und die Auswertung der bestehenden M02-Messdaten bestanden.
 
 **Offen.** Den menschlichen Fahrvergleich für M02 nachtragen, sobald Rückmeldung vorliegt. Die T01-Runden wurden automatisiert mit einem einzelnen Kiesel gefahren. Der Servicepunkt hat noch keine Reparaturfunktion. Der nächste Entwicklungsauftrag ist [M04 · Erstes vollständiges Rennen](prompts/M04.md).
+
+## Fahrphysik · 25.12.2026 · Version 0.0.5
+
+Zwischenstand nach M03. Die Lenkung, Seitenführung, Gegenlenk- und Traktionshilfe sowie das Gleiten an Leitplanken wurden in `game/drive/kiesel.gd` und `game/drive/circuit.gd` angepasst. Neu sind `game/tests/handling.gd` mit UID und der [Prüfbericht samt Vorher-Nachher-Messungen](reports/0.0.5/README.md). Die Bedienung ist in `game/README.md` ergänzt.
+
+Start mit `godot --path game -- --kranbogen`. Prüfung mit `godot --headless --path game --fixed-fps 30 --script tests/handling.gd`. Bei der Anfahrt auf K1 mit 85 km/h kamen alle drei Starter bis K2 ohne Bandenkontakt durch. Bei 24 absichtlichen Bandentreffern gelang die Weiterfahrt. Der neue Test bestand auch aus dem isolierten Linux-Paket.
+
+Die menschliche Abnahme von M02 bleibt offen. Der nächste Meilenstein ist weiterhin M04. M06 behandelt Schäden, Schub und die Belastungsprüfungen für Barrieren.

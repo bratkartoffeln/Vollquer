@@ -1,0 +1,134 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+FEHLER | Einlenken
+V01 Easy A  25 km/h | 250 ms 4.2° | 1 s 38.6° | Kurs 44.0° | R 10.2 m | 31.2 km/h | Schlupf 6.6° | 4
+FEHLER | Einlenken
+V01 Easy A  60 km/h | 250 ms 4.1° | 1 s 25.7° | Kurs 24.0° | R 39.6 m | 59.7 km/h | Schlupf 1.7° | 4
+FEHLER | Einlenken
+V01 Easy A  90 km/h | 250 ms 3.8° | 1 s 22.4° | Kurs 16.5° | R 85.2 m | 87.0 km/h | Schlupf 5.9° | 4
+FEHLER | Einlenken
+V01 Easy A 120 km/h | 250 ms 3.4° | 1 s 20.2° | Kurs 12.3° | R 153.4 m | 116.8 km/h | Schlupf 7.9° | 4
+FEHLER | Einlenken
+V01 Easy G  60 km/h | 250 ms 2.8° | 1 s 18.5° | Kurs 15.5° | R 62.1 m | 61.8 km/h | Schlupf 3.0° | 4
+V01 Easy Vollgas | 2 s Kurs 34.7° | Schlupf 8.4° | 87.5 km/h
+nach Loslassen | Drehung -0.2°/s | max Schlupf 8.4°
+FEHLER | Einlenken
+V02 Easy A  25 km/h | 250 ms 4.6° | 1 s 45.2° | Kurs 38.9° | R 11.7 m | 30.8 km/h | Schlupf 6.3° | 4
+FEHLER | Einlenken
+V02 Easy A  60 km/h | 250 ms 4.5° | 1 s 33.5° | Kurs 21.8° | R 44.0 m | 60.1 km/h | Schlupf 11.7° | 4
+FEHLER | Einlenken
+V02 Easy A  90 km/h | 250 ms 4.3° | 1 s 29.8° | Kurs 15.3° | R 93.5 m | 88.9 km/h | Schlupf 14.5° | 4
+FEHLER | Einlenken
+V02 Easy A 120 km/h | 250 ms 3.9° | 1 s 27.1° | Kurs 11.8° | R 160.0 m | 117.1 km/h | Schlupf 15.3° | 4
+FEHLER | Einlenken
+V02 Easy G  60 km/h | 250 ms 3.2° | 1 s 30.5° | Kurs 13.5° | R 72.0 m | 61.8 km/h | Schlupf 17.0° | 4
+V02 Easy Vollgas | 2 s Kurs 31.2° | Schlupf 56.9° | 75.2 km/h
+FEHLER | Vollgasdreher
+nach Loslassen | Drehung -84.6°/s | max Schlupf 106.1°
+FEHLER | Einlenken
+V03 Easy A  25 km/h | 250 ms 4.4° | 1 s 37.2° | Kurs 40.2° | R 11.1 m | 30.8 km/h | Schlupf 4.6° | 4
+FEHLER | Einlenken
+V03 Easy A  60 km/h | 250 ms 4.4° | 1 s 27.3° | Kurs 22.4° | R 42.4 m | 59.6 km/h | Schlupf 4.8° | 4
+FEHLER | Einlenken
+V03 Easy A  90 km/h | 250 ms 4.2° | 1 s 24.4° | Kurs 15.4° | R 92.1 m | 88.5 km/h | Schlupf 8.9° | 4
+FEHLER | Einlenken
+V03 Easy A 120 km/h | 250 ms 3.9° | 1 s 24.5° | Kurs 11.7° | R 160.1 m | 116.0 km/h | Schlupf 12.7° | 4
+FEHLER | Einlenken
+V03 Easy G  60 km/h | 250 ms 3.0° | 1 s 20.3° | Kurs 14.6° | R 66.1 m | 61.9 km/h | Schlupf 5.7° | 4
+V03 Easy Vollgas | 2 s Kurs 31.4° | Schlupf 9.5° | 92.8 km/h
+nach Loslassen | Drehung 0.1°/s | max Schlupf 9.5°
+FEHLER | Einlenken
+V01 Advanced A  25 km/h | 250 ms 4.8° | 1 s 46.3° | Kurs 46.5° | R 9.5 m | 29.5 km/h | Schlupf 4.8° | 4
+FEHLER | Einlenken
+V01 Advanced A  60 km/h | 250 ms 5.0° | 1 s 31.0° | Kurs 26.8° | R 35.1 m | 57.9 km/h | Schlupf 4.9° | 4
+FEHLER | Einlenken
+V01 Advanced A  90 km/h | 250 ms 4.6° | 1 s 28.8° | Kurs 18.7° | R 74.5 m | 85.2 km/h | Schlupf 10.0° | 4
+FEHLER | Einlenken
+V01 Advanced A 120 km/h | 250 ms 4.1° | 1 s 27.9° | Kurs 14.0° | R 134.2 m | 114.8 km/h | Schlupf 13.9° | 4
+FEHLER | Einlenken
+V01 Advanced G  60 km/h | 250 ms 3.6° | 1 s 23.3° | Kurs 17.9° | R 53.5 m | 60.9 km/h | Schlupf 5.4° | 4
+V01 Advanced Vollgas | 2 s Kurs 37.8° | Schlupf 9.9° | 87.1 km/h
+nach Loslassen | Drehung 0.0°/s | max Schlupf 9.9°
+FEHLER | Einlenken
+V02 Advanced A  25 km/h | 250 ms 3.7° | 1 s 46.2° | Kurs 41.4° | R 10.9 m | 30.3 km/h | Schlupf 4.8° | 4
+FEHLER | Einlenken
+V02 Advanced A  60 km/h | 250 ms 5.3° | 1 s 34.6° | Kurs 25.4° | R 37.5 m | 59.3 km/h | Schlupf 9.2° | 4
+FEHLER | Einlenken
+V02 Advanced A  90 km/h | 250 ms 5.1° | 1 s 31.7° | Kurs 17.8° | R 79.8 m | 88.0 km/h | Schlupf 13.8° | 4
+FEHLER | Einlenken
+V02 Advanced A 120 km/h | 250 ms 4.5° | 1 s 31.6° | Kurs 13.7° | R 136.9 m | 115.6 km/h | Schlupf 17.8° | 4
+FEHLER | Einlenken
+V02 Advanced G  60 km/h | 250 ms 3.9° | 1 s 32.1° | Kurs 16.7° | R 58.1 m | 61.4 km/h | Schlupf 15.4° | 4
+V02 Advanced Vollgas | 2 s Kurs 33.4° | Schlupf 64.7° | 74.2 km/h
+FEHLER | Vollgasdreher
+nach Loslassen | Drehung -135.5°/s | max Schlupf 174.8°
+FEHLER | Einlenken
+V03 Advanced A  25 km/h | 250 ms 4.9° | 1 s 42.8° | Kurs 45.9° | R 9.6 m | 30.2 km/h | Schlupf 4.6° | 4
+FEHLER | Einlenken
+V03 Advanced A  60 km/h | 250 ms 5.1° | 1 s 29.3° | Kurs 25.5° | R 37.1 m | 58.8 km/h | Schlupf 4.5° | 4
+FEHLER | Einlenken
+V03 Advanced A  90 km/h | 250 ms 4.8° | 1 s 25.9° | Kurs 17.7° | R 79.8 m | 87.6 km/h | Schlupf 8.5° | 4
+FEHLER | Einlenken
+V03 Advanced A 120 km/h | 250 ms 4.3° | 1 s 27.9° | Kurs 13.5° | R 139.2 m | 114.7 km/h | Schlupf 14.4° | 4
+FEHLER | Einlenken
+V03 Advanced G  60 km/h | 250 ms 3.7° | 1 s 23.7° | Kurs 17.6° | R 54.6 m | 61.0 km/h | Schlupf 6.1° | 4
+V03 Advanced Vollgas | 2 s Kurs 33.3° | Schlupf 7.4° | 94.6 km/h
+nach Loslassen | Drehung 1.0°/s | max Schlupf 7.4°
+V01 K1–K2 | Index 256 | Abstand max 5.68 m | Kontaktticks 253 | 82.6 km/h
+FEHLER | K1–K2
+V01  15° | Kontakt 113 | vx 58.5 → 51.4 km/h | Weg 14.5 m | Winkel -0.4° | z max 5.73
+V01 -15° | Kontakt 104 | vx 63.3 → 60.5 km/h | Weg 16.7 m | Winkel -0.4° | z max 5.67
+FEHLER | Bande blockiert oder Dreher
+V01  35° | Kontakt 52 | vx 22.8 → 8.1 km/h | Weg 4.2 m | Winkel 168.6° | z max 5.56
+FEHLER | Bande blockiert oder Dreher
+V01 -35° | Kontakt 41 | vx 23.0 → 11.5 km/h | Weg 4.8 m | Winkel 179.1° | z max 4.37
+FEHLER | Bande blockiert oder Dreher
+V01  60° | Kontakt 34 | vx 26.2 → 10.9 km/h | Weg 4.9 m | Winkel -160.6° | z max 5.49
+FEHLER | Bande blockiert oder Dreher
+V01 -60° | Kontakt 26 | vx 23.8 → 9.8 km/h | Weg 4.5 m | Winkel 174.6° | z max 4.17
+FEHLER | Anfahren nach frontalem Kontakt
+V01  90° | Kontakt 31 | vx -19.5 → 5.2 km/h | Weg -1.8 m | Winkel 23.4° | z max 5.77
+FEHLER | Anfahren nach frontalem Kontakt
+V01 -90° | Kontakt 23 | vx 3.5 → -0.0 km/h | Weg 0.0 m | Winkel -91.7° | z max 4.26
+V01 Schleifen | Weg in 2 s 25.4 m | 38.8 km/h
+FEHLER | Von der Bande weglenken
+V01 Ausrollen | Kontakt true | x 0.00 m | 0.01 km/h
+V02 K1–K2 | Index 256 | Abstand max 5.63 m | Kontaktticks 330 | 67.2 km/h
+FEHLER | K1–K2
+V02  15° | Kontakt 110 | vx 62.7 → 63.1 km/h | Weg 16.9 m | Winkel -1.0° | z max 5.75
+V02 -15° | Kontakt 100 | vx 69.8 → 67.7 km/h | Weg 18.3 m | Winkel -0.3° | z max 5.62
+FEHLER | Bande blockiert oder Dreher
+V02  35° | Kontakt 50 | vx 21.5 → 8.5 km/h | Weg 4.1 m | Winkel 153.6° | z max 5.35
+FEHLER | Bande blockiert oder Dreher
+V02 -35° | Kontakt 39 | vx 21.6 → 13.1 km/h | Weg 5.0 m | Winkel -157.6° | z max 4.16
+FEHLER | Bande blockiert oder Dreher
+V02  60° | Kontakt 32 | vx 25.7 → 14.7 km/h | Weg 5.5 m | Winkel 172.3° | z max 5.14
+FEHLER | Bande blockiert oder Dreher
+V02 -60° | Kontakt 23 | vx 25.5 → 14.9 km/h | Weg 5.6 m | Winkel 172.9° | z max 3.85
+FEHLER | Anfahren nach frontalem Kontakt
+V02  90° | Kontakt 29 | vx -21.0 → 5.1 km/h | Weg -1.7 m | Winkel 34.0° | z max 5.42
+FEHLER | Anfahren nach frontalem Kontakt
+V02 -90° | Kontakt 21 | vx 0.8 → -0.0 km/h | Weg 0.0 m | Winkel -91.7° | z max 3.89
+V02 Schleifen | Weg in 2 s 28.8 m | 45.9 km/h
+FEHLER | Von der Bande weglenken
+V02 Ausrollen | Kontakt true | x 0.00 m | 0.01 km/h
+V03 K1–K2 | Index 256 | Abstand max 5.60 m | Kontaktticks 324 | 82.8 km/h
+FEHLER | K1–K2
+V03  15° | Kontakt 110 | vx 60.7 → 61.2 km/h | Weg 16.6 m | Winkel -1.0° | z max 5.70
+V03 -15° | Kontakt 100 | vx 66.1 → 64.3 km/h | Weg 17.7 m | Winkel -0.4° | z max 5.57
+FEHLER | Bande blockiert oder Dreher
+V03  35° | Kontakt 49 | vx 22.9 → 7.4 km/h | Weg 4.4 m | Winkel 151.0° | z max 5.22
+FEHLER | Bande blockiert oder Dreher
+V03 -35° | Kontakt 38 | vx 22.9 → 12.1 km/h | Weg 5.1 m | Winkel -156.8° | z max 4.04
+FEHLER | Bande blockiert oder Dreher
+V03  60° | Kontakt 32 | vx 26.2 → 13.5 km/h | Weg 5.4 m | Winkel 174.1° | z max 5.13
+FEHLER | Bande blockiert oder Dreher
+V03 -60° | Kontakt 23 | vx 26.1 → 13.4 km/h | Weg 5.6 m | Winkel 165.1° | z max 3.73
+FEHLER | Anfahren nach frontalem Kontakt
+V03  90° | Kontakt 29 | vx -20.0 → 2.4 km/h | Weg -2.5 m | Winkel 27.3° | z max 5.39
+FEHLER | Anfahren nach frontalem Kontakt
+V03 -90° | Kontakt 21 | vx 0.4 → -0.0 km/h | Weg 0.0 m | Winkel -91.7° | z max 3.89
+V03 Schleifen | Weg in 2 s 27.6 m | 42.9 km/h
+FEHLER | Von der Bande weglenken
+V03 Ausrollen | Kontakt true | x 0.00 m | 0.00 km/h
+Fehler 56

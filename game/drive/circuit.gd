@@ -48,6 +48,10 @@ func _collision(surface: String, faces: PackedVector3Array, layer: int) -> void:
 	body.add_to_group(surface)
 	body.collision_layer = layer
 	body.collision_mask = 2
+	if layer == 4:
+		var rail := PhysicsMaterial.new()
+		rail.friction = 0.025
+		body.physics_material_override = rail
 	var shape := ConcavePolygonShape3D.new()
 	shape.backface_collision = layer == 4
 	shape.set_faces(faces)
@@ -231,7 +235,7 @@ func _debug_markers() -> void:
 	for side: int in [-1,1]:
 		art.box(pointer,Vector3(0.22,0.1,1.65),Vector3(side*0.53,0.3,-5.5),MINT).rotation.y = side*0.77
 
-func inspect(at: Vector3) -> String:
+func nearest_frame(at: Vector3) -> Transform3D:
 	var line := track.main
 	var nearest := 0
 	var best := INF
@@ -243,7 +247,11 @@ func inspect(at: Vector3) -> String:
 				line = path
 				nearest = i
 	var aim := (line[nearest+1]-line[nearest]).normalized()*(-1 if track.reverse else 1)
-	pointer.transform = Transform3D(Basis.looking_at(aim),line[nearest])
+	return Transform3D(Basis.looking_at(aim),line[nearest])
+
+func inspect(at: Vector3) -> String:
+	pointer.transform = nearest_frame(at)
+	var aim := -pointer.transform.basis.z
 	var hit := ground(at)
 	var surface := "Luft" if hit.is_empty() else ("Schotter" if hit.collider.is_in_group("Gravel") else "Asphalt")
 	return "%s   ·   Tangente  %+.2f / %+.2f / %+.2f" % [surface,aim.x,aim.y,aim.z]
