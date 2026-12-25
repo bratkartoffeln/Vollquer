@@ -1,11 +1,18 @@
 extends RefCounted
 ## Per-driver race state. All deadlines use physics ticks and survive a reset.
 const HZ := 120
+const BURST := 108
+const REFILL := 20.0
 const SYSTEMS := ["Antrieb","Fahrwerk","Bremsen","Speicher"]
 const LOSS := [0.20,0.12,0.15,0.40]
 const FRONT := [0.60,0.25,0.15,0.0]
 const SIDE := [0.0,0.65,0.20,0.15]
 const REAR := [0.30,0.0,0.20,0.50]
+var arcade := false
+var burst := 0
+var pressed := false
+var launches := 0
+var kicked_at := -1000
 var tick := 0
 var damage := [0.0,0.0,0.0,0.0]
 var energy := 50.0
@@ -67,6 +74,27 @@ func service() -> void:
 
 func power(held: bool, ground: bool, kmh: float) -> void:
 	boosting = false
+	if arcade:
+		# One press fires a pulse. A held key never spends the next charge.
+		if held and not pressed and ground and tick >= jam_until and energy >= 100 and not burst:
+			burst = BURST
+			energy = 0
+			launches += 1
+			kicked_at = tick
+		pressed = held
+		if tick < jam_until:
+			burst = 0
+		if not ground:
+			return
+		if burst > 0:
+			burst -= 1
+			boosting = true
+			boosts += 1
+		else:
+			energy = minf(100,energy+REFILL*factor(3)/HZ)
+			if energy > 99.9999:
+				energy = 100
+		return
 	if held:
 		charge_at = tick+1+HZ
 		if ground and tick >= jam_until and energy >= 40.0/HZ-0.000001:

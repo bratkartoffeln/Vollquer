@@ -15,6 +15,7 @@ func run() -> void:
 	await process_frame
 	scene.controls.defaults()
 	key(KEY_8)
+	key(KEY_LEFT)
 	key(KEY_ENTER)
 	await physics_frame
 	await physics_frame

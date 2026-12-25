@@ -13,6 +13,9 @@ const MUTED := Color("b9ced9")
 const BLUE := Color("69cfff")
 const COLORS := [MUTED,GOLD,MINT,BLUE,RED,RED,RED,MINT,BLUE]
 const TITLES := ["","SCHUB","+ FIX","SCHILD","PAD","STOSS","FUNK","GRIP","WIND"]
+const ArcadeFX = preload("arcade_fx.gd")
+var feedback: ArcadeFX
+var driving_sound := true
 var kit: Kit
 var track: Track
 var scenery := Node3D.new()
@@ -25,6 +28,7 @@ var s: Systems
 const Line = preload("line.gd")
 var lines: Array[Line]
 var turn := ""
+var preview := Vector3.ZERO
 var next_turn := 0
 var bindings: Dictionary
 var sound := AudioStreamPlayer.new()
@@ -44,6 +48,10 @@ func setup(equipment: Kit, course: Track, routes: Array[Line], keys: Dictionary)
 		road.append(_map(p))
 	for p in track.shortcut:
 		yard.append(_map(p))
+	if s.arcade:
+		feedback = ArcadeFX.new()
+		scenery.add_child(feedback)
+		_bend_signs()
 	add_child(sound)
 	sound.volume_db = -14
 	var art := Art.new()
@@ -57,6 +65,28 @@ func setup(equipment: Kit, course: Track, routes: Array[Line], keys: Dictionary)
 		art.box(fx,Vector3(0.15,0.16,1.6),Vector3(-0.45,0,2.6),MINT)
 		art.box(fx,Vector3(2.1,0.13,0.14),Vector3(0,0.42,-1.92),BLUE)
 		fx.hide()
+
+func _bend_signs() -> void:
+	var art := Art.new()
+	for route in lines:
+		for i in range(0,route.size,4):
+			if route.shortcut and (i < route.entry or i > route.exit_index):
+				continue
+			var turn_angle := route.right[i-4].signed_angle_to(route.right[(i+4)%route.size],Vector3.UP)
+			if absf(turn_angle) < 0.26 or route.junction(i) > 0.3:
+				continue
+			if Array(route.anchors).any(func(gate: int) -> bool: return absi(gate-i) < 3):
+				continue
+			var outside := signf(turn_angle)
+			var signpost := Node3D.new()
+			scenery.add_child(signpost)
+			signpost.position = route.points[i]+route.right[i]*outside*(route.widths[i]+1.65)+Vector3.UP*1.65
+			signpost.basis = Basis.looking_at(Vector3.UP.cross(route.right[i]))
+			art.box(signpost,Vector3(2.5,0.28,4.6),Vector3.ZERO,Color("102032"))
+			for z: int in [-1,1]:
+				for half: int in [-1,1]:
+					var stripe := art.box(signpost,Vector3(1.38,0.12,0.45),Vector3(0,0.19,z+half*0.39),GOLD)
+					stripe.rotation.y = -half*outside*0.72
 
 func _exit_tree() -> void:
 	if is_instance_valid(scenery):
@@ -113,7 +143,10 @@ func _traps() -> bool:
 			nearby = true
 	return nearby
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	if feedback:
+		feedback.muted = not driving_sound or not is_visible_in_tree()
+		feedback.update(kit.cars[0],dt)
 	if not is_visible_in_tree():
 		return
 	var d := kit.race.drivers[0]
@@ -148,6 +181,7 @@ func _process(_dt: float) -> void:
 
 func _next_corner() -> void:
 	turn = ""
+	preview = Vector3.ZERO
 	var car := kit.cars[0]
 	if car.linear_velocity.length() < 8:
 		return
@@ -161,6 +195,8 @@ func _next_corner() -> void:
 			best = distance
 			route = path
 			index = near
+	var look := clampi(roundi(car.linear_velocity.length()*0.43),5,19)
+	preview = (route.points[(index+look)%route.size]-route.points[index]).normalized()
 	for step in range(3,36):
 		var pos := (index+step)%route.size
 		var angle := route.right[pos].signed_angle_to(route.right[(pos+8)%route.size],Vector3.UP)
@@ -221,16 +257,53 @@ func _condition() -> void:
 			draw_line(p,p+Vector2(3,-11),color,3)
 		_text(292,y+4,"%d" % roundi(amount),color)
 
-func _draw() -> void:
-	if not kit:
-		return
-	if show_map:
-		_radar()
+func _arcade_hud() -> void:
+	var car := kit.cars[0]
+	var boost_key: String = bindings.boost[0].text
+	var item_key: String = bindings.use_item[0].text
+	var color := MINT
+	var state := "BEREIT"
+	var fill := s.energy/100.0
+	if s.tick < s.jam_until:
+		state = "BLOCKIERT"
+		color = RED
+	elif s.boosting or s.burst:
+		color = GOLD
+		fill = float(s.burst)/Systems.BURST
+		state = "TURBO!"
+	elif s.energy < 100:
+		color = BLUE
+		state = "%.1f s" % ((100-s.energy)/(Systems.REFILL*s.factor(3)))
+	draw_rect(Rect2(965,570,291,126),INK)
+	draw_rect(Rect2(965,570,6,126),color)
+	_text(989,620,"%03d" % roundi(car.linear_velocity.length()*3.6),Color.WHITE,44)
+	_text(1088,620,"km/h",MUTED,17)
+	_text(1180,620,"R" if car.reversing else "G %d" % car.gear,GOLD,21)
+	_text(989,650,"%s   ·   Turbo" % boost_key,color,16)
+	_text(1138,650,state,color,17)
+	for i in 25:
+		var at := Vector2(991+i*10,679)
+		draw_line(at,at+Vector2(5,-16),color if i < 25*fill else CARD,7,true)
+	draw_rect(Rect2(24,594,270,102),INK)
+	draw_rect(Rect2(24,594,6,102),COLORS[s.item])
+	_text(46,627,item_key+"   /   "+(kit.names[s.item] if s.item else "Kein Extra"),COLORS[s.item],19)
+	for i in 4:
+		var x := 46+i*60
+		var amount: float = s.damage[i]
+		color = RED if amount >= 60 else (GOLD if amount > 0 else MUTED)
+		_text(x,658,["Motor","Lenkung","Bremse","Turbo"][i],color,13)
+		draw_rect(Rect2(x,668,49,7),CARD)
+		draw_rect(Rect2(x,668,49*amount/100,7),color)
+	if kit.race.tick < 480:
+		draw_rect(Rect2(354,646,572,50),INK)
+		_text(375,678,"%s   Turbo antippen      %s   Driften      %s   Extra      Esc   Pause" % [
+			boost_key,bindings.handbrake[0].text,item_key],MUTED,16)
+
+func _classic_hud() -> void:
 	_condition()
 	draw_rect(Rect2(914,470,342,100),INK)
 	var boost_key: String = bindings.boost[0].text
 	var item_key: String = bindings.use_item[0].text
-	var reset_key: String = bindings.reset_vehicle[0].text
 	var lock := maxf(0,(s.jam_until-s.tick)/120.0)
 	var color := RED if lock > 0 else MINT
 	_text(934,497,("%s   ·   SCHUB" % boost_key) if not lock else "GESPERRT   %.1f s" % lock,color)
@@ -241,6 +314,19 @@ func _draw() -> void:
 	draw_rect(Rect2(934,531,key_width,27),COLORS[s.item])
 	_text(940,551,item_key,INK,16)
 	_text(948+key_width,551,"Extra frei" if not s.item else kit.names[s.item],COLORS[s.item],17)
+	var reset_key: String = bindings.reset_vehicle[0].text
+	draw_rect(Rect2(385,646,504,50),INK)
+	_text(405,677,"8   Auswahl      Enter   Neustart      Esc   Pause      %s   Reset" % reset_key,MUTED,15)
+
+func _draw() -> void:
+	if not kit:
+		return
+	if show_map:
+		_radar()
+	if s.arcade:
+		_arcade_hud()
+	else:
+		_classic_hud()
 	var effects := PackedStringArray()
 	for effect in [["Schild",s.shield_until],["Profil",s.grip_until],["Wind",s.wind_until],
 			["Klebepad",s.glue_until],["Immun",s.immune_until]]:
@@ -258,5 +344,3 @@ func _draw() -> void:
 	if s.message_until > s.tick:
 		draw_rect(Rect2(458,572,364,42),INK)
 		_text(478,599,s.message,GOLD,18)
-	draw_rect(Rect2(385,646,504,50),INK)
-	_text(405,677,"8   Auswahl      Enter   Neustart      Esc   Pause      %s   Reset" % reset_key,MUTED,15)

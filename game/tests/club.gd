@@ -11,6 +11,7 @@ func run() -> void:
 	scene.controls.defaults()
 	key(KEY_8)
 	key(KEY_LEFT)
+	key(KEY_LEFT)
 	check(scene.race_ui.choices[0] == 2,"Club pur")
 	key(KEY_ENTER)
 	await physics_frame
@@ -55,6 +56,8 @@ func run() -> void:
 	key(KEY_8)
 	key(KEY_RIGHT)
 	check(scene.race_ui.choices[0] == 3,"Freies Rennen")
+	key(KEY_RIGHT)
+	check(scene.race_ui.choices[0] == 4,"Arcade")
 	key(KEY_RIGHT)
 	key(KEY_ENTER)
 	await physics_frame

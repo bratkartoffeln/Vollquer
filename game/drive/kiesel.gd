@@ -15,6 +15,7 @@ const ADVANCED := "Advanced"
 
 const Systems = preload("../race/systems.gd")
 var systems: Systems
+var slide := 0.0
 var before_velocity: Vector3
 var before_spin: Vector3
 var before_position: Vector3
@@ -135,6 +136,7 @@ func setup(candidate: String, stock: Dictionary) -> void:
 func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 	global_transform = Transform3D(Basis(Vector3.UP, yaw), at)
 	if systems:
+		slide = 0.0
 		systems.contacts.clear()
 		systems.inverted = 0
 	linear_velocity = -global_basis.z * speed
@@ -196,7 +198,9 @@ func step(dt: float, gas: float, brake: float, steer: float, handbrake: bool = f
 	driving_forward = gas > 0 and brake == 0 and not handbrake
 	delta_time += dt
 	var centering := steering * (steer - steering) < 0
-	steering = move_toward(steering, steer, dt / (0.075 if centering else 0.115))
+	var arcade := systems != null and systems.arcade
+	var response := 0.075 if centering else 0.115
+	steering = move_toward(steering, steer, dt / (response*0.68 if arcade else response))
 	var speed := -linear_velocity.dot(global_basis.z)
 	var max_angle := deg_to_rad(lerpf(39, 12, smoothstep(4, 33, absf(speed))))
 	var correction := 0.0
@@ -250,7 +254,7 @@ func step(dt: float, gas: float, brake: float, steer: float, handbrake: bool = f
 		if abs_enabled and absf(speed) > 3 and diff * signf(speed) < -0.18 * absf(speed):
 			braking *= 0.12
 		if handbrake and not front:
-			braking += 1400
+			braking += 450 if arcade and speed > 8 else 1400
 		if systems:
 			braking *= systems.factor(2)
 		var moment := 0.012 * ratio * ratio if axle > 0 else 0.0
@@ -270,12 +274,49 @@ func step(dt: float, gas: float, brake: float, steer: float, handbrake: bool = f
 				var tire: Vector2 = w.force_vector if w is Easy else Vector2(w.force_vec.x,w.force_vec.y)
 				var correction_force := w.global_basis.x*tire.x*(profile*grip-1)+w.global_basis.z*tire.y*(profile-1)
 				apply_force(correction_force,w.get_collision_point()-global_position)
-			if not handbrake:
+			if not handbrake and not arcade:
 				_corner(w,loose,speed,profile,grip)
 		elif (w.force_vector if w is Easy else w.force_vec).length_squared() > 0.000001:
 			airborne_force = true
+	if arcade and contacts >= 2 and speed >= -0.5:
+		_arcade(dt,gas,brake,handbrake,speed,rolling)
 	apply_central_force(-linear_velocity * linear_velocity.length() * 0.5 * 1.225 * drag_area * (0.7 if systems and systems.tick < systems.wind_until else 1.0))
 	apply_central_force(-global_basis.z * clampf(speed, -1, 1) * mass * 9.8 * rolling / 4)
+
+# Add a ground-limited turning force at the centre of mass. Wheel forces,
+# suspension and collisions still run on every tick. No route or position input.
+func _arcade(dt: float, gas: float, brake: float, handbrake: bool, speed: float, rolling: float) -> void:
+	var gravel := clampf((rolling/contacts-0.012)/0.017,0,1)
+	var loose := 0.87 if stock_id == "V03" else 0.75
+	if systems.grip_until > systems.tick:
+		loose = minf(1,loose*1.12)
+	var surface := lerpf(1.0,loose,gravel)
+	var grip := surface*systems.lateral()*contacts/4.0
+	var forward := -global_basis.z.slide(Vector3.UP).normalized()
+	var right := forward.cross(Vector3.UP)
+	var lateral := linear_velocity.dot(right)
+	var amount := smoothstep(2,10,speed)
+	var pivot := handbrake and speed > 8 and absf(steering) > 0.18
+	slide = move_toward(slide,1.0 if pivot else 0.0,dt*(7 if pivot else 3.5))
+	var radius_factor := 1.06 if stock_id == "V01" else (0.95 if stock_id == "V03" else 1.0)
+	var turn := steering*minf(2.0,29.0/maxf(1,speed))*radius_factor
+	var yaw := -turn*(1+0.27*slide)*grip
+	# Bring the nose back towards travel as the rear breaks loose.
+	var slip := atan2(lateral,maxf(speed,1))
+	var allowed := 0.095+slide*0.18
+	yaw -= signf(slip)*maxf(0,absf(slip)-allowed)*(5.5 if assist else 3.0)
+	var damping := 16.0 if assist else 11.0
+	apply_torque(Vector3.UP*inertia.y*amount*clampf((yaw-angular_velocity.y)*damping,-15,15))
+	var angle := (0.045+slide*(0.26 if stock_id == "V02" else 0.20))*steering
+	var side := turn*speed*0.68-(lateral+angle*speed)*5.2
+	apply_central_force(right*mass*amount*grip*clampf(side,-24,24))
+	# Short launch, gentler push at top speed. A tight bend sheds speed naturally.
+	var drive := 3.55*gas*(1-smoothstep(19,38,speed))
+	if systems.boosting and brake < 0.1:
+		drive += 10.8*(1-smoothstep(38,51,speed))
+	var scrub := smoothstep(20,40,speed)*absf(steering)*7.0
+	var stop := 3.0*brake*systems.factor(2)*amount
+	apply_central_force(forward*mass*contacts/4.0*(drive*systems.factor(0)*surface-scrub-stop))
 
 # Extra lateral response at axle height. The tyre model already applies its own
 # force at the contact patch. Keep that weight transfer and leave straight-line

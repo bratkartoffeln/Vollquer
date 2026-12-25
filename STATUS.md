@@ -2,6 +2,8 @@
 
 Vorbereitung am 25.12.2026. Die Daten- und Technikprobe wurden unter Linux mit Python und Godot 4.8-stable ausgeführt. Alle acht Datenprüfungen und der unabhängige Jolt-/ENet-Kurztest bestanden. M00 ist am 25.12.2026 abgeschlossen: Das eigenständige Grundprojekt unter `game/` wurde mit Godot 4.8-stable, Jolt und 120 Hz eingerichtet und geprüft. M01 ist ebenfalls abgeschlossen. M02 ist technisch umgesetzt. Die Abnahme durch Menschen steht noch aus. M03 und M04 sind abgeschlossen. M05 und M06 haben die automatische Abnahme bestanden. Die erste Linux-Demo liegt vor. Die menschliche Einschätzung der Club-Schwierigkeit steht aus.
 
+Die [Arcade-Version 0.0.9](reports/0.0.9/README.md) ist jetzt die Voreinstellung im Rennmenü.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
@@ -153,3 +155,11 @@ Die menschliche Abnahme von M02 bleibt offen. Der nächste Meilenstein ist weite
 **Prüfungen.** `python3 -m unittest discover -s tests -v` bestand mit 15 Tests, `godot --headless --path probe --script prueflauf.gd` mit 7.680 Treffern und lokalem ENet. Im Spiel liefen `godot --headless --path game --fixed-fps 30 --script tests/impact.gd`, derselbe Aufruf für `tests/equipment.gd` sowie `godot --headless --path game --fixed-fps 15 --script tests/demo.gd`. Die bisherigen Kurz- und Fahrprüfungen, zwei Club-Rennen und das entpackte Paket einschließlich eines gerenderten Rennens bestanden. [Befehle, Messungen und Aufnahmen](reports/M06/README.md)
 
 **Offen.** Der Versuch mit fünf neuen Fahrern steht aus. Das betrifft auch den Fahrzeugvergleich aus M02 und die Schwierigkeit aus M05. Windows, physisches Gamepad und Zielhardware bleiben ungeprüft. Nächster Entwicklungsauftrag ist [M07 · Erste Netzpartie](prompts/M07.md).
+
+## Fahrgefühl · 25.12.2026 · Version 0.0.9
+
+**Arcade** ist eine Zwischenversion nach M06. Mit `godot --path game -- --rennen` und Enter starten. Shift kurz drücken für Turbo, in der Kurve die Leertaste für einen Drift antippen. Der bisherige Modus „Freies Rennen“ bleibt über ← erreichbar. Alle acht Fahrer nutzen im Arcade-Modus die neue Lenkung, Haftung und Schublogik. Kamera, Richtungstafeln, Spuren und Fahrton dienen der Orientierung.
+
+**Prüfung** mit Godot 4.8 und Jolt bei 120 Hz. Der Kiesel erreichte 100 km/h in 4,29 s. Bei 90 km/h und halbem Gas änderte sich sein Kurs in einer Sekunde um 60,9°. Zwei simulierte Tastaturrunden über die Spielereingabe blieben ohne Kontakt oder Reset. In den drei automatisierten Feldrennen kamen alle 24 Starter ins Ziel. [Testablauf, Aufnahmen und Linux-Paket](reports/0.0.9/README.md).
+
+Die persönliche Beurteilung von Fahrgefühl und Schwierigkeit bleibt offen. Der nächste reguläre Auftrag ist [M07 · Erste Netzpartie](prompts/M07.md).

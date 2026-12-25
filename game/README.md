@@ -1,15 +1,22 @@
-# Vollquer · Kontakt, Schub und Extras · M06
+# Vollquer · Arcade · 0.0.9
 
-Öffne mit `godot --path game -- --rennen` das [Rennmenü](../reports/M06/auswahl.png). Aus der freien Fahrt kommst du mit **8** dorthin. ↑ und ↓ wählen die Zeile, ← und → ändern den Wert. Alternativ klickst du auf einen Wert, um weiterzuschalten. **Enter** startet den Lauf mit einer bis neun Runden.
+Öffne mit `godot --path game -- --rennen` das [Rennmenü](../reports/0.0.9/auswahl.png). Aus der freien Fahrt kommst du mit **8** dorthin. ↑ und ↓ wählen die Zeile, ← und → ändern den Wert. Alternativ klickst du auf einen Wert, um weiterzuschalten. **Enter** startet den Lauf mit einer bis neun Runden.
 
-- **Freies Rennen** ist mit drei Runden voreingestellt. Du startest vorne links gegen sieben Gegner. Die Kamera zeigt zuerst alle acht Wagen und markiert deinen mit „DU“. Die Platzierung steht links oben. Nach dem ersten Zieleinlauf hast du noch höchstens 30 Sekunden. Wer dann noch unterwegs ist, erscheint als DNF in der [Ergebnistabelle](../reports/M06/ziel.png).
+- **Arcade** ist mit drei Runden voreingestellt. Du startest vorne links gegen sieben Gegner. Die Kamera zeigt zuerst alle acht Wagen und markiert deinen mit „DU“. Die Platzierung steht links oben. Nach dem ersten Zieleinlauf hast du noch höchstens 30 Sekunden. Wer dann noch unterwegs ist, erscheint als DNF in der [Ergebnistabelle](../reports/M06/ziel.png).
+- **Freies Rennen** erreichst du von Arcade aus mit einmal **←** beim Modus. Es behält die bisherige Fahrphysik und den dosierbaren Schub.
 - **Club pur** nutzt dasselbe Fahrerfeld ohne Schaden, Schub und Extras.
 - **Zeitfahrt** beginnt direkt an der Messlinie. Eine Rücksetzung macht die aktuelle Runde ungültig. Der türkisfarbene Geist deiner besten gültigen Runde hat keine Kollision. Er wird lokal in `user://ghost-*.bin` für die Kursversion, Richtung, Regeln, Wagen, Radmodell und Fahrhilfen gespeichert.
 - **Einzelrennen** beginnt auf Startplatz 1. Die Uhr läuft ab Grün. Die erste Querung der Ziellinie zählt noch keine Runde. Hier fährst du allein.
 - Passiere K1 bis K4 in der angezeigten Richtung und fahre dann durchs Ziel. Zwischen K2 und K3 kannst du jede Runde neu wählen. Ein verpasstes Pflichttor führt zurück zum letzten bestätigten Anker. Bei einer Rücksetzung stehst du 1,5 s bei laufender Uhr.
 - **Enter** startet erneut. Mit **8** wechselst du zur Auswahl. Esc pausiert während der Fahrt und führt aus Auswahl oder Ergebnis zurück zur freien Fahrt. Fahrhilfen, die du im Rennen änderst, gelten ab dem nächsten Start. Das Radmodell wählst du vor dem Lauf in der freien Fahrt mit Tab.
 
-[Prüfbericht, Feldrennen und Bilder](../reports/M06/README.md)
+## Arcade
+
+Beschleunige mit **W** oder **RT**. Der Kiesel lenkt am engsten ein, der Kranich lässt das Heck weiter ausschwenken und der Wildling hält auf dem Schotter besser die Spur. Lenke für eine enge Kehre ein, tippe **Leertaste** oder **A auf dem Gamepad** an und löse die Handbremse vor dem Kurvenausgang. Die Kamera blickt etwas in die Kurve. Gelbe Tafeln außen am Straßenrand zeigen die Richtung.
+
+Tippe **Shift** oder **RB** am Boden an, sobald rechts unten **BEREIT** steht. Der Turbo schiebt 0,9 Sekunden lang. Ein intakter Speicher lädt danach bei Bodenkontakt in fünf Sekunden nach. Weiteres Gedrückthalten löst keinen zweiten Turbo aus. Das Pausenmenü hat einen Schalter **Fahrton** für Motor, Reifen und Turbo. Für Extras, Schaden und Service gelten in beiden Modi dieselben Regeln.
+
+[Fahrvergleich, Tests und Bilder](../reports/0.0.9/README.md)
 
 ## Freies Rennen
 
@@ -34,8 +41,8 @@ Unter Linux x86_64 das Archiv entpacken und im entpackten Ordner `./Vollquer` au
 
 ```sh
 python3 tools/package_demo.py /tmp/vollquer-tools/Godot_v4.8-stable_linux.x86_64
-tar -xzf build/Vollquer-0.0.8-linux-x86_64.tar.gz -C /tmp
-/tmp/Vollquer-0.0.8-linux-x86_64/Vollquer
+tar -xzf build/Vollquer-0.0.9-linux-x86_64.tar.gz -C /tmp
+/tmp/Vollquer-0.0.9-linux-x86_64/Vollquer
 ```
 
 ## Freie Fahrt und Bedienung
@@ -50,7 +57,7 @@ Starte das Spiel vom Hauptordner mit `godot --path game`. W/S geben Gas und brem
 | 4 | Anlauf zur Rampe |
 | 5 | Markierte Acht mit zwei unterschiedlich schnellen Bögen |
 | 6 / 7 | Kranbogen in Normal- oder Gegenrichtung, Neustart auf Platz 1 |
-| 8 | Freies Rennen, Club pur, Zeitfahrt und Einzelrennen |
+| 8 | Arcade, freies Rennen, Club pur, Zeitfahrt und Einzelrennen |
 | F9 | Auf dem Kranbogen die Torebenen, den Bodenbelag und die Streckentangente zeigen |
 | F1 / F2 / F3 | Kiesel 73 (Front), Kranich S (Heck), Wildling (Allrad) |
 | F4 | Radwerte gemeinsam ein- und ausblenden |
@@ -124,4 +131,4 @@ mkdir -p /tmp/vollquer-isolated
 godot --headless --path /tmp/vollquer-isolated --main-pack /tmp/vollquer.pck --script res://tests/headless.gd
 ```
 
-Dadurch läuft der vollständige Test aus einem ansonsten leeren Verzeichnis, ohne `design/` neben dem Spiel. Windows und reale Gamepadbedienung sind noch offen. Der [M06-Prüfbericht](../reports/M06/README.md) enthält die aktuellen Tests und Aufnahmen. [Abhängigkeiten und Lizenzen](../docs/Abhaengigkeiten.md).
+Dadurch läuft der vollständige Test aus einem ansonsten leeren Verzeichnis, ohne `design/` neben dem Spiel. Windows und reale Gamepadbedienung sind noch offen. Der [M06-Prüfbericht](../reports/M06/README.md) dokumentiert die ursprünglichen Tests und Aufnahmen. [Abhängigkeiten und Lizenzen](../docs/Abhaengigkeiten.md).
