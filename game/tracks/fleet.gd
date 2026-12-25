@@ -9,6 +9,8 @@ const RATINGS := [
 	Vector4(7,7,8,6),Vector4(8,5,7,7),Vector4(8,7,10,5),Vector4(8,8,6,8),
 	Vector4(10,4,5,12),Vector4(9,8,9,8),Vector4(10,10,10,9)]
 const ORDER := [5,6,7,8,0,1,2,3,4,9,10]
+var handling := preload("handling.gd").new()
+var physical := false
 var meshes: Array[ArrayMesh] = []
 var offsets := PackedVector3Array()
 var material := StandardMaterial3D.new()
@@ -20,6 +22,7 @@ func load_file() -> bool:
 	var file := FileAccess.open(path,FileAccess.READ)
 	if not file or file.get_length() < 8 or file.get_buffer(4).get_string_from_ascii() != "VQC1" or file.get_32() != 2:
 		return false
+	physical = handling.load_file(path.get_base_dir().path_join("handling.vqh"))
 	const PIXELS := 1024*512*4
 	for i in 55:
 		if file.get_position()+16+PIXELS > file.get_length():
@@ -63,6 +66,8 @@ func spec(i: int) -> Dictionary:
 	for j in 4:
 		radius += meshes[n+j+1].get_aabb().size.y*0.125
 	var mass := clampf(length*width*165,760,2700)
+	if physical:
+		mass = handling.rows[i][1]
 	return {"name":NAMES[i],"id":"I%d" % i,"drive":"AWD","wheelbase_m":base,"width":width,
 		"length":length,"kg":mass,"kw":mass*0.1,"radius":radius,"ratings":RATINGS[i]}
 

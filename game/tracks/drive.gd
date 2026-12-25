@@ -1,5 +1,7 @@
 extends Node3D
 const Fleet = preload("fleet.gd")
+const Weather = preload("weather.gd")
+var weather: Weather
 const Level = preload("level.gd")
 const Car = preload("../drive/kiesel.gd")
 const Frame = preload("../race/input_frame.gd")
@@ -28,6 +30,8 @@ var takeoff_yaw := 0.0
 var duration := 0.0
 var elapsed_time := 0.0
 var launch_speed := 0.0
+var shell_scale := Vector3.ONE
+var shell_y := 0.0
 
 func _ready() -> void:
 	var canvas := CanvasLayer.new()
@@ -66,6 +70,9 @@ func choose(i: int) -> bool:
 	level = next
 	add_child(level)
 	index = i
+	weather = Weather.new()
+	level.add_child(weather)
+	weather.setup(level,index)
 	safe = 0
 	spawn(model)
 	return true
@@ -91,10 +98,19 @@ func spawn(i: int) -> void:
 	car.systems.energy = 100
 	add_child(car)
 	if model >= 3:
+		if fleet.physical:
+			fleet.handling.slot = model-3
+			car.handling = fleet.handling
 		fleet.body(car,model-3)
 	else:
 		art.body(car)
+	shell_y = car.shell.position.y
+	shell_scale = car.shell.scale
 	hud.ratings = car.ratings
+	if car.handling:
+		var tune := car.handling
+		hud.ratings = Vector4(tune.acceleration(0)/1.2,tune.boost()/3.5,
+			tune.max_speed()/5.5,tune.grip(1)*8)
 	hud.setup(level,index,stock.name)
 	restore()
 	if stay:
@@ -209,6 +225,21 @@ func _physics_process(dt: float) -> void:
 		return
 	var s := car.systems
 	s.tick += 1
+	level.clock += dt
+	weather.advance(car,dt,car.visible and jump < 0 and s.tick >= s.shield_until)
+	for actor in level.actors:
+		actor.move(level.clock,dt)
+		if jump < 0 and car.visible and not s.wrecked and s.tick >= s.shield_until:
+			actor.contact(car,absf(car.wheels[0].position.z)+0.6)
+	var flat := clampf((s.flattened_until-s.tick)/12.0,0,1)
+	car.shell.scale = shell_scale*Vector3(1+0.38*flat,1-0.8*flat,1+0.10*flat)
+	car.shell.position.y = lerpf(shell_y,-car.height*0.62,flat)
+	for rim in car.rims:
+		rim.scale = Vector3(1+flat,1-0.72*flat,1-0.72*flat)
+	if flat > 0:
+		hud.info = "Platt!   ·   Lenkung vertauscht"
+	elif hud.info.begins_with("Platt!"):
+		hud.info = ""
 	if jump >= 0:
 		_fly(dt)
 		return
@@ -269,8 +300,16 @@ func _process(dt: float) -> void:
 		level.paint.set_shader_parameter("driver",pose.origin)
 		level.paint.set_shader_parameter("heading",Vector2(pose.basis.z.x,pose.basis.z.z).normalized())
 		level.paint.set_shader_parameter("overview",overview)
+		level.paint.set_shader_parameter("mist",weather.fog)
 		fx.muted = overview or inspect_car
 		fx.update(car,dt)
+	hud.hazard = ""
+	if car.systems.tick < car.systems.jam_until:
+		hud.hazard = "Blitztreffer   ·   Turbo gesperrt"
+	elif weather.countdown > 0 and weather.cooldown > 0:
+		hud.hazard = "Lava!   ·   Kreis verlassen" if weather.volcanic else "Blitz!   ·   Kreis verlassen"
+	elif weather.fog > 0.65:
+		hud.hazard = "Nebel   ·   Sicht eingeschränkt"
 	hud.expanded = overview
 	hud.inspect_car = inspect_car
 	hud.speed = roundi(car.linear_velocity.length()*3.6)

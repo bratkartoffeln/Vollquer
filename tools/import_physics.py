@@ -1,0 +1,59 @@
+"""Read numeric driving tables from a local retail installation without running it."""
+import argparse
+from pathlib import Path
+import struct
+import tempfile
+
+OUTPUT = Path(__file__).resolve().parents[1] / "build" / "strecken"
+# German Windows retail and German 3dfx release. Both contain identical data.
+LAYOUTS = ((592624, 612968), (532872, 552288))
+
+
+def parameters(data):
+    for base, ground in LAYOUTS:
+        if len(data) < ground+240:
+            continue
+        # Twelve slots per column. The last is a fallback, not a selectable car.
+        grip = struct.unpack_from("<12d", data, base)
+        mass = struct.unpack_from("<12i", data, base+96)
+        pulse = struct.unpack_from("<12i", data, base+144)
+        surface = struct.unpack_from("<30d", data, ground)
+        if mass[0] != 500 or mass[5] != 1000 or surface[:10] != surface[10:20] \
+                or surface[:10] != surface[20:] or surface[9] != 0.01:
+            continue
+        if not all(0.01 <= x <= 10 for x in surface):
+            continue
+        out = bytearray(struct.pack("<4s10f", b"VQH1", *surface[:10]))
+        for i in range(11):
+            if not (0.25 <= grip[i] <= 3 and 100 <= mass[i] <= 4000 and 1 <= pulse[i] <= 1000):
+                raise ValueError("Unplausible Fahrzeugwerte")
+            # Four (abscissa, force) knots per curve. Skip the reverse curve.
+            curves = struct.unpack_from("<16i", data, base+528+i*96+32)
+            for k in (0, 8):
+                x0, y0, x1, y1, x2, y2, x3, y3 = curves[k:k+8]
+                if not (x0 == 0 < x1 < x2 < x3 == 199 and 0 < y0 <= 250
+                        and 0 < y1 <= 250 and y2 == 0 and -100 <= y3 < 0):
+                    raise ValueError("Ungültige Kennlinie")
+            out.extend(struct.pack("<19f", grip[i], mass[i], pulse[i], *curves))
+        return out
+    raise ValueError("Unbekannte Tabellenfassung. Deutsche Windows- oder 3dfx-Version erforderlich.")
+
+
+def convert(path, output=OUTPUT):
+    if path.stat().st_size > 4*1024*1024:
+        raise ValueError("Unerwartete Dateigröße")
+    tables = parameters(path.read_bytes())
+    output.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output) as temp:
+        dest = Path(temp) / "handling.vqh"
+        dest.write_bytes(tables)
+        dest.replace(output / dest.name)
+    print("11 Fahrzeuge, 22 Vorwärtskennlinien, 10 Belagwerte |", output / "handling.vqh")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("--output", type=Path, default=OUTPUT)
+    args = parser.parse_args()
+    convert(args.source, args.output)

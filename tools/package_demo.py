@@ -9,7 +9,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 GODOT_SHA = "282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a"
-NAME = "Vollquer-0.0.12-linux-x86_64"
+NAME = "Vollquer-0.0.13-linux-x86_64"
 
 
 def build(engine: Path, tracks: bool = False) -> None:
@@ -40,9 +40,10 @@ def build(engine: Path, tracks: bool = False) -> None:
                     shutil.copyfile(source, dest / "strecken" / source.name)
             if not any((dest / "strecken").iterdir()):
                 raise FileNotFoundError("Bitte zuerst tools/import_levels.py ausführen")
-            cars = output / "strecken" / "cars.vqc"
-            if cars.is_file():
-                shutil.copyfile(cars, dest / "strecken" / cars.name)
+            for filename in ("cars.vqc", "handling.vqh"):
+                source = output / "strecken" / filename
+                if source.is_file():
+                    shutil.copyfile(source, dest / "strecken" / filename)
         launcher = dest / "Vollquer"
         launcher.write_text("""#!/bin/sh
 set -eu
@@ -50,7 +51,7 @@ cd -- "$(dirname -- "$0")"
 exec ./godot --path . --main-pack "$PWD/Vollquer.pck" "$@" -- --rennen
 """, encoding="utf-8")
         launcher.chmod(0o755)
-        (dest / "Liesmich.txt").write_text("""Vollquer 0.0.12 · Arcade · Linux x86_64
+        (dest / "Liesmich.txt").write_text("""Vollquer 0.0.13 · Arcade · Linux x86_64
 Starte ./Vollquer im entpackten Ordner. Godot 4.8-stable ist enthalten.
 Enter startet das Rennen. Pfeiltasten ändern Wagen, Richtung und Distanz.
 W und S geben Gas und bremsen. A und D lenken. Leertaste zieht die Handbremse.
