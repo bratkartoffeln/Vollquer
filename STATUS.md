@@ -1,6 +1,6 @@
 # Projektstand
 
-Vorbereitung am 25.12.2026. Die Daten- und Technikprobe wurden unter Linux mit Python und Godot 4.8-stable ausgeführt. Alle acht Datenprüfungen und der unabhängige Jolt-/ENet-Kurztest bestanden. M00 ist am 25.12.2026 abgeschlossen: Das eigenständige Grundprojekt unter `game/` wurde mit Godot 4.8-stable, Jolt und 120 Hz eingerichtet und geprüft. M01 ist ebenfalls abgeschlossen. M02 ist technisch umgesetzt. Die Abnahme durch Menschen steht noch aus. M03 und M04 sind abgeschlossen.
+Vorbereitung am 25.12.2026. Die Daten- und Technikprobe wurden unter Linux mit Python und Godot 4.8-stable ausgeführt. Alle acht Datenprüfungen und der unabhängige Jolt-/ENet-Kurztest bestanden. M00 ist am 25.12.2026 abgeschlossen: Das eigenständige Grundprojekt unter `game/` wurde mit Godot 4.8-stable, Jolt und 120 Hz eingerichtet und geprüft. M01 ist ebenfalls abgeschlossen. M02 ist technisch umgesetzt. Die Abnahme durch Menschen steht noch aus. M03 und M04 sind abgeschlossen. M05 hat die automatische Abnahme bestanden. Die menschliche Einschätzung der Club-Schwierigkeit steht aus.
 
 ## Arbeitsliste
 
@@ -9,7 +9,7 @@ Vorbereitung am 25.12.2026. Die Daten- und Technikprobe wurden unter Linux mit P
 - [ ] [M02 · Drei Wagen und Kamera](prompts/M02.md)
 - [x] [M03 · Kranbogen bauen](prompts/M03.md)
 - [x] [M04 · Erstes vollständiges Rennen](prompts/M04.md)
-- [ ] [M05 · Das erste Fahrerfeld](prompts/M05.md)
+- [x] [M05 · Das erste Fahrerfeld](prompts/M05.md)
 - [ ] [M06 · Kontakt, Schub und Extras](prompts/M06.md)
 - [ ] [M07 · Erste Netzpartie](prompts/M07.md)
 - [ ] [M08 · Online-Fahrgefühl absichern](prompts/M08.md)
@@ -129,3 +129,15 @@ Die menschliche Abnahme von M02 bleibt offen. Der nächste Meilenstein ist weite
 **Regression.** `python3 -m unittest discover -s tests -v` bestand mit elf Tests. `godot --headless --path probe --script prueflauf.gd` bestand mit 7.680 Treffern und lokalem ENet. Auch die direkten Starts, 218 Godot-Prüfungen, die 20 Kurzläufe und die Fahrtests bis 0.0.5 bestanden.
 
 **Nächster Schritt.** [M05 · Das erste Fahrerfeld](prompts/M05.md). Aktuell fährt ein Spieler allein. Mehrfahrerfälle wurden mit simulierten Überquerungen geprüft. Die menschliche Probefahrt zum Vergleich der drei Wagen bleibt offen.
+
+## M05 · 25.12.2026 · Version 0.0.7
+
+**Fahrerfeld.** `godot --path game -- --rennen` oder Taste 8 öffnet die Auswahl. Enter startet standardmäßig drei Runden im Club mit sieben Gegnern. Beim Neustart bleibt der Startwert erhalten. Wer zurück zur Auswahl geht, erhält einen neuen. Die Kamera zeigt das gesamte Feld und markiert den eigenen Wagen. Im Rennen sind Platz und Nachlauf sichtbar. Das Ergebnis enthält alle acht Zeiten, Bestzeiten und Rücksetzungen. Zeitfahrt und Einzelrennen bleiben spielbar.
+
+**Dateien.** Neu sind `game/race/{input_frame,line,club}.gd`, `game/tests/{club,field}.gd` mit UIDs, `tools/check_field.py`, `tests/test_field.py` und [reports/M05](reports/M05/README.md). Angepasst wurden `game/race/{director,session,display}.gd`, `game/drive/visuals.gd`, `game/scripts/start.gd`, `game/tests/race.gd`, beide README-Dateien und dieser Status. Die Fahrphysik und Streckendaten blieben unverändert.
+
+**Messungen.** 20 Dreirundenrennen pro Richtung mit automatisiertem Testfahrer. In beiden Richtungen erreichten jeweils 140 von 140 Gegnern innerhalb des Nachlaufs das Ziel. Der Kranich S musste einmal an Knoten 5 und einmal an Knoten 9 rangieren. Kein Fahrer brauchte eine Rücksetzung. [Einzelwerte](reports/M05/feld.csv) und [Staus nach Knoten](reports/M05/README.md#engstellen-und-rücksetzungen).
+
+**Prüfungen.** `godot --headless --path game --fixed-fps 30 --script tests/club.gd` bestand einschließlich des blockierten Fahrers. Die Serie lässt sich mit `godot --headless --path game --fixed-fps 15 --script tests/field.gd -- 0 40` wiederholen. `python3 tools/check_field.py reports/M05/feld.log` prüft die gespeicherten Läufe. `python3 -m unittest discover -s tests -v` bestand mit 15 Tests, `godot --headless --path probe --script prueflauf.gd` mit 7.680 Bodentreffern und lokalem ENet. Beide direkten Starts, 218 Godot-Prüfungen, 20 M01-Kurzläufe, Prüfgelände, Handling, T01 und M04 einschließlich Geist bestanden. Der isolierte Linux-Pakettest umfasste die Grundprüfungen, den Club-Test und ein vollständiges Feldrennen. Die vier Spielaufnahmen wurden geprüft. [Befehle und Grenzen](reports/M05/README.md#weitere-prüfungen).
+
+**Offen.** Die Schwierigkeit im Club und die Unterscheidbarkeit der drei Wagen aus M02 müssen noch von Menschen bewertet werden. Nächster Entwicklungsauftrag ist [M06 · Kontakt, Schub und Extras](prompts/M06.md).

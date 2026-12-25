@@ -27,10 +27,12 @@ func box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshInsta
 	parent.add_child(part)
 	return part
 
-func body(car: Car) -> void:
+func body(car: Car, slot := 0) -> void:
 	var shell := Node3D.new()
 	car.add_child(shell)
 	var accent: Color = {"V01":GOLD,"V02":Color("ef374e"),"V03":Color("22dca3")}[car.stock_id]
+	if slot > 0:
+		accent = Color(["","fd5562","4be7a7","40b2ff","d887ff","ff793f","edf6ff","b7eb44"][slot])
 	if car.stock_id == "V02":
 		shell.scale = Vector3(1.09,0.78,1.15)
 		shell.position.z = -0.22
@@ -63,6 +65,8 @@ func body(car: Car) -> void:
 		box(shell, Vector3(0.13,0.012,1.0),Vector3(side*0.24,0.44,-1.0), RUBBER)
 	var number := Label3D.new()
 	number.text = {"V01":"73","V02":"08","V03":"44"}[car.stock_id]
+	if slot > 0:
+		number.text = str(10+slot)
 	number.font_size = 100
 	number.pixel_size = 0.009
 	number.modulate = RUBBER

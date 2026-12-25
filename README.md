@@ -1,6 +1,6 @@
 # Vollquer – Nachtschicht in Funkenau
 
-Spielentwurf und Arbeitsordner für Codex, Stand 25.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Wähle mit den Pfeiltasten Zeitfahrt oder Einzelrennen, Wagen, Richtung und Rundenzahl. Enter startet. Im Moment fährst du allein. Die Zeitfahrt speichert deine beste gültige Runde als Geist. [Messwerte und Aufnahmen](reports/M04/README.md).
+Spielentwurf und Arbeitsordner für Codex, Stand 25.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden gegen sieben Club-Gegner. Die Pfeiltasten ändern Modus, Wagen, Richtung und Rundenzahl. Einzelrennen und Zeitfahrt bleiben als Solo-Modi verfügbar. Die Zeitfahrt speichert deine beste gültige Runde als Geist. [Messwerte und Aufnahmen](reports/M05/README.md).
 
 Für die freie Fahrt wählst du 6 oder 7, für das Prüfgelände 1–5. F1–F3 wechseln dort den Wagen. Esc öffnet die Steuerung und Fahrhilfen.
 

@@ -11,7 +11,17 @@ var ghost := Ghost.new()
 var shadow := Node3D.new()
 var previous_best := INF
 var previous_pose: Transform3D
-var nose := 0.0
+const Club = preload("club.gd")
+const Line = preload("line.gd")
+const Frame = preload("input_frame.gd")
+const Data = preload("../scripts/design_data.gd")
+var cars: Array[Car] = []
+var bots: Array[Club] = []
+var lines: Array[Line] = []
+var noses := PackedFloat32Array()
+var start_seed := 1
+var automate := false
+var data: Data
 var car: Car
 var circuit: Circuit
 var display: Display
@@ -44,11 +54,27 @@ func start(vehicle: Car, road: Circuit, ui: Display, assist: Array[bool]) -> voi
 	running = true
 	aids = assist
 	var trial: bool = ui.choices[0] == 0
-	var collider := car.get_child(0) as CollisionShape3D
-	nose = collider.shape.size.z*0.5-collider.position.z
-	var pose := circuit.track.frame(0).translated_local(Vector3(0,0,nose)) if trial else circuit.track.grid[0]
-	_place(pose)
-	race.setup(circuit.track,trial,ui.choices[3]+1,PackedVector3Array([_marker()]))
+	var field: bool = ui.choices[0] == 2
+	var markers := PackedVector3Array()
+	if field:
+		lines.assign([Line.new(road.track,false),Line.new(road.track,true)])
+	var art := Art.new()
+	for i in (8 if field else 1):
+		var racer := vehicle
+		if i > 0:
+			racer = Car.new()
+			racer.setup(vehicle.model,data.lookup("cars",["V01","V02","V03"][i%3]).value)
+			add_child(racer)
+			if DisplayServer.get_name() != "headless":
+				art.body(racer,i)
+		cars.append(racer)
+		var collider := racer.get_child(0) as CollisionShape3D
+		noses.append(collider.shape.size.z*0.5-collider.position.z)
+		var pose := circuit.track.frame(0).translated_local(Vector3(0,0,noses[i])) if trial else circuit.track.grid[i]
+		_place(pose,racer)
+		markers.append(_marker(i))
+		bots.append(Club.new(i,start_seed,lines,racer.position) if field and (i > 0 or automate) else null)
+	race.setup(circuit.track,trial,ui.choices[3]+1,markers)
 	previous_pose = car.global_transform
 	previous_best = INF
 	ghost = Ghost.new()
@@ -67,6 +93,12 @@ func start(vehicle: Car, road: Circuit, ui: Display, assist: Array[bool]) -> voi
 
 func stop() -> void:
 	running = false
+	for i in range(1,cars.size()):
+		cars[i].free()
+	cars.clear()
+	noses.clear()
+	bots.clear()
+	lines.clear()
 	shadow.hide()
 	display.hud.hide()
 	display.result.hide()
@@ -74,29 +106,29 @@ func stop() -> void:
 	car.collision_layer = 2
 	car.collision_mask = 7
 
-func _marker() -> Vector3:
-	return car.global_transform*Vector3(0,0,-nose)
+func _marker(i: int) -> Vector3:
+	return cars[i].global_transform*Vector3(0,0,-noses[i])
 
-func _place(pose: Transform3D) -> void:
+func _place(pose: Transform3D, racer: Car) -> void:
 	var hit := circuit.ground(pose.origin)
 	var at: Vector3 = hit.get("position",pose.origin)
-	car.freeze = true
-	car.reset_at(at+Vector3.UP*car.height,0,pose.basis.get_euler().y)
+	racer.freeze = true
+	racer.reset_at(at+Vector3.UP*racer.height,0,pose.basis.get_euler().y)
 
-func _occupied(pose: Transform3D) -> bool:
+func _occupied(pose: Transform3D, racer: Car) -> bool:
 	if circuit.ground(pose.origin).is_empty():
 		return true
 	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = car.get_child(0).shape
-	query.transform = pose.translated(Vector3.UP*car.height)*car.get_child(0).transform
+	query.shape = racer.get_child(0).shape
+	query.transform = pose.translated(Vector3.UP*racer.height)*racer.get_child(0).transform
 	query.collision_mask = 2 | 4
-	query.exclude = [car.get_rid()]
+	query.exclude = [racer.get_rid()]
 	return not get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
 
-func _outside() -> bool:
-	if car.contacts > 0 or not circuit.ground(car.position).is_empty():
+func _outside(racer: Car) -> bool:
+	if racer.contacts > 0 or not circuit.ground(racer.position).is_empty():
 		return false
-	for w in car.wheels:
+	for w in racer.wheels:
 		if not circuit.ground(w.global_position).is_empty():
 			return false
 	return true
@@ -118,26 +150,50 @@ func _record(d: Director.Driver, previous_laps: int) -> void:
 	if shadow.visible:
 		shadow.transform = ghost.playback(elapsed)
 
-func step(manual: bool) -> bool:
+func step(human: Frame, dt: float) -> bool:
 	if race.phase == Director.Phase.RESULT:
 		return false
 	var d := race.drivers[0]
 	var laps := d.laps.size()
-	var resets := d.resets
-	race.advance([{"marker":_marker(),"reset":manual or car.position.y < -3,"outside":_outside()}])
-	if d.resets != resets:
-		_place(race.anchor(d,_occupied))
-		d.previous = _marker()
+	var commands: Array[Frame] = []
+	var observations: Array[Dictionary] = []
+	var resets := PackedInt32Array()
+	# All decisions see the same completed physics step.
+	for driver in race.drivers:
+		var i := driver.slot
+		var racer := cars[i]
+		var frame := bots[i].input(race.tick+1,driver,cars,lines) if bots[i] else human
+		if not frame.valid(race.tick+1,i):
+			frame = Frame.new(race.tick+1,i)
+		commands.append(frame)
+		resets.append(driver.resets)
+		observations.append({"marker":_marker(i),"reset":frame.reset or racer.position.y < -3,
+			"outside":_outside(racer)})
+	race.advance(observations)
+	for driver in race.drivers:
+		var i := driver.slot
+		var racer := cars[i]
+		if driver.resets != resets[i]:
+			_place(race.anchor(driver,_occupied.bind(racer)),racer)
+			driver.previous = _marker(i)
+			if bots[i]:
+				bots[i].on_reset(driver.sector)
+		var done := driver.finish != INF or driver.dnf
+		var protected := race.tick >= 0 and race.tick < driver.protected_until
+		racer.collision_layer = 0 if protected or done else 2
+		racer.collision_mask = 0 if done else (5 if protected else 7)
+		racer.freeze = done or race.tick < driver.hold_until
+		if done and i > 0:
+			racer.hide()
+		if not racer.freeze:
+			commands[i].apply(racer,dt)
+			if bots[i]:
+				bots[i].count_passes(race)
 	if race.trial and race.tick > 0:
 		_record(d,laps)
 	if race.phase == Director.Phase.RESULT:
-		car.freeze = true
 		shadow.hide()
 		display.show_result(race,previous_best,ghost.message)
 		return false
-	var protected := race.tick >= 0 and race.tick < d.protected_until
-	car.collision_layer = 0 if protected else 2
-	car.collision_mask = 5 if protected else 7
-	car.freeze = race.tick < 0 or race.tick < d.hold_until
 	display.update_race(race,ghost.best if race.trial else d.best,ghost.message)
 	return not car.freeze

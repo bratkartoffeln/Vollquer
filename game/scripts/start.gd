@@ -5,6 +5,7 @@ const Runtime = preload("runtime_check.gd")
 const Car = preload("../drive/kiesel.gd")
 const Art = preload("../drive/visuals.gd")
 const RaceUI = preload("../race/display.gd")
+const Frame = preload("../race/input_frame.gd")
 const Session = preload("../race/session.gd")
 const Circuit = preload("../drive/circuit.gd")
 const Eight = preload("../drive/eight.gd")
@@ -54,6 +55,7 @@ func _ready() -> void:
 	add_child(camera)
 	build_hud()
 	add_child(race_ui)
+	session.data = data
 	add_child(session)
 	race_ui.start_requested.connect(_queue_race)
 	race_ui.menu_requested.connect(open_menu)
@@ -75,6 +77,7 @@ func open_menu() -> void:
 			push_error("Ungültige Streckenvorschau")
 			return
 		race_ui.build_menu(track)
+	session.start_seed = randi()
 	race_ui.open_menu(selection,station == 6)
 	car.freeze = true
 	canvas.hide()
@@ -203,7 +206,7 @@ func build_hud() -> void:
 	add_child(canvas)
 	panel(Vector2(24,24),Vector2(314,96))
 	panel(Vector2(24,24),Vector2(6,96),AMBER)
-	label(Vector2(46,32),23,AMBER,"VOLLQUER    /    M04")
+	label(Vector2(46,32),23,AMBER,"VOLLQUER    /    M05")
 	status_label = label(Vector2(46,67),14,Color.WHITE,"")
 	panel(Vector2(24,624),Vector2(807,72))
 	area_keys = label(Vector2(42,632),16,Color.WHITE,"")
@@ -247,17 +250,7 @@ func _physics_process(dt: float) -> void:
 		change_model = false
 	reset_hold = reset_hold + dt if Input.is_action_pressed("reset_vehicle") else 0.0
 	var manual := reset_hold >= 0.7 and reset_hold - dt < 0.7
-	if session.running:
-		var old_resets := session.race.drivers[0].resets
-		var can_drive := session.step(manual)
-		if old_resets != session.race.drivers[0].resets:
-			camera.reset(car.rotation.y)
-			camera.ground_y = car.position.y-car.height
-		if not can_drive:
-			if race_ui.result.visible:
-				canvas.hide()
-			return
-	elif restart or car.position.y < -3 or manual:
+	if not session.running and (restart or car.position.y < -3 or manual):
 		reset_car()
 	car.abs_enabled = controls.options["ABS"].button_pressed
 	car.traction = controls.options["Traktionskontrolle"].button_pressed
@@ -271,21 +264,39 @@ func _physics_process(dt: float) -> void:
 		auto_gas = session.aids[3]
 	var brake := Input.get_action_strength("brake")
 	var gas := 1.0 if auto_gas and brake == 0 and not car.reversing else Input.get_action_strength("accelerate")
-	car.drive_input(dt, gas, brake,
-		Input.get_axis("steer_left","steer_right"), Input.is_action_pressed("handbrake"))
+	var frame := Frame.new(session.race.tick+1,0)
+	frame.gas = gas
+	frame.brake = brake
+	frame.steer = Input.get_axis("steer_left","steer_right")
+	frame.handbrake = Input.is_action_pressed("handbrake")
+	frame.reset = manual
+	if session.running:
+		var old_resets := session.race.drivers[0].resets
+		var can_drive := session.step(frame,dt)
+		if old_resets != session.race.drivers[0].resets:
+			camera.reset(car.rotation.y)
+			camera.ground_y = car.position.y-car.height
+		if not can_drive:
+			if race_ui.result.visible:
+				canvas.hide()
+			return
+	else:
+		frame.apply(car,dt)
 	if station == 4:
 		path.follow(car.position)
-	for i in 4:
-		var w := car.wheels[i]
-		var rim := car.rims[i]
-		rim.position.y = -w.spring_current_length if w is Car.Easy else -w.spring_curr_length
-		rim.rotate_x(-w.spin*dt)
 
 func follow(dt: float) -> void:
 	var center := car.get_global_transform_interpolated().origin
 	var reverse := car.reversing or car.linear_velocity.dot(car.global_basis.z) > 0.2
 	camera.follow(dt,center-Vector3.UP*car.height,car.linear_velocity,reverse,
 			path if station == 4 else null,car.contacts >= 2,Input.is_action_pressed("look_back"))
+	if session.running and session.cars.size() > 1 and session.race.tick < 120:
+		# Frame the entire grid, then return to the chase camera by the first second.
+		var grid := circuit.track.grid
+		var middle := grid[0].origin.lerp(grid[-1].origin,0.5)
+		var overview := middle + camera.basis.z*52
+		camera.position = overview.lerp(camera.position,smoothstep(-180,120,session.race.tick))
+		race_ui.mark_player(camera.unproject_position(center))
 	for gate in (circuit.art.gates if circuit else art.gates):
 		gate.visible = gate.global_position.distance_to(center) > 9.0
 	warning.text = ""
