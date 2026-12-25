@@ -5,7 +5,7 @@ const ACTIONS := {"accelerate":"Gas", "brake":"Bremse / rückwärts", "steer_lef
 	"look_back":"Rückblick","reset_vehicle":"Zurücksetzen","pause":"Pause"}
 const FILE := "user://controls.cfg"
 const RESERVED := [KEY_F1,KEY_F2,KEY_F3,KEY_F4,KEY_F5,KEY_F6,KEY_F7,KEY_F8,
-	KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_F9,KEY_TAB,KEY_ESCAPE]
+	KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_F9,KEY_ENTER,KEY_KP_ENTER,KEY_TAB,KEY_ESCAPE]
 var config := ConfigFile.new()
 var buttons: Dictionary = {}
 var waiting := ""

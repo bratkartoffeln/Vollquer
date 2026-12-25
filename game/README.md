@@ -1,4 +1,15 @@
-# Vollquer · Kranbogen · M03
+# Vollquer · Erstes vollständiges Rennen · M04
+
+Öffne mit `godot --path game -- --rennen` das [Rennmenü](../reports/M04/auswahl.png). Aus der freien Fahrt kommst du mit **8** dorthin. ↑ und ↓ wählen die Zeile, ← und → ändern den Wert. Alternativ klickst du auf einen Wert, um weiterzuschalten. **Enter** startet den Lauf mit einer bis neun Runden.
+
+- **Zeitfahrt** beginnt direkt an der Messlinie. Eine Rücksetzung macht die aktuelle Runde ungültig. Der türkisfarbene Geist deiner besten gültigen Runde hat keine Kollision. Er wird lokal in `user://ghost-*.bin` für die Kursversion, Richtung, Regeln, Wagen, Radmodell und Fahrhilfen gespeichert.
+- **Einzelrennen** beginnt auf Startplatz 1. Die Uhr läuft ab Grün. Die erste Querung der Ziellinie zählt noch keine Runde. Gegner folgen in M05.
+- Passiere K1 bis K4 in der angezeigten Richtung und fahre dann durchs Ziel. Zwischen K2 und K3 kannst du jede Runde neu wählen. Ein verpasstes Pflichttor führt zurück zum letzten bestätigten Anker. Bei einer Rücksetzung stehst du 1,5 s bei laufender Uhr.
+- **Enter** startet erneut. Mit **8** wechselst du zur Auswahl. Esc pausiert während der Fahrt und führt aus Auswahl oder Ergebnis zurück zur freien Fahrt. Fahrhilfen, die du im Rennen änderst, gelten ab dem nächsten Start. Das Radmodell wählst du vor dem Lauf in der freien Fahrt mit Tab.
+
+[Prüfbericht, Zeitvergleich und Bilder](../reports/M04/README.md)
+
+## Freie Fahrt und Bedienung
 
 Starte das Spiel vom Hauptordner mit `godot --path game`. W/S geben Gas und bremsen, A/D lenken. Alternativ funktionieren die Pfeiltasten oder RT/LT und der linke Stick. Die Leertaste zieht die Handbremse. Halte R für 0,7 s zum Rücksetzen. Halte S oder LT unter 2 km/h für 0,35 s zum Rückwärtsfahren. Vor dem Vorwärtsfahren beide Pedale lösen. Q oder LB zeigt den Rückblick. Esc oder Menü pausiert die Fahrt.
 
@@ -10,13 +21,14 @@ Starte das Spiel vom Hauptordner mit `godot --path game`. W/S geben Gas und brem
 | 4 | Anlauf zur Rampe |
 | 5 | Markierte Acht mit zwei unterschiedlich schnellen Bögen |
 | 6 / 7 | Kranbogen in Normal- oder Gegenrichtung, Neustart auf Platz 1 |
+| 8 | Rennmenü mit Zeitfahrt und Einzelrennen |
 | F9 | Auf dem Kranbogen die Torebenen, den Bodenbelag und die Streckentangente zeigen |
 | F1 / F2 / F3 | Kiesel 73 (Front), Kranich S (Heck), Wildling (Allrad) |
 | F4 | Radwerte gemeinsam ein- und ausblenden |
 | F5 / F6 / F7 / F8 | Einzelrad vorne links, vorne rechts, hinten links oder hinten rechts |
 | Tab | Zwischen Easy und Advanced wechseln und am gewählten Start neu beginnen |
 
-Direkt auf die Strecke kommst du mit `godot --path game -- --kranbogen`. Fahre unter dem gelben Portalkran durch K1 und K2. In Normalrichtung geht es links durch den Gießhof und rechts zur Werkhalle. In Gegenrichtung sind die Seiten vertauscht. Vor K3 treffen sich die Wege, nach K4 kommst du zurück zum Kran. Es ist eine freie Testfahrt ohne Rundenwertung oder Reparatur. [Bilder und Streckenprüfung](../reports/M03/README.md)
+Direkt auf die Strecke kommst du mit `godot --path game -- --kranbogen`. Fahre unter dem gelben Portalkran durch K1 und K2. In Normalrichtung geht es links durch den Gießhof und rechts zur Werkhalle. In Gegenrichtung sind die Seiten vertauscht. Vor K3 treffen sich die Wege, nach K4 kommst du zurück zum Kran. Die Tasten 6 und 7 starten eine freie Testfahrt ohne Rundenwertung oder Reparatur. [Bilder und Streckenprüfung](../reports/M03/README.md)
 
 Im [Pausenmenü](../reports/M02/belegung.png) wählst du für eine Aktion das Feld unter Tastatur oder Gamepad und drückst die neue Taste oder bewegst die Achse. Esc bricht eine Zuweisung ab. Die Prüfstandstasten bleiben reserviert. Standard setzt die Belegungen und Hilfen zurück. Das Spiel speichert die Änderungen in `user://controls.cfg`. Über „Beenden“ schließt du das Spiel.
 
@@ -54,6 +66,7 @@ godot --headless --path probe --script prueflauf.gd
 godot --headless --path game --script tests/headless.gd
 godot --headless --path game --fixed-fps 30 --script tests/track.gd
 godot --headless --path game --fixed-fps 30 --script tests/handling.gd
+godot --headless --path game --fixed-fps 30 --script tests/race.gd
 godot --headless --path game --quit-after 120
 # Absichtlich Exitcode 1, mit Fehlermeldung zu V99:
 godot --headless --path game --script tests/headless.gd -- --car V99
@@ -77,4 +90,4 @@ mkdir -p /tmp/vollquer-isolated
 godot --headless --path /tmp/vollquer-isolated --main-pack /tmp/vollquer.pck --script res://tests/headless.gd
 ```
 
-Dadurch läuft der vollständige Test aus einem ansonsten leeren Verzeichnis, ohne `design/` neben dem Spiel. Ausführbare Windows-/Linux-Exporte und reale Gamepadbedienung sind noch offen. Der [M03-Prüfbericht](../reports/M03/README.md) enthält die aktuellen Tests und Aufnahmen. [Abhängigkeiten und Lizenzen](../docs/Abhaengigkeiten.md).
+Dadurch läuft der vollständige Test aus einem ansonsten leeren Verzeichnis, ohne `design/` neben dem Spiel. Ausführbare Windows-/Linux-Exporte und reale Gamepadbedienung sind noch offen. Der [M04-Prüfbericht](../reports/M04/README.md) enthält die aktuellen Tests und Aufnahmen. [Abhängigkeiten und Lizenzen](../docs/Abhaengigkeiten.md).

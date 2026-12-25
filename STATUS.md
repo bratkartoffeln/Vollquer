@@ -1,6 +1,6 @@
 # Projektstand
 
-Vorbereitung am 25.12.2026. Die Daten- und Technikprobe wurden unter Linux mit Python und Godot 4.8-stable ausgeführt. Alle acht Datenprüfungen und der unabhängige Jolt-/ENet-Kurztest bestanden. M00 ist am 25.12.2026 abgeschlossen: Das eigenständige Grundprojekt unter `game/` wurde mit Godot 4.8-stable, Jolt und 120 Hz eingerichtet und geprüft. M01 ist ebenfalls abgeschlossen. M02 ist technisch umgesetzt. Die Abnahme durch Menschen steht noch aus. M03 ist abgeschlossen.
+Vorbereitung am 25.12.2026. Die Daten- und Technikprobe wurden unter Linux mit Python und Godot 4.8-stable ausgeführt. Alle acht Datenprüfungen und der unabhängige Jolt-/ENet-Kurztest bestanden. M00 ist am 25.12.2026 abgeschlossen: Das eigenständige Grundprojekt unter `game/` wurde mit Godot 4.8-stable, Jolt und 120 Hz eingerichtet und geprüft. M01 ist ebenfalls abgeschlossen. M02 ist technisch umgesetzt. Die Abnahme durch Menschen steht noch aus. M03 und M04 sind abgeschlossen.
 
 ## Arbeitsliste
 
@@ -8,7 +8,7 @@ Vorbereitung am 25.12.2026. Die Daten- und Technikprobe wurden unter Linux mit P
 - [x] [M01 · Fahrmodelle vergleichen](prompts/M01.md)
 - [ ] [M02 · Drei Wagen und Kamera](prompts/M02.md)
 - [x] [M03 · Kranbogen bauen](prompts/M03.md)
-- [ ] [M04 · Erstes vollständiges Rennen](prompts/M04.md)
+- [x] [M04 · Erstes vollständiges Rennen](prompts/M04.md)
 - [ ] [M05 · Das erste Fahrerfeld](prompts/M05.md)
 - [ ] [M06 · Kontakt, Schub und Extras](prompts/M06.md)
 - [ ] [M07 · Erste Netzpartie](prompts/M07.md)
@@ -117,3 +117,15 @@ Zwischenstand nach M03. Die Lenkung, Seitenführung, Gegenlenk- und Traktionshil
 Start mit `godot --path game -- --kranbogen`. Prüfung mit `godot --headless --path game --fixed-fps 30 --script tests/handling.gd`. Bei der Anfahrt auf K1 mit 85 km/h kamen alle drei Starter bis K2 ohne Bandenkontakt durch. Bei 24 absichtlichen Bandentreffern gelang die Weiterfahrt. Der neue Test bestand auch aus dem isolierten Linux-Paket.
 
 Die menschliche Abnahme von M02 bleibt offen. Der nächste Meilenstein ist weiterhin M04. M06 behandelt Schäden, Schub und die Belastungsprüfungen für Barrieren.
+
+## M04 · 25.12.2026 · Version 0.0.6
+
+**Abgeschlossen.** Mit `godot --path game -- --rennen` oder Taste 8 das Rennmenü öffnen. Zeitfahrt mit persönlichem Geist oder Einzelrennen wählen, dann mit Enter starten. Die Fahrphysik von 0.0.5 bleibt erhalten. Der menschliche Fahrzeugvergleich aus M02 steht weiterhin aus.
+
+**Dateien.** Neu sind `game/race/{director,session,ghost,display}.gd`, `game/tests/race.gd` und die zugehörigen UIDs. Angepasst wurden `game/scripts/{start,controls}.gd`, beide README-Dateien und dieser Status. [Prüfbericht mit Befehlen und Aufnahmen](reports/M04/README.md) · [Messprotokoll](reports/M04/race.log).
+
+**Ergebnis.** `godot --headless --path game --fixed-fps 30 --script tests/race.gd` bestand ebenso wie die Wiederholung mit 60 FPS und der isolierte Paketlauf. In beiden Richtungen erreichte der Kiesel das Ziel über beide Äste. Die Zeitfahrt über zwei Runden mit Astwechsel dauerte 1:45,761. Die erste Querung, Rückwärtsfahrten und ausgelassene Tore gaben keine Runde. Doppelquerung, Fotofinish, Nachlauf, Anker, Rücksetzung, Geist und Neustart bestanden.
+
+**Regression.** `python3 -m unittest discover -s tests -v` bestand mit elf Tests. `godot --headless --path probe --script prueflauf.gd` bestand mit 7.680 Treffern und lokalem ENet. Auch die direkten Starts, 218 Godot-Prüfungen, die 20 Kurzläufe und die Fahrtests bis 0.0.5 bestanden.
+
+**Nächster Schritt.** [M05 · Das erste Fahrerfeld](prompts/M05.md). Aktuell fährt ein Spieler allein. Mehrfahrerfälle wurden mit simulierten Überquerungen geprüft. Die menschliche Probefahrt zum Vergleich der drei Wagen bleibt offen.

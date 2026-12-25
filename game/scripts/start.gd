@@ -4,12 +4,18 @@ const Data = preload("design_data.gd")
 const Runtime = preload("runtime_check.gd")
 const Car = preload("../drive/kiesel.gd")
 const Art = preload("../drive/visuals.gd")
+const RaceUI = preload("../race/display.gd")
+const Session = preload("../race/session.gd")
 const Circuit = preload("../drive/circuit.gd")
 const Eight = preload("../drive/eight.gd")
 const Controls = preload("controls.gd")
 const Chase = preload("../drive/chase.gd")
 const STATIONS := [START, GRAVEL, CIRCLE, RAMP, Eight.CENTER]
 const IDS := ["V01","V02","V03"]
+var race_ui := RaceUI.new()
+var session := Session.new()
+var race_pending := false
+var area_keys: Label
 var circuit: Circuit
 var yard_nodes: Array[Node] = []
 var selection := 0
@@ -47,11 +53,59 @@ func _ready() -> void:
 		return
 	add_child(camera)
 	build_hud()
-	if "--kranbogen" in OS.get_cmdline_user_args():
+	add_child(race_ui)
+	add_child(session)
+	race_ui.start_requested.connect(_queue_race)
+	race_ui.menu_requested.connect(open_menu)
+	race_ui.leave_requested.connect(leave_race)
+	if "--kranbogen" in OS.get_cmdline_user_args() or "--rennen" in OS.get_cmdline_user_args():
 		station = 5
 	spawn()
+	if "--rennen" in OS.get_cmdline_user_args():
+		open_menu()
 	print("OK | Startszene | Jolt | ", Engine.physics_ticks_per_second, " Hz | 1 aktiv | ",
 		data.catalog.cars.size(), " im Katalog | ", active)
+
+func open_menu() -> void:
+	if session.running:
+		session.stop()
+	if not race_ui.menu.get_child_count():
+		var track := Circuit.Track.new()
+		if not track.build(data.track,false).is_empty():
+			push_error("Ungültige Streckenvorschau")
+			return
+		race_ui.build_menu(track)
+	race_ui.open_menu(selection,station == 6)
+	car.freeze = true
+	canvas.hide()
+
+func leave_race() -> void:
+	if session.running:
+		session.stop()
+	race_ui.menu.hide()
+	race_ui.result.hide()
+	car.freeze = false
+	canvas.show()
+	restart = true
+
+func _queue_race() -> void:
+	race_pending = true
+
+func _start_race() -> void:
+	race_pending = false
+	if session.running:
+		session.stop()
+	station = 5+race_ui.choices[2]
+	selection = race_ui.choices[1]
+	reset_hold = 0.0
+	switch_car = false
+	change_model = false
+	spawn()
+	session.start(car,circuit,race_ui,[controls.options["ABS"].button_pressed,
+		controls.options["Traktionskontrolle"].button_pressed,
+		controls.options["Gegenlenken"].button_pressed,controls.options["Auto-Gas"].button_pressed])
+	canvas.show()
+	follow(0.0)
 
 func _build_yard() -> void:
 	var existing := get_children()
@@ -149,10 +203,10 @@ func build_hud() -> void:
 	add_child(canvas)
 	panel(Vector2(24,24),Vector2(314,96))
 	panel(Vector2(24,24),Vector2(6,96),AMBER)
-	label(Vector2(46,32),23,AMBER,"VOLLQUER    /    M03")
+	label(Vector2(46,32),23,AMBER,"VOLLQUER    /    M04")
 	status_label = label(Vector2(46,67),14,Color.WHITE,"")
 	panel(Vector2(24,624),Vector2(807,72))
-	label(Vector2(42,632),16,Color.WHITE,"1  Asphalt     2  Schotter     3  Kreis     4  Rampe     5  Acht     6 / 7  Kranbogen ±     F1–F3  Wagen")
+	area_keys = label(Vector2(42,632),16,Color.WHITE,"")
 	hints = label(Vector2(42,662),15,AMBER,"")
 	panel(Vector2(914,576),Vector2(342,120))
 	panel(Vector2(914,576),Vector2(342,4),AMBER)
@@ -171,10 +225,18 @@ func build_hud() -> void:
 	shade.visible = false
 	canvas.add_child(shade)
 	canvas.add_child(controls)
-	controls.visibility_changed.connect(func() -> void: shade.visible = controls.visible)
+	controls.visibility_changed.connect(func() -> void:
+		shade.visible = controls.visible
+		if session.running:
+			race_ui.hud.visible = not controls.visible)
 
 func _physics_process(dt: float) -> void:
 	if not car:
+		return
+	if race_pending:
+		_start_race()
+		return
+	if race_ui.menu.visible:
 		return
 	if switch_car:
 		spawn()
@@ -184,13 +246,29 @@ func _physics_process(dt: float) -> void:
 		spawn()
 		change_model = false
 	reset_hold = reset_hold + dt if Input.is_action_pressed("reset_vehicle") else 0.0
-	if restart or car.position.y < -3 or (reset_hold >= 0.7 and reset_hold - dt < 0.7):
+	var manual := reset_hold >= 0.7 and reset_hold - dt < 0.7
+	if session.running:
+		var old_resets := session.race.drivers[0].resets
+		var can_drive := session.step(manual)
+		if old_resets != session.race.drivers[0].resets:
+			camera.reset(car.rotation.y)
+			camera.ground_y = car.position.y-car.height
+		if not can_drive:
+			if race_ui.result.visible:
+				canvas.hide()
+			return
+	elif restart or car.position.y < -3 or manual:
 		reset_car()
 	car.abs_enabled = controls.options["ABS"].button_pressed
 	car.traction = controls.options["Traktionskontrolle"].button_pressed
 	car.assist = controls.options["Gegenlenken"].button_pressed
 	camera.north = controls.options["Nordkamera"].button_pressed
 	auto_gas = controls.options["Auto-Gas"].button_pressed
+	if session.running:
+		car.abs_enabled = session.aids[0]
+		car.traction = session.aids[1]
+		car.assist = session.aids[2]
+		auto_gas = session.aids[3]
 	var brake := Input.get_action_strength("brake")
 	var gas := 1.0 if auto_gas and brake == 0 and not car.reversing else Input.get_action_strength("accelerate")
 	car.drive_input(dt, gas, brake,
@@ -227,9 +305,15 @@ func _process(dt: float) -> void:
 		return
 	follow(dt)
 	hints.text = "F4  Radwerte     Tab  Radmodell     Esc  Belegung & Fahrhilfen     %s halten  Zurücksetzen" % controls.buttons.reset_vehicle[0].text
+	area_keys.text = "1–5  Prüfgelände      6 / 7  Kranbogen ±      F1–F3  Wagen      8  Rennen & Zeitfahrt"
+	if session.running:
+		area_keys.text = "T01    /    KRANBOGEN     ·     8   Auswahl      Enter   Neustart      Esc   Pause"
+		hints.text = "F4   Radwerte     F9   Strecke     %s halten   Zurücksetzen     Fahrhilfen ab nächstem Start" % controls.buttons.reset_vehicle[0].text
 	speed.text = "%03d  km/h    %s" % [roundi(car.linear_velocity.length()*3.6),"R" if car.reversing else str(car.gear)]
 	telemetry.text = "%s   /   %s\n%d U/min    ·    %d/4 Räder am Boden" % [
 		driver,active,roundi(car.rpm),car.contacts]
+	if session.running and car.freeze:
+		telemetry.text = "%s   /   %s\n%s" % [driver,active,"Am Start" if session.race.tick < 0 else "Stillstand"]
 	for i in 4:
 		if wheel_labels[i].visible:
 			var w := car.wheels[i]
@@ -241,10 +325,21 @@ func _process(dt: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_echo():
 		return
+	if race_ui.menu.visible or race_ui.result.visible:
+		race_ui.handle(event)
+		return
 	if event.is_action_pressed("pause") or (event is InputEventKey and event.keycode == KEY_ESCAPE and event.pressed):
 		controls.toggle()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_8:
+			open_menu()
+			return
+		if session.running:
+			if event.keycode in [KEY_ENTER,KEY_KP_ENTER]:
+				_queue_race()
+			if event.keycode < KEY_F4 or event.keycode > KEY_F9:
+				return
 		if event.keycode >= KEY_1 and event.keycode <= KEY_7:
 			station = event.keycode - KEY_1
 			restart = true
