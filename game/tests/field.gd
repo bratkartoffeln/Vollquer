@@ -21,6 +21,7 @@ func run() -> void:
 	invalid.reset = true
 	invalid.item = true
 	check(not invalid.valid(100,2),"Doppelte Aktion")
+	scene.race_ui.choices[0] = 2
 	scene.session.automate = true
 	for run_id in range(offset,offset+count):
 		await race_test(run_id)

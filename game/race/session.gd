@@ -11,6 +11,10 @@ var ghost := Ghost.new()
 var shadow := Node3D.new()
 var previous_best := INF
 var previous_pose: Transform3D
+const Instruments = preload("instruments.gd")
+var instruments: Instruments
+const Equipment = preload("equipment.gd")
+var equipment: Equipment
 const Club = preload("club.gd")
 const Line = preload("line.gd")
 const Frame = preload("input_frame.gd")
@@ -54,7 +58,7 @@ func start(vehicle: Car, road: Circuit, ui: Display, assist: Array[bool]) -> voi
 	running = true
 	aids = assist
 	var trial: bool = ui.choices[0] == 0
-	var field: bool = ui.choices[0] == 2
+	var field: bool = ui.choices[0] >= 2
 	var markers := PackedVector3Array()
 	if field:
 		lines.assign([Line.new(road.track,false),Line.new(road.track,true)])
@@ -75,6 +79,8 @@ func start(vehicle: Car, road: Circuit, ui: Display, assist: Array[bool]) -> voi
 		markers.append(_marker(i))
 		bots.append(Club.new(i,start_seed,lines,racer.position) if field and (i > 0 or automate) else null)
 	race.setup(circuit.track,trial,ui.choices[3]+1,markers)
+	if ui.choices[0] == 3:
+		equipment = Equipment.new(race,cars,circuit.track,data.catalog.items,start_seed)
 	previous_pose = car.global_transform
 	previous_best = INF
 	ghost = Ghost.new()
@@ -93,6 +99,11 @@ func start(vehicle: Car, road: Circuit, ui: Display, assist: Array[bool]) -> voi
 
 func stop() -> void:
 	running = false
+	if instruments:
+		instruments.free()
+		instruments = null
+	car.systems = null
+	equipment = null
 	for i in range(1,cars.size()):
 		cars[i].free()
 	cars.clear()
@@ -165,17 +176,32 @@ func step(human: Frame, dt: float) -> bool:
 		var frame := bots[i].input(race.tick+1,driver,cars,lines) if bots[i] else human
 		if not frame.valid(race.tick+1,i):
 			frame = Frame.new(race.tick+1,i)
+		if equipment:
+			var s := driver.systems
+			if racer.basis.y.y < 0 and racer.linear_velocity.length() < 0.6 and race.tick >= driver.hold_until:
+				s.inverted += 1
+			else:
+				s.inverted = 0
+			if s.inverted >= 2*Director.HZ:
+				frame.reset = true
+				frame.item = false
 		commands.append(frame)
 		resets.append(driver.resets)
 		observations.append({"marker":_marker(i),"reset":frame.reset or racer.position.y < -3,
 			"outside":_outside(racer)})
 	race.advance(observations)
+	if equipment:
+		equipment.step(commands)
 	for driver in race.drivers:
 		var i := driver.slot
 		var racer := cars[i]
 		if driver.resets != resets[i]:
+			if equipment and driver.systems.inverted >= 2*Director.HZ:
+				driver.reason = "Auf dem Dach"
 			_place(race.anchor(driver,_occupied.bind(racer)),racer)
 			driver.previous = _marker(i)
+			if equipment:
+				equipment.previous[i] = racer.position
 			if bots[i]:
 				bots[i].on_reset(driver.sector)
 		var done := driver.finish != INF or driver.dnf

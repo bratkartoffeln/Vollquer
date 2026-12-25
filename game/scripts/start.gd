@@ -17,6 +17,7 @@ var race_ui := RaceUI.new()
 var session := Session.new()
 var race_pending := false
 var area_keys: Label
+var help_panel: ColorRect
 var circuit: Circuit
 var yard_nodes: Array[Node] = []
 var selection := 0
@@ -107,6 +108,11 @@ func _start_race() -> void:
 	session.start(car,circuit,race_ui,[controls.options["ABS"].button_pressed,
 		controls.options["Traktionskontrolle"].button_pressed,
 		controls.options["Gegenlenken"].button_pressed,controls.options["Auto-Gas"].button_pressed])
+	if session.equipment and DisplayServer.get_name() != "headless":
+		session.instruments = Session.Instruments.new()
+		race_ui.hud.add_child(session.instruments)
+		session.add_child(session.instruments.scenery)
+		session.instruments.setup(session.equipment,circuit.track,session.lines,controls.buttons)
 	canvas.show()
 	follow(0.0)
 
@@ -195,20 +201,21 @@ func label(at: Vector2, size: int, color: Color, value: String) -> Label:
 	canvas.add_child(field)
 	return field
 
-func panel(at: Vector2, size: Vector2, color: Color = INK) -> void:
+func panel(at: Vector2, size: Vector2, color: Color = INK) -> ColorRect:
 	var rect := ColorRect.new()
 	rect.position = at
 	rect.size = size
 	rect.color = color
 	canvas.add_child(rect)
+	return rect
 
 func build_hud() -> void:
 	add_child(canvas)
 	panel(Vector2(24,24),Vector2(314,96))
 	panel(Vector2(24,24),Vector2(6,96),AMBER)
-	label(Vector2(46,32),23,AMBER,"VOLLQUER    /    M05")
+	label(Vector2(46,32),23,AMBER,"VOLLQUER    /    M06")
 	status_label = label(Vector2(46,67),14,Color.WHITE,"")
-	panel(Vector2(24,624),Vector2(807,72))
+	help_panel = panel(Vector2(24,624),Vector2(807,72))
 	area_keys = label(Vector2(42,632),16,Color.WHITE,"")
 	hints = label(Vector2(42,662),15,AMBER,"")
 	panel(Vector2(914,576),Vector2(342,120))
@@ -270,6 +277,8 @@ func _physics_process(dt: float) -> void:
 	frame.steer = Input.get_axis("steer_left","steer_right")
 	frame.handbrake = Input.is_action_pressed("handbrake")
 	frame.reset = manual
+	frame.boost = Input.is_action_pressed("boost")
+	frame.item = not manual and Input.is_action_just_pressed("use_item")
 	if session.running:
 		var old_resets := session.race.drivers[0].resets
 		var can_drive := session.step(frame,dt)
@@ -315,6 +324,11 @@ func _process(dt: float) -> void:
 	if not car:
 		return
 	follow(dt)
+	help_panel.visible = session.equipment == null
+	hints.visible = help_panel.visible
+	area_keys.visible = help_panel.visible
+	if session.instruments:
+		session.instruments.show_map = not wheel_labels[0].visible
 	hints.text = "F4  Radwerte     Tab  Radmodell     Esc  Belegung & Fahrhilfen     %s halten  Zurücksetzen" % controls.buttons.reset_vehicle[0].text
 	area_keys.text = "1–5  Prüfgelände      6 / 7  Kranbogen ±      F1–F3  Wagen      8  Rennen & Zeitfahrt"
 	if session.running:

@@ -1,5 +1,6 @@
 extends RefCounted
 ## Pure 120 Hz race rules. Times are ticks including the fraction at the gate.
+const Systems = preload("systems.gd")
 const Track = preload("../drive/kranbogen.gd")
 const HZ := 120
 const LIGHTS := 3*HZ
@@ -27,7 +28,7 @@ class Driver:
 	var resets := 0
 	var hold_until := 0
 	var protected_until := 0
-	var energy := 50
+	var systems: Systems
 
 	func progress() -> float:
 		return laps.size()*5 + sector + fraction

@@ -1,0 +1,119 @@
+extends RefCounted
+## Per-driver race state. All deadlines use physics ticks and survive a reset.
+const HZ := 120
+const SYSTEMS := ["Antrieb","Fahrwerk","Bremsen","Speicher"]
+const LOSS := [0.20,0.12,0.15,0.40]
+const FRONT := [0.60,0.25,0.15,0.0]
+const SIDE := [0.0,0.65,0.20,0.15]
+const REAR := [0.30,0.0,0.20,0.50]
+var tick := 0
+var damage := [0.0,0.0,0.0,0.0]
+var energy := 50.0
+var boosting := false
+var charge_at := 0
+var item := 0
+var shield_until := 0
+var grip_until := 0
+var wind_until := 0
+var glue_until := 0
+var jam_until := 0
+var immune_until := 0
+var inverted := 0
+var impacts := 0
+var contacts := {}
+var taken := {}
+var message := ""
+var message_until := 0
+var last_action := -1
+var boosts := 0
+var services := 0
+var collected := 0
+var used := 0
+var hits := 0
+
+func note(text: String) -> void:
+	message = text
+	message_until = tick+2*HZ
+
+func factor(zone: int) -> float:
+	return 1.0-damage[zone]*LOSS[zone]/100.0
+
+func lateral() -> float:
+	return factor(1)*(0.85 if tick < glue_until else 1.0)
+
+func strongest() -> int:
+	return damage.find(damage.max())
+
+func repair(points: float, multi: bool) -> float:
+	var remaining := points
+	for i in 4:
+		var zone := strongest()
+		var amount := minf(remaining,damage[zone])
+		damage[zone] -= amount
+		remaining -= amount
+		if not multi or remaining <= 0 or amount == 0:
+			break
+	return points-remaining
+
+func service() -> void:
+	services += 1
+	var amount := repair(25,true)
+	if amount > 0:
+		note("Service   ·   %.1f repariert" % amount)
+	else:
+		var before := energy
+		energy = minf(100,energy+35)
+		note("Service   ·   +%d Schub" % roundi(energy-before))
+
+func power(held: bool, ground: bool, kmh: float) -> void:
+	boosting = false
+	if held:
+		charge_at = tick+1+HZ
+		if ground and tick >= jam_until and energy >= 40.0/HZ-0.000001:
+			energy = maxf(0,energy-40.0/HZ)
+			if energy < 0.000001:
+				energy = 0
+			boosting = true
+			boosts += 1
+	elif ground and tick >= charge_at and kmh > 20:
+		energy = minf(100,energy+2.0*factor(3)/HZ)
+
+func block_attack() -> bool:
+	if tick < immune_until:
+		return true
+	immune_until = tick+2*HZ
+	if tick < shield_until:
+		shield_until = 0
+		note("Angriff abgewehrt")
+		return true
+	hits += 1
+	return false
+
+func impact(pair: int, speed: float, normal: Vector3) -> void:
+	# Normals point into the car. Keep just the running maximum per contact phase.
+	var entry: Dictionary = contacts.get(pair,{})
+	if entry.is_empty() or tick-entry.last > 24:
+		entry = {"peak":0.0,"scale":1.0}
+		contacts[pair] = entry
+	entry.last = tick
+	var points := minf(45.0,0.2*pow(maxf(0,speed-3),2))
+	if points <= entry.peak:
+		return
+	if entry.peak == 0:
+		impacts += 1
+		if tick < shield_until:
+			shield_until = 0
+			entry.scale = 0.5
+		entry.applied = [0.0,0.0,0.0,0.0]
+	entry.direction = "Front" if normal.z > 0 else "Heck"
+	entry.parts = FRONT if normal.z > 0 else REAR
+	if absf(normal.x) > absf(normal.z):
+		entry.direction = "Links" if normal.x > 0 else "Rechts"
+		entry.parts = SIDE
+	entry.peak = points
+	for i in 4:
+		var base := maxf(0,damage[i]-entry.applied[i])
+		damage[i] = minf(100,base+entry.parts[i]*points*entry.scale)
+		entry.applied[i] = damage[i]-base
+	var main: int = entry.parts.find(entry.parts.max())
+	note("%s   ·   %s −%.1f %%" % [entry.direction,SYSTEMS[main],100*(1-factor(main))])
