@@ -1,13 +1,14 @@
-# Vollquer · Erstes vollständiges Rennen · M04
+# Vollquer · Das erste Fahrerfeld · M05
 
-Öffne mit `godot --path game -- --rennen` das [Rennmenü](../reports/M04/auswahl.png). Aus der freien Fahrt kommst du mit **8** dorthin. ↑ und ↓ wählen die Zeile, ← und → ändern den Wert. Alternativ klickst du auf einen Wert, um weiterzuschalten. **Enter** startet den Lauf mit einer bis neun Runden.
+Öffne mit `godot --path game -- --rennen` das [Rennmenü](../reports/M05/auswahl.png). Aus der freien Fahrt kommst du mit **8** dorthin. ↑ und ↓ wählen die Zeile, ← und → ändern den Wert. Alternativ klickst du auf einen Wert, um weiterzuschalten. **Enter** startet den Lauf mit einer bis neun Runden.
 
+- **Club** ist mit drei Runden voreingestellt. Du startest vorne links gegen sieben Gegner. Die Kamera zeigt zuerst alle acht Wagen und markiert deinen mit „DU“. Die Platzierung steht links oben. Nach dem ersten Zieleinlauf hast du noch höchstens 30 Sekunden. Wer dann noch unterwegs ist, erscheint als DNF in der [Ergebnistabelle](../reports/M05/ziel.png).
 - **Zeitfahrt** beginnt direkt an der Messlinie. Eine Rücksetzung macht die aktuelle Runde ungültig. Der türkisfarbene Geist deiner besten gültigen Runde hat keine Kollision. Er wird lokal in `user://ghost-*.bin` für die Kursversion, Richtung, Regeln, Wagen, Radmodell und Fahrhilfen gespeichert.
-- **Einzelrennen** beginnt auf Startplatz 1. Die Uhr läuft ab Grün. Die erste Querung der Ziellinie zählt noch keine Runde. Gegner folgen in M05.
+- **Einzelrennen** beginnt auf Startplatz 1. Die Uhr läuft ab Grün. Die erste Querung der Ziellinie zählt noch keine Runde. Hier fährst du allein.
 - Passiere K1 bis K4 in der angezeigten Richtung und fahre dann durchs Ziel. Zwischen K2 und K3 kannst du jede Runde neu wählen. Ein verpasstes Pflichttor führt zurück zum letzten bestätigten Anker. Bei einer Rücksetzung stehst du 1,5 s bei laufender Uhr.
 - **Enter** startet erneut. Mit **8** wechselst du zur Auswahl. Esc pausiert während der Fahrt und führt aus Auswahl oder Ergebnis zurück zur freien Fahrt. Fahrhilfen, die du im Rennen änderst, gelten ab dem nächsten Start. Das Radmodell wählst du vor dem Lauf in der freien Fahrt mit Tab.
 
-[Prüfbericht, Zeitvergleich und Bilder](../reports/M04/README.md)
+[Prüfbericht, Feldrennen und Bilder](../reports/M05/README.md)
 
 ## Freie Fahrt und Bedienung
 
@@ -21,7 +22,7 @@ Starte das Spiel vom Hauptordner mit `godot --path game`. W/S geben Gas und brem
 | 4 | Anlauf zur Rampe |
 | 5 | Markierte Acht mit zwei unterschiedlich schnellen Bögen |
 | 6 / 7 | Kranbogen in Normal- oder Gegenrichtung, Neustart auf Platz 1 |
-| 8 | Rennmenü mit Zeitfahrt und Einzelrennen |
+| 8 | Rennmenü mit Club, Zeitfahrt und Einzelrennen |
 | F9 | Auf dem Kranbogen die Torebenen, den Bodenbelag und die Streckentangente zeigen |
 | F1 / F2 / F3 | Kiesel 73 (Front), Kranich S (Heck), Wildling (Allrad) |
 | F4 | Radwerte gemeinsam ein- und ausblenden |
@@ -67,6 +68,8 @@ godot --headless --path game --script tests/headless.gd
 godot --headless --path game --fixed-fps 30 --script tests/track.gd
 godot --headless --path game --fixed-fps 30 --script tests/handling.gd
 godot --headless --path game --fixed-fps 30 --script tests/race.gd
+godot --headless --path game --fixed-fps 30 --script tests/club.gd
+godot --headless --path game --fixed-fps 15 --script tests/field.gd -- 0 1
 godot --headless --path game --quit-after 120
 # Absichtlich Exitcode 1, mit Fehlermeldung zu V99:
 godot --headless --path game --script tests/headless.gd -- --car V99
@@ -90,4 +93,4 @@ mkdir -p /tmp/vollquer-isolated
 godot --headless --path /tmp/vollquer-isolated --main-pack /tmp/vollquer.pck --script res://tests/headless.gd
 ```
 
-Dadurch läuft der vollständige Test aus einem ansonsten leeren Verzeichnis, ohne `design/` neben dem Spiel. Ausführbare Windows-/Linux-Exporte und reale Gamepadbedienung sind noch offen. Der [M04-Prüfbericht](../reports/M04/README.md) enthält die aktuellen Tests und Aufnahmen. [Abhängigkeiten und Lizenzen](../docs/Abhaengigkeiten.md).
+Dadurch läuft der vollständige Test aus einem ansonsten leeren Verzeichnis, ohne `design/` neben dem Spiel. Ausführbare Windows-/Linux-Exporte und reale Gamepadbedienung sind noch offen. Der [M05-Prüfbericht](../reports/M05/README.md) enthält die aktuellen Tests und Aufnahmen. [Abhängigkeiten und Lizenzen](../docs/Abhaengigkeiten.md).

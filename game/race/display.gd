@@ -16,19 +16,22 @@ var menu := Control.new()
 var hud := Control.new()
 var result := Control.new()
 var values: Array[Button] = []
-var choices := [0,0,0,1]
-var rows := [["Zeitfahrt","Einzelrennen"],["Kiesel 73","Kranich S","Wildling"],["Normalrichtung","Gegenrichtung"],[]]
+var choices := [2,0,0,2]
+var rows := [["Zeitfahrt","Einzelrennen","Club  ·  7 Gegner"],["Kiesel 73","Kranich S","Wildling"],["Normalrichtung","Gegenrichtung"],[]]
 var selected := 0
 var info: Label
 var clock: Label
 var status: Label
 var notice: Label
+var player_tag: Label
 var lights := HBoxContainer.new()
 var best: Label
 var result_title: Label
 var details: Label
 var lap_times: Label
 var marker: Label
+var standings := GridContainer.new()
+const NAMES := ["Du","Mira","Cem","Jule","Enno","Bo","Rika","Kai"]
 var gate_marks: Array[Label] = []
 
 func _ready() -> void:
@@ -99,7 +102,7 @@ func build_menu(track: Track) -> void:
 	marker = _label(menu,418,425,20,"",Color.WHITE)
 	_label(menu,126,530,18,"Werkhalle    ·    Asphalt    ·    1.064 m",MINT)
 	_label(menu,126,562,18,"Gießhof       ·    Schotter   ·    1.003 m",GOLD)
-	_label(menu,126,604,15,"Solo     /     Serienwagen     /     Ohne Extras und Schaden",MUTED)
+	_label(menu,126,604,15,"Serienwagen     /     Ohne Extras und Schaden",MUTED)
 	_label(menu,731,98,19,"RENNEN EINRICHTEN",GOLD)
 	for i in 4:
 		var y := 149+i*72
@@ -137,8 +140,9 @@ func _refresh() -> void:
 	for i in gate_marks.size():
 		gate_marks[i].text = "K%d" % (i+1 if choices[2] == 0 else 4-i)
 	marker.text = "START   →" if choices[2] == 0 else "←   START"
-	info.text = ("Persönlicher Geist   ·   Reset macht Runde ungültig" if choices[0] == 0 else
-		"Startfeld   ·   Die Uhr läuft beim Reset weiter") + "\n↑ ↓   Auswahl      ← →   Ändern"
+	info.text = ["Persönlicher Geist   ·   Reset macht Runde ungültig",
+		"Solo   ·   Die Uhr läuft beim Reset weiter",
+		"Club   ·   7 Gegner   ·   30 s Nachlauf"][choices[0]] + "\n↑ ↓   Auswahl      ← →   Ändern"
 
 func handle(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_accept"):
@@ -164,6 +168,9 @@ func _build_hud() -> void:
 	notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	notice.size.x = 1280
 	notice.add_theme_constant_override("outline_size",7)
+	player_tag = _label(hud,0,0,16,"DU  ▼",MINT)
+	player_tag.add_theme_constant_override("outline_size",6)
+	player_tag.hide()
 	lights.position = Vector2(515,80)
 	lights.add_theme_constant_override("separation",12)
 	hud.add_child(lights)
@@ -177,20 +184,33 @@ func _build_hud() -> void:
 		lamp.add_theme_stylebox_override("panel",style)
 		lights.add_child(lamp)
 
+func mark_player(screen: Vector2) -> void:
+	player_tag.position = (screen-Vector2(player_tag.size.x/2,69)).round()
+
 func update_race(race: Director, record: float, message: String) -> void:
 	var d := race.drivers[0]
 	var gate := "ZIEL" if d.sector == 4 else "K%d" % (d.sector+1)
 	status.text = "RUNDE   %d / %d      ›      %s" % [mini(d.laps.size()+1,race.target),race.target,gate]
-	clock.text = Director.clock(maxf(race.tick-d.lap_start,0))
+	if race.drivers.size() > 1:
+		var place := 1
+		for rival in race.drivers:
+			if race.ahead(rival,d):
+				place += 1
+		status.text = "P%d / 8     ·     RUNDE  %d / %d     ·     %s" % [
+			place,mini(d.laps.size()+1,race.target),race.target,gate]
+	clock.text = Director.clock(d.finish if is_finite(d.finish) else maxf(race.tick-d.lap_start,0))
 	best.text = "Bestzeit    "+Director.clock(record)+"     ·     "+("Zeitfahrt" if race.trial else "Rennen")
+	if race.drivers.size() > 1:
+		best.text = "Bestzeit    "+Director.clock(record)+"     ·     Club"
 	lights.visible = race.tick < 90
 	if lights.visible:
 		for i in 3:
 			var style := lights.get_child(i).get_theme_stylebox("panel") as StyleBoxFlat
 			style.bg_color = MINT if race.tick >= 0 else (RED if race.tick >= (i-3)*120 else CARD)
+	player_tag.visible = race.drivers.size() > 1 and race.tick < 0
 	notice.text = message
 	if race.tick < 0:
-		notice.text = "BEREIT"
+		notice.text = "" if player_tag.visible else "BEREIT"
 	elif d.hold_until > race.tick:
 		notice.text = "%s   ·   Noch %.1f s" % [d.reason,(d.hold_until-race.tick)/120.0]
 	elif d.off > 120:
@@ -199,6 +219,9 @@ func update_race(race: Director, record: float, message: String) -> void:
 		notice.text = "Runde ungültig   ·   Zurückgesetzt"
 	elif race.tick < 90:
 		notice.text = "LOS!"
+	elif race.phase == Director.Phase.AFTER:
+		var title := "Im Ziel" if is_finite(d.finish) else "Nachlauf"
+		notice.text = "%s    ·    Noch %.1f s" % [title,(race.deadline-race.tick)/Director.HZ]
 
 func _build_result() -> void:
 	_rect(result,0,0,1280,720,Color("071220de"))
@@ -211,10 +234,42 @@ func _build_result() -> void:
 	_button(result,290,562,340,"8     /     Auswahl",menu_requested.emit)
 	_button(result,650,562,340,"ESC     /     Freie Fahrt",leave_requested.emit)
 
+	standings.columns = 5
+	standings.position = Vector2(292,166)
+	standings.add_theme_constant_override("h_separation",12)
+	standings.add_theme_constant_override("v_separation",6)
+	result.add_child(standings)
+
+func _table(race: Director) -> void:
+	for cell in standings.get_children():
+		cell.free()
+	var player := race.drivers[0]
+	var place := race.results.find(player)+1
+	result_title.text = "CLUB    /    "+("DNF" if player.dnf else "Platz %d von 8" % place)
+	_row(["PL.","FAHRER","GESAMT","BESTE RUNDE","RESETS"],MUTED)
+	for i in race.results.size():
+		var d := race.results[i]
+		var name: String = NAMES[d.slot]
+		if d.slot:
+			name = "#%d   %s" % [10+d.slot,name]
+		_row([str(i+1),name,"DNF" if d.dnf else Director.clock(d.finish),
+			Director.clock(d.best),str(d.resets)],MINT if d.slot == 0 else Color.WHITE)
+
+func _row(columns: Array, color: Color) -> void:
+	for i in columns.size():
+		var label := _label(standings,0,0,18,columns[i],color)
+		label.custom_minimum_size.x = [46,166,154,166,75][i]
+
 func show_result(race: Director, previous: float, message: String) -> void:
 	hud.hide()
 	result.show()
-	var d := race.results[0]
+	standings.visible = race.drivers.size() > 1
+	details.visible = not standings.visible
+	lap_times.visible = not standings.visible
+	if standings.visible:
+		_table(race)
+		return
+	var d := race.drivers[0]
 	result_title.text = "KRANBOGEN    /    "+("ZEITFAHRT" if race.trial else "ZIEL")
 	var delta := "Erste Bestzeit" if previous == INF else "%+.3f s zum Geist" % ((d.best-previous)/120.0)
 	if d.best == INF:

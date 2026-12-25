@@ -143,13 +143,13 @@ func advance(frames: Array) -> void:
 		for d in drivers:
 			d.dnf = d.finish == INF
 		results = drivers.duplicate()
-		results.sort_custom(_ahead)
+		results.sort_custom(ahead)
 		phase = Phase.RESULT
 
-func _ahead(a: Driver, b: Driver) -> bool:
+func ahead(a: Driver, b: Driver) -> bool:
 	if a.finish != b.finish:
 		return a.finish < b.finish
-	if a.dnf and a.progress() != b.progress():
+	if a.finish == INF and a.progress() != b.progress():
 		return a.progress() > b.progress()
 	if a.last_gate != b.last_gate:
 		return a.last_gate < b.last_gate
@@ -207,7 +207,9 @@ func _step(d: Driver, frame: Dictionary) -> void:
 			if d.laps.size() == target:
 				d.finish = time
 				return
-	d.fraction = fraction_at(d.sector,marker) if d.started else 0.0
+	# Refresh intermediate standings at 10 Hz, and exactly at each crossing/deadline.
+	if (tick+d.slot)%12 == 0 or not hits.is_empty() or tick >= deadline:
+		d.fraction = fraction_at(d.sector,marker) if d.started else 0.0
 
 func _reset(d: Driver, reason: String) -> void:
 	d.left_line = false

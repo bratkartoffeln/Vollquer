@@ -22,6 +22,7 @@ func run() -> void:
 	rules()
 	ghost_file()
 	key(KEY_8)
+	key(KEY_RIGHT)
 	await process_frame
 	await process_frame
 	capture("auswahl")
