@@ -36,9 +36,10 @@ func build(plan: Dictionary, reverse: bool) -> String:
 	_collision("Bande",walls,4)
 	mesh.surface_end()
 	art.lighting(self)
-	art.box(self,Vector3(740,1,540),Vector3(0,-1.3,-100),Color("53666b"))
+	art.box(self,Vector3(740,1,540),Vector3(0,-1.3,-100),Color("337969"))
 	_start()
 	_landmarks()
+	Art.batch_boxes(self)
 	_debug_markers()
 	return ""
 
@@ -165,6 +166,8 @@ func _start() -> void:
 	art.box(beam,Vector3(3.3,0.22,3.3),Vector3(5,9.4,0),YELLOW)
 	art.box(beam,Vector3(2.8,0.6,0.08),Vector3(5,8.7,1.62),MINT)
 	art.box(beam,Vector3(8,0.18,1.9),Vector3(-1,8.5,0),YELLOW)
+	Art.batch_boxes(beam)
+	Art.batch_boxes(portal)
 	_text(beam,"KRANBOGEN",Vector3(-1,8.61,0),1.04,DARK)
 
 func _landmarks() -> void:
@@ -178,6 +181,7 @@ func _landmarks() -> void:
 		for z in range(-9,10,3):
 			art.box(hall,Vector3(5.2,0.22,2.6),Vector3(11*side,5.7,z),MINT)
 			art.box(hall,Vector3(0.12,2.6,2.6),Vector3(8.46*side,1.8,z),DARK)
+	Art.batch_boxes(hall)
 	# Container stacks beside the straight, clear of the driving envelope.
 	for side: int in [-1,1]:
 		for i in range(-9,11):

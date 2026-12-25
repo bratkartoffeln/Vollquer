@@ -18,6 +18,12 @@ func run() -> void:
 	await physics_frame
 	if folder:
 		scene.controls.toggle()
+		var shadows: CheckBox = scene.controls.options["Schatten"]
+		var sun := get_first_node_in_group("track_sun") as DirectionalLight3D
+		check(not sun.shadow_enabled,"Schatten standardmäßig aus")
+		shadows.button_pressed = true
+		check(sun.shadow_enabled,"Schatten einschalten")
+		shadows.button_pressed = false
 		await process_frame
 		await process_frame
 		capture("belegung")
@@ -45,12 +51,22 @@ func run() -> void:
 		slide = maxf(slide,car.slide)
 		if car.get_contact_count():
 			hits += 1
+		if folder and car.systems.jumps == 1 and race.tick == car.systems.lift+48:
+			capture("sprung")
+		if race.tick == 372:
+			capture("anfahrt")
 		if race.tick == 24:
 			Input.action_press("boost")
 		if race.tick == 36:
 			Input.action_release("boost")
 		if race.tick%15 == 0:
-			var local := car.to_local(route.target(index,10+0.38*speed,0))
+			var target_point := route.target(index,10+0.38*speed,0)
+			# Approach the spring lane from the centre of the road.
+			for zone in session.equipment.spools:
+				var pos := zone.frame.inverse()*car.position
+				if pos.z > 15 and pos.z < 65 and absf(pos.x) < 10:
+					target_point += zone.frame.basis.x*zone.lane
+			var local := car.to_local(target_point)
 			var angle := atan2(local.x,-local.z)
 			steering = signf(angle) if absf(angle) > 0.12 else 0.0
 			var target := route.limits[(index+6)%route.size]*1.18
@@ -68,8 +84,11 @@ func run() -> void:
 			capture("anbremsen")
 	pedals(0,0,0)
 	print("Tastatur | Zeit ",driver.finish/120," s | Spitze ",peak*3.6," km/h | Kontakt-Ticks ",hits,
-		" | Resets ",driver.resets," | Turbo ",car.systems.launches," | Drift ",drift)
+		" | Resets ",driver.resets," | Turbo ",car.systems.launches," | Drift ",drift," | Sprünge ",car.systems.jumps,"/",car.systems.landings," | Treffer ",car.systems.bumps)
 	check(driver.laps.size() == 1 and not driver.dnf and not driver.resets and not hits,"Runde ohne Berührung")
+	check(car.systems.landings == 2 and not car.systems.bumps,"Beide Sprungflächen genutzt")
 	check(slide > 0.5 and car.systems.launches == 1,"Drift und Turbo ausgelöst")
+	key(KEY_8)
+	await process_frame
 	print("Tastatur | Fehler ",failures)
 	quit(int(failures > 0))

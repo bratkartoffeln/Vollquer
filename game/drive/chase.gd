@@ -28,7 +28,7 @@ func follow(dt: float, center: Vector3, velocity: Vector3, backward: bool, path:
 		on_ground: bool, rear_view: bool) -> void:
 	var planar := Vector3(velocity.x,0,velocity.z)
 	var blend := clampf(planar.length()/45.0,0,1)
-	var rise := 22.0+12*blend if arcade else 24.0+14*blend
+	var rise := 18.0+10*blend if arcade else 24.0+14*blend
 	height = lerpf(height,rise,1-exp(-3*dt))
 	fov = lerpf(fov,47.0+3*blend+6*surge if arcade else 48.0,1-exp(-7*dt))
 	look_distance = 6+18*blend

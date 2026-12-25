@@ -1,5 +1,6 @@
 extends Node3D
 ## Bridge between the completed Jolt step, the rules and the next input tick.
+const Systems = preload("systems.gd")
 const Director = preload("director.gd")
 const Ghost = preload("ghost.gd")
 const Car = preload("../drive/kiesel.gd")
@@ -82,6 +83,9 @@ func start(vehicle: Car, road: Circuit, ui: Display, assist: Array[bool]) -> voi
 	if ui.choices[0] >= 3:
 		equipment = Equipment.new(race,cars,circuit.track,data.catalog.items,start_seed)
 		if ui.choices[0] == Display.ARCADE:
+			for i in 3:
+				equipment.spools.append(Equipment.Spool.new(circuit.track,i))
+			equipment.press = Equipment.Press.new(circuit.track)
 			for driver in race.drivers:
 				driver.systems.arcade = true
 				driver.systems.energy = 100
@@ -177,11 +181,18 @@ func step(human: Frame, dt: float) -> bool:
 	for driver in race.drivers:
 		var i := driver.slot
 		var racer := cars[i]
+		var crash := false
 		var frame := bots[i].input(race.tick+1,driver,cars,lines) if bots[i] else human
 		if not frame.valid(race.tick+1,i):
 			frame = Frame.new(race.tick+1,i)
 		if equipment:
 			var s := driver.systems
+			if s.arcade:
+				if racer.contacts >= 2 and racer.basis.y.y > 0.6:
+					# The contact count belongs to the position sampled before the Jolt step.
+					s.last_road = racer.before_position
+				crash = s.wrecked or racer.position.y < -3
+				s.wrecked = false
 			if racer.basis.y.y < 0 and racer.linear_velocity.length() < 0.6 and race.tick >= driver.hold_until:
 				s.inverted += 1
 			else:
@@ -191,7 +202,7 @@ func step(human: Frame, dt: float) -> bool:
 				frame.item = false
 		commands.append(frame)
 		resets.append(driver.resets)
-		observations.append({"marker":_marker(i),"reset":frame.reset or racer.position.y < -3,
+		observations.append({"marker":_marker(i),"reset":frame.reset or (racer.position.y < -3 and not crash),"crash":crash,
 			"outside":_outside(racer)})
 	race.advance(observations)
 	if equipment:
@@ -199,19 +210,38 @@ func step(human: Frame, dt: float) -> bool:
 	for driver in race.drivers:
 		var i := driver.slot
 		var racer := cars[i]
-		if driver.resets != resets[i]:
+		var changed := driver.resets != resets[i]
+		var wreck := driver.respawning
+		if changed and wreck:
+			driver.systems.explode(racer.position)
+			racer.hide()
+		if (changed and not wreck) or (wreck and race.tick == driver.hold_until):
 			if equipment and driver.systems.inverted >= 2*Director.HZ:
 				driver.reason = "Auf dem Dach"
-			_place(race.anchor(driver,_occupied.bind(racer)),racer)
+			var pose: Transform3D
+			if wreck and driver.systems.last_road.is_finite():
+				# Drop a little behind the last grounded position so no gate is skipped.
+				pose = circuit.nearest_frame(driver.systems.last_road).translated_local(Vector3.BACK*3.0)
+				if circuit.ground(pose.origin).is_empty():
+					pose = race.anchor(driver,_occupied.bind(racer))
+			else:
+				pose = race.anchor(driver,_occupied.bind(racer))
+			_place(pose,racer)
+			racer.show()
+			driver.respawning = false
+			racer.reset_physics_interpolation()
 			driver.previous = _marker(i)
 			if equipment:
 				equipment.previous[i] = racer.position
 			if bots[i]:
 				bots[i].on_reset(driver.sector)
+				if wreck:
+					var path := bots[i].line
+					bots[i].index = path.nearest(racer.position,0,path.size/2)
 		var done := driver.finish != INF or driver.dnf
 		var protected := race.tick >= 0 and race.tick < driver.protected_until
 		racer.collision_layer = 0 if protected or done else 2
-		racer.collision_mask = 0 if done else (5 if protected else 7)
+		racer.collision_mask = 0 if done or (wreck and race.tick < driver.hold_until) else (5 if protected else 7)
 		racer.freeze = done or race.tick < driver.hold_until
 		if done and i > 0:
 			racer.hide()

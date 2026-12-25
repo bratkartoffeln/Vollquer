@@ -8,7 +8,21 @@ const LOSS := [0.20,0.12,0.15,0.40]
 const FRONT := [0.60,0.25,0.15,0.0]
 const SIDE := [0.0,0.65,0.20,0.15]
 const REAR := [0.30,0.0,0.20,0.50]
+const CRASH := 96
+const FLAT := 144
 var arcade := false
+var flattened_until := 0
+var wrecked := false
+var exploded_at := -1000
+var crash_position := Vector3.ZERO
+var last_road := Vector3.INF
+var explosions := 0
+var squashes := 0
+var lift := -1000
+var reward := false
+var jumps := 0
+var landings := 0
+var bumps := 0
 var burst := 0
 var pressed := false
 var launches := 0
@@ -37,6 +51,27 @@ var services := 0
 var collected := 0
 var used := 0
 var hits := 0
+
+func squash() -> void:
+	flattened_until = tick+FLAT
+	squashes += 1
+	note("Platt!   ·   Lenkung vertauscht")
+	message_until = flattened_until
+
+func steering_for(value: float) -> float:
+	return -value if arcade and tick < flattened_until else value
+
+func explode(at: Vector3) -> void:
+	wrecked = false
+	exploded_at = tick
+	crash_position = at
+	explosions += 1
+	flattened_until = 0
+	message_until = 0
+	burst = 0
+	boosting = false
+	reward = false
+	lift = -1000
 
 func note(text: String) -> void:
 	message = text
