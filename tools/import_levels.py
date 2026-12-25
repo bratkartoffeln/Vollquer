@@ -188,6 +188,67 @@ def dynamic_part(files, i, kind, start, faces, poses):
                        px*XZ, py*Y, pz*XZ) + poses
 
 
+def race_line(parts):
+    """Order the main fork, fitting late-added sectors into gaps in PLC order."""
+    gates = {}
+    for i, (kind, gate, _, _) in enumerate(parts):
+        if not gate or kind in (5, 8):
+            continue
+        if kind == 1:
+            start = i
+        gates[i] = tuple((a+b)/2 for a, b in zip(*gate))
+    order = list(gates)
+
+    def cost(a, b, c):
+        return math.dist(gates[a], gates[b])+math.dist(gates[b], gates[c])-math.dist(gates[a], gates[c])
+
+    # Reconnect entire runs first (e.g. the Brazilian river bend).
+    for _ in range(16):
+        cuts = [i for i, b in enumerate(order) if math.dist(gates[order[i-1]], gates[b]) > 25]
+        best, split = 8, None
+        for i in cuts:
+            for j in cuts:
+                if j <= i+1:
+                    continue
+                a, b, c, d = (gates[order[t]] for t in (i-1, i, j-1, j))
+                saving = math.dist(a,b)+math.dist(c,d)-math.dist(a,c)-math.dist(b,d)
+                if saving > best:
+                    best, split = saving, (i, j)
+        if not split:
+            break
+        i, j = split
+        order[i:j] = reversed(order[i:j])
+
+    # The long breaks come from ramps and from later additions. Only move
+    # a gate when both ends of a detour get significantly shorter.
+    for _ in range(32):
+        gain = 5
+        move = None
+        for i, b in enumerate(order):
+            old = cost(order[i-1], b, order[(i+1) % len(order)])
+            if old <= gain:
+                continue
+            for j, c in enumerate(order):
+                if b in (order[j-1], c):
+                    continue
+                saving = old-cost(order[j-1], b, c)
+                if saving > gain:
+                    move, gain = (b, c), saving
+        if not move:
+            break
+        b, c = move
+        order.remove(b)
+        order.insert(order.index(c), b)
+    pivot = order.index(start)
+    a, b = parts[start][1]
+    forward = (a[2]-b[2], b[0]-a[0])
+    p, q = gates[start], gates[order[(pivot+1) % len(order)]]
+    if (p[0]-q[0])*forward[0]+(p[2]-q[2])*forward[1] < 0:
+        order.reverse()
+        pivot = order.index(start)
+    return [gates[i] for i in order[pivot:]+order[:pivot]]
+
+
 def geometry(files):
     positions, texture, road, rails = bytearray(), [], bytearray(), bytearray()
     pages, start, gates = 0, None, []
@@ -196,8 +257,16 @@ def geometry(files):
     refs = surface_refs(files, parts) if "srf" in files else None
     motion = paths(files, len(parts)) if "pos" in files else {}
     moving, materials = [], bytearray()
+    sources = []
     centers = [a for kind, gate, _, _ in parts if gate for a in gate]
     for section, (kind, gate, points, faces) in enumerate(parts):
+        # Single triangles at effect and sound origins are invisible markers.
+        if len(faces) == 1 and (kind in (351, 358, 359) or 400 <= kind <= 413):
+            if kind in (351, 358, 359):
+                sources.append((kind, *points[0]))
+            if section not in motion and not 408 <= kind <= 413:
+                continue
+            points = [points[0]] * len(points)
         # Some object templates sit in empty space outside the playable map.
         if section in motion or 150 <= kind <= 154 or kind == 305 or 408 <= kind <= 413:
             moving.append(dynamic_part(files, section, kind, len(positions)//36,
@@ -221,7 +290,11 @@ def geometry(files):
             triangle = struct.pack("<9f", *p, *q, *r)
             positions.extend(triangle)
             for x, y in ((u, v), (s, t), (w, h)):
-                texture.append(((page % 4 + x/65536)/4, page//4 + y/65536))
+                u_atlas = (page % 4 + x/65536)/4
+                # Negative U marks animated water. Retain the original texture detail.
+                if surface == 78 and flags & 0xffff == 19:
+                    u_atlas -= 2
+                texture.append((u_atlas, page//4 + y/65536))
             if refs is not None and (section, number) not in refs:
                 continue
             if kind <= 8 and surface < 78:
@@ -262,8 +335,12 @@ def geometry(files):
     data = header + markers + positions + uv + road + rails + pixels
     if refs is None and not moving:
         return data
-    return (b"VQT2" + data[4:] + materials + struct.pack("<I", len(moving))
-            + b"".join(moving))
+    route = race_line(parts)
+    extra = struct.pack("<II", len(route), len(sources))
+    extra += b"".join(struct.pack("<3f", *pt) for pt in route)
+    extra += b"".join(struct.pack("<I3f", *pt) for pt in sources)
+    return (b"VQT3" + data[4:] + materials + struct.pack("<I", len(moving))
+            + b"".join(moving) + extra)
 
 
 def convert(path, output=OUTPUT):

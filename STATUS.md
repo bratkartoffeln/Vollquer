@@ -8,6 +8,8 @@ Die [Arcade-Version 0.0.10](reports/0.0.10/README.md) ist jetzt die Voreinstellu
 
 Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodelle und ein angenähertes Fahrmodell für diese Wagen. Die [Version 0.0.13](reports/0.0.13/README.md) liest die Fahrtabellen aus, spielt die Bewegungsbahnen ab und ergänzt Hindernisse und Wetter.
 
+[0.0.14 · Klassik und Rennserie](reports/0.0.14/README.md) richtet eine geprüfte lokale Spielfassung mit der mitgelieferten Windows-Engine ein. Die Godot-Version ergänzt vier Einzelspielermodi, Originalanzeigen und Streckeneffekte. Eine vollständige Neuentwicklung aller Originalsysteme ist offen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

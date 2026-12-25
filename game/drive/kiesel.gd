@@ -404,8 +404,6 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			var normal := state.get_contact_local_normal(i)
 			var closing := -v.dot(normal)
 			var local := state.transform.basis.inverse()*normal
-			if systems.arcade and body.is_in_group("Bande") and closing >= 17 and local.z > 0.65 and systems.tick >= systems.shield_until:
-				systems.wrecked = true
 			systems.impact(body.get_instance_id(),closing,local)
 	for i in state.get_contact_count():
 		var body := state.get_contact_collider_object(i)

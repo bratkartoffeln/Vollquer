@@ -9,7 +9,7 @@ OUTPUT = Path(__file__).resolve().parents[1] / "build" / "strecken"
 LAYOUTS = ((592624, 612968), (532872, 552288))
 
 
-def parameters(data):
+def parameters(data, editable=False):
     for base, ground in LAYOUTS:
         if len(data) < ground+240:
             continue
@@ -18,7 +18,7 @@ def parameters(data):
         mass = struct.unpack_from("<12i", data, base+96)
         pulse = struct.unpack_from("<12i", data, base+144)
         surface = struct.unpack_from("<30d", data, ground)
-        if mass[0] != 500 or mass[5] != 1000 or surface[:10] != surface[10:20] \
+        if (not editable and (mass[0] != 500 or mass[5] != 1000)) or surface[:10] != surface[10:20] \
                 or surface[:10] != surface[20:] or surface[9] != 0.01:
             continue
         if not all(0.01 <= x <= 10 for x in surface):

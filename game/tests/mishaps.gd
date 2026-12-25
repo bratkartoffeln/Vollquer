@@ -28,7 +28,10 @@ func run() -> void:
 		await physics_frame
 		if d.respawning:
 			break
-	check(s.explosions == 1 and d.respawning and car.freeze and not car.visible,"Frontalaufprall")
+	check(s.impacts > 0 and s.explosions == 0 and not d.respawning and car.visible,"Frontalkontakt an der Bande")
+	s.wrecked = true
+	await physics_frame
+	check(s.explosions == 1 and d.respawning and car.freeze and not car.visible,"Gefahrentreffer")
 	var start := race.tick
 	for i in Systems.CRASH:
 		await physics_frame

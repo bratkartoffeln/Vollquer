@@ -3,6 +3,9 @@ const Level = preload("level.gd")
 const INK := Color("0d1926ed")
 const GOLD := Color("ffbe37")
 const MINT := Color("43e8bb")
+var panel := preload("panel.gd").new()
+var racing := false
+var has_races := false
 var expanded := false
 var inspect_car := false
 var fleet := false
@@ -21,6 +24,7 @@ var yaw := 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(panel)
 	add_child(map)
 	map.show_behind_parent = true
 	map.draw.connect(_route)
@@ -53,26 +57,31 @@ func _text(at: Vector2, value: String, size: int, color := Color.WHITE) -> void:
 	draw_string(ThemeDB.fallback_font,at,value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
 
 func _draw() -> void:
-	draw_rect(Rect2(20,20,420,82),INK)
-	_text(Vector2(38,49),title,19,MINT)
-	_text(Vector2(38,85),"%03d km/h" % speed,24)
-	_text(Vector2(200,82),"TURBO",15,GOLD)
-	draw_rect(Rect2(268,68,150,13),Color("354753"))
-	draw_rect(Rect2(268,68,1.5*charge,13),GOLD)
+	panel.visible = not expanded and not inspect_car
+	if not panel.sheet or not panel.visible:
+		draw_rect(Rect2(20,20,420,82),INK)
+		_text(Vector2(38,49),title,19,MINT)
+		_text(Vector2(38,85),"%03d km/h" % speed,24)
+		_text(Vector2(200,82),"TURBO",15,GOLD)
+		draw_rect(Rect2(268,68,150,13),Color("354753"))
+		draw_rect(Rect2(268,68,1.5*charge,13),GOLD)
 	draw_circle(marker,6,INK)
 	draw_circle(marker,4,GOLD)
 	draw_line(marker,marker+Vector2.UP.rotated(-yaw)*11,GOLD,3,true)
 	draw_rect(Rect2(20,656,1240,44),INK)
 	var cars := "C/V  Importwagen    F1–F3  Vollquer" if fleet else "F1–F3  Wagen"
 	var view := "G  Fahren" if inspect_car else "G  Ansicht"
-	_text(Vector2(38,684),"1–7  Strecke    "+cars+"    "+view+"    R  Reset    Shift  Turbo    M  Karte    Esc  Menü",17)
-	_text(Vector2(1068,684),"FREIE FAHRT",17,MINT)
+	if racing:
+		_text(Vector2(38,684),title+"      ·      Shift   Turbo      R   Zurücksetzen      Esc   Pause",17,MINT)
+	else:
+		_text(Vector2(38,684),"1–7  Strecke    "+cars+"    "+view+"    R  Reset    Shift  Turbo    M  Karte    Esc  Menü",17)
+		_text(Vector2(1068,684),"ENTER   Rennen" if has_races else "FREIE FAHRT",17,MINT)
 	if expanded:
 		draw_rect(Rect2(20,124,206,278),INK)
 		_text(Vector2(38,157),"STRECKEN",17,MINT)
 		for i in Level.TITLES.size():
 			_text(Vector2(38,192+31*i),"%d    %s" % [i+1,Level.TITLES[i]],18)
-	if ratings != Vector4.ZERO and (expanded or inspect_car or speed < 4):
+	if ratings != Vector4.ZERO and (expanded or inspect_car or (speed < 4 and not panel.sheet)):
 		var top := 416 if expanded else 114
 		draw_rect(Rect2(20,top,269,132),INK)
 		for i in 4:
