@@ -1,6 +1,8 @@
 # Vollquer – Nachtschicht in Funkenau
 
-Spielentwurf und Arbeitsordner für Codex, Stand 25.12.2026. **Noch kein fertiges Spiel.** Der [Kranbogen](game/README.md) ist in beiden Richtungen befahrbar. Starte mit `godot --path game -- --kranbogen` oder wähle im Spiel **6** für die Normalrichtung und **7** für die Gegenrichtung. F1–F3 wechseln zwischen Kiesel 73, Kranich S und Wildling. 1–5 öffnen die Prüfstationen, Esc die Steuerung und Fahrhilfen. [Streckenprüfung und Aufnahmen](reports/M03/README.md).
+Spielentwurf und Arbeitsordner für Codex, Stand 25.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Wähle mit den Pfeiltasten Zeitfahrt oder Einzelrennen, Wagen, Richtung und Rundenzahl. Enter startet. Im Moment fährst du allein. Die Zeitfahrt speichert deine beste gültige Runde als Geist. [Messwerte und Aufnahmen](reports/M04/README.md).
+
+Für die freie Fahrt wählst du 6 oder 7, für das Prüfgelände 1–5. F1–F3 wechseln dort den Wagen. Esc öffnet die Steuerung und Fahrhilfen.
 
 ## Einstieg
 
