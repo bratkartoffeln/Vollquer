@@ -1,6 +1,6 @@
 # Projektstand
 
-Vorbereitung am 25.12.2026. Die Daten- und Technikprobe wurden unter Linux mit Python und Godot 4.8-stable ausgeführt. Alle acht Datenprüfungen und der unabhängige Jolt-/ENet-Kurztest bestanden. M00 ist am 25.12.2026 abgeschlossen: Das eigenständige Grundprojekt unter `game/` wurde mit Godot 4.8-stable, Jolt und 120 Hz eingerichtet und geprüft. M01 ist ebenfalls abgeschlossen. Nächster Auftrag ist M02.
+Vorbereitung am 25.12.2026. Die Daten- und Technikprobe wurden unter Linux mit Python und Godot 4.8-stable ausgeführt. Alle acht Datenprüfungen und der unabhängige Jolt-/ENet-Kurztest bestanden. M00 ist am 25.12.2026 abgeschlossen: Das eigenständige Grundprojekt unter `game/` wurde mit Godot 4.8-stable, Jolt und 120 Hz eingerichtet und geprüft. M01 ist ebenfalls abgeschlossen. M02 ist technisch umgesetzt. Die Abnahme durch Menschen steht noch aus.
 
 ## Arbeitsliste
 
@@ -85,3 +85,15 @@ Der Kiesel 73 fährt mit beiden Radmodellen. Start vom Hauptordner mit `godot --
 **Dateien.** Neu sind `game/drive/{kiesel,yard,visuals}.gd`, die Module und Lizenzen in `game/vendor/{easy,advanced}/`, `game/tests/compare.gd`, die zugehörigen UIDs, `tools/compare_results.py` und `reports/M01/`. Angepasst wurden `game/scripts/start.gd`, `game/tests/headless.gd`, `game/export_presets.cfg`, beide README-Dateien, `docs/Abhaengigkeiten.md` und `STATUS.md`. Der bisher lokale M00-Projektstand wird als Grundlage mitgeführt. Die Quelldaten und die Referenzprobe bleiben unverändert.
 
 **Offen.** Physische Gamepad- und menschliche Fahrtests, Windows, reale Bildraten auf Zielhardware und Internetbetrieb sind nicht nachgewiesen. Die Lastmessung isoliert die Wagen ohne gegenseitige Kontakte. Der nächste Auftrag ist [M02 · Drei Wagen und Kamera](prompts/M02.md).
+
+## M02 · 25.12.2026 · Version 0.0.3
+
+**Technische Prüfungen bestanden, menschlicher Vergleich offen.** Start mit `godot --path game` oder `/tmp/vollquer-tools/Godot_v4.8-stable_linux.x86_64 --path game`. F1–F3 wechseln die drei Wagen, 5 wählt die Acht und 4 die Rampe. F4 zeigt alle Radwerte, F5–F8 schalten einzelne Räder um. Esc öffnet die [Bedienung](game/README.md).
+
+**Dateien.** Angepasst wurden `game/drive/kiesel.gd`, `game/drive/visuals.gd` und `game/scripts/start.gd`. Neu sind `game/drive/chase.gd`, `game/drive/eight.gd`, `game/scripts/controls.gd`, `game/tests/course.gd`, `game/tests/starters.gd` mit UIDs und `tools/check_starters.py`. Beide README-Dateien, der Status und [reports/M02](reports/M02/README.md) dokumentieren die Bedienung und Prüfung. Die beiden MIT-Module aus M01 und die Entwurfsdaten blieben unverändert.
+
+**Messungen.** Die Mittelwerte für Kiesel / Kranich / Wildling lagen bei 8,032 / 7,107 / 7,866 s auf Asphalt. Auf Schotter gewann der Wildling alle zehn Sprints. Der Bremsweg auf Asphalt lag bei 55,56 / 57,65 / 55,61 m, auf Schotter bei 78,27 / 78,83 / 78,10 m. Die feste Eingabespur ergab bei simulierten 30, 60 und 144 FPS dieselben Zeiten und Wege im jeweiligen ersten Lauf. Jolt blieb auf 120 Hz. Alle drei Wagen durchfuhren die Acht und landeten mit vier Radkontakten. Die Rückwärtsfahrt hielt den Kamerawinkel, der Driftversuch blieb unter 90°/s. Die beiden Kurvenaufnahmen und die [Fahrtwerte](reports/M02/course.log) sind im Bericht verlinkt.
+
+**Tests.** `python3 -m unittest discover -s tests -v` bestand mit 11 Tests. `godot --headless --path probe --script prueflauf.gd` bestand mit 7.680 Treffern und lokalem ENet. Der direkte Spielstart, 218 Godot-Prüfungen im Quellprojekt und im isolierten Linux-Paket sowie die 20 M01-Kurzläufe bestanden. `godot --headless --path game --fixed-fps 60 --script tests/course.gd` und `python3 tools/check_starters.py` bestanden ebenfalls. [Vollständige Befehle und Rohdaten](reports/M02/README.md).
+
+**Nächster Schritt.** Rückmeldung aus dem Fahrversuch zur Unterscheidbarkeit der drei Wagen dokumentieren. M02 bis dahin offen lassen. Anschließend folgt [M03 · Kranbogen bauen](prompts/M03.md). Physisches Gamepad, Windows und Leistung auf Zielhardware sind weiterhin ungeprüft.

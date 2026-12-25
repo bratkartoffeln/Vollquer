@@ -1,0 +1,15 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 3.3.0 NVIDIA 580.196.07 - Compatibility - Using Device: NVIDIA - NVIDIA GeForce GTX 1050 Ti
+
+OK | Startszene | Jolt | 120 Hz | 1 aktiv | 12 im Katalog | Easy
+Bogen | km/h 36.0416450500488 | Höhe 27.1146554356294 | Sicht bis Oberkante ab Wagen (m) 31.3718328139721
+Bogen | km/h 71.8482513427734 | Höhe 30.206095048088 | Sicht bis Oberkante ab Wagen (m) 34.9486485661319
+V01 Acht | Index 320 | Abstand max 3.50586485862732 | Kameraschritt max (°) 0.57384676094199
+V01 Rampe | Flugticks 104 | Kontakt 4
+V02 Acht | Index 320 | Abstand max 4.00523376464844 | Kameraschritt max (°) 0.59639472372303
+V02 Rampe | Flugticks 105 | Kontakt 4
+V03 Acht | Index 320 | Abstand max 3.88801908493042 | Kameraschritt max (°) 0.61055182335162
+V03 Rampe | Flugticks 104 | Kontakt 4
+Rückwärts | z 3.79950928688049 | Winkel 0.0
+Drift | Schlupfwinkel max 167.255850326968 | Kamera °/s 13.4973258099944
+M02 | Fehler 0

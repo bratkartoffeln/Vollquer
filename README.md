@@ -1,13 +1,13 @@
 # Vollquer – Nachtschicht in Funkenau
 
-Spielentwurf und Arbeitsordner für Codex, Stand 25.12.2026. **Noch kein fertiges Spiel.** Der Kiesel 73 ist auf dem [Prüfgelände](game/README.md) fahrbar. Mit Tab lassen sich die beiden Radmodelle wechseln. [Messwerte und Entscheidung](reports/M01/README.md).
+Spielentwurf und Arbeitsordner für Codex, Stand 25.12.2026. **Noch kein fertiges Spiel.** Kiesel 73, Kranich S und Wildling sind auf dem [Prüfgelände](game/README.md) fahrbar. Mit F1–F3 wählst du den Wagen, mit 5 die markierte Acht. Esc öffnet die Steuerung und die Fahrhilfen. [Messwerte und Aufnahmen aus M02](reports/M02/README.md).
 
 ## Einstieg
 
 1. ZIP in ein eigenes, beschreibbares Verzeichnis entpacken. Diesen Ordner in Codex öffnen. Beim Einfügen in ein bestehendes Repository eigene Dateien wie README.md beibehalten, etwa durch einen separaten Unterordner.
 2. Das Grundprojekt unter `game/` ist eingerichtet; [Start und Tests](game/README.md) sind dokumentiert. Die Probe im Unterverzeichnis `probe/` hat ein eigenes project.godot und bleibt unverändert.
 3. Am Ende des Auftrags den [Stand](STATUS.md) und die Testergebnisse prüfen. Für weitere Arbeit [FOLGEPROMPT.txt](FOLGEPROMPT.txt) nutzen. Alle 18 Einzelaufträge sind in STATUS.md verlinkt.
-4. M01 ist abgeschlossen. M02 erweitert das Prüfgelände um zwei Wagen und die Kamera. Ein Rennen mit drei wählbaren Wagen, sieben Bots und allen Extras ist das Ziel von M06.
+4. Der Stand der Abnahme steht in [STATUS.md](STATUS.md). Ein Rennen mit drei wählbaren Wagen, sieben Bots und allen Extras ist das Ziel von M06.
 
 ## Arbeitsgrundlage
 
@@ -34,4 +34,4 @@ PC zuerst, Windows und Linux. Eigene Entwürfe für Karosserien, Strecken, Namen
 
 ## Umsetzung M00
 
-[Spiel starten und Daten importieren](game/README.md) · [Prüfbericht und Renderaufnahme](reports/M00/README.md) · [Abhängigkeiten und Lizenztexte](docs/Abhaengigkeiten.md). Auf diesem Rechner heißen die Python-Befehle `python3`; die elf Tests umfassen die acht mitgelieferten Datenprüfungen und drei zusätzliche Importtests. Nächster Auftrag ist M02.
+[Spiel starten und Daten importieren](game/README.md) · [Prüfbericht und Renderaufnahme](reports/M00/README.md) · [Abhängigkeiten und Lizenztexte](docs/Abhaengigkeiten.md). Auf diesem Rechner heißen die Python-Befehle `python3`; die elf Tests umfassen die acht mitgelieferten Datenprüfungen und drei zusätzliche Importtests.
