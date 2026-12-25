@@ -1,13 +1,13 @@
 # Projektstand
 
-Vorbereitung am 25.12.2026. Die Daten- und Technikprobe wurden unter Linux mit Python und Godot 4.8-stable ausgeführt. Alle acht Datenprüfungen und der unabhängige Jolt-/ENet-Kurztest bestanden. M00 ist am 25.12.2026 abgeschlossen: Das eigenständige Grundprojekt unter `game/` wurde mit Godot 4.8-stable, Jolt und 120 Hz eingerichtet und geprüft. M01 ist ebenfalls abgeschlossen. M02 ist technisch umgesetzt. Die Abnahme durch Menschen steht noch aus.
+Vorbereitung am 25.12.2026. Die Daten- und Technikprobe wurden unter Linux mit Python und Godot 4.8-stable ausgeführt. Alle acht Datenprüfungen und der unabhängige Jolt-/ENet-Kurztest bestanden. M00 ist am 25.12.2026 abgeschlossen: Das eigenständige Grundprojekt unter `game/` wurde mit Godot 4.8-stable, Jolt und 120 Hz eingerichtet und geprüft. M01 ist ebenfalls abgeschlossen. M02 ist technisch umgesetzt. Die Abnahme durch Menschen steht noch aus. M03 ist abgeschlossen.
 
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
 - [x] [M01 · Fahrmodelle vergleichen](prompts/M01.md)
 - [ ] [M02 · Drei Wagen und Kamera](prompts/M02.md)
-- [ ] [M03 · Kranbogen bauen](prompts/M03.md)
+- [x] [M03 · Kranbogen bauen](prompts/M03.md)
 - [ ] [M04 · Erstes vollständiges Rennen](prompts/M04.md)
 - [ ] [M05 · Das erste Fahrerfeld](prompts/M05.md)
 - [ ] [M06 · Kontakt, Schub und Extras](prompts/M06.md)
@@ -97,3 +97,15 @@ Der Kiesel 73 fährt mit beiden Radmodellen. Start vom Hauptordner mit `godot --
 **Tests.** `python3 -m unittest discover -s tests -v` bestand mit 11 Tests. `godot --headless --path probe --script prueflauf.gd` bestand mit 7.680 Treffern und lokalem ENet. Der direkte Spielstart, 218 Godot-Prüfungen im Quellprojekt und im isolierten Linux-Paket sowie die 20 M01-Kurzläufe bestanden. `godot --headless --path game --fixed-fps 60 --script tests/course.gd` und `python3 tools/check_starters.py` bestanden ebenfalls. [Vollständige Befehle und Rohdaten](reports/M02/README.md).
 
 **Nächster Schritt.** Rückmeldung aus dem Fahrversuch zur Unterscheidbarkeit der drei Wagen dokumentieren. M02 bis dahin offen lassen. Anschließend folgt [M03 · Kranbogen bauen](prompts/M03.md). Physisches Gamepad, Windows und Leistung auf Zielhardware sind weiterhin ungeprüft.
+
+## M03 · 25.12.2026 · Version 0.0.4
+
+**Abgeschlossen.** Der Auftrag zum Fortfahren wurde als Freigabe für den Streckenbau bei weiterhin offener menschlicher Abnahme von M02 verstanden. Start mit `godot --path game -- --kranbogen`. Die Tasten 6 und 7 wählen Normal- und Gegenrichtung. F9 zeigt Tore, Belag und Tangente.
+
+**Dateien.** Neu sind `game/drive/kranbogen.gd`, `game/drive/circuit.gd` und `game/tests/track.gd` samt UIDs. Angepasst wurden `game/scripts/{design_data,start,controls}.gd`, `game/drive/{kiesel,visuals}.gd`, beide README-Dateien und dieser Status. Die Quelldaten blieben unverändert. [Prüfbericht, Befehle und vier Aufnahmen](reports/M03/README.md) · [Fahrprotokoll](reports/M03/track.log).
+
+**Ergebnisse.** `godot --headless --path game --fixed-fps 30 --script tests/track.gd` bestand im Projekt und im isolierten Linux-Paket. Die Strecken messen 1.063,719 m über die Werkhalle und 1.002,707 m durch den Gießhof. Der Kiesel 73 durchfuhr beide Äste in beiden Richtungen mit vier Radkontakten und jeweils vier Toren. Die ebene Startnaht bestand 100 Überfahrten bei 120,01 km/h. Elf Negativfälle bestanden. Die Grafikprüfung lief auf einer GTX 1050 Ti.
+
+**Regression.** `python3 -m unittest discover -s tests -v` bestand mit elf Tests. `godot --headless --path probe --script prueflauf.gd` bestand mit 7.680 Treffern und lokalem ENet. Beide direkten Spielstarts, 218 Godot-Prüfungen, 20 Kurzläufe, die M02-Fahrtests auf dem Prüfgelände und die Auswertung der bestehenden M02-Messdaten bestanden.
+
+**Offen.** Den menschlichen Fahrvergleich für M02 nachtragen, sobald Rückmeldung vorliegt. Die T01-Runden wurden automatisiert mit einem einzelnen Kiesel gefahren. Der Servicepunkt hat noch keine Reparaturfunktion. Der nächste Entwicklungsauftrag ist [M04 · Erstes vollständiges Rennen](prompts/M04.md).

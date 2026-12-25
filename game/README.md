@@ -1,4 +1,4 @@
-# Vollquer · Drei Wagen und Kamera · M02
+# Vollquer · Kranbogen · M03
 
 Starte das Spiel vom Hauptordner mit `godot --path game`. W/S geben Gas und bremsen, A/D lenken. Alternativ funktionieren die Pfeiltasten oder RT/LT und der linke Stick. Die Leertaste zieht die Handbremse. Halte R für 0,7 s zum Rücksetzen. Halte S oder LT unter 2 km/h für 0,35 s zum Rückwärtsfahren. Vor dem Vorwärtsfahren beide Pedale lösen. Q oder LB zeigt den Rückblick. Esc oder Menü pausiert die Fahrt.
 
@@ -9,10 +9,14 @@ Starte das Spiel vom Hauptordner mit `godot --path game`. W/S geben Gas und brem
 | 3 | Kreisbahn, links einlenken |
 | 4 | Anlauf zur Rampe |
 | 5 | Markierte Acht mit zwei unterschiedlich schnellen Bögen |
+| 6 / 7 | Kranbogen in Normal- oder Gegenrichtung, Neustart auf Platz 1 |
+| F9 | Auf dem Kranbogen die Torebenen, den Bodenbelag und die Streckentangente zeigen |
 | F1 / F2 / F3 | Kiesel 73 (Front), Kranich S (Heck), Wildling (Allrad) |
 | F4 | Radwerte gemeinsam ein- und ausblenden |
 | F5 / F6 / F7 / F8 | Einzelrad vorne links, vorne rechts, hinten links oder hinten rechts |
 | Tab | Zwischen Easy und Advanced wechseln und am gewählten Start neu beginnen |
+
+Direkt auf die Strecke kommst du mit `godot --path game -- --kranbogen`. Fahre unter dem gelben Portalkran durch K1 und K2. In Normalrichtung geht es links durch den Gießhof und rechts zur Werkhalle. In Gegenrichtung sind die Seiten vertauscht. Vor K3 treffen sich die Wege, nach K4 kommst du zurück zum Kran. Es ist eine freie Testfahrt ohne Rundenwertung oder Reparatur. [Bilder und Streckenprüfung](../reports/M03/README.md)
 
 Im [Pausenmenü](../reports/M02/belegung.png) wählst du für eine Aktion das Feld unter Tastatur oder Gamepad und drückst die neue Taste oder bewegst die Achse. Esc bricht eine Zuweisung ab. Die Prüfstandstasten bleiben reserviert. Standard setzt die Belegungen und Hilfen zurück. Das Spiel speichert die Änderungen in `user://controls.cfg`. Über „Beenden“ schließt du das Spiel.
 
@@ -42,6 +46,7 @@ In der hier geprüften Umgebung liegt Godot unter `/tmp/vollquer-tools/Godot_v4.
 python3 -m unittest discover -s tests -v
 godot --headless --path probe --script prueflauf.gd
 godot --headless --path game --script tests/headless.gd
+godot --headless --path game --fixed-fps 30 --script tests/track.gd
 godot --headless --path game --quit-after 120
 # Absichtlich Exitcode 1, mit Fehlermeldung zu V99:
 godot --headless --path game --script tests/headless.gd -- --car V99
@@ -65,4 +70,4 @@ mkdir -p /tmp/vollquer-isolated
 godot --headless --path /tmp/vollquer-isolated --main-pack /tmp/vollquer.pck --script res://tests/headless.gd
 ```
 
-Dadurch läuft der vollständige Test aus einem ansonsten leeren Verzeichnis, ohne `design/` neben dem Spiel. Ausführbare Windows-/Linux-Exporte und reale Gamepadbedienung sind noch offen. Der [M02-Prüfbericht](../reports/M02/README.md) enthält die aktuellen Tests und Aufnahmen. [Abhängigkeiten und Lizenzen](../docs/Abhaengigkeiten.md).
+Dadurch läuft der vollständige Test aus einem ansonsten leeren Verzeichnis, ohne `design/` neben dem Spiel. Ausführbare Windows-/Linux-Exporte und reale Gamepadbedienung sind noch offen. Der [M03-Prüfbericht](../reports/M03/README.md) enthält die aktuellen Tests und Aufnahmen. [Abhängigkeiten und Lizenzen](../docs/Abhaengigkeiten.md).

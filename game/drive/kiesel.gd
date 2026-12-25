@@ -77,7 +77,7 @@ func setup(candidate: String, stock: Dictionary) -> void:
 	linear_damp_mode = DAMP_MODE_REPLACE
 	angular_damp_mode = DAMP_MODE_REPLACE
 	collision_layer = 2
-	collision_mask = 3
+	collision_mask = 7 # Road, cars and rails. Wheel rays only see the road.
 	var collider := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(track_width + 0.16, 0.78, stock.wheelbase_m + 1.27)
