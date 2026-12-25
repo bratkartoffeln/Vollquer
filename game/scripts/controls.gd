@@ -70,6 +70,12 @@ func _ready() -> void:
 		set_zone(value,caption)
 		save_option(value,"zone","input"))
 	bar.add_child(zone)
+	var audio := CheckBox.new()
+	audio.text = "Fahrton"
+	audio.button_pressed = config.get_value("aids","Fahrton",true)
+	audio.toggled.connect(save_option.bind("Fahrton"))
+	options["Fahrton"] = audio
+	bar.add_child(audio)
 	set_zone(zone.value,caption)
 	for item: String in ["Standard","Weiter","Beenden"]:
 		var button := Button.new()
@@ -98,7 +104,7 @@ func defaults() -> void:
 	InputMap.load_from_project_settings()
 	zone.value = 8
 	for option: String in options:
-		options[option].button_pressed = option in ["ABS","Traktionskontrolle","Gegenlenken"]
+		options[option].button_pressed = option in ["ABS","Traktionskontrolle","Gegenlenken","Fahrton"]
 	config.save(path)
 	apply_bindings()
 	note.text = "Standardbelegung wiederhergestellt."

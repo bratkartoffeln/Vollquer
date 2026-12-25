@@ -1,6 +1,6 @@
 # Vollquer – Nachtschicht in Funkenau
 
-Spielentwurf und Arbeitsordner für Codex, Stand 25.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du das freie Rennen über drei Runden gegen sieben Gegner. Halte **Shift** für Schub und nutze **E** für das gesammelte Extra. Der Schraubenschlüssel zeigt den Service. Mit den Pfeiltasten wählst du Wagen, Richtung, Runden und Modus. Club pur, Einzelrennen und Zeitfahrt mit Geist bleiben verfügbar. [Demo und Tests](reports/M06/README.md).
+Spielentwurf und Arbeitsordner für Codex, Stand 25.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. [Fahrvergleich und Aufnahmen](reports/0.0.9/README.md).
 
 Für die freie Fahrt wählst du 6 oder 7, für das Prüfgelände 1–5. F1–F3 wechseln dort den Wagen. Esc öffnet die Steuerung und Fahrhilfen.
 

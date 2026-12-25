@@ -79,8 +79,12 @@ func start(vehicle: Car, road: Circuit, ui: Display, assist: Array[bool]) -> voi
 		markers.append(_marker(i))
 		bots.append(Club.new(i,start_seed,lines,racer.position) if field and (i > 0 or automate) else null)
 	race.setup(circuit.track,trial,ui.choices[3]+1,markers)
-	if ui.choices[0] == 3:
+	if ui.choices[0] >= 3:
 		equipment = Equipment.new(race,cars,circuit.track,data.catalog.items,start_seed)
+		if ui.choices[0] == Display.ARCADE:
+			for driver in race.drivers:
+				driver.systems.arcade = true
+				driver.systems.energy = 100
 	previous_pose = car.global_transform
 	previous_best = INF
 	ghost = Ghost.new()

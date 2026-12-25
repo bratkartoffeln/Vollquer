@@ -16,12 +16,18 @@ var menu := Control.new()
 var hud := Control.new()
 var result := Control.new()
 var values: Array[Button] = []
-var choices := [3,0,0,2]
-var rows := [["Zeitfahrt","Einzelrennen","Club pur","Freies Rennen"],["Kiesel 73","Kranich S","Wildling"],["Normalrichtung","Gegenrichtung"],[]]
+const ARCADE := 4
+var choices := [ARCADE,0,0,2]
+var rows := [["Zeitfahrt","Einzelrennen","Club pur","Freies Rennen","Arcade"],["Kiesel 73","Kranich S","Wildling"],["Normalrichtung","Gegenrichtung"],[]]
 var selected := 0
 var info: Label
 var clock: Label
 var status: Label
+var timing := Control.new()
+var podium := Control.new()
+var position_text: Label
+var lap_text: Label
+var timer: Label
 var notice: Label
 var player_tag: Label
 var lights := HBoxContainer.new()
@@ -143,7 +149,8 @@ func _refresh() -> void:
 	info.text = ["Persönlicher Geist   ·   Reset macht Runde ungültig",
 		"Solo   ·   Die Uhr läuft beim Reset weiter",
 		"7 Gegner   ·   Ohne Extras und Schaden",
-		"7 Gegner   ·   Schub, Schaden und Extras"][choices[0]] + "\n↑ ↓   Auswahl      ← →   Ändern"
+		"7 Gegner   ·   Schub, Schaden und Extras",
+		"7 Gegner   ·   Turbo auf Tastendruck   ·   Extras"][choices[0]] + "\n↑ ↓   Auswahl      ← →   Ändern"
 
 func handle(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_accept"):
@@ -160,11 +167,19 @@ func handle(event: InputEvent) -> void:
 		_change(selected,1 if event.is_action_pressed("ui_right") else -1)
 
 func _build_hud() -> void:
-	_rect(hud,24,24,346,146,INK)
-	_rect(hud,24,24,6,146,GOLD)
-	status = _label(hud,45,36,19,"",GOLD)
-	clock = _label(hud,44,60,40,"")
-	best = _label(hud,46,124,16,"",MINT)
+	hud.add_child(timing)
+	hud.add_child(podium)
+	podium.hide()
+	_rect(podium,24,24,292,96,INK)
+	_rect(podium,24,24,6,96,GOLD)
+	position_text = _label(podium,44,32,49,"",GOLD)
+	lap_text = _label(podium,136,40,17,"",MINT)
+	timer = _label(podium,135,68,24,"")
+	_rect(timing,24,24,346,146,INK)
+	_rect(timing,24,24,6,146,GOLD)
+	status = _label(timing,45,36,19,"",GOLD)
+	clock = _label(timing,44,60,40,"")
+	best = _label(timing,46,124,16,"",MINT)
 	notice = _label(hud,0,185,24,"",GOLD)
 	notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	notice.size.x = 1280
@@ -190,6 +205,8 @@ func mark_player(screen: Vector2) -> void:
 
 func update_race(race: Director, record: float, message: String) -> void:
 	var d := race.drivers[0]
+	podium.visible = d.systems != null and d.systems.arcade
+	timing.visible = not podium.visible
 	var gate := "ZIEL" if d.sector == 4 else "K%d" % (d.sector+1)
 	status.text = "RUNDE   %d / %d      ›      %s" % [mini(d.laps.size()+1,race.target),race.target,gate]
 	if race.drivers.size() > 1:
@@ -197,12 +214,17 @@ func update_race(race: Director, record: float, message: String) -> void:
 		for rival in race.drivers:
 			if race.ahead(rival,d):
 				place += 1
+		if podium.visible:
+			position_text.text = "P%d" % place
+			lap_text.text = "RUNDE  %d / %d    ·    %s" % [mini(d.laps.size()+1,race.target),race.target,gate]
 		status.text = "P%d / 8     ·     RUNDE  %d / %d     ·     %s" % [
 			place,mini(d.laps.size()+1,race.target),race.target,gate]
 	clock.text = Director.clock(d.finish if is_finite(d.finish) else maxf(race.tick-d.lap_start,0))
 	best.text = "Bestzeit    "+Director.clock(record)+"     ·     "+("Zeitfahrt" if race.trial else "Rennen")
 	if race.drivers.size() > 1:
 		best.text = "Bestzeit    "+Director.clock(record)+"     ·     "+("Freies Rennen" if d.systems else "Club")
+	if podium.visible:
+		timer.text = clock.text
 	lights.visible = race.tick < 90
 	if lights.visible:
 		for i in 3:
@@ -247,6 +269,8 @@ func _table(race: Director) -> void:
 	var player := race.drivers[0]
 	var place := race.results.find(player)+1
 	result_title.text = ("FREIES RENNEN    /    " if player.systems else "CLUB    /    ")+("DNF" if player.dnf else "Platz %d von 8" % place)
+	if player.systems and player.systems.arcade:
+		result_title.text = result_title.text.replace("FREIES RENNEN","ARCADE")
 	standings.columns = 7 if player.systems else 5
 	if player.systems:
 		_row(["PL.","FAHRER","GESAMT","RÜCKST.","BESTE","SCHADEN","RESET"],MUTED)

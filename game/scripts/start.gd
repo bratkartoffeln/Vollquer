@@ -25,6 +25,7 @@ var path := Eight.new()
 var controls := Controls.new()
 var hints: Label
 var wheel_labels: Array[Label] = []
+var standard_hud: Array[CanvasItem] = []
 var warning: Label
 var driver := ""
 var auto_gas := false
@@ -213,7 +214,7 @@ func build_hud() -> void:
 	add_child(canvas)
 	panel(Vector2(24,24),Vector2(314,96))
 	panel(Vector2(24,24),Vector2(6,96),AMBER)
-	label(Vector2(46,32),23,AMBER,"VOLLQUER    /    M06")
+	label(Vector2(46,32),23,AMBER,"VOLLQUER    /    0.0.9")
 	status_label = label(Vector2(46,67),14,Color.WHITE,"")
 	help_panel = panel(Vector2(24,624),Vector2(807,72))
 	area_keys = label(Vector2(42,632),16,Color.WHITE,"")
@@ -222,6 +223,7 @@ func build_hud() -> void:
 	panel(Vector2(914,576),Vector2(342,4),AMBER)
 	speed = label(Vector2(934,584),35,Color.WHITE,"")
 	telemetry = label(Vector2(934,636),16,AMBER,"")
+	standard_hud.assign(canvas.get_children())
 	warning = label(Vector2(510,32),22,AMBER,"")
 	warning.add_theme_constant_override("outline_size",6)
 	for i in 4:
@@ -297,6 +299,13 @@ func _physics_process(dt: float) -> void:
 func follow(dt: float) -> void:
 	var center := car.get_global_transform_interpolated().origin
 	var reverse := car.reversing or car.linear_velocity.dot(car.global_basis.z) > 0.2
+	camera.arcade = car.systems != null and car.systems.arcade
+	if not standard_hud.is_empty() and standard_hud[0].visible == camera.arcade:
+		for field in standard_hud:
+			field.visible = not camera.arcade
+	if camera.arcade:
+		camera.surge = 1.0 if car.systems.boosting else 0.0
+		camera.preview = session.instruments.preview if session.instruments else Vector3.ZERO
 	camera.follow(dt,center-Vector3.UP*car.height,car.linear_velocity,reverse,
 			path if station == 4 else null,car.contacts >= 2,Input.is_action_pressed("look_back"))
 	if session.running and session.cars.size() > 1 and session.race.tick < 120:
@@ -328,6 +337,7 @@ func _process(dt: float) -> void:
 	hints.visible = help_panel.visible
 	area_keys.visible = help_panel.visible
 	if session.instruments:
+		session.instruments.driving_sound = controls.options["Fahrton"].button_pressed
 		session.instruments.show_map = not wheel_labels[0].visible
 	hints.text = "F4  Radwerte     Tab  Radmodell     Esc  Belegung & Fahrhilfen     %s halten  Zurücksetzen" % controls.buttons.reset_vehicle[0].text
 	area_keys.text = "1–5  Prüfgelände      6 / 7  Kranbogen ±      F1–F3  Wagen      8  Rennen & Zeitfahrt"

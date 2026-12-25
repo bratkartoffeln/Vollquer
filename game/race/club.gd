@@ -154,6 +154,8 @@ func input(tick: int, d: Director.Driver, cars: Array[Car], lines: Array) -> Fra
 	if tick >= next_speed:
 		var future := (index+roundi(speed*0.24/line.spacing))%line.size
 		cruise = factor*line.limits[future]
+		if d.systems and d.systems.arcade:
+			cruise *= 1.12
 		next_speed = tick+REACTION
 	var target_speed := minf(cruise,gap_limit)
 	var local := car.to_local(line.target(index,10+0.45*speed,lane))
@@ -166,6 +168,10 @@ func input(tick: int, d: Director.Driver, cars: Array[Car], lines: Array) -> Fra
 	if d.systems and tick >= d.protected_until:
 		var s := d.systems
 		frame.boost = frame.gas > 0.7 and absf(frame.steer) < 0.16 and speed > 12 and cruise > 24
+		if s.arcade:
+			# Save the pulse for a stretch with enough room to use it.
+			var ahead := (index+roundi(speed*1.35/line.spacing))%line.size
+			frame.boost = s.energy >= 100 and speed > 8 and frame.gas > 0.4 and absf(frame.steer) < 0.18 and gap_limit == INF and line.limits[ahead] >= 27
 		if s.item and tick%PLAN == slot:
 			match s.item:
 				1: frame.item = s.energy <= 60

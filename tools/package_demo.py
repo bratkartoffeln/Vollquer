@@ -9,7 +9,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 GODOT_SHA = "282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a"
-NAME = "Vollquer-0.0.8-linux-x86_64"
+NAME = "Vollquer-0.0.9-linux-x86_64"
 
 
 def build(engine: Path) -> None:
@@ -38,11 +38,13 @@ cd -- "$(dirname -- "$0")"
 exec ./godot --path . --main-pack "$PWD/Vollquer.pck" "$@" -- --rennen
 """, encoding="utf-8")
         launcher.chmod(0o755)
-        (dest / "Liesmich.txt").write_text("""Vollquer 0.0.8 · Freies Rennen · Linux x86_64
+        (dest / "Liesmich.txt").write_text("""Vollquer 0.0.9 · Arcade · Linux x86_64
 Starte ./Vollquer im entpackten Ordner. Godot 4.8-stable ist enthalten.
 Enter startet das Rennen. Pfeiltasten ändern Wagen, Richtung und Distanz.
 W und S geben Gas und bremsen. A und D lenken. Leertaste zieht die Handbremse.
-Shift halten für Schub. Mit E das gesammelte Extra verwenden.
+Shift antippen für Turbo. Mit E das gesammelte Extra verwenden.
+Für das bisherige freie Rennen im Menü bei Modus einmal links drücken.
+Dort Shift für Schub halten.
 Das Schraubenschlüssel-Symbol zeigt die Servicegasse.
 R halten zum Zurücksetzen. Esc pausiert und öffnet die Tastenbelegung.
 8 öffnet die Auswahl. Enter startet das Rennen mit denselben Einstellungen neu.

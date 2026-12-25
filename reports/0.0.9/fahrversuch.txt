@@ -1,0 +1,24 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+V01 Serie | 0–100 8.025 s | 250 ms 7.2° | 1 s 35.3° | Ausgang 83.6 km/h | Turbo 73.7 km/h
+V01 Arcade | 0–100 4.292 s | 250 ms 12.0° | 1 s 60.9° | Ausgang 87.9 km/h | Turbo 112.8 km/h
+V01 Handbremse | max 18.3° | Restdrehung 0.0°/s
+V01 Easy Vollgas | 2 s Kurs 128.7° | Schlupf 3.4° | 92.3 km/h
+nach Loslassen | Drehung -0.0°/s | max Schlupf 3.8°
+V02 Serie | 0–100 7.092 s | 250 ms 8.3° | 1 s 35.1° | Ausgang 83.3 km/h | Turbo 74.7 km/h
+V02 Arcade | 0–100 4.008 s | 250 ms 11.7° | 1 s 58.4° | Ausgang 88.5 km/h | Turbo 114.2 km/h
+V02 Handbremse | max 18.4° | Restdrehung 0.0°/s
+V02 Easy Vollgas | 2 s Kurs 123.6° | Schlupf 4.0° | 93.4 km/h
+nach Loslassen | Drehung -0.0°/s | max Schlupf 4.0°
+V03 Serie | 0–100 7.858 s | 250 ms 8.0° | 1 s 34.8° | Ausgang 82.1 km/h | Turbo 72.2 km/h
+V03 Arcade | 0–100 4.242 s | 250 ms 11.1° | 1 s 55.4° | Ausgang 87.9 km/h | Turbo 112.5 km/h
+V03 Handbremse | max 15.7° | Restdrehung 0.0°/s
+V03 Easy Vollgas | 2 s Kurs 112.8° | Schlupf 3.3° | 94.9 km/h
+nach Loslassen | Drehung 0.0°/s | max Schlupf 3.5°
+V01 K1–K2 | Index 256 | Abstand max 2.36 m | Kontaktticks 0 | 84.4 km/h
+V01 Schleifen | Weg in 2 s 47.2 m | 90.0 km/h
+V02 K1–K2 | Index 256 | Abstand max 2.52 m | Kontaktticks 0 | 84.6 km/h
+V02 Schleifen | Weg in 2 s 49.4 m | 94.1 km/h
+V03 K1–K2 | Index 256 | Abstand max 2.72 m | Kontaktticks 0 | 84.4 km/h
+V03 Schleifen | Weg in 2 s 48.0 m | 92.4 km/h
+Arcade | Fehler 0

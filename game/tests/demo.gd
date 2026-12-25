@@ -14,6 +14,9 @@ func run() -> void:
 	var session := scene.session
 	session.automate = true
 	key(KEY_8)
+	var arcade := "--arcade" in args
+	if not arcade:
+		key(KEY_LEFT)
 	if reverse:
 		scene.race_ui.choices[2] = 1
 		scene.race_ui.choices[1] = 2
@@ -35,7 +38,7 @@ func run() -> void:
 		check(first_rows == session.equipment.rows,"Wiederholbare Reihen")
 		for driver in race.drivers:
 			var fresh := driver.systems
-			check(fresh.energy == 50 and fresh.damage.max() == 0 and fresh.item == 0 and fresh.taken.is_empty(),"Neuer Lauf")
+			check(fresh.energy == (100 if arcade else 50) and fresh.arcade == arcade and fresh.damage.max() == 0 and fresh.item == 0 and fresh.taken.is_empty(),"Neuer Lauf")
 		print("Start ",race.run_id," | ",reverse," | ",first_rows)
 		if folder:
 			await process_frame
@@ -45,6 +48,10 @@ func run() -> void:
 			await physics_frame
 			if race.tick == 9*120:
 				capture("fahrt")
+			if arcade and race.tick == 36*120:
+				capture("kurve")
+			if arcade and session.car.systems.launches == 1 and race.tick == session.car.systems.kicked_at+50:
+				capture("turbo")
 			if race.tick == 8*120:
 				capture("reihe")
 		check(race.results.size() == 8 and scene.race_ui.result.visible,"Ergebnis")
@@ -57,7 +64,7 @@ func run() -> void:
 		for d in race.results:
 			var s := d.systems
 			print("Sitz ",d.slot," | ",Director.clock(d.finish)," | Extras ",s.collected,"/",s.used,
-				" | Service ",s.services," | Schubticks ",s.boosts," | Angriffe erhalten ",s.hits,
+				" | Service ",s.services," | Turbo ",s.launches," | Schubticks ",s.boosts," | Angriffe erhalten ",s.hits,
 				" | Schaden ",s.damage," | Resets ",d.resets)
 			check(d.laps.size() == 3 and not d.dnf,"Ziel innerhalb Nachlauf")
 			check(s.collected <= 6 and s.used <= s.collected and s.services <= 3,"Reihen je Runde")
@@ -70,5 +77,5 @@ func run() -> void:
 	key(KEY_8)
 	await process_frame
 	check(not session.equipment and session.cars.is_empty(),"Abgebaut")
-	print("M06 Demo | Fehler ",failures)
+	print("Arcade | Fehler " if arcade else "M06 Demo | Fehler ",failures)
 	quit(int(failures > 0))
