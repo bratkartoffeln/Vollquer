@@ -1,5 +1,6 @@
 extends RefCounted
 ## Procedural workshop yard. All markings and bodywork are decorative.
+const Eight = preload("eight.gd")
 const Yard = preload("yard.gd")
 const Car = preload("kiesel.gd")
 const WHITE := Color("f5eddb")
@@ -29,8 +30,24 @@ func box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshInsta
 func body(car: Car) -> void:
 	var shell := Node3D.new()
 	car.add_child(shell)
-	box(shell, Vector3(1.69,0.42,3.55), Vector3(0,0.12,0.22), GOLD)
-	box(shell, Vector3(1.65,0.14,3.48), Vector3(0,0.36,0.22), GOLD)
+	var accent: Color = {"V01":GOLD,"V02":Color("ef374e"),"V03":Color("22dca3")}[car.stock_id]
+	if car.stock_id == "V02":
+		shell.scale = Vector3(1.09,0.78,1.15)
+		shell.position.z = -0.22
+		box(shell,Vector3(1.9,0.1,0.26),Vector3(0,0.68,1.9),RUBBER)
+		for side: int in [-1,1]:
+			box(shell,Vector3(0.1,0.34,0.15),Vector3(side*0.55,0.54,1.9),RUBBER)
+	elif car.stock_id == "V03":
+		shell.scale = Vector3(0.82,1.04,1.02)
+		shell.position.z = -0.27
+		for side: int in [-1,1]:
+			box(shell,Vector3(0.12,0.16,2.4),Vector3(side*0.71,1.04,0.43),RUBBER)
+			box(shell,Vector3(0.13,0.18,1.45),Vector3(side*0.71,0.65,1.6),RUBBER).rotation.x = 0.68
+		box(shell,Vector3(1.6,0.14,0.2),Vector3(0,1.1,-0.5),RUBBER)
+		for i in 4:
+			box(shell,Vector3(0.23,0.16,0.14),Vector3(-0.57+i*0.38,1.12,-0.59),WHITE)
+	box(shell, Vector3(1.69,0.42,3.55), Vector3(0,0.12,0.22), accent)
+	box(shell, Vector3(1.65,0.14,3.48), Vector3(0,0.36,0.22), accent)
 	box(shell, Vector3(1.44,0.54,1.93), Vector3(0,0.69,0.49), Color("233745"))
 	box(shell, Vector3(1.42,0.10,1.79), Vector3(0,0.98,0.50), WHITE)
 	box(shell, Vector3(1.51,0.07,0.18), Vector3(0,0.96,1.47), RUBBER)
@@ -39,13 +56,13 @@ func body(car: Car) -> void:
 	box(shell, Vector3(1.69,0.15,0.12), Vector3(0,-0.05,2), RUBBER)
 	for side: int in [-1,1]:
 		box(shell, Vector3(0.07,0.54,0.11),Vector3(side*0.72,0.7,0.46), RUBBER)
-		box(shell, Vector3(0.08,0.54,0.14),Vector3(side*0.71,0.7,1.4), GOLD)
+		box(shell, Vector3(0.08,0.54,0.14),Vector3(side*0.71,0.7,1.4), accent)
 		box(shell, Vector3(0.18,0.11,0.16),Vector3(side*0.85,0.59,-0.37), RUBBER)
 		box(shell, Vector3(0.43,0.13,0.06),Vector3(side*0.56,0.24,2.05), Color("ff3825"))
 		box(shell, Vector3(0.42,0.14,0.05),Vector3(side*0.55,0.24,-1.56), WHITE)
 		box(shell, Vector3(0.13,0.012,1.0),Vector3(side*0.24,0.44,-1.0), RUBBER)
 	var number := Label3D.new()
-	number.text = "73"
+	number.text = {"V01":"73","V02":"08","V03":"44"}[car.stock_id]
 	number.font_size = 100
 	number.pixel_size = 0.009
 	number.modulate = RUBBER
@@ -59,9 +76,9 @@ func body(car: Car) -> void:
 		car.rims.append(rim)
 		for hub: bool in [false,true]:
 			var cyl := CylinderMesh.new()
-			cyl.top_radius = 0.16 if hub else car.RADIUS
+			cyl.top_radius = 0.16 if hub else car.radius
 			cyl.bottom_radius = cyl.top_radius
-			cyl.height = 0.26 if hub else 0.24
+			cyl.height = (0.26 if hub else 0.24) * (1.45 if car.stock_id == "V03" else 1.0)
 			cyl.material = paint(WHITE if hub else RUBBER)
 			var part := MeshInstance3D.new()
 			part.mesh = cyl
@@ -137,3 +154,44 @@ func yard(root: Node3D) -> void:
 	env.fog_density = 0.0016
 	world.environment = env
 	root.add_child(world)
+
+
+func mark_eight(root: Node3D, path: Eight) -> void:
+	# Adjacent quads share their endpoints, including the inside of tight turns.
+	var mesh := ImmediateMesh.new()
+	var road := MeshInstance3D.new()
+	road.mesh = mesh
+	root.add_child(road)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,mat)
+	mesh.surface_set_normal(Vector3.UP)
+	for i in path.COUNT:
+		var tangent := path.direction(i)
+		var right := tangent.cross(Vector3.UP)
+		var point := path.point(i)
+		var yaw := atan2(-tangent.x,-tangent.z)
+		var mid := point.lerp(path.point(i+1),0.5)
+		var other := path.direction(i+1).cross(Vector3.UP)
+		band(mesh,point,path.point(i+1),right,other,-6.5,6.5,0.012,Color("1a2330"))
+		if point.distance_to(path.CENTER) > 12:
+			for side: int in [-1,1]:
+				band(mesh,point,path.point(i+1),right,other,side*6.05,side*6.7,0.028,WHITE if i%2 else Color("ef572b"))
+				if i%6 == 0:
+					var pole := mid+right*side*7.7
+					box(root,Vector3(0.28,1.0,0.28),pole+Vector3.UP*0.5,RUBBER)
+					box(root,Vector3(0.3,0.22,0.3),pole+Vector3.UP*0.86,GOLD)
+		if i%5 == 0:
+			for side: int in [-1,1]:
+				var arrow := box(root, Vector3(0.2,0.05,1.4),point+right*side*0.5,GOLD)
+				arrow.rotation.y = yaw+side*0.85
+	mesh.surface_end()
+
+func band(mesh: ImmediateMesh, a: Vector3, b: Vector3, right_a: Vector3, right_b: Vector3,
+		inner: float, outer: float, height: float, color: Color) -> void:
+	mesh.surface_set_color(color)
+	var corners := [a+right_a*inner, a+right_a*outer, b+right_b*outer, b+right_b*inner]
+	# Keep both curbs facing up even when the offsets are mirrored.
+	for index: int in ([0,2,1,0,3,2] if inner < outer else [0,1,2,0,2,3]):
+		mesh.surface_add_vertex(corners[index]+Vector3.UP*height)

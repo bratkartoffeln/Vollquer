@@ -1,5 +1,5 @@
 extends RigidBody3D
-## V01, setup 1. Local origin at the centre of mass, forward along -Z.
+## Shared starter drivetrain, setup 2. Local origin at the centre of mass, forward along -Z.
 const Easy = preload("../vendor/easy/wheel.gd")
 const Advanced = preload("../vendor/advanced/wheel.gd")
 const RADIUS := 0.29
@@ -14,6 +14,22 @@ const EASY := "Easy"
 const ADVANCED := "Advanced"
 
 var model: String
+var stock_id: String
+var front_drive := 1.0
+var height := HEIGHT
+var radius := RADIUS
+var travel := TRAVEL
+var sag := SAG
+var torque_scale := 1.0
+var final_drive := FINAL_DRIVE
+var drag_area := 0.64
+var abs_enabled := true
+var traction := true
+var assist := true
+var reversing := false
+var reverse_time := 0.0
+var front_load := 0.60
+var track_width := 1.47
 var wheels: Array[RayCast3D] = []
 var current_gravity := Vector3.DOWN * 9.8
 var delta_time := 0.0
@@ -28,9 +44,34 @@ var rims: Array[Node3D] = []
 func setup(candidate: String, stock: Dictionary) -> void:
 	model = candidate
 	mass = stock.kg
+	stock_id = stock.id
+	torque_scale = stock.kw / 86.0
+	match stock.drive:
+		"RWD":
+			front_drive = 0.0
+			front_load = 0.51
+			inertia = Vector3(1380, 1570, 400)
+			radius = 0.32
+			height = 0.44
+			track_width = 1.58
+			final_drive = 3.80
+			drag_area = 0.58
+		"AWD":
+			front_drive = 0.48
+			front_load = 0.48
+			inertia = Vector3(1220, 1440, 440)
+			height = 0.58
+			radius = 0.36
+			track_width = 1.68
+			travel = 0.34
+			sag = 0.13
+			final_drive = 4.22
+			torque_scale *= 0.88 # Additional losses in the AWD driveline and off-road tires.
+			drag_area = 1.02
+		_:
+			inertia = Vector3(950, 1160, 330)
 	center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3.ZERO
-	inertia = Vector3(950, 1160, 330)
 	can_sleep = false
 	continuous_cd = true
 	linear_damp_mode = DAMP_MODE_REPLACE
@@ -39,23 +80,23 @@ func setup(candidate: String, stock: Dictionary) -> void:
 	collision_mask = 3
 	var collider := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(1.63, 0.86, 3.55)
+	box.size = Vector3(track_width + 0.16, 0.78, stock.wheelbase_m + 1.27)
 	collider.shape = box
-	collider.position = Vector3(0, 0.14, 0.22)
+	collider.position = Vector3(0, 0.14, stock.wheelbase_m * (front_load - 0.5))
 	add_child(collider)
 	for i in 4:
 		var w: RayCast3D = Easy.new() if model == EASY else Advanced.new()
-		w.position = Vector3(-0.735 if i % 2 == 0 else 0.735, RADIUS + TRAVEL - SAG - HEIGHT,
-				stock.wheelbase_m * (-0.4 if i < 2 else 0.6))
+		w.position = Vector3(track_width * (-0.5 if i % 2 == 0 else 0.5), radius + travel - sag - height,
+				stock.wheelbase_m * (front_load - 1 if i < 2 else front_load))
 		w.collision_mask = 1
 		w.enabled = false # Both adapters update the ray once during step().
 		w.exclude_parent = true
-		w.tire_radius = RADIUS
-		w.spring_length = TRAVEL
+		w.tire_radius = radius
+		w.spring_length = travel
 		w.wheel_mass = 15.0
 		w.ackermann = 0.0
-		var share := mass * (0.30 if i < 2 else 0.20)
-		var rate := share * 9.8 / (1000.0 * SAG)
+		var share := mass * 0.5 * (front_load if i < 2 else 1.0 - front_load)
+		var rate := share * 9.8 / (1000.0 * sag)
 		var damping := 1.35 * sqrt(rate * 1000.0 * share) / 1000.0
 		add_child(w)
 		if w is Easy:
@@ -80,13 +121,15 @@ func setup(candidate: String, stock: Dictionary) -> void:
 			w.spring_stiffness = rate
 			w.bump = damping
 			w.rebound = damping
-			w.wheel_inertia = 0.5 * w.wheel_mass * RADIUS * RADIUS
-			w.target_position = Vector3.DOWN * (TRAVEL + RADIUS)
+			w.wheel_inertia = 0.5 * w.wheel_mass * radius * radius
+			w.target_position = Vector3.DOWN * (travel + radius)
 		wheels.append(w)
 
-func reset_at(at: Vector3, speed: float = 0.0) -> void:
-	global_transform = Transform3D(Basis.IDENTITY, at)
-	linear_velocity = Vector3.FORWARD * speed
+func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
+	global_transform = Transform3D(Basis(Vector3.UP, yaw), at)
+	linear_velocity = -global_basis.z * speed
+	reversing = false
+	reverse_time = 0.0
 	angular_velocity = Vector3.ZERO
 	delta_time = 0.0
 	gear = 1
@@ -97,37 +140,62 @@ func reset_at(at: Vector3, speed: float = 0.0) -> void:
 	airborne_force = false
 	for w in wheels:
 		w.rotation = Vector3.ZERO
-		w.spin = speed / RADIUS
+		w.spin = speed / radius
 		var previous: Vector3 = w.global_position - linear_velocity / HZ
 		if w is Easy:
 			w.previous_global_position = previous
-			w.previous_compression = SAG * 1000
-			w.max_spring_length = TRAVEL
+			w.previous_compression = sag * 1000
+			w.max_spring_length = travel
 			w.force_vector = Vector2.ZERO
 			w.slip_vector = Vector2.ZERO
 			w.spin_velocity_diff = 0.0
 			w.abs_enable_time = 0.0
 			w.wheel_to_body_torque_multiplier = 0.0
 			w.spring_force = 0.0
-			w.spring_current_length = TRAVEL - SAG
+			w.spring_current_length = travel - sag
 		else:
 			w.prev_pos = previous
-			w.prev_spring_load_mm = SAG * 1000
+			w.prev_spring_load_mm = sag * 1000
 			w.force_vec = Vector3.ZERO
 			w.slip_vec = Vector2.ZERO
 			w.y_force = 0.0
-			w.spring_curr_length = TRAVEL - SAG
+			w.spring_curr_length = travel - sag
 	reset_physics_interpolation()
+
+func drive_input(dt: float, gas: float, brake: float, steer: float, handbrake: bool) -> void:
+	var forward := -linear_velocity.dot(global_basis.z)
+	if reversing:
+		if gas == 0 and brake == 0:
+			reversing = false
+			reverse_time = 0.0
+	elif brake > 0.1 and gas == 0 and absf(forward) < 2.0 / 3.6:
+		reverse_time += dt
+		if reverse_time >= 0.35:
+			reversing = true
+			gear = 1
+			shift_left = 0
+	else:
+		reverse_time = 0.0
+	if reversing:
+		step(dt, -0.5 * brake if forward > -9 else 0.0, gas, steer, handbrake)
+	else:
+		step(dt, gas, brake, steer, handbrake)
 
 func step(dt: float, gas: float, brake: float, steer: float, handbrake: bool = false) -> void:
 	delta_time += dt
 	steering = move_toward(steering, steer, dt / (0.12 if steer == 0 else 0.18))
 	var speed := -linear_velocity.dot(global_basis.z)
+	var correction := 0.0
+	if assist and speed > 5.0 and contacts >= 3:
+		var slip := atan2(linear_velocity.dot(global_basis.x), speed)
+		if absf(slip) > 0.12 and slip * angular_velocity.y > 0:
+			correction = clampf(slip * 0.85, -0.4, 0.4)
 	var max_angle := deg_to_rad(lerpf(32, 11, clampf(absf(speed) * 0.03, 0, 1)))
-	var ratio: float = GEARS[gear - 1] * FINAL_DRIVE
+	var ratio: float = GEARS[gear - 1] * final_drive
 	# Slip at the driven axle must not initiate an upshift.
-	var road_rpm := absf(speed) * ratio * 60 / (TAU * RADIUS)
-	rpm = maxf(950, absf(wheels[0].spin + wheels[1].spin) * 0.5 * ratio * 60 / TAU)
+	var road_rpm := absf(speed) * ratio * 60 / (TAU * radius)
+	var spin := lerpf(wheels[2].spin + wheels[3].spin, wheels[0].spin + wheels[1].spin, front_drive)
+	rpm = maxf(950, absf(spin) * 0.5 * ratio * 60 / TAU)
 	if shift_left == 0:
 		if road_rpm > 6100 and gear < GEARS.size():
 			gear += 1
@@ -137,30 +205,41 @@ func step(dt: float, gas: float, brake: float, steer: float, handbrake: bool = f
 			shift_left = 20
 	var t := clampf(rpm / 1000.0 - 1, 0, 5.999)
 	var torque := lerpf(TORQUE[int(t)], TORQUE[int(t)+1], fmod(t, 1))
-	var drive := torque * gas * ratio * 0.90 * 0.5 if rpm < 6900 and shift_left == 0 else 0.0
+	var drive := torque * torque_scale * gas * ratio * 0.90 * 0.5 if rpm < 6900 and shift_left == 0 else 0.0
 	shift_left = maxi(0, shift_left - 1)
 	contacts = 0
 	var rolling := 0.0
 	for i in 4:
 		var w := wheels[i]
 		var front := i < 2
-		w.steer(-steering if front else 0.0, max_angle)
-		var braking := brake * 1750 * (0.68 if front else 0.32)
+		w.steer(-clampf(steering + correction, -1.0, 1.0) if front else 0.0, max_angle)
+		var bias := front_load + 0.08
+		var braking := brake * 1750 * mass / 860 * radius / RADIUS * (bias if front else 1.0 - bias)
+		var axle := front_drive if front else 1.0 - front_drive
+		var wheel_drive := drive * axle
+		var diff: float = w.spin * radius - speed
+		if traction and w is Easy and w.is_colliding() and axle > 0.0:
+			var limit: float = w.spring_force * w.current_cof * radius * 0.85
+			wheel_drive = clampf(wheel_drive, -limit, limit)
+		if traction and gas * diff > 2.0:
+			wheel_drive *= clampf(1.0 - (absf(diff) - 2) * 0.13, 0.05, 1.0)
+		if abs_enabled and absf(speed) > 3 and diff * signf(speed) < -0.18 * absf(speed):
+			braking *= 0.12
 		if handbrake and not front:
 			braking += 1400
-		var moment := 0.012 * ratio * ratio if front else 0.0
+		var moment := 0.012 * ratio * ratio if axle > 0 else 0.0
 		if w is Easy:
-			w.process_torque(drive if front else 0.0, moment, braking, false, dt)
+			w.process_torque(wheel_drive, moment, braking, false, dt)
 			w.process_forces(0.0, braking > 0.0, dt)
 		else:
-			w.apply_torque(drive if front else 0.0, braking, moment, dt)
+			w.apply_torque(wheel_drive, braking, moment, dt)
 			w.apply_forces(0.0, dt)
 		if w.is_colliding():
 			contacts += 1
 			rolling += 0.029 if w.get_collider().is_in_group("Gravel") else 0.012
 		elif (w.force_vector if w is Easy else w.force_vec).length_squared() > 0.000001:
 			airborne_force = true
-	apply_central_force(-linear_velocity * linear_velocity.length() * 0.5 * 1.225 * 0.32 * 2.0)
+	apply_central_force(-linear_velocity * linear_velocity.length() * 0.5 * 1.225 * drag_area)
 	apply_central_force(-global_basis.z * clampf(speed, -1, 1) * mass * 9.8 * rolling / 4)
 
 func wheel_state(w: RayCast3D) -> Dictionary:
@@ -178,14 +257,14 @@ func snapshot() -> Dictionary:
 	var states: Array[Dictionary] = []
 	for w in wheels:
 		states.append(wheel_state(w))
-	return {"model":model, "transform":global_transform, "linear":linear_velocity, "angular":angular_velocity,
+	return {"id":stock_id, "reverse":reversing, "hold":reverse_time, "model":model, "transform":global_transform, "linear":linear_velocity, "angular":angular_velocity,
 		"gear":gear, "rpm":rpm, "shift":shift_left, "time":delta_time, "steer":steering,
 		"contacts":contacts, "wheels":states}
 
 func restore(s: Dictionary) -> bool:
-	if s.get("model") != model or not s.get("wheels") is Array or s.wheels.size() != 4:
+	if s.get("id") != stock_id or s.get("model") != model or not s.get("wheels") is Array or s.wheels.size() != 4:
 		return false
-	if not s.has_all(["transform", "linear", "angular", "time", "gear", "rpm", "shift", "steer", "contacts"]):
+	if not s.has_all(["reverse", "hold", "transform", "linear", "angular", "time", "gear", "rpm", "shift", "steer", "contacts"]):
 		return false
 	if not s.transform is Transform3D or not s.linear is Vector3 or not s.angular is Vector3 \
 			or not s.transform.is_finite() or not s.linear.is_finite() or not s.angular.is_finite():
@@ -199,6 +278,8 @@ func restore(s: Dictionary) -> bool:
 		for key: String in expected:
 			if typeof(expected[key]) != typeof(s.wheels[i][key]):
 				return false
+	reversing = s.reverse
+	reverse_time = s.hold
 	global_transform = s.transform
 	linear_velocity = s.linear
 	angular_velocity = s.angular

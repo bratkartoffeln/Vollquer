@@ -4,20 +4,32 @@ const Data = preload("design_data.gd")
 const Runtime = preload("runtime_check.gd")
 const Car = preload("../drive/kiesel.gd")
 const Art = preload("../drive/visuals.gd")
-const STATIONS := [START, GRAVEL, CIRCLE, RAMP]
+const Eight = preload("../drive/eight.gd")
+const Controls = preload("controls.gd")
+const Chase = preload("../drive/chase.gd")
+const STATIONS := [START, GRAVEL, CIRCLE, RAMP, Eight.CENTER]
+const IDS := ["V01","V02","V03"]
+var selection := 0
+var path := Eight.new()
+var controls := Controls.new()
+var hints: Label
+var wheel_labels: Array[Label] = []
+var warning: Label
+var driver := ""
+var auto_gas := false
+var switch_car := false
 const INK := Color("111d29ed")
 const AMBER := Color("ffbc39")
 var data := Data.new()
 var art := Art.new()
 var car: Car
-var camera := Camera3D.new()
+var camera := Chase.new()
 var canvas := CanvasLayer.new()
 var status_label: Label
 var speed: Label
 var telemetry: Label
 var station := 0
 var reset_hold := 0.0
-var heading := 0.0
 var active := Car.EASY
 var change_model := false
 var restart := false
@@ -32,10 +44,8 @@ func _ready() -> void:
 		return
 	build()
 	art.yard(self)
+	art.mark_eight(self,path)
 	add_child(camera)
-	camera.current = true
-	camera.fov = 48
-	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	build_hud()
 	spawn()
 	print("OK | Startszene | Jolt | ", Engine.physics_ticks_per_second, " Hz | 1 aktiv | ",
@@ -45,7 +55,9 @@ func spawn() -> void:
 	if car:
 		car.free()
 	car = Car.new()
-	car.setup(active, data.lookup("cars","V01").value)
+	var stock: Dictionary = data.lookup("cars",IDS[selection]).value
+	driver = stock.name.to_upper() + "  ·  " + stock.drive
+	car.setup(active,stock)
 	add_child(car)
 	art.body(car)
 	reset_car()
@@ -53,8 +65,13 @@ func spawn() -> void:
 		Engine.get_version_info().string, Engine.physics_ticks_per_second, data.catalog.cars.size()]
 
 func reset_car() -> void:
-	car.reset_at(STATIONS[station])
-	heading = 0.0
+	path.index = 0
+	var at: Vector3 = STATIONS[station]
+	at.y = car.height
+	var tangent := path.direction(0)
+	var yaw := atan2(-tangent.x,-tangent.z) if station == 4 else 0.0
+	car.reset_at(at,0.0,yaw)
+	camera.reset(yaw)
 	follow(0.0)
 	restart = false
 
@@ -76,21 +93,38 @@ func panel(at: Vector2, size: Vector2, color: Color = INK) -> void:
 
 func build_hud() -> void:
 	add_child(canvas)
-	panel(Vector2(24,24),Vector2(350,111))
-	panel(Vector2(24,24),Vector2(6,111),AMBER)
-	label(Vector2(46,32),26,AMBER,"VOLLQUER    /    M01")
-	status_label = label(Vector2(46,73),14,Color.WHITE,"")
-	panel(Vector2(24,610),Vector2(795,86))
-	label(Vector2(44,621),18,Color.WHITE,"1   Asphalt       2   Schotter       3   Kreisbahn       4   Rampe       Tab   Modell wechseln")
-	label(Vector2(44,657),16,AMBER,"WASD / Pfeile   Fahren       Leertaste   Handbremse       R halten   Zurücksetzen       Esc   Ende")
-	panel(Vector2(926,574),Vector2(330,122))
-	panel(Vector2(926,574),Vector2(330,4),AMBER)
-	speed = label(Vector2(948,580),38,Color.WHITE,"")
-	telemetry = label(Vector2(950,638),16,AMBER,"")
+	panel(Vector2(24,24),Vector2(314,96))
+	panel(Vector2(24,24),Vector2(6,96),AMBER)
+	label(Vector2(46,32),23,AMBER,"VOLLQUER    /    M02")
+	status_label = label(Vector2(46,67),14,Color.WHITE,"")
+	panel(Vector2(24,624),Vector2(807,72))
+	label(Vector2(42,632),16,Color.WHITE,"1  Asphalt     2  Schotter     3  Kreis     4  Rampe     5  Acht      ·      F1–F3  Wagen wählen")
+	hints = label(Vector2(42,662),15,AMBER,"")
+	panel(Vector2(914,576),Vector2(342,120))
+	panel(Vector2(914,576),Vector2(342,4),AMBER)
+	speed = label(Vector2(934,584),35,Color.WHITE,"")
+	telemetry = label(Vector2(934,636),16,AMBER,"")
+	warning = label(Vector2(510,32),22,AMBER,"")
+	warning.add_theme_constant_override("outline_size",6)
+	for i in 4:
+		var wheel := label(Vector2(916,28+i*38),16,Color.WHITE,"")
+		wheel.add_theme_constant_override("outline_size",5)
+		wheel.visible = false
+		wheel_labels.append(wheel)
+	var shade := ColorRect.new()
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color("050e1ccc")
+	shade.visible = false
+	canvas.add_child(shade)
+	canvas.add_child(controls)
+	controls.visibility_changed.connect(func() -> void: shade.visible = controls.visible)
 
 func _physics_process(dt: float) -> void:
 	if not car:
 		return
+	if switch_car:
+		spawn()
+		switch_car = false
 	if change_model:
 		active = Car.ADVANCED if active == Car.EASY else Car.EASY
 		spawn()
@@ -98,8 +132,17 @@ func _physics_process(dt: float) -> void:
 	reset_hold = reset_hold + dt if Input.is_action_pressed("reset_vehicle") else 0.0
 	if restart or car.position.y < -3 or (reset_hold >= 0.7 and reset_hold - dt < 0.7):
 		reset_car()
-	car.step(dt, Input.get_action_strength("accelerate"), Input.get_action_strength("brake"),
+	car.abs_enabled = controls.options["ABS"].button_pressed
+	car.traction = controls.options["Traktionskontrolle"].button_pressed
+	car.assist = controls.options["Gegenlenken"].button_pressed
+	camera.north = controls.options["Nordkamera"].button_pressed
+	auto_gas = controls.options["Auto-Gas"].button_pressed
+	var brake := Input.get_action_strength("brake")
+	var gas := 1.0 if auto_gas and brake == 0 and not car.reversing else Input.get_action_strength("accelerate")
+	car.drive_input(dt, gas, brake,
 		Input.get_axis("steer_left","steer_right"), Input.is_action_pressed("handbrake"))
+	if station == 4:
+		path.follow(car.position)
 	for i in 4:
 		var w := car.wheels[i]
 		var rim := car.rims[i]
@@ -107,28 +150,54 @@ func _physics_process(dt: float) -> void:
 		rim.rotate_x(-w.spin*dt)
 
 func follow(dt: float) -> void:
-	heading = lerp_angle(heading,car.rotation.y,1.0-exp(-9*dt))
-	var direction := Vector3.FORWARD.rotated(Vector3.UP,heading)
 	var center := car.get_global_transform_interpolated().origin
-	camera.position = center - direction * 9.5 + Vector3.UP*7.9
-	camera.look_at(center + direction * 3.25)
+	var reverse := car.reversing or car.linear_velocity.dot(car.global_basis.z) > 0.2
+	camera.follow(dt,center-Vector3.UP*car.height,car.linear_velocity,reverse,
+			path if station == 4 else null,car.contacts >= 2,Input.is_action_pressed("look_back"))
 	for gate in art.gates:
-		gate.visible = gate.global_position.distance_to(center) > 8.0
+		gate.visible = gate.global_position.distance_to(center) > 9.0
+	warning.text = ""
+	if station == 4:
+		var distance := path.turn_distance()
+		if distance < 85 and not camera.is_position_in_frustum(path.ahead(distance)):
+			var arrow := "↰" if posmod(path.index,320) < 80 or posmod(path.index,320) > 240 else "↱"
+			warning.text = "%s   Kurve in %d m" % [arrow,roundi(distance)]
 
 func _process(dt: float) -> void:
 	if not car:
 		return
 	follow(dt)
-	speed.text = "%03d  km/h    %d" % [roundi(car.linear_velocity.length()*3.6),car.gear]
-	telemetry.text = "KIESEL 73    /    %s\n%d U/min    ·    %d/4 Räder am Boden" % [
-		active.to_upper(),roundi(car.rpm),car.contacts]
+	hints.text = "F4  Radwerte     Tab  Radmodell     Esc  Belegung & Fahrhilfen     %s halten  Zurücksetzen" % controls.buttons.reset_vehicle[0].text
+	speed.text = "%03d  km/h    %s" % [roundi(car.linear_velocity.length()*3.6),"R" if car.reversing else str(car.gear)]
+	telemetry.text = "%s   /   %s\n%d U/min    ·    %d/4 Räder am Boden" % [
+		driver,active,roundi(car.rpm),car.contacts]
+	for i in 4:
+		if wheel_labels[i].visible:
+			var w := car.wheels[i]
+			var load_n: float = w.spring_force if w is Car.Easy else w.y_force
+			var slip: Vector2 = w.slip_vector if w is Car.Easy else w.slip_vec
+			wheel_labels[i].text = "%s    %4d N    %+.2f    %4d U/min" % [
+				["VL","VR","HL","HR"][i],roundi(load_n),slip.y,roundi(w.spin*60/TAU)]
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("pause"):
-		get_tree().quit()
+	if event.is_echo():
+		return
+	if event.is_action_pressed("pause") or (event is InputEventKey and event.keycode == KEY_ESCAPE and event.pressed):
+		controls.toggle()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode >= KEY_1 and event.keycode <= KEY_4:
+		if event.keycode >= KEY_1 and event.keycode <= KEY_5:
 			station = event.keycode - KEY_1
 			restart = true
+		elif event.keycode >= KEY_F1 and event.keycode <= KEY_F3:
+			selection = event.keycode - KEY_F1
+			switch_car = true
+		elif event.keycode == KEY_F4:
+			var show_all := not wheel_labels[0].visible
+			for field in wheel_labels:
+				field.visible = show_all
+		elif event.keycode >= KEY_F5 and event.keycode <= KEY_F8:
+			var field := wheel_labels[event.keycode-KEY_F5]
+			field.visible = not field.visible
 		elif event.keycode == KEY_TAB:
 			change_model = true
