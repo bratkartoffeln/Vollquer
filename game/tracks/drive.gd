@@ -1,4 +1,5 @@
 extends Node3D
+const Fleet = preload("fleet.gd")
 const Level = preload("level.gd")
 const Car = preload("../drive/kiesel.gd")
 const Frame = preload("../race/input_frame.gd")
@@ -14,9 +15,13 @@ var level: Level
 var car: Car
 var index := 0
 var model := 0
+var fleet := Fleet.new()
+var imported := false
 var safe := 0
 var air := 0.0
 var overview := false
+var inspect_car := false
+var orbit := 0.0
 var jump := -1
 var takeoff := Vector3.ZERO
 var takeoff_yaw := 0.0
@@ -39,6 +44,10 @@ func _ready() -> void:
 		fx = Effects.new()
 		add_child(fx)
 	add_child(blast)
+	imported = fleet.load_file()
+	if imported:
+		model = 3+Fleet.ORDER[0]
+		hud.fleet = true
 	if data.load_files().is_empty():
 		for i in Level.FILES.size():
 			if FileAccess.file_exists(Level.path(i)) and choose(i):
@@ -62,10 +71,15 @@ func choose(i: int) -> bool:
 	return true
 
 func spawn(i: int) -> void:
+	var stay := inspect_car
 	if car:
 		car.free()
 	model = i
-	var stock: Dictionary = data.lookup("cars","V0%d" % (model+1)).value
+	var stock: Dictionary
+	if model >= 3:
+		stock = fleet.spec(model-3)
+	else:
+		stock = data.lookup("cars","V0%d" % (model+1)).value
 	if fx:
 		fx.explosions = 0
 		fx.stamps.clear()
@@ -76,11 +90,26 @@ func spawn(i: int) -> void:
 	car.systems.arcade = true
 	car.systems.energy = 100
 	add_child(car)
-	art.body(car)
+	if model >= 3:
+		fleet.body(car,model-3)
+	else:
+		art.body(car)
+	hud.ratings = car.ratings
 	hud.setup(level,index,stock.name)
 	restore()
+	if stay:
+		_inspect()
+
+func _inspect() -> void:
+	inspect_car = not inspect_car
+	orbit = 0.85
+	car.freeze = inspect_car
+	if not inspect_car:
+		camera.reset(car.rotation.y)
+		camera.ground_y = car.position.y-car.height
 
 func restore() -> void:
+	inspect_car = false
 	jump = -1
 	overview = false
 	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
@@ -110,7 +139,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			choose(event.keycode-KEY_1)
 		elif car and event.keycode >= KEY_F1 and event.keycode <= KEY_F3:
 			spawn(event.keycode-KEY_F1)
-		elif car and event.keycode == KEY_M and car.visible and jump < 0:
+		elif car and imported and event.keycode in [KEY_V,KEY_C]:
+			var step := 1 if event.keycode == KEY_V else -1
+			var idx := Fleet.ORDER.find(model-3)
+			var next := posmod(idx+step,Fleet.ORDER.size()) if idx >= 0 else 0
+			spawn(3+Fleet.ORDER[next])
+		elif car and event.keycode == KEY_G and car.visible and jump < 0 and not overview:
+			_inspect()
+		elif car and event.keycode == KEY_M and car.visible and jump < 0 and not inspect_car:
 			overview = not overview
 			car.freeze = overview
 			if overview:
@@ -169,7 +205,7 @@ func _physics_process(dt: float) -> void:
 		return
 	if Input.is_action_just_pressed("reset_vehicle"):
 		restore()
-	if overview:
+	if overview or inspect_car:
 		return
 	var s := car.systems
 	s.tick += 1
@@ -207,11 +243,24 @@ func _physics_process(dt: float) -> void:
 	frame.handbrake = Input.is_action_pressed("handbrake")
 	s.power(Input.is_action_pressed("boost"),grounded,car.linear_velocity.length()*3.6)
 	frame.apply(car,dt)
+	if model == 3+8:
+		for i in [2,3]:
+			var pivot := car.rims[i]
+			for tyre: Node3D in pivot.get_children():
+				tyre.rotate_x(-car.wheels[i].spin*dt)
+			pivot.rotation = Vector3.ZERO
 
 func _process(dt: float) -> void:
 	if not car:
 		return
-	if not overview:
+	if inspect_car:
+		orbit += dt*0.42
+		var distance := 9.0 if model >= 3 and (car.shell as MeshInstance3D).mesh.get_aabb().size.z > 5 else 6.7
+		var target := car.position+Vector3.UP*0.36
+		camera.position = target+Vector3(0,0.56,-1).rotated(Vector3.UP,car.rotation.y+orbit)*distance
+		camera.look_at(target)
+		camera.fov = 43
+	elif not overview:
 		camera.surge = 1.0 if car.systems.boosting else 0.0
 		camera.follow(dt,car.get_global_transform_interpolated().origin-Vector3.UP*car.height,
 			car.linear_velocity,car.reversing,null,car.contacts >= 2,Input.is_action_pressed("look_back"))
@@ -220,9 +269,10 @@ func _process(dt: float) -> void:
 		level.paint.set_shader_parameter("driver",pose.origin)
 		level.paint.set_shader_parameter("heading",Vector2(pose.basis.z.x,pose.basis.z.z).normalized())
 		level.paint.set_shader_parameter("overview",overview)
-		fx.muted = overview
+		fx.muted = overview or inspect_car
 		fx.update(car,dt)
 	hud.expanded = overview
+	hud.inspect_car = inspect_car
 	hud.speed = roundi(car.linear_velocity.length()*3.6)
 	hud.charge = roundi(car.systems.energy)
 	hud.marker = hud.project(car.position)

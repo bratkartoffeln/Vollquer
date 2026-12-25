@@ -1,0 +1,128 @@
+extends RefCounted
+## Optional local VQC1. Eleven groups of one shell and four steerable wheels.
+const Car = preload("../drive/kiesel.gd")
+const Level = preload("level.gd")
+const NAMES := ["Coop","Banana","Evac","Enforcer","Redneck","School Bus","Monster","Bug","Smoke","Vegas","Ignition"]
+# Relative acceleration, turbo, speed, grip. Last two are estimates.
+const RATINGS := [
+	Vector4(7,5,7,9),Vector4(6,10,10,5),Vector4(5,4,4,9),Vector4(7,10,8,6),
+	Vector4(7,7,8,6),Vector4(8,5,7,7),Vector4(8,7,10,5),Vector4(8,8,6,8),
+	Vector4(10,4,5,12),Vector4(9,8,9,8),Vector4(10,10,10,9)]
+const ORDER := [5,6,7,8,0,1,2,3,4,9,10]
+var meshes: Array[ArrayMesh] = []
+var offsets := PackedVector3Array()
+var material := StandardMaterial3D.new()
+
+func load_file() -> bool:
+	var path := Level.path(0).get_base_dir().path_join("cars.vqc")
+	if not FileAccess.file_exists(path):
+		return false
+	var file := FileAccess.open(path,FileAccess.READ)
+	if not file or file.get_length() < 8 or file.get_buffer(4).get_string_from_ascii() != "VQC1" or file.get_32() != 2:
+		return false
+	const PIXELS := 1024*512*4
+	for i in 55:
+		if file.get_position()+16+PIXELS > file.get_length():
+			return false
+		var offset := Vector3(file.get_float(),file.get_float(),file.get_float())
+		var count := file.get_32()
+		if not offset.is_finite() or offset.length() > 10 or count < 1 or count > 512 \
+				or file.get_position()+count*60+PIXELS > file.get_length():
+			return false
+		var vertices := PackedVector3Array()
+		var uv := PackedVector2Array()
+		for j in count*3:
+			var v := Vector3(file.get_float(),file.get_float(),file.get_float())
+			var tex := Vector2(file.get_float(),file.get_float())
+			if not v.is_finite() or v.length() > 10 or not tex.is_finite():
+				return false
+			vertices.append(v)
+			uv.append(tex)
+		meshes.append(_mesh(vertices,uv))
+		offsets.append(offset)
+	if file.get_length()-file.get_position() != PIXELS:
+		return false
+	for i in NAMES.size():
+		var stock := spec(i)
+		if stock.wheelbase_m < 1 or stock.wheelbase_m > 6 or stock.width < 1 or stock.width > 4 \
+				or stock.radius < 0.2 or stock.radius > 1 or stock.length < 2 or stock.length > 8:
+			return false
+	var image := Image.create_from_data(1024,512,false,Image.FORMAT_RGBA8,file.get_buffer(PIXELS))
+	material.albedo_texture = ImageTexture.create_from_image(image)
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	return true
+
+func spec(i: int) -> Dictionary:
+	var n := i*5
+	var width := (offsets[n+2].x-offsets[n+1].x+offsets[n+4].x-offsets[n+3].x)*0.5
+	var base := (offsets[n+3].z+offsets[n+4].z-offsets[n+1].z-offsets[n+2].z)*0.5
+	var length := meshes[n].get_aabb().size.z
+	var radius := 0.0
+	for j in 4:
+		radius += meshes[n+j+1].get_aabb().size.y*0.125
+	var mass := clampf(length*width*165,760,2700)
+	return {"name":NAMES[i],"id":"I%d" % i,"drive":"AWD","wheelbase_m":base,"width":width,
+		"length":length,"kg":mass,"kw":mass*0.1,"radius":radius,"ratings":RATINGS[i]}
+
+func _mesh(vertices: PackedVector3Array, uv: PackedVector2Array) -> ArrayMesh:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	return mesh
+
+# Each of Smoke's rear wheel groups contains two tyres. Split their meshes
+# at the gap and rotate around their individual hubs on a shared suspension.
+func tandem(i: int) -> Node3D:
+	var pivot := Node3D.new()
+	var arrays := meshes[i].surface_get_arrays(0)
+	var xyz: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var coords: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var center := meshes[i].get_aabb().get_center().z
+	for side in [-1,1]:
+		var vertices := PackedVector3Array()
+		var uv := PackedVector2Array()
+		for j in range(0,xyz.size(),3):
+			if side*((xyz[j].z+xyz[j+1].z+xyz[j+2].z)/3-center) > 0:
+				vertices.append_array(xyz.slice(j,j+3))
+				uv.append_array(coords.slice(j,j+3))
+		if vertices.is_empty():
+			continue
+		var bounds := AABB(vertices[0],Vector3.ZERO)
+		for v in vertices:
+			bounds = bounds.expand(v)
+		var axle := bounds.get_center().z
+		for j in vertices.size():
+			vertices[j].z -= axle
+		var tyre := MeshInstance3D.new()
+		tyre.mesh = _mesh(vertices,uv)
+		tyre.material_override = material
+		tyre.position.z = axle
+		pivot.add_child(tyre)
+	return pivot
+
+func part(i: int) -> MeshInstance3D:
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = meshes[i]
+	mesh.material_override = material
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mesh
+
+func body(car: Car, i: int) -> void:
+	var n := i*5
+	car.shell = part(n)
+	car.add_child(car.shell)
+	car.shell.position = offsets[n]+Vector3.UP*(car.radius-car.height)
+	for j in 4:
+		var wheel := car.wheels[j]
+		var rim := tandem(n+j+1) if i == 8 and j >= 2 else part(n+j+1)
+		wheel.add_child(rim)
+		car.rims.append(rim)
+		rim.position.y = car.sag-car.travel
+		var offset := offsets[n+j+1]
+		wheel.position.x = offset.x
+		wheel.position.z = offset.z

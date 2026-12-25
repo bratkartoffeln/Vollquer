@@ -9,7 +9,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 GODOT_SHA = "282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a"
-NAME = "Vollquer-0.0.11-linux-x86_64"
+NAME = "Vollquer-0.0.12-linux-x86_64"
 
 
 def build(engine: Path, tracks: bool = False) -> None:
@@ -40,6 +40,9 @@ def build(engine: Path, tracks: bool = False) -> None:
                     shutil.copyfile(source, dest / "strecken" / source.name)
             if not any((dest / "strecken").iterdir()):
                 raise FileNotFoundError("Bitte zuerst tools/import_levels.py ausführen")
+            cars = output / "strecken" / "cars.vqc"
+            if cars.is_file():
+                shutil.copyfile(cars, dest / "strecken" / cars.name)
         launcher = dest / "Vollquer"
         launcher.write_text("""#!/bin/sh
 set -eu
@@ -47,7 +50,7 @@ cd -- "$(dirname -- "$0")"
 exec ./godot --path . --main-pack "$PWD/Vollquer.pck" "$@" -- --rennen
 """, encoding="utf-8")
         launcher.chmod(0o755)
-        (dest / "Liesmich.txt").write_text("""Vollquer 0.0.11 · Arcade · Linux x86_64
+        (dest / "Liesmich.txt").write_text("""Vollquer 0.0.12 · Arcade · Linux x86_64
 Starte ./Vollquer im entpackten Ordner. Godot 4.8-stable ist enthalten.
 Enter startet das Rennen. Pfeiltasten ändern Wagen, Richtung und Distanz.
 W und S geben Gas und bremsen. A und D lenken. Leertaste zieht die Handbremse.
@@ -62,6 +65,7 @@ Das Schraubenschlüssel-Symbol zeigt die Servicegasse.
 R halten zum Zurücksetzen. Esc pausiert und öffnet die Tastenbelegung.
 8 öffnet die Auswahl. Enter startet das Rennen mit denselben Einstellungen neu.
 Bei lokalem Streckenimport im Menü 9 drücken, mit 1–7 wechseln, M zeigt die Karte.
+Mit importierten Wagen schalten C und V zurück und vor. G zeigt den Wagen von allen Seiten.
 Die Hinweise zur Godot-Laufzeit und zu den Radmodellen stehen unter licenses/.
 """, encoding="utf-8")
         archive = Path(temp) / (NAME + ".tar.gz")
@@ -74,6 +78,6 @@ Die Hinweise zur Godot-Laufzeit und zu den Radmodellen stehen unter licenses/.
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("engine", type=Path)
-    parser.add_argument("--tracks", action="store_true", help="Lokale Strecken ins private Paket aufnehmen")
+    parser.add_argument("--tracks", action="store_true", help="Lokale Strecken und vorhandene Importwagen ins private Paket aufnehmen")
     args = parser.parse_args()
     build(args.engine, args.tracks)
