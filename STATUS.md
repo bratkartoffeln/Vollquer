@@ -6,6 +6,8 @@ Am 26.12.2026 wurde [0.0.11 · Streckenimport](reports/0.0.11/README.md) als opt
 
 Die [Arcade-Version 0.0.10](reports/0.0.10/README.md) ist jetzt die Voreinstellung im Rennmenü.
 
+Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodelle und ein angenähertes Fahrmodell für diese Wagen. Die Bewegungsbahnen der Strecken sind identifiziert. Ihre Wiedergabe steht aus.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

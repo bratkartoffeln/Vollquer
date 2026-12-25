@@ -1,0 +1,82 @@
+extends "res://tests/course.gd"
+## Check the optional local vehicle pack with real suspension and input.
+const Drive = preload("../tracks/drive.gd")
+const Fleet = preload("../tracks/fleet.gd")
+
+func press(drive: Drive, code: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = true
+	drive._unhandled_input(event)
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() and not args[0].begins_with("--"):
+		folder = args[0]
+	var drive := Drive.new()
+	root.add_child(drive)
+	if not drive.imported or not drive.car or drive.index != 0:
+		printerr("Kanada oder Fahrzeugimport fehlt")
+		quit(1)
+		return
+	for i in Fleet.ORDER.size():
+		if i:
+			drive.safe = 0
+			press(drive,KEY_V)
+		var car := drive.car
+		var idx: int = Fleet.ORDER[i]
+		var title: String = Fleet.NAMES[idx]
+		check(drive.model == idx+3 and car.rims.size() == 4,title+" Modell")
+		for j in 110:
+			await physics_frame
+		check(car.contacts == 4,title+" Bodenkontakt")
+		press(drive,KEY_G)
+		check(car.freeze and drive.inspect_car,"Ansicht")
+		await process_frame
+		await process_frame
+		capture("model"+str(idx))
+		press(drive,KEY_G)
+		await physics_frame
+		var speeds := []
+		pedals(1,0,0)
+		for j in 5:
+			for k in 60:
+				await physics_frame
+			speeds.append(roundi(car.linear_velocity.length()*3.6))
+		pedals(0,0,0)
+		print(title," | km/h ",speeds," | Räder ",car.contacts," | Crash ",car.systems.explosions)
+		if idx == 8:
+			check(car.rims[2].get_child_count() == 2 and car.rims[2].rotation.is_zero_approx(),"Doppelachse")
+		if idx == 5:
+			var reference := [26,112,125,166,171]
+			for point in reference.size():
+				check(absi(speeds[point]-reference[point]) <= 8,"Schulbus Messpunkt "+str(point))
+		check(car.visible and speeds[1] > 45 and speeds[4] > 90,title+" Anfahren")
+	drive.safe = 0
+	press(drive,KEY_V)
+	check(drive.model == 3+Fleet.ORDER[0],"Alle Modelle")
+	for j in 100:
+		await physics_frame
+	var bus := drive.car
+	var heading := bus.rotation.y
+	pedals(1,0,0)
+	for j in 145:
+		await physics_frame
+	pedals(1,0,1)
+	for j in 36:
+		await physics_frame
+	var angle := rad_to_deg(angle_difference(bus.rotation.y,heading))
+	var speed := bus.linear_velocity.length()
+	pedals(0,1,0)
+	for j in 50:
+		await physics_frame
+	pedals(0,0,0)
+	print("Bus | Winkel ",angle," | Bremsen ",speed*3.6," auf ",bus.linear_velocity.length()*3.6)
+	check(angle > 8 and bus.visible,"Lenken")
+	check(bus.linear_velocity.length() < speed*0.85,"Bremsen")
+	press(drive,KEY_C)
+	check(drive.model == 3+Fleet.ORDER[-1],"Rückwärts wählen")
+	press(drive,KEY_F1)
+	check(drive.model == 0,"Vollquer-Wagen")
+	print("Fahrzeuge | Fehler ",failures)
+	quit(1 if failures else 0)

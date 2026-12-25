@@ -4,6 +4,9 @@ const INK := Color("0d1926ed")
 const GOLD := Color("ffbe37")
 const MINT := Color("43e8bb")
 var expanded := false
+var inspect_car := false
+var fleet := false
+var ratings := Vector4.ZERO
 var title := ""
 var info := ""
 var speed := 0
@@ -59,13 +62,23 @@ func _draw() -> void:
 	draw_circle(marker,4,GOLD)
 	draw_line(marker,marker+Vector2.UP.rotated(-yaw)*11,GOLD,3,true)
 	draw_rect(Rect2(20,656,1240,44),INK)
-	_text(Vector2(38,684),"1–7   Strecke      F1–F3   Wagen      R   Zurücksetzen      Shift   Turbo      M   Übersicht      Esc   Menü",17)
+	var cars := "C/V  Importwagen    F1–F3  Vollquer" if fleet else "F1–F3  Wagen"
+	var view := "G  Fahren" if inspect_car else "G  Ansicht"
+	_text(Vector2(38,684),"1–7  Strecke    "+cars+"    "+view+"    R  Reset    Shift  Turbo    M  Karte    Esc  Menü",17)
 	_text(Vector2(1068,684),"FREIE FAHRT",17,MINT)
 	if expanded:
 		draw_rect(Rect2(20,124,206,278),INK)
 		_text(Vector2(38,157),"STRECKEN",17,MINT)
 		for i in Level.TITLES.size():
 			_text(Vector2(38,192+31*i),"%d    %s" % [i+1,Level.TITLES[i]],18)
+	if ratings != Vector4.ZERO and (expanded or inspect_car or speed < 4):
+		var top := 416 if expanded else 114
+		draw_rect(Rect2(20,top,269,132),INK)
+		for i in 4:
+			var y := top+14+i*29
+			_text(Vector2(34,y+15),["Anzug","Turbo","Tempo","Grip"][i],15)
+			draw_rect(Rect2(114,y+4,156,10),Color("354753"))
+			draw_rect(Rect2(114,y+4,ratings[i]*13,10),MINT)
 	if info:
 		draw_rect(Rect2(440,118,400,44),INK)
 		draw_string(ThemeDB.fallback_font,Vector2(440,148),info,HORIZONTAL_ALIGNMENT_CENTER,400,21,GOLD)

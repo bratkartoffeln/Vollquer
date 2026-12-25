@@ -15,6 +15,7 @@ const ADVANCED := "Advanced"
 
 const Systems = preload("../race/systems.gd")
 var systems: Systems
+var ratings := Vector4.ZERO
 var shell: Node3D
 var slide := 0.0
 var before_velocity: Vector3
@@ -78,6 +79,16 @@ func setup(candidate: String, stock: Dictionary) -> void:
 			drag_area = 1.02
 		_:
 			inertia = Vector3(950, 1160, 330)
+	if stock.has("ratings"):
+		ratings = stock.ratings
+		track_width = stock.width
+		radius = stock.radius
+		height = radius+0.12
+		front_load = 0.5
+		sag = 0.09
+		travel = 0.25
+		var turn_mass: float = mass*(stock.length*stock.length+track_width*track_width)/12.0
+		inertia = Vector3(turn_mass,turn_mass,mass*0.48)
 	center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3.ZERO
 	can_sleep = false
@@ -89,7 +100,7 @@ func setup(candidate: String, stock: Dictionary) -> void:
 	collision_mask = 7 # Road, cars and rails. Wheel rays only see the road.
 	var collider := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(track_width + 0.16, 0.78, stock.wheelbase_m + 1.27)
+	box.size = Vector3(track_width + 0.16, 0.78, stock.get("length",stock.wheelbase_m + 1.27))
 	collider.shape = box
 	collider.position = Vector3(0, 0.14, stock.wheelbase_m * (front_load - 0.5))
 	add_child(collider)
@@ -305,7 +316,12 @@ func _arcade(dt: float, gas: float, brake: float, handbrake: bool, speed: float,
 	var pivot := handbrake and speed > 8 and absf(steering) > 0.18
 	slide = move_toward(slide,1.0 if pivot else 0.0,dt*(7 if pivot else 3.5))
 	var radius_factor := 1.06 if stock_id == "V01" else (0.95 if stock_id == "V03" else 1.0)
-	var turn := steering*minf(2.0,29.0/maxf(1,speed))*radius_factor
+	var lateral_limit := 29.0
+	if ratings != Vector4.ZERO:
+		grip *= 0.72+0.04*ratings.w
+		lateral_limit = 54.0
+		radius_factor = 1.10
+	var turn := steering*minf(2.0,lateral_limit/maxf(1,speed))*radius_factor
 	var yaw := -turn*(1+0.27*slide)*grip
 	# Bring the nose back towards travel as the rear breaks loose.
 	var slip := atan2(lateral,maxf(speed,1))
@@ -315,13 +331,26 @@ func _arcade(dt: float, gas: float, brake: float, handbrake: bool, speed: float,
 	apply_torque(Vector3.UP*inertia.y*amount*clampf((yaw-angular_velocity.y)*damping,-15,15))
 	var angle := (0.045+slide*(0.26 if stock_id == "V02" else 0.20))*steering
 	var side := turn*speed*0.68-(lateral+angle*speed)*5.2
-	apply_central_force(right*mass*amount*grip*clampf(side,-24,24))
+	var side_limit := 24.0 if ratings == Vector4.ZERO else 48.0
+	apply_central_force(right*mass*amount*grip*clampf(side,-side_limit,side_limit))
 	# Short launch, gentler push at top speed. A tight bend sheds speed naturally.
 	var drive := 3.55*gas*(1-smoothstep(19,38,speed))
 	if systems.boosting and brake < 0.1:
 		drive += 10.8*(1-smoothstep(38,51,speed))
 	var scrub := smoothstep(20,40,speed)*absf(steering)*7.0
 	var stop := 3.0*brake*systems.factor(2)*amount
+	if ratings != Vector4.ZERO:
+		# Approximate two-stage power delivery measured in a standing start.
+		var top := (115.0+8.0*ratings.z)/3.6
+		var thrust := lerpf(9.5,47,smoothstep(4,8,speed))
+		thrust *= 1.0-0.86*smoothstep(27,32,speed)+0.34*smoothstep(34,37,speed)
+		drive = gas*thrust*(0.6+0.05*ratings.x)*(1-smoothstep(top-5,top,speed))
+		if systems.boosting and brake < 0.1:
+			drive += (11+ratings.y*1.6)*(1-smoothstep(top,top+14,speed))
+		elif speed > top:
+			drive -= minf(14,(speed-top)*3)
+		stop += 28.0*brake*amount
+		scrub *= 1.6
 	apply_central_force(forward*mass*contacts/4.0*(drive*systems.factor(0)*surface-scrub-stop))
 
 # Extra lateral response at axle height. The tyre model already applies its own

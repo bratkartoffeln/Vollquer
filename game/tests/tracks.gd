@@ -25,6 +25,8 @@ func run() -> void:
 		printerr("Import fehlt unter ",Level.path(0))
 		quit(1)
 		return
+	if "--fleet" not in args:
+		press(drive,KEY_F1)
 	for i in Level.FILES.size():
 		var track: String = Level.FILES[i]
 		press(drive,KEY_1+i)

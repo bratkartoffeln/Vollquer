@@ -53,7 +53,7 @@ def atlas(files, pages):
 
 
 def sections(files):
-    plc, mesh, tri = (files[key] for key in ("plc", "msh", "tri"))
+    plc, mesh, tri = files["plc"], files["msh"], files.get("tri", b"")
     count, = struct.unpack_from("<I", plc)
     if not 0 < count <= 2048 or len(plc) != 4 + 20 * count:
         raise ValueError("Ungültige Abschnittsliste")

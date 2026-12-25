@@ -1,4 +1,4 @@
-# Vollquer · Arcade · 0.0.11
+# Vollquer · Arcade · 0.0.12
 
 Öffne mit `godot --path game -- --rennen` das [Rennmenü](../reports/0.0.9/auswahl.png). Aus der freien Fahrt kommst du mit **8** dorthin. ↑ und ↓ wählen die Zeile, ← und → ändern den Wert. Alternativ klickst du auf einen Wert, um weiterzuschalten. **Enter** startet den Lauf mit einer bis neun Runden.
 
@@ -66,14 +66,27 @@ Mit W/S und A/D fahren, Leertaste zieht die Handbremse. Shift löst bei vollem S
 
 Für eine private Linux-Demo mit lokalen Strecken beim Bauen `--tracks` anhängen. Ohne diese Option bleibt das Paket frei von Importdaten. Die VQT-Dateien können auch nachträglich im Ordner `strecken/` neben dem Programm liegen. [Importdetails und Tests](../reports/0.0.11/README.md)
 
+## Fahrzeuge importieren
+
+Nach dem Streckenimport im Projektordner ausführen.
+
+```sh
+python3 tools/import_cars.py ~/Downloads/BLEIFUSS.FUN.tar.gz
+godot --path game -- --import
+```
+
+Du startest im Schulbus. **C** und **V** wechseln zwischen elf importierten Wagen. **G** hält die Fahrt an und zeigt den Wagen von allen Seiten. Mit **G** weiterfahren. **F1–F3** wechseln zu den bisherigen Vollquer-Wagen. Die Anzeige im Stand zeigt die relativen Fahrwerte.
+
+Der Import benötigt Cars.msh, Cars.plc und Cars.tex im Ordner CARS sowie sys.col. Die Dateien werden als `build/strecken/cars.vqc` zusammengefasst. Mit `--tracks` nimmt das private Linux-Paket auch diese Datei auf. Die importierten Wagen sind für die freie Fahrt auf den importierten Strecken verfügbar. [Tachovergleich, Annahmen und Grenzen](../reports/0.0.12/README.md)
+
 ## Linux-Demo
 
 Unter Linux x86_64 das Archiv entpacken und im entpackten Ordner `./Vollquer` ausführen. Godot, das Spielpaket und die Lizenztexte liegen bei. Zum lokalen Bauen aus dem Projektordner benötigst du die [geprüfte Godot-Datei](../docs/Abhaengigkeiten.md).
 
 ```sh
 python3 tools/package_demo.py /tmp/vollquer-tools/Godot_v4.8-stable_linux.x86_64
-tar -xzf build/Vollquer-0.0.11-linux-x86_64.tar.gz -C /tmp
-/tmp/Vollquer-0.0.11-linux-x86_64/Vollquer
+tar -xzf build/Vollquer-0.0.12-linux-x86_64.tar.gz -C /tmp
+/tmp/Vollquer-0.0.12-linux-x86_64/Vollquer
 ```
 
 ## Freie Fahrt und Bedienung
