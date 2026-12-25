@@ -5,3 +5,7 @@
 
 # Local playable Linux packages
 /build/Vollquer-*-linux-x86_64.tar.gz
+
+# Local track imports
+/build/strecken/
+/LEVELS.tar.gz

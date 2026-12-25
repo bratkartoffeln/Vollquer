@@ -1,0 +1,77 @@
+"""Synthetic fixtures only. No local game data required."""
+from io import BytesIO
+from pathlib import Path
+import struct
+import tarfile
+import tempfile
+import unittest
+
+from tools import import_levels as importer
+
+
+def fixture():
+    # A rectangular start section with two triangles and a two-colour texture.
+    points = [(-100, 0, 0), (100, 0, 0), (100, 0, -200), (-100, 0, -200)]
+    mesh = struct.pack("<II", 4, 2) + b"".join(struct.pack("<iii", *p) for p in points)
+    for indices in [(0, 1, 2), (0, 2, 3)]:
+        mesh += struct.pack("<10IHH", 1 << 16, *indices, 0, 0, 65535, 0, 65535, 65535, 0, 0)
+    tri = bytearray(504)
+    struct.pack_into("<H20xH", tri, 5, 0, 1)
+    return {
+        "msh": mesh, "tri": tri,
+        "plc": struct.pack("<I5i", 1, 0, 4097, 0, 100, 0),
+        "col": bytes(11) + bytes([20, 40, 60]) + bytes(762),
+        "tex": bytes([1, 0]) * (importer.PAGE // 2),
+    }
+
+
+def archive(path, levels):
+    with tarfile.open(path, "w:gz") as tar:
+        for name, files in levels.items():
+            for part, data in files.items():
+                member = tarfile.TarInfo(f"LEVELS/{name}/{name.upper()}.{part.upper()}")
+                member.size = len(data)
+                tar.addfile(member, BytesIO(data))
+
+
+class LevelTests(unittest.TestCase):
+    def test_geometry_and_palette(self):
+        data = importer.geometry(fixture())
+        self.assertEqual(struct.unpack_from("<4s6I", data), (b"VQT1", 1, 2, 2, 0, 1, 0))
+        for value, expected in zip(struct.unpack_from("<4f", data, 28), (0, 2.1, -1.8, 0)):
+            self.assertAlmostEqual(value, expected, places=5)
+        offset = 28 + 16 + 2*60 + 2*36
+        self.assertEqual(len(data), offset + 1024*256*4)
+        self.assertEqual(data[offset:offset+8], bytes([20, 40, 60, 255, 0, 0, 0, 0]))
+
+    def test_bad_geometry(self):
+        for part in importer.PARTS:
+            with self.subTest(part=part), self.assertRaises((ValueError, struct.error)):
+                importer.geometry({**fixture(), part: b"x"})
+        files = fixture()
+        mesh = bytearray(files["msh"])
+        struct.pack_into("<I", mesh, 60, 1000)
+        with self.assertRaises(ValueError):
+            importer.geometry({**files, "msh": mesh})
+
+    def test_bad_second_track_preserves_first(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "levels.tar.gz"
+            output = Path(temp) / "test"
+            output.mkdir()
+            existing = output / "usa.vqt"
+            existing.write_bytes(b"old")
+            archive(path, {"usa": fixture(), "japan": {**fixture(), "tri": b"x"}})
+            with self.assertRaises(ValueError):
+                importer.convert(path, output)
+            self.assertEqual(existing.read_bytes(), b"old")
+            self.assertFalse((output / "japan.vqt").exists())
+
+    def test_unknown_members_ignored_and_incomplete_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "levels.tar.gz"
+            archive(path, {"unknown": fixture(), "usa": fixture()})
+            self.assertEqual(set(importer.read_levels(path)), {"usa"})
+            archive(path, {"usa": {"msh": b"data"}})
+            with self.assertRaises(ValueError):
+                importer.read_levels(path)

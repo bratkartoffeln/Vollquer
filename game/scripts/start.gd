@@ -1,5 +1,6 @@
 extends "res://drive/yard.gd"
 
+const Level = preload("../tracks/level.gd")
 const Data = preload("design_data.gd")
 const Runtime = preload("runtime_check.gd")
 const Car = preload("../drive/kiesel.gd")
@@ -65,8 +66,10 @@ func _ready() -> void:
 	if "--kranbogen" in OS.get_cmdline_user_args() or "--rennen" in OS.get_cmdline_user_args():
 		station = 5
 	spawn()
-	if "--rennen" in OS.get_cmdline_user_args():
+	if get_tree().get_meta("back_to_menu",false) or "--rennen" in OS.get_cmdline_user_args():
 		open_menu()
+	if "--import" in OS.get_cmdline_user_args() and not get_tree().get_meta("back_to_menu",false):
+		get_tree().change_scene_to_file.call_deferred("res://scenes/tracks.tscn")
 	print("OK | Startszene | Jolt | ", Engine.physics_ticks_per_second, " Hz | 1 aktiv | ",
 		data.catalog.cars.size(), " im Katalog | ", active)
 
@@ -366,6 +369,9 @@ func _process(dt: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_echo():
+		return
+	if race_ui.menu.visible and event is InputEventKey and event.pressed and event.keycode == KEY_9 and Level.first() >= 0:
+		get_tree().change_scene_to_file("res://scenes/tracks.tscn")
 		return
 	if race_ui.menu.visible or race_ui.result.visible:
 		race_ui.handle(event)

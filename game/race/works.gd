@@ -19,7 +19,7 @@ var warning := ""
 var kit: Kit
 var platen := Node3D.new()
 var beacon := Node3D.new()
-var blasts := {}
+var blast := preload("blast.gd").new()
 var normal_scales := PackedVector3Array()
 const MARKS := 256
 var rubber := MultiMesh.new()
@@ -29,6 +29,7 @@ var cursor := 0
 
 func setup(equipment: Kit, route: Line) -> void:
 	kit = equipment
+	add_child(blast)
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_tracks()
 	_groves(route)
@@ -212,30 +213,6 @@ func _press() -> void:
 	Art.batch_boxes(platen)
 	Art.batch_boxes(beacon)
 
-func _blast(slot: int, elapsed: int) -> void:
-	if elapsed < 0 or elapsed >= Systems.CRASH:
-		if blasts.has(slot):
-			blasts[slot].free()
-			blasts.erase(slot)
-		return
-	if not blasts.has(slot):
-		var burst := Node3D.new()
-		add_child(burst)
-		burst.position = kit.cars[slot].systems.crash_position
-		burst.position.y = maxf(ground[slot],burst.position.y)
-		for j in 18:
-			var color: Color = [YELLOW,RED,Color("fff2a1"),Color("413747")][j%4]
-			art.box(burst,Vector3.ONE,Vector3.ZERO,color).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		blasts[slot] = burst
-	var t := float(elapsed)/Systems.HZ
-	for j in 18:
-		var spark: MeshInstance3D = blasts[slot].get_child(j)
-		var offset := Vector3.RIGHT.rotated(Vector3.UP,j*2.4)*t*(2+j%7)
-		offset.y = maxf(0.15,t*(4+j%5)-6*t*t)
-		spark.position = offset
-		spark.rotation = Vector3(t*7,j+t*3,t*5)
-		spark.scale = Vector3.ONE*(1.9 if j < 8 else 0.64)*(1-smoothstep(0.05,0.8,t))
-
 func _squash(i: int, tick: int) -> void:
 	var car := kit.cars[i]
 	var flat := clampf((car.systems.flattened_until-tick)/12.0,0,1) if tick >= 0 else 0.0
@@ -243,7 +220,7 @@ func _squash(i: int, tick: int) -> void:
 	car.shell.position.y = -flat*car.height*0.62
 	for rim in car.rims:
 		rim.scale = Vector3(1+flat,1-0.65*flat,1-0.65*flat)
-	_blast(i,tick-car.systems.exploded_at)
+	blast.show_at(i,tick-car.systems.exploded_at,car.systems.crash_position,ground[i])
 
 func update() -> void:
 	var tick := kit.race.tick

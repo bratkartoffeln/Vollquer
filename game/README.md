@@ -1,4 +1,4 @@
-# Vollquer · Arcade · 0.0.10
+# Vollquer · Arcade · 0.0.11
 
 Öffne mit `godot --path game -- --rennen` das [Rennmenü](../reports/0.0.9/auswahl.png). Aus der freien Fahrt kommst du mit **8** dorthin. ↑ und ↓ wählen die Zeile, ← und → ändern den Wert. Alternativ klickst du auf einen Wert, um weiterzuschalten. **Enter** startet den Lauf mit einer bis neun Runden.
 
@@ -43,14 +43,37 @@ Fahre über eine der drei farbigen Markierungen. **E** oder **X** setzt das Extr
 | GRIP | Profilband verbessert die Haftung auf Schotter drei Sekunden lang |
 | WIND | Windfang senkt den Luftwiderstand vier Sekunden lang um 30 Prozent |
 
+## Strecken importieren
+
+Im Projektordner mit Python 3 und Godot 4.8 ausführen.
+
+```sh
+python3 tools/import_levels.py ~/Downloads/LEVELS.tar.gz
+godot --path game -- --import
+```
+
+Der Import liest die fünf Dateien PLC, MSH, TRI, COL und TEX je Streckenordner direkt aus dem Archiv. Die konvertierten Dateien unter `build/strecken/` bleiben lokal. Nach dem Import öffnet **9** im Rennmenü die freie Fahrt. Beim normalen Start mit **8** zuerst ins Rennmenü wechseln.
+
+| Taste | Funktion |
+| --- | --- |
+| 1–7 | Kanada, USA, Karibik, Brasilien, Österreich, Island, Japan |
+| F1–F3 | Kiesel 73, Kranich S, Wildling |
+| M | Karte öffnen oder weiterfahren |
+| R | Auf der Fahrbahn neu ansetzen |
+| Esc oder 8 | Zurück ins Rennmenü |
+
+Mit W/S und A/D fahren, Leertaste zieht die Handbremse. Shift löst bei vollem Speicher den Turbo aus. Die großen Sprünge unterstützt das Spiel bei Vorwärtsfahrt. Nach einem Absturz oder schweren Frontalaufprall setzt es den Wagen wieder auf die Strecke. Die importierten Kurse sind zum Erkunden im Einzelspieler gedacht. Gegner, Rundenzählung und bewegliche Hindernisse gibt es dort bislang nicht.
+
+Für eine private Linux-Demo mit lokalen Strecken beim Bauen `--tracks` anhängen. Ohne diese Option bleibt das Paket frei von Importdaten. Die VQT-Dateien können auch nachträglich im Ordner `strecken/` neben dem Programm liegen. [Importdetails und Tests](../reports/0.0.11/README.md)
+
 ## Linux-Demo
 
 Unter Linux x86_64 das Archiv entpacken und im entpackten Ordner `./Vollquer` ausführen. Godot, das Spielpaket und die Lizenztexte liegen bei. Zum lokalen Bauen aus dem Projektordner benötigst du die [geprüfte Godot-Datei](../docs/Abhaengigkeiten.md).
 
 ```sh
 python3 tools/package_demo.py /tmp/vollquer-tools/Godot_v4.8-stable_linux.x86_64
-tar -xzf build/Vollquer-0.0.10-linux-x86_64.tar.gz -C /tmp
-/tmp/Vollquer-0.0.10-linux-x86_64/Vollquer
+tar -xzf build/Vollquer-0.0.11-linux-x86_64.tar.gz -C /tmp
+/tmp/Vollquer-0.0.11-linux-x86_64/Vollquer
 ```
 
 ## Freie Fahrt und Bedienung

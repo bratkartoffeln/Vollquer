@@ -1,5 +1,6 @@
 extends CanvasLayer
 ## Race presentation and menu input. The director owns all timing.
+const Level = preload("../tracks/level.gd")
 const Director = preload("director.gd")
 const Track = preload("../drive/kranbogen.gd")
 const INK := Color("0d1926")
@@ -108,7 +109,10 @@ func build_menu(track: Track) -> void:
 	marker = _label(menu,418,425,20,"",Color.WHITE)
 	_label(menu,126,530,18,"Werkhalle    ·    Asphalt    ·    1.064 m",MINT)
 	_label(menu,126,562,18,"Gießhof       ·    Schotter   ·    1.003 m",GOLD)
-	_label(menu,126,604,15,"Serienwagen     /     30 s Nachlauf im Fahrerfeld",MUTED)
+	if Level.first() >= 0:
+		_label(menu,126,604,18,"9    /    Freie Fahrt auf importierten Strecken",GOLD)
+	else:
+		_label(menu,126,604,15,"Serienwagen     /     30 s Nachlauf im Fahrerfeld",MUTED)
 	_label(menu,731,98,19,"RENNEN EINRICHTEN",GOLD)
 	for i in 4:
 		var y := 149+i*72

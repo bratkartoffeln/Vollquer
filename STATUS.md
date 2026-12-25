@@ -2,6 +2,8 @@
 
 Vorbereitung am 25.12.2026. Die Daten- und Technikprobe wurden unter Linux mit Python und Godot 4.8-stable ausgeführt. Alle acht Datenprüfungen und der unabhängige Jolt-/ENet-Kurztest bestanden. M00 ist am 25.12.2026 abgeschlossen: Das eigenständige Grundprojekt unter `game/` wurde mit Godot 4.8-stable, Jolt und 120 Hz eingerichtet und geprüft. M01 ist ebenfalls abgeschlossen. M02 ist technisch umgesetzt. Die Abnahme durch Menschen steht noch aus. M03 und M04 sind abgeschlossen. M05 und M06 haben die automatische Abnahme bestanden. Die erste Linux-Demo liegt vor. Die menschliche Einschätzung der Club-Schwierigkeit steht aus.
 
+Am 26.12.2026 wurde [0.0.11 · Streckenimport](reports/0.0.11/README.md) als optionale Freifahrt für sieben Kurse geprüft. Die importierten Daten bleiben lokal. M07 ist weiterhin offen.
+
 Die [Arcade-Version 0.0.10](reports/0.0.10/README.md) ist jetzt die Voreinstellung im Rennmenü.
 
 ## Arbeitsliste
