@@ -14,6 +14,8 @@ const BLUE := Color("69cfff")
 const COLORS := [MUTED,GOLD,MINT,BLUE,RED,RED,RED,MINT,BLUE]
 const TITLES := ["","SCHUB","+ FIX","SCHILD","PAD","STOSS","FUNK","GRIP","WIND"]
 const ArcadeFX = preload("arcade_fx.gd")
+const Works = preload("works.gd")
+var works: Works
 var feedback: ArcadeFX
 var driving_sound := true
 var kit: Kit
@@ -49,6 +51,9 @@ func setup(equipment: Kit, course: Track, routes: Array[Line], keys: Dictionary)
 	for p in track.shortcut:
 		yard.append(_map(p))
 	if s.arcade:
+		works = Works.new()
+		scenery.add_child(works)
+		works.setup(kit,lines[0])
 		feedback = ArcadeFX.new()
 		scenery.add_child(feedback)
 		_bend_signs()
@@ -147,6 +152,7 @@ func _process(dt: float) -> void:
 	if feedback:
 		feedback.muted = not driving_sound or not is_visible_in_tree()
 		feedback.update(kit.cars[0],dt)
+		works.update()
 	if not is_visible_in_tree():
 		return
 	var d := kit.race.drivers[0]
@@ -176,7 +182,8 @@ func _process(dt: float) -> void:
 	warning = danger
 	if s.message_until != last_message:
 		last_message = s.message_until
-		_click(s.message.begins_with("Service"))
+		if s.message_until > s.tick and s.flattened_until <= s.tick:
+			_click(s.message.begins_with("Service"))
 	queue_redraw()
 
 func _next_corner() -> void:
@@ -294,7 +301,7 @@ func _arcade_hud() -> void:
 		_text(x,658,["Motor","Lenkung","Bremse","Turbo"][i],color,13)
 		draw_rect(Rect2(x,668,49,7),CARD)
 		draw_rect(Rect2(x,668,49*amount/100,7),color)
-	if kit.race.tick < 480:
+	if kit.race.tick < 300:
 		draw_rect(Rect2(354,646,572,50),INK)
 		_text(375,678,"%s   Turbo antippen      %s   Driften      %s   Extra      Esc   Pause" % [
 			boost_key,bindings.handbrake[0].text,item_key],MUTED,16)
@@ -335,12 +342,18 @@ func _draw() -> void:
 	for i in effects.size():
 		draw_rect(Rect2(1096,438-i*31,160,29),INK)
 		_text(1110,459-i*31,effects[i],BLUE)
-	if turn and not warning:
+	if works and works.warning and not warning:
+		draw_rect(Rect2(491,26,298,38),INK)
+		_text(510,52,works.warning,GOLD,18)
+	elif turn and not warning:
 		draw_rect(Rect2(575,26,130,38),INK)
 		_text(592,52,turn,GOLD,19)
 	if warning:
 		draw_rect(Rect2(525,26,230,38),INK)
 		_text(550,52,"!    Klebepad voraus",RED,18)
-	if s.message_until > s.tick:
+	if s.flattened_until > s.tick:
+		draw_rect(Rect2(444,572,392,44),INK)
+		_text(465,601,"↔   Lenkung vertauscht     %.1f s" % ((s.flattened_until-s.tick)/120.0),GOLD,21)
+	elif s.message_until > s.tick:
 		draw_rect(Rect2(458,572,364,42),INK)
 		_text(478,599,s.message,GOLD,18)

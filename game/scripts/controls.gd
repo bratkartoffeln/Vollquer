@@ -76,6 +76,12 @@ func _ready() -> void:
 	audio.toggled.connect(save_option.bind("Fahrton"))
 	options["Fahrton"] = audio
 	bar.add_child(audio)
+	var shadows := CheckBox.new()
+	shadows.text = "Schatten"
+	shadows.button_pressed = config.get_value("aids","Schatten",false)
+	shadows.toggled.connect(save_option.bind("Schatten"))
+	options["Schatten"] = shadows
+	bar.add_child(shadows)
 	set_zone(zone.value,caption)
 	for item: String in ["Standard","Weiter","Beenden"]:
 		var button := Button.new()

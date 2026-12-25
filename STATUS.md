@@ -2,7 +2,7 @@
 
 Vorbereitung am 25.12.2026. Die Daten- und Technikprobe wurden unter Linux mit Python und Godot 4.8-stable ausgeführt. Alle acht Datenprüfungen und der unabhängige Jolt-/ENet-Kurztest bestanden. M00 ist am 25.12.2026 abgeschlossen: Das eigenständige Grundprojekt unter `game/` wurde mit Godot 4.8-stable, Jolt und 120 Hz eingerichtet und geprüft. M01 ist ebenfalls abgeschlossen. M02 ist technisch umgesetzt. Die Abnahme durch Menschen steht noch aus. M03 und M04 sind abgeschlossen. M05 und M06 haben die automatische Abnahme bestanden. Die erste Linux-Demo liegt vor. Die menschliche Einschätzung der Club-Schwierigkeit steht aus.
 
-Die [Arcade-Version 0.0.9](reports/0.0.9/README.md) ist jetzt die Voreinstellung im Rennmenü.
+Die [Arcade-Version 0.0.10](reports/0.0.10/README.md) ist jetzt die Voreinstellung im Rennmenü.
 
 ## Arbeitsliste
 
@@ -163,3 +163,9 @@ Die menschliche Abnahme von M02 bleibt offen. Der nächste Meilenstein ist weite
 **Prüfung** mit Godot 4.8 und Jolt bei 120 Hz. Der Kiesel erreichte 100 km/h in 4,29 s. Bei 90 km/h und halbem Gas änderte sich sein Kurs in einer Sekunde um 60,9°. Zwei simulierte Tastaturrunden über die Spielereingabe blieben ohne Kontakt oder Reset. In den drei automatisierten Feldrennen kamen alle 24 Starter ins Ziel. [Testablauf, Aufnahmen und Linux-Paket](reports/0.0.9/README.md).
 
 Die persönliche Beurteilung von Fahrgefühl und Schwierigkeit bleibt offen. Der nächste reguläre Auftrag ist [M07 · Erste Netzpartie](prompts/M07.md).
+
+## Arcade auf dem Kranbogen · 25.12.2026 · Version 0.0.10
+
+Die Arcade-Rennen haben drei Sprungflächen mit rollenden Kabeltrommeln und eine Schrottpresse im Gießhof. Treffer drücken die Karosserie flach und vertauschen kurz die Lenkung. Nach einer Explosion wird der Wagen wieder auf der Straße abgesetzt. Die Regeln gelten für das gesamte Feld. Das freie Rennen behält die bisherigen Regeln.
+
+Die Testfahrten in beiden Richtungen, die Sprung- und Unfalltests sowie der Grafikvergleich sind im [Prüfbericht](reports/0.0.10/README.md) dokumentiert. In der Stichprobe sank die Zahl der Zeichenaufrufe im Median von 902 auf 86. Schwächere Hardware, das physische Gamepad und menschliche Spieltests bleiben offen. [M07](prompts/M07.md) bleibt der nächste reguläre Auftrag.

@@ -22,7 +22,8 @@ func valid(at_tick: int, seat: int) -> bool:
 		and brake >= 0 and brake <= 1 and absf(steer) <= 1 and not (item and reset)
 
 func apply(car: Car, dt: float) -> void:
-	car.drive_input(dt,gas,brake,steer,handbrake)
+	var input := car.systems.steering_for(steer) if car.systems else steer
+	car.drive_input(dt,gas,brake,input,handbrake)
 	for i in car.rims.size():
 		var w := car.wheels[i]
 		var rim := car.rims[i]

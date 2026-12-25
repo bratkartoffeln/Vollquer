@@ -25,6 +25,7 @@ class Driver:
 	var dnf := false
 	var off := 0
 	var reason := ""
+	var respawning := false
 	var resets := 0
 	var hold_until := 0
 	var protected_until := 0
@@ -159,6 +160,15 @@ func ahead(a: Driver, b: Driver) -> bool:
 func _step(d: Driver, frame: Dictionary) -> void:
 	var marker: Vector3 = frame.marker
 	d.off = d.off+1 if frame.get("outside",false) else 0
+	if d.systems and d.systems.arcade and tick >= d.protected_until and (
+			frame.get("crash",false) or d.off >= HZ/2):
+		d.resets += 1
+		d.reason = "Explosion"
+		d.respawning = true
+		d.hold_until = tick+Systems.CRASH
+		d.protected_until = d.hold_until+HZ
+		d.off = 0
+		return
 	if frame.get("reset",false) or d.off >= 3*HZ:
 		_reset(d,"Strecke verlassen" if d.off >= 3*HZ else "Manuell")
 		return
@@ -215,6 +225,7 @@ func _step(d: Driver, frame: Dictionary) -> void:
 func _reset(d: Driver, reason: String) -> void:
 	d.left_line = false
 	d.resets += 1
+	d.respawning = false
 	d.reason = reason
 	d.hold_until = tick+HOLD
 	d.protected_until = tick+PROTECTION

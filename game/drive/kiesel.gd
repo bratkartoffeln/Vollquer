@@ -15,6 +15,7 @@ const ADVANCED := "Advanced"
 
 const Systems = preload("../race/systems.gd")
 var systems: Systems
+var shell: Node3D
 var slide := 0.0
 var before_velocity: Vector3
 var before_spin: Vector3
@@ -139,6 +140,11 @@ func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 		slide = 0.0
 		systems.contacts.clear()
 		systems.inverted = 0
+		systems.lift = -1000
+		systems.reward = false
+		systems.wrecked = false
+		systems.flattened_until = 0
+		systems.last_road = at
 	linear_velocity = -global_basis.z * speed
 	driving_forward = false
 	reversing = false
@@ -350,7 +356,11 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			if body.has_method("approach_at"):
 				v -= body.approach_at(point)
 			var normal := state.get_contact_local_normal(i)
-			systems.impact(body.get_instance_id(),-v.dot(normal),state.transform.basis.inverse()*normal)
+			var closing := -v.dot(normal)
+			var local := state.transform.basis.inverse()*normal
+			if systems.arcade and body.is_in_group("Bande") and closing >= 17 and local.z > 0.65 and systems.tick >= systems.shield_until:
+				systems.wrecked = true
+			systems.impact(body.get_instance_id(),closing,local)
 	for i in state.get_contact_count():
 		var body := state.get_contact_collider_object(i)
 		if not body is StaticBody3D or not body.is_in_group("Bande"):

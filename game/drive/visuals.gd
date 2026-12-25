@@ -27,9 +27,38 @@ func box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshInsta
 	parent.add_child(part)
 	return part
 
+# Group fixed boxes by local cell so that off-screen scenery is still culled.
+static func batch_boxes(parent: Node3D) -> void:
+	var groups := {}
+	for part in parent.get_children():
+		if part is MeshInstance3D and part.mesh is BoxMesh:
+			var cell := Vector3i((part.position/32.0).round())
+			if not groups.has(cell):
+				groups[cell] = []
+			groups[cell].append(part)
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	var unit := BoxMesh.new()
+	unit.material = material
+	for parts: Array in groups.values():
+		var batch := MultiMesh.new()
+		batch.mesh = unit
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.use_colors = true
+		batch.instance_count = parts.size()
+		for i in parts.size():
+			var part: MeshInstance3D = parts[i]
+			batch.set_instance_transform(i,part.transform.scaled_local(part.mesh.size))
+			batch.set_instance_color(i,part.mesh.material.albedo_color)
+			part.free()
+		var instance := MultiMeshInstance3D.new()
+		instance.multimesh = batch
+		parent.add_child(instance)
+
 func body(car: Car, slot := 0) -> void:
 	var shell := Node3D.new()
 	car.add_child(shell)
+	car.shell = shell
 	var accent: Color = {"V01":GOLD,"V02":Color("ef374e"),"V03":Color("22dca3")}[car.stock_id]
 	if slot > 0:
 		accent = Color(["","fd5562","4be7a7","40b2ff","d887ff","ff793f","edf6ff","b7eb44"][slot])
@@ -74,12 +103,15 @@ func body(car: Car, slot := 0) -> void:
 	number.rotation.x = -PI / 2
 	number.position = Vector3(0,1.04,0.5)
 	shell.add_child(number)
+	batch_boxes(shell)
 	for w in car.wheels:
 		var rim := Node3D.new()
 		w.add_child(rim)
 		car.rims.append(rim)
 		for hub: bool in [false,true]:
 			var cyl := CylinderMesh.new()
+			cyl.radial_segments = 10
+			cyl.rings = 0
 			cyl.top_radius = 0.16 if hub else car.radius
 			cyl.bottom_radius = cyl.top_radius
 			cyl.height = (0.26 if hub else 0.24) * (1.45 if car.stock_id == "V03" else 1.0)
@@ -144,9 +176,10 @@ func yard(root: Node3D) -> void:
 func lighting(root: Node3D) -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-38, -58, 0)
-	sun.light_color = Color("ffe6be")
-	sun.light_energy = 0.63
-	sun.shadow_enabled = true
+	sun.light_color = Color("fff3db")
+	sun.light_energy = 1.15
+	sun.shadow_enabled = false
+	sun.add_to_group("track_sun")
 	sun.directional_shadow_max_distance = 90
 	root.add_child(sun)
 	var world := WorldEnvironment.new()
@@ -155,10 +188,10 @@ func lighting(root: Node3D) -> void:
 	env.background_color = Color("f5bc8e")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("d0dcff")
-	env.ambient_light_energy = 0.31
+	env.ambient_light_energy = 0.54
 	env.fog_enabled = true
 	env.fog_light_color = Color("f1c1a6")
-	env.fog_density = 0.0016
+	env.fog_density = 0.0007
 	world.environment = env
 	root.add_child(world)
 

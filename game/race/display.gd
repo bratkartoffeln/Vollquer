@@ -150,7 +150,7 @@ func _refresh() -> void:
 		"Solo   ·   Die Uhr läuft beim Reset weiter",
 		"7 Gegner   ·   Ohne Extras und Schaden",
 		"7 Gegner   ·   Schub, Schaden und Extras",
-		"7 Gegner   ·   Turbo auf Tastendruck   ·   Extras"][choices[0]] + "\n↑ ↓   Auswahl      ← →   Ändern"
+		"7 Gegner   ·   Grüne Pfeile zum Springen   ·   Turbo"][choices[0]] + "\n↑ ↓   Auswahl      ← →   Ändern"
 
 func handle(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_accept"):

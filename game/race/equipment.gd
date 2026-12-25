@@ -8,6 +8,10 @@ const Systems = preload("systems.gd")
 const HZ := Director.HZ
 const SPACING := 4.0
 const PAD_RADIUS := 1.65
+const Press = preload("press.gd")
+var press: Press
+const Spool = preload("spool.gd")
+var spools: Array[Spool] = []
 var race: Director
 var cars: Array[Car]
 var gates: Array[Transform3D] = []
@@ -220,6 +224,11 @@ func step(commands: Array[Frame]) -> void:
 			# A full slot at the crossing leaves the row untouched. A newly
 			# collected item cannot be spent retroactively by this frame.
 			var requested := frame.item and s.item != 0
+			if s.arcade:
+				for spool in spools:
+					spool.step(car,previous[d.slot],d.slot,d.laps.size())
+				Spool.flight(car)
+				press.step(car,d.slot)
 			collect(d,previous[d.slot],car.position)
 			if requested:
 				use(d)

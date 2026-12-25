@@ -172,6 +172,7 @@ func reset_car() -> void:
 	path.index = 0
 	if not _select_area():
 		return
+	_shadows(controls.options["Schatten"].button_pressed)
 	_show_area()
 	var at: Vector3
 	var tangent := path.direction(0)
@@ -214,7 +215,7 @@ func build_hud() -> void:
 	add_child(canvas)
 	panel(Vector2(24,24),Vector2(314,96))
 	panel(Vector2(24,24),Vector2(6,96),AMBER)
-	label(Vector2(46,32),23,AMBER,"VOLLQUER    /    0.0.9")
+	label(Vector2(46,32),23,AMBER,"VOLLQUER    /    0.0.10")
 	status_label = label(Vector2(46,67),14,Color.WHITE,"")
 	help_panel = panel(Vector2(24,624),Vector2(807,72))
 	area_keys = label(Vector2(42,632),16,Color.WHITE,"")
@@ -237,10 +238,14 @@ func build_hud() -> void:
 	shade.visible = false
 	canvas.add_child(shade)
 	canvas.add_child(controls)
+	controls.options["Schatten"].toggled.connect(_shadows)
 	controls.visibility_changed.connect(func() -> void:
 		shade.visible = controls.visible
 		if session.running:
 			race_ui.hud.visible = not controls.visible)
+
+func _shadows(enabled: bool) -> void:
+	get_tree().set_group("track_sun","shadow_enabled",enabled)
 
 func _physics_process(dt: float) -> void:
 	if not car:
@@ -283,8 +288,10 @@ func _physics_process(dt: float) -> void:
 	frame.item = not manual and Input.is_action_just_pressed("use_item")
 	if session.running:
 		var old_resets := session.race.drivers[0].resets
+		var hidden := session.race.drivers[0].respawning
 		var can_drive := session.step(frame,dt)
-		if old_resets != session.race.drivers[0].resets:
+		var player := session.race.drivers[0]
+		if not player.respawning and (hidden or old_resets != player.resets):
 			camera.reset(car.rotation.y)
 			camera.ground_y = car.position.y-car.height
 		if not can_drive:

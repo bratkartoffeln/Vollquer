@@ -64,7 +64,7 @@ func run() -> void:
 		for d in race.results:
 			var s := d.systems
 			print("Sitz ",d.slot," | ",Director.clock(d.finish)," | Extras ",s.collected,"/",s.used,
-				" | Service ",s.services," | Turbo ",s.launches," | Schubticks ",s.boosts," | Angriffe erhalten ",s.hits,
+				" | Service ",s.services," | Turbo ",s.launches," | Sprünge ",s.jumps,"/",s.landings," | Treffer ",s.bumps," | Platt ",s.squashes," | Explosionen ",s.explosions," | Schubticks ",s.boosts," | Angriffe erhalten ",s.hits,
 				" | Schaden ",s.damage," | Resets ",d.resets)
 			check(d.laps.size() == 3 and not d.dnf,"Ziel innerhalb Nachlauf")
 			check(s.collected <= 6 and s.used <= s.collected and s.services <= 3,"Reihen je Runde")

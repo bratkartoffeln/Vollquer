@@ -1,4 +1,4 @@
-# Vollquer · Arcade · 0.0.9
+# Vollquer · Arcade · 0.0.10
 
 Öffne mit `godot --path game -- --rennen` das [Rennmenü](../reports/0.0.9/auswahl.png). Aus der freien Fahrt kommst du mit **8** dorthin. ↑ und ↓ wählen die Zeile, ← und → ändern den Wert. Alternativ klickst du auf einen Wert, um weiterzuschalten. **Enter** startet den Lauf mit einer bis neun Runden.
 
@@ -7,10 +7,18 @@
 - **Club pur** nutzt dasselbe Fahrerfeld ohne Schaden, Schub und Extras.
 - **Zeitfahrt** beginnt direkt an der Messlinie. Eine Rücksetzung macht die aktuelle Runde ungültig. Der türkisfarbene Geist deiner besten gültigen Runde hat keine Kollision. Er wird lokal in `user://ghost-*.bin` für die Kursversion, Richtung, Regeln, Wagen, Radmodell und Fahrhilfen gespeichert.
 - **Einzelrennen** beginnt auf Startplatz 1. Die Uhr läuft ab Grün. Die erste Querung der Ziellinie zählt noch keine Runde. Hier fährst du allein.
-- Passiere K1 bis K4 in der angezeigten Richtung und fahre dann durchs Ziel. Zwischen K2 und K3 kannst du jede Runde neu wählen. Ein verpasstes Pflichttor führt zurück zum letzten bestätigten Anker. Bei einer Rücksetzung stehst du 1,5 s bei laufender Uhr.
+- Passiere K1 bis K4 in der angezeigten Richtung und fahre dann durchs Ziel. Zwischen K2 und K3 kannst du jede Runde neu wählen. Ein verpasstes Pflichttor führt zurück zum letzten bestätigten Anker. Bei einem manuellen Reset stehst du 1,5 s bei laufender Uhr.
 - **Enter** startet erneut. Mit **8** wechselst du zur Auswahl. Esc pausiert während der Fahrt und führt aus Auswahl oder Ergebnis zurück zur freien Fahrt. Fahrhilfen, die du im Rennen änderst, gelten ab dem nächsten Start. Das Radmodell wählst du vor dem Lauf in der freien Fahrt mit Tab.
 
 ## Arcade
+
+**Sprung oder Ausweichen?** Bei den gelben Markierungen rollen Kabeltrommeln quer über die Fahrbahn. Fahre in Rennrichtung mit mindestens 54 km/h über die grünen Pfeile. Die Landung füllt den Turbo. Jede Sprungfläche funktioniert einmal pro Runde. Auf der Schotterabkürzung wartet außerdem eine Schrottpresse. Rechts bleibt Platz zum Vorbeifahren.
+
+**Plattgedrückt.** Nach einem Treffer durch die Trommel oder Presse lenkst du 1,2 Sekunden lang seitenverkehrt. Die Anzeige zählt herunter. Ein aktiver Schild fängt einen Treffer ab. Bei einem harten Frontalaufprall an der Bande oder einem Abflug explodiert der Wagen und steht nach 0,8 Sekunden nahe der Unfallstelle wieder in Fahrtrichtung. Eine Sekunde lang können dich andere Autos nicht rammen. Streifkontakte bleiben gleitend.
+
+**Grafik.** Dynamische Schatten sind zum Start ausgeschaltet. Du kannst sie unter Esc mit „Schatten“ einschalten. Die Einstellung wird lokal gespeichert.
+
+[Sprünge, Unfälle, Bilder und Grafikmessung](../reports/0.0.10/README.md)
 
 Beschleunige mit **W** oder **RT**. Der Kiesel lenkt am engsten ein, der Kranich lässt das Heck weiter ausschwenken und der Wildling hält auf dem Schotter besser die Spur. Lenke für eine enge Kehre ein, tippe **Leertaste** oder **A auf dem Gamepad** an und löse die Handbremse vor dem Kurvenausgang. Die Kamera blickt etwas in die Kurve. Gelbe Tafeln außen am Straßenrand zeigen die Richtung.
 
@@ -41,8 +49,8 @@ Unter Linux x86_64 das Archiv entpacken und im entpackten Ordner `./Vollquer` au
 
 ```sh
 python3 tools/package_demo.py /tmp/vollquer-tools/Godot_v4.8-stable_linux.x86_64
-tar -xzf build/Vollquer-0.0.9-linux-x86_64.tar.gz -C /tmp
-/tmp/Vollquer-0.0.9-linux-x86_64/Vollquer
+tar -xzf build/Vollquer-0.0.10-linux-x86_64.tar.gz -C /tmp
+/tmp/Vollquer-0.0.10-linux-x86_64/Vollquer
 ```
 
 ## Freie Fahrt und Bedienung
