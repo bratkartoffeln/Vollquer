@@ -1,0 +1,51 @@
+"""Synthetic numerical tables and geometry references. No installation required."""
+import struct
+import unittest
+
+from tools import import_levels, import_physics
+
+
+class PhysicsTests(unittest.TestCase):
+    def tables(self, layout):
+        base, ground = layout
+        data = bytearray(ground+240)
+        struct.pack_into("<30d", data, ground, *([2.5]*9+[0.01])*3)
+        for i in range(12):
+            struct.pack_into("<d", data, base+i*8, 1.0)
+            struct.pack_into("<i", data, base+96+i*4, 1000 if i == 5 else 500)
+            struct.pack_into("<i", data, base+144+i*4, 100+i)
+            curve = [0, 25, 45, 50, 80+i, 0, 199, -20]
+            struct.pack_into("<16i", data, base+560+i*96, *curve, *curve)
+        return data
+
+    def test_numeric_only_and_consistent_layouts(self):
+        tables = [import_physics.parameters(self.tables(layout)) for layout in import_physics.LAYOUTS]
+        self.assertEqual(tables[0], tables[1])
+        self.assertEqual(tables[0][:4], b"VQH1")
+        self.assertEqual(len(tables[0]), 880)
+        self.assertEqual(struct.unpack_from("<3f", tables[0], 44+76*5), (1, 1000, 105))
+
+    def test_reject_unknown_or_malformed_data(self):
+        with self.assertRaises(ValueError):
+            import_physics.parameters(bytes(100))
+        layout = import_physics.LAYOUTS[0]
+        data = self.tables(layout)
+        struct.pack_into("<i", data, layout[0]+560+8, 250)
+        with self.assertRaises(ValueError):
+            import_physics.parameters(data)
+
+    def test_relative_path_offsets(self):
+        poses = struct.pack("<12i", *range(12))
+        data = struct.pack("<iiII", -1, 1, 2, 0)+poses
+        self.assertEqual(import_levels.paths({"pos": data}, 2), {1: poses})
+        for malformed in [data[:-1], data+b"x", bytes(16)]:
+            with self.assertRaises(ValueError):
+                import_levels.paths({"pos": malformed}, 2)
+
+    def test_surface_offsets_skip_scenery(self):
+        parts = [(200, None, [], []), (1, None, [0]*4, [0]*2)]
+        header = struct.pack("<9I", 200, 200, 512, 512, 1, 1, 1, 0, 0)
+        data = header+bytes(12)+struct.pack("<6I", 0, 0, 0, 0, 25 << 16, 0)
+        self.assertEqual(import_levels.surface_refs({"srf": data}, parts), {(1, 1)})
+        with self.assertRaises(ValueError):
+            import_levels.surface_refs({"srf": data[:-4]+struct.pack("<I", 42)}, parts)

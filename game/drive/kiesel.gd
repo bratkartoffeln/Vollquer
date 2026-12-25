@@ -15,6 +15,9 @@ const ADVANCED := "Advanced"
 
 const Systems = preload("../race/systems.gd")
 var systems: Systems
+const Handling = preload("../tracks/handling.gd")
+var handling: Handling
+var road_grip := 1.0
 var ratings := Vector4.ZERO
 var shell: Node3D
 var slide := 0.0
@@ -254,6 +257,7 @@ func step(dt: float, gas: float, brake: float, steer: float, handbrake: bool = f
 	shift_left = maxi(0, shift_left - 1)
 	contacts = 0
 	var rolling := 0.0
+	var sum_grip := 0.0
 	for i in 4:
 		var w := wheels[i]
 		var front := i < 2
@@ -287,6 +291,10 @@ func step(dt: float, gas: float, brake: float, steer: float, handbrake: bool = f
 			rolling += 0.029 if loose else 0.012
 			var profile := 1.12 if systems and loose and systems.tick < systems.grip_until else 1.0
 			var grip := systems.lateral() if systems else 1.0
+			if handling:
+				var coef := handling.grip(w.get_collider().get_meta("surface_code",0))
+				sum_grip += coef
+				grip *= coef
 			if profile != 1.0 or grip != 1.0:
 				var tire: Vector2 = w.force_vector if w is Easy else Vector2(w.force_vec.x,w.force_vec.y)
 				var correction_force := w.global_basis.x*tire.x*(profile*grip-1)+w.global_basis.z*tire.y*(profile-1)
@@ -295,6 +303,8 @@ func step(dt: float, gas: float, brake: float, steer: float, handbrake: bool = f
 				_corner(w,loose,speed,profile,grip)
 		elif (w.force_vector if w is Easy else w.force_vec).length_squared() > 0.000001:
 			airborne_force = true
+	if handling and contacts:
+		road_grip = sum_grip/contacts
 	if arcade and contacts >= 2 and speed >= -0.5:
 		_arcade(dt,gas,brake,handbrake,speed,rolling)
 	apply_central_force(-linear_velocity * linear_velocity.length() * 0.5 * 1.225 * drag_area * (0.7 if systems and systems.tick < systems.wind_until else 1.0))
@@ -318,7 +328,7 @@ func _arcade(dt: float, gas: float, brake: float, handbrake: bool, speed: float,
 	var radius_factor := 1.06 if stock_id == "V01" else (0.95 if stock_id == "V03" else 1.0)
 	var lateral_limit := 29.0
 	if ratings != Vector4.ZERO:
-		grip *= 0.72+0.04*ratings.w
+		grip *= road_grip if handling else 0.72+0.04*ratings.w
 		lateral_limit = 54.0
 		radius_factor = 1.10
 	var turn := steering*minf(2.0,lateral_limit/maxf(1,speed))*radius_factor
@@ -345,11 +355,18 @@ func _arcade(dt: float, gas: float, brake: float, handbrake: bool, speed: float,
 		var thrust := lerpf(9.5,47,smoothstep(4,8,speed))
 		thrust *= 1.0-0.86*smoothstep(27,32,speed)+0.34*smoothstep(34,37,speed)
 		drive = gas*thrust*(0.6+0.05*ratings.x)*(1-smoothstep(top-5,top,speed))
+		var surge := 11+ratings.y*1.6
+		if handling:
+			top = handling.max_speed()
+			drive = gas*handling.acceleration(speed)
+			surge = handling.boost()
 		if systems.boosting and brake < 0.1:
-			drive += (11+ratings.y*1.6)*(1-smoothstep(top,top+14,speed))
+			drive += surge*(1-smoothstep(top,top+14,speed))
 		elif speed > top:
 			drive -= minf(14,(speed-top)*3)
-		stop += 28.0*brake*amount
+		if handling:
+			drive *= minf(1,road_grip)
+		stop += 28.0*brake*amount*(minf(1,road_grip) if handling else 1.0)
 		scrub *= 1.6
 	apply_central_force(forward*mass*contacts/4.0*(drive*systems.factor(0)*surface-scrub-stop))
 

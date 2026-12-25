@@ -1,4 +1,4 @@
-# Vollquer · Arcade · 0.0.12
+# Vollquer · Arcade · 0.0.13
 
 Öffne mit `godot --path game -- --rennen` das [Rennmenü](../reports/0.0.9/auswahl.png). Aus der freien Fahrt kommst du mit **8** dorthin. ↑ und ↓ wählen die Zeile, ← und → ändern den Wert. Alternativ klickst du auf einen Wert, um weiterzuschalten. **Enter** startet den Lauf mit einer bis neun Runden.
 
@@ -52,7 +52,7 @@ python3 tools/import_levels.py ~/Downloads/LEVELS.tar.gz
 godot --path game -- --import
 ```
 
-Der Import liest die fünf Dateien PLC, MSH, TRI, COL und TEX je Streckenordner direkt aus dem Archiv. Die konvertierten Dateien unter `build/strecken/` bleiben lokal. Nach dem Import öffnet **9** im Rennmenü die freie Fahrt. Beim normalen Start mit **8** zuerst ins Rennmenü wechseln.
+Der Import liest die fünf Dateien PLC, MSH, TRI, COL und TEX je Streckenordner direkt aus dem Archiv. SRF und POS ergänzen Fahrbahnflächen und Bewegungsbahnen, wenn sie im Archiv vorhanden sind. Ältere VQT1-Dateien bleiben lesbar. Für die beweglichen Objekte den Streckenimport erneut ausführen. Die konvertierten Dateien unter `build/strecken/` bleiben lokal. Nach dem Import öffnet **9** im Rennmenü die freie Fahrt. Beim normalen Start mit **8** zuerst ins Rennmenü wechseln.
 
 | Taste | Funktion |
 | --- | --- |
@@ -62,7 +62,7 @@ Der Import liest die fünf Dateien PLC, MSH, TRI, COL und TEX je Streckenordner 
 | R | Auf der Fahrbahn neu ansetzen |
 | Esc oder 8 | Zurück ins Rennmenü |
 
-Mit W/S und A/D fahren, Leertaste zieht die Handbremse. Shift löst bei vollem Speicher den Turbo aus. Die großen Sprünge unterstützt das Spiel bei Vorwärtsfahrt. Nach einem Absturz oder schweren Frontalaufprall setzt es den Wagen wieder auf die Strecke. Die importierten Kurse sind zum Erkunden im Einzelspieler gedacht. Gegner, Rundenzählung und bewegliche Hindernisse gibt es dort bislang nicht.
+Mit W/S und A/D fahren, Leertaste zieht die Handbremse. Shift löst bei vollem Speicher den Turbo aus. Die großen Sprünge unterstützt das Spiel bei Vorwärtsfahrt. Nach einem Absturz oder schweren Frontalaufprall setzt es den Wagen wieder auf die Strecke. Die importierten Kurse sind zum Erkunden im Einzelspieler gedacht. Züge, Felsen und die Lawine bewegen sich. Hütchen fliegen bei Berührung weg. Nach einem Fels- oder Lawinentreffer lenkst du 1,2 Sekunden seitenverkehrt. Verlasse die gelben Kreise vor Blitz oder Lava. In tiefen Lagen Brasiliens kann Nebel die Sicht verkürzen.
 
 Für eine private Linux-Demo mit lokalen Strecken beim Bauen `--tracks` anhängen. Ohne diese Option bleibt das Paket frei von Importdaten. Die VQT-Dateien können auch nachträglich im Ordner `strecken/` neben dem Programm liegen. [Importdetails und Tests](../reports/0.0.11/README.md)
 
@@ -79,14 +79,24 @@ Du startest im Schulbus. **C** und **V** wechseln zwischen elf importierten Wage
 
 Der Import benötigt Cars.msh, Cars.plc und Cars.tex im Ordner CARS sowie sys.col. Die Dateien werden als `build/strecken/cars.vqc` zusammengefasst. Mit `--tracks` nimmt das private Linux-Paket auch diese Datei auf. Die importierten Wagen sind für die freie Fahrt auf den importierten Strecken verfügbar. [Tachovergleich, Annahmen und Grenzen](../reports/0.0.12/README.md)
 
+## Fahrwerte aus der lokalen Installation
+
+Optional im Projektordner ausführen. Gib den Pfad zur deutschen Windows- oder 3dfx-Fassung an.
+
+```sh
+python3 tools/import_physics.py /pfad/zur/Blei_win.exe
+```
+
+Die Datei `build/strecken/handling.vqh` ergänzt die importierten Fahrzeuge um Fahrwerte und Belaghaftung. Ohne diese Datei bleiben die Profile aus 0.0.12 aktiv. `--tracks` nimmt auch die Fahrwerte ins lokale Paket auf. [Messwerte und Annahmen](../reports/0.0.13/README.md)
+
 ## Linux-Demo
 
 Unter Linux x86_64 das Archiv entpacken und im entpackten Ordner `./Vollquer` ausführen. Godot, das Spielpaket und die Lizenztexte liegen bei. Zum lokalen Bauen aus dem Projektordner benötigst du die [geprüfte Godot-Datei](../docs/Abhaengigkeiten.md).
 
 ```sh
 python3 tools/package_demo.py /tmp/vollquer-tools/Godot_v4.8-stable_linux.x86_64
-tar -xzf build/Vollquer-0.0.12-linux-x86_64.tar.gz -C /tmp
-/tmp/Vollquer-0.0.12-linux-x86_64/Vollquer
+tar -xzf build/Vollquer-0.0.13-linux-x86_64.tar.gz -C /tmp
+/tmp/Vollquer-0.0.13-linux-x86_64/Vollquer
 ```
 
 ## Freie Fahrt und Bedienung

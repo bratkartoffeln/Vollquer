@@ -1,5 +1,9 @@
 extends Node3D
-## Data-only VQT1 sidecar. No ResourceLoader access to external files.
+## Data-only VQT1/VQT2 sidecar. No ResourceLoader access to external files.
+const Moving = preload("moving.gd")
+var actors: Array[Moving] = []
+var clock := 0.0
+var surfaces := PackedByteArray()
 const Circuit = preload("../drive/circuit.gd")
 const FILES := ["canada","usa","carib","brazil","austria","iceland","japan"]
 const TITLES := ["Kanada","USA","Karibik","Brasilien","Österreich","Island","Japan"]
@@ -36,7 +40,10 @@ func _vertices(file: FileAccess, triangles: int) -> PackedVector3Array:
 
 func build(index: int) -> bool:
 	var file := FileAccess.open(path(index),FileAccess.READ)
-	if not file or file.get_length() < 28 or file.get_buffer(4).get_string_from_ascii() != "VQT1":
+	if not file or file.get_length() < 28:
+		return false
+	var version := file.get_buffer(4).get_string_from_ascii()
+	if version not in ["VQT1","VQT2"]:
 		return false
 	var rows := file.get_32()
 	var faces := file.get_32()
@@ -48,7 +55,8 @@ func build(index: int) -> bool:
 			or walls > 6*ground or gates < 1 or gates > 2048 or jumps > 32:
 		return false
 	var pixels := rows*1024*256*4
-	if file.get_length() != 28+gates*16+jumps*28+faces*60+(ground+walls)*36+pixels:
+	var end := 28+gates*16+jumps*28+faces*60+(ground+walls)*36+pixels
+	if (version == "VQT1" and file.get_length() != end) or file.get_length() < end or file.get_length() > end+4194304:
 		return false
 	for i in gates:
 		var point := Vector3(file.get_float(),file.get_float(),file.get_float())
@@ -73,20 +81,48 @@ func build(index: int) -> bool:
 	var rails := _vertices(file,walls)
 	if vertices.is_empty() or road.is_empty() or rails.size() != walls*3:
 		return false
-	Circuit.collision(self,"Tarmac",road,1,true)
+	var coords := PackedVector2Array()
+	if DisplayServer.get_name() != "headless":
+		coords.resize(vertices.size())
+		for i in coords.size():
+			coords[i] = Vector2(uv[2*i],uv[2*i+1])
+			if not coords[i].is_finite():
+				return false
+		var atlas := Image.create_from_data(1024,256*rows,false,Image.FORMAT_RGBA8,file.get_buffer(pixels))
+		paint.shader = preload("terrain.gdshader")
+		paint.set_shader_parameter("atlas",ImageTexture.create_from_image(atlas))
+	file.seek(end)
+	if version == "VQT2":
+		if file.get_length() < end+ground+4:
+			return false
+		surfaces = file.get_buffer(ground)
+		var count := file.get_32()
+		if count > 512:
+			return false
+		var cursor := 0
+		for i in count:
+			var actor := Moving.new()
+			cursor = actor.read(file,vertices,coords,paint,cursor)
+			if cursor < 0:
+				actor.free()
+				return false
+			actors.append(actor)
+			add_child(actor)
+		if file.get_position() != file.get_length():
+			return false
+	var patches := {}
+	for i in ground:
+		var code := int(surfaces[i])%10 if surfaces.size() else 0
+		if not patches.has(code):
+			patches[code] = PackedVector3Array()
+		patches[code].append_array(road.slice(i*3,i*3+3))
+	for code in patches:
+		var body := Circuit.collision(self,"Tarmac",patches[code],1,true)
+		body.set_meta("surface_code",code)
 	if walls:
 		Circuit.collision(self,"Bande",rails,4)
-	if DisplayServer.get_name() == "headless":
+	if coords.is_empty():
 		return true
-	var coords := PackedVector2Array()
-	coords.resize(vertices.size())
-	for i in coords.size():
-		coords[i] = Vector2(uv[2*i],uv[2*i+1])
-		if not coords[i].is_finite():
-			return false
-	var atlas := Image.create_from_data(1024,256*rows,false,Image.FORMAT_RGBA8,file.get_buffer(pixels))
-	paint.shader = preload("terrain.gdshader")
-	paint.set_shader_parameter("atlas",ImageTexture.create_from_image(atlas))
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices

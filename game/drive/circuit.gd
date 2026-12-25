@@ -43,7 +43,7 @@ func build(plan: Dictionary, reverse: bool) -> String:
 	_debug_markers()
 	return ""
 
-static func collision(root: Node3D, surface: String, faces: PackedVector3Array, layer: int, two_sided := false) -> void:
+static func collision(root: Node3D, surface: String, faces: PackedVector3Array, layer: int, two_sided := false) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = surface
 	body.add_to_group(surface)
@@ -60,6 +60,7 @@ static func collision(root: Node3D, surface: String, faces: PackedVector3Array, 
 	collider.shape = shape
 	body.add_child(collider)
 	root.add_child(body)
+	return body
 
 func ground(at: Vector3) -> Dictionary:
 	var query := PhysicsRayQueryParameters3D.create(at+Vector3.UP*8,at-Vector3.UP*8,1)

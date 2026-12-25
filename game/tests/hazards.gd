@@ -1,0 +1,170 @@
+extends "res://tests/course.gd"
+const Drive = preload("../tracks/drive.gd")
+const Moving = preload("../tracks/moving.gd")
+var drive: Drive
+
+func ticks(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+func park(at: Vector3, yaw := 0.0) -> void:
+	var car := drive.car
+	car.reset_at(at+Vector3.UP*(car.height+0.12),0,yaw)
+	drive.camera.reset(yaw)
+	drive.camera.ground_y = at.y
+	drive.air = 0
+	car.systems.shield_until = car.systems.tick+50
+
+func nearest(at: Vector3) -> Vector3:
+	var best := INF
+	var point := Vector3.ZERO
+	for v in drive.level.points:
+		if v.distance_squared_to(at) < best:
+			best = v.distance_squared_to(at)
+			point = v
+	return point
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() and not args[0].begins_with("--"):
+		folder = args[0]
+	drive = Drive.new()
+	root.add_child(drive)
+	if not drive.imported or not drive.fleet.physical or not drive.level or drive.level.actors.is_empty():
+		printerr("Importe fehlen")
+		quit(1)
+		return
+	var animated := 0
+	var props := 0
+	for i in 7:
+		check(drive.choose(i),"Strecke "+str(i))
+		await ticks(6)
+		for a in drive.level.actors:
+			if a.route.size():
+				animated += 1
+				a.move(1.0,0.0)
+				check(a.position.is_equal_approx(a.route[30]),"POS-Schritt")
+			elif a.kind >= 150 and a.kind <= 154:
+				props += 1
+		check(drive.level.surfaces.size()*3 == drive.level.road.size(),"Belag je Dreieck")
+	print("POS ",animated," | Objekte ",props)
+	var plane := drive.level.actors.filter(func(a): return a.kind == 300)[0] as Moving
+	check(plane.marked.size() == 15,"Kontaktflächen Flugzeug")
+	var hit := (plane.marked[0]+plane.marked[1]+plane.marked[2])/3
+	check(plane.overlaps(hit,hit+Vector3.RIGHT,0.6),"Treffer auf Tragfläche")
+	var miss := Vector3(10,hit.y,-10)
+	check(not plane.overlaps(miss,miss+Vector3.RIGHT,0.6),"Freiraum neben Tragfläche")
+	check(animated == 73 and props == 148,"Bahnen und Objekte")
+	await surfaces()
+	await train()
+	await snow()
+	await markers()
+	await weather()
+	drive.queue_free()
+	await process_frame
+	# With --fixed-fps, simulated time can elapse before the audio mixer
+	# releases its final block. Yield real time when the renderer is active.
+	if DisplayServer.get_name() != "headless":
+		var until := Time.get_ticks_msec()+250
+		while Time.get_ticks_msec() < until:
+			await process_frame
+			OS.delay_msec(8)
+	print("Streckenphysik | Fehler ",failures)
+	quit(1 if failures else 0)
+
+func surfaces() -> void:
+	var readings := []
+	for i in [0,4,6]:
+		drive.choose(i)
+		await ticks(92)
+		var car := drive.car
+		var sum := 0.0
+		for wheel in car.wheels:
+			var body := wheel.get_collider()
+			check(body != null and body.has_meta("surface_code"),"SRF-Radkontakt")
+			if body:
+				sum += car.handling.grip(body.get_meta("surface_code"))
+		check(is_equal_approx(car.road_grip,sum/4),"Haftung aus allen vier Rädern")
+		readings.append(car.road_grip)
+	print("Beläge | Kanada, Österreich, Japan ",readings)
+	check(readings[1] < readings[0] and readings[0] < readings[2],"Schnee, Erde, Asphalt")
+
+func train() -> void:
+	drive.choose(0)
+	var train := drive.level.actors.filter(func(a): return a.kind == 300 and a.bounds.size.x > 20)[0] as Moving
+	var crossing := train.route[319]
+	var at := nearest(crossing)
+	at.z = crossing.z
+	park(at)
+	drive.level.clock = 285.0/Moving.FPS
+	await ticks(58)
+	await process_frame
+	capture("zug")
+	await ticks(94)
+	check(drive.car.systems.explosions == 1,"Zug trifft Wagen auf dem Gleis")
+	await ticks(140)
+	check(drive.car.visible and drive.car.contacts >= 2,"Rückkehr nach Zugkontakt")
+	print("Zug | Treffer ",train.hits," | Explosionen ",drive.car.systems.explosions)
+
+func snow() -> void:
+	drive.choose(4)
+	var rock := drive.level.actors.filter(func(a): return a.kind == 304)[3] as Moving
+	var at := nearest(rock.route[52])
+	park(at)
+	drive.level.clock = 0.75
+	for i in 190:
+		await physics_frame
+		if drive.car.systems.squashes:
+			break
+	await ticks(8)
+	var s := drive.car.systems
+	print("Lawine | Treffer ",s.squashes," | Lenkung ",s.steering_for(1))
+	check(s.squashes == 1 and s.steering_for(1) == -1,"Lawine und vertauschte Lenkung")
+	await process_frame
+	capture("lawine")
+	await ticks(150)
+	check(s.steering_for(1) == 1,"Lenkung erholt")
+
+func markers() -> void:
+	drive.choose(6)
+	var cone := drive.level.actors.filter(func(a): return a.kind == 154)[0] as Moving
+	park(cone.rest)
+	drive.car.reset_at(cone.rest+Vector3.UP*0.2,12)
+	drive.car.systems.shield_until = 0
+	await ticks(13)
+	check(cone.hits == 1 and cone.position.distance_to(cone.rest) > 0.3,"Markierung fliegt")
+	await process_frame
+	capture("huetchen")
+	await ticks(490)
+	check(cone.position == cone.rest,"Markierung kehrt zurück")
+
+func weather() -> void:
+	drive.choose(0)
+	var w := drive.weather
+	check(w.zones.size() == 7,"Blitzzonen")
+	park(w.zones[1])
+	await ticks(90)
+	await process_frame
+	capture("blitzwarnung")
+	await ticks(95)
+	await process_frame
+	capture("blitz")
+	print("Blitz | Treffer ",w.struck)
+	check(w.struck == 1 and drive.car.systems.jam_until > drive.car.systems.tick,"Blitz sperrt Turbo")
+	drive.choose(5)
+	check(drive.weather.zones.size() == 5,"Vulkane")
+	park(drive.weather.zones[2])
+	await ticks(189)
+	check(drive.weather.struck == 1 and drive.car.systems.explosions == 1,"Lava")
+	await process_frame
+	capture("lava")
+	drive.choose(3)
+	var low := drive.level.points[0]
+	for p in drive.level.points:
+		if p.y < low.y:
+			low = p
+	park(low)
+	await ticks(100)
+	check(drive.weather.fog > 0.9,"Nebel")
+	await process_frame
+	capture("nebel")

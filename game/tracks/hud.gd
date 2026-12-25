@@ -9,6 +9,7 @@ var fleet := false
 var ratings := Vector4.ZERO
 var title := ""
 var info := ""
+var hazard := ""
 var speed := 0
 var charge := 0
 var map := Node2D.new()
@@ -78,7 +79,7 @@ func _draw() -> void:
 			var y := top+14+i*29
 			_text(Vector2(34,y+15),["Anzug","Turbo","Tempo","Grip"][i],15)
 			draw_rect(Rect2(114,y+4,156,10),Color("354753"))
-			draw_rect(Rect2(114,y+4,ratings[i]*13,10),MINT)
-	if info:
+			draw_rect(Rect2(114,y+4,clampf(ratings[i],0,12)*13,10),MINT)
+	if info or hazard:
 		draw_rect(Rect2(440,118,400,44),INK)
-		draw_string(ThemeDB.fallback_font,Vector2(440,148),info,HORIZONTAL_ALIGNMENT_CENTER,400,21,GOLD)
+		draw_string(ThemeDB.fallback_font,Vector2(440,148),info if info else hazard,HORIZONTAL_ALIGNMENT_CENTER,400,21,GOLD)

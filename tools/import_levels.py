@@ -7,6 +7,7 @@ import tarfile
 import tempfile
 
 TRACKS = ("canada", "usa", "carib", "brazil", "austria", "iceland", "japan")
+EXTRA = {"srf", "pos"}
 PARTS = {"plc", "msh", "tri", "col", "tex"}
 OUTPUT = Path(__file__).resolve().parents[1] / "build" / "strecken"
 PAGE = 256 * 256
@@ -19,7 +20,7 @@ def read_levels(path):
         for member in archive:
             file = Path(member.name)
             name, part = file.stem.lower(), file.suffix[1:].lower()
-            if name not in TRACKS or part not in PARTS or file.parent.name.lower() != name:
+            if name not in TRACKS or part not in PARTS | EXTRA or file.parent.name.lower() != name:
                 continue
             if not member.isfile() or not 0 < member.size <= 2 * 1024**2:
                 raise ValueError(f"Ungültiger Eintrag {file}")
@@ -130,15 +131,78 @@ def jumps(entries):
                 yield (*exit_point, *destination)
 
 
+def surface_refs(files, parts):
+    """SRF uses 42-word section indices, omitting scenery, and MSH word offsets."""
+    data = files["srf"]
+    _, _, _, _, nx, nz, count, left, right = struct.unpack_from("<9I", data)
+    start = 36 + nx*nz*12
+    end = start + count*24
+    if end + (left+right)*4 != len(data) or not count:
+        raise ValueError("Ungültiges SRF-Raster")
+    terrain = [i for i, part in enumerate(parts) if part[0] <= 50]
+    refs = set()
+    for _, _, _, _, face, section in struct.iter_unpack("<6I", data[start:end]):
+        idx, rest = divmod(section, 42)
+        if rest or idx >= len(terrain):
+            raise ValueError("Ungültige SRF-Sektion")
+        group = terrain[idx]
+        _, _, points, faces = parts[group]
+        number, rest = divmod((face >> 16) - 2 - len(points)*3, 11)
+        if rest or not 0 <= number < len(faces):
+            raise ValueError("Ungültige SRF-Fläche")
+        refs.add((group, number))
+    return refs
+
+
+def paths(files, count):
+    """One relative offset per PLC entry, then XYZ and rotation in tenths of a degree."""
+    data = files["pos"]
+    result = {}
+    cursor = count*4
+    for i, offset in enumerate(struct.unpack_from(f"<{count}i", data)):
+        if offset == -1:
+            continue
+        if (offset+i)*4 != cursor:
+            raise ValueError("Ungültiger POS-Versatz")
+        size, mode = struct.unpack_from("<II", data, cursor)
+        cursor += 8
+        if not 1 <= size <= 4096 or mode or cursor+size*24 > len(data):
+            raise ValueError("Ungültige Bewegungsbahn")
+        result[i] = data[cursor:cursor+size*24]
+        cursor += size*24
+    if cursor != len(data):
+        raise ValueError("Ungültiges POS-Ende")
+    return result
+
+
+def dynamic_part(files, i, kind, start, faces, poses):
+    px, py, pz = struct.unpack_from("<3i", files["plc"], 12+20*i)
+    # Some hazards mark only a few triangles for contact (e.g. the aircraft).
+    # In that case put these faces first in the object's private mesh range.
+    marked = sum(face[0] >> 16 == kind for face in faces)
+    if marked == len(faces):
+        marked = 0
+    elif marked:
+        faces.sort(key=lambda face: face[0] >> 16 != kind)
+    return struct.pack("<5I3f", kind, start, len(faces), len(poses)//24, marked,
+                       px*XZ, py*Y, pz*XZ) + poses
+
+
 def geometry(files):
     positions, texture, road, rails = bytearray(), [], bytearray(), bytearray()
     pages, start, gates = 0, None, []
     sides, borders, entries = {}, set(), []
-    parts = list(sections(files))
+    parts = [(k, g, v, list(f)) for k, g, v, f in sections(files)]
+    refs = surface_refs(files, parts) if "srf" in files else None
+    motion = paths(files, len(parts)) if "pos" in files else {}
+    moving, materials = [], bytearray()
     centers = [a for kind, gate, _, _ in parts if gate for a in gate]
-    for kind, gate, points, faces in parts:
+    for section, (kind, gate, points, faces) in enumerate(parts):
         # Some object templates sit in empty space outside the playable map.
-        if kind >= 200 and points and not any(math.dist(points[0], p) < 70 for p in centers):
+        if section in motion or 150 <= kind <= 154 or kind == 305 or 408 <= kind <= 413:
+            moving.append(dynamic_part(files, section, kind, len(positions)//36,
+                                       faces, motion.get(section, b"")))
+        elif kind >= 200 and points and not any(math.dist(points[0], p) < 70 for p in centers):
             continue
         triangles = []
         marker = None
@@ -147,7 +211,8 @@ def geometry(files):
             yaw = math.atan2(a[2]-b[2], b[0]-a[0])
             center = tuple((x+y)/2 for x, y in zip(a, b))
             marker = (*center, yaw)
-        for flags, i, j, k, u, v, s, t, w, h, _, page in faces:
+        for number, face in enumerate(faces):
+            flags, i, j, k, u, v, s, t, w, h, _, page = face
             if max(i, j, k) >= len(points) or page > 16 or max(u, v, s, t, w, h) > 65536:
                 raise ValueError("Ungültiges Dreieck")
             pages = max(pages, page+1)
@@ -157,7 +222,10 @@ def geometry(files):
             positions.extend(triangle)
             for x, y in ((u, v), (s, t), (w, h)):
                 texture.append(((page % 4 + x/65536)/4, page//4 + y/65536))
+            if refs is not None and (section, number) not in refs:
+                continue
             if kind <= 8 and surface < 78:
+                materials.append(surface)
                 road.extend(triangle)
                 triangles.append((p, q, r))
             # Guard only longitudinal pavement edges adjoining scenery.
@@ -191,7 +259,11 @@ def geometry(files):
     markers = b"".join(struct.pack("<4f", *g) for g in [start, *gates])
     markers += b"".join(struct.pack("<7f", *r) for r in ramps)
     uv = b"".join(struct.pack("<2f", u, v/rows) for u, v in texture)
-    return header + markers + positions + uv + road + rails + pixels
+    data = header + markers + positions + uv + road + rails + pixels
+    if refs is None and not moving:
+        return data
+    return (b"VQT2" + data[4:] + materials + struct.pack("<I", len(moving))
+            + b"".join(moving))
 
 
 def convert(path, output=OUTPUT):
