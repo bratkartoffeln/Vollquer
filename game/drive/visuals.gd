@@ -135,6 +135,9 @@ func yard(root: Node3D) -> void:
 			var h := 4 + (i*13+39)%7
 			box(root,Vector3(18,h,29),Vector3(x,h*0.5,-i*34),Color("46596a"))
 			box(root,Vector3(18.5,0.5,30),Vector3(x,h,-i*34),Color("ce582c"))
+	lighting(root)
+
+func lighting(root: Node3D) -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-38, -58, 0)
 	sun.light_color = Color("ffe6be")

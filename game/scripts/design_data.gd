@@ -94,7 +94,8 @@ func _shape(k: Dictionary, t: Dictionary) -> bool:
 	_fields(t, {"version":"i", "id":"s", "unit":"s", "spline":"s", "samples_per_segment":"i",
 		"loop":"a", "shortcut":"a", "split_node":"i", "merge_node":"i", "service_node":"i",
 		"cp_nodes":"a", "reset_nodes":"a", "pickups_nodes":"a", "grid_rows":"i",
-		"grid_lateral_m":"a", "main_m":"i", "via_shortcut_m":"i"}, "Kranbogen")
+		"grid_lateral_m":"a", "grid_x0":"n", "grid_step_m":"n",
+		"width_m":"n", "shortcut_width_m":"n", "main_m":"i", "via_shortcut_m":"i"}, "Kranbogen")
 	if not errors.is_empty():
 		return false
 	for line: String in ["loop", "shortcut"]:
@@ -282,7 +283,19 @@ func _validate_track(k: Dictionary, t: Dictionary) -> void:
 	_expect(_same_numbers(t.reset_nodes, [0] + t.cp_nodes), "Rücksetzpunkte müssen Start und Kontrolltore sein.")
 	for node: Variant in t.cp_nodes + t.pickups_nodes:
 		_expect(0 < node and node < t.loop.size() and not (a < node and node < b), "Tor/Extra-Knoten ungültig oder im optionalen Ast.")
-	_expect(t.grid_rows * t.grid_lateral_m.size() == k.points.size(), "Startfeld muss acht Plätze haben.")
+	for width: float in [t.width_m, t.shortcut_width_m]:
+		_expect(width >= 9 and width <= 24, "Fahrbahnbreite außerhalb 9–24 m.")
+	_expect(t.grid_rows == 4 and t.grid_lateral_m.size() == 2 and t.grid_rows * t.grid_lateral_m.size() == k.points.size(),
+		"Startfeld muss acht Plätze in vier Reihen haben.")
+	_expect(t.grid_x0 <= -3 and t.grid_step_m >= 5, "Startreihen schneiden Ziel oder Nachbarreihe.")
+	if t.grid_lateral_m.size() == 2:
+		_expect(t.grid_lateral_m[1] - t.grid_lateral_m[0] >= 2.5, "Startspalten zu eng.")
+	for offset: float in t.grid_lateral_m:
+		_expect(absf(offset) + 1.2 < t.width_m / 2.0, "Startplatz am Fahrbahnrand.")
+	for line: Array in [t.loop,t.shortcut]:
+		for i in range(1,line.size()):
+			_expect(line[i] != line[i-1], "Doppelter Streckenknoten.")
+	_expect(t.loop.front() != t.loop.back(), "Doppelter Startknoten.")
 	# Fixed 64 samples, independent of untrusted input. No expensive arbitrary subdivision.
 	if valid_nodes and t.loop.size() >= 4 and t.shortcut.size() >= 4:
 		var main: Array[float] = segment_lengths(t.loop, true)
@@ -302,22 +315,31 @@ func _unique(values: Array) -> bool:
 		seen[value] = true
 	return true
 
-func segment_lengths(points: Array, closed: bool) -> Array[float]:
+static func samples(points: Array, closed: bool) -> PackedVector3Array:
+	# Include the final endpoint so both the mesh and the length sum use every interval.
+	var line := PackedVector3Array()
 	var pts: Array = ([points.back()] + points + points.slice(0, 2)) if closed \
 		else ([points.front()] + points + [points.back()])
-	var lengths: Array[float] = []
 	for i in range(pts.size() - 3):
 		var a := Vector3(pts[i][0], pts[i][1], pts[i][2])
 		var b := Vector3(pts[i+1][0], pts[i+1][1], pts[i+1][2])
 		var c := Vector3(pts[i+2][0], pts[i+2][1], pts[i+2][2])
 		var d := Vector3(pts[i+3][0], pts[i+3][1], pts[i+3][2])
-		var prev: Vector3 = b
-		var length_m: float = 0.0
+		if i == 0:
+			line.append(b)
 		for j in range(1, 65):
 			var u: float = j / 64.0
 			var point: Vector3 = 0.5 * (2*b + (-a+c)*u + (2*a-5*b+4*c-d)*u*u + (-a+3*b-3*c+d)*u*u*u)
-			length_m += prev.distance_to(point)
-			prev = point
+			line.append(point)
+	return line
+
+func segment_lengths(points: Array, closed: bool) -> Array[float]:
+	var line := samples(points,closed)
+	var lengths: Array[float] = []
+	for start in range(0,line.size()-1,64):
+		var length_m := 0.0
+		for j in range(start,start+64):
+			length_m += line[j].distance_to(line[j+1])
 		lengths.append(length_m)
 	return lengths
 

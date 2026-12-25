@@ -1,6 +1,6 @@
 # Vollquer – Nachtschicht in Funkenau
 
-Spielentwurf und Arbeitsordner für Codex, Stand 25.12.2026. **Noch kein fertiges Spiel.** Kiesel 73, Kranich S und Wildling sind auf dem [Prüfgelände](game/README.md) fahrbar. Mit F1–F3 wählst du den Wagen, mit 5 die markierte Acht. Esc öffnet die Steuerung und die Fahrhilfen. [Messwerte und Aufnahmen aus M02](reports/M02/README.md).
+Spielentwurf und Arbeitsordner für Codex, Stand 25.12.2026. **Noch kein fertiges Spiel.** Der [Kranbogen](game/README.md) ist in beiden Richtungen befahrbar. Starte mit `godot --path game -- --kranbogen` oder wähle im Spiel **6** für die Normalrichtung und **7** für die Gegenrichtung. F1–F3 wechseln zwischen Kiesel 73, Kranich S und Wildling. 1–5 öffnen die Prüfstationen, Esc die Steuerung und Fahrhilfen. [Streckenprüfung und Aufnahmen](reports/M03/README.md).
 
 ## Einstieg
 

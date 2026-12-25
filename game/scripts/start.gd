@@ -4,11 +4,14 @@ const Data = preload("design_data.gd")
 const Runtime = preload("runtime_check.gd")
 const Car = preload("../drive/kiesel.gd")
 const Art = preload("../drive/visuals.gd")
+const Circuit = preload("../drive/circuit.gd")
 const Eight = preload("../drive/eight.gd")
 const Controls = preload("controls.gd")
 const Chase = preload("../drive/chase.gd")
 const STATIONS := [START, GRAVEL, CIRCLE, RAMP, Eight.CENTER]
 const IDS := ["V01","V02","V03"]
+var circuit: Circuit
+var yard_nodes: Array[Node] = []
 var selection := 0
 var path := Eight.new()
 var controls := Controls.new()
@@ -42,14 +45,45 @@ func _ready() -> void:
 		push_error(reason)
 		get_tree().quit(1)
 		return
-	build()
-	art.yard(self)
-	art.mark_eight(self,path)
 	add_child(camera)
 	build_hud()
+	if "--kranbogen" in OS.get_cmdline_user_args():
+		station = 5
 	spawn()
 	print("OK | Startszene | Jolt | ", Engine.physics_ticks_per_second, " Hz | 1 aktiv | ",
 		data.catalog.cars.size(), " im Katalog | ", active)
+
+func _build_yard() -> void:
+	var existing := get_children()
+	build()
+	art.yard(self)
+	art.mark_eight(self,path)
+	for child in get_children():
+		if not child in existing:
+			yard_nodes.append(child)
+
+func _select_area() -> bool:
+	if circuit and (station < 5 or circuit.track.reverse != (station == 6)):
+		circuit.free()
+		circuit = null
+	if station < 5:
+		if yard_nodes.is_empty():
+			_build_yard()
+		return true
+	if circuit:
+		return true
+	for node in yard_nodes:
+		node.free()
+	yard_nodes.clear()
+	art.gates.clear()
+	circuit = Circuit.new()
+	add_child(circuit)
+	var error := circuit.build(data.track,station == 6)
+	if error:
+		push_error(error)
+		get_tree().quit(1)
+		return false
+	return true
 
 func spawn() -> void:
 	if car:
@@ -61,15 +95,35 @@ func spawn() -> void:
 	add_child(car)
 	art.body(car)
 	reset_car()
+
+func _show_area() -> void:
+	if circuit:
+		var direction := "Gegenrichtung" if circuit.track.reverse else "Normalrichtung"
+		status_label.text = "T01   /   Kranbogen   ·   %s\nF9   Prüfpunkte, Belag & Tangente" % direction
+		return
 	status_label.text = "Godot %s\nJolt  %d Hz  ·  1 aktiv / %d im Katalog" % [
 		Engine.get_version_info().string, Engine.physics_ticks_per_second, data.catalog.cars.size()]
 
 func reset_car() -> void:
 	path.index = 0
-	var at: Vector3 = STATIONS[station]
-	at.y = car.height
+	if not _select_area():
+		return
+	_show_area()
+	var at: Vector3
 	var tangent := path.direction(0)
 	var yaw := atan2(-tangent.x,-tangent.z) if station == 4 else 0.0
+	if circuit:
+		var slot := circuit.track.grid[0]
+		var hit := circuit.ground(slot.origin)
+		if hit.is_empty():
+			push_error("Kein Boden unter dem Startfeld.")
+			get_tree().quit(1)
+			return
+		at = hit.position + Vector3.UP*car.height
+		yaw = slot.basis.get_euler().y
+	else:
+		at = STATIONS[station]
+		at.y = car.height
 	car.reset_at(at,0.0,yaw)
 	camera.reset(yaw)
 	follow(0.0)
@@ -95,10 +149,10 @@ func build_hud() -> void:
 	add_child(canvas)
 	panel(Vector2(24,24),Vector2(314,96))
 	panel(Vector2(24,24),Vector2(6,96),AMBER)
-	label(Vector2(46,32),23,AMBER,"VOLLQUER    /    M02")
+	label(Vector2(46,32),23,AMBER,"VOLLQUER    /    M03")
 	status_label = label(Vector2(46,67),14,Color.WHITE,"")
 	panel(Vector2(24,624),Vector2(807,72))
-	label(Vector2(42,632),16,Color.WHITE,"1  Asphalt     2  Schotter     3  Kreis     4  Rampe     5  Acht      ·      F1–F3  Wagen wählen")
+	label(Vector2(42,632),16,Color.WHITE,"1  Asphalt     2  Schotter     3  Kreis     4  Rampe     5  Acht     6 / 7  Kranbogen ±     F1–F3  Wagen")
 	hints = label(Vector2(42,662),15,AMBER,"")
 	panel(Vector2(914,576),Vector2(342,120))
 	panel(Vector2(914,576),Vector2(342,4),AMBER)
@@ -154,9 +208,14 @@ func follow(dt: float) -> void:
 	var reverse := car.reversing or car.linear_velocity.dot(car.global_basis.z) > 0.2
 	camera.follow(dt,center-Vector3.UP*car.height,car.linear_velocity,reverse,
 			path if station == 4 else null,car.contacts >= 2,Input.is_action_pressed("look_back"))
-	for gate in art.gates:
+	for gate in (circuit.art.gates if circuit else art.gates):
 		gate.visible = gate.global_position.distance_to(center) > 9.0
 	warning.text = ""
+	if circuit and circuit.debug.visible:
+		warning.text = circuit.inspect(car.position)
+		warning.position.x = 374
+	else:
+		warning.position.x = 510
 	if station == 4:
 		var distance := path.turn_distance()
 		if distance < 85 and not camera.is_position_in_frustum(path.ahead(distance)):
@@ -186,7 +245,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		controls.toggle()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode >= KEY_1 and event.keycode <= KEY_5:
+		if event.keycode >= KEY_1 and event.keycode <= KEY_7:
 			station = event.keycode - KEY_1
 			restart = true
 		elif event.keycode >= KEY_F1 and event.keycode <= KEY_F3:
@@ -199,5 +258,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode >= KEY_F5 and event.keycode <= KEY_F8:
 			var field := wheel_labels[event.keycode-KEY_F5]
 			field.visible = not field.visible
+		elif event.keycode == KEY_F9 and circuit:
+			circuit.debug.visible = not circuit.debug.visible
 		elif event.keycode == KEY_TAB:
 			change_model = true
