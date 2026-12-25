@@ -1,0 +1,1 @@
+Lies README.md und STATUS.md. Bearbeite den ersten offenen Meilenstein in prompts/ vollständig nach dessen Abnahmekriterien. Berücksichtige die genannten Abschnitte des Spielkonzepts. Erhalte bestehende Funktionen und prüfe sie erneut. Protokolliere Messergebnisse und offene Nachweise. Beende die Arbeit nach diesem Meilenstein.

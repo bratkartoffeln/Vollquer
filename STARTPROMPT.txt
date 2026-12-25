@@ -1,0 +1,5 @@
+Arbeite im entpackten Projektordner von Vollquer. Lies README.md, STATUS.md, docs/Spielkonzept.md und den Auftrag prompts/M00.md. Setze jetzt M00 vollständig um. Nutze Godot 4.8-stable mit Jolt, 120 festen Physikschritten je Sekunde und typisiertem GDScript. Lege das eigentliche Spiel in game/ an. Bewahre die unabhängige Technikprobe in probe/ und den Datenkatalog in design/.
+
+Prüfe zuerst die vorhandenen Dateien und respektiere bestehende Änderungen. Arbeite mit eigenen Platzhaltern. Übernimm keine Fahrzeuge, Strecken, Medien oder Programmteile aus kommerziellen Vorbildern. Halte fremde Bibliotheken, Revisionen und Lizenzen nachvollziehbar.
+
+Führe die Tests des Auftrags tatsächlich aus. Bei einem Fehler untersuche die Ursache, korrigiere sie und teste erneut. Markiere fehlende Praxistests ausdrücklich als offen. Dokumentiere in STATUS.md geänderte Dateien, Startbefehl, Ist-Ergebnisse, offene Punkte und den nächsten Auftrag. Schließe nach M00 mit einem kurzen Prüfbericht ab.

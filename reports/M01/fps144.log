@@ -1,0 +1,8 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+M01 | 4.8-stable (official) | Jolt | 120 Hz
+{"count":1,"cycle_max_us":13492,"cycle_p50_us":690,"cycle_p95_us":1435,"end":[-16.0,0.480104148387909,-414.362762451172,42.3320655822754,4,5723.49519759203,4],"max_us":2794,"min_contact":4,"model":"Easy","p50_us":127,"p95_us":192,"peak_kmh":152.395436096191,"run":1,"test":"sprint","value":7.75,"yaw":-0.00000000417452428180809}
+{"count":1,"cycle_max_us":4341,"cycle_p50_us":661,"cycle_p95_us":1237,"end":[-15.9999961853027,0.479997545480728,-46.2135925292969,0.0208220686763525,1,950.0,4],"max_us":3861,"min_contact":4,"model":"Easy","p50_us":126,"p95_us":198,"peak_kmh":99.7890449523926,"run":1,"test":"brake","value":46.2391666189651,"yaw":0.000577841652557254}
+{"count":1,"cycle_max_us":5749,"cycle_p50_us":585,"cycle_p95_us":1170,"end":[-17.1324577331543,0.480106234550476,-385.539611816406,41.3017234802246,4,5619.28703837986,4],"max_us":1451,"min_contact":4,"model":"Advanced","p50_us":111,"p95_us":187,"peak_kmh":148.686204528809,"run":1,"test":"sprint","value":8.48333333333333,"yaw":0.00302610988728702}
+{"count":1,"cycle_max_us":2349,"cycle_p50_us":454,"cycle_p95_us":797,"end":[-15.9860982894897,0.479985028505325,-58.4826927185059,0.0335582681000233,1,950.0,4],"max_us":309,"min_contact":4,"model":"Advanced","p50_us":78,"p95_us":141,"peak_kmh":99.7923751831055,"run":1,"test":"brake","value":58.4841843364993,"yaw":-0.00472631119191647}
+M01 | 4 Läufe | 0 Fehler

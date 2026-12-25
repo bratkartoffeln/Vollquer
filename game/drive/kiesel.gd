@@ -1,0 +1,215 @@
+extends RigidBody3D
+## V01, setup 1. Local origin at the centre of mass, forward along -Z.
+const Easy = preload("../vendor/easy/wheel.gd")
+const Advanced = preload("../vendor/advanced/wheel.gd")
+const RADIUS := 0.29
+const HEIGHT := 0.48
+const TRAVEL := 0.20
+const SAG := 0.08
+const GEARS := [3.45, 2.06, 1.39, 1.03, 0.82]
+const FINAL_DRIVE := 3.92
+const TORQUE := [105.0, 130.0, 147.0, 155.0, 152.0, 137.0, 108.0]
+const HZ := 120
+const EASY := "Easy"
+const ADVANCED := "Advanced"
+
+var model: String
+var wheels: Array[RayCast3D] = []
+var current_gravity := Vector3.DOWN * 9.8
+var delta_time := 0.0
+var gear := 1
+var rpm := 950.0
+var shift_left := 0
+var steering := 0.0
+var contacts := 0
+var airborne_force := false
+var rims: Array[Node3D] = []
+
+func setup(candidate: String, stock: Dictionary) -> void:
+	model = candidate
+	mass = stock.kg
+	center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
+	center_of_mass = Vector3.ZERO
+	inertia = Vector3(950, 1160, 330)
+	can_sleep = false
+	continuous_cd = true
+	linear_damp_mode = DAMP_MODE_REPLACE
+	angular_damp_mode = DAMP_MODE_REPLACE
+	collision_layer = 2
+	collision_mask = 3
+	var collider := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.63, 0.86, 3.55)
+	collider.shape = box
+	collider.position = Vector3(0, 0.14, 0.22)
+	add_child(collider)
+	for i in 4:
+		var w: RayCast3D = Easy.new() if model == EASY else Advanced.new()
+		w.position = Vector3(-0.735 if i % 2 == 0 else 0.735, RADIUS + TRAVEL - SAG - HEIGHT,
+				stock.wheelbase_m * (-0.4 if i < 2 else 0.6))
+		w.collision_mask = 1
+		w.enabled = false # Both adapters update the ray once during step().
+		w.exclude_parent = true
+		w.tire_radius = RADIUS
+		w.spring_length = TRAVEL
+		w.wheel_mass = 15.0
+		w.ackermann = 0.0
+		var share := mass * (0.30 if i < 2 else 0.20)
+		var rate := share * 9.8 / (1000.0 * SAG)
+		var damping := 1.35 * sqrt(rate * 1000.0 * share) / 1000.0
+		add_child(w)
+		if w is Easy:
+			w.wheel_node = Node3D.new()
+			w.add_child(w.wheel_node)
+			w.mass_over_wheel = share
+			w.steering_ratio = 1.0
+			w.spring_rate = rate
+			w.slow_bump = damping
+			w.fast_bump = damping
+			w.slow_rebound = damping
+			w.fast_rebound = damping
+			w.braking_grip_multiplier = 0
+			w.surface_type = "Tarmac"
+			w.coefficient_of_friction = {"Tarmac": 1.0, "Gravel": 0.68}
+			w.tire_stiffnesses = {"Tarmac": 0.20, "Gravel": 0.12}
+			w.lateral_grip_assist = {"Tarmac": 0.0, "Gravel": 0.0}
+			w.longitudinal_grip_ratio = {"Tarmac": 1.0, "Gravel": 1.0}
+			w.rolling_resistance = {"Tarmac": 0.0, "Gravel": 0.0}
+			w.initialize()
+		else:
+			w.spring_stiffness = rate
+			w.bump = damping
+			w.rebound = damping
+			w.wheel_inertia = 0.5 * w.wheel_mass * RADIUS * RADIUS
+			w.target_position = Vector3.DOWN * (TRAVEL + RADIUS)
+		wheels.append(w)
+
+func reset_at(at: Vector3, speed: float = 0.0) -> void:
+	global_transform = Transform3D(Basis.IDENTITY, at)
+	linear_velocity = Vector3.FORWARD * speed
+	angular_velocity = Vector3.ZERO
+	delta_time = 0.0
+	gear = 1
+	shift_left = 0
+	rpm = 950.0
+	steering = 0.0
+	contacts = 0
+	airborne_force = false
+	for w in wheels:
+		w.rotation = Vector3.ZERO
+		w.spin = speed / RADIUS
+		var previous: Vector3 = w.global_position - linear_velocity / HZ
+		if w is Easy:
+			w.previous_global_position = previous
+			w.previous_compression = SAG * 1000
+			w.max_spring_length = TRAVEL
+			w.force_vector = Vector2.ZERO
+			w.slip_vector = Vector2.ZERO
+			w.spin_velocity_diff = 0.0
+			w.abs_enable_time = 0.0
+			w.wheel_to_body_torque_multiplier = 0.0
+			w.spring_force = 0.0
+			w.spring_current_length = TRAVEL - SAG
+		else:
+			w.prev_pos = previous
+			w.prev_spring_load_mm = SAG * 1000
+			w.force_vec = Vector3.ZERO
+			w.slip_vec = Vector2.ZERO
+			w.y_force = 0.0
+			w.spring_curr_length = TRAVEL - SAG
+	reset_physics_interpolation()
+
+func step(dt: float, gas: float, brake: float, steer: float, handbrake: bool = false) -> void:
+	delta_time += dt
+	steering = move_toward(steering, steer, dt / (0.12 if steer == 0 else 0.18))
+	var speed := -linear_velocity.dot(global_basis.z)
+	var max_angle := deg_to_rad(lerpf(32, 11, clampf(absf(speed) * 0.03, 0, 1)))
+	var ratio: float = GEARS[gear - 1] * FINAL_DRIVE
+	# Slip at the driven axle must not initiate an upshift.
+	var road_rpm := absf(speed) * ratio * 60 / (TAU * RADIUS)
+	rpm = maxf(950, absf(wheels[0].spin + wheels[1].spin) * 0.5 * ratio * 60 / TAU)
+	if shift_left == 0:
+		if road_rpm > 6100 and gear < GEARS.size():
+			gear += 1
+			shift_left = 20
+		elif road_rpm < 2400 and gear > 1:
+			gear -= 1
+			shift_left = 20
+	var t := clampf(rpm / 1000.0 - 1, 0, 5.999)
+	var torque := lerpf(TORQUE[int(t)], TORQUE[int(t)+1], fmod(t, 1))
+	var drive := torque * gas * ratio * 0.90 * 0.5 if rpm < 6900 and shift_left == 0 else 0.0
+	shift_left = maxi(0, shift_left - 1)
+	contacts = 0
+	var rolling := 0.0
+	for i in 4:
+		var w := wheels[i]
+		var front := i < 2
+		w.steer(-steering if front else 0.0, max_angle)
+		var braking := brake * 1750 * (0.68 if front else 0.32)
+		if handbrake and not front:
+			braking += 1400
+		var moment := 0.012 * ratio * ratio if front else 0.0
+		if w is Easy:
+			w.process_torque(drive if front else 0.0, moment, braking, false, dt)
+			w.process_forces(0.0, braking > 0.0, dt)
+		else:
+			w.apply_torque(drive if front else 0.0, braking, moment, dt)
+			w.apply_forces(0.0, dt)
+		if w.is_colliding():
+			contacts += 1
+			rolling += 0.029 if w.get_collider().is_in_group("Gravel") else 0.012
+		elif (w.force_vector if w is Easy else w.force_vec).length_squared() > 0.000001:
+			airborne_force = true
+	apply_central_force(-linear_velocity * linear_velocity.length() * 0.5 * 1.225 * 0.32 * 2.0)
+	apply_central_force(-global_basis.z * clampf(speed, -1, 1) * mass * 9.8 * rolling / 4)
+
+func wheel_state(w: RayCast3D) -> Dictionary:
+	if w is Easy:
+		return {"spin":w.spin, "previous_global_position":w.previous_global_position,
+			"previous_compression":w.previous_compression, "max_spring_length":w.max_spring_length,
+			"spring_current_length":w.spring_current_length, "force_vector":w.force_vector,
+			"slip_vector":w.slip_vector, "spring_force":w.spring_force,
+			"wheel_to_body_torque_multiplier":w.wheel_to_body_torque_multiplier}
+	return {"spin":w.spin, "prev_pos":w.prev_pos, "prev_spring_load_mm":w.prev_spring_load_mm,
+		"spring_curr_length":w.spring_curr_length, "force_vec":w.force_vec,
+		"slip_vec":w.slip_vec, "y_force":w.y_force}
+
+func snapshot() -> Dictionary:
+	var states: Array[Dictionary] = []
+	for w in wheels:
+		states.append(wheel_state(w))
+	return {"model":model, "transform":global_transform, "linear":linear_velocity, "angular":angular_velocity,
+		"gear":gear, "rpm":rpm, "shift":shift_left, "time":delta_time, "steer":steering,
+		"contacts":contacts, "wheels":states}
+
+func restore(s: Dictionary) -> bool:
+	if s.get("model") != model or not s.get("wheels") is Array or s.wheels.size() != 4:
+		return false
+	if not s.has_all(["transform", "linear", "angular", "time", "gear", "rpm", "shift", "steer", "contacts"]):
+		return false
+	if not s.transform is Transform3D or not s.linear is Vector3 or not s.angular is Vector3 \
+			or not s.transform.is_finite() or not s.linear.is_finite() or not s.angular.is_finite():
+		return false
+	if not s.gear is int or s.gear < 1 or s.gear > GEARS.size():
+		return false
+	for i in 4:
+		var expected := wheel_state(wheels[i])
+		if not s.wheels[i] is Dictionary or not s.wheels[i].has_all(expected.keys()):
+			return false
+		for key: String in expected:
+			if typeof(expected[key]) != typeof(s.wheels[i][key]):
+				return false
+	global_transform = s.transform
+	linear_velocity = s.linear
+	angular_velocity = s.angular
+	delta_time = s.time
+	gear = s.gear
+	rpm = s.rpm
+	shift_left = s.shift
+	steering = s.steer
+	contacts = s.contacts
+	for i in 4:
+		for key: String in wheel_state(wheels[i]):
+			wheels[i].set(key, s.wheels[i][key])
+	reset_physics_interpolation()
+	return true

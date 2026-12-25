@@ -1,0 +1,18 @@
+test_credits (test_design.CatalogTests.test_credits)
+Erfolg zahlt pro ID nur einmal die Erstprämie, danach den Wiederholungsbetrag. ... ok
+test_cups (test_design.CatalogTests.test_cups) ... ok
+test_events (test_design.CatalogTests.test_events) ... ok
+test_ids (test_design.CatalogTests.test_ids) ... ok
+test_slots_and_caps (test_design.CatalogTests.test_slots_and_caps) ... ok
+test_stock_progression (test_design.CatalogTests.test_stock_progression)
+Alle Starter und alle 3-aus-4-Kombinationen je Kapitel, ohne Käufe. ... ok
+test_lengths (test_design.KranbogenTests.test_lengths) ... ok
+test_nodes (test_design.KranbogenTests.test_nodes) ... ok
+test_committed_copy_is_current (test_import.ImportTests.test_committed_copy_is_current) ... ok
+test_copy_is_byte_identical_and_repeatable (test_import.ImportTests.test_copy_is_byte_identical_and_repeatable) ... ok
+test_missing_and_stale_copy_fail_with_fix_command (test_import.ImportTests.test_missing_and_stale_copy_fail_with_fix_command) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 0.010s
+
+OK
