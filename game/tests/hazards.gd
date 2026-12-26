@@ -107,8 +107,15 @@ func train() -> void:
 	capture("zug")
 	await ticks(94)
 	check(drive.car.systems.explosions == 1,"Zug trifft Wagen auf dem Gleis")
+	var burst := drive.trails.explosions
+	check(burst.pieces.size()==15 and burst.sources.size()==1,"Zug löst eine Explosion aus")
+	await process_frame
+	capture("zug-feuer")
 	check(drive.hud.info == "Hindernis getroffen","Ursache am Gleis")
-	await ticks(390)
+	await ticks(78)
+	await process_frame
+	capture("zug-splitter")
+	await ticks(312)
 	check(drive.car.visible and drive.car.contacts >= 2,"Rückkehr nach Zugkontakt")
 	print("Zug | Treffer ",train.hits," | Explosionen ",drive.car.systems.explosions)
 

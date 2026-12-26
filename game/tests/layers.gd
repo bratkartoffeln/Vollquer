@@ -15,6 +15,10 @@ func verify(index: int, layers: Level.Layers) -> void:
 	check(count==COUNTS[index],"Schattierte Dreiecke %d" % index)
 	check(layers.frames.get_height()==CYCLES[index],"Bildfolge %d" % index)
 	check(layers.frame_at(CYCLES[index]*layers.ticks_per_frame/36.0)==0,"Wiederholung")
+	if index==0:
+		check(layers.colors.get_pixel(0,213).is_equal_approx(Color8(255,224,0)),"Feuer statt roter Systemfarbe")
+		check(layers.colors.get_pixel(255,213).is_equal_approx(Color8(255,224,0)),"Deckender Feuerkern")
+		check(layers.colors.get_pixel(0,220)!=layers.colors.get_pixel(255,220),"Durchscheinender Rand")
 	if index==1:
 		check(layers.ticks_per_frame==20,"USA-Intervall")
 	if index==2:
@@ -79,6 +83,8 @@ func run() -> void:
 				check(layers.read(Level.path(i).get_basename()+".vqs"),"Tabellen")
 			else:
 				check(level.shade!=null,"Material %d" % i)
+				var fire := drive.trails.flashes
+				check(fire!=null and fire.get_shader_parameter("shades")==level.shade.get_shader_parameter("shades"),"Effekttabelle %d" % i)
 			if not layers:
 				continue
 			verify(i,layers)

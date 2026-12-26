@@ -10,7 +10,6 @@ var players: Array[Drive] = []
 var views: Array[SubViewport] = []
 var others: Array[Node3D] = []
 var overlay := Control.new()
-var overlays: Array[Control] = []
 var winner := -1
 var paused := false
 const Squash = preload("../tracks/squash.gd")
@@ -53,10 +52,6 @@ func _ready() -> void:
 	for i in 2:
 		players[i].trails.other = players[1-i].trails
 		players[i].race.field.duel_car = players[1-i].car
-		var effects := Control.new()
-		views[i].add_child(effects)
-		effects.draw.connect(_crashes.bind(i,effects))
-		overlays.append(effects)
 		players[i].weather.random.seed = seed_value
 	if players[1].weather.bolt:
 		players[1].weather.thunder.volume_db = -80
@@ -66,24 +61,12 @@ func _ready() -> void:
 	overlay.draw.connect(_display)
 	_sync()
 
-func _crashes(seat: int, canvas: Control) -> void:
-	var camera := players[seat].camera
-	for game in players:
-		var point := game.car.systems.crash_position
-		if game!=players[seat]:
-			point = camera.terrain*point
-		var panel := game.hud.panel
-		if game.returning and not game.returning.water and panel.sheet and camera.is_position_in_frustum(point):
-			var age := game.car.systems.tick-game.car.systems.exploded_at
-			panel.blast(canvas,camera.unproject_position(point),age,0.62)
-
 func _sync() -> void:
 	var drivers := PackedVector3Array()
 	for player in players:
 		if player.car.visible:
 			drivers.append(player.car.position)
 	for i in 2:
-		overlays[i].queue_redraw()
 		players[i].drivers = drivers
 		players[i].other_return = players[1-i].returning
 		var car := players[1-i].car

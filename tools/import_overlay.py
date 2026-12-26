@@ -68,6 +68,17 @@ def start_lights(pic):
         yield b"".join(pic[846+227*y+123:846+227*(y+1)] for y in range(139+frame*33, 172+frame*33))
 
 
+def particle_masks(folder):
+    """Preserve the indices used as SHD rows, including transparent zero."""
+    masks = bytearray()
+    for name, rows in (("BOOM", 256), ("EXSMOKE", 256), ("SMOKE", 256), ("DARKSMOK", 128)):
+        data = (folder / "GENERAL" / (name+".TEX")).read_bytes()
+        if len(data) != 256*rows:
+            raise ValueError(f"Unbekannte Effektgröße für {name}")
+        masks.extend(data)
+    return bytes(masks)
+
+
 def overlay(folder):
     palette = (folder / "sys.col").read_bytes()[8:]
     if len(palette) != 768:

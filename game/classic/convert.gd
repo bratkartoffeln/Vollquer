@@ -24,6 +24,12 @@ func _initialize() -> void:
 		quit(1)
 		return
 	save(bolt,"res://geometry/bolt.res")
+	var masks := preload("../tracks/trails.gd").particle_masks()
+	if not masks:
+		printerr("Effekttexturen fehlen oder sind ungültig")
+		quit(1)
+		return
+	save(masks,"res://assets/particles.res")
 	var tyres := preload("../tracks/tyre_bank.gd").new()
 	if not tyres.read_file(args[0].path_join("tyres.vqa")):
 		printerr("Reifengeräusche fehlen oder sind ungültig")

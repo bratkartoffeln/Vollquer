@@ -148,6 +148,7 @@ func choose(i: int, mirror := false) -> bool:
 			actor.rolling_rock = actor.kind==300
 	level.setup_surfaces(i)
 	level.setup_layers(i)
+	trails.bind_palette(level.shade)
 	camera.bind_course(level)
 	free_line = Line.new(level.route,level)
 	free_distance = 0
@@ -743,6 +744,7 @@ func _physics_process(dt: float) -> void:
 		return
 	if race.eliminated_time >= 0 and race.state == Competition.RUNNING and not car.visible:
 		car.systems.tick += 1
+		trails.advance(dt)
 		return
 	var reset := Input.is_action_just_pressed("reset_vehicle")
 	if seat:
@@ -810,6 +812,7 @@ func _physics_process(dt: float) -> void:
 		car.freeze = true
 		returning = _return_path()
 		returning.water = water
+		trails.explosions.impact(returning.origin.origin,water)
 		trails.interrupt()
 		return
 	if not car.visible:
@@ -931,5 +934,5 @@ func _process(dt: float) -> void:
 		panel.reverse = car.reversing
 		panel.high = car.gear == 2 if car.handling else hud.speed >= 100
 		panel.rpm = car.handling.dial/270 if car.handling else clampf(car.rpm/7500.0,0,1)
-		panel.effects(camera,car.systems.crash_position,-1 if car.visible or (returning and returning.water) else car.systems.tick-car.systems.exploded_at,weather.spray)
+		panel.effects(camera,weather.spray)
 	hud.queue_redraw()

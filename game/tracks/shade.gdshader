@@ -2,10 +2,7 @@ shader_type spatial;
 render_mode world_vertex_coords, unshaded, cull_disabled, fog_disabled, depth_draw_never;
 #include "tiles.gdshaderinc"
 
-uniform sampler2D background : hint_screen_texture, filter_nearest, repeat_disable;
-uniform sampler2D indices : filter_nearest, repeat_disable;
-uniform sampler2D cube : filter_nearest, repeat_disable;
-uniform sampler2D shades : source_color, filter_nearest, repeat_disable;
+#include "palette.gdshaderinc"
 uniform vec2 elevation = vec2(1.0,0.0);
 uniform vec3 driver;
 uniform bool overview;
@@ -27,15 +24,6 @@ void fragment() {
 	if (cutaway && !overview && covers_driver(world-driver, CAMERA_POSITION_WORLD-driver)) {
 		discard;
 	}
-	// The compatibility renderer already supplies display-space RGB.
-	vec3 rgb = textureLod(background, SCREEN_UV, 0.0).rgb;
-	if (!OUTPUT_IS_SRGB) {
-		rgb = mix(1.055 * pow(max(rgb, vec3(0.0)), vec3(1.0/2.4)) - 0.055,
-			rgb * 12.92, lessThanEqual(rgb, vec3(0.0031308)));
-	}
-	ivec3 cell = min(ivec3(63), (ivec3(round(clamp(rgb,0.0,1.0) * 255.0)) + 2) / 4);
-	int key = (cell.r * 64 + cell.g) * 64 + cell.b;
-	int base = int(round(texelFetch(cube, ivec2(key % 512, key / 512), 0).r * 255.0));
-	ALBEDO = texelFetch(shades, ivec2(base, mask), 0).rgb;
+	ALBEDO = lookup_shade(mask, SCREEN_UV);
 	ALPHA = 1.0;
 }
