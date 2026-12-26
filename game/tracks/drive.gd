@@ -26,7 +26,9 @@ var fleet := Fleet.new()
 var imported := false
 var safe := 0
 var last_contact := Vector3.INF
+var crash_sector := -1
 var restored_at := Vector3.ZERO
+var sparkle_until := 0
 var air := 0.0
 var footprint := AABB()
 var tipped := 0.0
@@ -39,6 +41,9 @@ var takeoff_yaw := 0.0
 var drop := 0.0
 var elapsed_time := 0.0
 var flight_velocity := Vector3.ZERO
+var flight_shift := Vector3.ZERO
+var flight_hits := 0
+var upper_deck := false
 var shell_scale := Vector3.ONE
 var shell_y := 0.0
 const Moving = preload("moving.gd")
@@ -197,17 +202,20 @@ func restore(after_crash := false) -> void:
 	var point := level.points[safe]
 	var yaw := level.angles[safe]
 	if after_crash:
-		var pose = level.recovery(level.sector_at(last_contact),car.chassis,car.height)
+		var sector := crash_sector if crash_sector>=0 else level.sector_at(last_contact)
+		var pose = level.recovery(sector,car.chassis,car.height)
 		if pose != null:
 			point = pose.origin
 			yaw = pose.basis.get_euler().y
 	last_contact = Vector3.INF
+	crash_sector = -1
 	restored_at = point
 	car.freeze = false
 	car.show()
 	car.reset_at(point+Vector3.UP*(car.height+0.16),0,yaw)
 	car.reset_physics_interpolation()
 	car.systems.shield_until = car.systems.tick+120
+	sparkle_until = car.systems.shield_until if after_crash else 0
 	car.systems.exploded_at = -1000
 	blast.show_at(0,-1,point,point.y)
 	camera.reset(yaw)
@@ -285,7 +293,11 @@ func _launch() -> void:
 		jump = i
 		takeoff = car.position
 		takeoff_yaw = car.rotation.y
+		crash_sector = -1
 		flight_velocity = planar
+		flight_shift = Vector3.ZERO
+		flight_hits = 0
+		upper_deck = level.deck_at(ramp.position)==10
 		elapsed_time = 0
 		car.freeze = true
 		car.contacts = 0
@@ -293,22 +305,65 @@ func _launch() -> void:
 		hud.info = "Sprung!"
 		return
 
+# Sweep along the path as well as downwards. A vertical probe alone
+# misses a steep cliff when the car has already crossed its face.
+func _flight_contact(start: Vector3, end: Vector3) -> void:
+	if level.contact_ids.is_empty():
+		return
+	var space := get_world_3d().direct_space_state
+	var ray := PhysicsRayQueryParameters3D.create(start,end,Level.ROCK|Level.CROSSING)
+	var hit := space.intersect_ray(ray)
+	if not hit:
+		return
+	var code: int = hit.collider.get_meta("contact_code")
+	var normal: Vector3 = hit.normal
+	if upper_deck and code in [110,131]:
+		crash_sector = level.crossing_at(hit.position,normal)
+	if absf(normal.y)<0.70 and code!=131:
+		var side := normal.slide(Vector3.UP).normalized()
+		var speed := -flight_velocity.dot(side)
+		if speed<=0:
+			return
+		# Preserve motion along the face and deflect away from it. Keep
+		# the vertical trajectory and its elapsed time through the impact.
+		var change := side*speed*1.08
+		flight_velocity += change
+		var correction: Vector3 = side*(0.05+(hit.position-end).dot(side))
+		car.position += correction
+		flight_shift += correction-change*TRAVEL*elapsed_time
+		flight_hits += 1
+	elif upper_deck and code in [110,131] and end.y<start.y:
+		_missed("Ins Wasser gefallen" if code==131 else "Am Felsen abgestürzt")
+
+func _missed(reason: String) -> void:
+	car.systems.wreck(reason)
+	jump = -1
+
 func _fly(dt: float) -> void:
-	var previous := car.position.y-car.height
+	var previous := car.position-Vector3.UP*car.height
 	elapsed_time += dt
 	# Closed form of d += 0.2, y -= d. Evaluate between original steps
 	# so that neither frame rate nor the Godot physics tick changes range.
 	var steps := elapsed_time/STEP
 	var fall := (drop+GRAVITY*(steps+1)*0.5)*steps*UNIT
 	var vertical := -(drop+GRAVITY*steps)*UNIT/STEP
-	car.position = takeoff+flight_velocity*TRAVEL*elapsed_time-Vector3.UP*fall
+	car.position = takeoff+flight_shift+flight_velocity*TRAVEL*elapsed_time-Vector3.UP*fall
 	car.rotation = Vector3(clampf(atan2(vertical,flight_velocity.length()),-0.45,0.45),takeoff_yaw,0)
 	camera.ground_y = car.position.y-car.height
+	_flight_contact(previous,car.position-Vector3.UP*car.height)
+	if jump<0:
+		return
 	var bottom := car.position-Vector3.UP*car.height
 	var ray := PhysicsRayQueryParameters3D.create(
-		Vector3(bottom.x,previous+STEP_UP,bottom.z),bottom,1)
+		Vector3(bottom.x,previous.y+STEP_UP,bottom.z),bottom,1)
 	var road := get_world_3d().direct_space_state.intersect_ray(ray)
 	if vertical<=0 and road and road.normal.y>0.45:
+		# A lower road (20..29) is drivable from below. Falling onto it
+		# from the upper ramp triggers the original landing check.
+		if upper_deck and level.deck_at(road.position)==20:
+			crash_sector = level.sector_at(road.position)
+			_missed("Sprung verfehlt")
+			return
 		var normal: Vector3 = road.normal
 		var forward := Vector3.FORWARD.rotated(Vector3.UP,takeoff_yaw)
 		car.position = road.position
@@ -324,6 +379,7 @@ func _fly(dt: float) -> void:
 		car.angular_velocity = Vector3.ZERO
 		car.reset_wheels(flight_velocity.length())
 		car.systems.landings += 1
+		crash_sector = -1
 		last_contact = road.position
 		jump = -1
 		hud.info = ""
@@ -488,6 +544,7 @@ func _physics_process(dt: float) -> void:
 	var grounded := car.contacts >= 2
 	air = 0.0 if grounded else air+dt
 	if grounded and car.visible and not s.wrecked:
+		crash_sector = -1
 		for wheel in car.wheels:
 			if wheel.is_colliding() and wheel.get_collision_normal().y > 0.45:
 				last_contact = wheel.get_collision_point()
@@ -531,6 +588,8 @@ func _physics_process(dt: float) -> void:
 	s.power(boost,grounded,car.linear_velocity.length()*3.6)
 	frame.apply(car,dt)
 	trails.sample(car,frame,footprint)
+	if s.tick<sparkle_until and s.tick%4==0:
+		trails.recovery(car.transform.translated_local(Vector3.DOWN*car.height),footprint)
 	if model == 3+8:
 		for i in [2,3]:
 			var pivot := car.rims[i]
