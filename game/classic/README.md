@@ -28,7 +28,9 @@ Einsteiger fahren fünf Kurse, Amateure sechs, Profis und die Spiegelklasse sieb
 
 Halte zum Bremsen die Pfeiltaste nach unten oder S. In einer Kurve rutscht der Wagen bei blockierten Rädern in seiner bisherigen Bewegungsrichtung weiter und kann sich dabei drehen. Lässt du die Bremse los, greift die Lenkung wieder. Hältst du die Taste bis zum Stillstand gedrückt, fährt der Wagen anschließend rückwärts.
 
-Im lokalen Duell gelten die Tastaturbelegungen beider Spieler. In der Standardbelegung fährt Spieler 1 mit den Pfeiltasten und zündet den Turbo mit der rechten Umschalttaste. Spieler 2 lenkt mit C und B, gibt mit F Gas, bremst mit V und zündet den Turbo mit Z. Die Handbremsen liegen auf Leertaste und Enter, das Zurücksetzen auf R und K. Esc pausiert beide Ansichten. Beide Ansichten teilen Zeit, Fahrzeugpositionen, Bremsspuren, Turbosterne, Explosionen und Blitze. Bewegliche Kleinteile werden pro Ansicht berechnet.
+Im lokalen Duell fährt Spieler 1 rechts und Spieler 2 links. Vier KI-Fahrer starten hinter euch. Beide Ansichten zeigen die Platzierung im Sechserfeld und eine eigene Minimap. Das Duell endet, sobald einer von euch das Rennen beendet. Ein Duellsieg ist auch möglich, wenn ein KI-Fahrer vor euch ins Ziel kommt.
+
+Im Duell gelten die Tastaturbelegungen beider Spieler. In der Standardbelegung fährt Spieler 1 mit den Pfeiltasten und zündet den Turbo mit der rechten Umschalttaste. Spieler 2 lenkt mit C und B, gibt mit F Gas, bremst mit V und zündet den Turbo mit Z. Die Handbremsen liegen auf Leertaste und Enter, das Zurücksetzen auf R und K. Esc pausiert beide Ansichten. Beide Ansichten teilen Zeit, Fahrzeugpositionen, Bremsspuren, Turbosterne, Explosionen und Blitze. Auch angestoßene Hütchen und Steine bewegen sich für beide Fahrer gleich.
 
 Beim Zugtreffer fliegen 15 Splitter vom Aufprallort weg. Die Splitter hinterlassen kleine Feuerbälle. Aus dem Zentrum steigt Rauch auf. Die Farben an den Rändern hängen von der jeweiligen Strecke und dem Hintergrund ab. Im Wasser entsteht eine Fontäne.
 

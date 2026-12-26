@@ -36,6 +36,7 @@ var phase := 0.0
 var charged := true
 var free_drive := false
 var show_points := false
+var split := false
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -153,10 +154,11 @@ func _indexed() -> void:
 		board.draw(self)
 		return
 	var data := instruments
+	var center := 480 if split else 640
 	if arrow_tip.is_finite():
 		var extent := Vector2(72,66)*SCALE
-		draw_texture_rect_region(masks,Rect2(arrow_tip-extent*Vector2(0.5,1),extent),Rect2(416,208,44,38))
-	var origin := Vector2(1280,664 if free_drive else 720)
+		draw_texture_rect_region(masks,Rect2(arrow_tip/scale-extent*Vector2(0.5,1),extent),Rect2(416,208,44,38))
+	var origin := Vector2(960,1080) if split else Vector2(1280,664 if free_drive else 720)
 	if pursuit.field and pursuit.texture:
 		pursuit.draw(self,masks,board.initials)
 	else:
@@ -166,12 +168,12 @@ func _indexed() -> void:
 		for row in lap_count():
 			_time_at(data.labels[1+row],lap_seconds(row))
 		if rank>0 and rank<=6:
-			_part(Vector2(12,490)*SCALE,data.rect(2))
-			_part(Vector2(16,520)*SCALE,Rect2(256+(rank-1)*46,384,46,66))
+			_part(Vector2(12,790 if split else 490)*SCALE,data.rect(2))
+			_part(Vector2(16,820 if split else 520)*SCALE,Rect2(256+(rank-1)*46,384,46,66))
 	if warning>=0:
 		var sign := data.rect(34)
 		sign.position += Vector2(512+warning%4*sign.size.x,(warning>>2)*sign.size.y)
-		_part(Vector2(640-sign.size.x*SCALE*0.5,data.positions[27]*SCALE),sign)
+		_part(Vector2(center-sign.size.x*SCALE*0.5,data.positions[27]*SCALE),sign)
 	_part(origin+data.anchor(5)*SCALE,data.rect(3))
 	var axis := origin+data.anchor(9)*SCALE
 	var dir := Vector2.DOWN.rotated(clampf(rpm,0,1)*1.5*PI)
@@ -190,7 +192,7 @@ func _indexed() -> void:
 		var line := 0
 		for i in 2:
 			if lap_notice if i==0 else total_notice:
-				draw_texture_rect_region(notices,Rect2(640-80*SCALE,(564-line*24)*SCALE,160*SCALE,12*SCALE),Rect2(0,i*12,160,12))
+				draw_texture_rect_region(notices,Rect2(center-80*SCALE,origin.y-(36+line*24)*SCALE,160*SCALE,12*SCALE),Rect2(0,i*12,160,12))
 				line += 1
 	if laurels and rank in [1,2,3] and award_scale>0:
 		var factor := award_scale*SCALE

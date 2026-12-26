@@ -58,6 +58,16 @@ const Duel = preload("../classic/duel.gd")
 func duel() -> void:
 	var pair := load("res://classic/duel.tscn").instantiate() as Duel
 	root.add_child(pair)
+	check(pair.views[0].size==Vector2i(640,720) and pair.views[1].size==pair.views[0].size
+		and pair.views[0].get_parent().position.x==640 and pair.views[1].get_parent().position.x==0,
+		"Zwei volle Bildhöhen mit Spieler eins rechts")
+	check(pair.field.cars.size()==6 and pair.rivals.size()==4 and pair.field.effects[1].driver==null,
+		"Zwei Spieler und vier gemeinsame Gegner")
+	for i in 2:
+		var player := pair.players[i]
+		check(player.hud.panel.split and player.hud.panel.is_visible_in_tree(),"Instrumente in Ansicht %d" % i)
+		check(player.car.handling.field_size==6 and player.car.handling.human_count==2,"Fahrtabelle für zwei Spieler")
+	var initial := pair.field.progress.duplicate()
 	var shift := InputEventKey.new()
 	shift.keycode = KEY_SHIFT
 	shift.location = KEY_LOCATION_RIGHT
@@ -74,6 +84,8 @@ func duel() -> void:
 	pair._input(shift)
 	for i in ceili(pair.players[0].race.duration*120)+20:
 		await physics_frame
+		if i==435:
+			capture("duell-start")
 	check(pair.players.size()==2 and pair.players[0].race.state==Race.RUNNING,"Duell")
 	check(pair.players[0].car.handling.place_bonus==0 and pair.players[1].car.handling.place_bonus==1.5,
 		"Getrennte Zuschläge nach Startposition")
@@ -100,6 +112,11 @@ func duel() -> void:
 	for i in 84:
 		await physics_frame
 	await shot("duell-unfall")
+	for j in 4:
+		var id := j+2
+		check(pair.field.effects[id].driver!=null and pair.field.progress[id]>initial[id]+10 and pair.field.speed[id]>0,"Aktiver KI-Fahrer %d" % id)
+		check(pair.rivals[j].transform==pair.field.cars[id].transform and pair.rivals[j].visible==pair.field.cars[id].visible,
+			"Gleiche Position und Ausrichtung in beiden Ansichten %d" % id)
 	var burst := first.trails.explosions
 	check(burst.pieces.size()==15 and pair.players[1].trails.other.explosions==burst,"Dieselben Splitter in beiden Ansichten")
 	pair._unhandled_input(pause)
@@ -124,6 +141,49 @@ func duel() -> void:
 	for i in 3:
 		await physics_frame
 	check(pair.winner==1,"Duellsieg")
+	pair.queue_free()
+	await process_frame
+
+func split_race() -> void:
+	set_meta("duel",[0,1,5,3,true,2])
+	var pair := load("res://classic/duel.tscn").instantiate() as Duel
+	root.add_child(pair)
+	remove_meta("duel")
+	var field := pair.field
+	var first := pair.players[0]
+	var second := pair.players[1]
+	check(Array(field.models)==[6,1,9,4,7,3],"Windows-Startfeld Monster und Banana")
+	for i in 2:
+		pair.players[i].preferences.values["gas"+str(i)] = 0
+	for tick in ceili(first.race.duration*120)+230:
+		await physics_frame
+	await shot("duell-feld")
+	check(first.race.duel_place!=second.race.duel_place and field.order[0]>=2,"KI überholt die Spieler")
+	var car := second.car
+	var found := false
+	for prop in second.level.actors:
+		if prop.kind!=154 or not prop.contact_enabled:
+			continue
+		var at := prop.position
+		car.transform = Transform3D(Basis.IDENTITY,at+Vector3(0,car.height,1.25-second.footprint.position.z))
+		car.linear_velocity = Vector3.FORWARD*26
+		found = prop.contact(car,second.footprint)
+		if found:
+			for tick in 9:
+				await physics_frame
+			check(prop.transform==prop.shared_prop.transform and prop.position!=at and prop.hits==1,"Ein gemeinsamer Hütchentreffer")
+			break
+	check(found,"Spieler zwei trifft ein Hütchen")
+	var rival := field.cars[2]
+	car.transform = Transform3D(Basis.IDENTITY,rival.position+Vector3.UP*(car.height+0.9))
+	car.linear_velocity = Vector3.DOWN*4
+	field._collide(first.car)
+	pair._sync()
+	check(field.effects[2].flat>0 and pair.rivals[0].get_child(0).scale.is_equal_approx(Duel.Squash.SCALE),
+		"Spieler zwei landet auf dem KI-Wagen in beiden Ansichten")
+	field._crash(3,true)
+	pair._sync()
+	check(not field.cars[3].visible and not pair.rivals[1].visible,"Gemeinsamer KI-Unfall")
 	pair.queue_free()
 	await process_frame
 
@@ -239,6 +299,7 @@ func run() -> void:
 	game.queue_free()
 	await process_frame
 	await duel()
+	await split_race()
 	await direct_start()
 	if DisplayServer.get_name()!="headless":
 		OS.delay_msec(300)

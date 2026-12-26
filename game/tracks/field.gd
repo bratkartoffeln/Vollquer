@@ -45,6 +45,13 @@ var speed := PackedFloat32Array([0])
 var lane := PackedFloat32Array([0])
 var course: Level
 var duel_car: Car
+# The right view integrates both humans and four opponents. The left
+# view observes its own laps and uses the same cars for clearance.
+var first_cpu := 1
+var duel_field # The primary Field, only set on the second view.
+var second_velocity := Vector3.INF
+var second_elapsed := 0.0
+signal second_contact(body: Contact.Body)
 var return_curve := PackedByteArray()
 var guard := PackedFloat32Array([0])
 var profiles := PackedFloat32Array()
@@ -107,7 +114,7 @@ static func vehicle(fleet: Fleet, slot: int, ghost := false) -> Node3D:
 		node.add_child(part)
 	return node
 
-func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0) -> void:
+func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0, second := -1) -> void:
 	course = level
 	return_curve = fleet.return_curve
 	line = Line.new(level.route,level)
@@ -120,8 +127,12 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0) -> v
 		var edge := level.gate_edges[road.exit].slide(Vector3.UP)*MERGE_OFFSET
 		if level.sector_at(gate)<0 and level.sector_at(gate+edge)>=0 and level.sector_at(gate-edge)>=0:
 			divided_merges.append(road)
+	var split: Array[int] = []
+	if second>=0:
+		first_cpu = 2
+		split = fleet.split_grid(player,second,skill)
 	if fleet.physical:
-		fleet.handling.prepare(1 if solo else 6)
+		fleet.handling.prepare(1 if solo else 6,first_cpu)
 		motion_scale = Car.Handling.TRAVEL
 	if level.surface_grid and level.surface_grid.slot_count and fleet.physical:
 		for i in (1 if solo else 6):
@@ -148,7 +159,7 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0) -> v
 			profiles.clear()
 			break
 	for i in range(1,6):
-		var id: int = fleet.opponent(player,skill,i)
+		var id: int = split[i] if second>=0 else fleet.opponent(player,skill,i)
 		var rival := vehicle(fleet,id)
 		level.add_child(rival)
 		cars.append(rival)
@@ -164,6 +175,9 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0) -> v
 		state.flight.configure(fleet.meshes[id*5].get_aabb(),level)
 		state.flight.mass = bodies[i].mass
 		state.flight.rail_sound.connect(rail_sound.emit)
+		if i<first_cpu:
+			effects.append(state)
+			continue
 		if fleet.physical and level.lookahead.size()==6 and level.driving_profiles.size()==99 \
 				and level.preferences.size()==11 and level.gate_edges.size()==level.route.size()+level.side_route.size():
 			state.driver = Driver.new()
@@ -390,6 +404,10 @@ func _air_step(i: int, level: Level, dt: float, listener := Vector3.ZERO) -> voi
 
 func covered(i: int, car: Car) -> bool:
 	var at := cars[i].position if i else car.position
+	if duel_field:
+		for j in range(duel_field.first_cpu,duel_field.cars.size()):
+			if duel_field.cars[j].visible and Squash.near(at,duel_field.cars[j].position):
+				return true
 	if is_instance_valid(duel_car) and duel_car.visible and Squash.near(at,duel_car.position):
 		return true
 	for j in order:
@@ -572,6 +590,10 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 			_observe(0,car.flight.road_slots,true,pursuit)
 		time_left = fposmod(time_left,STEP)
 		return player_flight
+	if first_cpu==2 and duel_car.visible:
+		progress[1] = line.project(duel_car.position,progress[1])
+		if not racers.is_empty() and not second_velocity.is_finite() and time_left<STEP-1e-9:
+			_observe(1,duel_car.flight.road_slots,false,false)
 	# A player can cross the finish line between two rival updates.
 	if time_left<STEP-1e-9 and car.visible:
 		_rank(pursuit)
@@ -586,7 +608,7 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 	# Keep display positions separate from collision and road queries.
 	# Never blend across the hidden part of a return to the course.
 	var weight := clampf(time_left/STEP,0,1)
-	for i in range(1,cars.size()):
+	for i in range(first_cpu,cars.size()):
 		var effect := effects[i]
 		var point := cars[i].position
 		effect.view_from = effect.view_to
@@ -611,9 +633,11 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 	var due := decisions(dt)
 	if not racers.is_empty() and car.visible and not player_flight.is_finite():
 		_observe(0,car.flight.road_slots,true,pursuit)
+	if first_cpu==2 and not racers.is_empty() and duel_car.visible and not second_velocity.is_finite():
+		_observe(1,duel_car.flight.road_slots,true,false)
 	# Racing position changes during overtaking. Body updates still
 	# visit the original grid slots in order (0x42262f..0x4228f4).
-	for i in range(1,cars.size()):
+	for i in range(first_cpu,cars.size()):
 		if not order.has(i):
 			continue
 		var node := cars[i]
@@ -794,6 +818,10 @@ func pursuit_result(place: int) -> int:
 	return dropped[index] if index>=0 and index<dropped.size() else -1
 
 func occupied(i: int, path: ReturnPath, car: Car) -> bool:
+	if duel_field:
+		for j in range(duel_field.first_cpu,duel_field.cars.size()):
+			if duel_field.cars[j].visible and path.near(duel_field.cars[j].position):
+				return true
 	if is_instance_valid(duel_car) and duel_car.visible and path.near(duel_car.position-Vector3.UP*duel_car.height):
 		return true
 	for j in order:
@@ -915,7 +943,7 @@ func react(i: int, kind: int, actor: Moving = null) -> void:
 
 func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 	for i in order:
-		if not i:
+		if i<first_cpu:
 			continue
 		var node := cars[i]
 		var effect := effects[i]
@@ -998,7 +1026,9 @@ func _collide(car: Car, player_flight := Vector3.INF, dt := RivalFlight.RAIL_STE
 	if order.size() < 2:
 		return player_flight
 	bodies[0].read_player(car,player_flight*motion_scale,player_elapsed)
-	for i in range(1,cars.size()):
+	if first_cpu==2:
+		bodies[1].read_player(duel_car,second_velocity*motion_scale,second_elapsed)
+	for i in range(first_cpu,cars.size()):
 		var body := bodies[i]
 		var node := cars[i]
 		body.active = node.visible and not effects[i].returning and effects[i].airtime<=0 and effects[i].flat<=0
@@ -1025,6 +1055,7 @@ func _collide(car: Car, player_flight := Vector3.INF, dt := RivalFlight.RAIL_STE
 					_project(i)
 					rail_sound.emit(node.position,hit.closing)
 	var player_hit := false
+	var second_hit := false
 	# Keep the world-space offsets when resolving contacts with multiple cars.
 	for iteration in 4:
 		var changed := 0
@@ -1039,13 +1070,17 @@ func _collide(car: Car, player_flight := Vector3.INF, dt := RivalFlight.RAIL_STE
 					pinned.active = false
 					if pinned==bodies[0]:
 						car.squash()
+					elif first_cpu==2 and pinned==bodies[1]:
+						duel_car.squash()
 					else:
 						_flatten(i if pinned==bodies[i] else j)
 		if not changed:
 			break
 		if changed & 1:
 			player_hit = true
-		for i in range(1,bodies.size()):
+		if first_cpu==2 and changed & 2:
+			second_hit = true
+		for i in range(first_cpu,bodies.size()):
 			if not (changed & (1<<i)):
 				continue
 			var node := cars[i]
@@ -1058,6 +1093,8 @@ func _collide(car: Car, player_flight := Vector3.INF, dt := RivalFlight.RAIL_STE
 				speed[i] = flight.velocity.length()
 				continue
 			_project(i)
+	if second_hit:
+		second_contact.emit(bodies[1])
 	if player_hit:
 		if player_flight.is_finite():
 			car.position = bodies[0].pose.origin+Vector3.UP*car.height

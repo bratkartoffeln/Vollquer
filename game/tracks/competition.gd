@@ -41,6 +41,7 @@ var config := ConfigFile.new()
 var save_path := "user://serie.cfg"
 var duel := false
 var duel_place := 1
+var second_model := -1
 var show_ghost := true
 var ghost: Node3D
 var samples := PackedVector4Array()
@@ -243,7 +244,10 @@ func start() -> void:
 		field.impact.connect(host.fx.rival_impact)
 		field.landing_sound.connect(host.fx.landing)
 		field.restart_sound.connect(host.fx.restart_sound)
-	field.setup(host.level,host.fleet,Fleet.ORDER[slot],mode==TRIAL or duel,skill)
+	field.setup(host.level,host.fleet,Fleet.ORDER[slot],mode==TRIAL or (duel and second_model<0),skill,second_model)
+	if duel and second_model<0 and host.car.handling:
+		# The second view has its own lap counter but uses the same engine table.
+		host.car.handling.prepare(6,2)
 	if host.fx:
 		host.fx.rivals(host.fleet,field)
 	if field.line.length < 50:
@@ -452,7 +456,7 @@ func finish() -> void:
 		host.car.freeze = true
 	if mode!=PURSUIT:
 		field.finish_times[0] = time
-	var place := field.order.find(0)+1
+	var place := duel_place if duel else field.order.find(0)+1
 	result = "Platz %d    ·    %.2f s" % [place,time]
 	if mode == PURSUIT:
 		result = "Ausgeschieden   ·   Platz %d" % field.pursuit_place(0) if field.eliminated else "Überlebt!   ·   Platz 1"

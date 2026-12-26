@@ -132,7 +132,7 @@ func duel() -> void:
 	var b := pair.players[1].car
 	b.position = a.position+Vector3.UP*0.9
 	b.linear_velocity.y = -4
-	pair._physics_process(1.0/120)
+	await ticks(3) # The common six-car contact pass runs at 72 Hz.
 	check(a.flattened() and not b.flattened(),"Treffer im Duell")
 	check(pair.others[1].get_child(0).scale.is_equal_approx(Squash.SCALE),"Platter Wagen in zweiter Ansicht")
 	pair.queue_free()

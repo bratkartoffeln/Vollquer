@@ -118,6 +118,24 @@ func opponent(player: int, skill: int, position: int) -> int:
 	var id := rival_order[index+position-1]
 	return rival_order[index+5] if id==player else id
 
+# 0x41963c..0x419717. Use four regular picks in a split race.
+# Both occupied models are skipped, even in the reserve list.
+func split_grid(first: int, second: int, skill: int) -> Array[int]:
+	var grid: Array[int] = [first,second]
+	var table := rival_order.slice(10*skill,10*skill+10)
+	if table.is_empty():
+		table = PackedByteArray(ORDER)
+	var reserve := 5
+	for i in 4:
+		var model := table[i]
+		if model==first or model==second:
+			while table[reserve]==first or table[reserve]==second:
+				reserve += 1
+			model = table[reserve]
+			reserve += 1
+		grid.append(model)
+	return grid
+
 func native_fleet() -> bool:
 	rules = load("res://classic/rules.tres")
 	if not rules or rules.car_scenes.size()!=11 or rules.surface_grip.size()!=10 or rules.track_names.size()!=7:
