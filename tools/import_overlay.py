@@ -511,6 +511,47 @@ def ceremony_data(folder, exe):
     return bytes(atlas+widths)+b"".join(value.ljust(100, b"\0") for value in texts)
 
 
+def pursuit_data(folder, exe):
+    """0x41ee85. Original course markers and the elimination animation."""
+    pic = (folder / "N_pangfx.pic").read_bytes()
+    if len(pic) != 846+227*271 or struct.unpack_from("<HH", pic, 6) != (227, 271):
+        raise ValueError("Unbekannte Verfolgergrafik")
+    atlas = bytearray(256*160)
+
+    def put(x, y, w, h, offset, source=pic, stride=227):
+        for j in range(h):
+            start = offset+j*stride
+            row = source[start:start+w]
+            if len(row) != w:
+                raise ValueError("Unvollständige Verfolgergrafik")
+            atlas[(y+j)*256+x:(y+j)*256+x+w] = row
+
+    for i in range(11):
+        put(i*12, 0, 12, 17, 0x7e98+(i//4)*12+(i%4)*17*227)
+    put(132, 0, 17, 12, 0xbae4)
+    for i in range(10):
+        put(i*24, 17, 24, 23, 0x3a1+(i//5)*23*227+(i%5)*24)
+    pos = (folder / "fonts/POS_H.LFT").read_bytes()
+    slash = ord("/")-32
+    if len(pos) < 2124 or pos[10] != 66 or struct.unpack_from("<H", pos, 1676+2*slash)[0] != 36:
+        raise ValueError("Unbekannter Schrägstrich")
+    put(0, 40, 36, 66, 2124+struct.unpack_from("<I", pos, 12+4*slash)[0], pos, 36)
+
+    labels = [exe[p:p+32].split(b"\0")[0] for p in (0x97eb4, 0x979c0)]
+    labels += [exe[0x7aea8-i*4:0x7aeab-i*4] for i in range(11)]
+    if (any(not s or len(s)>=32 or not all(32<=c<127 for c in s) for s in labels)
+            or not labels[1].startswith(b"%s ") or b"%" in labels[1][2:]):
+        raise ValueError("Unbekannte Verfolgertexte")
+    font = (folder / "fonts/small.LFT").read_bytes()
+    widths = bytearray(96)
+    widths[0] = 4
+    for code in set(b"".join(labels).replace(b"%s", b"")+b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")-{32}:
+        w, h, pixels = result_glyph(font, code, 12)
+        widths[code-32] = w
+        put(48+((code-32)%12)*16, 40+((code-32)//12)*12, w, h, 0, pixels, w)
+    return bytes(atlas+widths)+b"".join(s.ljust(32, b"\0") for s in labels)
+
+
 def instrument_data(folder, exe, tracks):
     """High-resolution windows, offsets, masks and track-specific PAN colours."""
     rectangles = exe[0x96110:0x96340]  # 0x497910, 35 rectangles
@@ -524,7 +565,7 @@ def instrument_data(folder, exe, tracks):
     if struct.unpack_from("<4i", rectangles, 48) != (0, 72, 157, 130):
         raise ValueError("Unbekannte Instrumentenversion")
     sheet, _ = panel_indices(folder)
-    data = bytearray(b"VQP8"+rectangles+offsets+labels+sheet)
+    data = bytearray(b"VQP9"+rectangles+offsets+labels+sheet)
     files = {(p.stem.lower(), p.suffix.lower()): p for p in (folder / "LEVELS").glob("*/*")}
     for track in tracks:
         colors = files[track, ".col"].read_bytes()[8:]
@@ -543,6 +584,7 @@ def instrument_data(folder, exe, tracks):
     data.extend(results_sheet(folder, exe))
     data.extend(result_cameras(exe))
     data.extend(ceremony_data(folder, exe))
+    data.extend(pursuit_data(folder, exe))
     return bytes(data)
 
 

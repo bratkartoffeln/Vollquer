@@ -47,9 +47,12 @@ var guard := PackedFloat32Array([0])
 var profiles := PackedFloat32Array()
 var completed := 0
 var quarters := 0
-var cutoff := 0
+# Oldest elimination first. The first entry always owns last place.
+signal knockout(driver: int, point: Vector3)
+var dropped: Array[int] = []
+var dropped_at: Array[float] = []
 var eliminated := false
-var bomb := -1
+var last_driver := -1
 var pace := 1.0
 var axles := PackedVector2Array()
 # Windows 0x4225f0 and 0x42354d consume half a 36 Hz interval per pass.
@@ -569,7 +572,7 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 		player_flight = _step(level,car,difficulty,pursuit,player_flight,player_elapsed)
 		if player_flight.is_finite() and order.size()>1:
 			car.flight.redirect(bodies[0].spin,player_elapsed)
-		if pursuit and (eliminated or order.size()==1):
+		if pursuit and order.size()==1:
 			break
 	# Keep display positions separate from collision and road queries.
 	# Never blend across the hidden part of a return to the course.
@@ -732,22 +735,54 @@ func _ahead(a: int, b: int) -> bool:
 	var gap := first.score()-second.score()
 	return a<b if gap==0 else gap>0
 
+func _lap(i: int) -> int:
+	if racers.is_empty():
+		return maxi(0,floori(progress[i]/line.length))
+	return racers[i].laps
+
 func _rank(pursuit: bool) -> void:
 	if racers.is_empty():
 		order.sort_custom(func(a,b): return progress[a]>progress[b])
 	elif physics_ticks>=Standing.GRID_TICKS or placed:
 		order.sort_custom(_ahead)
-	if pursuit and order.size()>1:
-		var leader := order[0]
-		var crossed := progress[leader]>=(cutoff+1)*line.length if racers.is_empty() else racers[leader].laps>cutoff
-		if crossed:
-			cutoff += 1
-			var loser: int = order.pop_back()
-			if loser:
-				cars[loser].hide()
-			else:
-				eliminated = true
-		bomb = order.back() if order.size()>1 else -1
+	if not pursuit or order.size()<=1:
+		return
+	last_driver = order.back()
+	# 0x423590 counts the active cars below the highest lap. When
+	# two are still behind, either of them can still save their place.
+	var highest := 0
+	var behind := 0
+	var loser := -1
+	for i in order:
+		highest = maxi(highest,_lap(i))
+	for i in order:
+		if _lap(i)<highest:
+			behind += 1
+			loser = i
+			if behind>1:
+				return
+	if behind!=1:
+		return
+	order.erase(loser)
+	dropped.append(loser)
+	dropped_at.append(race_clock)
+	last_driver = order.back() if order.size()>1 else -1
+	if loser:
+		cars[loser].hide()
+		effects[loser].returning = null
+	else:
+		eliminated = true
+	knockout.emit(loser,cars[loser].position if loser else Vector3.ZERO)
+
+func pursuit_place(i: int) -> int:
+	var out := dropped.find(i)
+	return models.size()-out if out>=0 else order.find(i)+1
+
+func pursuit_result(place: int) -> int:
+	if place==1 and order.size()==1:
+		return order[0]
+	var index := models.size()-place
+	return dropped[index] if index>=0 and index<dropped.size() else -1
 
 func occupied(i: int, path: ReturnPath, car: Car) -> bool:
 	if is_instance_valid(duel_car) and duel_car.visible and path.near(duel_car.position-Vector3.UP*duel_car.height):

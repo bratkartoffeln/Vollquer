@@ -12,9 +12,10 @@ from tools import import_overlay, local_game
 
 
 class LocalGameTests(unittest.TestCase):
+    @patch.object(import_overlay, "pursuit_data", return_value=bytes(256*160+96+13*32))
     @patch.object(import_overlay, "ceremony_data", return_value=bytes(256*512+96+1600))
     @patch.object(import_overlay, "panel_indices", return_value=(bytes(1024*512), None))
-    def test_instrument_table_preserves_background_and_fill(self, _indices, _ceremony):
+    def test_instrument_table_preserves_background_and_fill(self, _indices, _ceremony, _pursuit):
         exe = bytearray(0x96cd0+420)
         views = [struct.pack("<5f", 20000+i, 300, 24000, 0.9, i%6) for i in range(21)]
         exe[0x96cd0:] = b"".join(views)
@@ -37,7 +38,8 @@ class LocalGameTests(unittest.TestCase):
             (Path(temp)/"N_sysg_2.pic").write_bytes(pic)
             with patch.object(import_overlay, "results_sheet", return_value=bytes(12+320*1098)):
                 data = import_overlay.instrument_data(Path(temp), exe, ["ice"])
-            self.assertEqual(data[:4], b"VQP8")
+            self.assertEqual(data[:4], b"VQP9")
+            data = data[:-(256*160+96+13*32)]
             data = data[:-(256*512+96+1600)]
             self.assertEqual(data[-420:], b"".join(views))
             data = data[:-420-12-320*1098]
@@ -266,6 +268,35 @@ class LocalGameTests(unittest.TestCase):
         exe[0x966e0] = 1
         with self.assertRaises(ValueError):
             import_overlay.splash_frames(image, exe)
+
+    def test_pursuit_markers_and_notice_validation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            (path/"fonts").mkdir()
+            pic = bytearray(846+227*271)
+            struct.pack_into("<HH", pic, 6, 227, 271)
+            pic[0x7e98+2*12+2*17*227] = 193
+            pic[0x3a1+4*24+23*227] = 228
+            pic[0xbae4] = 250
+            (path/"N_pangfx.pic").write_bytes(pic)
+            pos = bytearray(2124+36*66)
+            pos[10] = 66
+            struct.pack_into("<H", pos, 1676+2*15, 36)
+            pos[-1] = 42
+            (path/"fonts/POS_H.LFT").write_bytes(pos)
+            (path/"fonts/small.LFT").write_bytes(b"")
+            exe = bytearray(0x98000)
+            exe[0x97eb4:0x97eb8] = b"LAST"
+            exe[0x979c0:0x979c6] = b"%s OUT"
+            for i in range(11):
+                exe[0x7aea8-i*4:0x7aeab-i*4] = b"CAR"
+            with patch.object(import_overlay, "result_glyph", return_value=(8, 12, bytes(96))):
+                block = import_overlay.pursuit_data(path, exe)
+                self.assertEqual(len(block), 256*160+96+13*32)
+                self.assertEqual([block[i] for i in (120, 17*256+216, 132, 105*256+35)], [193, 228, 250, 42])
+                exe[0x979c0] = 0
+                with self.assertRaisesRegex(ValueError, "Verfolgertexte"):
+                    import_overlay.pursuit_data(path, exe)
 
     def test_splash_sample_preserves_unsigned_pcm(self):
         patch = bytearray(335)

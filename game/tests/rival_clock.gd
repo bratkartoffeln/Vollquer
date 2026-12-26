@@ -64,15 +64,17 @@ func finish_between_steps() -> void:
 	var car := drive.car
 	car.show()
 	car.freeze = true
+	for i in range(1,5):
+		field.racers[i].laps = 1
 	field.racers[0].quarters = 3
 	field.racers[0].last_probe = field.racers[0].count-1
 	car.flight.road_slots = PackedInt32Array([178,178,0,0])
 	field.progress[0] = field.line.length-1
 	car.position = field.line.at(1)
 	field.advance(Field.STEP*0.5,drive.level,car,2,true)
-	check(field.physics_ticks==0 and field.cutoff==1 and field.order.size()==5,"Überfahrt zwischen zwei Schritten")
+	check(field.physics_ticks==0 and field.dropped==[5] and field.order.size()==5,"Überfahrt zwischen zwei Schritten")
 	field.advance(Field.STEP*0.5,drive.level,car,2,true)
-	check(field.physics_ticks==1 and field.cutoff==1 and field.order.size()==5,"Keine doppelte Ausscheidung")
+	check(field.physics_ticks==1 and field.dropped==[5] and field.order.size()==5,"Keine doppelte Ausscheidung")
 
 func flight_between_steps() -> void:
 	drive.choose(0)

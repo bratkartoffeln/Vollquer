@@ -155,6 +155,14 @@ func run() -> void:
 	await ticks(3)
 	for j in 5:
 		await lap()
+		check(race.field.racers[0].laps==j+1,"Gewertete Verfolgerrunde %d" % (j+1))
+		check(race.field.order.size()==6-j if j<4 else race.field.order.size()==1,"Anzahl vor Nachzüglern")
+		# A fast player alone cannot remove a rival. Bring every driver
+		# except the last active one across the same line.
+		for i in range(1,5-j):
+			race.field.racers[i].laps = j+1
+		await ticks(3)
+		check(race.field.order.size()==5-j,"Ein Ausscheiden pro Feldrunde")
 	check(race.state==Race.RESULTS and race.field.order==[0],"Verfolger Sieg")
 	race.start()
 	race.countdown = 0
@@ -164,8 +172,8 @@ func run() -> void:
 		race.field.racers[i].laps = 1
 	race.field.physics_ticks = 120
 	await ticks(98)
-	check(race.state==Race.RESULTS and race.field.eliminated and drive.car.systems.explosions==1,"Bombe")
-	check(drive.trails.explosions.clock>=25,"Bombenexplosion läuft bis zum Ergebnis")
+	check(race.state==Race.RESULTS and race.field.eliminated and drive.car.systems.explosions==1,"Als Letzter ausgeschieden")
+	check(drive.trails.explosions.clock>=25,"Explosion läuft bis zum Ergebnis")
 	race.input_key(KEY_ESCAPE)
 	race.input_key(KEY_ESCAPE)
 	check(race.state==Race.FREE and not drive.car.freeze,"Freie Fahrt")

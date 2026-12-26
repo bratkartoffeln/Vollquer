@@ -11,6 +11,7 @@ var field: Field
 var age := 0.0
 var start_time := 0.0
 var replay := true
+var pursuit := false
 var next_course := false
 var celebration := false
 var ceremony := preload("ceremony.gd").new()
@@ -126,6 +127,19 @@ func draw(canvas: CanvasItem) -> void:
 	elif replay or has_scores():
 		var footer := 360 if replay else (372 if next_course else 432)
 		part(canvas,0,584,Rect2(0,footer,320,12))
+	if pursuit:
+		# In pursuit, places fill from the bottom. No time window.
+		for row in field.models.size():
+			var i := field.pursuit_result(row+1)
+			if i<0:
+				continue
+			var car := field.models[i]
+			var code := car if i else 11
+			var y := 69+40*row
+			part(canvas,59 if row%2==0 else 211,y-11,Rect2(car%4*51,car/4*44,51,44))
+			part(canvas,113,y,Rect2(228,80+row*24,28,24))
+			part(canvas,136,y,Rect2(code%4*72,224+code/4*24,72,24))
+		return
 	var rows := field.order if ranking.is_empty() else ranking
 	var shift := 34 if scored else 0
 	for row in rows.size():

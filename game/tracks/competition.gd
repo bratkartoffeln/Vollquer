@@ -72,7 +72,7 @@ enum {RESUME, RESTART, LEAVE, CD}
 var pause_row := RESUME
 var confirming := false
 var random_cd := false
-var eliminated_time := -1.0
+var focus_delay := 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -177,9 +177,9 @@ func input_key(code: Key) -> bool:
 			quit_selected = not quit_selected
 		elif mode==CUP and code==KEY_ENTER:
 			_advance_cup()
-		elif mode==SINGLE and code==KEY_J:
+		elif mode in [SINGLE,PURSUIT] and code==KEY_J:
 			start()
-		elif mode==SINGLE and code==KEY_N:
+		elif mode in [SINGLE,PURSUIT] and code==KEY_N:
 			menu()
 		elif back or code == KEY_ENTER:
 			menu()
@@ -232,6 +232,7 @@ func start() -> void:
 	if mode==CUP and not duel:
 		field.boxes = cup_boxes.duplicate()
 	field.bump.connect(host.bump)
+	field.knockout.connect(host.knockout)
 	field.impact.connect(host.trails.explosions.impact)
 	field.rail_sound.connect(host.rail_sound)
 	field.pressed.connect(host.pressed)
@@ -272,7 +273,7 @@ func start() -> void:
 	total_notice = -INF
 	fastest_lap = records.best(config,track,true) if records else INF
 	finish_age = 0
-	eliminated_time = -1
+	focus_delay = 0
 	ghost = null
 	samples = PackedVector4Array()
 	recording.clear()
@@ -363,7 +364,7 @@ func rolling() -> bool:
 	return show_finish() and mode in [SINGLE,CUP,TRIAL] and not host.car.freeze
 
 func results_view() -> bool:
-	return state==RESULTS and mode in [SINGLE,CUP] and not duel and not show_finish()
+	return state==RESULTS and mode in [SINGLE,CUP,PURSUIT] and not duel and not show_finish()
 
 func retry_menu() -> bool:
 	return state==RESULTS and mode==CUP and cup_page==REVIEW and not qualified
@@ -372,7 +373,7 @@ func celebration() -> bool:
 	return state==RESULTS and mode==CUP and cup_page==REVIEW and qualified
 
 func standings() -> bool:
-	return results_view() and (mode==SINGLE or cup_page!=REVIEW)
+	return results_view() and (mode!=CUP or cup_page!=REVIEW)
 
 func show_table() -> bool:
 	if celebration():
@@ -384,6 +385,8 @@ func show_table() -> bool:
 	return cup_page==TIMES or host.hud.panel.board.has_scores()
 
 func moving_rivals() -> bool:
+	if mode==PURSUIT and not duel:
+		return field.order.size()>1
 	if duel or mode not in [SINGLE,CUP] or field.racers.is_empty():
 		return false
 	var last_time := field.finish_times[field.order.back()]
@@ -395,6 +398,22 @@ func next_racer() -> int:
 			if field.finish_times[i]<0:
 				return i
 	return -1
+
+# In pursuit the Windows camera watches the last remaining challenger
+# (0x438100). Wait 21 ticks before following a change of position.
+func _pursuit_focus(dt: float) -> void:
+	if not results_view() or field.order.size()<=1:
+		focus = -1
+		focus_delay = 0
+		return
+	var target: int = field.order.back()
+	if focus==target:
+		focus_delay = 0
+		return
+	focus_delay += dt
+	if not field.order.has(focus) or focus_delay>=21.0/36-1e-8:
+		focus = target
+		focus_delay = 0
 
 func _update_focus() -> void:
 	var target := next_racer()
@@ -429,7 +448,7 @@ func finish() -> void:
 	var place := field.order.find(0)+1
 	result = "Platz %d    ·    %.2f s" % [place,time]
 	if mode == PURSUIT:
-		result = "Ausgeschieden   ·   Platz %d" % (field.order.size()+1) if field.eliminated else "Überlebt!   ·   Platz 1"
+		result = "Ausgeschieden   ·   Platz %d" % field.pursuit_place(0) if field.eliminated else "Überlebt!   ·   Platz 1"
 	elif mode == TRIAL:
 		result = "Bestzeit    %.2f s" % best
 	elif mode == CUP and next_racer()<0:
@@ -574,8 +593,10 @@ func step(dt: float) -> bool:
 		# A rival can cross after the player's clock has stopped. Keep the
 		# original finish order and record real times, including late arrivals.
 		if moving_rivals():
-			field.advance(dt,host.level,host.car,skill,false)
-		if mode in [SINGLE,CUP] and not duel:
+			field.advance(dt,host.level,host.car,skill,mode==PURSUIT)
+		if mode==PURSUIT and not duel:
+			_pursuit_focus(dt)
+		elif mode in [SINGLE,CUP] and not duel:
 			_update_focus()
 		return rolling()
 	if state != RUNNING:
@@ -583,11 +604,6 @@ func step(dt: float) -> bool:
 	time += dt
 	if time>=50.0/36:
 		light = -1
-	if eliminated_time >= 0:
-		if time-eliminated_time > 0.75:
-			finish()
-			return false
-		return true
 	var before: Vector3 = host.car.position
 	var velocity := field.advance(dt,host.level,host.car,skill,mode==PURSUIT,
 		host.flight_velocity if host.jump>=0 else Vector3.INF,host.elapsed_time)
@@ -596,13 +612,7 @@ func step(dt: float) -> bool:
 		host.flight_velocity = velocity
 	if mode == TRIAL:
 		ghost_step()
-	if field.eliminated:
-		eliminated_time = time
-		host.flipping = false
-		host.snow = null
-		host.jump = -1
-		host.car.systems.wreck("Ausgeschieden")
-	elif mode == PURSUIT and field.order.size()==1:
+	if mode == PURSUIT and (field.eliminated or field.order.size()==1):
 		finish()
 	elif field.lap_complete():
 		complete_lap()
@@ -712,20 +722,13 @@ func _draw() -> void:
 	host.hud.panel.start_lights(self,light,Vector2(640,92),1.2)
 	var detail := "Runde   %d / %d" % [mini(field.completed+1,laps),laps]
 	if mode==PURSUIT:
-		detail = "Bombe!   Überholen!" if field.bomb==0 else "%d übrig" % field.order.size()
+		detail = "Sie sind Letzter!" if field.last_driver==0 else "%d übrig" % field.order.size()
 	elif mode==TRIAL and best < INF:
 		detail += "     Bestzeit   %.2f" % best
-	if laps!=3 or mode==PURSUIT or (mode==TRIAL and best<INF) or not host.hud.panel.paint:
+	if not host.hud.panel.paint or (mode==PURSUIT and not host.hud.panel.pursuit.texture) \
+			or (mode!=PURSUIT and (laps!=3 or (mode==TRIAL and best<INF))):
 		box(16,222,346,56)
 		label(32,259,detail,20,gold)
-	if field.bomb>=0 and host.hud.panel.sheet:
-		var node: Node3D = host.car if not field.bomb else field.cars[field.bomb]
-		var at: Vector3 = host.camera.terrain*node.position if field.bomb else node.position
-		if node.visible and not host.camera.is_position_behind(at):
-			var fire: Vector2 = host.camera.unproject_position(at+node.basis.z*2.0)
-			var frame := 4+int(time*20)%4
-			draw_texture_rect_region(host.hud.panel.sheet,Rect2(fire-Vector2(35,35),Vector2(70,70)),
-				Rect2(768+64*(frame%4),64,64,64))
 	# Windows reveals eight pixels per tick across a 1000-pixel diagonal.
 	var tick := grid_tick()
 	if tick>=0 and tick<63:

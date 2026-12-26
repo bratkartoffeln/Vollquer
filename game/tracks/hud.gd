@@ -22,7 +22,8 @@ var roads := PackedVector2Array()
 var center := Vector2.ZERO
 var zoom := 1.0
 var rivals := PackedVector2Array()
-var bomb := -1
+var last_rival := -1
+var player_out := false
 var focused := -1
 var marker := Vector2.ZERO
 var yaw := 0.0
@@ -82,15 +83,16 @@ func _draw() -> void:
 		if i==focused:
 			draw_circle(rivals[i],7.5,GOLD)
 		draw_circle(rivals[i],5.5,INK)
-		draw_circle(rivals[i],4,Color("ff5137") if bomb==i else MINT)
-	var heading := Vector2.UP.rotated(-yaw)
-	var side := heading.orthogonal()
-	for size: float in [1.0,0.68]:
-		var tip := marker+heading*13*size
-		var base := marker-heading*7*size
-		draw_colored_polygon(PackedVector2Array([tip,base+side*8*size,marker-heading*4*size,
-			base-side*8*size]),Color.BLACK if size==1.0 else Color.WHITE)
-	draw_circle(marker,2.5,GOLD)
+		draw_circle(rivals[i],4,Color("ff5137") if last_rival==i else MINT)
+	if not player_out:
+		var heading := Vector2.UP.rotated(-yaw)
+		var side := heading.orthogonal()
+		for size: float in [1.0,0.68]:
+			var tip := marker+heading*13*size
+			var base := marker-heading*7*size
+			draw_colored_polygon(PackedVector2Array([tip,base+side*8*size,marker-heading*4*size,
+				base-side*8*size]),Color.BLACK if size==1.0 else Color.WHITE)
+		draw_circle(marker,2.5,GOLD)
 	var cars := "C/V  Importwagen    F1–F3  Vollquer" if fleet else "F1–F3  Wagen"
 	var view := "G  Fahren" if inspect_car else "G  Ansicht"
 	if not racing and panel.sheet and panel.visible:

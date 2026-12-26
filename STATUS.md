@@ -126,6 +126,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.72 · Gangwahl und Schaltton](reports/0.0.72/README.md) ergänzt die Gangwahl vor dem Start und korrigiert das Ausrollen in R. Der Schulbus wich beim Rückwärtsstart und Ausrollen um weniger als 1 km/h von den beiden Windows-Messpunkten ab. Ein Fehlschlag im gerenderten Ausscheidungstest ließ sich im Wiederholungslauf nicht reproduzieren.
 
+[0.0.73 · Verfolgermodus](reports/0.0.73/README.md) ergänzt die Ausscheidungsregel, die Positionsleiste und die Zuschaueransicht. Der stehende Schulbus schied im Kanada-Test rund 15 Sekunden später aus als in der Windows-Fassung. Der Abstand zwischen den KI-Fahrzeugen bleibt zu prüfen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
