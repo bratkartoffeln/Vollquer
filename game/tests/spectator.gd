@@ -35,6 +35,10 @@ func run() -> void:
 	if args.size():
 		folder = args[0]
 	drive = Drive.new()
+	drive.race.save_path = "user://spectator-test.cfg"
+	var config := ConfigFile.new()
+	config.set_value("options","name0","ABC")
+	check(config.save(drive.race.save_path)==OK,"Spielerkürzel vor dem Start speichern")
 	root.add_child(drive)
 	drive.set_physics_process(false)
 	race = drive.race
@@ -44,6 +48,9 @@ func run() -> void:
 	race.start()
 	var field := race.field
 	var board := drive.hud.panel.board
+	if drive.preferences:
+		check(board.initials=="ABC" and board.widths.size()==board.DIGITS.length()
+			and board.widths==drive.hud.panel.instruments.digit_widths,"Ziffern für gespeichertes Kürzel")
 	check(drive.hud.panel.instruments.cameras.size()==105,"Drei Kameras je Strecke")
 	for pair in [[2,160.194],[1,160.478],[3,161.47],[5,162.457],[0,164.81]]:
 		place(pair[0],pair[1])
@@ -98,6 +105,12 @@ func run() -> void:
 	advance(132)
 	check(race.focus<0 and race.cup_scored and race.points==[10,5,3,7,1,2],"Einmalige Punkte nach Reihenfolge")
 	check(board.field==race.field and board.scores.is_empty(),"Zuerst die letzten Zielzeiten")
+	check(board.field.order==[0,3,1,2,5,4],"Reihenfolge der sechs Zieleinfahrten")
+	var times := [120,125,126,127,127,130]
+	for row in times.size():
+		check(board.reveal(row)==320 and board.result_time(board.field.order[row])==times[row],
+			"Zielzeit auf Platz %d" % (row+1))
+	await snap("zeiten")
 	race.input_key(KEY_ENTER)
 	drive._process(0)
 	check(board.scores==race.heat and board.ranking.is_empty(),"Streckenpunkte")

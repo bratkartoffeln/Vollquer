@@ -55,9 +55,10 @@ func has_retry() -> bool:
 
 func setup(data: Instruments) -> void:
 	ceremony.setup(data)
+	# Saved initials can create the personalised texture before the first track binds.
+	widths = data.digit_widths
 	if data.results and not texture:
 		texture = ImageTexture.create_from_image(data.results)
-		widths = data.digit_widths
 
 func set_initials(data: Instruments, art, name: String) -> void:
 	if name==initials or not data or not data.results or data.results.get_height()<552:

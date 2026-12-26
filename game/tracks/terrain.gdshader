@@ -7,7 +7,7 @@ uniform bool mipmaps = false;
 // The hovercraft's solid faces (21) use palette index zero as black.
 // The fan and its supports (23) still use the separate shade pass.
 instance uniform bool opaque_skirt = false;
-instance uniform vec2 opaque_tile = vec2(-1.0);
+varying flat float solid_black;
 uniform bool affine = false;
 varying vec3 linear_uv;
 uniform vec2 elevation = vec2(1.0,0.0);
@@ -21,7 +21,8 @@ varying flat float side;
 void vertex() {
 	VERTEX.y = projected_height(VERTEX.y, MODEL_MATRIX, elevation);
 	world = VERTEX;
-	side = dot(UV2, CAMERA_POSITION_WORLD.xz - world.xz);
+	solid_black = UV2.x > 1.5 ? 1.0 : 0.0;
+	side = solid_black > 0.5 ? 0.0 : dot(UV2, CAMERA_POSITION_WORLD.xz - world.xz);
 	if (UV.x >= 0.0) {
 		UV = frame_uv(UV, textureSize(atlas, 0));
 	}
@@ -52,7 +53,7 @@ void fragment() {
 			clamp(0.12 + detail + wave,0.0,1.0)),1.0);
 	}
 	if (texel.a < 0.5 && !opaque_skirt) {
-		if (floor(uv * vec2(textureSize(atlas, 0)) / 64.0) != opaque_tile) {
+		if (solid_black < 0.5) {
 			discard;
 		}
 		texel.rgb = vec3(0.0);

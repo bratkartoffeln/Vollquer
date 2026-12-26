@@ -1,6 +1,8 @@
 # Vollquer – Nachtschicht in Funkenau
 
-Spielentwurf und Arbeitsordner für Codex, Stand 26.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
+Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
+
+**0.0.102 · [Zieleinlauf und Gelände](reports/0.0.102/README.md)** – Die Meisterschaft zeigt auch mit gespeichertem Spielerkürzel alle Platzierungen, Zeiten und Punkte. In Kanada schließen zusätzliche Dreiecke die Spalten an der Holzrampe und am Feld. Die Wasserfläche in der Karibik reicht weiter.
 
 **0.0.101 · [Ausrollen vor dem Sprung](reports/0.0.101/README.md)** – Wer vor einer Schanze vom Gas geht, rollt auf steilen Rampen etwas kürzer. Die Messpunkte unter dem Wagen folgen beim Abheben dem zeitlichen Ablauf der Windows-Fassung.
 

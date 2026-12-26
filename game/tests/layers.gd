@@ -206,18 +206,50 @@ func boards(index: int, mirror: bool) -> void:
 			check(Vector2i(uv*Vector2(atlas.get_size())/64)==tile,"UV im Gelände")
 		if index==0:
 			check(tile==Vector2i(11,13),"Gras am kanadischen Bahnübergang")
-	if index in [5,6]:
-		var tile := Vector2(2,14) if index==5 else Vector2(4,0)
-		check(model.get_instance_shader_parameter("opaque_tile")==tile,"Schwarz an Krater und Brücke")
 	var arrays := model.mesh.surface_get_arrays(0)
 	var sides: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var texture_uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var scale := Vector2(drive.level.layers.masks.get_size())/64
 	var count := 0
-	for axis in sides:
-		if axis!=Vector2.ZERO:
-			count += 1
+	var marked := {}
+	for j in range(0,sides.size(),3):
+		if sides[j]==Level.Layers.SOLID_BLACK:
+			var tile := Vector2i((texture_uv[j]+texture_uv[j+1]+texture_uv[j+2])*scale/3)
+			marked[tile] = marked.get(tile,0)+1
+			check(sides[j+1]==sides[j] and sides[j+2]==sides[j],"Komplettes schwarzes Dreieck")
+		else:
+			for k in 3:
+				if sides[j+k]!=Vector2.ZERO:
+					count += 1
+	var expected := {}
+	if index==5:
+		expected = {Vector2i(2,14):16,Vector2i(2,12):12}
+	elif index==6:
+		expected = {Vector2i(4,0):10,Vector2i(12,13):7,Vector2i(15,5):4}
+	check(marked==expected,"Deckende schwarze Flächen %s" % [marked])
 	var seams: int = model.get_meta("seams",0)
 	print(Level.FILES[index]," | Spiegel ",mirror," | Tafeln ",count/12," | Nähte ",seams)
-	check(seams==[228,144,254,152,146,130,216][index] and sides.size()==3*(drive.level.layers.faces+seams),"Geschlossene Geländenähte")
+	var land: int = [236,166,275,152,146,130,216][index]
+	check(sides.size()==3*(drive.level.layers.faces+seams),"Anzahl Geländeflächen")
+	if index==2:
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var first := 3*(drive.level.layers.faces+land)
+		check(seams-land>=1000 and seams-land<=2500,"Begrenzte Erweiterung der Wasserfläche")
+		var probes := [Vector2(287.744,17.028),Vector2(152.62,44.678)]
+		var hits := [0,0]
+		for j in range(first,points.size(),3):
+			var area := (points[j+1]-points[j]).cross(points[j+2]-points[j])
+			check(absf(area.y)>=0.00002,"Wasserfläche mit Inhalt")
+			for probe in probes.size():
+				if Geometry2D.point_is_inside_triangle(probes[probe],Vector2(points[j].x,points[j].z),
+						Vector2(points[j+1].x,points[j+1].z),Vector2(points[j+2].x,points[j+2].z)):
+					hits[probe] += 1
+			for k in 3:
+				check(is_equal_approx(points[j+k].y,-45.633) and Rect2i(8,5,4,2).has_point(
+					Vector2i(texture_uv[j+k]*scale)),"Offenes Meer auf Meereshöhe")
+		check(hits==[1,1],"Wasser an den beiden Nahtstellen %s" % [hits])
+	else:
+		check(seams==land,"Geschlossene Geländenähte")
 	check(count%12==0,"Vollständige Schildseiten")
 	if index==1:
 		var overlay := model.mesh.surface_get_arrays(1)
