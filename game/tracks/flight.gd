@@ -10,6 +10,12 @@ const GRAVITY := 0.2
 const TRAVEL := preload("handling.gd").TRAVEL
 const NOSE_RATE := 0.01
 var corners := PackedVector3Array()
+var grid: Level.SurfaceGrid
+var reflected := false
+var upper := false
+var rail_contact := false
+var codes := PackedInt32Array([-1,-1,-1,-1])
+var elevations := PackedFloat64Array([0,0,0,0])
 var ramp := -1
 var shortened := false
 var previous := Vector3.ZERO
@@ -28,7 +34,10 @@ var spin := 0.0
 var pitch := 0.0
 var bank := 0.0
 
-func configure(box: AABB) -> void:
+func configure(box: AABB, level: Level = null) -> void:
+	if level:
+		grid = level.surface_grid
+		reflected = level.reflected
 	# Original local +X points forward. The vehicle importer turns it
 	# into -Z. Start at the rear left and walk around the body.
 	corners = PackedVector3Array([
@@ -36,6 +45,8 @@ func configure(box: AABB) -> void:
 		Vector3(box.end.x,0,box.position.z)*1.1,Vector3(box.position.x,0,box.position.z)*1.1])
 
 func reset() -> void:
+	upper = false
+	rail_contact = false
 	released = false
 	ramp = -1
 	shortened = false
@@ -54,37 +65,74 @@ static func limit(down: float, kmh: float) -> float:
 static func height_range(kmh: float) -> float:
 	return (100+kmh*0.5)*UNIT
 
+# SRF codes 10..19 enter the upper route. An ordinary road clears
+# the flag only within 20 height units. Crossing a low road (20..29)
+# cannot switch a jumping car onto it. The two passes share this flag.
+func measure(at: Vector3, heading: float, scale: float) -> bool:
+	var axes := Basis(Vector3.UP,heading)
+	var compact := false
+	rail_contact = false
+	for pass_index in 2:
+		for i in 4:
+			var point := at+axes*corners[i]*scale
+			var sample := grid.probe(point,reflected)
+			var code := int(sample.x)
+			codes[i] = code
+			elevations[i] = sample.y
+			if code>=10 and code<20:
+				upper = true
+			elif code>=0 and code<10 and at.y<sample.y+20*UNIT:
+				upper = false
+			if pass_index==0:
+				if code>19:
+					compact = true
+				if code==80 or code==90 or (not upper and code in [110,131]):
+					rail_contact = true
+		if not compact:
+			break
+		scale *= 0.5
+	return compact
+
 func _probe(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, kmh: float, landing_y := -INF) -> bool:
-	var ray := PhysicsRayQueryParameters3D.create(Vector3.ZERO,Vector3.ZERO,1|Level.CROSSING)
 	var heights := PackedFloat64Array([0,0,0,0])
 	var invalid := 0
 	var reach := height_range(kmh)
-	# If the body is already below the far edge, the front probes
-	# must still see the road above it when checking a short jump.
 	var landing := is_finite(landing_y)
-	var above := maxf(reach,landing_y-at.y)+STEP_UP if landing else 2.0
 	var scale := 1+kmh/220
 	var compact := false
-	# If any probe leaves the upper road, retry all four at half reach.
-	for pass_index in 2:
-		invalid = 0
-		rocks = 0
+	rocks = 0
+	if grid:
+		compact = measure(at+Vector3.UP*(5*UNIT),heading,scale)
+		if compact:
+			scale *= 0.5
 		for i in 4:
-			var p := at+corners[i].rotated(Vector3.UP,heading)*scale
-			ray.from = p+Vector3.UP*above
-			ray.to = p-Vector3.UP*40
-			var hit := space.intersect_ray(ray)
-			var y: float = hit.position.y if hit else NAN
-			if not hit or hit.collider.has_meta("contact_code") or hit.normal.y<0.45 \
-					or (is_finite(ground) and absf(y-ground)>reach):
-				invalid |= 1<<i
-			if hit and hit.collider.get_meta("contact_code",0)==110:
+			heights[i] = elevations[i]
+			if codes[i]==110:
 				rocks |= 1<<i
-			heights[i] = y
-		if invalid==0 or pass_index==1:
-			break
-		compact = true
-		scale *= 0.5
+			if codes[i]<0 or codes[i]>=80 or (is_finite(ground) and absf(heights[i]-ground)>reach):
+				invalid |= 1<<i
+	else:
+		var ray := PhysicsRayQueryParameters3D.create(Vector3.ZERO,Vector3.ZERO,1|Level.CROSSING)
+		var above := maxf(reach,landing_y-at.y)+STEP_UP if landing else 2.0
+		for pass_index in 2:
+			invalid = 0
+			rocks = 0
+			for i in 4:
+				var p := at+corners[i].rotated(Vector3.UP,heading)*scale
+				ray.from = p+Vector3.UP*above
+				ray.to = p-Vector3.UP*40
+				var hit := space.intersect_ray(ray)
+				var y: float = hit.position.y if hit else NAN
+				if not hit or hit.collider.has_meta("contact_code") or hit.normal.y<0.45 \
+						or (is_finite(ground) and absf(y-ground)>reach):
+					invalid |= 1<<i
+				if hit and hit.collider.get_meta("contact_code",0)==110:
+					rocks |= 1<<i
+				heights[i] = y
+			if invalid==0 or pass_index==1:
+				break
+			compact = true
+			scale *= 0.5
 	if invalid!=15:
 		for i in 4:
 			if invalid & (1<<i):
@@ -156,6 +204,7 @@ func redirect(rate_after: float, elapsed: float) -> void:
 func start(heading: float, rotation_rate: float, nose: float, roll: float) -> void:
 	reset()
 	landing_step = 0
+	upper = true
 	rail_side = 0
 	rocks = 0
 	yaw = heading
@@ -177,13 +226,17 @@ func hits_rock(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, sp
 	# Require a real rock contact across seams in the imported mesh.
 	# When the rear clears the face between samples the centre may
 	# already be too far below the road for the short landing ray.
-	var deep := was_on_rock and ground-at.y>STEP_UP
+	if grid and rocks==15 and ground-at.y<maxf(0,down)*UNIT:
+		# All probes are unsupported. Allow the swept body to hit the
+		# face first if it crossed the mean height in this same step.
+		return false
+	var deep := was_on_rock and ground-at.y>(20*UNIT if grid else STEP_UP)
 	return rear_on_rock() or (((rocks & 3)!=0 or deep) and is_finite(prior) and ground-prior>STEP_UP)
 
 # The Windows tick sizes the hull before updating the velocity. A car
 # sliding sideways has a shorter probe than one driving at the same speed.
 func guardrail(level: Level, road: Vector3, heading: float, mass: float, velocity: Vector3,
-		yaw_rate: float, dt: float) -> Impact:
+		yaw_rate: float, dt: float, airborne := false) -> Impact:
 	rail_phase += dt
 	if rail_phase<RAIL_STEP-1e-8:
 		return null
@@ -191,8 +244,14 @@ func guardrail(level: Level, road: Vector3, heading: float, mass: float, velocit
 	var forward := Vector3.FORWARD.rotated(Vector3.UP,heading)
 	var previous_kmh := rail_kmh
 	rail_kmh = absf(velocity.dot(forward))*3.6/TRAVEL
-	return level.guardrails.strike(road,heading,corners,mass,velocity,yaw_rate,
-			previous_kmh if is_finite(previous_kmh) else rail_kmh)
+	var kmh := previous_kmh if is_finite(previous_kmh) else rail_kmh
+	if grid and airborne:
+		measure(road+Vector3.UP*(5*UNIT),heading,1+kmh/220)
+		# Thin barriers may fit between two corners. On the ground keep
+		# the segment test. In flight ignore barriers on the road below.
+		if not rail_contact:
+			return null
+	return level.guardrails.strike(road,heading,corners,mass,velocity,yaw_rate,kmh)
 
 # At a landing the nose can already have brushed a rail while the
 # centre of the body is clear. The velocity changes before touchdown.
@@ -206,7 +265,7 @@ func rail(level: Level, prior: Vector3, road: Vector3, velocity: Vector3,
 	var at := prior.lerp(road,clampf(1-(elapsed-sample)/dt,0,1))
 	at.y = road.y
 	var heading := yaw+spin*sample
-	var hit := guardrail(level,at,heading,mass,velocity*TRAVEL,spin,RAIL_STEP)
+	var hit := guardrail(level,at,heading,mass,velocity*TRAVEL,spin,RAIL_STEP,true)
 	if hit:
 		var side := hit.normal.dot(Vector3.RIGHT.rotated(Vector3.UP,heading))
 		rail_side |= 2 if side>0 else 1

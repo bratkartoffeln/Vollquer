@@ -9,6 +9,10 @@ const Circuit = preload("../drive/circuit.gd")
 const FILES := ["canada","usa","carib","brazil","austria","iceland","japan"]
 const TITLES := ["Kanada","USA","Karibik","Brasilien","Österreich","Island","Japan"]
 var paint := ShaderMaterial.new()
+const SurfaceGrid = preload("surface_grid.gd")
+@export var use_surface_grid := true
+var surface_grid: SurfaceGrid
+var reflected := false
 const Layers = preload("layers.gd")
 var layers: Layers
 var shade: ShaderMaterial
@@ -314,6 +318,22 @@ func build(index: int, mirror := false) -> bool:
 	add_child(terrain)
 	return true
 
+func setup_surfaces(index: int) -> void:
+	if not use_surface_grid:
+		return
+	if native():
+		var file: String = "res://geometry/"+FILES[index]+"_surface.res"
+		if ResourceLoader.exists(file):
+			surface_grid = load(file) as SurfaceGrid
+	else:
+		var file := path(index).get_basename()+".vqh"
+		if FileAccess.file_exists(file):
+			var grid := SurfaceGrid.new()
+			if grid.read(file):
+				surface_grid = grid
+			else:
+				push_warning("Ungültiges Fahrbahnraster "+file)
+
 func setup_layers(index: int) -> void:
 	var models: Array[MeshInstance3D] = []
 	for child in get_children():
@@ -381,6 +401,11 @@ func flight_shapes(vertices: PackedVector3Array) -> bool:
 	return true
 
 func deck_at(point: Vector3) -> int:
+	if surface_grid:
+		var sample := surface_grid.probe(point,reflected)
+		var code := int(sample.x)
+		if code>=0 and code<30 and absf(sample.y-point.y)<0.12:
+			return code-code%10
 	if contact_ids.is_empty():
 		return 0
 	var offset := Vector3.UP*0.12
@@ -499,6 +524,7 @@ func placement(target: int, body: CollisionShape3D = null, height := 0.0, bounds
 	return null
 
 func reflect_layout() -> void:
+	reflected = true
 	guardrails.map_origin.x *= -1
 	retry_x *= -1
 	for array: PackedVector3Array in [points,road,lips,landings,route,sources,centers,side_route,gate_edges]:

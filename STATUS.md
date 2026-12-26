@@ -66,6 +66,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.42 · Leitplanken](reports/0.0.42/README.md) rekonstruiert den Stoß an festen Kanten und den zugehörigen Klang. 102 einzelne Treffer aus Windows-Rennen in Kanada und den USA wurden auf den importierten Strecken nachgespielt. Die Auswahl der aktiven Kanten, die KI-Fahrlinie an Verkehrsinseln und die Anfahrt vor Sprüngen bleiben teilweise angenähert.
 
+[0.0.43 · Fahrbahnebenen](reports/0.0.43/README.md) nutzt die SRF-Raster aller sieben Strecken bei Sprüngen und Landungen. In 5.694 von 5.697 verglichenen Zuständen stimmen alle vier Flächenkennungen mit der Windows-Fassung überein. Bei vollständigen Anfahrten weicht der Aufprallpunkt noch um bis zu 3,51 m ab.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
