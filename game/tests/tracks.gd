@@ -80,20 +80,28 @@ func run() -> void:
 			check(bridge,"Unterführung")
 		for k in drive.level.lips.size():
 			var lip := drive.level.lips[k]
-			var dir := (drive.level.landings[k]-lip).normalized()
+			var dir := (drive.level.landings[k]-lip).slide(Vector3.UP).normalized()
 			var yaw := atan2(-dir.x,-dir.z)
-			var approach := lip-Vector3(dir.x,0,dir.z).normalized()*8
+			var approach := lip-dir*8
 			var ray := PhysicsRayQueryParameters3D.create(approach+Vector3.UP*4,approach-Vector3.UP*4,1)
 			var hit := car.get_world_3d().direct_space_state.intersect_ray(ray)
 			check(not hit.is_empty(),track+" Anfahrt")
 			if hit.is_empty():
 				continue
-			car.reset_at(hit.position+Vector3.UP*car.height,22,yaw)
+			car.reset_at(hit.position+Vector3.UP*car.height,43,yaw)
+			car.global_basis = Basis.looking_at(dir.slide(hit.normal),hit.normal)
+			car.linear_velocity = -car.global_basis.z*43
 			for j in 35:
 				await physics_frame
 			check(drive.jump == k,track+" Absprung")
 			for j in 210:
 				await physics_frame
+				if drive.jump == -1:
+					break
+			# Check the actual landing before the next bend or crest.
+			for j in 6:
+				await physics_frame
+			check((car.position-drive.level.landings[k]).dot(dir)>-2,track+" Lücke überquert")
 			print(track," | Sprung ",k," | Räder ",car.contacts," | Landungen ",car.systems.landings)
 			check(drive.jump == -1 and car.visible and car.contacts >= 2 and car.systems.landings == k+1,track+" Landung")
 	press(drive,KEY_F3)

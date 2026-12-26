@@ -28,6 +28,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.23 · Sprünge auf Abzweigungen](reports/0.0.23/README.md) ergänzt sechs Rampenpaare auf drei Kursen. Die Sprungziele stammen aus der rekonstruierten Streckentabelle. Die Flugbahn und die Reaktion auf einen schrägen Absprung sind weiterhin angenähert.
 
+[0.0.24 · Flugbahn und Landung](reports/0.0.24/README.md) überträgt den Fallschritt der Windows-Fassung auf die elf Rampen. Der Schulbus schafft die Kanada-Runde mit beiden Sprüngen. Am Wasserfall wurden auch Fehlversuche und Rückkehr geprüft. Seitliche Kollisionen im Flug, die Ebenenwahl an Brücken und die Wegwahl der Gegner bleiben offen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
