@@ -23,6 +23,37 @@ func wheel_surfaces(fleet: Fleet) -> void:
 				edges[key] = edges.get(key,0)+1
 		check(edges.values().all(func(count): return count==2),"Geschlossener Reifen %d" % part)
 
+func mounts(drive: Drive, model: int) -> void:
+	var fleet := drive.fleet
+	if not fleet.physical:
+		return
+	var car := drive.car
+	var field := preload("../tracks/field.gd")
+	var rival := field.vehicle(fleet,model)
+	var ghost := field.vehicle(fleet,model,true)
+	var base := model*5
+	var combined := AABB()
+	for part in 5:
+		var label := "%s, Teil %d" % [Fleet.NAMES[model],part]
+		var mesh := fleet.meshes[base+part].get_aabb()
+		var expected := fleet.offsets[base+part]-fleet.offsets[base]
+		expected.y = 5*0.045
+		var actual := car.shell.position
+		if part==0:
+			expected.y -= mesh.position.y
+		else:
+			var ray := car.wheels[part-1]
+			actual = ray.transform*car.rims[part-1].position
+		actual.y += car.height
+		check(actual.is_equal_approx(expected),"Spieler "+label)
+		for copy: Node3D in [rival,ghost]:
+			check(copy.get_child(part).position.is_equal_approx(expected),"KI und Geist "+label)
+		mesh.position += expected
+		combined = mesh if part==0 else combined.merge(mesh)
+	check(combined.is_equal_approx(drive.footprint),"Außenmaße "+Fleet.NAMES[model])
+	rival.free()
+	ghost.free()
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() and not args[0].begins_with("--"):
@@ -45,13 +76,22 @@ func run() -> void:
 		for j in 110:
 			await physics_frame
 		check(car.contacts == 4,title+" Bodenkontakt")
+		mounts(drive,idx)
 		press(drive,KEY_G)
 		check(car.freeze and drive.inspect_car,"Ansicht")
+		if car.handling:
+			var low := INF
+			for wheel in 4:
+				var bottom := drive.fleet.meshes[idx*5+wheel+1].get_aabb().position.y
+				var hub := car.wheels[wheel].position.y+car.rims[wheel].position.y+car.height
+				low = minf(low,hub+bottom)
+			check(is_zero_approx(low),title+" Reifen in der Ansicht")
 		await process_frame
 		await process_frame
 		capture("model"+str(idx))
 		press(drive,KEY_G)
 		await physics_frame
+		mounts(drive,idx)
 		# Use the centre of the first row as in the Windows time trial.
 		var field := preload("../tracks/field.gd").new()
 		field.setup(drive.level,drive.fleet,idx,true)

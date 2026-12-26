@@ -67,6 +67,14 @@ func duel() -> void:
 		var player := pair.players[i]
 		check(player.hud.panel.split and player.hud.panel.is_visible_in_tree(),"Instrumente in Ansicht %d" % i)
 		check(player.car.handling.field_size==6 and player.car.handling.human_count==2,"Fahrtabelle für zwei Spieler")
+	# Steering is on the ray parent, not the rim itself.
+	for i in 2:
+		var wheel := pair.players[i].car.wheels[0]
+		wheel.rotation.y = -0.3 if i else 0.2
+		pair._sync()
+		check(pair.others[1-i].get_child(1).basis.is_equal_approx(wheel.basis),"Lenkeinschlag in Gegenansicht %d" % i)
+		wheel.rotation.y = 0
+	pair._sync()
 	var initial := pair.field.progress.duplicate()
 	var shift := InputEventKey.new()
 	shift.keycode = KEY_SHIFT
