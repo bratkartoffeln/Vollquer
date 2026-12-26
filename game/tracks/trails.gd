@@ -8,8 +8,12 @@ var smoke_shader: ShaderMaterial
 const Car = preload("../drive/kiesel.gd")
 const Frame = preload("../race/input_frame.gd")
 const LIFE := 8.0
-const SPARK := 0.38
-const LIMIT := 480
+const SPARK := 26.0/36.0
+const Nitro = preload("nitro.gd")
+var sparks_map: Texture2D
+var spark_shader: ShaderMaterial
+var dust_shader: ShaderMaterial
+const LIMIT := 700
 const Explosion = preload("explosion.gd")
 var explosions := Explosion.new()
 const Weather = preload("weather.gd")
@@ -26,7 +30,26 @@ class Star:
 	var at: Vector3
 	var drift: Vector3
 	var recovery := false
+	var turn := 0.0
 	var time: float
+
+class Cloud:
+	var at: Vector3
+	var drift: Vector3
+	var time: float
+	var width: float
+	var growth: float
+	var rate := 204
+	var life := 40
+	var base := 0
+	var drag := 1.0
+
+	func point(age: float) -> Vector3:
+		# Only the horizontal components decay in the particle list.
+		var steps := age if drag==1 else (1-pow(drag,age))/(1-drag)
+		return at+drift*Vector3(steps,age,steps)/36
+
+var clouds: Array[Cloud] = []
 
 class Chip:
 	var at: Vector3
@@ -54,6 +77,14 @@ var other
 var weather: Weather
 var terrain := Transform3D.IDENTITY
 
+static func spark_masks() -> Image:
+	if Level.native():
+		return load("res://assets/sparks.res") if ResourceLoader.exists("res://assets/sparks.res") else null
+	var file := Level.path(0).get_base_dir().path_join("sparks.vqa")
+	if not FileAccess.file_exists(file) or FileAccess.get_size(file)!=256*256:
+		return null
+	return Image.create_from_data(256,256,false,Image.FORMAT_R8,FileAccess.get_file_as_bytes(file))
+
 static func particle_masks() -> Image:
 	if Level.native():
 		return load("res://assets/particles.res") if ResourceLoader.exists("res://assets/particles.res") else null
@@ -65,6 +96,7 @@ static func particle_masks() -> Image:
 func bind_palette(shade: ShaderMaterial) -> void:
 	flashes = null
 	smoke_shader = null
+	spark_shader = null
 	if not shade or not masks:
 		return
 	flashes = ShaderMaterial.new()
@@ -78,10 +110,23 @@ func bind_palette(shade: ShaderMaterial) -> void:
 		for key in ["cube","shades"]:
 			material.set_shader_parameter(key,shade.get_shader_parameter(key))
 
+	if sparks_map:
+		spark_shader = ShaderMaterial.new()
+		spark_shader.shader = preload("spark.gdshader")
+		spark_shader.set_shader_parameter("indices",sparks_map)
+		spark_shader.render_priority = 1
+
 func setup(sheet: Texture2D) -> void:
+	var atlas := spark_masks()
+	if atlas:
+		sparks_map = ImageTexture.create_from_image(atlas)
 	var image := particle_masks()
 	if image:
 		masks = ImageTexture.create_from_image(image)
+	if masks:
+		dust_shader = ShaderMaterial.new()
+		dust_shader.shader = preload("dust.gdshader")
+		dust_shader.set_shader_parameter("indices",masks)
 	mesh = batch
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for material in [rubber,gold,dark,fire]:
@@ -109,9 +154,9 @@ func setup(sheet: Texture2D) -> void:
 	gold.albedo_texture = sheet
 	gold.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 
-func interrupt() -> void:
-	last.erase(2)
-	last.erase(3)
+func interrupt(slot := 0) -> void:
+	for i in 4:
+		last.erase(slot*4+i)
 
 func clear() -> void:
 	explosions.clear()
@@ -120,12 +165,16 @@ func clear() -> void:
 	marks.clear()
 	chips.clear()
 	puffs.clear()
+	clouds.clear()
 	stars.clear()
 	batch.clear_surfaces()
 
 func advance(dt: float) -> void:
 	explosions.advance(dt)
 	now += dt
+	for i in range(clouds.size()-1,-1,-1):
+		if (now-clouds[i].time)*36>=clouds[i].life:
+			clouds.remove_at(i)
 	while puffs and now-puffs[0].time>=SMOKE_LIFE:
 		puffs.pop_front()
 	while chips and (now-chips[0].time)*CHIP_HZ>=CHIP_TICKS:
@@ -158,30 +207,65 @@ func debris(at: Vector3, drift: Vector3) -> void:
 		if chips.size()>96:
 			chips.pop_front()
 
+# In car-local coordinates, yaw adds a different lateral speed to each axle.
+# Windows 0x42bc37 and 0x42d076 use different thresholds. Only the rear
+# axle accepts the wheelspin / hard braking countdown on a straight.
+static func sliding(velocity: Vector3, yaw_rate: float, z: float, front: bool, code: int, slip: bool) -> bool:
+	if code<0 or code>=30 or code%10 in [6,8]:
+		return false
+	var side := velocity.x+yaw_rate*z
+	var kmh := velocity.slide(Vector3.UP).length()*3.6/Car.Handling.TRAVEL
+	return (not front and slip) or (kmh>(10 if front else 8) and absf(side)>absf(velocity.z)*tan(PI/8))
+
 func sample(car: Car, input: Frame, box: AABB) -> void:
 	var velocity := car.linear_velocity
-	var forward := -velocity.dot(car.basis.z)
+	var local := car.basis.inverse()*velocity
+	var forward := -local.z
 	var locking := (input.brake>0.1 and forward>1.5) or (input.gas>0.1 and forward< -1.5)
-	var skid := locking or input.handbrake or absf(velocity.dot(car.basis.x))>3.5
-	if car.handling:
-		skid = car.skidding
-	for i in [2,3]:
+	var skid := locking or input.handbrake or absf(local.x)>3.5
+	var road := car.transform.translated_local(Vector3.DOWN*car.height)
+	var grounded := car.contacts>=2 and not car.flattened()
+	for i in 4:
 		var wheel := car.wheels[i]
-		if not skid or velocity.length_squared()<2.25 or not wheel.is_colliding() or wheel.get_collision_normal().y<0.45:
+		var front := i<2
+		var active := not front and skid
+		var code := car.rear_surface
+		var other_code := code
+		if car.handling:
+			if car.flight.grid:
+				code = car.flight.codes[3 if front else 0]
+				other_code = car.flight.codes[2 if front else 1]
+			active = grounded and sliding(local,car.angular_velocity.y,wheel.position.z,front,code,car.skid_ticks>0.00001)
+		if not active or velocity.length_squared()<2.25 or not wheel.is_colliding() or wheel.get_collision_normal().y<0.45:
 			last.erase(i)
 			continue
 		var normal := wheel.get_collision_normal()
 		var p := wheel.get_collision_point()+normal*0.045
-		track(i,p,car.basis.x.slide(normal).normalized()*0.16)
-	if car.systems.boosting and input.tick%4==0:
-		turbo(car.transform.translated_local(Vector3.DOWN*car.height),box)
+		contact(i,p,normal,wheel,wheel.global_basis.x,input.tick,code,other_code,car.handling!=null)
+	if car.handling and grounded:
+		dust(road,box,input.tick,car.rear_surface,velocity.slide(Vector3.UP).length()*3.6/Car.Handling.TRAVEL,
+			car.flight.landing_dust,input.tick==car.systems.kicked_at)
+		car.flight.landing_dust = false
+	if car.shell:
+		Nitro.lights(car.shell,car.systems.boosting,input.tick)
+	if car.systems.boosting:
+		turbo(car.transform.translated_local(Vector3.DOWN*car.height),box,input.tick,car.shell,velocity)
+
+func contact(id: int, p: Vector3, normal: Vector3, wheel: Node3D, axis: Vector3,
+		tick: int, code: int, other_code: int, smoke: bool) -> void:
+	var tread: Vector2 = wheel.get_meta("tread")
+	var across := axis.slide(normal).normalized()
+	var center := p+across*tread.x
+	if smoke:
+		wheel_cloud(id,center,tick,code,other_code)
+	track(id,center,across*tread.y)
 
 func track(id: int, p: Vector3, side: Vector3) -> void:
 	if last.has(id):
 		var length := last[id].distance_to(p)
 		if length<0.28:
 			return
-		if length<1.6:
+		if length<2.5:
 			var mark := Mark.new()
 			mark.a = last[id]-edges[id]
 			mark.b = last[id]+edges[id]
@@ -204,32 +288,114 @@ func recovery(pose: Transform3D, box: AABB) -> void:
 	star.drift = Vector3.UP*random.randf_range(0.5,2.0)
 	star.time = now
 	stars.append(star)
-	if stars.size()>160:
+	if stars.size()>320:
 		stars.pop_front()
 
-func turbo(pose: Transform3D, box: AABB) -> void:
-	if not gold.albedo_texture:
+func add_cloud(cloud: Cloud) -> void:
+	cloud.time = now
+	clouds.append(cloud)
+	if clouds.size()>200:
+		clouds.pop_front()
+
+# The first contact starts the strip. Each following 36 Hz step can
+# emit one puff per tyre, except when either wheel is on surface 5.
+func wheel_cloud(key: int, point: Vector3, tick: int, code: int, other_code: int) -> void:
+	if not last.has(key) or tick*3%10>=3 or code%10==5 or other_code%10==5:
 		return
-	for side in [-1,1]:
+	var cloud := Cloud.new()
+	cloud.at = point+Vector3.UP*0.06
+	cloud.drift = 36*Vector3(random.randf()*0.09,0.021,random.randf()*0.09)
+	cloud.drag = 0.5
+	cloud.width = random.randf_range(50,150)
+	cloud.growth = random.randf_range(4,8)
+	var rate := random.randf_range(0.2,0.6)
+	cloud.rate = int(rate*1024)
+	cloud.life = int(8/rate)
+	add_cloud(cloud)
+
+# 0x4434dd emits ten puffs when firing. The wheel-sized clouds use
+# the first half of SMOKE (0x433983), the burst uses the second half.
+func dust(pose: Transform3D, box: AABB, tick: int, code: int, kmh: float, landed: bool, launch: bool) -> void:
+	if launch:
+		for i in 10:
+			var cloud := Cloud.new()
+			cloud.at = pose.origin+Vector3.UP*0.105
+			cloud.drift = 36*Vector3(random.randf_range(-0.09,0.09),random.randf_range(0,0.021),random.randf_range(-0.09,0.09))
+			cloud.width = 200
+			cloud.growth = 2
+			cloud.base = 8
+			cloud.rate = 153
+			cloud.life = 50
+			add_cloud(cloud)
+	if landed and code in [1,3,4]:
+		for axle in [box.position.z,box.end.z]:
+			for side in [-1,1]:
+				var cloud := Cloud.new()
+				cloud.at = pose*Vector3(side*box.size.x*0.38,0.105,axle*0.68)
+				cloud.drift = 36*Vector3(random.randf_range(-0.045,0.045),0.021,random.randf_range(-0.045,0.045))
+				cloud.width = random.randf_range(50,100)
+				cloud.growth = random.randf_range(2,4)
+				add_cloud(cloud)
+	# 0x433f40 uses the same squared speed term for frequency and growth.
+	var intensity := kmh*kmh*0.001
+	if tick*3%10<3 and code==4 and kmh>20 and random.randf()*70<intensity:
+		var cloud := Cloud.new()
+		cloud.at = pose*Vector3(0,0.105,box.end.z*0.68)
+		cloud.drift = Vector3.DOWN*random.randf_range(0.5,1.0)*36*0.021
+		cloud.width = random.randf_range(150,300)
+		cloud.growth = random.randf()*2+intensity*0.125
+		cloud.rate = 61
+		cloud.base = 2
+		cloud.life = 100
+		add_cloud(cloud)
+
+# 0x4436d0 emits a pair of stars at the car origin every 36 Hz step.
+func turbo(pose: Transform3D, box: AABB, tick: int, shell: Node3D, velocity: Vector3) -> void:
+	if not gold.albedo_texture or tick*3%10>=3:
+		return
+	for i in 2:
 		var star := Star.new()
-		star.at = pose*Vector3(side*box.size.x*0.29,0.55,box.end.z+0.18)
-		star.drift = pose.basis*Vector3(random.randf_range(-3,3),random.randf_range(0.6,4.0),random.randf_range(2,7))
+		star.at = pose.origin+Vector3.UP*(5*0.021)
+		star.drift = velocity.slide(Vector3.UP)*0.25+36*Vector3(random.randf_range(-0.0225,0.0225),
+				0.021,random.randf_range(-0.0225,0.0225))
+		star.turn = deg_to_rad(random.randf_range(-1.5,1.5))*36
 		star.time = now
 		stars.append(star)
-		if stars.size()>160:
+		if stars.size()>320:
 			stars.pop_front()
+	if shell and shell.has_meta("stacks"):
+		# Scenery is projected in map heights. Vehicle models already
+		# use uniform units, so convert the exhaust height only once.
+		for mouth: Vector3 in shell.get_meta("stacks"):
+			var local := shell.transform*mouth
+			local.y = (local.y-shell.position.y+box.end.y-Nitro.ROOF)*0.021/0.045
+			var puff := Star.new()
+			puff.at = pose*local
+			puff.drift = Vector3.UP*3.0+velocity.slide(Vector3.UP)*0.68+pose.basis.x*signf(mouth.x)*1.3
+			puff.time = now
+			puffs.append(puff)
+			if puffs.size()>96:
+				puffs.pop_front()
 
-func rival(id: int, pose: Transform3D, box: AABB, braking: bool) -> void:
-	# Kinematic rivals have no RayCast wheels. Sample the pavement beneath
-	# their rear axle only while braking, once every four physics ticks.
-	for i in 2:
-		var key := id*2+i+2
-		if braking:
-			var p := pose*Vector3((i*2-1)*box.size.x*0.39,0,box.end.z*0.64)
+func rival(id: int, node: Node3D, tick: int, velocity: Vector3,
+		yaw_rate: float, codes: PackedInt32Array, slip: bool) -> void:
+	if tick*3%10>=3:
+		return
+	var pose := node.transform
+	var local := pose.basis.inverse()*velocity
+	for i in 4:
+		var key := id*4+i
+		var front := i<2
+		var code := codes[3 if front else 0]
+		var wheel := node.get_child(i+1) as Node3D
+		var mount: Vector3 = wheel.get_meta("base_mount")
+		if sliding(local,yaw_rate,mount.z,front,code,slip) and velocity.length_squared()>=2.25:
+			var p := pose*Vector3(mount.x,0,mount.z)
 			var ray := PhysicsRayQueryParameters3D.create(p+Vector3.UP*1.5,p-Vector3.UP*1.5,1)
 			var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 			if hit and hit.normal.y>0.45:
-				track(key,hit.position+hit.normal*0.045,pose.basis.x.slide(hit.normal).normalized()*0.16)
+				var point: Vector3 = hit.position+hit.normal*0.045
+				contact(key,point,hit.normal,wheel,pose.basis*wheel.basis.x,tick,code,codes[2 if front else 1],true)
 				continue
 		last.erase(key)
 
@@ -240,6 +406,7 @@ func _process(_dt: float) -> void:
 	if not camera:
 		return
 	batch.clear_surfaces()
+	_draw_clouds(clouds,now,camera)
 	_draw_trails(marks,stars,now,camera)
 	_draw_chips(chips,now,camera)
 	_draw_soot(puffs,now,camera)
@@ -247,6 +414,7 @@ func _process(_dt: float) -> void:
 	if weather and weather.enabled and not weather.vents.is_empty() and gold.albedo_texture:
 		_eruptions(camera)
 	if is_instance_valid(other):
+		_draw_clouds(other.clouds,other.now,camera)
 		_draw_trails(other.marks,other.stars,other.now,camera)
 		_draw_chips(other.chips,other.now,camera)
 		_draw_soot(other.puffs,other.now,camera)
@@ -303,6 +471,26 @@ func _draw_bursts(pool: Explosion, camera: Camera3D) -> void:
 		if drawing:
 			batch.surface_end()
 
+func _draw_clouds(items: Array[Cloud], time: float, camera: Camera3D) -> void:
+	if not dust_shader:
+		return
+	var drawing := false
+	for cloud in items:
+		var age := (time-cloud.time)*36
+		var point := cloud.point(age)
+		if (terrain*point).distance_squared_to(camera.position)>6400:
+			continue
+		if not drawing:
+			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,dust_shader)
+			drawing = true
+		var tile := cloud.base+((int(age)*cloud.rate)>>10)
+		var origin := Vector2(tile%4,tile>>2)*64+Vector2(0.5,512.5)
+		var size := (cloud.width+age*cloud.growth)*0.045*0.25
+		batch.surface_set_color(Color(1,1,1,1-smoothstep(0.55,1,age/cloud.life)))
+		_sprite(camera,point,origin,63,size,MASK_SIZE)
+	if drawing:
+		batch.surface_end()
+
 func _draw_soot(smoke: Array[Star], time: float, camera: Camera3D) -> void:
 	var drawing := false
 	for puff in smoke:
@@ -349,7 +537,7 @@ func _draw_trails(lines: Array[Mark], sparks: Array[Star], time: float, camera: 
 		if not drawing:
 			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,rubber)
 			drawing = true
-		batch.surface_set_color(Color(0.075,0.046,0.03,0.72*(1-smoothstep(5,LIFE,time-m.time))))
+		batch.surface_set_color(Color(0.075,0.046,0.03,0.49*(1-smoothstep(5,LIFE,time-m.time))))
 		for v in [m.a,m.b,m.c,m.a,m.c,m.d]:
 			batch.surface_add_vertex(terrain*v)
 	if drawing:
@@ -361,8 +549,19 @@ func _draw_trails(lines: Array[Mark], sparks: Array[Star], time: float, camera: 
 		if p.distance_squared_to(camera.position)>6400:
 			continue
 		if not drawing:
-			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,gold)
+			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,spark_shader if spark_shader else gold)
 			drawing = true
+		if spark_shader:
+			# The EXE entries at 0x4983c0 and 0x4983d0 point to two
+			# different 33x33 masks, each with a transparent index zero.
+			var xy := Vector2(33,84) if star.recovery else Vector2(0,148)
+			var size := (150+age*36)*0.045*0.25
+			batch.surface_set_color(Color(1,1,1,1-smoothstep(0.65,1,age/SPARK)))
+			for uv: Vector2 in UV:
+				var offset := (uv-Vector2(0.5,0.5)).rotated(star.turn*age)*size
+				batch.surface_set_uv((xy+Vector2(0.5,0.5)+uv*32)/256)
+				batch.surface_add_vertex(terrain*p+camera.basis*Vector3(offset.x,-offset.y*1.2,0))
+			continue
 		var frame := clampi(int(age/SPARK*5),0,4)
 		var origin := Vector2(544+33*frame,360 if star.recovery else 320)
 		batch.surface_set_color(Color(1,1,1,1-smoothstep(0.28,SPARK,age)))

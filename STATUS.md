@@ -90,6 +90,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.54 · Klippen, Rückprall und rollende Brocken](reports/0.0.54/README.md) prüft die Oberfläche an den Fahrzeugecken vor einem Bandentreffer. Bei 3.284 untersuchten Kanten gab es 34 zusätzliche direkte Abstürze. Der Rückprall kann einen zweiten Flug auslösen. 25 Fels- und Schneebrocken drehen sich mit einheitlichem Maßstab. Die genaue Flugbahn nach jedem Stoß bleibt offen.
 
+[0.0.55 · Reifen, Nitro und Streckengrafik](reports/0.0.55/README.md) übernimmt die Lenkbewegung der Räder, getrennte Auslöser für Vorder- und Hinterachse, Reifenrauch und elf Nitrogeräusche. Spuren folgen der Reifenbreite. Schilder, Zugschatten, Instrumentenglas und Sternmasken wurden in Godot geprüft. Die Deckkraft der Effekte bleibt angenähert.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

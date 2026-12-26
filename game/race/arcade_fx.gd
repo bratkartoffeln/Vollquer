@@ -24,8 +24,15 @@ var muted := false:
 		if value and not muted:
 			for player in impacts:
 				player.stop()
+			for player in specials:
+				player.stop()
+			boost_sample.stop()
 		muted = value
 var boost_sample := AudioStreamPlayer.new()
+var nitro: Array[AudioStreamWAV] = []
+var specials: Array[AudioStreamPlayer] = []
+var active_nitro := {}
+var vehicle := -1
 var crash_sample: AudioStreamWAV
 var splash_sample: AudioStreamWAV
 var hits: Dictionary[String,AudioStreamWAV] = {}
@@ -52,6 +59,17 @@ func _ready() -> void:
 	_loop(wind,2)
 	add_child(bang)
 	add_child(boost_sample)
+	for i in 11:
+		var file := "nitro_%02d.wav" % i
+		var path := "res://assets/"+file
+		var sample: AudioStreamWAV
+		if ResourceLoader.exists(path):
+			sample = load(path)
+		else:
+			path = Voice.Fleet.Level.path(0).get_base_dir().path_join(file)
+			if FileAccess.file_exists(path) and FileAccess.get_size(path)<524288:
+				sample = AudioStreamWAV.load_from_buffer(FileAccess.get_file_as_bytes(path))
+		nitro.append(sample)
 	add_child(signal_player)
 	signal_player.volume_db = -6
 	if ResourceLoader.exists("res://classic/rules.tres"):
@@ -110,7 +128,25 @@ func road_contact(surface: int, kmh: float, slipping: bool, dt := 1.0/36) -> voi
 		squeal.volume_linear = bank.skid_volume[code]/65536.0
 		squeal.play()
 
+func play_nitro(driver: int, slot: int, gain: float) -> void:
+	if muted or gain<=0 or slot<0 or slot>=nitro.size() or not nitro[slot]:
+		return
+	while specials.size()<=driver:
+		var next := AudioStreamPlayer.new()
+		add_child(next)
+		specials.append(next)
+	var channel := specials[driver]
+	channel.stream = nitro[slot]
+	channel.volume_linear = gain*0.65
+	channel.play()
+
 func motor(fleet: Voice.Fleet, slot: int) -> void:
+	vehicle = slot
+	active_nitro.clear()
+	for channel in specials:
+		channel.stop()
+	boost_sample.stop()
+	launches = 0
 	for old in motors:
 		old.clear()
 	motors.clear()
@@ -154,6 +190,10 @@ func mix_motors(car: Car, field: Field, returning: bool) -> void:
 			continue
 		var driver := field.effects[i].driver
 		var gain := Voice.distance_gain(field.cars[i].position-car.position)
+		var pulse := field.effects[i].turbo
+		if pulse and not active_nitro.get(i,false):
+			play_nitro(i,field.models[i],gain)
+		active_nitro[i] = pulse
 		motors[i].update(driver.motor.engine_load if driver else 0.0,gain)
 
 func import_sounds(folder: String) -> void:
@@ -315,9 +355,11 @@ func update(car: Car, dt: float, water := false, on_road := true) -> void:
 				_impact(s.squashes != squashes)
 		explosions = s.explosions
 		squashes = s.squashes
-	if boost_sample.stream and launches != s.launches:
+	if launches != s.launches:
 		if not muted and launches < s.launches:
-			boost_sample.play()
+			if boost_sample.stream:
+				boost_sample.play()
+			play_nitro(0,vehicle,1.0)
 		launches = s.launches
 	var speed := car.linear_velocity.length()
 	var drift := car.slide if car.contacts >= 2 and speed > 6 else 0.0

@@ -1,4 +1,5 @@
 extends Resource
+const Moving = preload("moving.gd")
 ## Original indexed textures for shading the colour already under a triangle.
 @export_range(1,72) var ticks_per_frame := 1
 @export var masks: Image
@@ -47,10 +48,86 @@ func read(path: String) -> bool:
 func frame_at(seconds: float) -> int:
 	return floori(seconds*36/maxi(1,ticks_per_frame)+1e-6)%frames.get_height()
 
+# The two faces of a sign can use opposite diagonals. Match the four
+# corners of a vertical rectangle, never just a pair of triangles.
+static func sign_normals(points: PackedVector3Array, pose: Transform3D, mirrored: bool) -> PackedVector2Array:
+	var panels := {}
+	var normals := PackedVector2Array()
+	normals.resize(points.size())
+	for i in range(0,points.size(),3):
+		var a := points[i]
+		var b := points[i+1]
+		var c := points[i+2]
+		var lo := minf(a.y,minf(b.y,c.y))
+		var hi := maxf(a.y,maxf(b.y,c.y))
+		if hi==lo or (a.y!=lo and a.y!=hi) or (b.y!=lo and b.y!=hi) or (c.y!=lo and c.y!=hi):
+			continue
+		var p := Vector2(a.x,a.z)
+		var q := Vector2(b.x,b.z)
+		var r := Vector2(c.x,c.z)
+		if p==q:
+			q = r
+		elif p!=r and q!=r:
+			continue
+		if p==q:
+			continue
+		var key := [p,q,lo,hi] if p<q else [q,p,lo,hi]
+		if not panels.has(key):
+			panels[key] = []
+		panels[key].append(i)
+	for ids: Array in panels.values():
+		if ids.size()!=4:
+			continue
+		var directions := PackedVector2Array()
+		var sum := Vector2.ZERO
+		var corners := [{},{}]
+		for i: int in ids:
+			var a := pose.basis*(points[i+1]-points[i])
+			var b := pose.basis*(points[i+2]-points[i])
+			var cross := a.cross(b)
+			var n := Vector2(cross.x,cross.z).normalized()
+			if mirrored:
+				n = -n
+			var face := 0 if directions.is_empty() or n.dot(directions[0])>0 else 1
+			for corner in 3:
+				corners[face][points[i+corner]] = true
+			sum += n
+			directions.append(n)
+		if corners[0].size()!=4 or corners[1].size()!=4:
+			continue
+		if not sum.is_zero_approx() or directions.has(Vector2.ZERO):
+			continue
+		for j in 4:
+			for corner in 3:
+				normals[ids[j]+corner] = directions[j]
+	return normals
+
 # Keep the collision mesh and the editable scene resources unchanged. The two
 # draw lists reuse the same local coordinates, including on moving scenery.
-func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, shade: ShaderMaterial) -> void:
+func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, shade: ShaderMaterial,
+		traffic := false, terrain := false, mirrored := false) -> void:
 	var arrays := node.mesh.surface_get_arrays(0)
+	if terrain:
+		arrays[Mesh.ARRAY_TEX_UV2] = sign_normals(arrays[Mesh.ARRAY_VERTEX],node.transform,mirrored)
+	if traffic:
+		# Broad, flat contact polygons below the train and road traffic
+		# have only one UV each. Keep the full mesh for collisions.
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		for j in range(0,points.size(),3):
+			if uv[j]!=uv[j+1] or uv[j]!=uv[j+2]:
+				continue
+			var a := points[j+1]-points[j]
+			var b := points[j+2]-points[j]
+			if maxf(absf(a.y),absf(b.y))>0.022 or absf(a.cross(b).y)<1.0:
+				continue
+			for i in 3:
+				uv[j+i] = Vector2(0,-1)
+			ids.append(j/3)
+		if ids.is_empty():
+			return
+		arrays[Mesh.ARRAY_TEX_UV] = uv
+		node.set_meta("shadow_faces",ids.size())
 	var count: int = arrays[Mesh.ARRAY_VERTEX].size()/3
 	if ids.size()==count:
 		node.material_override = shade
@@ -76,7 +153,7 @@ func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, 
 	node.material_override = null
 	node.mesh = split
 
-func apply(models: Array[MeshInstance3D], paint: ShaderMaterial) -> ShaderMaterial:
+func apply(models: Array[MeshInstance3D], paint: ShaderMaterial, mirrored := false) -> ShaderMaterial:
 	if models.size()!=actors+1 or not models[0] or models[0].mesh.surface_get_array_len(0)!=3*faces:
 		return null
 	for id in groups:
@@ -96,5 +173,12 @@ func apply(models: Array[MeshInstance3D], paint: ShaderMaterial) -> ShaderMateri
 			mat.set_shader_parameter("tiles",tiles)
 			mat.set_shader_parameter("frame",0)
 	for id in groups:
-		_split(models[id],groups[id],paint,shade)
+		_split(models[id],groups[id],paint,shade,false,id==0,mirrored)
+	for i in range(1,models.size()):
+		var node := models[i]
+		if not node or groups.has(i) or not node.mesh or node.mesh.get_surface_count()!=1:
+			continue
+		var actor := node.get_parent() as Moving
+		if actor and actor.kind==300 and actor.contact_enabled and node.mesh.surface_get_array_index_len(0)==0:
+			_split(node,PackedInt32Array(),paint,shade,true)
 	return shade

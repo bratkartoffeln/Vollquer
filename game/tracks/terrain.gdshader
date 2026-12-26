@@ -10,16 +10,21 @@ uniform bool overview;
 uniform bool cutaway = true;
 uniform float mist;
 varying vec3 world;
+varying flat float side;
 
 void vertex() {
 	VERTEX.y = projected_height(VERTEX.y, MODEL_MATRIX[3].y, elevation);
 	world = VERTEX;
+	side = dot(UV2, CAMERA_POSITION_WORLD.xz - world.xz);
 	if (UV.x >= 0.0) {
 		UV = frame_uv(UV, textureSize(atlas, 0));
 	}
 }
 
 void fragment() {
+	if (side < 0.0) {
+		discard;
+	}
 	bool water = UV.x < 0.0;
 	vec4 texel = texture(atlas, water ? UV + vec2(2.0,0.0) : UV);
 	if (water) {

@@ -115,6 +115,8 @@ func body(car: Car, slot := 0) -> void:
 			cyl.top_radius = 0.16 if hub else car.radius
 			cyl.bottom_radius = cyl.top_radius
 			cyl.height = (0.26 if hub else 0.24) * (1.45 if car.stock_id == "V03" else 1.0)
+			if not hub:
+				w.set_meta("tread",Vector2(0,cyl.height*0.5))
 			cyl.material = paint(WHITE if hub else RUBBER)
 			var part := MeshInstance3D.new()
 			part.mesh = cyl

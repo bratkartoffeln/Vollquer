@@ -28,4 +28,6 @@ func apply(car: Car, dt: float) -> void:
 		var w := car.wheels[i]
 		var rim := car.rims[i]
 		rim.position.y = -w.spring_current_length if w is Car.Easy else -w.spring_curr_length
-		rim.rotate_x(-w.spin*dt)
+		# The classic renderer steers the front meshes without axle rotation.
+		if not car.handling:
+			rim.rotate_x(-w.spin*dt)

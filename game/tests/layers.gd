@@ -63,6 +63,51 @@ func picture(index: int) -> void:
 	if index==2:
 		check(images.size()==16,"16 unterschiedliche Renderbilder, gesehen %d" % images.size())
 
+func boards(index: int, mirror: bool) -> void:
+	var model: MeshInstance3D
+	for child in drive.level.get_children():
+		if child is MeshInstance3D and child.mesh and child.mesh.get_surface_count()==2:
+			model = child
+			break
+	check(model!=null,"Gelände")
+	if not model:
+		return
+	var arrays := model.mesh.surface_get_arrays(0)
+	var sides: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var count := 0
+	for axis in sides:
+		if axis!=Vector2.ZERO:
+			count += 1
+	print(Level.FILES[index]," | Spiegel ",mirror," | Tafeln ",count/12)
+	check(count%12==0,"Vollständige Schildseiten")
+	if index!=4:
+		return
+	# Two differently triangulated faces at Austrian gate 50.
+	var x := -1 if mirror else 1
+	var center := Vector3(123.165*x,-11.865,-90.1125)
+	var normal := Vector3(3.195*x,0,1.17).normalized()
+	var recto := 0
+	var verso := 0
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	for i in sides.size():
+		if (model.transform*vertices[i]).distance_to(center)>2.17:
+			continue
+		var dot := sides[i].dot(Vector2(normal.x,normal.z))
+		if dot>0.99:
+			recto += 1
+		elif dot< -0.99:
+			verso += 1
+	check(recto==6 and verso==6,"Schild 50 mit zwei Seiten %s" % [Vector2i(recto,verso)])
+	if not folder.is_empty():
+		drive.level.paint.set_shader_parameter("overview",true)
+		drive.level.paint.set_shader_parameter("elevation",Vector2(0.045/0.021,center.y*(1-0.045/0.021)))
+		drive.level.update_layers()
+		drive.camera.position = center+normal*10+Vector3.UP*2
+		drive.camera.look_at(center)
+		drive.camera.reset_physics_interpolation()
+		await process_frame
+		capture("schild-%d" % int(mirror))
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size():
@@ -83,6 +128,7 @@ func run() -> void:
 				check(layers.read(Level.path(i).get_basename()+".vqs"),"Tabellen")
 			else:
 				check(level.shade!=null,"Material %d" % i)
+				await boards(i,mirror)
 				var fire := drive.trails.flashes
 				check(fire!=null and fire.get_shader_parameter("shades")==level.shade.get_shader_parameter("shades"),"Effekttabelle %d" % i)
 			if not layers:

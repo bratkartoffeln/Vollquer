@@ -11,6 +11,26 @@ from tools import import_overlay, local_game
 
 
 class LocalGameTests(unittest.TestCase):
+    def test_instrument_glass_preserves_frame_and_transparent_edges(self):
+        sheet = bytearray(1024*256)
+        rgba = bytearray([40, 30, 20, 255])*len(sheet)
+        for x, y in ((12, 90), (175, 6), (176, 120), (175, 70)):
+            pos = y*1024+x
+            sheet[pos:pos+4] = bytes((0, 2, 9, 229))
+            rgba[pos*4+3] = 0
+        import_overlay.instrument_glass(sheet, rgba)
+        for x, y in ((12, 90), (175, 6), (176, 120), (175, 70)):
+            pos = y*1024+x
+            alpha = rgba[pos*4+3:pos*4+16:4]
+            self.assertEqual(alpha[0], 0)
+            self.assertEqual(alpha[3], 255)
+            if y == 70:
+                self.assertEqual(alpha[1:3], bytes([255, 255]))
+            else:
+                self.assertLess(0, alpha[1])
+                self.assertLess(alpha[1], alpha[2])
+                self.assertLess(alpha[2], 255)
+
     def test_particle_masks_preserve_shade_rows(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "GENERAL"
