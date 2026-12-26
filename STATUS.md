@@ -172,6 +172,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.95](reports/0.0.95/README.md) richtet Karosserien und Räder aller elf Klassikfahrzeuge am gemeinsamen Bezugspunkt der Windows-Fassung aus. In der Startansicht von Kanada weicht die Oberkante des Schulbusses in den drei Grafikmodi um höchstens 1,2 Pixel bei 720 Pixeln Bildhöhe ab. Der direkte Bildvergleich umfasst Schulbus, Smoke und Monster. Die Minimap bleibt erhalten.
 
+[0.0.96](reports/0.0.96/README.md) prüft den Schulbus auf „Anfänger“ an der kanadischen Schanze über der Straße. In der Windows-Fassung explodierte der Bus bei drei gezielten Landungen auf der unteren Fahrbahn. Mit Nitro erreichte er die obere Strecke. Die Sprungweite ergibt sich aus der Anfahrt und der Flugbahn. Bei der Landung auf schrägen Flächen erfasst die Bodenprüfung nun auch den letzten Teil eines angebrochenen Physikschritts.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

@@ -382,6 +382,11 @@ func landing_road(space: PhysicsDirectSpaceState3D, prior: Vector3, at: Vector3,
 	var top := Vector3(at.x,prior.y+STEP_UP,at.z)
 	var bottom := at
 	if is_finite(landing_mean):
+		# The chassis may cross the sampled height between two 72 Hz ticks.
+		# Keep the entire support band in reach until that tick finishes,
+		# even when the centre of a banked mesh is higher than the mean.
+		if prior.y < landing_mean and landing_mean-prior.y <= STEP_UP:
+			top.y = landing_mean+STEP_UP
 		bottom.y -= STEP_UP
 	var road := space.intersect_ray(PhysicsRayQueryParameters3D.create(top,bottom,1))
 	if road.is_empty() or road.normal.y<=0.45:

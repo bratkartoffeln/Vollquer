@@ -158,6 +158,51 @@ func downhill(sign_x: float, airborne: bool) -> void:
 			return
 	check(false,"Zweiter Bodenkontakt fehlt")
 
+# Beginner school bus. Windows time trial samples start in midair.
+# The crossing should depend on trajectory alone, without a boost flag.
+func bus_jump(label: String, ramp: int, point: Vector3, velocity: Vector3,
+		heading: float, spin: float, pitch: float, bank: float, drop: float,
+		impact: Vector2, reason := "") -> void:
+	drive.restore()
+	var car := drive.car
+	drive.takeoff = point+Vector3.UP*car.height
+	car.reset_at(drive.takeoff)
+	drive.upper_deck = true
+	drive.drop = drop
+	car.flight.start(heading,spin,pitch,bank)
+	var prior_landings := car.systems.landings
+	drive._depart(ramp,velocity)
+	for tick in 200:
+		drive._fly(1.0/120)
+		if drive.jump<0:
+			break
+	var error := Vector2(car.position.x,car.position.z).distance_to(impact)
+	print("Schulbus | ",label," | Abstand ",error," m | ",car.systems.wreck_reason)
+	check(drive.jump<0 and error<1.0,"Aufprallpunkt "+label)
+	check(car.systems.landings-prior_landings==int(reason=="") and car.systems.wreck_reason==reason,
+		"Ausgang "+label)
+
+func beginner_bus() -> void:
+	check(drive.choose(0,false),"Kanada mit Schulbus")
+	drive.weather.enabled = false
+	drive.spawn(8)
+	await physics_frame
+	drive.car.handling.select_class(0)
+	bus_jump("Untere Straße",1,Vector3(-98.580101,7.744106,21.006427),Vector3(3.844192,0,-14.987441),
+		-0.251081,-0.000074,0.102604,-0.049235,-1.113516,Vector2(-94.432095,6.849326),"Sprung verfehlt")
+	check(drive.car.flight.codes==PackedInt32Array([21,21,21,21]),"Vier Messpunkte auf der unteren Straße")
+	bus_jump("Kreuzung ohne Nitro",1,Vector3(-98.293500,7.748660,19.477447),Vector3(8.272183,0,-35.773610),
+		-0.234198,-0.500909,0.144466,-0.046984,-0.647977,Vector2(-92.837831,-2.942417),"Am Felsen abgestürzt")
+	bus_jump("Kreuzung mit Nitro",1,Vector3(-98.054968,7.953722,18.141794),Vector3(12.186152,0,-58.882678),
+		-0.207450,-0.243119,0.134550,-0.045566,-2.832502,Vector2(-87.890241,-26.760730))
+	bus_jump("Wasserfall ohne Nitro",0,Vector3(-33.153536,6.461383,161.543475),Vector3(-26.950553,0,25.316555),
+		2.324943,-0.000041,0.107848,-0.094138,0.340699,Vector2(-56.973047,184.089849))
+	bus_jump("Wasserfall mit Nitro",0,Vector3(-34.603976,6.467076,161.950635),Vector3(-43.135251,0,40.589512),
+		2.325799,-0.000127,0.097557,-0.078168,0.067858,Vector2(-73.460522,198.787451))
+	# Godot 0.0.95 missed the banked surface at tick 72 after this takeoff.
+	bus_jump("Schräge Landefläche",0,Vector3(-33.14129,6.457286,161.3916),Vector3(-30.10479,0,25.11777),
+		2.265813,-0.038090,0.098984,-0.097168,0.419193,Vector2(-59.55876,184.0481))
+
 func run() -> void:
 	drive = Drive.new()
 	root.add_child(drive)
@@ -172,6 +217,7 @@ func run() -> void:
 		max_impact_error = 0
 		max_speed_error = 0
 		max_distance_error = 0
+	await beginner_bus()
 	drive.queue_free()
 	await process_frame
 	print("Anfahrten | Fehler ",failures)
