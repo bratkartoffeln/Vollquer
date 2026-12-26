@@ -46,6 +46,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.32 · Leitplanken und Landungen](reports/0.0.32/README.md) ergänzt 14 Windows-Vergleiche aus Kanada und den USA. Alle 25 Anfahrten auf sieben Strecken enden wie im Original. Die stärkste Abweichung beim Aufsetzen beträgt 3,50 m, ab dem gemessenen Flugzustand auf den beiden neuen Kursen 1,21 m. Offene Punkte sind die Wirkung der Steigung unter Last, die exakte Eingabeverzögerung und das Fahrverhalten der Gegner an Sprüngen.
 
+[0.0.33 · Gegner an Sprungschanzen](reports/0.0.33/README.md) nutzt Karosserieproben, Schwerkraft, Neigung und Leitplankenkontakt auch für die Gegner. Zwei Flugbahnen aus der Windows-Fassung und 88 Versuche auf den elf Rampen wurden geprüft. Die Wahl der Absprungrichtung und die Rückkehr zur Rennlinie bleiben Näherungen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

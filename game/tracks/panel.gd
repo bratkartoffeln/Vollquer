@@ -54,6 +54,14 @@ func clock_at(y: int, seconds: float) -> void:
 		var n := 10 if value[i] == ":" else value[i].to_int()
 		region(16+24*i,y,256+n*20,352,20,24,1.35)
 
+func blast(canvas: CanvasItem, at: Vector2, age: int, factor: float) -> void:
+	var frame := mini(15,age/6)
+	for y in [256,0]:
+		var extent := (258.0 if y else 226.0)*factor
+		var opacity := 1.0-smoothstep(52,96,age)
+		canvas.draw_texture_rect_region(sheet,Rect2(at-Vector2.ONE*extent/2,Vector2.ONE*extent),
+			Rect2(768+(frame%4)*64,y+(frame>>2)*64,64,64),Color(1,1,1,opacity))
+
 func _draw() -> void:
 	if not sheet:
 		return
@@ -64,12 +72,7 @@ func _draw() -> void:
 		draw_texture_rect_region(sheet,Rect2(p.x-size/2,p.y-size/2,size,size),
 			Rect2(frame%4*64,256+(frame>>2)*64,64,64),Color(1,1,1,fade))
 	if boom >= 0:
-		var frame := mini(15,boom/6)
-		for y in [256,0]:
-			var size := 258.0 if y else 226.0
-			var opacity := 1.0-smoothstep(52,96,boom)
-			draw_texture_rect_region(sheet,Rect2(center-Vector2.ONE*size/2,Vector2.ONE*size),
-				Rect2(768+(frame%4)*64,y+(frame>>2)*64,64,64),Color(1,1,1,opacity))
+		blast(self,center,boom,1.0)
 	region(16,12,0,0,161,24,1.35)
 	clock_at(47,timer)
 	region(16,85,0,24,130,24,1.35)

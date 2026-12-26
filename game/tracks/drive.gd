@@ -269,7 +269,6 @@ const STEP := Flight.STEP
 const TRAVEL := Flight.TRAVEL
 const UNIT := Flight.UNIT
 const GRAVITY := Flight.GRAVITY
-const EDGE_HEIGHT := 30*UNIT
 const STEP_UP := Flight.STEP_UP
 
 func _launch(dt: float) -> void:
@@ -397,36 +396,6 @@ func _supported(road: Vector3, yaw: float) -> bool:
 			return false
 	return true
 
-# At a landing the nose can already have brushed a rail while the
-# centre of the body is clear. The velocity changes before touchdown.
-func _flight_rail(road: Vector3, yaw: float) -> void:
-	var space := get_world_3d().direct_space_state
-	var base := road+Vector3.UP*EDGE_HEIGHT
-	var ray := PhysicsRayQueryParameters3D.create(base,base,4)
-	var reach := 1+flight_velocity.length()*3.6/220
-	for i in [2,3]:
-		var side: int = 1<<(3-i) # Map the front corner to its rear partner.
-		if car.flight.rail_side & side:
-			continue
-		ray.to = base+car.flight.corners[i].rotated(Vector3.UP,yaw)*reach
-		var hit := space.intersect_ray(ray)
-		if not hit:
-			continue
-		var normal: Vector3 = hit.normal
-		var speed := -flight_velocity.dot(normal)
-		if speed<=0:
-			continue
-		# Estimated from the three Canadian bus runs. Resolve the
-		# normal component only and keep the heading continuous.
-		var before := flight_velocity
-		flight_velocity += normal*speed*0.92
-		var angle := before.signed_angle_to(flight_velocity,Vector3.UP)
-		var turn := angle*8.0
-		car.flight.yaw -= turn*elapsed_time
-		car.flight.spin += turn
-		car.flight.rail_side |= side
-		flight_hits += 1
-		break
 
 func _hit_rock() -> void:
 	crash_sector = level.crossing_at(car.flight.rear_point,car.flight.rear_normal)
@@ -440,10 +409,8 @@ func _fly(dt: float) -> void:
 	var previous := car.position-Vector3.UP*car.height
 	var start_time := elapsed_time
 	elapsed_time += dt
-	# Closed form of d += 0.2, y -= d. Evaluate between original steps
-	# so that neither frame rate nor the Godot physics tick changes range.
 	var steps := elapsed_time/STEP
-	var fall := (drop+GRAVITY*(steps+1)*0.5)*steps*UNIT
+	var fall := Flight.fall(drop,steps)
 	var vertical := -(drop+GRAVITY*steps)*UNIT/STEP
 	var yaw := car.flight.yaw
 	if car.handling:
@@ -465,7 +432,10 @@ func _fly(dt: float) -> void:
 		var deck := space.intersect_ray(PhysicsRayQueryParameters3D.create(
 			bottom+Vector3.UP*0.12,bottom-Vector3.UP*reach,Level.DECK))
 		if deck and deck.collider.get_meta("contact_code")==10:
-			_flight_rail(deck.position,yaw)
+			var side := car.flight.rail_side
+			flight_velocity = car.flight.rail(space,deck.position,yaw,flight_velocity,elapsed_time)
+			if side!=car.flight.rail_side:
+				flight_hits += 1
 		# Evaluate contact at the last 72 Hz sample within this frame.
 		var tick := floori(steps+1e-8)
 		var at := previous.lerp(bottom,clampf((tick*STEP-start_time)/dt,0,1))
