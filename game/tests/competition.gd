@@ -100,18 +100,23 @@ func run() -> void:
 	check(race.ghost.visible,"Geist geladen")
 	race.mode = Race.CUP
 	race.track = 0
+	race.reset_series()
 	race.start()
-	for i in 7:
+	for i in 5:
 		check(race.track==i and drive.weather.enabled,"Meisterschaft")
 		race.countdown = 0
 		await ticks(3)
 		await lap()
 		check(race.state==Race.RESULTS,"Etappenziel")
-		if i<6:
-			race.input_key(KEY_ENTER)
-	check(not race.cup_scored and race.points[0]==60,"Letztes Rennen noch offen")
-	race.input_key(KEY_ENTER)
-	check(race.points[0]==70 and race.unlock==1,"Cupwertung beim Überspringen")
+		check(not race.cup_scored and race.points[0]==10*i,"Punkte vor Abschluss")
+		race.input_key(KEY_ENTER)
+		check(race.cup_page==Race.HEAT and race.points[0]==10*(i+1),"Streckenergebnis")
+		race.input_key(KEY_ENTER)
+		check(race.cup_page==Race.TOTAL,"Gesamtergebnis")
+		race.input_key(KEY_ENTER)
+		if i<4:
+			check(race.field.boxes[0]==5 and race.field.order.back()==0,"Sieger hinten")
+	check(race.points[0]==50 and race.unlock==1 and race.cup_page==Race.REVIEW,"Einsteigerwertung")
 	if not folder.is_empty():
 		await ticks(405)
 	await snap("tabelle")

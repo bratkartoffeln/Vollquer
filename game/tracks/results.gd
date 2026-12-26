@@ -10,6 +10,12 @@ var field: Field
 var age := 0.0
 var start_time := 0.0
 var replay := true
+var next_course := false
+var scores: Array = []
+var ranking: Array = []
+
+func has_scores() -> bool:
+	return texture!=null and texture.get_height()>=552
 
 func setup(data: Instruments) -> void:
 	if data.results and not texture:
@@ -24,6 +30,8 @@ static func clock(seconds: float) -> String:
 func reveal(row: int) -> int:
 	# The Windows renderer uncovers a 320-pixel strip from the left.
 	var tick := floori(age*36+1e-6)
+	if not scores.is_empty():
+		return 320
 	var start := 0
 	for j in row+1:
 		var arrival := field.finish_times[field.order[j]]
@@ -42,26 +50,36 @@ func part(canvas: CanvasItem, x: int, y: int, src: Rect2, limit := 320) -> void:
 	canvas.draw_texture_rect_region(texture,Rect2(pos,src.size*SCALE),src)
 
 func draw(canvas: CanvasItem) -> void:
-	part(canvas,0,1,Rect2(0,336,320,24))
-	if replay:
-		part(canvas,0,584,Rect2(0,360,320,12))
-	for row in field.order.size():
+	var scored := not scores.is_empty()
+	var title := 336 if not scored else (384 if ranking.is_empty() else 408)
+	part(canvas,0,1,Rect2(0,title,320,24))
+	if replay or has_scores():
+		var footer := 360 if replay else (372 if next_course else 432)
+		part(canvas,0,584,Rect2(0,footer,320,12))
+	var rows := field.order if ranking.is_empty() else ranking
+	var shift := 34 if scored else 0
+	for row in rows.size():
 		var limit := reveal(row)
 		if not limit:
 			break
-		var i := field.order[row]
+		var i: int = rows[row]
 		var car := field.models[i]
 		var code := car if i else 11
 		var y := 69+40*row
-		part(canvas,1 if row%2==0 else 269,y-11,Rect2(car%4*51,car/4*44,51,44),limit)
-		part(canvas,53,y,Rect2(228,80+row*24,28,24),limit)
-		part(canvas,76,y,Rect2(code%4*72,224+code/4*24,72,24),limit)
-		part(canvas,143,y,Rect2(0,312,127,24),limit)
-		var value := clock(field.finish_times[i])
+		var badge := (34 if row%2==0 else 235) if scored else (1 if row%2==0 else 269)
+		part(canvas,badge,y-11,Rect2(car%4*51,car/4*44,51,44),limit)
+		part(canvas,53+shift,y,Rect2(228,80+row*24,28,24),limit)
+		var name_y := 480 if scored else 224
+		part(canvas,112 if scored else 76,y,Rect2(code%4*72,name_y+code/4*24,72,24),limit)
+		if scored:
+			part(canvas,180,y,Rect2(0,448,54,24),limit)
+		else:
+			part(canvas,143,y,Rect2(0,312,127,24),limit)
+		var value := str(scores[i]) if scored else clock(field.finish_times[i])
 		var width := 0
 		for c in value:
 			width += widths[DIGITS.find(c)]
-		var x := 206-width/2
+		var x := (207 if scored else 206)-width/2
 		for c in value:
 			var j := DIGITS.find(c)
 			part(canvas,x,y+4,Rect2(j*16,296,widths[j],15),limit)

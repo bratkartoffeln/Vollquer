@@ -150,11 +150,13 @@ func advance(dt: float, level: Level, contact: Vector3, yaw: float, y: float,
 		var code := level.camera_codes[sector] if sector>=0 and sector<level.camera_codes.size() else 0
 		step(yaw,y,nose,kmh,road,code,starting,crash)
 
-func results(grid_pose: Transform3D, level: Level, ground: float, data: PackedFloat32Array) -> void:
+func results(grid_pose: Transform3D, level: Level, ground: float, data: PackedFloat32Array, page := 0) -> void:
 	ground_y = ground
 	fov = FOV
 	var side := -1.0 if level.reflected else 1.0
 	var j := level.course_index*5
+	if data.size()==105:
+		j = j*3+5*page
 	if j>=0 and j+5<=data.size():
 		# 0x4371ec. Project the whole scene about the same wheel height.
 		scenery(true)
@@ -162,7 +164,7 @@ func results(grid_pose: Transform3D, level: Level, ground: float, data: PackedFl
 		position = terrain*Vector3((data[j]-25600)*UNIT*side,(data[j+1]+bob)*MAP_Y,(data[j+2]-25600)*UNIT)
 		rotation = Vector3(-data[j+3],(data[j+4]-PI)*side,0)
 		var gate := transform.affine_inverse()*(terrain*grid_pose.origin)
-		if gate.z<0 and absf(gate.x)<-gate.z*0.88 and absf(gate.y)<-gate.z*0.48:
+		if (page>0 and data.size()==105) or (gate.z<0 and absf(gate.x)<-gate.z*0.88 and absf(gate.y)<-gate.z*0.48):
 			return
 	# Some first views show a landmark far from the line. In that case
 	# frame the finish locally and keep mesh edges out of the wide view.

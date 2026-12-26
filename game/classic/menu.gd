@@ -225,7 +225,7 @@ func _draw() -> void:
 			line(2,"Los!")
 		else:
 			line(0,"Modus",Race.MODES[race.mode])
-			line(1,"Strecke","Alle sieben" if race.mode==Race.CUP else rules.track_names[race.track])
+			line(1,"Strecke","%d Strecken" % race.cup_length() if race.mode==Race.CUP else rules.track_names[race.track])
 			line(2,"Wagen",host.fleet.names[Fleet.ORDER[race.slot]])
 			line(3,"Runden","Letzter raus" if race.mode==Race.PURSUIT else str(race.laps))
 			line(4,"Klasse",Race.SKILL[race.skill])

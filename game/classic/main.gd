@@ -53,7 +53,7 @@ func go(free: bool) -> void:
 	race.show()
 	camera.h_offset = 0
 	inspect_car = false
-	race.points.fill(0)
+	race.reset_series()
 	if free:
 		race.state = Competition.FREE
 		race.field = null

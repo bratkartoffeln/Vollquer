@@ -51,6 +51,14 @@ class PhysicsTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 import_physics.steering(broken)
 
+    def test_place_points_in_rank_order(self):
+        points = struct.pack("<6i", 12, 8, 6, 3, 2, 0)
+        data = bytes(0x911c0)+points
+        self.assertEqual(import_physics.place_points(data+b"extra"), points)
+        for invalid in [data[:-1], data[:-4]+struct.pack("<i", -1), data[:-4]+struct.pack("<i", 3)]:
+            with self.assertRaises(ValueError):
+                import_physics.place_points(invalid)
+
     def test_rival_lists_and_substitutes(self):
         rows = [n for i in range(4) for n in range(10)]
         data = bytearray(0x97F98) + struct.pack("<40i", *rows)

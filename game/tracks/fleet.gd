@@ -20,6 +20,7 @@ var material := StandardMaterial3D.new()
 const Rules = preload("../classic/rules.gd")
 const Vehicle = preload("../classic/car_scene.gd")
 var rules: Rules
+var places := PackedInt32Array([10,7,5,3,2,1])
 var names := PackedStringArray(NAMES)
 var paints: Array[Material] = []
 var sounds: Array[AudioStreamWAV] = []
@@ -219,6 +220,11 @@ func load_file() -> bool:
 		if settings.size()==2 and settings[0]<=settings[1] and settings[1]<=3:
 			selected_class = settings[0]
 			unlocked_class = settings[1]
+	var scores := path.get_base_dir().path_join("places.vqa")
+	if FileAccess.file_exists(scores):
+		if FileAccess.get_size(scores)!=24:
+			return false
+		places = FileAccess.get_file_as_bytes(scores).to_int32_array()
 	var grid := path.get_base_dir().path_join("order.vqa")
 	if FileAccess.file_exists(grid):
 		if FileAccess.get_size(grid)!=40 or not set_order(FileAccess.get_file_as_bytes(grid)):

@@ -59,6 +59,19 @@ def steering(data):
     return bytes(output)
 
 
+def place_points(data):
+    """0x4224ee indexes six signed point awards by the one-based finish rank."""
+    start = 0x911c0
+    table = data[start:start+24]
+    if len(table) != 24:
+        raise ValueError("Unvollständige Meisterschaftspunkte")
+    scores = struct.unpack("<6i", table)
+    if not (100 >= scores[0] and scores[-1] >= 0 and
+            all(a > b for a, b in zip(scores, scores[1:]))):
+        raise ValueError("Ungültige Meisterschaftspunkte")
+    return table
+
+
 def rival_order(data):
     """Four ten-car permutations, including the substitutes for the player."""
     offset = 0x97F98

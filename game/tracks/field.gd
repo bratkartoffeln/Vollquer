@@ -33,6 +33,8 @@ var line: Line
 const MERGE_OFFSET := 0.65
 var divided_merges: Array[Line.Road] = []
 var order: Array[int] = [0]
+# Driver indices stay stable across rounds. Only the starting boxes move.
+var boxes := PackedInt32Array([0,1,2,3,4,5])
 var models: Array[int] = []
 var cars: Array[Node3D] = []
 var progress := PackedFloat64Array([0])
@@ -118,7 +120,7 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0) -> v
 	if level.surface_grid and level.surface_grid.slot_count and fleet.physical:
 		for i in (1 if solo else 6):
 			racers.append(Standing.new(level.surface_grid.slot_count))
-	progress[0] = FIRST_ROW
+	progress[0] = FIRST_ROW-ROW_SPACE*floorf(boxes[0]/2.0)
 	models.append(player)
 	for model in fleet.names.size():
 		var base := 5*model
@@ -148,9 +150,9 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0) -> v
 		bodies.append(Contact.Body.new(fleet,id))
 		lateral.append(0)
 		order.append(i)
-		progress.append(FIRST_ROW-ROW_SPACE*floorf(i/2.0))
+		progress.append(FIRST_ROW-ROW_SPACE*floorf(boxes[i]/2.0))
 		speed.append(0)
-		lane.append(-SIDE if i%2 else SIDE)
+		lane.append(-SIDE if boxes[i]%2 else SIDE)
 		guard.append(0)
 		var state := Reaction.new()
 		state.flight.configure(fleet.meshes[id*5].get_aabb(),level)
@@ -167,6 +169,7 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0) -> v
 		effects.append(state)
 		rival.transform = grid_pose(level,lane[i],progress[i])
 		bodies[i].pose = rival.transform
+	order.sort_custom(func(a,b): return boxes[a]<boxes[b])
 
 func grid_pose(level: Level, side: float, distance := FIRST_ROW) -> Transform3D:
 	var last := level.route.size()-1

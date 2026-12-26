@@ -44,7 +44,7 @@ func run() -> void:
 	race.start()
 	var field := race.field
 	var board := drive.hud.panel.board
-	check(drive.hud.panel.instruments.cameras.size()==35,"Sieben Kamerapositionen und Blickwinkel")
+	check(drive.hud.panel.instruments.cameras.size()==105,"Drei Kameras je Strecke")
 	for pair in [[2,160.194],[1,160.478],[3,161.47],[5,162.457],[0,164.81]]:
 		place(pair[0],pair[1])
 	advance(168.10)
@@ -93,8 +93,15 @@ func run() -> void:
 	place(4,130)
 	advance(130)
 	advance(132)
-	check(race.focus<0 and race.cup_scored and race.points==[10,4,3,6,1,2],"Einmalige Punkte nach Reihenfolge")
-	check(not board.field,"Punktestand statt Zwischenstand")
+	check(race.focus<0 and race.cup_scored and race.points==[10,5,3,7,1,2],"Einmalige Punkte nach Reihenfolge")
+	check(board.field==race.field and board.scores.is_empty(),"Zuerst die letzten Zielzeiten")
+	race.input_key(KEY_ENTER)
+	drive._process(0)
+	check(board.scores==race.heat and board.ranking.is_empty(),"Streckenpunkte")
+	await snap("streckenpunkte")
+	race.input_key(KEY_ENTER)
+	drive._process(0)
+	check(board.ranking==[0,3,1,2,5,4] and board.scores==race.points,"Gesamtpunkte")
 	await snap("punkte")
 	race.mode = Race.SINGLE
 	race.start()
