@@ -1,5 +1,5 @@
 extends Node3D
-## Data-only VQT1–6 sidecar. No ResourceLoader access to external files.
+## Data-only VQT1–7 sidecar. No ResourceLoader access to external files.
 const Moving = preload("moving.gd")
 var actors: Array[Moving] = []
 var clock := 0.0
@@ -32,6 +32,8 @@ const CROSSING := 32
 @export_storage var contact_ids := PackedInt32Array()
 @export_storage var recovery_ids := PackedInt32Array()
 @export_storage var recovery_angles := PackedFloat32Array()
+## PLC camera heights, first the main route, then each alternate road.
+@export var camera_codes := PackedByteArray()
 @export var decisions := PackedInt32Array()
 @export var speed_zones := PackedInt32Array()
 @export var preferences := PackedFloat32Array()
@@ -146,7 +148,7 @@ func build(index: int, mirror := false) -> bool:
 	if not file or file.get_length() < 28:
 		return false
 	var version := file.get_buffer(4).get_string_from_ascii()
-	if version not in ["VQT1","VQT2","VQT3","VQT4","VQT5","VQT6"]:
+	if version not in ["VQT1","VQT2","VQT3","VQT4","VQT5","VQT6","VQT7"]:
 		return false
 	var rows := file.get_32()
 	var faces := file.get_32()
@@ -214,12 +216,12 @@ func build(index: int, mirror := false) -> bool:
 				return false
 			actors.append(actor)
 			add_child(actor)
-		if version in ["VQT3","VQT4","VQT5","VQT6"]:
+		if version in ["VQT3","VQT4","VQT5","VQT6","VQT7"]:
 			var n := file.get_32()
 			var effects := file.get_32()
-			var contact_bytes := faces*4 if version=="VQT6" else 0
+			var contact_bytes := faces*4 if version in ["VQT6","VQT7"] else 0
 			var extra := 12*n+2*ground if version=="VQT4" else 0
-			if version in ["VQT5","VQT6"]:
+			if version in ["VQT5","VQT6","VQT7"]:
 				extra = file.get_length()-file.get_position()-12*n-16*effects-contact_bytes
 				if extra < 4+18*n+2*ground:
 					return false
@@ -235,18 +237,19 @@ func build(index: int, mirror := false) -> bool:
 					route.append(v)
 				else:
 					sources.append(v)
-			if version in ["VQT4","VQT5","VQT6"]:
+			if version in ["VQT4","VQT5","VQT6","VQT7"]:
 				var total := n
-				if version in ["VQT5","VQT6"]:
+				if version in ["VQT5","VQT6","VQT7"]:
 					total = file.get_32()
-					if total < n or total > 2048 or extra != 4+18*total+2*ground:
+					var stride := 19 if version=="VQT7" else 18
+					if total < n or total > 2048 or extra != 4+stride*total+2*ground:
 						return false
 				for i in total:
 					var v := Vector3(file.get_float(),file.get_float(),file.get_float())
 					if not v.is_finite() or v.length() > 10000:
 						return false
 					centers.append(v)
-				if version in ["VQT5","VQT6"]:
+				if version in ["VQT5","VQT6","VQT7"]:
 					for i in total:
 						var target := file.get_16()
 						var yaw := file.get_float()
@@ -259,8 +262,13 @@ func build(index: int, mirror := false) -> bool:
 					if id != 65535 and id >= total:
 						return false
 					sectors.append(-1 if id==65535 else id)
-				if version=="VQT6":
+				if version in ["VQT6","VQT7"]:
 					contact_ids = file.get_buffer(contact_bytes).to_int32_array()
+				if version=="VQT7":
+					camera_codes = file.get_buffer(total)
+					for code in camera_codes:
+						if code>20:
+							return false
 		if file.get_position() != file.get_length():
 			return false
 	if not read_navigation(path(index).get_basename()+".vqi"):
@@ -335,7 +343,7 @@ func setup_layers(index: int) -> void:
 func update_layers() -> void:
 	if not shade:
 		return
-	for key in ["driver","overview"]:
+	for key in ["driver","overview","elevation","cutaway"]:
 		shade.set_shader_parameter(key,paint.get_shader_parameter(key))
 	var frame := layers.frame_at(clock)
 	if frame!=texture_frame and layers.frames.get_height()>1:

@@ -2,7 +2,8 @@ extends Resource
 ## Project-wide tuning. Individual vehicle parameters live in cars/*.tscn.
 @export var game_title := "VOLLQUER"
 @export_range(1,9) var default_laps := 3
-@export_range(0.5,8,0.1) var countdown_seconds := 3.0
+const START_SECONDS := 200.0/36
+@export_range(0.5,8,0.001) var countdown_seconds := START_SECONDS
 @export var places := PackedInt32Array([10,6,4,3,2,1])
 @export_range(0.4,1.8,0.01) var rival_speed := 1.0
 @export var surface_grip := PackedFloat32Array()

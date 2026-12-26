@@ -15,6 +15,8 @@ var muted := false
 var boost_sample := AudioStreamPlayer.new()
 var crash_sample: AudioStreamWAV
 var splash_sample: AudioStreamWAV
+var signal_player := AudioStreamPlayer.new()
+var signals: Array[AudioStreamWAV] = [null,null]
 var launches := 0
 var bang := AudioStreamPlayer.new()
 var explosions := 0
@@ -34,6 +36,13 @@ func _ready() -> void:
 	_loop(wind,2)
 	add_child(bang)
 	add_child(boost_sample)
+	add_child(signal_player)
+	signal_player.volume_db = -6
+	if ResourceLoader.exists("res://classic/rules.tres"):
+		for i in 2:
+			var path := "res://assets/"+("00_redye.wav" if i==0 else "01_green.wav")
+			if ResourceLoader.exists(path):
+				signals[i] = load(path)
 
 func motor(sounds: Array[AudioStreamWAV], slot: int) -> void:
 	idle.stop()
@@ -51,7 +60,7 @@ func motor(sounds: Array[AudioStreamWAV], slot: int) -> void:
 		player.play()
 
 func import_sounds(folder: String) -> void:
-	for name in ["boost","crash","splash"]:
+	for name in ["boost","crash","splash","00_redye","01_green"]:
 		var path := folder.path_join(name+".wav")
 		if FileAccess.file_exists(path) and FileAccess.get_size(path) < 524288:
 			# The retail WAVs have trailing metadata chunks. Decode the
@@ -72,8 +81,16 @@ func import_sounds(folder: String) -> void:
 				boost_sample.volume_db = -6
 			elif name == "splash":
 				splash_sample = sound
-			else:
+			elif name=="crash":
 				crash_sample = sound
+			else:
+				signals[0 if name=="00_redye" else 1] = sound
+
+func signal_light(green: bool) -> void:
+	var sound := signals[int(green)]
+	if sound:
+		signal_player.stream = sound
+		signal_player.play()
 
 func _loop(voice: AudioStreamPlayer, kind: int) -> void:
 	var stream := AudioStreamWAV.new()

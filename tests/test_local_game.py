@@ -23,6 +23,17 @@ class LocalGameTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     local_game.unpack(path, Path(temp) / "staging")
 
+    def test_start_signal_frames(self):
+        pic = bytearray(846+227*271)
+        struct.pack_into("<HH", pic, 6, 227, 271)
+        for i in range(4):
+            pic[846+(139+i*33)*227+123] = 2*i+1
+            pic[846+(172+i*33)*227-1] = 2*i+2
+        lights = list(import_overlay.start_lights(pic))
+        self.assertEqual(lights, [bytes([j])+bytes(104*33-2)+bytes([j+1]) for j in (1, 3, 5, 7)])
+        with self.assertRaises(ValueError):
+            list(import_overlay.start_lights(pic[:-1]))
+
     def test_splash_strip_uses_frame_table_and_opacity(self):
         image = bytearray(256*256)
         exe = bytearray(0x966e0+11*16)
@@ -47,12 +58,12 @@ class LocalGameTests(unittest.TestCase):
         patch[294] = 98
         struct.pack_into("<3IH", patch, 247, 3, 0, 0, 22050)
         patch.extend([0, 128, 255])
-        with wave.open(BytesIO(local_game.splash_sound(patch))) as sample:
+        with wave.open(BytesIO(local_game.effect_sound(patch))) as sample:
             self.assertEqual((sample.getnchannels(), sample.getsampwidth(), sample.getframerate()), (1, 1, 22050))
             self.assertEqual(sample.readframes(3), bytes([0, 128, 255]))
         for bad in (patch[:-1], patch+b"x", b"X"+patch[1:]):
             with self.assertRaises(ValueError):
-                local_game.splash_sound(bad)
+                local_game.effect_sound(bad)
 
     def test_import_only_race_classes(self):
         with tempfile.TemporaryDirectory() as temp:

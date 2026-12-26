@@ -1,0 +1,152 @@
+extends "res://tests/course.gd"
+## Recorded pairs of consecutive camera updates in the Windows version.
+const Drive = preload("../tracks/drive.gd")
+const Race = preload("../tracks/competition.gd")
+const Chase = preload("../tracks/classic_camera.gd")
+const COUNTS := [191,170,233,227,253,194,251]
+const MARKED := [89,50,113,160,117,144,152]
+var drive: Drive
+
+func pair(before: Array, target: Array, expected: Array) -> void:
+	var cam := drive.camera
+	cam.reset(1.5*PI-before[1])
+	cam.elevation = before[0]
+	cam.tilt = before[2]
+	cam.distance_units = before[3]
+	cam.step(1.5*PI-target[0],(target[1]-5)*Chase.MAP_Y,target[2],target[3],-target[4],0,false,false)
+	check(absf(cam.elevation-expected[0])<0.001,"Höhe")
+	check(absf(cam.azimuth-(1.5*PI-expected[1]))<0.00001,"Drehung")
+	check(absf(cam.tilt-expected[2])<0.001,"Neigung")
+	check(cam.distance_units==expected[3] and cam.behind==before[3]*0.5,"Abstand")
+
+func compare() -> void:
+	pair([-1186.497186,3.60706508,9.267789,383],
+		[3.60706508,-1558.258522,0.261215,168.277,5.35145263],
+		[-1183.076670,3.60706508,10.817353,384])
+	pair([-1267.479847,4.23021565,79.725653,368],
+		[4.15685422,-1711.297133,-0.00365994,137.589,5.34861455],
+		[-1268.183207,4.22104547,79.419565,367])
+	pair([-1234.278913,3.92783417,133.052326,323],
+		[3.83582611,-1707.0,0.0,68.565,4.3211534],
+		[-1224.653433,3.91633316,148.729530,313])
+	var cam := drive.camera
+	cam.reset(PI-0.01)
+	cam.elevation = 405
+	cam.step(-PI+0.07,0,0,60,PI,2,false,false)
+	check(absf(cam.azimuth-PI)<0.00001 and cam.adjustment==-20,"Winkelgrenze und Anstieg")
+	cam.step(PI,0,0,60,PI,11,false,true)
+	check(cam.adjustment==0 and cam.accident==5,"Sinken und Unfall")
+	cam.step(PI,0,0,60,PI,0,false,false)
+	check(is_equal_approx(cam.accident,4.9),"Ausklang")
+	cam.reset(0)
+	cam.advance(1.0,drive.level,Vector3.INF,0.5,0,0,0,false,false)
+	var turn := cam.azimuth
+	cam.reset(0)
+	for i in 120:
+		cam.advance(1.0/120,drive.level,Vector3.INF,0.5,0,0,0,false,false)
+	check(absf(turn-cam.azimuth)<1e-6 and absf(turn-0.5*(1-pow(0.875,36)))<1e-6,"36 Schritte pro Sekunde")
+
+func heights() -> void:
+	var cam := drive.camera
+	cam.ground_y = -4
+	cam.scenery(true)
+	var point := Vector3(3,-4,-1)
+	check((cam.terrain*point).is_equal_approx(point),"Bezugsfläche")
+	var rise := Vector3.UP*100*Chase.MAP_Y
+	check((cam.terrain*(point+rise)).is_equal_approx(point+Vector3.UP*4.5),"Kartenhöhe")
+	var rival := Race.Field.vehicle(drive.fleet,6)
+	drive.add_child(rival)
+	rival.position = point+rise
+	rival.reset_physics_interpolation()
+	var mount: Vector3 = rival.get_child(0).position
+	cam.vehicle(rival)
+	cam.vehicle(rival)
+	check(rival.position.is_equal_approx(point+rise),"Physikposition unverändert")
+	check(rival.get_child(0).global_position.is_equal_approx(point+Vector3.UP*4.5+mount),"Gegnerhöhe")
+	cam.scenery(false)
+	cam.vehicle(rival)
+	check(rival.get_child(0).position.is_equal_approx(mount),"Zurück zur Kartenansicht")
+	rival.free()
+
+func routes() -> void:
+	for mirror in [false,true]:
+		for i in 7:
+			check(drive.choose(i,mirror),"Strecke")
+			var level := drive.level
+			var marked := 0
+			for c in level.camera_codes:
+				if c>0:
+					marked += 1
+			check(level.camera_codes.size()==COUNTS[i] and marked==MARKED[i],"Kamerawerte %d" % i)
+			var seen := {}
+			for f in level.sectors.size():
+				var id := level.sectors[f]
+				if id<0 or seen.has(id):
+					continue
+				var p := (level.road[3*f]+level.road[3*f+1]+level.road[3*f+2])/3
+				if drive.camera.locate(level,p)==id:
+					seen[id] = true
+			check(seen.size()==COUNTS[i],"Abschnitte %d auf Strecke %d" % [seen.size(),i])
+
+func frame(title: String) -> void:
+	await process_frame
+	await process_frame
+	var cam := drive.camera
+	var point := drive.car.get_global_transform_interpolated().origin-Vector3.UP*drive.car.height
+	var pos := cam.unproject_position(point)/root.get_visible_rect().size
+	print(title," | Wagen ",pos," Kamera ",cam.height," m Neigung ",rad_to_deg(-cam.rotation.x)," Abschnitt ",cam.sector)
+	check(pos.x>0.3 and pos.x<0.7 and pos.y>0.35 and pos.y<0.96,title)
+	capture(title)
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size():
+		folder = args[0]
+	drive = Drive.new()
+	root.add_child(drive)
+	compare()
+	heights()
+	routes()
+	drive.race.track = 0
+	drive.race.mode = Race.TRIAL
+	drive.race.slot = 1
+	drive.race.skill = 2
+	drive.race.start()
+	check(is_equal_approx(drive.race.duration,200.0/36),"200 Starttakte")
+	check(drive.hud.panel.lights,"Vier Ampelbilder")
+	for stage in 4:
+		for i in 166:
+			await physics_frame
+		check(drive.race.light==stage-1 and drive.car.freeze,"Ampelphase %d" % stage)
+		if stage==2 and drive.fx:
+			check(drive.fx.signal_player.stream!=null and drive.fx.signal_player.stream==drive.fx.signals[0],"Rot")
+	for i in 5:
+		await physics_frame
+	await frame("kamera-start")
+	check(drive.race.light==3 and not drive.car.freeze,"Grün")
+	if drive.fx:
+		check(drive.fx.signal_player.stream!=null and drive.fx.signal_player.stream==drive.fx.signals[1],"Freigabeton")
+	var cam := drive.camera
+	check(cam.height>17 and cam.height<20 and cam.angle>40 and cam.angle<50,"Startansicht")
+	pedals(1,0,0)
+	for i in 160:
+		await physics_frame
+	await frame("kamera-gerade")
+	for i in 12:
+		await physics_frame
+	check(drive.race.light==-1,"Startampel ausgeblendet")
+	pedals(1,0,1)
+	for i in 55:
+		await physics_frame
+	pedals(0,0,0)
+	await frame("kamera-kurve")
+	var center := drive.car.position
+	var front := cam.position
+	cam.present(center,true)
+	check((front-center).slide(Vector3.UP).dot((cam.position-center).slide(Vector3.UP))<0,"Rückblick")
+	drive.queue_free()
+	await process_frame
+	if DisplayServer.get_name()!="headless":
+		OS.delay_msec(300)
+	print("Kamera | Fehler ",failures)
+	quit(1 if failures else 0)

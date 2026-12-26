@@ -2,6 +2,7 @@ extends Control
 ## Locally converted indexed panels and frame strips.
 const Level = preload("level.gd")
 var sheet: Texture2D
+var lights := false
 var timer := 0.0
 var lap_time := 0.0
 var rank := 0
@@ -22,21 +23,26 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	if Level.native():
 		sheet = load("res://assets/panel.png")
+		lights = ResourceLoader.exists("res://assets/00_redye.wav")
 		return
 	var path := Level.path(0).get_base_dir().path_join("panel.vqf")
 	if not FileAccess.file_exists(path):
 		return
 	var file := FileAccess.open(path,FileAccess.READ)
 	if file and file.get_length() == 2097156 and file.get_buffer(4).get_string_from_ascii() == "VQF1":
+		var rgba := file.get_buffer(2097152)
+		lights = rgba[4*(416*1024+560)+3]>0
 		sheet = ImageTexture.create_from_image(Image.create_from_data(1024,512,false,
-			Image.FORMAT_RGBA8,file.get_buffer(2097152)))
+			Image.FORMAT_RGBA8,rgba))
 
-func effects(camera: Camera3D, at: Vector3, elapsed: int, spray: PackedVector3Array) -> void:
+const Chase = preload("classic_camera.gd")
+
+func effects(camera: Chase, at: Vector3, elapsed: int, spray: PackedVector3Array) -> void:
 	boom = elapsed if elapsed>=0 and elapsed<BLAST_TICKS and camera.is_position_in_frustum(at) else -1
 	center = camera.unproject_position(at) if boom>=0 else Vector2.ZERO
 	clouds.clear()
 	for i in spray.size():
-		var p := spray[i]
+		var p := camera.terrain*spray[i]
 		if camera.position.distance_squared_to(p) > 3600 or camera.is_position_behind(p):
 			continue
 		for j in 3:
@@ -44,6 +50,20 @@ func effects(camera: Camera3D, at: Vector3, elapsed: int, spray: PackedVector3Ar
 			var pos := camera.unproject_position(p+Vector3(sin(i+j)*3+t*4,1+6*t,cos(i+j)*3))
 			clouds.append(Vector3(pos.x,pos.y,t))
 	queue_redraw()
+
+func start_lights(canvas: CanvasItem, state: int, center: Vector2, factor: float) -> void:
+	if state<0:
+		return
+	if lights:
+		var extent := Vector2(104,33)*factor
+		canvas.draw_texture_rect_region(sheet,Rect2(center-extent*0.5,extent),
+			Rect2(544+104*(state%2),400+33*(state>>1),104,33))
+	else:
+		for i in 3:
+			var lit := state==3 if i==2 else state<3 and state>i
+			var point := center+Vector2((i-1)*34*factor,0)
+			canvas.draw_circle(point,16*factor,Color.BLACK)
+			canvas.draw_circle(point,13*factor,[Color.RED,Color.YELLOW,Color.GREEN][i] if lit else Color.DIM_GRAY)
 
 func region(x: float, y: float, u: float, v: float, w: float, h: float, scale_by := 1.0) -> void:
 	draw_texture_rect_region(sheet,Rect2(x,y,w*scale_by,h*scale_by),Rect2(u,v,w,h))

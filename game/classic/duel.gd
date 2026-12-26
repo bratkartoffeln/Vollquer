@@ -69,6 +69,8 @@ func _crashes(seat: int, canvas: Control) -> void:
 	var camera := players[seat].camera
 	for game in players:
 		var point := game.car.systems.crash_position
+		if game!=players[seat]:
+			point = camera.terrain*point
 		var panel := game.hud.panel
 		if game.returning and not game.returning.water and panel.sheet and camera.is_position_in_frustum(point):
 			var age := game.car.systems.tick-game.car.systems.exploded_at
@@ -87,7 +89,7 @@ func _sync() -> void:
 		var copy := others[i]
 		copy.visible = car.visible
 		copy.transform = car.transform
-		copy.position += car.basis.y*(car.radius-car.height)
+		copy.position = players[i].camera.terrain*(copy.position-Vector3.UP*car.height)+car.basis.y*car.radius
 		copy.get_child(0).scale = car.shell.scale
 		for wheel in 4:
 			copy.get_child(wheel+1).rotation.x = car.rims[wheel].rotation.x
@@ -171,8 +173,7 @@ func _display() -> void:
 			var p := players[j].car.position
 			overlay.draw_circle(origin+(Vector2(p.x,p.z)-game.hud.center)*scale_by,5,COLORS[j])
 		var msg := game.hud.info if game.hud.info else game.hud.hazard
-		if race.state==Race.GRID:
-			msg = str(ceili(race.countdown))
+		game.hud.panel.start_lights(overlay,race.light,Vector2(640,y+46),1.0)
 		if msg:
 			_label(525,y+86,msg,24,COLORS[i])
 	if paused or winner>=0:

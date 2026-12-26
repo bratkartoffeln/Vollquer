@@ -12,7 +12,7 @@ const Car = preload("../drive/kiesel.gd")
 const Frame = preload("../race/input_frame.gd")
 const Systems = preload("../race/systems.gd")
 const Effects = preload("../race/arcade_fx.gd")
-var camera := preload("../drive/chase.gd").new()
+var camera := preload("classic_camera.gd").new()
 var fx: Effects
 var blast := preload("../race/blast.gd").new()
 var data := preload("../scripts/design_data.gd").new()
@@ -130,11 +130,13 @@ func choose(i: int, mirror := false) -> bool:
 	level = next
 	level.course_index = i
 	level.setup_layers(i)
+	camera.bind_course(level)
 	free_line = Line.new(level.route,level)
 	free_distance = 0
 	add_child(level)
 	index = i
 	weather = Weather.new()
+	weather.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	level.add_child(weather)
 	weather.setup(level,index)
 	trails.weather = weather
@@ -613,9 +615,32 @@ func _fell(dt: float) -> bool:
 		return false
 	return air >= 1.4 and car.linear_velocity.y <= 0
 
+func _camera_step(dt: float) -> void:
+	if model<3 or inspect_car or overview or race.state not in [Competition.FREE,Competition.GRID,Competition.RUNNING]:
+		return
+	var contact := last_contact
+	var nose := car.flight.pitch
+	var kmh := absf(car.classic_speed())*3.6
+	var yaw := car.rotation.y
+	if jump>=0:
+		kmh = flight_velocity.length()*3.6/Car.Handling.TRAVEL
+		nose = -car.rotation.x
+	elif returning:
+		kmh = 0
+		nose = 0
+		if returning.released:
+			contact = returning.road.origin
+	elif flipping or snow:
+		yaw = stunt_yaw
+		nose = 0
+	if not contact.is_finite():
+		contact = restored_at
+	camera.advance(dt,level,contact,yaw,car.position.y-car.height,nose,kmh,race.state==Competition.GRID,returning!=null)
+
 func _physics_process(dt: float) -> void:
 	if not car:
 		return
+	_camera_step(dt)
 	if not race.step(dt):
 		return
 	if race.eliminated_time >= 0 and race.state == Competition.RUNNING and not car.visible:
@@ -748,6 +773,9 @@ func _process(dt: float) -> void:
 		camera.position = target+Vector3(0,0.56,-1).rotated(Vector3.UP,car.rotation.y+orbit)*distance
 		camera.look_at(target)
 		camera.fov = 43
+	elif not overview and model>=3:
+		camera.present(car.get_global_transform_interpolated().origin-Vector3.UP*car.height,
+			not seat and Input.is_action_pressed("look_back"))
 	elif not overview:
 		camera.surge = 1.0 if car.systems.boosting else 0.0
 		var velocity := flight_velocity if jump>=0 else car.linear_velocity
@@ -762,6 +790,20 @@ func _process(dt: float) -> void:
 	hud.has_races = race.available()
 	if fx:
 		var pose := car.get_global_transform_interpolated()
+		camera.scenery(model>=3 and not overview and not inspect_car)
+		var view := camera.terrain
+		level.paint.set_shader_parameter("elevation",Vector2(view.basis.y.y,view.origin.y))
+		weather.transform = view
+		trails.terrain = view
+		for i in splashes.active:
+			var spray := splashes.get_child(i) as Node3D
+			spray.position = view*spray.position
+		if race.field and race.field.course==level:
+			for i in range(1,race.field.cars.size()):
+				camera.vehicle(race.field.cars[i])
+			if is_instance_valid(race.ghost):
+				camera.vehicle(race.ghost)
+		level.paint.set_shader_parameter("cutaway",not snow and not returning)
 		level.paint.set_shader_parameter("driver",pose.origin)
 		level.paint.set_shader_parameter("heading",Vector2(pose.basis.z.x,pose.basis.z.z).normalized())
 		level.paint.set_shader_parameter("overview",overview)
@@ -798,6 +840,8 @@ func _process(dt: float) -> void:
 		if race.field and race.state in [Competition.GRID,Competition.RUNNING]:
 			panel.rank = race.field.order.find(0)+1 if race.mode != Competition.TRIAL else 0
 			panel.warning = race.field.line.sign_at(race.field.progress[0],car.linear_velocity,level.lips)
+		if hud.racing and race.light>=0:
+			panel.warning = -1
 		panel.reverse = car.reversing
 		panel.high = car.gear == 2 if car.handling else hud.speed >= 100
 		panel.rpm = clampf(car.rpm/7500.0,0,1)

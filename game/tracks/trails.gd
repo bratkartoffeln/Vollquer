@@ -32,6 +32,7 @@ var gold := StandardMaterial3D.new()
 var random := RandomNumberGenerator.new()
 var other
 var weather: Weather
+var terrain := Transform3D.IDENTITY
 
 func setup(sheet: Texture2D) -> void:
 	mesh = batch
@@ -158,7 +159,7 @@ func _draw_trails(lines: Array[Mark], sparks: Array[Star], time: float, camera: 
 			drawing = true
 		batch.surface_set_color(Color(0.075,0.046,0.03,0.72*(1-smoothstep(5,LIFE,time-m.time))))
 		for v in [m.a,m.b,m.c,m.a,m.c,m.d]:
-			batch.surface_add_vertex(v)
+			batch.surface_add_vertex(terrain*v)
 	if drawing:
 		batch.surface_end()
 	drawing = false
@@ -178,6 +179,7 @@ func _draw_trails(lines: Array[Mark], sparks: Array[Star], time: float, camera: 
 		batch.surface_end()
 
 func _sprite(camera: Camera3D, p: Vector3, origin: Vector2, width: float, size: float) -> void:
+	p = terrain*p
 	for uv: Vector2 in UV:
 		batch.surface_set_uv((origin+uv*width)/Vector2(1024,512))
 		batch.surface_add_vertex(p+camera.basis*Vector3(uv.x-0.5,0.5-uv.y,0)*size)

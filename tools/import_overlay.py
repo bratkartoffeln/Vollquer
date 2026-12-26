@@ -61,6 +61,13 @@ def return_stars(stars):
     return b"".join(bytes(colors.get(p, (0, 0, 0, 0))) for p in stars)
 
 
+def start_lights(pic):
+    if len(pic) != 846+227*271 or struct.unpack_from("<HH", pic, 6) != (227, 271):
+        raise ValueError("Unbekannte Startampel")
+    for frame in range(4):
+        yield b"".join(pic[846+227*y+123:846+227*(y+1)] for y in range(139+frame*33, 172+frame*33))
+
+
 def overlay(folder):
     palette = (folder / "sys.col").read_bytes()[8:]
     if len(palette) != 768:
@@ -82,6 +89,8 @@ def overlay(folder):
         put(i*256, 0, width, height, pic[846:])
     for name, x, y in (("BOOM", 768, 0), ("EXSMOKE", 768, 256), ("SMOKE", 0, 256)):
         put(x, y, 256, 256, (folder / "GENERAL" / (name+".TEX")).read_bytes())
+    for i, light in enumerate(start_lights((folder / "N_pangfx.pic").read_bytes())):
+        put(544+104*(i%2), 400+33*(i//2), 104, 33, light)
     stars = turbo_frames((folder / "GENERAL/DIVSPR.TEX").read_bytes())
     put(544, 320, 165, 33, stars)
     for name, chars, y, height, step in (("SPEED", "0123456789", 320, 29, 18),

@@ -188,13 +188,13 @@ def race_classes(profile):
     return bytes(2)
 
 
-def splash_sound(data):
-    """One unsigned, unlooped GF1 sample from the retail collision bank."""
+def effect_sound(data):
+    """One unsigned, unlooped GF1 sample from the collision or signal bank."""
     if len(data) <= 335 or not data.startswith(b"GF1PATCH110") or data[294]&7 != 2:
-        raise ValueError("Unbekannter Wasserklang")
+        raise ValueError("Unbekanntes Tonformat")
     size, start, end, rate = struct.unpack_from("<3IH", data, 247)
     if (size, start, end, rate) != (len(data)-335, 0, 0, 22050) or size > 262144:
-        raise ValueError("Ungültige Wasserklangdaten")
+        raise ValueError("Ungültige Tondaten")
     out = io.BytesIO()
     with wave.open(out, "wb") as stream:
         stream.setparams((1, 1, rate, size, "NONE", ""))
@@ -233,7 +233,9 @@ def game_assets(original, output, moves=None, game=None):
     updates[output / "drivers.vqa"] = struct.pack("<42f", *values)
     sounds = original / "GENERAL" / "SOUND"
     updates[output / "boost.wav"] = (sounds / "Boost/00_boost.wav").read_bytes()
-    updates[output / "splash.wav"] = splash_sound((sounds / "COLL/05_wadea.pat").read_bytes())
+    updates[output / "splash.wav"] = effect_sound((sounds / "COLL/05_wadea.pat").read_bytes())
+    for signal in ("00_redye", "01_green"):
+        updates[output / (signal+".wav")] = effect_sound((sounds / "Div" / (signal+".pat")).read_bytes())
     updates[output / "crash.wav"] = (sounds / "COLL/04_EXPLO.wav").read_bytes()
     cubes = [p.read_bytes() for p in (original / "LEVELS").glob("*conv.tab") if p.stat().st_size == 64**3]
     intervals = struct.unpack_from("<7i", exe, 0x96c18)

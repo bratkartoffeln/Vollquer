@@ -119,7 +119,7 @@ func starts(drive: Drive) -> void:
 func duel() -> void:
 	var pair := load("res://classic/duel.tscn").instantiate() as Duel
 	root.add_child(pair)
-	await ticks(385)
+	await ticks(ceili(pair.players[0].race.duration*120)+25)
 	var a := pair.players[0].car
 	var b := pair.players[1].car
 	check(pair.players[0].race.state==Race.RUNNING,"Duell gestartet")

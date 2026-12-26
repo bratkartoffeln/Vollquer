@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 26.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.37 · [Kamera und Rennstart](reports/0.0.37/README.md)** – Die Kamera sinkt vor dem Start auf den Wagen zu und dreht in Kurven verzögert mit. Welche Höhe sie ansteuert, hängt auch vom Streckenabschnitt ab. Die Originalampel schaltet über Rot und Rot-Gelb auf Grün. Die Minikarte bleibt sichtbar.
+
 **0.0.36 · [Wellen, Wirbelsturm und Licht](reports/0.0.36/README.md)** – Zwischen den Brückenteilen in der Karibik siehst du den Meeresgrund durch die bewegten Wellen. Die Wellen wechseln wie in der Windows-Fassung 18-mal pro Sekunde. Auch der Wirbelsturm in den USA und die Lichtflächen in Japan verwenden jetzt die Farbtabellen der jeweiligen Strecke.
 
 **0.0.35 · [Wasserunfälle](reports/0.0.35/README.md)** – Wer in der Karibik den Sprung ins Wasser macht, sieht die weiße Gischt und hört den Originalton. Die Gischt ist auch bei Gegnern und in beiden Ansichten des lokalen Duells sichtbar. Bei der Rückkehr berücksichtigt Godot die Rundung an Dreieckskanten.

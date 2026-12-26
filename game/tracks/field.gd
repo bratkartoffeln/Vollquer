@@ -62,6 +62,8 @@ static func vehicle(fleet: Fleet, slot: int, ghost := false) -> Node3D:
 	for j in 5:
 		var part := fleet.part(slot*5+j)
 		part.position = fleet.offsets[slot*5+j]+Vector3.UP*radius
+		part.set_meta("mount",part.position)
+		part.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		if ghost:
 			part.transparency = 0.58
 		node.add_child(part)

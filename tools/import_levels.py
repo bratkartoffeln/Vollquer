@@ -658,14 +658,24 @@ def geometry(files, name=None, *, layers=None, interval=1):
         extra += b"".join(struct.pack("<Hf", order[table.targets[i]], table.yaws[i]) for i in table.sections)
     extra += struct.pack(f"<{len(sectors)}h", *(order.get(s, -1) for s in sectors))
     if table.targets and refs:
-        version = b"VQT6"
+        version = b"VQT7"
         # Low byte = contact type. The upper bits store a one-based
         # recovery section for contacts on the crossing below a ramp.
         extra += struct.pack(f"<{len(contacts)}I", *(
             code | ((order.get(i, -1)+1) << 8) if code in (110, 131) else code
             for code, i in contacts))
+        # PLC bits 16..23 select the camera rise for each road section.
+        # Keep recovery order so a fork's second column has its own heights.
+        extra += camera_codes(files["plc"], table.sections)
     return (version + data[4:] + materials + struct.pack("<I", len(moving))
             + b"".join(moving) + extra)
+
+
+def camera_codes(plc, sections):
+    codes = bytes(plc[10+20*i] for i in sections)
+    if any(code > 20 for code in codes):
+        raise ValueError("Unbekannte Kamerahöhe")
+    return codes
 
 
 def convert(path, output=OUTPUT):
