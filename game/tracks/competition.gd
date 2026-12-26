@@ -343,11 +343,6 @@ func _draw() -> void:
 				label(336,245+j*42,"%d    %s%s%s" % [j+1,host.fleet.names[field.models[i]],"   ·   Du" if i==0 else "",suffix],22,mint if i==0 else Color.WHITE)
 		label(333,531,"Enter   Nächste Strecke       Esc   Menü" if mode==CUP and track<6 else "Enter   Rennmenü",21,gold)
 		return
-	for i in field.order:
-		if i:
-			var point := field.cars[i].position
-			var pos: Vector2 = host.hud.project(point)
-			draw_circle(pos,4,Color("ff5137") if field.bomb==i else mint)
 	host.hud.panel.start_lights(self,light,Vector2(640,92),1.2)
 	var detail := "Runde   %d / %d" % [mini(field.completed+1,laps),laps]
 	if mode==PURSUIT:

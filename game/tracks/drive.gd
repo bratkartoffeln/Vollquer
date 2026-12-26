@@ -920,6 +920,14 @@ func _process(dt: float) -> void:
 	else:
 		hud.speed = roundi((flight_velocity if jump>=0 else car.linear_velocity).length()*3.6)
 	hud.charge = roundi(car.systems.energy)
+	hud.rivals.clear()
+	hud.bomb = -1
+	if race.field and race.state in [Competition.GRID,Competition.RUNNING,Competition.PAUSED]:
+		for i in race.field.order:
+			if i:
+				if race.field.bomb==i:
+					hud.bomb = hud.rivals.size()
+				hud.rivals.append(hud.project(race.field.cars[i].position))
 	hud.marker = hud.project(car.position)
 	hud.yaw = car.flight.yaw+car.flight.spin*elapsed_time if jump>=0 else car.rotation.y
 	var panel := hud.panel

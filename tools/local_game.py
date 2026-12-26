@@ -317,6 +317,21 @@ def nitro_sounds(folder):
         yield f"nitro_{slot:02}.wav", out.getvalue()
 
 
+def track_maps(original):
+    """The same seven transparent menu plates for the loose track build."""
+    folder = original / "Baltazar/data"
+    source = (folder / "Trk_spr.pic").read_bytes()
+    palette = (folder / "Menu.col").read_bytes()[8:]
+    if len(palette) != 768 or len(source) != 846+115*693 or struct.unpack_from("<HH", source, 6) != (115, 693):
+        raise ValueError("Ungültige Streckenkarten")
+    indices = source[846:]
+    rgba = bytearray(len(indices)*4)
+    for channel in range(3):
+        rgba[channel::4] = indices.translate(palette[channel::3])
+    rgba[3::4] = indices.translate(bytes([0])+bytes([255])*255)
+    return bytes(rgba)
+
+
 def game_assets(original, output, moves=None, game=None):
     """Read game data without launching or writing the Windows application."""
     updates = {}
@@ -324,6 +339,7 @@ def game_assets(original, output, moves=None, game=None):
     cars["col"] = (original / "sys.col").read_bytes()
     updates[output / "cars.vqc"] = import_cars.geometry(cars)
     updates[output / "panel.vqf"] = overlay(original)
+    updates[output / "maps.vqa"] = track_maps(original)
     updates[output / "particles.vqa"] = particle_masks(original)
     exe = (original / "Blei_win.exe").read_bytes()
     updates[output / "instruments.vqa"] = instrument_data(original, exe, levels.TRACKS)

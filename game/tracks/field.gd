@@ -815,7 +815,7 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 		if models[i]==3:
 			var turbo := effect.driver.turbo if effect.driver else effect.spare_turbo
 			var active := effect.turbo and effect.returning==null and effect.flat<=0
-			Trails.Nitro.lights(node.get_child(0),active,turbo.charge if turbo else 100.0,trails.beacon_shader)
+			trails.lights(node.get_child(0),active,turbo.charge if turbo else 100.0)
 		if effect.returning:
 			trails.interrupt(i)
 			if tick%4==0 and effect.returning.sparkling():
@@ -845,7 +845,7 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 			if effect.driver:
 				var motor := effect.driver.motor
 				trails.dust(node.transform,box,tick,motor.rear_code,absf(speed[i])*3.6,
-					effect.flight.landing_dust,fired)
+					effect.flight.landing_dust,fired,node.get_child(0))
 				effect.flight.landing_dust = false
 			if effect.turbo:
 				trails.turbo(node.transform,box,tick,node.get_child(0),bodies[i].velocity)

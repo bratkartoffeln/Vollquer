@@ -4,6 +4,9 @@ const Level = preload("level.gd")
 const MASK_SIZE := Vector2(256,896)
 var masks: Texture2D
 var flashes: ShaderMaterial
+const SpriteBatch = preload("compositor.gd")
+var composite: SpriteBatch
+var lamps: Array[MeshInstance3D] = []
 var smoke_shader: ShaderMaterial
 const Car = preload("../drive/kiesel.gd")
 const Frame = preload("../race/input_frame.gd")
@@ -31,7 +34,6 @@ class Star:
 	var at: Vector3
 	var drift: Vector3
 	var recovery := false
-	var turn := 0.0
 	var time: float
 
 class Cloud:
@@ -95,6 +97,7 @@ static func particle_masks() -> Image:
 	return Image.create_from_data(256,896,false,Image.FORMAT_R8,FileAccess.get_file_as_bytes(file))
 
 func bind_palette(shade: ShaderMaterial, remap: Image) -> void:
+	composite = null
 	beacon_shader = null
 	flashes = null
 	smoke_shader = null
@@ -102,8 +105,10 @@ func bind_palette(shade: ShaderMaterial, remap: Image) -> void:
 	if not shade or not masks:
 		return
 	flashes = ShaderMaterial.new()
-	if remap:
+	if remap and sparks_map:
+		composite = SpriteBatch.new()
 		flashes.shader = preload("fire.gdshader")
+		flashes.set_shader_parameter("sparks",sparks_map)
 		flashes.set_shader_parameter("remap",ImageTexture.create_from_image(remap))
 	else:
 		flashes.shader = preload("spark.gdshader")
@@ -169,7 +174,18 @@ func interrupt(slot := 0) -> void:
 	for i in 4:
 		last.erase(slot*4+i)
 
+func lights(shell: Node3D, active: bool, charge: float) -> void:
+	var lamp := shell.get_node_or_null("Beacons") as MeshInstance3D
+	if not lamp:
+		return
+	Nitro.lights(shell,active,charge,beacon_shader)
+	# Keep the animated mount for both renderers, but draw it only once.
+	lamp.layers = 0 if composite else 1
+	if active and composite and not lamps.has(lamp):
+		lamps.append(lamp)
+
 func clear() -> void:
+	lamps.clear()
 	explosions.clear()
 	last.clear()
 	edges.clear()
@@ -255,10 +271,10 @@ func sample(car: Car, input: Frame, box: AABB) -> void:
 		contact(i,p,normal,wheel,wheel.global_basis.x,input.tick,code,other_code,car.handling!=null)
 	if car.handling and grounded:
 		dust(road,box,input.tick,car.rear_surface,velocity.slide(Vector3.UP).length()*3.6/Car.Handling.TRAVEL,
-			car.flight.landing_dust,input.tick==car.systems.kicked_at)
+			car.flight.landing_dust,input.tick==car.systems.kicked_at,car.shell)
 		car.flight.landing_dust = false
 	if car.shell:
-		Nitro.lights(car.shell,car.systems.boosting,car.systems.energy,beacon_shader)
+		lights(car.shell,car.systems.boosting,car.systems.energy)
 	if car.systems.boosting:
 		turbo(car.transform.translated_local(Vector3.DOWN*car.height),box,input.tick,car.shell,velocity)
 
@@ -326,11 +342,12 @@ func wheel_cloud(key: int, point: Vector3, tick: int, code: int, other_code: int
 
 # 0x4434dd emits ten puffs when firing. The wheel-sized clouds use
 # the first half of SMOKE (0x433983), the burst uses the second half.
-func dust(pose: Transform3D, box: AABB, tick: int, code: int, kmh: float, landed: bool, launch: bool) -> void:
+func dust(pose: Transform3D, box: AABB, tick: int, code: int, kmh: float, landed: bool,
+		launch: bool, shell: Node3D = null) -> void:
 	if launch:
 		for i in 10:
 			var cloud := Cloud.new()
-			cloud.at = pose.origin+Vector3.UP*0.105
+			cloud.at = exhaust(pose,box,shell,20,30)
 			cloud.drift = 36*Vector3(random.randf_range(-0.09,0.09),random.randf_range(0,0.021),random.randf_range(-0.09,0.09))
 			cloud.width = 200
 			cloud.growth = 2
@@ -360,16 +377,26 @@ func dust(pose: Transform3D, box: AABB, tick: int, code: int, kmh: float, landed
 		cloud.life = 100
 		add_cloud(cloud)
 
-# 0x4436d0 emits a pair of stars at the car origin every 36 Hz step.
+# 0x41e3f0 stores the rearmost body vertex in car+0x5b8, relative
+# to the mesh origin, before the move to the axle centre. The offsets
+# at 0x44380d and 0x44383c are local coordinates, not spin rates.
+func exhaust(pose: Transform3D, box: AABB, shell: Node3D, inward: int, lateral: int) -> Vector3:
+	var rear := box.end.z
+	if shell is MeshInstance3D and shell.mesh:
+		rear = shell.mesh.get_aabb().end.z
+	var z := -int(-roundf(rear/Nitro.UNIT)+random.randf()*inward)
+	var x := int(random.randf_range(-lateral,lateral))
+	return pose*Vector3(x*Nitro.UNIT,5*0.021,z*Nitro.UNIT)
+
+# 0x4436d0 emits a pair of stars every 36 Hz step.
 func turbo(pose: Transform3D, box: AABB, tick: int, shell: Node3D, velocity: Vector3) -> void:
 	if not gold.albedo_texture or tick*3%10>=3:
 		return
 	for i in 2:
 		var star := Star.new()
-		star.at = pose.origin+Vector3.UP*(5*0.021)
+		star.at = exhaust(pose,box,shell,10,15)
 		star.drift = velocity.slide(Vector3.UP)*0.25+36*Vector3(random.randf_range(-0.0225,0.0225),
 				0.021,random.randf_range(-0.0225,0.0225))
-		star.turn = deg_to_rad(random.randf_range(-1.5,1.5))*36
 		star.time = now
 		stars.append(star)
 		if stars.size()>320:
@@ -417,77 +444,74 @@ func _process(_dt: float) -> void:
 	if not camera:
 		return
 	batch.clear_surfaces()
-	if weather and smoke_shader:
+	if composite:
+		composite.begin(camera)
+		_atmosphere()
+	elif weather and smoke_shader:
 		_draw_mist(camera)
-	_draw_clouds(clouds,now,camera)
-	_draw_trails(marks,stars,now,camera)
-	_draw_chips(chips,now,camera)
-	_draw_soot(puffs,now,camera)
-	_draw_bursts(explosions,camera)
-	if weather and weather.enabled and not weather.vents.is_empty() and gold.albedo_texture:
-		_eruptions(camera)
+	_draw_player(self,camera)
 	if is_instance_valid(other):
-		_draw_clouds(other.clouds,other.now,camera)
-		_draw_trails(other.marks,other.stars,other.now,camera)
-		_draw_chips(other.chips,other.now,camera)
-		_draw_soot(other.puffs,other.now,camera)
-		_draw_bursts(other.explosions,camera)
+		_draw_player(other,camera)
+	if composite:
+		for i in range(lamps.size()-1,-1,-1):
+			var lamp := lamps[i]
+			if not is_instance_valid(lamp) or not lamp.is_visible_in_tree():
+				lamps.remove_at(i)
+				continue
+			var frame := int(lamp.get_instance_shader_parameter("beacon_frame"))
+			var mount := lamp.get_parent_node_3d().get_global_transform_interpolated()*lamp.position
+			composite.add(mount,300*Nitro.UNIT*0.25,SpriteBatch.LAMP+frame)
+		composite.draw(batch,flashes)
+	elif weather and weather.enabled and not weather.vents.is_empty() and gold.albedo_texture:
+		_eruptions(camera)
 
-	if flashes and flashes.shader==preload("fire.gdshader"):
-		_composite(camera)
+func _draw_player(source, camera: Camera3D) -> void:
+	_draw_trails(source.marks,source.stars,source.now,camera)
+	_draw_chips(source.chips,source.now,camera)
+	_draw_bursts(source.explosions,camera)
+	if not composite:
+		_draw_clouds(source.clouds,source.now,camera)
+		_draw_soot(source.puffs,source.now,camera)
+		return
+	_collect(source.explosions)
+	var time: float = source.now
+	for cloud: Cloud in source.clouds:
+		var age := (time-cloud.time)*36
+		var tile := cloud.base+((int(age)*cloud.rate)>>10)
+		var width := (cloud.width+age*cloud.growth)*Nitro.UNIT*0.25
+		composite.add(terrain*cloud.point(age),width,32+tile,true)
+	for puff: Star in source.puffs:
+		var age := time-puff.time
+		var t := age/SMOKE_LIFE
+		var tile := clampi(int(t*8),0,7)
+		composite.add(terrain*(puff.at+puff.drift*age),2+3*t,48+tile,true)
+	for star: Star in source.stars:
+		var age := time-star.time
+		var tile := SpriteBatch.RECOVERY if star.recovery else SpriteBatch.STAR
+		var size := (150+age*36)*Nitro.UNIT*0.25
+		composite.add(terrain*(star.at+star.drift*age),size,tile,true)
 
-# A screen texture in Godot captures only the opaque scene. Composite the
-# visible explosion layers in a single pass so each sees its predecessor.
-func _collect(pool: Explosion, camera: Camera3D, layers: Array, screen: Rect2) -> void:
+func _atmosphere() -> void:
+	if not weather:
+		return
+	for puff in weather.mist.clouds:
+		composite.add(terrain*puff.point(),puff.size(),(puff.page>>4)+puff.tile(),true)
+	if weather.enabled:
+		for plume in weather.plumes:
+			if plume.vent.visible:
+				var age := weather.frame-plume.born
+				composite.add(terrain*(plume.origin+plume.drift*age),plume.size_at(age),40+plume.tile(age),true)
+
+func _collect(pool: Explosion) -> void:
 	for puff in pool.sprites:
 		var age := pool.clock-puff.born
-		var point := terrain*puff.point(age)
-		var depth := -camera.global_basis.z.dot(point-camera.global_position)
-		if depth<=camera.near or point.distance_squared_to(camera.global_position)>6400:
-			continue
 		var width := (puff.width+puff.growth*age)*Explosion.SCALE.x*0.25
-		var center := camera.unproject_position(point)
-		var pixels := camera.unproject_position(point+camera.global_basis.x*width).x-center.x
-		var size := Vector2(1,1.2)*pixels
-		var rect := Rect2(center-size*0.5,size)
-		if not rect.intersects(screen):
-			continue
 		var tile := puff.tile(age)
 		if puff.kind==Explosion.EMBER:
 			tile += 16
 		elif puff.kind==Explosion.DARK:
 			tile += 48
-		layers.append([depth,rect,tile])
-
-func _composite(camera: Camera3D) -> void:
-	if explosions.sprites.is_empty() and (not is_instance_valid(other) or other.explosions.sprites.is_empty()):
-		return
-	var screen := get_viewport().get_visible_rect()
-	var layers := []
-	_collect(explosions,camera,layers,screen)
-	if is_instance_valid(other):
-		_collect(other.explosions,camera,layers,screen)
-	if layers.is_empty():
-		return
-	layers.sort_custom(func(a,b): return a[0]>b[0])
-	var count := mini(layers.size(),Explosion.CAPACITY)
-	var data := PackedVector4Array()
-	data.resize(Explosion.CAPACITY)
-	var bounds: Rect2 = layers[-1][1]
-	for i in count:
-		var entry: Array = layers[layers.size()-count+i]
-		var rect: Rect2 = entry[1]
-		bounds = bounds.merge(rect)
-		data[i] = Vector4(rect.position.x,rect.position.y/1.2,1.0/rect.size.x,entry[2])
-	flashes.set_shader_parameter("sprites",data)
-	flashes.set_shader_parameter("count",count)
-	bounds = bounds.intersection(screen)
-	batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,flashes)
-	for uv: Vector2 in UV:
-		var pixel := bounds.position+bounds.size*uv
-		batch.surface_set_uv(pixel/Vector2(1,1.2))
-		batch.surface_add_vertex(camera.project_position(pixel,camera.near+1.0))
-	batch.surface_end()
+		composite.add(terrain*puff.point(age),width,tile)
 
 func _draw_bursts(pool: Explosion, camera: Camera3D) -> void:
 	if pool.count()==0 or not gold.albedo_texture:
@@ -507,7 +531,7 @@ func _draw_bursts(pool: Explosion, camera: Camera3D) -> void:
 			batch.surface_add_vertex(point+axes*vertex*Explosion.SCALE.x)
 	if drawing:
 		batch.surface_end()
-	if flashes and flashes.shader==preload("fire.gdshader"):
+	if composite:
 		return
 	for smoke in [true,false]:
 		if smoke and not smoke_shader and not dark.albedo_texture:
@@ -614,6 +638,8 @@ func _draw_trails(lines: Array[Mark], sparks: Array[Star], time: float, camera: 
 			batch.surface_add_vertex(terrain*v)
 	if drawing:
 		batch.surface_end()
+	if composite:
+		return
 	drawing = false
 	for star in sparks:
 		var age := time-star.time
@@ -629,7 +655,7 @@ func _draw_trails(lines: Array[Mark], sparks: Array[Star], time: float, camera: 
 			var xy := Vector2(33,84) if star.recovery else Vector2(0,148)
 			var size := (150+age*36)*0.045*0.25
 			for uv: Vector2 in UV:
-				var offset := (uv-Vector2(0.5,0.5)).rotated(star.turn*age)*size
+				var offset := (uv-Vector2(0.5,0.5))*size
 				batch.surface_set_uv((xy+Vector2(0.5,0.5)+uv*32)/256)
 				batch.surface_add_vertex(terrain*p+camera.basis*Vector3(offset.x,-offset.y*1.2,0))
 			continue

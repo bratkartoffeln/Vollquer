@@ -17,9 +17,12 @@ var hazard := ""
 var speed := 0
 var charge := 0
 var map := Node2D.new()
+var minimap := preload("minimap.gd").new()
 var roads := PackedVector2Array()
 var center := Vector2.ZERO
 var zoom := 1.0
+var rivals := PackedVector2Array()
+var bomb := -1
 var marker := Vector2.ZERO
 var yaw := 0.0
 
@@ -28,9 +31,12 @@ func _ready() -> void:
 	add_child(panel)
 	add_child(map)
 	map.show_behind_parent = true
+	map.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	map.draw.connect(_route)
 
 func project(point: Vector3) -> Vector2:
+	if minimap.track>=0:
+		return minimap.project(point)
 	return (Vector2(point.x,point.z)-center)*zoom+Vector2(1164,116)
 
 func setup(level: Level, index: int, vehicle: String) -> void:
@@ -40,12 +46,17 @@ func setup(level: Level, index: int, vehicle: String) -> void:
 		bounds = bounds.expand(Vector2(v.x,v.z))
 	center = bounds.get_center()
 	zoom = 158/maxf(1,maxf(bounds.size.x,bounds.size.y))
+	minimap.setup(level,index)
 	roads.clear()
-	for v in level.road:
-		roads.append(project(v))
+	if minimap.track<0:
+		for v in level.road:
+			roads.append(project(v))
 	map.queue_redraw()
 
 func _route() -> void:
+	if minimap.track>=0:
+		minimap.draw(map)
+		return
 	map.draw_rect(Rect2(1068,20,192,192),INK)
 	for i in range(0,roads.size(),3):
 		var a := roads[i]
@@ -66,9 +77,17 @@ func _draw() -> void:
 		_text(Vector2(200,82),"TURBO",15,GOLD)
 		draw_rect(Rect2(268,68,150,13),Color("354753"))
 		draw_rect(Rect2(268,68,1.5*charge,13),GOLD)
-	draw_circle(marker,6,INK)
-	draw_circle(marker,4,GOLD)
-	draw_line(marker,marker+Vector2.UP.rotated(-yaw)*11,GOLD,3,true)
+	for i in rivals.size():
+		draw_circle(rivals[i],5.5,INK)
+		draw_circle(rivals[i],4,Color("ff5137") if bomb==i else MINT)
+	var heading := Vector2.UP.rotated(-yaw)
+	var side := heading.orthogonal()
+	for size: float in [1.0,0.68]:
+		var tip := marker+heading*13*size
+		var base := marker-heading*7*size
+		draw_colored_polygon(PackedVector2Array([tip,base+side*8*size,marker-heading*4*size,
+			base-side*8*size]),Color.BLACK if size==1.0 else Color.WHITE)
+	draw_circle(marker,2.5,GOLD)
 	var cars := "C/V  Importwagen    F1–F3  Vollquer" if fleet else "F1–F3  Wagen"
 	var view := "G  Fahren" if inspect_car else "G  Ansicht"
 	if not racing and panel.sheet and panel.visible:

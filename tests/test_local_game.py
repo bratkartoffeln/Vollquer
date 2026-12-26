@@ -37,6 +37,23 @@ class LocalGameTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Turbofarbe"):
                 import_overlay.instrument_data(Path(temp), exe, ["ice"])
 
+    def test_track_maps_keep_transparency_and_menu_colours(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)/"Baltazar"/"data"
+            path.mkdir(parents=True)
+            pic = bytearray(846+115*693)
+            struct.pack_into("<HH", pic, 6, 115, 693)
+            pic[846+115*99] = 2
+            (path/"Trk_spr.pic").write_bytes(pic)
+            (path/"Menu.col").write_bytes(bytes(8)+bytes(range(256))*3)
+            maps = local_game.track_maps(Path(temp))
+            self.assertEqual(maps[:4], bytes((0, 1, 2, 0)))
+            offset = 4*115*99
+            self.assertEqual(maps[offset:offset+4], bytes((6, 7, 8, 255)))
+            (path/"Trk_spr.pic").write_bytes(pic[:-1])
+            with self.assertRaises(ValueError):
+                local_game.track_maps(Path(temp))
+
     def test_instrument_glass_preserves_frame_and_transparent_edges(self):
         sheet = bytearray(1024*256)
         rgba = bytearray([40, 30, 20, 255])*len(sheet)
