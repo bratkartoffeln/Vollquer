@@ -68,7 +68,7 @@ python3 tools/import_levels.py ~/Downloads/LEVELS.tar.gz
 godot --path game -- --import
 ```
 
-Der Import liest die fünf Dateien PLC, MSH, TRI, COL und TEX je Streckenordner direkt aus dem Archiv. SRF und POS ergänzen Fahrbahnflächen und Bewegungsbahnen, wenn sie im Archiv vorhanden sind. VQT4 enthält zusätzlich die Zuordnung der Straßendreiecke zu Streckenabschnitten und die Rücksetzpunkte nach Explosionen. Ältere VQT1–3-Dateien bleiben lesbar. Für zusätzliche Begrenzungen und die neue Rückkehr auf die Fahrbahn den Streckenimport erneut ausführen. Die konvertierten Dateien unter `build/strecken/` bleiben lokal. Nach dem Import öffnet **9** im Rennmenü die freie Fahrt. Beim normalen Start mit **8** zuerst ins Rennmenü wechseln.
+Der Import liest die fünf Dateien PLC, MSH, TRI, COL und TEX je Streckenordner direkt aus dem Archiv. SRF und POS ergänzen Fahrbahnflächen und Bewegungsbahnen, wenn sie im Archiv vorhanden sind. VQT5 enthält die Zuordnung der Straßendreiecke zu Haupt- und Nebenwegen, die Rücksetzpunkte nach Explosionen und die Fahrtrichtung. Ältere VQT1–4-Dateien bleiben lesbar. Für zusätzliche Begrenzungen und die neue Rückkehr auf die Fahrbahn den Streckenimport erneut ausführen. Die konvertierten Dateien unter `build/strecken/` bleiben lokal. Nach dem Import öffnet **9** im Rennmenü die freie Fahrt. Beim normalen Start mit **8** zuerst ins Rennmenü wechseln.
 
 | Taste | Funktion |
 | --- | --- |

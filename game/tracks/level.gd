@@ -1,5 +1,5 @@
 extends Node3D
-## Data-only VQT1–4 sidecar. No ResourceLoader access to external files.
+## Data-only VQT1–5 sidecar. No ResourceLoader access to external files.
 const Moving = preload("moving.gd")
 var actors: Array[Moving] = []
 var clock := 0.0
@@ -20,6 +20,8 @@ var road := PackedVector3Array()
 var sectors := PackedInt32Array()
 var centers := PackedVector3Array()
 var retry_x := -0.9
+@export_storage var recovery_ids := PackedInt32Array()
+@export_storage var recovery_angles := PackedFloat32Array()
 
 static var source_folder := ""
 
@@ -68,7 +70,7 @@ func build(index: int, mirror := false) -> bool:
 	if not file or file.get_length() < 28:
 		return false
 	var version := file.get_buffer(4).get_string_from_ascii()
-	if version not in ["VQT1","VQT2","VQT3","VQT4"]:
+	if version not in ["VQT1","VQT2","VQT3","VQT4","VQT5"]:
 		return false
 	var rows := file.get_32()
 	var faces := file.get_32()
@@ -136,10 +138,14 @@ func build(index: int, mirror := false) -> bool:
 				return false
 			actors.append(actor)
 			add_child(actor)
-		if version in ["VQT3","VQT4"]:
+		if version in ["VQT3","VQT4","VQT5"]:
 			var n := file.get_32()
 			var effects := file.get_32()
 			var extra := 12*n+2*ground if version=="VQT4" else 0
+			if version=="VQT5":
+				extra = file.get_length()-file.get_position()-12*n-16*effects
+				if extra < 4+18*n+2*ground:
+					return false
 			if n < 1 or n > 2048 or effects > 512 or file.get_position()+12*n+16*effects+extra != file.get_length():
 				return false
 			for i in n+effects:
@@ -152,15 +158,28 @@ func build(index: int, mirror := false) -> bool:
 					route.append(v)
 				else:
 					sources.append(v)
-			if version=="VQT4":
-				for i in n:
+			if version in ["VQT4","VQT5"]:
+				var total := n
+				if version=="VQT5":
+					total = file.get_32()
+					if total < n or total > 2048 or extra != 4+18*total+2*ground:
+						return false
+				for i in total:
 					var v := Vector3(file.get_float(),file.get_float(),file.get_float())
 					if not v.is_finite() or v.length() > 10000:
 						return false
 					centers.append(v)
+				if version=="VQT5":
+					for i in total:
+						var target := file.get_16()
+						var yaw := file.get_float()
+						if target >= total or not is_finite(yaw):
+							return false
+						recovery_ids.append(target)
+						recovery_angles.append(yaw)
 				for i in ground:
 					var id := file.get_16()
-					if id != 65535 and id >= n:
+					if id != 65535 and id >= total:
 						return false
 					sectors.append(-1 if id==65535 else id)
 		if file.get_position() != file.get_length():
@@ -215,20 +234,59 @@ func sector_at(contact: Vector3) -> int:
 			return sectors[i]
 	return -1
 
-func recovery(sector: int) -> Variant:
-	if sector < 0 or sector >= route.size() or centers.size()!=route.size():
+func recovery(sector: int, body: CollisionShape3D = null, height := 0.0) -> Variant:
+	if sector < 0 or sector >= centers.size():
 		return null
-	var target := sector+2 if sector+2 < route.size() else 0
-	var forward := (route[(target+1)%route.size()]-route[target]).slide(Vector3.UP)
-	if forward.is_zero_approx():
-		return null
+	var target: int
+	var basis: Basis
+	if recovery_ids.size()==centers.size() and recovery_angles.size()==centers.size():
+		target = recovery_ids[sector]
+		if target<0 or target>=centers.size():
+			return null
+		basis = Basis(Vector3.UP,recovery_angles[target])
+	else:
+		if centers.size()!=route.size():
+			return null
+		target = sector+2 if sector+2 < route.size() else 0
+		var forward := (route[(target+1)%route.size()]-route[target]).slide(Vector3.UP)
+		if forward.is_zero_approx():
+			return null
+		basis = Basis.looking_at(forward)
 	var space := get_world_3d().direct_space_state
-	for dx: float in [0.0,retry_x]:
-		var p := centers[target]+Vector3.RIGHT*dx
+	var offsets := [Vector3.ZERO,Vector3.RIGHT*retry_x]
+	var clearance := PhysicsShapeQueryParameters3D.new()
+	if body:
+		clearance.shape = body.shape
+		clearance.collision_mask = 4
+	# A merge can have a central divider behind the target. Only try a
+	# short forward adjustment if the original point intersects geometry.
+	var blocked := false
+	if body:
+		for step in range(1,6):
+			offsets.append(-basis.z*step)
+	# On banked sections the mean can be over the shoulder. Try the
+	# midpoint of this section's two gates before using the last safe point.
+	var gate_index := offsets.size()
+	if body and target<route.size():
+		var midpoint := route[target].lerp(route[(target+1)%route.size()],0.5)
+		if midpoint.distance_to(centers[target])<10:
+			offsets.append(midpoint-centers[target])
+	for i in offsets.size():
+		if i>=2 and i<gate_index and not blocked:
+			continue
+		var p: Vector3 = centers[target]+offsets[i]
 		var ray := PhysicsRayQueryParameters3D.create(p+Vector3.UP*2.99,p-Vector3.UP*3,1)
 		var hit := space.intersect_ray(ray)
 		if hit and hit.normal.y>0.45:
-			return Transform3D(Basis.looking_at(forward),hit.position)
+			if i==gate_index and sector_at(hit.position)!=target:
+				continue
+			var pose := Transform3D(basis,hit.position)
+			if body:
+				clearance.transform = pose.translated(Vector3.UP*height)*body.transform
+				if not space.intersect_shape(clearance,1).is_empty():
+					blocked = true
+					continue
+			return pose
 	return null
 
 func reflect_layout() -> void:
@@ -236,7 +294,7 @@ func reflect_layout() -> void:
 	for array: PackedVector3Array in [points,road,lips,landings,route,sources,centers]:
 		for i in array.size():
 			array[i].x *= -1
-	for array: PackedFloat32Array in [angles,directions]:
+	for array: PackedFloat32Array in [angles,directions,recovery_angles]:
 		for i in array.size():
 			array[i] *= -1
 	for actor in actors:

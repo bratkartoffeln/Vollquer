@@ -7,18 +7,24 @@ func run() -> void:
 	root.add_child(drive)
 	for i in 7:
 		var normal := PackedVector3Array()
+		var headings := PackedVector3Array()
 		for mirror in [false,true]:
 			check(drive.choose(i,mirror),"Strecke laden")
 			drive.weather.enabled = false
 			await physics_frame
 			var level := drive.level
 			var n := level.route.size()
-			check(level.centers.size()==n and n>2,"Rücksetzpunkte")
+			var total := level.centers.size()
+			check(total==n+[14,29,24,21,49,18,11][i] and n>2,"Rücksetzpunkte")
+			check(level.recovery_ids.size()==total and level.recovery_angles.size()==total,"Zieltabelle")
 			check(level.sectors.size()*3==level.road.size(),"Abschnittszuordnung")
-			check(level.recovery(-1)==null and level.recovery(n)==null,"Nebenweg")
+			check(level.recovery(-1)==null and level.recovery(total)==null,"Ungültige Abschnitte")
 			var missing := 0
-			for j in n:
-				var target := j+2 if j+2<n else 0
+			for j in total:
+				var target := level.recovery_ids[j]
+				if j<n:
+					var expected := 1 if j==n-1 else mini(j+2,n-1)
+					check(target==expected,"Hauptroute %d" % j)
 				var pose = level.recovery(j)
 				var p := Vector3.INF
 				if pose==null:
@@ -26,13 +32,16 @@ func run() -> void:
 				else:
 					p = pose.origin
 					check(p.distance_to(level.centers[target])<3.2,"Zielabschnitt %d" % j)
+				var forward: Vector3 = -pose.basis.z if pose!=null else Vector3.ZERO
 				if mirror:
+					check(forward.distance_to(headings[j]*Vector3(-1,1,1))<0.001,"Gespiegelte Ausrichtung")
 					if p.is_finite():
 						check(p.distance_to(normal[j]*Vector3(-1,1,1))<0.01,"Gespiegeltes Ziel")
 					else:
 						check(not normal[j].is_finite(),"Gespiegelte Lücke")
 				else:
 					normal.append(p)
+					headings.append(forward)
 			check(missing==int(i==4),"Unsichere Rücksetzpunkte")
 			for tick in 60:
 				await physics_frame
@@ -44,13 +53,64 @@ func run() -> void:
 			for tick in 150:
 				await physics_frame
 			check(drive.car.visible and drive.car.contacts>=2 and drive.car.systems.explosions==before+1,"Radkontakt")
-			var expected := 2 if source==0 else 0
-			check(drive.restored_at.distance_to(level.centers[expected])<3.2,"Zwei Abschnitte vor oder Start")
+			var expected := 2 if source==0 else 1
+			check(drive.restored_at.distance_to(level.centers[expected])<3.2,"Zwei Abschnitte ab Startbereich")
 			drive.safe = 0
 			drive.restore()
 			check(drive.restored_at==level.points[0],"Manuelles Zurücksetzen")
-			print(i," | Spiegel ",mirror," | Ziele ",n-missing,"/",n," | Startsektor ",source)
+			print(i," | Spiegel ",mirror," | Ziele ",total-missing,"/",total," | Startsektor ",source)
+			if not mirror:
+				await branches(n,total)
+			if i==6:
+				await divider(n+5)
 	drive.queue_free()
 	await process_frame
 	print("Rückkehr | Fehler ",failures)
 	quit(1 if failures else 0)
+
+func divider(source: int) -> void:
+	var j := drive.level.sectors.find(source)*3
+	var road := drive.level.road
+	for slot in 11:
+		drive.spawn(3+slot)
+		drive.last_contact = (road[j]+road[j+1]+road[j+2])/3
+		drive.restore(true)
+		var target := drive.level.centers[drive.level.recovery_ids[source]]
+		check(drive.restored_at.distance_to(target)<5.2,"Tokyo Einmündung %d" % slot)
+		for tick in 60:
+			await physics_frame
+		check(drive.car.visible and drive.car.contacts>=2,"Tokyo Trennwand %d" % slot)
+
+func branches(n: int, total: int) -> void:
+	var level := drive.level
+	var joins := 0
+	for j in range(0 if "--full" in OS.get_cmdline_user_args() else n,total):
+		# The first triangle can be a vertical sign or have zero area.
+		var best := 0.0
+		var face := level.sectors.find(j)
+		while face>=0:
+			var k := 3*face
+			var p := level.road[k]
+			var a := level.road[k+1]
+			var b := level.road[k+2]
+			var area := absf((a-p).cross(b-p).y)
+			if area>best:
+				best = area
+				drive.last_contact = (p+a+b)/3
+			face = level.sectors.find(j,face+1)
+		check(best>0 and level.sector_at(drive.last_contact)==j,"Dreieck in Abschnitt %d" % j)
+		var target := level.recovery_ids[j]
+		if j>=n:
+			if target<n:
+				joins += 1
+			else:
+				check(target==j+2,"Zwei Nebenwegabschnitte")
+		drive.restore(true)
+		var gap := drive.restored_at.distance_to(level.centers[target])
+		if gap>3:
+			print("Versatz ",j," nach ",target," um ",gap)
+		check(gap<6 or (gap<11 and level.sector_at(drive.restored_at)==target),"Ziel ab Abschnitt %d" % j)
+		for tick in 60:
+			await physics_frame
+		check(drive.car.visible and drive.car.contacts>=2,"Radkontakt ab Abschnitt %d" % j)
+	print("Nebenwege ",total-n," | Rückkehr zur Hauptroute ",joins)

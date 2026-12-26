@@ -42,6 +42,7 @@ var reversing := false
 var reverse_time := 0.0
 var front_load := 0.60
 var track_width := 1.47
+var chassis: CollisionShape3D
 var wheels: Array[RayCast3D] = []
 var current_gravity := Vector3.DOWN * 9.8
 var delta_time := 0.0
@@ -101,12 +102,12 @@ func setup(candidate: String, stock: Dictionary) -> void:
 	angular_damp_mode = DAMP_MODE_REPLACE
 	collision_layer = 2
 	collision_mask = 7 # Road, cars and rails. Wheel rays only see the road.
-	var collider := CollisionShape3D.new()
+	chassis = CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(track_width + 0.16, 0.78, stock.get("length",stock.wheelbase_m + 1.27))
-	collider.shape = box
-	collider.position = Vector3(0, 0.14, stock.wheelbase_m * (front_load - 0.5))
-	add_child(collider)
+	chassis.shape = box
+	chassis.position = Vector3(0, 0.14, stock.wheelbase_m * (front_load - 0.5))
+	add_child(chassis)
 	for i in 4:
 		var w: RayCast3D = Easy.new() if model == EASY else Advanced.new()
 		w.position = Vector3(track_width * (-0.5 if i % 2 == 0 else 0.5), radius + travel - sag - height,

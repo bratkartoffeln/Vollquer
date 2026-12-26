@@ -197,6 +197,103 @@ def dynamic_part(files, i, kind, start, faces, poses):
                        px*XZ, py*Y, pz*XZ) + poses
 
 
+def navigation_center(vertices, faces):
+    """Integer MSH origin used when linking sections, before the world offset."""
+    road = [face for face in faces if face[0] >> 16 < 40]
+    preferred = [face for face in road if (face[0] >> 16) % 10 in (0, 1, 2, 3, 4, 6)]
+    corners = [vertices[n] for face in (preferred or road) for n in face[1:4]]
+    if not corners:
+        return None
+    return tuple(math.trunc(sum(round(p[i]/scale) for p in corners)/len(corners))
+                 for i, scale in enumerate((XZ, Y, XZ)))
+
+
+def road_order(kinds, centers):
+    """Follow the PLC types in the Windows loader, including both arms of forks."""
+    if kinds.count(0) != 1 or kinds.count(1) != 1:
+        return None
+    end, current = kinds.index(0), kinds.index(1)
+    unused = {i for i, kind in enumerate(kinds) if kind in (2, 3, 4, 5, 6, 7, 9)}
+    main, forks = [end], []
+    if any(centers[i] is None for i in unused | {end, current}):
+        return None
+
+    def nearest(i, allowed):
+        def distance(j):
+            x, y, z = (p-q for p, q in zip(centers[i], centers[j]))
+            return x*x + 4*y*y + z*z, j
+        return min((j for j in unused if kinds[j] in allowed), key=distance, default=None)
+
+    while unused:
+        main.append(current)
+        current = nearest(current, (2, 3, 7, 9))
+        if current is None:
+            return None
+        unused.remove(current)
+        if kinds[current] == 7:
+            main.append(current)
+            current = nearest(current, (7,))
+            if current is None:
+                return None
+            unused.remove(current)
+        elif kinds[current] == 3:
+            main.append(current)
+            arms = []
+            for kind in (4, 5):
+                arm = []
+                step = current
+                while True:
+                    step = nearest(step, (kind, 6))
+                    if step is None:
+                        return None
+                    if kinds[step] == 6:
+                        break
+                    unused.remove(step)
+                    arm.append(step)
+                arms.append((arm, step))
+            (long_arm, merge), (short_arm, join) = arms
+            if join != merge or len(short_arm) > len(long_arm):
+                return None
+            main.extend(long_arm)
+            forks.append((short_arm, len(main)))
+            current = merge
+            unused.remove(merge)
+    main.append(current)
+    return main, forks
+
+
+class RoadTable:
+    """Godot starts at type 1. Original table slot zero is the preceding type 0."""
+    def __init__(self, parts):
+        self.centers = [navigation_center(v, f) if kind < 10 else None
+                        for kind, _, v, f in parts]
+        table = road_order([p[0] for p in parts], self.centers)
+        self.targets, self.yaws = {}, {}
+        if table is None or any(parts[i][1] is None for i in table[0]):
+            # Keep partial imports and tracks without the original type pairs usable.
+            self.route = race_line(parts)
+            self.sections = [i for i, _ in self.route]
+            return
+        main, forks = table
+        self.sections = main[1:]+main[:1]
+        self.route = [(i, tuple((a+b)/2 for a, b in zip(*parts[i][1]))) for i in self.sections]
+        for j, i in enumerate(main):
+            self.targets[i] = main[j+2 if j+2 < len(main) else 0]
+            self.yaws[i] = self.heading(i, main[(j+1) % len(main)])
+        for branch, merge in forks:
+            self.sections.extend(branch)
+            for j, i in enumerate(branch):
+                following = branch[j+1] if j+1 < len(branch) else main[merge]
+                self.yaws[i] = self.heading(i, following)
+                # The short column is padded up to the common exit. Advance
+                # through padding, and use the main column after rejoining.
+                self.targets[i] = branch[j+2] if j+2 < len(branch) else main[merge]
+
+    def heading(self, i, j):
+        a, b = self.centers[i], self.centers[j]
+        return math.atan2(a[0]-b[0], a[2]-b[2])
+
+
 def race_line(parts):
     """Order the main fork, fitting late-added sectors into gaps in PLC order."""
     gates = {}
@@ -403,7 +500,8 @@ def geometry(files, name=None):
                 start = safe
             elif safe:
                 gates.append(safe)
-    route = race_line(parts) if refs is not None or moving else []
+    table = RoadTable(parts) if refs is not None or moving else None
+    route = table.route if table else []
     for (a, b), inside in pavement.items():
         if inside is None:
             continue
@@ -432,14 +530,19 @@ def geometry(files, name=None):
     extra = struct.pack("<II", len(route), len(sources))
     extra += b"".join(struct.pack("<3f", *pt) for _, pt in route)
     extra += b"".join(struct.pack("<I3f", *pt) for pt in sources)
-    for i, _ in route:
+    version = b"VQT5" if table.targets else b"VQT4"
+    if table.targets:
+        extra += struct.pack("<I", len(table.sections))
+    for i in table.sections:
         center = restart_center(*parts[i][2:])
         if center is None:
             raise ValueError("Keine Rücksetzfläche im Streckenabschnitt")
         extra += struct.pack("<3f", *center)
-    order = {section: i for i, (section, _) in enumerate(route)}
+    order = {section: i for i, section in enumerate(table.sections)}
+    if table.targets:
+        extra += b"".join(struct.pack("<Hf", order[table.targets[i]], table.yaws[i]) for i in table.sections)
     extra += struct.pack(f"<{len(sectors)}h", *(order.get(s, -1) for s in sectors))
-    return (b"VQT4" + data[4:] + materials + struct.pack("<I", len(moving))
+    return (version + data[4:] + materials + struct.pack("<I", len(moving))
             + b"".join(moving) + extra)
 
 

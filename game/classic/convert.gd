@@ -141,7 +141,9 @@ func course(level: Level, title: String) -> void:
 	curve(level,"ResetPoints",level.points)
 	curve(level,"RacingLine",level.route)
 	if not level.centers.is_empty():
-		curve(level,"Recovery",level.centers)
+		curve(level,"Recovery",level.centers.slice(0,level.route.size()))
+		if level.centers.size()>level.route.size():
+			curve(level,"SideRecovery",level.centers.slice(level.route.size()))
 	var jumps := Node3D.new()
 	jumps.name = "Jumps"
 	level.add_child(jumps)

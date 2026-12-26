@@ -15,6 +15,9 @@ func prepare(mirrored: bool) -> bool:
 	route = _points($RacingLine)
 	if has_node("Recovery"):
 		centers = _points($Recovery)
+		if has_node("SideRecovery"):
+			centers.append_array(_points($SideRecovery))
+		recovery_angles = recovery_angles.duplicate()
 	surfaces = surface_ids
 	if points.is_empty() or points.size()!=angles.size() or route.size()<3:
 		return false

@@ -75,6 +75,32 @@ class LevelTests(unittest.TestCase):
         self.assertTrue(importer.contact_edge(a, b, inside, {90}, crossing(5), []))
         self.assertFalse(importer.contact_edge(a, b, inside, {90, 110}, [], []))
 
+    def test_navigation_materials_and_rounding(self):
+        points = [(-0.09, 0, 0), (0, 0, 0), (0, 0, 0.045), (0.45, 0, 0)]
+        faces = [(16 << 16, 0, 1, 2), (25 << 16, 1, 2, 3), (80 << 16, 0, 2, 3)]
+        self.assertEqual(importer.navigation_center(points, faces), (0, 0, 0))
+        self.assertEqual(importer.navigation_center(points, faces[1:]), (3, 0, 0))
+        self.assertIsNone(importer.navigation_center(points, faces[2:]))
+
+    def test_original_order_with_shortcut_and_ramps(self):
+        # Deliberately shuffled by file position, with a shorter type-5 arm.
+        kinds = [0, 1, 3, 5, 4, 4, 4, 6, 5, 7, 2, 7]
+        xs = [-10, 0, 10, 20, 40, 30, 20, 50, 35, 60, 110, 100]
+        def part(k, x):
+            p = (x*importer.XZ, 0, 0)
+            return k, (p, p), [p], [(0, 0, 0, 0)]
+        table = importer.RoadTable([part(k, x) for k, x in zip(kinds, xs)])
+        self.assertEqual(table.sections, [1, 2, 6, 5, 4, 7, 9, 11, 10, 0, 3, 8])
+        self.assertEqual((table.targets[3], table.targets[8]), (7, 7))
+        self.assertEqual((table.targets[11], table.targets[10], table.targets[0]), (0, 0, 2))
+        self.assertAlmostEqual(table.yaws[3], -1.57079632679)
+
+    def test_height_weight_and_invalid_branch(self):
+        centers = [(0, 0, 0), (1, 0, 0), (2, 3, 0), (6, 0, 0)]
+        self.assertEqual(importer.road_order([0, 1, 2, 2], centers), ([0, 1, 3, 2], []))
+        self.assertIsNone(importer.road_order([0, 1, 3, 4], centers))
+        self.assertIsNone(importer.road_order([0, 1, 7, 2], centers))
+
     def test_bad_geometry(self):
         for part in importer.PARTS:
             with self.subTest(part=part), self.assertRaises((ValueError, struct.error)):
