@@ -23,6 +23,8 @@ var tumble := 0.0
 var launch_rng := RandomNumberGenerator.new()
 var recoil := Vector3.ZERO
 var yaw_impulse := 0.0
+var rock_vertices := PackedVector3Array()
+var rock_offset := 0.0
 var hits := 0
 var mirror := false
 
@@ -88,12 +90,36 @@ func read(file: FileAccess, vertices: PackedVector3Array, coords: PackedVector2A
 func setup_model() -> void:
 	# Even a stationary cone can rotate about X and Z after an impact.
 	# Scale the local mesh once, never the rotated world axes.
-	if not get_child_count():
-		return
-	var model := get_child(0) as MeshInstance3D
+	var model := get_child(0) as MeshInstance3D if get_child_count() else null
 	if model:
 		model.scale.y = Grid.XZ/Grid.Y
 		model.set_instance_shader_parameter("rigid_roll",true)
+	if kind==152 and grid:
+		var faces := model.mesh.get_faces() if model else triangles
+		for point in faces:
+			var local := point*Vector3(1,Grid.XZ/Grid.Y,1)
+			if not rock_vertices.has(local):
+				rock_vertices.append(local)
+		_support_rock()
+
+# Type 152 has seven irregular vertices. Keep the original +15 pivot
+# for dynamics, but let the lowest visible corner support the mesh.
+func _support_rock() -> void:
+	var center := grid.probe(position,mirror)
+	if center.x<0 or center.x>=30:
+		return
+	var low := INF
+	for vertex in rock_vertices:
+		var point := position+basis*vertex*Vector3(1,Grid.Y/Grid.XZ,1)
+		var sample := grid.probe(point,mirror)
+		if sample.x>=0 and sample.x<30 and absf(sample.y-center.y)<2:
+			low = minf(low,point.y-sample.y)
+	if is_finite(low):
+		var lift := maxf(0,position.y-center.y-15*Grid.Y) if thrown else 0.0
+		rock_offset = clampf(lift-low,-1,1)
+	if get_child_count():
+		# The shader projects the model origin in terrain units.
+		(get_child(0) as MeshInstance3D).position = basis.inverse()*Vector3.UP*rock_offset
 
 func move(time: float, dt: float) -> void:
 	if not route.is_empty():
@@ -115,6 +141,8 @@ func move(time: float, dt: float) -> void:
 		while thrown and phase>=1-1e-8:
 			phase -= 1
 			_fly()
+			if not rock_vertices.is_empty():
+				_support_rock()
 
 # Windows 0x42a01e. Rates are in MSH units and tenths of degrees per step.
 func _fly() -> void:
@@ -195,7 +223,7 @@ func scatter(pose: Transform3D, box: AABB, velocity: Vector3, spin: float) -> bo
 	var impulse := 1.5*closing/(10+weight)
 	travel = normal*(10*impulse/(1+arm*arm*weight/inertia))
 	travel.y = launch_rng.randf_range(2,4)
-	tumble = 5*travel.dot(normal)*arm*weight/inertia
+	tumble = 5*travel.dot(normal)*arm*weight/inertia*(-1 if mirror else 1)
 	var lever := nearest.cross(normal).y/Grid.XZ
 	recoil = normal*(weight*impulse*FPS*Grid.XZ/(1+lever*lever*10/4000))
 	yaw_impulse = -recoil.dot(normal)*lever*10/(Grid.XZ*4000)
