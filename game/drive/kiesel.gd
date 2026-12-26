@@ -30,6 +30,7 @@ var ratings := Vector4.ZERO
 var shell: Node3D
 var slide := 0.0
 var before_velocity: Vector3
+var road_projection := Vector3.ONE
 var before_spin: Vector3
 var before_position: Vector3
 var model: String
@@ -161,6 +162,7 @@ func setup(candidate: String, stock: Dictionary) -> void:
 func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 	global_transform = Transform3D(Basis(Vector3.UP, yaw), at)
 	before_position = at
+	road_projection = Vector3.ONE
 	spring_time = -1
 	if systems:
 		slide = 0.0
@@ -498,7 +500,10 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 		spring_time = -1
 		linear_velocity.y = 0
 	_classic_support(dt,speed,handbrake)
-	var rear_support := flight.shortened and flight.ramp>=0 and not flight.released
+	# On release the last coast step ends at the next 72 Hz boundary.
+	# Wheel rays may already have lost the road under the rear axle.
+	var coast_ramp := flight.ramp>=0 and gas==0 and brake==0 and not handbrake and not systems.boosting
+	var rear_support := flight.shortened and flight.ramp>=0 and (not flight.released or coast_ramp)
 	if contacts < 2 and rear_support:
 		surface_mean = last_surface
 	if contacts < 2 and not rear_support:
@@ -528,10 +533,15 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	if throttle==0 and not systems.boosting:
 		drive = handling.pull*(0.7 if systems.tick<systems.wind_until else 1.0)
 	var launched := velocity+forward*handling.launch_kick
-	var target := handling.motion(dt,launched,forward,angular_velocity.y,drive,traction,
+	var motor_dt := minf(dt,flight.STEP-flight.phase) if coast_ramp and flight.released else dt
+	var target := handling.motion(motor_dt,launched,forward,angular_velocity.y,drive,traction,
 			locked,surface_mean,systems.factor(2))
 	apply_torque(Vector3.UP*inertia.y*(target.y-angular_velocity.y)/dt)
 	target.y = 0
+	# Only the coast approach is calibrated against measured ramp travel.
+	if coast_ramp:
+		road_projection = flight.projection(forward,handling.grade)
+		target *= road_projection
 	apply_central_force((target-velocity)*Handling.TRAVEL*mass/dt)
 
 # Add a ground-limited turning force at the centre of mass. Wheel forces,
@@ -609,6 +619,11 @@ func approach_at(point: Vector3) -> Vector3:
 	return before_velocity+before_spin.cross(point-before_position)
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	# Recover the motor velocity from Jolt's actual displacement speed.
+	# A component stopped by a collision must stay zero.
+	if road_projection!=Vector3.ONE:
+		state.linear_velocity /= road_projection
+		road_projection = Vector3.ONE
 	# Jolt has already resolved the impact here. Use both poses from before the step.
 	if systems:
 		for i in state.get_contact_count():

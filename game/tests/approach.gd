@@ -13,6 +13,36 @@ const CORNERS := {
 	2: [Vector3(-0.99,0,2.178),Vector3(0.9405,0,-1.2375)],
 	5: [Vector3(-1.1385,0,4.2075),Vector3(1.188,0,-2.376)]
 }
+# Keyed by the unique starting speed of each run, like IMPACTS below.
+# Previous speed, pitch, bank, ticks to the next recorded state. The
+# velocity is still increasing during that interval in most recordings.
+const RUN_UP := {
+	41.4902: Vector4(41.251932,-0.426844,0.028583,2),
+	42.3262: Vector4(42.147297,-0.299835,-0.031769,2),
+	46.5927: Vector4(46.218113,-0.424308,0.030207,3),
+	45.844: Vector4(45.397235,-0.426546,0.029686,2),
+	44.4822: Vector4(43.931142,-0.427794,0.028038,2),
+	45.703: Vector4(45.241149,-0.295389,-0.024828,2),
+	42.6949: Vector4(42.070383,-0.224169,-0.013971,2),
+	45.1155: Vector4(44.869658,-0.420679,0.028262,2),
+	43.8681: Vector4(43.509526,-0.250417,-0.018664,2),
+	45.489: Vector4(45.263058,-0.300949,-0.036466,2),
+	44.4933: Vector4(44.175486,-0.268098,-0.022168,2),
+	48.1434: Vector4(47.825965,-0.425229,0.030402,2),
+	46.2685: Vector4(45.828159,-0.424565,0.026841,2),
+	38.518: Vector4(37.84698,-0.154214,-0.013644,2),
+	39.6007: Vector4(38.907996,-0.338811,-0.036992,2),
+	47.8364: Vector4(47.855527,-0.22517,0.09157,2),
+	46.2385: Vector4(46.089468,-0.256586,0.001745,3),
+	48.1156: Vector4(47.91927,-0.282562,0.003203,2),
+	49.5512: Vector4(49.42172,0.134384,-0.003296,2),
+	40.1944: Vector4(39.477553,0.116981,-0.006161,2),
+	46.8734: Vector4(46.889947,-0.231349,0.141705,2),
+	46.613: Vector4(46.632381,-0.248772,0.195835,2),
+	46.3205: Vector4(46.123093,-0.025664,0.0057,3),
+	48.9281: Vector4(48.71203,-0.030037,0.011704,2),
+	36.6058: Vector4(35.982514,-0.030098,0.009791,2),
+}
 const RUNS := [
 	# Two independent Evac runs after calibration.
 	[1,-95.4724,-32.5153,41.4902,1.2432,2,33.61182,-106.41134,-36.43633,"Am Felsen abgestürzt",-132.58315,-46.35952,26.28016,-2.60239,0.13435,-0.08513,-31.82461,-10.81427],
@@ -77,6 +107,18 @@ var max_distance_error := 0.0
 var max_impact_error := 0.0
 var max_air_error := 0.0
 
+# Canadian Coop. A 72 Hz sample at the lip still uses the previous
+# 43.778 m/s footprint. The new speed would keep the front probes
+# on the long baseline and raise the mean by about 24 mm.
+func probe_spacing() -> void:
+	var sensor := drive.car.flight
+	var space := drive.get_world_3d().direct_space_state
+	var prior := Vector3(-102.89953,7.07407,27.12889)
+	var point := Vector3(-102.83100,7.22938,26.57214)
+	sensor.approach(space,1,prior,prior,-0.117119,43.77821,0.0)
+	sensor.approach(space,1,point,prior,-0.117119,43.120018,Drive.STEP)
+	check(sensor.shortened and absf(sensor.ground-7.208094)<0.0001,"Messabstand an der kanadischen Kante")
+
 func trial(row: Array, mirror: bool, airborne := false) -> void:
 	var sign_x := -1.0 if mirror else 1.0
 	var ramp := 1 if row[0] in [0,2,5] else 0
@@ -90,6 +132,8 @@ func trial(row: Array, mirror: bool, airborne := false) -> void:
 	var car := drive.car
 	check(car.flight.corners[0].is_equal_approx(CORNERS[row[5]][0]),"Heck "+name)
 	check(car.flight.corners[2].is_equal_approx(CORNERS[row[5]][1]),"Front "+name)
+	if not mirror and not airborne and row[3]==45.703:
+		probe_spacing()
 	drive.restore()
 	if airborne:
 		drive.takeoff = Vector3(sign_x*row[7],row[12]+car.height,row[8])
@@ -110,7 +154,13 @@ func trial(row: Array, mirror: bool, airborne := false) -> void:
 		check(not hit.is_empty(),"Anfahrt "+name)
 		if hit.is_empty():
 			return
-		car.reset_at(hit.position+Vector3.UP*car.height,row[3],sign_x*row[4])
+		drive.place_on_road(hit.position,hit.normal,sign_x*row[4],row[3])
+		# Estimate the pending motor command from the preceding speed
+		# change, excluding slope gravity. Coast starts on the next sample.
+		var prior: Vector4 = RUN_UP[row[3]]
+		car.handling.grade = Vector2(prior.y,sign_x*prior.z)
+		car.handling.phase = 1.0-prior.w/2.0
+		car.handling.pull = (row[3]-prior.x)/Drive.STEP-9.81*sin(prior.y)
 		pedals(0,0,0)
 		for tick in 90:
 			await physics_frame
@@ -121,13 +171,11 @@ func trial(row: Array, mirror: bool, airborne := false) -> void:
 		var distance_error := Vector2(drive.takeoff.x,drive.takeoff.z).distance_to(Vector2(sign_x*row[7],row[8]))
 		max_speed_error = maxf(max_speed_error,speed_error)
 		max_distance_error = maxf(max_distance_error,distance_error)
-		# Relative speed limit only for the Canadian and US time trials.
-		var tolerance: float = row[3]*0.05 if row[0] in [0,1] else 2.0
 		if row[0]==3:
 			check(absf(drive.drop-row[13])<0.4,"Fallrate beim Absprung "+name)
 			check(absf(drive.takeoff.y-car.height-row[12])<0.06,"Höhe beim Absprung "+name)
-		check(speed_error<tolerance,"Tempo "+name)
-		check(distance_error<1.2,"Position "+name)
+		check(speed_error<0.4,"Tempo "+name)
+		check(distance_error<0.65,"Position "+name)
 	for tick in 200:
 		var hits := drive.flight_hits
 		await physics_frame

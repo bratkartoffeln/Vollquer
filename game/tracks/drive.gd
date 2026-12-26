@@ -439,7 +439,8 @@ func _launch(dt: float) -> void:
 				var ray := PhysicsRayQueryParameters3D.create(floor_point+Vector3.UP,floor_point-Vector3.UP,Level.DECK)
 				var deck := space.intersect_ray(ray)
 				upper_deck = deck and deck.collider.get_meta("contact_code")==10
-			if not sensor.approach(space,i,floor_point,car.before_position-Vector3.UP*car.height,car.rotation.y,planar.length(),dt):
+			if not sensor.approach(space,i,floor_point,car.before_position-Vector3.UP*car.height,
+					car.rotation.y,planar.length(),dt,car.handling.grade):
 				return
 			if sensor.grid:
 				upper_deck = sensor.upper

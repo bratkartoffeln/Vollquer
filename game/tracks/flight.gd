@@ -28,6 +28,8 @@ var elevations := PackedFloat64Array([0,0,0,0])
 var ramp := -1
 var shortened := false
 var previous := Vector3.ZERO
+var previous_speed := 0.0 # Last physics frame.
+var probe_speed := 0.0 # Last 72 Hz sample.
 var phase := 0.0
 var ground := NAN
 var rocks := 0
@@ -316,13 +318,15 @@ func entry_drop(at: Vector3, heading: float, kmh: float) -> float:
 	return limit(maxf(0,(sum*0.25-ground)/UNIT),kmh)
 
 func approach(space: PhysicsDirectSpaceState3D, index: int, point: Vector3, prior: Vector3, heading: float,
-		speed: float, dt: float) -> bool:
+		speed: float, dt: float, grade := Vector2.ZERO) -> bool:
 	if ramp!=index:
 		reset()
-		pitch = 0
-		bank = 0
+		pitch = grade.x
+		bank = grade.y
 		ramp = index
 		previous = prior
+		previous_speed = speed
+		probe_speed = speed
 		_probe(space,prior,heading,speed*3.6)
 		# A restart can put the front probes beyond the lip on the very
 		# first sample. Recover a short run-up along the current heading.
@@ -337,17 +341,23 @@ func approach(space: PhysicsDirectSpaceState3D, index: int, point: Vector3, prio
 	phase += dt
 	while phase>=STEP-1e-8:
 		phase -= STEP
-		var at := previous.lerp(point,1-phase/dt)
+		var fraction := 1-phase/dt
+		var at := previous.lerp(point,fraction)
 		if released:
 			rate += GRAVITY
 			bottom -= rate*UNIT
 			return true
-		if not _probe(space,at,heading,speed*3.6) and is_finite(bottom):
+		# The positions use the current sample, the footprint its previous
+		# speed. A shorter baseline can miss the lip one step too early.
+		var kmh := probe_speed*3.6
+		probe_speed = lerpf(previous_speed,speed,fraction)
+		if not _probe(space,at,heading,kmh) and is_finite(bottom):
 			# Advance the inherited height through the unsupported step.
 			rate += GRAVITY
 			bottom -= rate*UNIT
 			released = true
 	previous = point
+	previous_speed = speed
 	return false
 
 # Stop at each 72 Hz boundary, even if a frame spans several steps.
@@ -744,6 +754,13 @@ func nose_at(steps: float) -> float:
 		return NOSE_RATE*minf(steps-FLIP_STEPS-1,ceilf(PI/4/NOSE_RATE))
 	# Test the previous angle before adding the last increment.
 	return pitch+NOSE_RATE*minf(steps,maxf(0,ceilf((PI/4-pitch)/NOSE_RATE)))
+
+static func projection(forward: Vector3, grade: Vector2) -> Vector3:
+	var nose := tan(grade.x)
+	var roll := tan(grade.y)
+	var x := nose*forward.x+roll*forward.z
+	var z := nose*forward.z+roll*forward.x
+	return Vector3(1/sqrt(1+x*x),1,1/sqrt(1+z*z))
 
 func travel(velocity: Vector3, start_time: float, end_time: float) -> Vector3:
 	# Body velocity stays constant in the air. Resolve pitch and bank
