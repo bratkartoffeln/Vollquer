@@ -1,6 +1,7 @@
 extends SubViewport
 ## Three rotating models in the original 320-pixel field of view.
 const Cars = preload("menu_cars.gd")
+const Nitro = preload("../tracks/nitro.gd")
 const REWARDS := [1,6,9,10]
 const DURATION := 0.22
 var models: Cars
@@ -30,6 +31,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled;
 uniform sampler2D skin : source_color, filter_nearest, repeat_disable;
 uniform float shift;
+instance uniform vec4 metal : source_color = vec4(0.0);
 varying vec3 affine;
 void vertex() {
 	vec4 p = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
@@ -38,7 +40,7 @@ void vertex() {
 	affine = vec3(UV, 1.0) * p.w;
 }
 void fragment() {
-	ALBEDO = texture(skin, affine.xy / affine.z).rgb;
+	ALBEDO = metal.a > 0.0 ? metal.rgb : texture(skin, affine.xy / affine.z).rgb;
 }
 """
 	var skin := load("res://assets/menu/Menucar.png")
@@ -52,8 +54,23 @@ void fragment() {
 		car.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		car.visible = false
 		add_child(car)
+		if cars.size()==8:
+			add_exhaust(car)
 		cars.append(car)
 		angles.append(0)
+
+func add_exhaust(car: MeshInstance3D) -> void:
+	# Matching cab corners in Cars.msh and Menucar.msh give (z-23, y+10, -x).
+	var mount := Node3D.new()
+	mount.name = "Exhaust"
+	mount.transform = Transform3D(Basis(Vector3.UP,PI/2).scaled(Vector3.ONE/Nitro.UNIT),Vector3(-23,10,0))
+	car.add_child(mount)
+	Nitro.add_stacks(mount)
+	for part: MeshInstance3D in mount.get_children():
+		var paint := part.material_override as StandardMaterial3D
+		# Share the truck's projection shift even while the carousel is moving.
+		part.material_override = car.material_override
+		part.set_instance_shader_parameter("metal",paint.albedo_color)
 
 func choose(model: int, unlocked: int, mirror: bool) -> int:
 	available.clear()
