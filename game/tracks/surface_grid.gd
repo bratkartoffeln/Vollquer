@@ -91,6 +91,16 @@ func probe(point: Vector3, mirrored: bool) -> Vector2:
 	var sample := contact(point,mirrored)
 	return Vector2(sample.x,sample.y)
 
+# In original map units the slope numerators are dY/dX and dY/dZ
+# times the common divisor. Reflect only the horizontal normal.
+func face_normal(point: Vector3, mirrored: bool) -> Vector3:
+	var x := ORIGIN+(-point.x if mirrored else point.x)/XZ
+	var i := select(int(x),int(point.y/Y+50),int(ORIGIN+point.z/XZ))
+	if i==EMPTY or not strips[i+12]:
+		return Vector3.UP
+	var n := Vector3(strips[i+10] if mirrored else -strips[i+10],strips[i+12],-strips[i+11])
+	return n.normalized()
+
 func contact(point: Vector3, mirrored: bool) -> Vector3:
 	var x := ORIGIN+(-point.x if mirrored else point.x)/XZ
 	var z := ORIGIN+point.z/XZ

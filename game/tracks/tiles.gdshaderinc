@@ -2,7 +2,7 @@
 uniform sampler2D tiles : filter_nearest, repeat_disable;
 uniform int frame = -1;
 
-// Rotating boulders already use uniform local units. Only their pivot
+// Moving models already use uniform local units. Only their pivot
 // follows the terrain elevation, so a quarter turn preserves the diameter.
 instance uniform bool rigid_roll = false;
 

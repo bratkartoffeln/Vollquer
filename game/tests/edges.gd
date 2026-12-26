@@ -88,7 +88,7 @@ func trial(a: Vector3, b: Vector3, outward: Vector3, angle: float, speed: float)
 		else:
 			air += 1
 		if not car.visible:
-			var fall := drive.hud.info=="Von der Strecke abgekommen"
+			var fall := drive.hud.info in ["Von der Strecke abgekommen","Am Felsen abgestürzt","Ins Wasser gefallen"]
 			row.result = "fall" if crossed and fall and last.distance_to(p)<6 else "remote"
 			row.last = coords(last)
 			row.drop = snappedf(last.y-s.crash_position.y,0.1)

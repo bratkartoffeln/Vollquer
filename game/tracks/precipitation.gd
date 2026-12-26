@@ -1,0 +1,133 @@
+extends MeshInstance3D
+## The weather volume repeats in 1000 x 800 x 1000 map units.
+const Level = preload("level.gd")
+const Grid = preload("surface_grid.gd")
+const UNIT := 0.045
+const PERIOD := 1000*UNIT
+const HEIGHT := 800*UNIT
+const MAX_PAIRS := 50
+const UV := [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]
+var course := -1
+var section := Grid.NO_SLOT
+var volume := 0
+var pairs := PackedVector3Array()
+var amount := 0
+var frame := 0
+var sound: AudioStreamPlayer
+var batch := ImmediateMesh.new()
+var paint := ShaderMaterial.new()
+var offset := Vector3.ZERO
+var rng := RandomNumberGenerator.new()
+var mirror := 1
+
+# Windows 0x4344ff, 0x4345e1 and 0x4346cd use the signed road slot.
+static func active(index: int, slot: int) -> bool:
+	match index:
+		0: return slot>45 and slot<120
+		1: return absi(slot)>0 and absi(slot)<30
+		4: return absi(slot)>28 and absi(slot)<100
+	return false
+
+func setup(index: int, reflected: bool) -> void:
+	course = index
+	mirror = -1 if reflected else 1
+	top_level = true
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	if course in [0,4]:
+		mesh = batch
+		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		paint.shader = preload("precipitation.gdshader")
+		paint.set_shader_parameter("rain",course==0)
+		paint.render_priority = 2
+		seed_volume()
+	if course not in [0,1]:
+		return
+	var file := "00_rain.wav" if course==0 else "02_syrsa.wav"
+	var clip: AudioStreamWAV
+	if Level.native():
+		if ResourceLoader.exists("res://assets/"+file):
+			clip = load("res://assets/"+file).duplicate()
+	else:
+		var path := Level.path(index).get_base_dir().path_join(file)
+		if FileAccess.file_exists(path) and FileAccess.get_size(path)<524288:
+			clip = AudioStreamWAV.load_from_file(path)
+	if clip:
+		clip.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		clip.loop_end = roundi(clip.get_length()*clip.mix_rate)
+		sound = AudioStreamPlayer.new()
+		sound.stream = clip
+		add_child(sound)
+
+func seed_volume() -> void:
+	pairs.clear()
+	for i in MAX_PAIRS:
+		pairs.append(Vector3(rng.randf()*PERIOD,rng.randf()*HEIGHT,rng.randf()*PERIOD))
+
+func advance(next: int, slot: int) -> void:
+	if next<frame:
+		offset = Vector3.ZERO
+		amount = 0
+		frame = 0
+		section = Grid.NO_SLOT
+		volume = 0
+	if slot!=Grid.NO_SLOT:
+		section = slot
+	var steps := next-frame
+	var change := next/2-frame/2
+	frame = next
+	if steps<=0:
+		return
+	var inside := active(course,section)
+	# 0x435232 ramps the regional sound independently of movement.
+	volume = clampi(volume+(steps if inside else -steps)*2500,0,30000)
+	if pairs.is_empty():
+		return
+	amount = clampi(amount+(change if inside else -change),0,MAX_PAIRS)
+	# 0x434cfb and 0x434dcf. Two copies of each element wrap vertically.
+	if course==0:
+		offset.x = fposmod(offset.x+steps*5*UNIT,PERIOD)
+		offset.y = fposmod(offset.y-steps*25*UNIT,HEIGHT)
+	elif course==4:
+		offset.x = 20*UNIT*sin(next*0.11781)
+		offset.y = fposmod(offset.y-steps*5*UNIT,HEIGHT)
+
+func mix(muted: bool, paused: bool) -> void:
+	if not sound:
+		return
+	sound.stream_paused = paused
+	if muted or volume==0:
+		if sound.playing:
+			sound.stop()
+		return
+	sound.volume_linear = volume/65536.0
+	if not sound.playing and not paused:
+		sound.play()
+
+func draw_weather(camera: Camera3D, enabled: bool) -> void:
+	batch.clear_surfaces()
+	if not enabled or amount==0 or pairs.is_empty():
+		return
+	var eye := camera.global_position
+	var side := camera.global_basis.x
+	var up := camera.global_basis.y
+	var drawing := false
+	# Wrap around the camera instead of building nine copies of the volume.
+	for i in amount:
+		var point := pairs[i]+offset
+		point.x = eye.x+wrapf(mirror*point.x-eye.x,-PERIOD/2,PERIOD/2)
+		point.z = eye.z+wrapf(point.z-eye.z,-PERIOD/2,PERIOD/2)
+		point.y = eye.y+wrapf(point.y-eye.y,-HEIGHT,0)
+		var depth := (eye-point).dot(camera.global_basis.z)
+		if depth<2 or not camera.is_position_in_frustum(point):
+			continue
+		if not drawing:
+			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,paint)
+			drawing = true
+		var right := side*(0.045 if course==0 else 0.32)
+		var vertical := Vector3(4*UNIT*mirror,60*UNIT,0) if course==0 else up*0.32
+		var size := minf(1,depth/9)
+		for uv: Vector2 in UV:
+			batch.surface_set_uv(uv)
+			batch.surface_add_vertex(point+size*(right*(uv.x-0.5)+vertical*(0.5-uv.y)))
+	if drawing:
+		batch.surface_end()

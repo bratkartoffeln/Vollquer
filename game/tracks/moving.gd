@@ -14,8 +14,15 @@ var route := PackedVector3Array()
 @export_storage var angles := PackedVector3Array()
 @export_storage var marked := PackedVector3Array()
 @export_storage var bounds := AABB()
+signal clatter(at: Vector3, closing: float)
+var grid: Grid
 var travel := Vector3.ZERO
-var thrown := 0.0
+var thrown := false
+var phase := 0.0
+var tumble := 0.0
+var launch_rng := RandomNumberGenerator.new()
+var recoil := Vector3.ZERO
+var yaw_impulse := 0.0
 var hits := 0
 var mirror := false
 
@@ -79,7 +86,9 @@ func read(file: FileAccess, vertices: PackedVector3Array, coords: PackedVector2A
 # MSH coordinates have the same unit on all three axes. Restore local
 # height before POS rotation. Keep the unscaled mesh for contact tests.
 func setup_model() -> void:
-	if not (rolling_rock or kind in [303,304,357]) or not get_child_count():
+	# Even a stationary cone can rotate about X and Z after an impact.
+	# Scale the local mesh once, never the rotated world axes.
+	if not get_child_count():
 		return
 	var model := get_child(0) as MeshInstance3D
 	if model:
@@ -101,19 +110,101 @@ func move(time: float, dt: float) -> void:
 			basis.x *= -1
 		if i == 0:
 			reset_physics_interpolation()
-	elif thrown > 0:
-		thrown -= dt
-		var t := minf(1,4-thrown)
-		position = rest + travel*t + Vector3.UP*8*t*(1-t)
-		basis = Basis.from_euler(Vector3(t*7.85,t*5.5,t*TAU))
-		if mirror:
-			basis.x *= -1
-		if thrown <= 0:
-			position = rest
-			basis = Basis.IDENTITY
-			if mirror:
-				basis.x *= -1
-			reset_physics_interpolation()
+	elif thrown:
+		phase += dt*FPS
+		while thrown and phase>=1-1e-8:
+			phase -= 1
+			_fly()
+
+# Windows 0x42a01e. Rates are in MSH units and tenths of degrees per step.
+func _fly() -> void:
+	travel *= Vector3(0.99,1,0.99)
+	travel.y -= 0.4
+	rotate_object_local(Vector3.ONE.normalized(),sqrt(3)*tumble*PI/1800)
+	tumble *= 0.98
+	position += travel*Vector3(Grid.XZ,Grid.Y,Grid.XZ)
+	if position.y <= -10000*Grid.Y or absf(position.x)>Grid.ORIGIN*Grid.XZ or absf(position.z)>Grid.ORIGIN*Grid.XZ:
+		thrown = false
+		hide()
+		return
+	if not grid:
+		return
+	# contact() already includes the car's 50-unit lookup offset.
+	var probe := position+Vector3.UP*(100*Grid.Y)
+	var sample := grid.contact(probe,mirror)
+	if sample.x<0 or position.y>=sample.y+15*Grid.Y:
+		return
+	var speed := travel.length()
+	if speed<=2:
+		travel = Vector3.ZERO
+		tumble = 0
+		thrown = false
+		return
+	var normal := grid.face_normal(probe,mirror)
+	travel = travel.bounce(normal)*Vector3(0.9,0.6,0.9)
+	travel.y = minf(20,travel.y)
+	position.y = sample.y+15*Grid.Y
+	tumble = speed*5
+
+# Windows 0x41bc52, 0x429230. The car always has mass 10 in this solver.
+# Intersect the car outline with the 60-unit square at the PLC pivot.
+func scatter(pose: Transform3D, box: AABB, velocity: Vector3, spin: float) -> bool:
+	if thrown or not visible or not contact_enabled or kind not in [150,152,153,154]:
+		return false
+	var delta := position-pose.origin
+	if absf(delta.y)>=50*Grid.Y or maxf(absf(delta.x),absf(delta.z))>=150*Grid.XZ:
+		return false
+	var axes := Basis(Vector3.UP,pose.basis.get_euler().y)
+	var local := axes.inverse()*delta-box.get_center()
+	var normal := Vector3.ZERO
+	var depth := INF
+	for axis: Vector3 in [axes.x,axes.z,Vector3.RIGHT,Vector3.BACK]:
+		var radius := (axis*axes).abs().dot(box.size)*0.5+30*Grid.XZ*(absf(axis.x)+absf(axis.z))
+		var distance := axis.dot(axes*local)
+		var overlap := radius-absf(distance)
+		if overlap<=0:
+			return false
+		if overlap<depth:
+			depth = overlap
+			normal = -axis if distance<0 else axis
+	# Use the common chord like 0x429550. Fall back to the minimum
+	# penetration axis when one outline lies entirely inside the other.
+	var nearest := axes*(box.get_center()+local.clamp(-box.size*0.5,box.size*0.5))
+	var hull := PackedVector2Array()
+	var square := PackedVector2Array()
+	for sign_pair: Vector2 in [Vector2(-1,-1),Vector2(1,-1),Vector2.ONE,Vector2(-1,1)]:
+		var corner := axes*(box.get_center()+Vector3(sign_pair.x,0,sign_pair.y)*box.size*0.5)
+		hull.append(Vector2(corner.x,corner.z))
+		square.append(Vector2(delta.x,delta.z)+sign_pair*30*Grid.XZ)
+	var crossings := PackedVector2Array()
+	for i in 4:
+		for j in 4:
+			var hit = Geometry2D.segment_intersects_segment(hull[i-1],hull[i],square[j-1],square[j])
+			if hit!=null:
+				crossings.append(hit)
+	var frame := preload("impact.gd").new()
+	if frame.fit(crossings):
+		normal = frame.normal
+		nearest = frame.point
+	var arm := (nearest-delta).cross(normal).y/Grid.XZ
+	var closing := (velocity+Vector3.UP.cross(nearest)*spin).dot(normal)/(FPS*Grid.XZ)
+	if closing<=0:
+		return false
+	var weight := 25.0 if kind==152 else (2.0 if kind==153 else 0.3)
+	var inertia := 8000.0 if kind==152 else (1500.0 if kind==153 else 100.0)
+	var impulse := 1.5*closing/(10+weight)
+	travel = normal*(10*impulse/(1+arm*arm*weight/inertia))
+	travel.y = launch_rng.randf_range(2,4)
+	tumble = 5*travel.dot(normal)*arm*weight/inertia
+	var lever := nearest.cross(normal).y/Grid.XZ
+	recoil = normal*(weight*impulse*FPS*Grid.XZ/(1+lever*lever*10/4000))
+	yaw_impulse = -recoil.dot(normal)*lever*10/(Grid.XZ*4000)
+	thrown = true
+	phase = 0
+	hits += 1
+	if closing>10:
+		clatter.emit(position,closing)
+	return true
 
 # Separating axes for one MSH triangle and the car's oriented box.
 static func _separated(axis: Vector3, a: Vector3, b: Vector3, c: Vector3, half: Vector3) -> bool:
@@ -191,7 +282,7 @@ func _traffic(point: Vector3, faces: PackedVector3Array) -> bool:
 	return false
 
 func touches(pose: Transform3D, box: AABB) -> bool:
-	if not contact_enabled or not visible or thrown > 0:
+	if not contact_enabled or not visible or thrown:
 		return false
 	if kind==302 and not marked.is_empty():
 		return _funnel(pose.origin)
@@ -212,21 +303,20 @@ func touches(pose: Transform3D, box: AABB) -> bool:
 	return false
 
 func contact(car: Car, box: AABB) -> bool:
-	if thrown > 0 or position.distance_squared_to(car.position) > 1600:
+	if thrown or position.distance_squared_to(car.position) > 1600:
 		return false
 	var loose := kind >= 150 and kind <= 154
-	if not loose and kind not in [300,302,303,304,357]:
+	if loose:
+		if not scatter(car.transform.translated_local(Vector3.DOWN*car.height),box,car.linear_velocity,car.angular_velocity.y):
+			return false
+		car.linear_velocity -= recoil
+		car.angular_velocity.y += yaw_impulse
+		return true
+	if kind not in [300,302,303,304,357]:
 		return false
 	if not touches(car.transform.translated_local(Vector3.DOWN*car.height),box):
 		return false
-	if loose:
-		if car.linear_velocity.length() < 1:
-			return false
-		var outward := (position-car.position).slide(Vector3.UP).normalized()
-		travel = car.linear_velocity.slide(Vector3.UP).limit_length(24)*0.32+outward*2.4
-		thrown = 4
-		car.linear_velocity *= 0.98
-	elif kind == 302:
+	if kind == 302:
 		# The moving funnel lifts the car. Drive controls its return.
 		pass
 	elif kind in [304,357] and route.size() > 1:

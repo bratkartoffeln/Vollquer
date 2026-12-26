@@ -53,6 +53,8 @@ func gauge(drive: Drive) -> void:
 	check(fx.impacts.back().stream==fx.hits.get("landing"),"Landung")
 	fx.restart_sound(Vector3.ZERO)
 	check(fx.impacts.back().stream==fx.hits.get("restart"),"Rückkehr")
+	fx.prop_sound(Vector3.ZERO,20)
+	check(fx.impacts.back().stream==fx.hits.get("prop"),"Treffer am Hütchen")
 	fx.tiny_sound(Vector3.ZERO)
 	check(fx.impacts.back().stream==fx.hits.get("tiny"),"Kleine Explosion")
 	fx.ghost_sound(Vector3.ZERO,true)

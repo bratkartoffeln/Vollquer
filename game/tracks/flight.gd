@@ -178,7 +178,11 @@ func measure(at: Vector3, heading: float, scale: float, track_rear := false) -> 
 				upper = false
 			if pass_index==0 and code>19:
 				compact = true
-			if code==80 or code==90 or (not upper and code in [110,131]):
+			# Both rear probes can still be on a bridge while one front
+			# corner sees a lower road and the other sees its cliff. The
+			# probe order must not turn that cliff into a mirrored rail.
+			var leaving_deck := i>=2 and codes[0]>=10 and codes[0]<20 and codes[1]>=10 and codes[1]<20
+			if code==80 or code==90 or (not upper and not leaving_deck and code in [110,131]):
 				rail_contact = true
 		if not compact:
 			break

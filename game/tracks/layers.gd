@@ -108,6 +108,79 @@ static func sign_normals(points: PackedVector3Array, pose: Transform3D, mirrored
 				normals[ids[j]+corner] = directions[j]
 	return normals
 
+# Join three unmatched edges only when the missing face is a narrow seam.
+# Reuse the longest edge's UVs. No changes to SRF, jumps or road barriers.
+static func seal(arrays: Array, solid: PackedInt32Array) -> int:
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var coords: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var sides: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var vertex := {}
+	var edges := {}
+	for i in range(0,points.size(),3):
+		if points[i]==points[i+1] or points[i]==points[i+2] or points[i+1]==points[i+2]:
+			continue
+		for j in 3:
+			var p := points[i+j]
+			if not vertex.has(p):
+				vertex[p] = i+j
+		for j in 3:
+			var a: int = vertex[points[i+j]]
+			var b: int = vertex[points[i+(j+1)%3]]
+			var key := Vector2i(mini(a,b),maxi(a,b))
+			edges[key] = -1 if edges.has(key) else i+j
+	var links := {}
+	for key: Vector2i in edges:
+		var id: int = edges[key]
+		if id<0 or coords[id].x<0 or sides[id]!=Vector2.ZERO:
+			continue
+		var candidate := solid.bsearch(id)
+		if candidate>=solid.size() or solid[candidate]!=id:
+			continue
+		if not links.has(key.x):
+			links[key.x] = []
+		links[key.x].append(key.y)
+	var added := 0
+	var used := {}
+	for a: int in links:
+		for b: int in links[a]:
+			if not links.has(b):
+				continue
+			for c: int in links[b]:
+				if c not in links[a]:
+					continue
+				var ring := [Vector2i(a,b),Vector2i(b,c),Vector2i(a,c)]
+				if used.has(ring[0]) or used.has(ring[1]) or used.has(ring[2]):
+					continue
+				var longest := 0.0
+				var edge := -1
+				var other := -1
+				for key: Vector2i in ring:
+					var d := points[key.x].distance_squared_to(points[key.y])
+					if d>longest:
+						longest = d
+						edge = edges[key]
+						other = a+b+c-key.x-key.y
+				var end := edge-edge%3+(edge+1)%3
+				var opposite := edge-edge%3+(edge+2)%3
+				var line := points[end]-points[edge]
+				var v := points[other]-points[edge]
+				var t := line.dot(v)/longest
+				var gap := (v-line*t).length()
+				if points[opposite]==points[other] or gap<0.0001 or gap>minf(0.9,0.12*sqrt(longest)):
+					continue
+				var start := points.size()
+				points.append_array(PackedVector3Array([points[edge],points[end],points[other]]))
+				coords.append_array(PackedVector2Array([coords[edge],coords[end],coords[edge].lerp(coords[end],t)]))
+				solid.append_array(PackedInt32Array([start,start+1,start+2]))
+				for key: Vector2i in ring:
+					used[key] = true
+				added += 1
+	sides.resize(points.size())
+	arrays[Mesh.ARRAY_TEX_UV2] = sides
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_TEX_UV] = coords
+	return added
+
 # Keep the collision mesh and the editable scene resources unchanged. The two
 # draw lists reuse the same local coordinates, including on moving scenery.
 # The four type-300 hovercraft have an open, eight-point skirt. Reuse
@@ -174,6 +247,8 @@ func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, 
 		dest.append(3*i)
 		dest.append(3*i+1)
 		dest.append(3*i+2)
+	if terrain:
+		node.set_meta("seams",seal(arrays,solid))
 	var actor := node.get_parent() as Moving
 	if actor and actor.kind==300 and count==74 and ids.size()==20 and _skirt(arrays[Mesh.ARRAY_VERTEX],solid):
 		node.set_instance_shader_parameter("opaque_skirt",true)
