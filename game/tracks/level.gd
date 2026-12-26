@@ -39,6 +39,7 @@ const CROSSING := 32
 @export_storage var recovery_angles := PackedFloat32Array()
 ## PLC camera heights, first the main route, then each alternate road.
 @export var camera_codes := PackedByteArray()
+@export var sign_codes := PackedByteArray()
 @export var decisions := PackedInt32Array()
 @export var speed_zones := PackedInt32Array()
 @export var preferences := PackedFloat32Array()
@@ -100,7 +101,7 @@ func read_navigation(pathname: String) -> bool:
 	if not file or file.get_length()<168 or file.get_length()>65536:
 		return false
 	var version := file.get_buffer(4).get_string_from_ascii()
-	if version not in ["VQI1","VQI2","VQI3"] or file.get_32()!=route.size():
+	if version not in ["VQI1","VQI2","VQI3","VQI4"] or file.get_32()!=route.size():
 		return false
 	var count := file.get_32()
 	if count<1 or count>16:
@@ -127,8 +128,8 @@ func read_navigation(pathname: String) -> bool:
 				return false
 			side_route.append(p)
 		last = end
-	if version in ["VQI2","VQI3"]:
-		var stride := 21 if version=="VQI3" else 12
+	if version!="VQI1":
+		var stride := 12 if version=="VQI2" else (21 if version=="VQI3" else 22)
 		var total := route.size()+side_route.size()
 		if file.get_position()+420+stride*total!=file.get_length():
 			return false
@@ -150,7 +151,7 @@ func read_navigation(pathname: String) -> bool:
 			if not edge.is_finite() or edge.length_squared()>800 or surface<0 or surface>9:
 				return false
 			gate_edges.append(edge)
-			if version=="VQI3":
+			if version!="VQI2":
 				var height := file.get_buffer(4).decode_s32(0)
 				var middle := file.get_buffer(4).decode_s32(0)
 				var split := file.get_8()
@@ -159,6 +160,8 @@ func read_navigation(pathname: String) -> bool:
 				gate_heights.append(height)
 				gate_mid_heights.append(middle)
 				gate_splits.append(split)
+		if version=="VQI4":
+			sign_codes = file.get_buffer(total)
 	return file.get_position()==file.get_length()
 
 func build(index: int, mirror := false) -> bool:

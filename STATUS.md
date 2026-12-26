@@ -98,6 +98,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.58 · Streckenkarten und überlagerte Effekte](reports/0.0.58/README.md) verbindet die sieben Menükarten mit den Fahrzeugpositionen im Spiel. Die Zuordnung von Yodel Peaks und Cape Thor wurde korrigiert. Der gemeinsame Zeichenlauf für Partikel berücksichtigt Überlagerungen. Sehr dunkle Farbtöne weichen bei der 3D-Ausgabe noch ab.
 
+[0.0.59 · Rennstart und Streckenhinweise](reports/0.0.59/README.md) ergänzt die Kreisblende, den Startpfeil und die Warnzeichen aus 789 Streckenabschnitten. Bei einer Kanada-Fahrt stimmten alle 546 anhand der aufgezeichneten Fahrzeugpositionen geprüften Abschnitte und Hinweiscodes. Der absolute Startpunkt weicht noch um knapp eine Karteneinheit ab.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

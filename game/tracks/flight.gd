@@ -14,6 +14,7 @@ const FLIP_RATE := 0.078
 const FLIP_STEPS := 80
 var somersault := false
 var corners := PackedVector3Array()
+var rear_contacts := PackedVector3Array()
 var grid: Level.SurfaceGrid
 var reflected := false
 var upper := false
@@ -119,6 +120,7 @@ func configure(box: AABB, level: Level = null) -> void:
 		Vector3(box.end.x,0,box.position.z)*1.1,Vector3(box.position.x,0,box.position.z)*1.1])
 
 func reset() -> void:
+	rear_contacts.clear()
 	somersault = false
 	landing_dust = false
 	bounce_time = -1
@@ -148,7 +150,9 @@ static func height_range(kmh: float) -> float:
 # SRF codes 10..19 enter the upper route. An ordinary road clears
 # the flag only within 20 height units. Crossing a low road (20..29)
 # cannot switch a jumping car onto it. The two passes share this flag.
-func measure(at: Vector3, heading: float, scale: float) -> bool:
+func measure(at: Vector3, heading: float, scale: float, track_rear := false) -> bool:
+	if track_rear:
+		rear_contacts.clear()
 	var axes := Basis(Vector3.UP,heading)
 	var compact := false
 	rail_contact = false
@@ -159,6 +163,10 @@ func measure(at: Vector3, heading: float, scale: float) -> bool:
 			var code := int(sample.x)
 			codes[i] = code
 			elevations[i] = sample.y
+			# Retain the full rear footprint even if a barrier at the front
+			# forces a second, smaller set of probes for the suspension.
+			if track_rear and pass_index==0 and i<2 and code>=0 and code<100:
+				rear_contacts.append(Vector3(point.x,sample.y,point.z))
 			if code>=10 and code<20:
 				upper = true
 			elif code>=0 and code<10 and at.y<sample.y+20*UNIT:
@@ -180,7 +188,7 @@ func tyres(motor: Handling, road: Vector3, heading: float, speed: float, dt: flo
 		var deck := upper
 		var kmh := absf(speed)*3.6
 		var scale := 1+kmh/220
-		var compact := measure(road+Vector3.UP*(5*UNIT),heading,scale)
+		var compact := measure(road+Vector3.UP*(5*UNIT),heading,scale,true)
 		upper = deck
 		motor.read_road(codes)
 		# A barrier or a road on another level must not tilt the car.

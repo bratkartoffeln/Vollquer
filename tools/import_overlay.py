@@ -116,7 +116,7 @@ def panel_indices(folder):
     stars = turbo_frames((folder / "GENERAL/DIVSPR.TEX").read_bytes())
     put(544, 320, 165, 33, stars)
     for name, chars, y, height, step in (("SPEED", "0123456789", 320, 29, 18),
-                                         ("YELLOW", "0123456789:", 352, 24, 20),
+                                         ("YELLOW", "0123456789:-", 352, 24, 20),
                                          ("POS", "123456", 384, 66, 46)):
         font = (folder / "fonts" / (name+"_H.LFT")).read_bytes()
         if font[:4] != b"LFT\0" or font[10] != height:
