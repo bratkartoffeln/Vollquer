@@ -3,8 +3,16 @@ extends "../drive/chase.gd"
 const Level = preload("level.gd")
 const UNIT := 0.045
 const MAP_Y := 0.021
-const FOV := 2.0*rad_to_deg(atan(9.0/16))
+# Vertical focal lengths and image heights from 0x43dfac, 0x43e0df and
+# 0x43e213. Keep the vertical framing in wide and split viewports.
+const VERTICAL_FOV := [
+	2.0*rad_to_deg(atan(100.0/164)),
+	2.0*rad_to_deg(atan(240.0/425)),
+	2.0*rad_to_deg(atan(300.0/550)),
+]
+const DEPTH := [25,10,10]
 const CELL := 12.0
+var resolution := 2
 var sector := -1
 var timer := 0.0
 var elevation := 400.0
@@ -41,6 +49,13 @@ func vehicle(node: Node3D, center := Vector3.INF) -> void:
 	for part: Node3D in node.get_children():
 		if part.has_meta("mount"):
 			part.position = part.get_meta("mount")+delta
+
+# 0x44a3eb adds the mode's depth offset before dividing X and Y.
+# Moving the eye back along local Z gives the same projection in front.
+func _view(origin: Vector3, angles: Vector3) -> void:
+	rotation = angles
+	position = origin+basis.z*(DEPTH[resolution]*UNIT)
+	fov = VERTICAL_FOV[resolution]
 
 func reset(yaw: float) -> void:
 	super.reset(yaw)
@@ -155,13 +170,11 @@ func retry(grid_pose: Transform3D) -> void:
 	ground_y = grid_pose.origin.y
 	scenery(true)
 	var yaw := grid_pose.basis.get_euler().y
-	position = terrain*grid_pose.origin+Vector3(0,400,480).rotated(Vector3.UP,yaw)*UNIT
-	rotation = Vector3(-deg_to_rad(54),yaw,0)
-	fov = FOV
+	_view(terrain*grid_pose.origin+Vector3(0,400,480).rotated(Vector3.UP,yaw)*UNIT,
+			Vector3(-deg_to_rad(54),yaw,0))
 
 func results(grid_pose: Transform3D, level: Level, ground: float, data: PackedFloat32Array, page := 0) -> void:
 	ground_y = ground
-	fov = FOV
 	var side := -1.0 if level.reflected else 1.0
 	var j := level.course_index*5
 	if data.size()==105:
@@ -170,8 +183,8 @@ func results(grid_pose: Transform3D, level: Level, ground: float, data: PackedFl
 		# 0x4371ec. Project the whole scene about the same wheel height.
 		scenery(true)
 		var bob := 8*sin(level.clock*36*0.05)
-		position = terrain*Vector3((data[j]-25600)*UNIT*side,(data[j+1]+bob)*MAP_Y,(data[j+2]-25600)*UNIT)
-		rotation = Vector3(-data[j+3],(data[j+4]-PI)*side,0)
+		_view(terrain*Vector3((data[j]-25600)*UNIT*side,(data[j+1]+bob)*MAP_Y,(data[j+2]-25600)*UNIT),
+				Vector3(-data[j+3],(data[j+4]-PI)*side,0))
 		var gate := transform.affine_inverse()*(terrain*grid_pose.origin)
 		if (page>0 and data.size()==105) or (gate.z<0 and absf(gate.x)<-gate.z*0.88 and absf(gate.y)<-gate.z*0.48):
 			return
@@ -180,8 +193,7 @@ func results(grid_pose: Transform3D, level: Level, ground: float, data: PackedFl
 	var narrow := level.course_index in [1,3,4]
 	var offset := Vector3(-5*side,26,13) if narrow else Vector3(-16*side,40,21)
 	var arm_yaw := grid_pose.basis.get_euler().y+side*0.18
-	position = grid_pose.origin+offset.rotated(Vector3.UP,arm_yaw)
-	rotation = Vector3(-deg_to_rad(63),arm_yaw,0)
+	_view(grid_pose.origin+offset.rotated(Vector3.UP,arm_yaw),Vector3(-deg_to_rad(63),arm_yaw,0))
 
 func present(center: Vector3, rear: bool) -> void:
 	var t := clampf(timer,0,1)
@@ -193,6 +205,5 @@ func present(center: Vector3, rear: bool) -> void:
 	# Vehicle meshes use uniform units. Keep the arm in their scale even
 	# though road elevations use a separate scale in the physics scene.
 	height = values.x*UNIT
-	position = center+Vector3.UP*(height+5*MAP_Y)+direction*values.y*UNIT
-	rotation = Vector3(-deg_to_rad(values.z),heading+turn,0)
-	fov = FOV
+	_view(center+Vector3.UP*(height+5*UNIT)+direction*values.y*UNIT,
+			Vector3(-deg_to_rad(values.z),heading+turn,0))

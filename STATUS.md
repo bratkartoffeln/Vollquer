@@ -168,6 +168,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.93](reports/0.0.93/README.md) ergänzt im Einzelzeitrennen die Streckenergebnisse mit Geistersymbol, Fahrerkürzeln und Gesamtzeiten. Die Windows-Fassung spielte die in Godot aufgezeichneten drei Runden in Kanada bis ins Ziel ab. Weitere Kurse und der genaue Einblendzeitpunkt bei einer deutlich langsameren Geisterfahrt sind noch offen.
 
+[0.0.94](reports/0.0.94/README.md) gleicht die Klassik-Kamera an die drei Windows-Grafikmodi an. Die Verfolgungskamera und die Zielkamera wurden in Kanada mit Aufnahmen verglichen. Alle sieben Kurse und ihre Spiegelvarianten zeigen die Ziellinie in der Ergebnisansicht. Die Position der Karosserie relativ zur Fahrbahn erfordert noch einen eigenen Abgleich.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
