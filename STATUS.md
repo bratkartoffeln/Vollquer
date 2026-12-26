@@ -38,6 +38,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.28 · Automatik und Rennstart](reports/0.0.28/README.md) korrigiert die Zuordnung der Motoren und den Klassenfaktor anhand direkter Vergleichsfahrten. Die neu berechneten Kennlinien stimmen mit den geprüften Windows-Tabellen überein. Im kanadischen Zeitrennen lagen die fünf Messwerte des Busses höchstens 3 km/h auseinander. Beim Überholen und beim Auffahren im Sechserfeld weichen Abstände und Geschwindigkeiten noch ab.
 
+[0.0.29 · Lenkung und Reifenhaftung](reports/0.0.29/README.md) nutzt die Lenkwerte der Windows-Fassung und die Abstände der Räder zur Karosserie. Die gemessenen Kurvenfahrten mit Bus und Monster weichen an sechs Messpunkten um höchstens 1,41 m ab. Die Sprungprüfung mit Gas besteht auf allen elf Rampen jeweils normal und gespiegelt. Ohne Gas erreichten 22 von 242 Anfahrten das bisherige Testziel nicht. Der Vergleich dieser Landungen mit Windows und der Seitenkontakte im Feld ist noch offen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

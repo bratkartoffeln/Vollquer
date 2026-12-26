@@ -60,7 +60,7 @@ func bus(gas: bool) -> void:
 	var peak := 0.0
 	for tick in 140:
 		await physics_frame
-		var kmh := car.linear_velocity.length()*3.6
+		var kmh := absf(car.classic_speed())*3.6
 		peak = maxf(peak,kmh)
 		if tick%12==0:
 			samples.append(roundi(kmh))
@@ -148,7 +148,7 @@ func grid() -> void:
 			if d.turbo.starts>0 and first[i]<0:
 				first[i] = tick
 		if tick in [60,120,180,240,360,480]:
-			var speeds := [roundi(drive.car.linear_velocity.length()*3.6)]
+			var speeds := [roundi(absf(drive.car.classic_speed())*3.6)]
 			for i in range(1,6):
 				speeds.append(roundi(field.speed[i]*3.6))
 			print("Start | ",tick," | km/h ",speeds)

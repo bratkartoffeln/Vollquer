@@ -14,6 +14,7 @@ const ROW_SPACE := 180*0.045
 const SIDE := 60*0.045
 var bodies: Array[Contact.Body] = []
 var lateral := PackedFloat32Array([0])
+var motion_scale := 1.0
 var line: Line
 var order: Array[int] = [0]
 var models: Array[int] = []
@@ -63,6 +64,7 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0) -> v
 	line = Line.new(level.route,level)
 	if fleet.physical:
 		fleet.handling.prepare(1 if solo else 6)
+		motion_scale = Car.Handling.TRAVEL
 	progress[0] = FIRST_ROW
 	models.append(player)
 	bodies.append(Contact.Body.new(fleet.footprint(player),fleet.spec(player).kg))
@@ -220,7 +222,7 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool) 
 		if effect.airtime>0:
 			effect.airtime = maxf(0,effect.airtime-dt)
 			var t := 1-effect.airtime/0.84
-			travel(i,speed[i]*dt)
+			travel(i,speed[i]*dt*motion_scale)
 			node.position.y += (28 if effect.spin else 15)*t*(1-t)
 			node.rotate_object_local(Vector3.UP if effect.spin else Vector3.RIGHT,TAU*t*(2 if effect.spin else -1))
 			continue
@@ -260,7 +262,7 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool) 
 				var other := lane[i]+delta.dot(node.basis.x)
 				offset = -2.6 if other>0 else 2.6
 				if absf(other-lane[i]) < 2.1 and gap < 6.5:
-					var lead := speed[j] if j else car.linear_velocity.dot(f)
+					var lead := speed[j] if j else car.linear_velocity.dot(f)/motion_scale
 					target = minf(target,maxf(0,lead+(gap-4)*rating(i,5)))
 					following = true
 		for road in line.roads:
@@ -291,7 +293,7 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool) 
 			speed[i] = driver.accelerate(dt,speed[i],target,brake,pace)
 		else:
 			speed[i] = move_toward(speed[i],target,dt*(10+14*rating(i,0)+brake*0.2))
-		travel(i,speed[i]*dt)
+		travel(i,speed[i]*dt*motion_scale)
 		for j in range(1,5):
 			node.get_child(j).rotate_x(-speed[i]*dt*2.7)
 	_collide(car)
@@ -372,7 +374,7 @@ func _collide(car: Car) -> void:
 		var node := cars[i]
 		body.active = node.visible and delay[i] <= 0 and effects[i].airtime<=0
 		body.pose = node.transform
-		body.velocity = -node.basis.z*speed[i]+node.basis.x*lateral[i]
+		body.velocity = -node.basis.z*speed[i]*motion_scale+node.basis.x*lateral[i]
 	var player_hit := false
 	# Reproject the kinematic cars after each pass. On a bend, advancing a
 	# car along its lane changes the contact axes for the next pair.
@@ -395,7 +397,7 @@ func _collide(car: Car) -> void:
 			lane[i] = clampf(lane[i]+delta.dot(node.basis.x),-3.5,3.5)
 			travel(i,-delta.dot(node.basis.z))
 			body.pose = node.transform
-			speed[i] = -body.velocity.dot(node.basis.z)
+			speed[i] = -body.velocity.dot(node.basis.z)/motion_scale
 			lateral[i] = body.velocity.dot(node.basis.x)
 	if player_hit:
 		bodies[0].write_player(car,car.height)

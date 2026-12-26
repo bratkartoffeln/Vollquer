@@ -29,6 +29,22 @@ def lightning(data):
     return bytes(out)
 
 
+def steering(data):
+    """Speed knee, low-speed denominator and steering delay per car."""
+    base = LAYOUTS[0][0]
+    if len(data) < base+432:
+        raise ValueError("Fehlende Lenkwerte")
+    knees = struct.unpack_from("<12d", data, base+192)
+    widths = struct.unpack_from("<12d", data, base+288)
+    delays = struct.unpack_from("<12i", data, base+384)
+    output = bytearray()
+    for i in range(11):
+        if not (0 < knees[i] <= 200 and 0 < widths[i] <= 500 and 2 <= delays[i] <= 100):
+            raise ValueError("Ungültige Lenkwerte")
+        output.extend(struct.pack("<3f", knees[i], widths[i], delays[i]))
+    return bytes(output)
+
+
 def rival_order(data):
     """Four ten-car permutations, including the substitutes for the player."""
     offset = 0x97F98

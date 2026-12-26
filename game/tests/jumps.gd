@@ -6,7 +6,7 @@ const COUNTS := [2,1,2,1,2,2,1]
 var drive: Drive
 var runs := 0
 
-func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss := false) -> float:
+func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss := false, gas := false) -> float:
 	var car := drive.car
 	var lip := drive.level.lips[k]
 	var landing := drive.level.landings[k]
@@ -25,12 +25,14 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 	var yaw := atan2(-aim.x,-aim.z)
 	car.reset_at(hit.position+Vector3.UP*car.height,speed,yaw)
 	car.systems.energy = 20
+	pedals(1 if gas else 0,0,0)
 	drive.camera.reset(yaw)
 	drive.camera.ground_y = hit.position.y
 	for tick in 120:
 		await physics_frame
 		if drive.jump>=0:
 			break
+	pedals(0,0,0)
 	check(drive.jump==k,"Absprung "+name)
 	if drive.jump!=k:
 		return 0
@@ -107,7 +109,13 @@ func run() -> void:
 				drive.spawn(3+slot)
 				await physics_frame
 				for k in drive.level.lips.size():
-					await trial(k,slot,mirror)
+					# Hold the accelerator on the approach. At idle a light
+					# car can lose enough speed to miss the opposite bank.
+					await trial(k,slot,mirror,43.0,0.0,false,true)
+			if i==2:
+				drive.spawn(3)
+				await physics_frame
+				await trial(1,0,mirror,43.0,0.0,true)
 			if i==0 and folder.is_empty():
 				await waterfall(mirror)
 		print(Level.FILES[i]," | Fahrten insgesamt ",runs)

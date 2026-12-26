@@ -18,6 +18,8 @@ var systems: Systems
 const Handling = preload("../tracks/handling.gd")
 var handling: Handling
 var road_grip := 1.0
+var surface_mean := 0.0
+var support_tilt := Vector3.ZERO
 var ratings := Vector4.ZERO
 var shell: Node3D
 var slide := 0.0
@@ -161,11 +163,12 @@ func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 		systems.wreck_reason = ""
 		systems.flattened_until = 0
 		systems.last_road = at
-	linear_velocity = -global_basis.z * speed
+	linear_velocity = -global_basis.z * speed * (Handling.TRAVEL if handling else 1.0)
 	driving_forward = false
 	reversing = false
 	reverse_time = 0.0
 	angular_velocity = Vector3.ZERO
+	support_tilt = Vector3.ZERO
 	delta_time = 0.0
 	gear = 1
 	shift_left = 0
@@ -211,9 +214,9 @@ func drive_input(dt: float, gas: float, brake: float, steer: float, handbrake: b
 		if gas == 0 and brake == 0:
 			reversing = false
 			reverse_time = 0.0
-	elif brake > 0.1 and gas == 0 and absf(forward) < 2.0 / 3.6:
+	elif brake > (0.05 if handling else 0.1) and gas == 0 and (forward<=2.0*Handling.TRAVEL if handling else absf(forward)<2.0/3.6):
 		reverse_time += dt
-		if reverse_time >= (0.12 if handling else 0.35):
+		if handling or reverse_time>=0.35:
 			reversing = true
 			gear = 1
 			shift_left = 0
@@ -231,7 +234,7 @@ func step(dt: float, gas: float, brake: float, steer: float, handbrake: bool = f
 	var centering := steering * (steer - steering) < 0
 	var arcade := systems != null and systems.arcade
 	if handling and arcade and model == EASY:
-		steering = move_toward(steering,steer,dt/(0.10 if centering else 0.21))
+		steering = steer
 		_classic(dt,gas,brake,handbrake)
 		return
 	var response := 0.075 if centering else 0.115
@@ -328,11 +331,12 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 		reach += smoothstep(5,35,absf(speed))*0.48
 	contacts = 0
 	road_grip = 0
+	surface_mean = 0
 	var normal := Vector3.ZERO
 	var ground := Vector3.ZERO
 	for i in 4:
 		var wheel := wheels[i] as Easy
-		wheel.steer(-steering if i < 2 else 0.0,deg_to_rad(28))
+		wheel.steer(-handling.wheel_display if i < 2 else 0.0,deg_to_rad(40))
 		wheel.target_position = Vector3.DOWN*(travel+radius+reach)
 		wheel.force_raycast_update()
 		wheel.last_collider = wheel.get_collider()
@@ -342,14 +346,22 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 			wheel.spin = 0.0 if handbrake and i >= 2 else speed/radius
 			normal += wheel.last_collision_normal
 			ground += wheel.last_collision_point
-			road_grip += handling.grip(wheel.last_collider.get_meta("surface_code",0))
+			var code: int = wheel.last_collider.get_meta("surface_code",0)
+			road_grip += handling.grip(code)
+			surface_mean += handling.surfaces[code]
 			contacts += 1
 		else:
 			wheel.last_collider = null
 		wheel.process_suspension(0,dt)
 	if contacts:
 		road_grip /= contacts
+		surface_mean /= contacts
 	if contacts < 2:
+		# The road alignment is a suspension correction, not free spin
+		# to carry through a gap when the last supported axle lifts.
+		if supported:
+			angular_velocity -= support_tilt
+		support_tilt = Vector3.ZERO
 		return
 	normal = normal.normalized()
 	ground /= contacts
@@ -360,59 +372,63 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 	var acceleration := clampf((vertical-linear_velocity.y)*48,-220,220)
 	apply_central_force(Vector3.UP*mass*(acceleration-current_gravity.y))
 	var tilt := global_basis.y.cross(normal)*24
-	angular_velocity = Vector3(tilt.x,angular_velocity.y,tilt.z)
+	support_tilt = Vector3(tilt.x,0,tilt.z)
+	angular_velocity = Vector3.UP*angular_velocity.y+support_tilt
 
-# The imported curves supply the only drive force. Keep Jolt collision
-# response, the suspension visuals and the yaw momentum from side impacts.
+# Signed speed along the body axis, in the engine's original units.
+func classic_speed() -> float:
+	var forwards := -global_basis.z.slide(Vector3.UP).normalized()
+	return linear_velocity.dot(forwards)/Handling.TRAVEL
+
 func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	before_velocity = linear_velocity
 	before_spin = angular_velocity
 	before_position = global_position
 	var forward := -global_basis.z.slide(Vector3.UP).normalized()
-	var velocity := linear_velocity.slide(Vector3.UP)
+	var velocity := linear_velocity.slide(Vector3.UP)/Handling.TRAVEL
 	var speed := velocity.dot(forward)
-	var pace := velocity.length()
 	_classic_support(dt,speed,handbrake)
 	if contacts < 2:
 		return
-	var grip := road_grip*systems.lateral()*contacts/4.0
+	handling.steer(dt,steering,speed,surface_mean)
+	var support := systems.lateral()*contacts/4.0
 	if systems.tick < systems.grip_until:
-		grip *= 1.12
-	var throttle := 0.0 if brake>0 or handbrake else gas
+		support *= 1.12
+	var traction := surface_mean*handling.rows[handling.slot][0]*9.81*support
+	var lateral_limit := traction*handling.class_grip
+	var locked := brake>0.5 or handbrake or (reversing and speed>0.01)
+	var throttle := 0.0 if brake>0 or locked else gas
 	var drive := handling.advance(dt,speed,throttle,global_basis.y.y>0)*systems.factor(0)
 	gear = handling.gear
 	shift_left = handling.requests
 	var threshold := handling.low_speed() if gear==1 else handling.max_speed()
 	rpm = lerpf(950,6800,clampf(absf(speed)/threshold,0,1))
-	if systems.boosting and brake == 0 and not reversing:
+	if systems.boosting and not locked and brake == 0 and not reversing:
 		drive += handling.turbo_pull(speed,systems.classic_turbo,gas>0)
-	drive = clampf(drive,-47.06,54 if systems.boosting else 47.06)
-	var braking := brake*51.0*systems.factor(2)
-	if handbrake:
-		braking += 22.0
-		drive = 0.0
-	var drag := 0.15 if gas != 0 or systems.boosting else 5.0+pace*0.20
-	if systems.tick < systems.wind_until:
-		drag *= 0.7
-	var pivot := handbrake and pace > 8 and absf(steering) > 0.18
-	slide = move_toward(slide,1.0 if pivot else 0.0,dt*(7 if pivot else 3.5))
-	var turn := steering*minf(2.45,94.0/maxf(1,pace))*smoothstep(0,6,absf(speed))
-	# Extra grip mainly arrests sideslip, with diminishing returns on steering lock.
-	var response := sqrt(grip) if grip < 1 else pow(grip,0.2)
-	var yaw := -turn*signf(speed)*response*(1+0.35*slide)
-	apply_torque(Vector3.UP*inertia.y*(yaw-angular_velocity.y)*16.0)
-	# Rotate the horizontal velocity towards the nose, conserving its magnitude.
-	# Let the rear step out under the handbrake or on a slippery surface.
-	var nose := forward if speed >= 0 else -forward
-	var slip := velocity.signed_angle_to(nose,Vector3.UP)
-	var follow := lerpf(15.0,3.8,slide)*grip
-	var limit := lerpf(112.0,48.0,slide)*grip/maxf(1,pace)
-	var rotation_step := clampf(slip*follow,-limit,limit)*dt
-	var scrub := absf(steering)*smoothstep(20,46,pace)*10.0+absf(slip)*5.0
-	var deceleration := drag+(scrub+braking)*minf(grip,1.15)
-	var target := velocity.rotated(Vector3.UP,rotation_step).move_toward(Vector3.ZERO,dt*deceleration)
-	target += forward*drive*dt*minf(1.0,grip)
-	apply_central_force((target-velocity)*mass/dt)
+	drive = minf(drive,traction)
+	var yaw: float
+	var target: Vector3
+	if locked:
+		# Locked wheels slow the whole velocity vector. Slip drives the
+		# yaw instead of the steering rack until the wheels roll again.
+		var desired := velocity.dot(forward.cross(Vector3.UP))*0.2
+		yaw = move_toward(angular_velocity.y,desired,dt*traction*mass/8000.0*2)
+		target = velocity.move_toward(Vector3.ZERO,lateral_limit*dt*systems.factor(2))
+	else:
+		yaw = handling.yaw_rate(dt,angular_velocity.y,speed,traction)
+		var nose := forward.rotated(Vector3.UP,yaw*dt)
+		var side := nose.cross(Vector3.UP)
+		# Resolve lateral and longitudinal forces independently in the
+		# frame of the new heading. Excess side speed remains as slip.
+		var drag := brake*lateral_limit*systems.factor(2)
+		if throttle==0 and not systems.boosting:
+			drag += absf(speed)*500.0/mass
+		if systems.tick < systems.wind_until:
+			drag *= 0.7
+		target = velocity.move_toward(Vector3.ZERO,dt*drag)+nose*drive*dt
+		target -= side*clampf(target.dot(side),-lateral_limit*dt,lateral_limit*dt)
+	apply_torque(Vector3.UP*inertia.y*(yaw-angular_velocity.y)/dt)
+	apply_central_force((target-velocity)*Handling.TRAVEL*mass/dt)
 
 # Add a ground-limited turning force at the centre of mass. Wheel forces,
 # suspension and collisions still run on every tick. No route or position input.

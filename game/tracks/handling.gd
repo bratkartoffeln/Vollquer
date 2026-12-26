@@ -1,6 +1,9 @@
 extends RefCounted
 ## Physical units in the source are undocumented. Keep the original curve
 ## knots and relative coefficients separate from Vollquer's SI conversion.
+# Internal m/s to Godot units/s. The course importer uses 0.045 per
+# map unit and the original integrates 21.76 map units per metre.
+const TRAVEL := 21.76*0.045
 const Turbo = preload("turbo.gd")
 var surfaces := PackedFloat32Array()
 var rows: Array[PackedFloat32Array] = []
@@ -16,7 +19,40 @@ var field_size := 1
 var cpu := false
 var curves: Array[PackedInt32Array] = []
 var class_speed := 1.3
-var class_grip := 1.0
+var class_grip := 1.3
+var steering_rows := PackedVector3Array()
+var steering_length := 1.0
+var lock_angle := 0.0
+var pending_angle := 0.0
+var wheel_display := 0.0
+
+func add_steering(row: Vector3) -> bool:
+	if not row.is_finite() or row.x<=0 or row.x>200 or row.y<=0 or row.y>500 \
+			or row.z<2 or row.z>100 or row.z!=floorf(row.z):
+		return false
+	steering_rows.append(row)
+	return true
+
+func steer(dt: float, input: float, speed: float, surface: float) -> void:
+	var settings := steering_rows[slot] if not steering_rows.is_empty() else Vector3(40,90,10)
+	var gain := 0.3+maxf(0,settings.x-absf(speed)*3.6)/settings.y
+	var target := clampf(input*gain*5/maxf(0.01,surface),-1.45,1.45)
+	var delay := settings.z*0.5 if target==0 else settings.z
+	# Synchronise with the next 36 Hz engine sample. The visible front
+	# wheels use their own response, independent of the effective angle.
+	var ticks := floori(phase+dt*Turbo.RATE+1e-8)
+	for i in ticks:
+		# The chassis consumes the previous command before the
+		# input routine prepares the angle for the next pair of steps.
+		lock_angle = pending_angle
+		pending_angle += (target-pending_angle)/delay
+		wheel_display = lerpf(wheel_display,input,0.1)
+
+func yaw_rate(dt: float, current: float, speed: float, traction: float) -> float:
+	var desired := -tan(lock_angle)*speed/steering_length
+	# Two 1/72 s steps per control sample and a fixed yaw inertia.
+	var rate := traction*rows[slot][1]/8000.0*3
+	return move_toward(current,desired,dt*rate)
 
 func set_rivals(values: PackedFloat32Array) -> bool:
 	if values.size()!=25 or values[0]<1 or values[0]>1000:
@@ -39,7 +75,7 @@ func set_rivals(values: PackedFloat32Array) -> bool:
 func select_class(skill: int) -> void:
 	correction = rival_pull[11*skill+slot] if cpu and rival_pull.size()==44 else 0
 	class_speed = 1.3 if rival_engine.is_empty() else rival_engine[17+skill]
-	class_grip = 1 if rival_engine.is_empty() else rival_engine[21+skill]/1.3
+	class_grip = 1.3 if rival_engine.is_empty() else rival_engine[21+skill]
 
 func load_file(path: String) -> bool:
 	if not FileAccess.file_exists(path):
@@ -80,7 +116,7 @@ func reference_row() -> PackedFloat32Array:
 	return rows[5] if bus_reference.is_empty() else bus_reference
 
 func grip(code: int) -> float:
-	return class_grip*surfaces[code]*rows[slot][0]/(surfaces[1]*reference_row()[0])
+	return (class_grip/1.3)*surfaces[code]*rows[slot][0]/(surfaces[1]*reference_row()[0])
 
 # The two interior tangents are secants through the neighbouring knots.
 # Windows stores tangents and polynomial coefficients as single precision,
@@ -180,6 +216,9 @@ var phase := 0.0
 var pull := 0.0
 
 func reset() -> void:
+	lock_angle = 0
+	pending_angle = 0
+	wheel_display = 0
 	weak_steps = 0
 	extra = 0
 	gear = 1
@@ -202,7 +241,9 @@ func advance(dt: float, speed: float, gas: float, upright := true) -> float:
 			if requests>30:
 				gear = desired
 		if gas==0:
-			pull = 0
+			pull = -500.0*speed/rows[slot][1]
+		elif gas<0 and speed>0:
+			pull = lerpf(pull,-100000.0/rows[slot][1],0.2)
 		else:
 			pull = lerpf(pull,gas*acceleration(speed,gear==2,gas<0,true),0.2)
 	return pull if gas!=0 else 0

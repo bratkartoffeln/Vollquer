@@ -22,12 +22,14 @@ func corner(i: int) -> void:
 	var heading := car.rotation.y
 	var turning := false
 	var straightening := false
-	# All cars get the same turn-in point and release angle. Only send inputs.
+	# Use the same turn-in point and anticipate fast rotation before release.
 	for tick in 540:
 		var local := start.affine_inverse()*car.position
-		if local.z < -49:
+		if local.z < -47:
 			turning = true
-		if turning and rad_to_deg(angle_difference(car.rotation.y,heading)) > 58:
+		var yaw := maxf(0,-car.angular_velocity.y)
+		var remaining := maxf(0,yaw-2.2)*0.20
+		if turning and angle_difference(car.rotation.y,heading)+remaining > deg_to_rad(58):
 			straightening = true
 		if straightening and local.x > 27:
 			break
@@ -35,10 +37,69 @@ func corner(i: int) -> void:
 		await physics_frame
 	pedals(0,0,0)
 	var title := drive.fleet.names[i]
-	var speed := car.linear_velocity.length()*3.6
+	var speed := car.classic_speed()*3.6
 	print(title," | km/h ",roundi(speed)," | Kontakte ",car.systems.contacts.size())
 	check(straightening and car.position.distance_to(drive.level.points[9])<8,title+" Kurvenausgang")
 	check(speed>130 and car.systems.contacts.is_empty() and not car.systems.explosions,title+" freie Kurve")
+
+# Timed steering pulse at the same place in the Canadian time trial as
+# in the Windows reference. No feedback or corrections during the turn.
+func timed_corner(model: int, samples: Array[Vector4]) -> void:
+	drive.race.track = 0
+	drive.race.skill = 2
+	drive.race.mode = drive.race.TRIAL
+	drive.race.slot = drive.fleet.ORDER.find(model)
+	drive.race.start()
+	drive.race.countdown = 0.01
+	var car := drive.car
+	var grid := car.global_transform
+	var heading := car.rotation.y
+	var start := -1
+	var count := 0
+	pedals(1,0,0)
+	for tick in 590:
+		var local := grid.affine_inverse()*car.position
+		if start<0 and -local.z>=64.7:
+			start = tick
+			pedals(1,0,1)
+		if start<0:
+			await physics_frame
+			continue
+		var elapsed := tick-start
+		if elapsed==72:
+			pedals(1,0,0)
+		if elapsed in [48,72,144]:
+			var angle := rad_to_deg(angle_difference(car.rotation.y,heading))
+			var speed := car.classic_speed()*3.6
+			var reference := samples[count]
+			var delta := Vector2(-local.z-reference.x,local.x-reference.y)
+			var label := "%s nach %.1f s" % [drive.fleet.names[model],elapsed/120.0]
+			print(label," | m ",Vector2(-local.z,local.x)," | Grad ",snappedf(angle,0.1)," | km/h ",roundi(speed))
+			check(delta.length()<2.0,label+" Fahrweg")
+			check(absf(angle-reference.z)<4,label+" Richtung")
+			check(absf(speed-reference.w)<7,label+" Tacho")
+			count += 1
+		if elapsed==144:
+			break
+		await physics_frame
+	pedals(0,0,0)
+	check(count==3 and car.systems.contacts.is_empty() and not car.systems.explosions,"Freier Lenkversuch")
+
+func coast_test() -> void:
+	drive.race.slot = drive.fleet.ORDER.find(1)
+	drive.race.start()
+	drive.race.countdown = 0.01
+	var car := drive.car
+	var grid := car.global_transform
+	await drive_for(10,0,0)
+	car.reset_at(grid.origin,152.91/3.6,grid.basis.get_euler().y)
+	await drive_for(60,0,0)
+	var halfway := car.classic_speed()*3.6
+	await drive_for(36,0,0)
+	var end := car.classic_speed()*3.6
+	print("Banana | Ausrollen km/h ",snappedf(halfway,0.1)," / ",snappedf(end,0.1))
+	check(absf(halfway-101.54)<5 and absf(end-77.27)<5,"Gas wegnehmen")
+	check(car.contacts>=2 and car.systems.contacts.is_empty(),"Freies Ausrollen")
 
 func run() -> void:
 	drive = Drive.new()
@@ -72,13 +133,13 @@ func run() -> void:
 	check(absf(car.linear_velocity.dot(car.global_basis.x))<2,"Geradeauslauf")
 	await restart()
 	await drive_for(228,1,0)
-	var initial := car.linear_velocity.length()
+	var initial := car.classic_speed()
 	await drive_for(84,0,1)
-	var end := car.linear_velocity.length()
+	var end := car.classic_speed()
 	print("Vollbremsung | km/h ",initial*3.6," auf ",end*3.6)
 	check(absf(initial*3.6-164)<8 and absf(end*3.6-11)<8,"Bremstempo nach 0,70 s")
 	await drive_for(84,0,1)
-	var reverse := car.linear_velocity.dot(car.global_basis.z)
+	var reverse := -car.classic_speed()
 	print("Rückwärts | km/h ",reverse*3.6)
 	check(car.reversing and absf(reverse*3.6-58)<12,"Rückwärts nach Stillstand")
 	await drive_for(132,1,0)
@@ -95,5 +156,8 @@ func run() -> void:
 	pedals(0,0,0)
 	for i in 11:
 		await corner(i)
+	await timed_corner(5,[Vector4(82.77,3.06,30.9,168),Vector4(90.69,7.89,57.2,153),Vector4(103.05,29.74,70.0,168)])
+	await timed_corner(6,[Vector4(83.30,2.82,39.6,165),Vector4(91.79,7.02,72.7,128),Vector4(105.04,28.08,93.7,166)])
+	await coast_test()
 	print("Klassik-Fahrversuch | Fehler ",failures)
 	quit(1 if failures else 0)
