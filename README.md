@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 26.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.90 · [Vier Rennmodi im Splitscreen](reports/0.0.90/README.md)** – Im lokalen Mehrspieler-Menü könnt ihr Meisterschaft, Einzelrennen, Zeitrennen und Verfolgermodus wählen. Nach beiden Zieleinläufen folgt die gemeinsame Ergebnisansicht mit Minimap.
+
 **0.0.89 · [Splitscreen mit sechs Wagen](reports/0.0.89/README.md)** – Spieler 1 fährt rechts, Spieler 2 links. Vier KI-Fahrer treten gegen euch an. Jede Ansicht zeigt die eigene Platzierung und alle sechs Wagen auf der Minimap.
 
 **0.0.88 · [Aufholhilfe](reports/0.0.88/README.md)** – Wer zurückliegt, bekommt beim Gasgeben mehr Antriebskraft. Die Platzierung zählt etwa alle fünf Sekunden. Beim Rückwärtsrutschen entscheidet die Bewegung der Hinterachse über die Motorkraft.

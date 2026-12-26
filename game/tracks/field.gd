@@ -130,12 +130,16 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0, seco
 	var split: Array[int] = []
 	if second>=0:
 		first_cpu = 2
-		split = fleet.split_grid(player,second,skill)
+		if solo:
+			split = [player,second]
+		else:
+			split = fleet.split_grid(player,second,skill)
+	var count := first_cpu if solo else 6
 	if fleet.physical:
-		fleet.handling.prepare(1 if solo else 6,first_cpu)
+		fleet.handling.prepare(count,first_cpu)
 		motion_scale = Car.Handling.TRAVEL
 	if level.surface_grid and level.surface_grid.slot_count and fleet.physical:
-		for i in (1 if solo else 6):
+		for i in count:
 			racers.append(Standing.new(level.surface_grid.slot_count))
 	progress[0] = FIRST_ROW-ROW_SPACE*floorf(boxes[0]/2.0)
 	models.append(player)
@@ -145,7 +149,7 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0, seco
 				fleet.offsets[base+3].z-fleet.offsets[base].z))
 	bodies.append(Contact.Body.new(fleet,player))
 	cars.append(null)
-	if solo:
+	if count==1:
 		return
 	var path := Level.path(0).get_base_dir().path_join("drivers.vqa")
 	if fleet.rules:
@@ -158,7 +162,7 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0, seco
 		if not is_finite(value) or value < 0 or value > 1:
 			profiles.clear()
 			break
-	for i in range(1,6):
+	for i in range(1,count):
 		var id: int = split[i] if second>=0 else fleet.opponent(player,skill,i)
 		var rival := vehicle(fleet,id)
 		level.add_child(rival)
@@ -593,7 +597,7 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 	if first_cpu==2 and duel_car.visible:
 		progress[1] = line.project(duel_car.position,progress[1])
 		if not racers.is_empty() and not second_velocity.is_finite() and time_left<STEP-1e-9:
-			_observe(1,duel_car.flight.road_slots,false,false)
+			_observe(1,duel_car.flight.road_slots,false,pursuit)
 	# A player can cross the finish line between two rival updates.
 	if time_left<STEP-1e-9 and car.visible:
 		_rank(pursuit)
@@ -634,7 +638,7 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 	if not racers.is_empty() and car.visible and not player_flight.is_finite():
 		_observe(0,car.flight.road_slots,true,pursuit)
 	if first_cpu==2 and not racers.is_empty() and duel_car.visible and not second_velocity.is_finite():
-		_observe(1,duel_car.flight.road_slots,true,false)
+		_observe(1,duel_car.flight.road_slots,true,pursuit)
 	# Racing position changes during overtaking. Body updates still
 	# visit the original grid slots in order (0x42262f..0x4228f4).
 	for i in range(first_cpu,cars.size()):

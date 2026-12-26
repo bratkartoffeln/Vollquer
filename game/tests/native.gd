@@ -137,12 +137,48 @@ func duel() -> void:
 		check(player.splashes.active==1,"Gischt in beiden Ansichten")
 	for i in 340:
 		await physics_frame
-	pair.players[1].race.finish()
+	cross_line(pair,1)
 	for i in 3:
 		await physics_frame
-	check(pair.winner==1,"Duellsieg")
+	check(pair.winner<0 and pair.players[1].race.state==Race.RESULTS and first.race.state==Race.RUNNING,
+		"Spieler eins fährt nach dem zweiten Fahrer weiter")
+	pair._unhandled_input(pause)
+	var age_before := pair.players[1].race.finish_age
+	for i in 12:
+		await physics_frame
+	check(pair.players[1].race.finish_age==age_before,"Zieluhr in Pause")
+	pair._unhandled_input(pause)
+	cross_line(pair,0)
+	for i in 3:
+		await physics_frame
+	check(pair.winner==1 and not pair.results.visible,"Duellsieg vor der gemeinsamen Tafel")
+	await split_ticks(425)
+	check(pair.results.visible and pair.views[0].size==Vector2i(1280,720) and not pair.views[1].get_parent().visible,"Gemeinsame Zielkamera")
+	var watched := first.race.focus
+	check(watched>=2 and watched==first.race.next_racer(),"Kamera folgt nachkommendem Gegner")
+	if watched>=2:
+		cross_line(pair,watched)
+		await split_ticks(5)
+		check(first.race.focus!=watched and first.race.focus>=2,"Nächster Fahrer")
+	for id in range(2,6):
+		if pair.field.finish_times[id]<0:
+			cross_line(pair,id)
+	await split_ticks(5)
+	check(first.race.focus<0,"Übersicht nach dem letzten Fahrer")
 	pair.queue_free()
 	await process_frame
+
+func cross_line(pair: Duel, id: int) -> void:
+	var field := pair.field
+	var racer := field.racers[id]
+	racer.quarters = 3
+	racer.last_probe = racer.count-1
+	if pair.mode!=Race.PURSUIT:
+		racer.laps = field.lap_limit-1
+		if id<2:
+			pair.players[id].race.field.completed = racer.laps
+	field._observe(id,PackedInt32Array([racer.count-1,racer.count-1,0,0]),true,pair.mode==Race.PURSUIT)
+	field._rank(pair.mode==Race.PURSUIT)
 
 func split_race() -> void:
 	set_meta("duel",[0,1,5,3,true,2])
@@ -187,6 +223,134 @@ func split_race() -> void:
 	pair.queue_free()
 	await process_frame
 
+func duel_key(pair: Duel, key: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = key
+	event.pressed = true
+	pair._unhandled_input(event)
+
+func split_ticks(count: int) -> void:
+	for tick in count:
+		await physics_frame
+
+func split_modes() -> bool:
+	for mode in [Race.TRIAL,Race.PURSUIT,Race.CUP]:
+		change_scene_to_file("res://classic/main.tscn")
+		await scene_changed
+		game = current_scene as Main
+		var menu := game.front
+		game.race.laps = 1
+		game.race.track = 1
+		game.race.skill = 2
+		keypress(KEY_DOWN)
+		keypress(KEY_ENTER)
+		keypress(KEY_ENTER)
+		for j in Main.Menu.ORDER.find(mode):
+			keypress(KEY_DOWN)
+		keypress(KEY_ENTER)
+		keypress(KEY_ENTER)
+		keypress(KEY_ENTER)
+		if mode!=Race.CUP:
+			check(menu.page==Main.Menu.COURSES,"Kurswahl nach dem zweiten Fahrer")
+			keypress(KEY_UP)
+			keypress(KEY_ENTER)
+		await scene_changed
+		var pair := current_scene as Duel
+		if not pair or pair.players.size()!=2:
+			return false
+		check(pair.mode==mode and pair.players[0].race.track==0,"Menü startet "+Race.MODES[mode])
+		var field := pair.field
+		for i in 2:
+			var race := pair.players[i].race
+			race.save_path = "user://split-test.cfg"
+			race.countdown = 0
+			check(race.skill==2 and race.mode==mode and race.laps==1,"Gleiche Renneinstellungen")
+			pair.players[i].preferences.values["gas"+str(i)] = 1
+		check(pair.players[0].car.position.distance_to(pair.players[1].car.position)>5,"Nebeneinander am Start")
+		await split_ticks(150)
+		await shot("duell-"+str(mode))
+		if mode==Race.TRIAL:
+			check(field.models.size()==2 and pair.rivals.is_empty(),"Zeitrennen mit zwei Wagen")
+			for player in pair.players:
+				check(player.car.handling.field_size==2 and player.car.handling.place_bonus==0 and not player.race.ghost,"Zeitrennen ohne Aufholhilfe und Einzelgeist")
+			cross_line(pair,0)
+			await split_ticks(420)
+			check(pair.players[0].race.state==Race.RESULTS and pair.players[1].race.state==Race.RUNNING and pair.winner<0,"Spieler zwei kann das Zeitrennen beenden")
+			check(field.race_clock>4,"Die gemeinsame Zeit läuft weiter")
+			cross_line(pair,1)
+			await split_ticks(670)
+			check(pair.winner==0 and pair.results.visible and field.finish_times[1]>field.finish_times[0],"Beide Zielzeiten")
+			await shot("duell-zeit")
+			duel_key(pair,KEY_J)
+			check(pair.field.models.size()==2 and pair.players[0].race.state==Race.GRID,"Wiederholen")
+		elif mode==Race.PURSUIT:
+			for i in 2:
+				var panel := pair.players[i].hud.panel
+				check(panel.pursuit.field==field and panel.pursuit.seat==i+1,"Gemeinsamer Wegstreifen")
+			for id in [0,2,3,4,5]:
+				cross_line(pair,id)
+			await split_ticks(5)
+			check(field.dropped==[1] and not pair.players[1].car.visible and pair.players[0].car.visible,"Spieler zwei scheidet zuerst aus")
+			check(pair.players[1].car.systems.explosions==1 and pair.winner<0,"Verfolgung läuft weiter")
+			await shot("duell-aus")
+			for lap in 4:
+				for id in range(0,5-lap):
+					if id!=1:
+						cross_line(pair,id)
+				await split_ticks(3)
+			check(field.order==[0] and field.dropped==[1,5,4,3,2] and pair.winner==0,"Letzter aktiver Wagen gewinnt")
+			await split_ticks(415)
+			await shot("duell-verfolgung")
+			check(pair.results.visible,"Verfolgertabelle")
+			duel_key(pair,KEY_J)
+			for player in pair.players:
+				player.race.countdown = 0
+			await split_ticks(10)
+			for id in [1,2,3,4,5]:
+				cross_line(pair,id)
+			await split_ticks(6)
+			check(pair.field.dropped==[0] and pair.players[1].race.state==Race.RUNNING,"Spieler zwei bleibt im Rennen")
+			for id in [2,3,4,5]:
+				cross_line(pair,id)
+			await split_ticks(8)
+			check(pair.field.dropped==[0,1] and pair.winner==1,"Beide Spieler ausgeschieden")
+		else:
+			for id in [2,3,1,4,0,5]:
+				cross_line(pair,id)
+				await split_ticks(3)
+			await split_ticks(415)
+			check(pair.results.visible and pair.winner==1 and field.order==[2,3,1,4,0,5],"Meisterschaft mit Spieler zwei auf Platz drei")
+			duel_key(pair,KEY_ENTER)
+			check(pair.page==Race.HEAT and pair.players[0].race.qualified and pair.board.scores==[2,5,10,7,3,1],"Qualifikation durch Spieler zwei")
+			await shot("duell-punkte")
+			duel_key(pair,KEY_ENTER)
+			check(pair.page==Race.TOTAL and pair.board.next_course,"Gesamtstand")
+			duel_key(pair,KEY_ENTER)
+			await split_ticks(4)
+			check(pair.boxes==PackedInt32Array([1,3,5,4,2,0]) and pair.field.order==[5,0,4,1,3,2],"Umgekehrte Startreihenfolge")
+			check(pair.players[0].race.track==1 and pair.players[1].race.field.progress[0]==pair.field.progress[1],"Zweiter Kurs und Startreihe")
+			await shot("duell-zweiter-kurs")
+			for player in pair.players:
+				player.race.countdown = 0
+			await split_ticks(6)
+			for id in [2,3,4,5,1,0]:
+				cross_line(pair,id)
+				await split_ticks(3)
+			await split_ticks(415)
+			duel_key(pair,KEY_ENTER)
+			duel_key(pair,KEY_ENTER)
+			check(pair.page==Race.REVIEW and pair.board.retries==3,"Beide Fahrer außerhalb der ersten drei")
+			await shot("duell-wiederholen")
+			duel_key(pair,KEY_ENTER)
+			check(pair.retries==2 and pair.points==[2,5,10,7,3,1] and pair.field.order==[5,0,4,1,3,2],"Wiederholung erhält Punkte und Startplätze")
+		duel_key(pair,KEY_ESCAPE)
+		duel_key(pair,KEY_8)
+		await scene_changed
+		check(current_scene is Main,"Zurück ins Hauptmenü")
+	unload_current_scene()
+	await process_frame
+	return true
+
 func direct_start() -> void:
 	for path in ["res://levels/austria.tscn","res://cars/Coop.tscn"]:
 		change_scene_to_file(path)
@@ -197,10 +361,68 @@ func direct_start() -> void:
 	unload_current_scene()
 	await process_frame
 
+# Optional complete lap. Only throttle and steering change after the start.
+class SplitPilot extends "res://classic/preferences.gd":
+	var steer := 0.0
+
+	func control(frame, _car, _single: bool) -> bool:
+		frame.gas = 1.0
+		frame.brake = 0.0
+		frame.steer = steer
+		return false
+
+	func throttle(_single: bool, _brake: float) -> float:
+		return 1.0
+
+func split_lap() -> void:
+	set_meta("duel",[0,0,4,1,false,2,Race.TRIAL])
+	change_scene_to_file("res://classic/duel.tscn")
+	await scene_changed
+	var pair := current_scene as Duel
+	var line := pair.field.line
+	var seen := [0,0]
+	for player in pair.players:
+		player.preferences = SplitPilot.new()
+		player.preferences.setup(player.race,player.seat)
+	for tick in 13500:
+		await physics_frame
+		if pair.results.visible:
+			break
+		for i in 2:
+			var player := pair.players[i]
+			if player.race.state!=Race.RUNNING:
+				continue
+			seen[i] |= 1<<pair.field.racers[i].quarters
+			if tick%4==0:
+				var car := player.car
+				var speed := car.linear_velocity.slide(Vector3.UP).length()
+				var ahead := pair.field.progress[i]+clampf(speed*0.48,8,24)
+				var target := (line.at(ahead)-car.position).slide(Vector3.UP)
+				var error := (-car.basis.z.slide(Vector3.UP)).signed_angle_to(target,Vector3.UP)
+				var pilot := player.preferences as SplitPilot
+				pilot.steer = clampf(-error*3.1+car.angular_velocity.y*0.17,-1,1)
+		if tick in [460,825,1100,6600]:
+			capture("kanada-"+str(tick))
+	for i in 2:
+		var player := pair.players[i]
+		var race := player.race
+		print("Spieler ",i+1," | Zeit ",race.time," | Runden ",race.field.completed," | Explosionen ",player.car.systems.explosions)
+		check(race.field.completed==1 and seen[i]==15 and race.state==Race.RESULTS and race.time==pair.field.finish_times[i],"Ziel mit allen Vierteln")
+	check(pair.results.visible,"Gemeinsame Tafel")
+	await split_ticks(270)
+	await shot("kanada-ziel")
+	unload_current_scene()
+	await process_frame
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() and not args[0].begins_with("--"):
 		folder = args[0]
+	if args.has("--split-lap"):
+		await split_lap()
+		print("Splitscreen-Fahrversuch | Fehler ",failures)
+		quit(1 if failures else 0)
+		return
 	game = load("res://classic/main.tscn").instantiate()
 	game.race.save_path = "user://native-test.cfg"
 	root.add_child(game)
@@ -234,7 +456,16 @@ func run() -> void:
 	check(menu.page==Main.Menu.MULTI,"Mehrspieler")
 	await shot("mehrspieler")
 	joy(JOY_BUTTON_A)
-	check(menu.page==Main.Menu.CARS and menu.duel,"Split-Screen")
+	check(menu.page==Main.Menu.MODES and menu.duel and menu.row==0,"Split-Screen-Moduswahl")
+	await shot("duell-modi")
+	for mode in [Race.CUP,Race.SINGLE,Race.TRIAL,Race.PURSUIT]:
+		joy(JOY_BUTTON_A)
+		check(menu.page==Main.Menu.CARS and menu.duel and game.race.mode==mode,"Split-Screen-Modus")
+		joy(JOY_BUTTON_A)
+		check(menu.player==1,"Zweiter Fahrer")
+		joy(JOY_BUTTON_B)
+		joy(JOY_BUTTON_B)
+		joy(JOY_BUTTON_DPAD_DOWN)
 	joy(JOY_BUTTON_B)
 	joy(JOY_BUTTON_B)
 	check(menu.page==Main.Menu.HOME and menu.row==1,"Zurück zu Mehrspieler")
@@ -300,6 +531,7 @@ func run() -> void:
 	await process_frame
 	await duel()
 	await split_race()
+	check(await split_modes(),"Alle Split-Screen-Modi vollständig geprüft")
 	await direct_start()
 	if DisplayServer.get_name()!="headless":
 		OS.delay_msec(300)

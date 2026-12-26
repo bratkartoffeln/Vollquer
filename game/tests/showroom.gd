@@ -106,6 +106,8 @@ func run() -> void:
 	joy(JOY_BUTTON_B)
 	check(menu.player==0 and view.selected==6,"Zurück zu Spieler eins")
 	joy(JOY_BUTTON_B)
+	check(menu.page==Main.Menu.MODES and menu.row==1,"Zurück zur Split-Screen-Moduswahl")
+	joy(JOY_BUTTON_B)
 	joy(JOY_BUTTON_B)
 	race.unlock = 0
 	keypress(KEY_F)

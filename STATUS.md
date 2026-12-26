@@ -160,6 +160,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.89](reports/0.0.89/README.md) ergänzt die vier KI-Wagen im lokalen Duell. Die Startfelder zweier Fahrzeugpaare stimmen mit der Windows-Fassung überein. Alle sieben Kurse wurden normal und gespiegelt am Start geprüft. Die weiteren Mehrspielermodi und das Netzwerkspiel stehen aus.
 
+[0.0.90](reports/0.0.90/README.md) ergänzt alle vier lokalen Rennmodi im Splitscreen. In Kanada haben beide Wagen eine Runde mit automatisierten Fahrereingaben beendet. Alle 25 Meisterschaftsläufe wurden mit vorgegebenen Zieleinläufen geprüft. Das Netzwerkspiel und der vollständige Vergleich der Mehrspieler-Zielsequenzen mit der Windows-Fassung stehen aus.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

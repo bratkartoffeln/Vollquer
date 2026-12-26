@@ -196,7 +196,7 @@ func _indexed() -> void:
 				line += 1
 	if laurels and rank in [1,2,3] and award_scale>0:
 		var factor := award_scale*SCALE
-		var dest := Rect2(Vector2(640,360)-Vector2(44,42)*factor,Vector2(89,84)*factor)
+		var dest := Rect2(Vector2(center,origin.y/2)-Vector2(44,42)*factor,Vector2(89,84)*factor)
 		draw_texture_rect_region(laurels,dest,Rect2((rank-1)*89,0,89,84))
 
 func _draw() -> void:
