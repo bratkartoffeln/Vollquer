@@ -93,10 +93,7 @@ def instrument_glass(sheet, rgba):
                     rgba[pos*4:pos*4+4] = bytes((244, 241, 252, alpha))
 
 
-def overlay(folder):
-    palette = (folder / "sys.col").read_bytes()[8:]
-    if len(palette) != 768:
-        raise ValueError("Ungültige Systempalette")
+def panel_indices(folder):
     sheet = bytearray(1024*512)
 
     def put(x, y, w, h, pixels):
@@ -131,6 +128,45 @@ def overlay(folder):
             if not 0 < width <= step:
                 raise ValueError("Unbekannte Zeichenbreite")
             put(256+j*step+(step-width)//2, y, width, height, font[offset:offset+width*height])
+    return sheet, stars
+
+
+def instrument_data(folder, exe, tracks):
+    """High-resolution windows, offsets, masks and track-specific PAN colours."""
+    rectangles = exe[0x96110:0x96340]  # 0x497910, 35 rectangles
+    offsets = exe[0x964a0:0x96510]  # 0x497ca0, 28 screen parameters
+    labels = exe[0x963a0:0x963c0]  # 0x497ba0, 8 text offsets
+    if len(rectangles) != 560 or len(offsets) != 112 or len(labels) != 32:
+        raise ValueError("Unvollständige Instrumentendaten")
+    for x, y, w, h in struct.iter_unpack("<4i", rectangles):
+        if not (0 <= x < x+w <= 256 and 0 <= y < y+h <= 320):
+            raise ValueError("Ungültiger Instrumentenausschnitt")
+    if struct.unpack_from("<4i", rectangles, 48) != (0, 72, 157, 130):
+        raise ValueError("Unbekannte Instrumentenversion")
+    sheet, _ = panel_indices(folder)
+    data = bytearray(b"VQP1"+rectangles+offsets+labels+sheet)
+    files = {(p.stem.lower(), p.suffix.lower()): p for p in (folder / "LEVELS").glob("*/*")}
+    for track in tracks:
+        colors = files[track, ".col"].read_bytes()[8:]
+        pan = files[track, ".pan"].read_bytes()
+        if len(pan) != 65536 or len(colors) != 768:
+            raise ValueError(f"Ungültige Instrumentenpalette für {track}")
+        # The filled gauge is drawn using row 215 before the glass is applied.
+        if len(set(pan[215*256:216*256])) != 1:
+            raise ValueError("Ungültige Turbofarbe")
+        data.append(pan[215*256])
+        pixels = bytearray(3*65536)
+        for channel in range(3):
+            pixels[channel::3] = pan.translate(colors[channel::3])
+        data.extend(pixels)
+    return bytes(data)
+
+
+def overlay(folder):
+    palette = (folder / "sys.col").read_bytes()[8:]
+    if len(palette) != 768:
+        raise ValueError("Ungültige Systempalette")
+    sheet, stars = panel_indices(folder)
     rgba = bytearray(len(sheet)*4)
     for i in range(3):
         rgba[i::4] = sheet.translate(palette[i::3])

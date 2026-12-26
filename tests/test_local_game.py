@@ -5,12 +5,38 @@ import struct
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 import wave
 
 from tools import import_overlay, local_game
 
 
 class LocalGameTests(unittest.TestCase):
+    @patch.object(import_overlay, "panel_indices", return_value=(bytes(1024*512), None))
+    def test_instrument_table_preserves_background_and_fill(self, _indices):
+        exe = bytearray(0x96510)
+        exe[0x96110:0x96340] = struct.pack("<4i", 0, 0, 1, 1)*35
+        struct.pack_into("<4i", exe, 0x96140, 0, 72, 157, 130)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)/"LEVELS"/"Ice"
+            path.mkdir(parents=True)
+            palette = bytes(8)+bytes(range(256))*3
+            (path/"Ice.col").write_bytes(palette)
+            pan = bytearray(range(256))*256
+            pan[215*256:216*256] = bytes([216])*256
+            pan[2*256+10] = 45
+            (path/"Ice.pan").write_bytes(pan)
+            data = import_overlay.instrument_data(Path(temp), exe, ["ice"])
+            self.assertEqual(data[:4], b"VQP1")
+            self.assertEqual(data[-3*65536-1], 216)
+            table = data[-3*65536:]
+            pos = 3*(2*256+10)
+            self.assertEqual(table[pos:pos+6], palette[143:146]+palette[41:44])
+            pan[215*256] = 0
+            (path/"Ice.pan").write_bytes(pan)
+            with self.assertRaisesRegex(ValueError, "Turbofarbe"):
+                import_overlay.instrument_data(Path(temp), exe, ["ice"])
+
     def test_instrument_glass_preserves_frame_and_transparent_edges(self):
         sheet = bytearray(1024*256)
         rgba = bytearray([40, 30, 20, 255])*len(sheet)

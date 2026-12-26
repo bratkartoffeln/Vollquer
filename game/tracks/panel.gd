@@ -13,15 +13,32 @@ var warning := -1
 var rpm := 0.0
 var reverse := false
 var high := false
+const Instruments = preload("instruments.gd")
+const SCALE := 720.0/600
+var instruments: Instruments
+var masks: Texture2D
+var paint: ShaderMaterial
+var lever := 4.0
+var blink := 0
+var phase := 0.0
+var charged := true
+var free_drive := false
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	if Level.native():
+		if ResourceLoader.exists("res://assets/instruments.res"):
+			instruments = load("res://assets/instruments.res")
 		sheet = load("res://assets/panel.png")
 		lights = ResourceLoader.exists("res://assets/00_redye.wav")
 		return
-	var path := Level.path(0).get_base_dir().path_join("panel.vqf")
+	var folder := Level.path(0).get_base_dir()
+	if FileAccess.file_exists(folder.path_join("instruments.vqa")):
+		var data := Instruments.new()
+		if data.read_file(folder.path_join("instruments.vqa")):
+			instruments = data
+	var path := folder.path_join("panel.vqf")
 	if not FileAccess.file_exists(path):
 		return
 	var file := FileAccess.open(path,FileAccess.READ)
@@ -30,6 +47,41 @@ func _ready() -> void:
 		lights = rgba[4*(416*1024+560)+3]>0
 		sheet = ImageTexture.create_from_image(Image.create_from_data(1024,512,false,
 			Image.FORMAT_RGBA8,rgba))
+
+func bind(index: int, shade: ShaderMaterial) -> void:
+	material = null
+	paint = null
+	lever = 4
+	blink = 0
+	phase = 0
+	charged = true
+	if not instruments or not shade:
+		return
+	if not masks:
+		masks = ImageTexture.create_from_image(instruments.masks)
+	paint = ShaderMaterial.new()
+	paint.shader = preload("panel.gdshader")
+	paint.set_shader_parameter("pan",ImageTexture.create_from_image(instruments.tables[index]))
+	paint.set_shader_parameter("cube",shade.get_shader_parameter("cube"))
+	paint.set_shader_parameter("fill_index",int(instruments.fills[index]))
+	material = paint
+
+# 0x43f5b4 moves the gear lever half a frame per 36 Hz step. At full
+# charge 0x43fa61 shows the lightning icon for seven of fifteen steps.
+func advance(dt: float, gear: int, charge: float, active: bool) -> void:
+	lever = move_toward(lever,clampi(gear,0,2)*4.0,dt*18)
+	phase += dt*36
+	while phase>=1-1e-8:
+		phase -= 1
+		if active or charge<20:
+			blink = 0 if blink>=1 else 1
+			charged = blink==1
+		elif charge>=100:
+			blink = (blink+1)%15
+			charged = blink<7
+		else:
+			charged = false
+	energy = clampi(ceili(charge-1e-6),0,100)
 
 func start_lights(canvas: CanvasItem, state: int, center: Vector2, factor: float) -> void:
 	if state<0:
@@ -55,9 +107,59 @@ func clock_at(y: int, seconds: float) -> void:
 		var n := 10 if value[i] == ":" else value[i].to_int()
 		region(16+24*i,y,256+n*20,352,20,24,1.35)
 
+func _part(at: Vector2, rect: Rect2) -> void:
+	draw_texture_rect_region(masks,Rect2(at,rect.size*SCALE),rect)
+
+func _time_at(y: int, seconds: float) -> void:
+	var hundredths := int(seconds*100)
+	var value := "%02d:%02d:%02d" % [int(seconds/60)%100,int(seconds)%60,hundredths%100]
+	for i in value.length():
+		var n := 10 if value[i]==":" else value[i].to_int()
+		_part(Vector2(6+i*20,y)*SCALE,Rect2(256+n*20,352,20,24))
+
+func fill_region() -> Vector4i:
+	var p := instruments.positions
+	var rect := instruments.rect(27)
+	var start := Vector2i(rect.position)-Vector2i(instruments.anchor(13))
+	var bottom := start.y+p[18]
+	return Vector4i(start.x+p[17],bottom-energy,start.x+p[19]+1,bottom)
+
+func _indexed() -> void:
+	var data := instruments
+	var origin := Vector2(1280,664 if free_drive else 720)
+	_part(Vector2(7,7)*SCALE,data.rect(0))
+	_time_at(data.labels[0],timer)
+	_part(Vector2(7,66)*SCALE,data.rect(1))
+	_time_at(data.labels[1],lap_time)
+	if rank>0 and rank<=6:
+		_part(Vector2(12,490)*SCALE,data.rect(2))
+		_part(Vector2(16,520)*SCALE,Rect2(256+(rank-1)*46,384,46,66))
+	if warning>=0:
+		var sign := data.rect(34)
+		sign.position += Vector2(512+warning%4*sign.size.x,(warning>>2)*sign.size.y)
+		_part(Vector2(640-sign.size.x*SCALE*0.5,0),sign)
+	_part(origin+data.anchor(5)*SCALE,data.rect(3))
+	var axis := origin+data.anchor(9)*SCALE
+	var dir := Vector2.DOWN.rotated(clampf(rpm,0,1)*1.5*PI)
+	var edge := dir.orthogonal()*data.positions[11]*SCALE
+	draw_colored_polygon(PackedVector2Array([axis+edge,axis-edge,axis+dir*data.positions[12]*SCALE]),Color.BLACK)
+	_part(origin+data.anchor(7)*SCALE,data.rect(26))
+	var digits := "%03d" % clampi(speed,0,999)
+	for i in 3:
+		var at := origin+Vector2(data.labels[6]+19*i,data.labels[7])*SCALE
+		_part(at,Rect2(256+int(digits[i])*18,320,18,29))
+	_part(origin+data.anchor(3)*SCALE,data.rect(4+int(lever)))
+	paint.set_shader_parameter("fill_rect",fill_region())
+	_part(origin+data.anchor(13)*SCALE,data.rect(27))
+	_part(origin+data.anchor(15)*SCALE,data.rect(29 if charged else 28))
+
 func _draw() -> void:
 	if not sheet:
 		return
+	if paint:
+		_indexed()
+		return
+	# Compatibility with local projects converted before the PAN import.
 	region(16,12,0,0,161,24,1.35)
 	clock_at(47,timer)
 	region(16,85,0,24,130,24,1.35)

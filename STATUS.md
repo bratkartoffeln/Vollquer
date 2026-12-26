@@ -94,6 +94,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.56 · Explosionen, Polizeilicht und Nebel](reports/0.0.56/README.md) nutzt die SHD-Indizes der Strecke für überlagerte Feuerbälle und Rauch. 66 Quellen erzeugen lokale Wolken. Der Grafikatlas enthält 68 Bild- und Schriftdateien und 31 Tabellen. Sehr dunkle Farbtöne, die Verdeckung und die Zufallsfolge können noch abweichen.
 
+[0.0.57 · Instrumentenglas und Turboanzeige](reports/0.0.57/README.md) übernimmt die PAN-Tabellen der sieben Strecken und die Schaltbilder der Windows-Fassung. Im Vergleich mit der Tabellenrechnung stimmten alle 104.895 geprüften Pixel der Turboanzeige überein. Die Minimap bleibt sichtbar.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
