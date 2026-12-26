@@ -90,6 +90,7 @@ func _ready() -> void:
 				fx.splash_sample = load("res://assets/splash.wav")
 		else:
 			fx.import_sounds(Level.path(0).get_base_dir())
+		fx.road_sounds(Level.path(0).get_base_dir())
 	add_child(blast)
 	imported = fleet.load_file()
 	if imported:
@@ -810,7 +811,7 @@ func _process(dt: float) -> void:
 		level.paint.set_shader_parameter("mist",weather.fog)
 		level.update_layers()
 		fx.muted = overview or inspect_car or race.state in [Competition.PAUSED,Competition.RESULTS,Competition.MENU]
-		fx.update(car,dt,returning!=null and returning.water)
+		fx.update(car,dt,returning!=null and returning.water,not returning and jump<0 and not flipping and not snow)
 	hud.hazard = ""
 	if weather.fog > 0.65:
 		hud.hazard = "Nebel   ·   Sicht eingeschränkt"

@@ -68,6 +68,8 @@ func sample(car: Car, input: Frame, box: AABB) -> void:
 	var forward := -velocity.dot(car.basis.z)
 	var locking := (input.brake>0.1 and forward>1.5) or (input.gas>0.1 and forward< -1.5)
 	var skid := locking or input.handbrake or absf(velocity.dot(car.basis.x))>3.5
+	if car.handling:
+		skid = car.skidding
 	for i in [2,3]:
 		var wheel := car.wheels[i]
 		if not skid or velocity.length_squared()<2.25 or not wheel.is_colliding() or wheel.get_collision_normal().y<0.45:

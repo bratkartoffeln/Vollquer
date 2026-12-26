@@ -10,6 +10,7 @@ Bei einem verfehlten Sprung zählt der Abschnitt der Absprungrampe. Bei einem St
 
 ## Spiel anpassen
 
+- In assets/tyres.res liegen unter Samples zuerst die beiden Rollgeräusche für Asphalt und Schotter, anschließend die fünf Rutschgeräusche. Rolling Hz und Skid Hz bestimmen die Grundfrequenz je Belag. Skid Volume regelt die Lautstärke von 0 bis 65536. Das linke Hinterrad bestimmt den Belag. Durchdrehende Räder können schon beim Anfahren Spuren hinterlassen.
 - Die Startkamera sinkt während der Ampelphase zum Wagen. Rot, Rot-Gelb und Grün verwenden die importierten Ampelbilder und zwei Signaltöne. Die Startdauer unter classic/rules.tres lässt sich mit Countdown Seconds ändern. Die Vorgabe entspricht 200 Schritten bei 36 Hz.
 - Camera Codes am Wurzelknoten jeder Streckenszene enthält zuerst die Hauptstrecke und anschließend die Abzweigungen in der Reihenfolge von Recovery und SideRecovery. 0 steht für die normale Kamerahöhe. 1 bis 10 heben den Blickpunkt an, 11 bis 20 senken ihn ab. Der Übergang hängt vom Tempo ab.
 

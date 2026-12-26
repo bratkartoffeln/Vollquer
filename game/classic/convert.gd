@@ -24,6 +24,12 @@ func _initialize() -> void:
 		quit(1)
 		return
 	save(bolt,"res://geometry/bolt.res")
+	var tyres := preload("../tracks/tyre_bank.gd").new()
+	if not tyres.read_file(args[0].path_join("tyres.vqa")):
+		printerr("Reifengeräusche fehlen oder sind ungültig")
+		quit(1)
+		return
+	save(tyres,"res://assets/tyres.res")
 	var fleet := Fleet.new()
 	if not fleet.load_file() or not fleet.physical or rules.drivers.size()!=42:
 		quit(1)
