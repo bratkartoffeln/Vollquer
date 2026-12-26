@@ -14,6 +14,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.16 · Klassik-Fahrphysik](reports/0.0.16/README.md) trennt den Antrieb importierter Fahrzeuge vom Fünfgangmodell. Die erste Rechtskurve in Kanada wurde mit allen elf Wagen ohne Leitplankenkontakt durchfahren. Die Lenkung bleibt eine Annäherung.
 
+[0.0.17 · Strecke und Fahrzeugkontakte](reports/0.0.17/README.md) ergänzt Kontakte zwischen KI-Fahrzeugen und gleicht die Kollisionsberechnung in Einzelrennen und lokalem Duell an. Die Tests umfassen sieben Startfelder, Hindernisse sowie die Unterscheidung zwischen Dachlage und Absturz.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

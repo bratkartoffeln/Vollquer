@@ -35,6 +35,18 @@ def archive(path, levels):
 
 
 class LevelTests(unittest.TestCase):
+    def test_traffic_contact_flags(self):
+        files = fixture()
+        for labels, disabled, count in [([79, 80], True, 0), ([300, 300], False, 0),
+                                         ([79, 300], False, 1)]:
+            faces = [(label << 16,) for label in labels]
+            blob = importer.dynamic_part(files, 0, 300, 0, faces, b"")
+            kind, _, _, _, marked = struct.unpack_from("<5I", blob)
+            self.assertEqual(kind, 300 | (0x80000000 if disabled else 0))
+            self.assertEqual(marked, count)
+            if count:
+                self.assertEqual(faces[0][0] >> 16, 300)
+
     def test_geometry_and_palette(self):
         data = importer.geometry(fixture())
         self.assertEqual(struct.unpack_from("<4s6I", data), (b"VQT1", 1, 2, 2, 0, 1, 0))

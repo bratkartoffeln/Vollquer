@@ -51,9 +51,10 @@ func run() -> void:
 	var plane := drive.level.actors.filter(func(a): return a.kind == 300)[0] as Moving
 	check(plane.marked.size() == 15,"Kontaktflächen Flugzeug")
 	var hit := (plane.marked[0]+plane.marked[1]+plane.marked[2])/3
-	check(plane.overlaps(hit,hit+Vector3.RIGHT,0.6),"Treffer auf Tragfläche")
+	var box := AABB(-Vector3.ONE*0.6,Vector3.ONE*1.2)
+	check(plane.touches(plane.transform.translated_local(hit),box),"Treffer auf Tragfläche")
 	var miss := Vector3(10,hit.y,-10)
-	check(not plane.overlaps(miss,miss+Vector3.RIGHT,0.6),"Freiraum neben Tragfläche")
+	check(not plane.touches(plane.transform.translated_local(miss),box),"Freiraum neben Tragfläche")
 	check(animated == 73 and props == 148,"Bahnen und Objekte")
 	await surfaces()
 	await train()

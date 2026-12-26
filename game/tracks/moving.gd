@@ -3,6 +3,8 @@ extends Node3D
 const Car = preload("../drive/kiesel.gd")
 const FPS := 30.0
 @export var kind := 0
+@export var contact_enabled := true
+var triangles := PackedVector3Array()
 @export_range(0.1,120.0) var frames_per_second := FPS
 var rest := Vector3.ZERO
 var route := PackedVector3Array()
@@ -18,7 +20,9 @@ func read(file: FileAccess, vertices: PackedVector3Array, coords: PackedVector2A
 		paint: ShaderMaterial, minimum: int) -> int:
 	if file.get_position()+32 > file.get_length():
 		return -1
-	kind = file.get_32()
+	var flags := file.get_32()
+	contact_enabled = (flags & 0x80000000) == 0
+	kind = flags & 0x7fffffff
 	var start := file.get_32()*3
 	var count := file.get_32()*3
 	var frames := file.get_32()
@@ -37,6 +41,7 @@ func read(file: FileAccess, vertices: PackedVector3Array, coords: PackedVector2A
 		# Remove this triangle from the shared static mesh.
 		vertices[start+j] = rest
 	marked = local.slice(0,marked_count)
+	triangles = local
 	bounds = AABB(local[0],Vector3.ZERO)
 	for v in (local if marked.is_empty() else marked):
 		bounds = bounds.expand(v)
@@ -90,34 +95,50 @@ func move(time: float, dt: float) -> void:
 				basis.x *= -1
 			reset_physics_interpolation()
 
-func overlaps(front: Vector3, back: Vector3, radius: float) -> bool:
-	var padding := Vector3(radius,0.65,radius)
-	var box := AABB(bounds.position-padding,bounds.size+padding*2)
-	if not box.intersects_segment(front,back):
+# Separating axes for one MSH triangle and the car's oriented box.
+static func _separated(axis: Vector3, a: Vector3, b: Vector3, c: Vector3, half: Vector3) -> bool:
+	var radius := axis.abs().dot(half)
+	var x := a.dot(axis)
+	var y := b.dot(axis)
+	var z := c.dot(axis)
+	return minf(x,minf(y,z)) > radius or maxf(x,maxf(y,z)) < -radius
+
+static func _triangle(a: Vector3, b: Vector3, c: Vector3, half: Vector3) -> bool:
+	var normal := (b-a).cross(c-a)
+	if normal.is_zero_approx() or _separated(normal,a,b,c,half):
 		return false
-	if marked.is_empty():
-		return true
-	# A broad box would make the empty space between wings lethal.
-	for j in range(0,marked.size(),3):
-		for edge in 3:
-			var closest := Geometry3D.get_closest_points_between_segments(front,back,
-				marked[j+edge],marked[j+(edge+1)%3])
-			if closest[0].distance_squared_to(closest[1]) < radius*radius:
-				return true
-		for point: Vector3 in [front,back]:
-			if Geometry3D.segment_intersects_triangle(point+Vector3.UP*0.65,point-Vector3.UP*0.65,
-					marked[j],marked[j+1],marked[j+2]) != null:
-				return true
+	for axis: Vector3 in [Vector3.RIGHT,Vector3.UP,Vector3.BACK]:
+		if _separated(axis,a,b,c,half):
+			return false
+		for edge: Vector3 in [b-a,c-b,a-c]:
+			if _separated(axis.cross(edge),a,b,c,half):
+				return false
+	return true
+
+func touches(pose: Transform3D, box: AABB) -> bool:
+	if not contact_enabled or not visible or thrown > 0:
+		return false
+	var local := pose.affine_inverse()*transform
+	if not box.intersects(local*bounds):
+		return false
+	# Packed scenes already carry the model. The data-only loader retains
+	# its vertices even when running without a renderer.
+	if marked.is_empty() and triangles.is_empty() and has_node("Model"):
+		triangles = $Model.mesh.get_faces()
+	var faces := triangles if marked.is_empty() else marked
+	local.origin -= box.get_center()
+	for i in range(0,faces.size(),3):
+		if _triangle(local*faces[i],local*faces[i+1],local*faces[i+2],box.size*0.5):
+			return true
 	return false
 
-func contact(car: Car, half_length: float) -> bool:
+func contact(car: Car, box: AABB) -> bool:
 	if thrown > 0 or position.distance_squared_to(car.position) > 1600:
 		return false
 	var loose := kind >= 150 and kind <= 154
 	if not loose and kind not in [300,302,303,304,357]:
 		return false
-	var along := car.global_basis.z*half_length
-	if not overlaps(to_local(car.position-along),to_local(car.position+along),0.5*car.track_width):
+	if not touches(car.transform.translated_local(Vector3.DOWN*car.height),box):
 		return false
 	if loose:
 		if car.linear_velocity.length() < 1:
