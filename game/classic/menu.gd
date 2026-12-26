@@ -255,7 +255,7 @@ func activate() -> void:
 	elif page==COURSES:
 		race.track = row
 		if duel:
-			get_tree().set_meta("duel",[race.track,race.slot,second,race.laps,race.obstacles])
+			get_tree().set_meta("duel",[race.track,race.slot,second,race.laps,race.obstacles,race.skill])
 			get_tree().change_scene_to_file("res://classic/duel.tscn")
 		else:
 			host.go(false)

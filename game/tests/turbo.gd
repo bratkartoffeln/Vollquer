@@ -87,6 +87,14 @@ func bus(gas: bool) -> void:
 	await physics_frame
 
 func automatic() -> void:
+	check(drive.fleet.split_grid(5,0,2)==[5,0,9,6,1,3],"Bus und Coop im Windows-Startfeld")
+	check(drive.fleet.split_grid(6,1,2)==[6,1,9,4,7,3],"Zwei Ersatzfahrer für Monster und Banana")
+	for skill in 4:
+		for first in 11:
+			for second in 11:
+				var grid := drive.fleet.split_grid(first,second,skill)
+				for i in range(2,6):
+					check(grid.find(grid[i])==i,"Eindeutiger KI-Wagen im Duell")
 	var motor := drive.fleet.handling
 	for skill in 4:
 		for player in 11:

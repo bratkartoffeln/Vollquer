@@ -20,6 +20,7 @@ var correction := 0
 var place_bonus := 0.0
 var sampled_at := 0.0
 var field_size := 1
+var human_count := 1
 var cpu := false
 var curves: Array[PackedInt32Array] = []
 var road_mean := 0.4
@@ -198,8 +199,9 @@ static func sample(row: PackedFloat32Array, k: int) -> PackedInt32Array:
 		result.append(int(row[k+1]))
 	return result
 
-func prepare(count: int) -> void:
+func prepare(count: int, humans := 1) -> void:
 	field_size = count
+	human_count = humans
 	place_bonus = 0
 	sampled_at = 0
 	if not curves.is_empty():
@@ -215,7 +217,7 @@ func prepare(count: int) -> void:
 # Table construction checks the driver at the table index. During a race
 # the lookup uses the model index, even when the player is driving it.
 func shared_curve() -> bool:
-	return slot>0 and slot<field_size and not rival_engine.is_empty()
+	return slot>=human_count and slot<field_size and not rival_engine.is_empty()
 
 func scale() -> float:
 	return class_speed*(1.0 if speed_scales.is_empty() else speed_scales[slot])

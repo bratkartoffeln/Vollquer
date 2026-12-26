@@ -31,6 +31,8 @@ var rock_offset := 0.0
 var hits := 0
 var lifted := {}
 var mirror := false
+# A split-screen prop has one physical instance and a second camera's mesh.
+var shared_prop
 
 func read(file: FileAccess, vertices: PackedVector3Array, coords: PackedVector2Array,
 		paint: ShaderMaterial, minimum: int, uv: PackedFloat32Array) -> int:
@@ -180,6 +182,14 @@ func _support_rock() -> void:
 		(get_child(0) as MeshInstance3D).position = basis.inverse()*Vector3.UP*rock_offset
 
 func move(time: float, dt: float) -> void:
+	if shared_prop:
+		transform = shared_prop.transform
+		visible = shared_prop.visible
+		thrown = shared_prop.thrown
+		hits = shared_prop.hits
+		if kind==152 and get_child_count():
+			get_child(0).position = shared_prop.get_child(0).position
+		return
 	if not route.is_empty():
 		var phase := fmod(time*frames_per_second,route.size())
 		var i := int(phase)
@@ -434,6 +444,8 @@ func vehicle_contact(node: Node3D, pose: Transform3D, box: AABB) -> bool:
 	return true
 
 func contact(car: Car, box: AABB) -> bool:
+	if shared_prop:
+		return shared_prop.contact(car,box)
 	if thrown or (kind!=302 and position.distance_squared_to(car.position)>1600):
 		return false
 	var loose := kind >= 150 and kind <= 154

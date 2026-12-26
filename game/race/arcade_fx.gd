@@ -275,7 +275,7 @@ func mix_motors(car: Car, field: Field, returning: bool, dt := 1.0/36, target :=
 	var audible := not muted and car.visible and not returning
 	motors[0].update(car.handling.engine_load if car.handling else 0.0,local_gain if audible else 0.0)
 	for i in range(1,motors.size()):
-		if muted or not field or i not in field.order or not field.cars[i].visible or field.effects[i].returning:
+		if muted or not field or i<field.first_cpu or i not in field.order or not field.cars[i].visible or field.effects[i].returning:
 			motors[i].update(0,0)
 			skids[i].stop()
 			if bank and i==focus:
@@ -285,6 +285,8 @@ func mix_motors(car: Car, field: Field, returning: bool, dt := 1.0/36, target :=
 		var driver := effect.driver
 		var node := field.cars[i]
 		var gain := Voice.distance_gain(node.position-listener)
+		if field.first_cpu==2 and is_instance_valid(field.duel_car):
+			gain = maxf(gain,Voice.distance_gain(node.position-field.duel_car.position))
 		var pulse := effect.turbo
 		if pulse and not active_nitro.get(i,false):
 			play_nitro(i,field.models[i],gain)

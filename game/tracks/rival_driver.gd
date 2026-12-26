@@ -43,6 +43,7 @@ func setup(source: Handling, model: int, level: Level) -> void:
 	motor.rival_engine = source.rival_engine
 	motor.curves = source.curves
 	motor.field_size = source.field_size
+	motor.human_count = source.human_count
 	motor.cpu = true
 	motor.surfaces = source.surfaces
 	motor.speed_scales = source.speed_scales

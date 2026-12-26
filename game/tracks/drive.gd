@@ -1128,7 +1128,7 @@ func _process(dt: float) -> void:
 				camera.heading = lerp_angle(camera.heading,returning.road.basis.get_euler().y,1-exp(-4*dt))
 		camera.follow(dt,car.get_global_transform_interpolated().origin-Vector3.UP*car.height,
 			velocity,car.reversing,null,car.contacts >= 2 and not flipping and not snow,not seat and Input.is_action_pressed("look_back"))
-	splashes.sync(returning,other_return,race.field)
+	splashes.sync(returning,other_return,race.field.duel_field if race.field and race.field.duel_field else race.field)
 	hud.racing = race.state != Competition.FREE
 	hud.has_races = race.available()
 	if fx:
@@ -1233,7 +1233,7 @@ func _process(dt: float) -> void:
 			panel.arrow_tip = camera.unproject_position(car.position-2*car.basis.z)-Vector2(0,8)
 		panel.warning = -1
 		if race.field and (race.state in [Competition.GRID,Competition.RUNNING,Competition.PAUSED] or race.show_finish()):
-			panel.rank = race.field.pursuit_place(0) if race.mode != Competition.TRIAL else 0
+			panel.rank = race.duel_place if race.duel else (race.field.pursuit_place(0) if race.mode != Competition.TRIAL else 0)
 		if race.state in [Competition.RUNNING,Competition.FREE]:
 			if model>=3 and not level.sign_codes.is_empty():
 				panel.warning = signs.tile

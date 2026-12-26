@@ -158,6 +158,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.88](reports/0.0.88/README.md) ergänzt die Aufholhilfe für menschliche Fahrer und die Kraftberechnung beim Rückwärtsrutschen. Fünf Messfahrten mit der Windows-Fassung decken 2.290 Zeitpunkte und 1.091 Kraftvergleiche ab. Im geteilten Bildschirm fehlen noch die vier KI-Wagen der gemessenen Rennen.
 
+[0.0.89](reports/0.0.89/README.md) ergänzt die vier KI-Wagen im lokalen Duell. Die Startfelder zweier Fahrzeugpaare stimmen mit der Windows-Fassung überein. Alle sieben Kurse wurden normal und gespiegelt am Start geprüft. Die weiteren Mehrspielermodi und das Netzwerkspiel stehen aus.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
