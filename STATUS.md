@@ -128,6 +128,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.73 · Verfolgermodus](reports/0.0.73/README.md) ergänzt die Ausscheidungsregel, die Positionsleiste und die Zuschaueransicht. Der stehende Schulbus schied im Kanada-Test rund 15 Sekunden später aus als in der Windows-Fassung. Der Abstand zwischen den KI-Fahrzeugen bleibt zu prüfen.
 
+[0.0.74 · Landekurve](reports/0.0.74/README.md) korrigiert Bandentreffer bei weiten Sprüngen und die zusätzliche Drehung beim Aufsetzen. Im Kanada-Test schied der Bus nach 52,13 s aus. Die Streuung der Gegnerzeiten bleibt größer als in der Windows-Fassung.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

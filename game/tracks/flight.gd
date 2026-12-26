@@ -475,6 +475,25 @@ func hill_rail(level: Level, prior: Vector3, at: Vector3, velocity: Vector3,
 	at.y = ground
 	return rail(level,prior,at,velocity,elapsed,mass,dt,true)
 
+# At speed a jump may clear the marked deck before touchdown. The
+# Windows wall check still follows the rail on the road beyond it.
+# Never pick up the barriers of a lower crossing inside the gap.
+func landing_rail(level: Level, index: int, prior: Vector3, at: Vector3, velocity: Vector3,
+		elapsed: float, mass: float, dt: float) -> Impact:
+	var reach := height_range(velocity.length()*3.6)
+	var landing := level.landings[index]
+	if grid and (at-landing).slide(Vector3.UP).dot(landing-level.lips[index])>=0:
+		var point := grid.probe(at+Vector3.UP*(5*UNIT),reflected)
+		if point.x>=0 and point.x<10 and absf(point.y-landing.y)<reach:
+			at.y = point.y
+			return rail(level,prior,at,velocity,elapsed,mass,dt)
+	var space := level.get_world_3d().direct_space_state
+	var deck := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+		at+Vector3.UP*0.12,at-Vector3.UP*reach,Level.DECK))
+	if deck and deck.collider.get_meta("contact_code")==10:
+		return rail(level,prior,deck.position,velocity,elapsed,mass,dt)
+	return null
+
 # At a landing the nose can already have brushed a rail while the
 # centre of the body is clear. The velocity changes before touchdown.
 func rail(level: Level, prior: Vector3, road: Vector3, velocity: Vector3,

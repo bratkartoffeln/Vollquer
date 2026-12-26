@@ -76,6 +76,7 @@ func run() -> void:
 			for tick in 5600:
 				level.clock += 1.0/30
 				field.advance(1.0/30,level,drive.car,2,false)
+				var complete := true
 				for i in range(1,6):
 					var state := field.effects[i]
 					if state.section<0:
@@ -83,7 +84,11 @@ func run() -> void:
 					if state.zone:
 						zones[state.section & ~1] = state.zone
 					check(field.cars[i].transform.is_finite(),"Position "+name)
-				if field.progress[field.order[-2]]>=line.length:
+					# The SRF lap can register before the centre passes the
+					# final gate. Wait for both measures on every car.
+					if field.progress[i]<line.length or field.racers[i].laps<1:
+						complete = false
+				if complete:
 					break
 			var starts := 0
 			for i in range(1,6):
