@@ -62,7 +62,7 @@ func turning_landing(field: Field, mirror: bool) -> void:
 	print("Kanada Kurvensprung | Schritte ",flight.elapsed/Flight.STEP," | Abstand ",at.distance_to(expected),
 			" | Winkel ",yaw," | Drehung ",field.bodies[4].spin)
 	check(flight.recovery>0 and not effect.returning,"Landung mit Drehung")
-	check(at.distance_to(expected)<0.05 and absf(yaw-1.901165*axis)<0.001,"Kanada am ersten Bodenpunkt")
+	check(at.distance_to(expected)<(0.005 if mirror else 0.001) and absf(yaw-1.901165*axis)<0.001,"Kanada am ersten Bodenpunkt")
 	check(absf(field.bodies[4].spin-spin)<0.0001,"Drehrate bei der Landung")
 	var axes := field._lane_axes(4)
 	var motion := -axes.z.slide(Vector3.UP).normalized()*field.speed[4]+axes.x*field.lateral[4]/field.motion_scale
@@ -86,7 +86,7 @@ func turning_landing(field: Field, mirror: bool) -> void:
 	print("Größte zusätzliche Drehung beim Aufsetzen ",error)
 	check(error<0.00001,"Fahrbahnkurve dreht den Wagen nicht zusätzlich")
 
-func player_jump(model: int, from: Vector3, flight: Flight, landing: Vector3) -> void:
+func player_jump(model: int, from: Vector3, flight: Flight, landing: Vector3) -> Vector3:
 	var previous := drive.model
 	# Replay the same jump with the player controller at its actual 120 Hz.
 	drive.spawn(3+model)
@@ -111,9 +111,11 @@ func player_jump(model: int, from: Vector3, flight: Flight, landing: Vector3) ->
 	print("Spielersprung Modell ",model," | ",drive.flight_hits," Kontakte | Abstand ",delta)
 	check(delta<2,"Landepunkt mit 120 Hz")
 	check(drive.flight_hits>0 and car.systems.landings==1 and car.systems.wreck_reason.is_empty(),"Spieler landet nach Flugkontakt")
+	var point := car.position-Vector3.UP*car.height/car.basis.y.y
 	drive.spawn(previous)
 	drive.car.hide()
 	drive.car.freeze = true
+	return point
 
 # Moosejaw Falls, first ramp. Reconstruct the initial velocities and
 # tilt from the unobstructed part of each Windows flight. Check against
@@ -130,6 +132,8 @@ func long_jump(field: Field, slot: int, mirror: bool) -> void:
 				2.37898038*axis,0.108932,-0.09651*axis,-0.60427459*axis)
 		samples[43] = [Vector3(-69.141488,2.541423,200.412071),2.018094,-5.32709]
 		samples[49] = [Vector3(-74.146220,1.375656,201.847484),1.574170,-3.44507]
+		samples[71] = [Vector3(-93.023868,-4.192424,201.972884),0.570206,0.06097]
+		samples[73] = [Vector3(-94.598380,-4.799413,201.328174),0.571899,0.06097]
 		landing = Vector3(-96.19663*axis,-4.950433,200.651741)
 	else:
 		node.position = Vector3(-34.06714*axis,6.476229,162.133199)
@@ -137,7 +141,7 @@ func long_jump(field: Field, slot: int, mirror: bool) -> void:
 				2.39067588*axis,0.112764,-0.082924*axis,0.4053142*axis)
 		samples[48] = [Vector3(-70.304740,1.749564,198.413604),2.589939,-4.70283]
 		landing = Vector3(-88.238979*axis,-4.413013,201.826177)
-	player_jump(field.models[slot],node.position,flight,landing)
+	var player := player_jump(field.models[slot],node.position,flight,landing)
 	var outcome := Flight.FLYING
 	for tick in range(1,100):
 		outcome = flight.fly(drive.level,node,Flight.STEP)
@@ -151,8 +155,17 @@ func long_jump(field: Field, slot: int, mirror: bool) -> void:
 			break
 	print("Weitsprung ",slot," | Spiegel ",mirror," | Abstand ",node.position.distance_to(landing))
 	check(outcome==Flight.LANDED and flight.rail_side!=0,"Hinter dem Sprung an der Bande abgleiten")
+	check(node.position.distance_to(player)<0.001,"Gleicher Aufsetzpunkt bei 72 und 120 Hz")
 	if not mirror:
 		check(node.position.distance_to(landing)<1,"Erster gemessener Bodenpunkt nach dem Bandentreffer")
+		if slot==2:
+			check(node.position.distance_to(landing)<0.001,"Aufsetzen nach dem ersten Bandentreffer")
+		else:
+			# The next recorded point is tick 75, one step into the rebound.
+			check(is_equal_approx(flight.elapsed/Flight.STEP,74),"Aufsetzen in Schritt 74")
+			flight.touchdown(node.position.y,flight.drop+74*flight.GRAVITY)
+			var height := flight.bounce(-5.092056,flight.STEP)
+			check(absf(height-landing.y)<0.001,"Erster Rückprall nach drei Bandentreffern")
 	flight.clear()
 
 # Give the car a sideways impulse and a distinct body angle on the ramp.

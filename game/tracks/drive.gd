@@ -526,7 +526,11 @@ func _missed(reason: String) -> void:
 	jump = -1
 
 func _fly(dt: float) -> void:
-	_advance_flight(dt)
+	# A wall impulse changes the velocity at the original 72 Hz sample.
+	# Travel the remainder of this Godot frame with the new velocity.
+	var end := elapsed_time+dt
+	while jump>=0 and end-elapsed_time>1e-8:
+		_advance_flight(Flight.substep(elapsed_time,end))
 	if jump<0 and flipping:
 		flipping = false
 		tornado = null
@@ -535,6 +539,8 @@ func _fly(dt: float) -> void:
 func _advance_flight(dt: float) -> void:
 	var previous := car.position-Vector3.UP*car.height
 	var start_time := elapsed_time
+	if car.handling:
+		car.flight.sample_landing(previous,flight_velocity,start_time)
 	elapsed_time += dt
 	var steps := elapsed_time/STEP
 	var fall := Flight.fall(drop,steps)
@@ -582,10 +588,8 @@ func _advance_flight(dt: float) -> void:
 		if car.flight.hits_rock(space,at,yaw,flight_velocity.length(),tick,drop+GRAVITY*tick,level.landings[jump].y):
 			_missed("Am Felsen abgestürzt")
 			return
-	var ray := PhysicsRayQueryParameters3D.create(
-		Vector3(bottom.x,previous.y+STEP_UP,bottom.z),bottom,1)
-	var road := get_world_3d().direct_space_state.intersect_ray(ray)
-	if vertical<=0 and road and road.normal.y>0.45 and (
+	var road := car.flight.landing_road(get_world_3d().direct_space_state,previous,bottom,elapsed_time)
+	if vertical<=0 and road and (
 			not car.handling or level.deck_at(road.position)==20 or
 			Flight.supported(get_world_3d().direct_space_state,road.position,yaw,car.wheels)):
 		# A lower road (20..29) is drivable from below. Falling onto it
@@ -624,8 +628,7 @@ func _advance_flight(dt: float) -> void:
 		# The road can descend beyond the far marker. Finish the arc
 		# over that road instead of handing it to the suspension midair.
 		if car.handling:
-			ray.from = bottom
-			ray.to = bottom-Vector3.UP*40
+			var ray := PhysicsRayQueryParameters3D.create(bottom,bottom-Vector3.UP*40,1)
 			if get_world_3d().direct_space_state.intersect_ray(ray):
 				return
 		# Continue as an ordinary fall, including the road probes in _fell.

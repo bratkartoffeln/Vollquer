@@ -142,6 +142,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.80](reports/0.0.80/README.md) prüft die Fahrzeugkanten an zwölf Verkehrshindernissen. Die Mittelpunktprüfung bleibt zum Vergleich verfügbar. Die Holzstreben in Gold Rush sind korrigiert. Die Karibikdaten enthalten keine eigene Drehbewegung für die Heckgebläse.
 
+[0.0.81](reports/0.0.81/README.md) übernimmt beim Aufsetzen die vor der Bewegung gemessene mittlere Fahrbahnhöhe. Spieler und Gegner lösen Kontakte an der Landebande im 72-Hz-Takt auf.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

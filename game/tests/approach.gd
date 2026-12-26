@@ -41,11 +41,12 @@ const RUNS := [
 ]
 # Mirror the course only. The bus extends 1.188 m on the right, versus
 # 1.1385 m on the left. Calculated independently for that corner and the
-# segment (-102.6,-5.625) to (-97.47,-16.02) at ticks 55, 45 and 51.
+# segment (102.6,-5.625) to (97.47,-16.02). The front right probe
+# first sees SRF 90 before advancing ticks 55, 46 and 50 respectively.
 const RIGHT_SIDE := {
 	43.8681: Vector3(-15.41960,-33.30733,1.21193),
-	45.489: Vector3(-16.51376,-36.43784,1.28841),
-	44.4933: Vector3(-15.89949,-34.21603,1.25124)
+	45.489: Vector3(-16.68683,-36.35243,1.30771),
+	44.4933: Vector3(-15.74821,-34.29069,1.23437)
 }
 var drive: Drive
 var max_speed_error := 0.0
@@ -103,7 +104,11 @@ func trial(row: Array, mirror: bool, airborne := false) -> void:
 		check(speed_error<tolerance,"Tempo "+name)
 		check(distance_error<1.2,"Position "+name)
 	for tick in 200:
+		var hits := drive.flight_hits
 		await physics_frame
+		if airborne and mirror and row.size()==21 and hits!=drive.flight_hits:
+			var step := floori(drive.elapsed_time/Drive.Flight.STEP+1e-8)
+			check(step=={43.8681:55,45.489:46,44.4933:50}[row[3]],"Stoßzeit "+name)
 		if drive.jump<0:
 			break
 	if row.size()==21:
