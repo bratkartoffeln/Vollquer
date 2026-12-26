@@ -447,26 +447,6 @@ func _flight_contact(start: Vector3, end: Vector3) -> void:
 		else:
 			_missed("Am Felsen abgestürzt")
 
-# At a side edge the chassis centre can graze a road while both
-# wheels on one side are over empty space. Keep the current flight.
-func _supported(road: Vector3, yaw: float) -> bool:
-	var ray := PhysicsRayQueryParameters3D.create(Vector3.ZERO,Vector3.ZERO,1)
-	var space := get_world_3d().direct_space_state
-	for side in 2:
-		var supported := false
-		for i in [side,side+2]:
-			var wheel: Vector3 = car.wheels[i].position.slide(Vector3.UP)
-			var point := road+wheel.rotated(Vector3.UP,yaw)
-			ray.from = point+Vector3.UP*STEP_UP
-			ray.to = point-Vector3.UP*STEP_UP
-			var hit := space.intersect_ray(ray)
-			if hit and hit.normal.y>0.45:
-				supported = true
-				break
-		if not supported:
-			return false
-	return true
-
 func _missed(reason: String) -> void:
 	car.systems.wreck(reason)
 	jump = -1
@@ -502,6 +482,7 @@ func _fly(dt: float) -> void:
 			var hit := car.flight.rail(level,previous,deck.position,flight_velocity,elapsed_time,car.mass,dt)
 			if hit:
 				flight_velocity = hit.velocity/TRAVEL
+				yaw = car.flight.yaw+car.flight.spin*elapsed_time
 				flight_path -= hit.normal*hit.SEPARATION
 				car.position -= hit.normal*hit.SEPARATION
 				rail_sound(car.position,hit.closing)
@@ -516,7 +497,8 @@ func _fly(dt: float) -> void:
 		Vector3(bottom.x,previous.y+STEP_UP,bottom.z),bottom,1)
 	var road := get_world_3d().direct_space_state.intersect_ray(ray)
 	if vertical<=0 and road and road.normal.y>0.45 and (
-			not car.handling or level.deck_at(road.position)==20 or _supported(road.position,yaw)):
+			not car.handling or level.deck_at(road.position)==20 or
+			Flight.supported(get_world_3d().direct_space_state,road.position,yaw,car.wheels)):
 		# A lower road (20..29) is drivable from below. Falling onto it
 		# from the upper ramp triggers the original landing check.
 		if upper_deck and level.deck_at(road.position)==20:
@@ -527,18 +509,17 @@ func _fly(dt: float) -> void:
 				_missed("Am Felsen abgestürzt")
 			return
 		var normal: Vector3 = road.normal
-		var forward := Vector3.FORWARD.rotated(Vector3.UP,yaw)
 		car.position = road.position
-		car.global_basis = Basis.looking_at(forward.slide(normal),normal)
+		car.global_basis = Flight.landing_basis(yaw,normal)
 		car.position.y += car.height/normal.y
 		car.freeze = false
 		car.linear_velocity = flight_velocity*(TRAVEL if car.handling else 1.0)
 		if car.handling:
-			car.linear_velocity.y = minf(-vertical*0.2,15*UNIT/STEP) if -vertical>8*UNIT/STEP else vertical*0.5
+			car.linear_velocity.y = -Flight.rebound(drop+GRAVITY*steps)*UNIT/STEP
 		else:
 			# The regular suspension already supplies its own rebound.
 			car.linear_velocity.y = -flight_velocity.dot(normal)/normal.y
-		car.angular_velocity = Vector3.ZERO
+		car.angular_velocity = Vector3.UP*car.flight.spin
 		car.reset_wheels(flight_velocity.length())
 		car.systems.landings += 1
 		crash_sector = -1
@@ -557,7 +538,7 @@ func _fly(dt: float) -> void:
 		# Continue as an ordinary fall, including the road probes in _fell.
 		car.freeze = false
 		car.linear_velocity = flight_velocity*(TRAVEL if car.handling else 1.0)+Vector3.UP*vertical
-		car.angular_velocity = Vector3.ZERO
+		car.angular_velocity = Vector3.UP*car.flight.spin
 		air = elapsed_time
 		jump = -1
 		hud.info = ""

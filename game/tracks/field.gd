@@ -291,6 +291,10 @@ func _recover_heading(i: int, dt: float) -> void:
 		body.spin = 0
 
 func _lane_axes(i: int) -> Basis:
+	# A tilted body on a ramp or landing is no longer parallel to the route.
+	var flight := effects[i].flight
+	if flight.ramp>=0 or flight.recovery>0:
+		return _road_pose(i).basis
 	return cars[i].basis.orthonormalized().rotated(Vector3.UP,-effects[i].yaw_offset)
 
 func _run_up(i: int, level: Level, prior: Vector3, dt: float) -> void:
@@ -301,13 +305,12 @@ func _run_up(i: int, level: Level, prior: Vector3, dt: float) -> void:
 	if road.ramps.is_empty() and flight.ramp<0:
 		return
 	var node := cars[i]
-	flight.run_up(level,road.ramps.get(road.segment(local),-1),node,prior,speed[i],dt)
+	var axes := _lane_axes(i)
+	var along := -axes.z.slide(Vector3.UP).normalized()
+	var planar := along*speed[i]+axes.x*lateral[i]/motion_scale
+	flight.run_up(level,road.ramps.get(road.segment(local),-1),node,prior,planar,bodies[i].spin,dt)
 	if flight.jump>=0:
-		flight.spin = bodies[i].spin
-		flight.yaw += effects[i].yaw_offset
 		effects[i].yaw_offset = 0
-		var target := line.move(progress[i],flight.reach(level.landings[flight.jump].y),mask)
-		flight.aim_at(node.position,line.pose(target,lane[i],mask).origin)
 
 func _air_step(i: int, level: Level, dt: float) -> void:
 	var node := cars[i]
@@ -316,21 +319,30 @@ func _air_step(i: int, level: Level, dt: float) -> void:
 	var prior := node.position
 	var outcome := flight.fly(level,node,dt)
 	speed[i] = flight.velocity.length()
-	var step := (node.position-prior).slide(Vector3.UP).length()
+	var direction := line.direction(progress[i],effect.mask).slide(Vector3.UP).normalized()
+	var step := (node.position-prior).dot(direction)
 	progress[i] = line.move(progress[i],step,effect.mask)
 	if outcome==RivalFlight.FLYING:
 		return
 	if outcome in [RivalFlight.MISSED,RivalFlight.WATER]:
 		_crash(i,outcome==RivalFlight.WATER)
 		return
-	var pose := line.pose(progress[i],0,effect.mask)
-	var ahead := (node.position-pose.origin).dot(-pose.basis.z)
-	progress[i] = line.move(progress[i],ahead,effect.mask)
-	pose = line.pose(progress[i],0,effect.mask)
-	lane[i] = clampf((node.position-pose.origin).dot(pose.basis.x),-3.5,3.5)
-	flight.rejoin(node,line.pose(progress[i],lane[i],effect.mask))
-	bodies[i].spin = 0
-	lateral[i] = 0
+	# Convert the world motion back to the new sector without steering
+	# the car onto the centre line or cancelling drift and angular speed.
+	var pose := _road_pose(i)
+	var along := -pose.basis.z.slide(Vector3.UP).normalized()
+	progress[i] = line.move(progress[i],(node.position-pose.origin).dot(along),effect.mask)
+	pose = _road_pose(i)
+	along = -pose.basis.z.slide(Vector3.UP).normalized()
+	var facing := -node.basis.z.slide(Vector3.UP).normalized()
+	effect.yaw_offset = along.signed_angle_to(facing,Vector3.UP)
+	speed[i] = flight.velocity.dot(along)
+	lateral[i] = flight.velocity.dot(pose.basis.x)*motion_scale
+	bodies[i].spin = flight.spin
+	lane[i] = (node.position-pose.origin).dot(pose.basis.x)
+	pose.origin += pose.basis.x*lane[i]
+	flight.rejoin(node,pose,effect.yaw_offset)
+	bodies[i].down = flight.bounce_rate*flight.UNIT/flight.STEP
 
 func covered(i: int, car: Car) -> bool:
 	var at := cars[i].position if i else car.position
@@ -439,17 +451,16 @@ func _drive(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int)
 	result.y = 0
 	effect.braking = driver.locked and velocity.dot(facing)>2
 	var prior := node.position
-	# The landing offset is already in the previous position. Subtract
-	# it before applying this step's smaller recovery weight.
-	var recovery := effect.flight.recovery
+	# Driven cars already move from the true contact point. Only height
+	# needs to blend back to the route after a landing or respawn.
+	if effect.flight.recovery>0:
+		effect.flight.offset = Vector3.UP*effect.flight.offset.y
 	var goal := prior+result*(motion_scale*dt)
-	if recovery>0:
-		goal -= effect.flight.offset*minf(1,recovery+dt*3)
 	var step := result.dot(along)*motion_scale*dt
 	# Inside and outside wheels cover different distances on a bend.
 	# Account for the previous step's residual along the centre line.
 	var center := _lane_point(progress[i],effect.mask)
-	step += clampf((prior-center-effect.flight.offset*recovery).dot(along),-absf(step),absf(step))
+	step += clampf((prior-center).dot(along),-absf(step),absf(step))
 	_move_progress(i,step)
 	var pose := _road_pose(i)
 	var ahead := -pose.basis.z.slide(Vector3.UP).normalized()
@@ -481,6 +492,7 @@ func _drive(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int)
 	pose.origin.z = goal.z
 	node.transform = pose
 	_align(i)
+	effect.flight.settle(node,dt)
 	body.down = (prior.y-node.position.y)/dt
 	if effect.spring_time<0:
 		_run_up(i,level,prior,dt)
@@ -507,6 +519,8 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 			var driver := effect.driver
 			var flying := effect.flight.jump>=0 or effect.airtime>0
 			var forward := speed[i]*cos(effect.yaw_offset)-lateral[i]*sin(effect.yaw_offset)/motion_scale
+			if effect.flight.jump>=0:
+				forward = effect.flight.velocity.dot(-node.basis.z.slide(Vector3.UP).normalized())
 			if flying and due & (1<<i):
 				driver.heading_error = 0
 				driver.manoeuvre(effect.section,forward,cars.size(),true,level.reflected)
@@ -538,11 +552,12 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 				node.position += delta
 				node.rotate_y(dt*3)
 			continue
-		navigate(i,level)
 		var flight := effect.flight
 		if flight.jump>=0:
 			_air_step(i,level,dt)
 			continue
+		# Section decisions resume after touchdown.
+		navigate(i,level)
 		flight.recovery = maxf(0,flight.recovery-dt*3)
 		if effect.airtime>0:
 			effect.airtime = maxf(0,effect.airtime-dt)

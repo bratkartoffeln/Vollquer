@@ -40,6 +40,71 @@ func replay(field: Field, track: int, mirror: bool) -> void:
 	check(node.position.distance_to(ground)<0.6,"Erster Messpunkt am Boden")
 	flight.clear()
 
+# Moosejaw Falls, slot four. The body turns by almost half a radian
+# while the horizontal velocity stays constant through touchdown.
+func turning_landing(field: Field, mirror: bool) -> void:
+	var axis := -1.0 if mirror else 1.0
+	var node := field.cars[4]
+	var effect := field.effects[4]
+	var flight := effect.flight
+	var velocity := Vector3(-37.065107*axis,0,40.230468)
+	var spin := -0.476121*axis
+	node.position = Vector3(-32.960563*axis,6.462645,159.966005)
+	field.progress[4] = field.line.distance_at(field.line.ramp_sector(0),node.position,0)
+	flight.launch(0,node,velocity,-0.121049,2.397125*axis,0.097826,-0.094643*axis,spin)
+	for step in 76:
+		field._air_step(4,drive.level,Flight.STEP)
+		if flight.jump<0:
+			break
+	var expected := Vector3(-66.12123*axis,-5.161807,198.72138)
+	var yaw := atan2(node.basis.z.x,node.basis.z.z)
+	var at := node.position
+	print("Kanada Kurvensprung | Schritte ",flight.elapsed/Flight.STEP," | Abstand ",at.distance_to(expected),
+			" | Winkel ",yaw," | Drehung ",field.bodies[4].spin)
+	check(flight.recovery>0 and not effect.returning,"Landung mit Drehung")
+	check(at.distance_to(expected)<0.05 and absf(yaw-1.901165*axis)<0.001,"Kanada am ersten Bodenpunkt")
+	check(absf(field.bodies[4].spin-spin)<0.0001,"Drehrate bei der Landung")
+	var axes := field._lane_axes(4)
+	var motion := -axes.z.slide(Vector3.UP).normalized()*field.speed[4]+axes.x*field.lateral[4]/field.motion_scale
+	check(motion.distance_to(velocity)<0.001,"Weltgeschwindigkeit nach der Landung")
+	field.travel(4,0)
+	check(node.position.distance_to(at)<0.001 and absf(node.rotation.y-yaw)<0.001,"Keine doppelte Drehung")
+	for step in 2:
+		field._drive(4,Flight.STEP,false,drive.level,drive.car,2)
+	print("Nachfedern ",node.position.y-at.y," | Verschiebung ",node.position-at)
+	check(absf(node.position.y-at.y-0.11238)<0.005,"Nachfedern nach zwei Schritten")
+	check((node.position-at-velocity*field.motion_scale*2*Flight.STEP).slide(Vector3.UP).length()<0.08,
+			"Keine seitliche Korrektur nach der Landung")
+
+# Give the car a sideways impulse and a distinct body angle on the ramp.
+func drifting_launch(field: Field, road: Line.Road, j: int, start: float) -> void:
+	var node := field.cars[1]
+	var effect := field.effects[1]
+	var flight := effect.flight
+	flight.clear()
+	field.progress[1] = field.line.move(start,-12,road.bit)
+	field.speed[1] = 50
+	field.lateral[1] = 3*field.motion_scale
+	field.bodies[1].spin = -0.3
+	field.lane[1] = 0
+	effect.mask = road.bit
+	effect.yaw_offset = -0.09
+	field.travel(1,0)
+	for tick in 36:
+		var prior := node.position
+		field.lane[1] += field.lateral[1]*Flight.STEP
+		field.travel(1,field.speed[1]*field.motion_scale*Flight.STEP)
+		var heading := node.rotation.y
+		var axes := field._road_pose(1).basis
+		var expected := -axes.z.slide(Vector3.UP).normalized()*50+axes.x*3
+		field._run_up(1,drive.level,prior,Flight.STEP)
+		if flight.jump>=0:
+			check(flight.jump==road.ramps[j],"Passende Rampe im Drift")
+			check(flight.velocity.distance_to(expected)<0.001,"Seitwärtsgeschwindigkeit am Absprung")
+			check(absf(flight.yaw-heading)<0.001 and absf(flight.spin+0.3)<0.001,"Ausrichtung am Absprung")
+			return
+	check(false,"Absprung im Drift")
+
 func attempt(field: Field, road: Line.Road, j: int, speed: float, dt: float) -> void:
 	var level := drive.level
 	var node := field.cars[1]
@@ -50,9 +115,14 @@ func attempt(field: Field, road: Line.Road, j: int, speed: float, dt: float) -> 
 	var edge := Geometry3D.get_closest_point_to_segment(lip,road.points[j],road.points[j+1])
 	var start := road.lengths[j]+road.points[j].distance_to(edge)*road.scale
 	var name := "%s/%s %.0f m/s" % [drive.index,k,speed]
+	if drive.index==0 and k==0 and speed>40 and dt<0.01:
+		drifting_launch(field,road,j,start)
 	flight.clear()
 	field.progress[1] = field.line.move(start,-15,road.bit)
 	field.speed[1] = speed
+	field.lateral[1] = 0
+	field.bodies[1].spin = 0
+	effect.yaw_offset = 0
 	effect.returning = null
 	field.lane[1] = 0
 	effect.mask = road.bit
@@ -170,6 +240,7 @@ func run() -> void:
 				field.cars[i].hide()
 			if track==0:
 				collisions(field)
+				turning_landing(field,mirror)
 			if track<2:
 				replay(field,track,mirror)
 			for road in field.line.roads:

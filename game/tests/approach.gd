@@ -112,6 +112,8 @@ func trial(row: Array, mirror: bool, airborne := false) -> void:
 		check(drive.flight_hits==1 and car.flight.rail_side==(2 if mirror else 1),"Leitplanke "+name)
 		check(drive.flight_velocity.distance_to(expected)<(0.005 if airborne else 0.8),"Ablenkung "+name)
 		check(absf(car.flight.spin-target.z)<(0.005 if airborne else 0.06),"Drehung "+name)
+		if row[9]=="":
+			check(absf(car.angular_velocity.y-car.flight.spin)<0.001,"Drehung bei Bodenkontakt "+name)
 	var impact_error := Vector2(car.position.x,car.position.z).distance_to(Vector2(sign_x*row[10],row[11]))
 	if airborne:
 		max_air_error = maxf(max_air_error,impact_error)
