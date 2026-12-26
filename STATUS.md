@@ -146,6 +146,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.82](reports/0.0.82/README.md) ergänzt beide Auspuffrohre in der großen und kleinen Vorschau von Smoke. Die Position folgt den Kabinenecken beider Modelle. Die Höhe bleibt wie im Rennen geschätzt.
 
+[0.0.83](reports/0.0.83/README.md) korrigiert die Anfahrt am Gefälle, den zweiten Flug nach der Landung und einen falschen Sprungimpuls an der senkrechten Rampenkante in der Karibik. Bei 25 Anfahrten sank die größte horizontale Abweichung vom gemessenen Aufprallpunkt von 3,414 auf 1,705 m.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

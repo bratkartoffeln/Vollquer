@@ -2,7 +2,7 @@ extends "res://tests/course.gd"
 ## Windows telemetry at throttle release and at the first airborne tick.
 const Drive = preload("../tracks/drive.gd")
 # Track, x, z, m/s, yaw, model, airborne m/s, x, z, outcome, first impact x, z.
-# Additional columns for Canada and USA start a second trial in midair.
+# Additional columns for Canada, USA and Brazil start a second trial in midair.
 # Bottom y, fall rate, pitch, roll, vx, vz, optional vx, vz and yaw rate after rail contact.
 # Rates measured from the first change in heading in the Windows trace.
 const CORNERS := {
@@ -31,8 +31,8 @@ const RUNS := [
 	[5,68.8725,-93.2847,47.8364,-2.2564,0,40.0827,75.3447,-87.9811,"",92.6401,-73.6662],
 	[4,108.9632,-9.7635,46.2385,3.0509,5,41.0813,107.8303,2.4415,"Am Felsen abgestürzt",105.6731,24.68],
 	[4,108.9677,-9.8895,48.1156,3.0509,0,38.7658,108.0068,0.3948,"Am Felsen abgestürzt",105.7835,23.2234],
-	[3,146.2682,-205.2376,49.5512,3.1099,0,42.0152,145.9903,-196.5164,"",144.2745,-150.8208],
-	[3,144.4924,-206.5161,40.1944,3.0438,0,32.8666,143.5085,-196.54,"Sprung verfehlt",139.8949,-164.9719],
+	[3,146.2682,-205.2376,49.5512,3.1099,0,42.0152,145.9903,-196.5164,"",144.2745,-150.8208,14.036945,1.255588,0.072257,-0.038482,-1.330522,41.994122],
+	[3,144.4924,-206.5161,40.1944,3.0438,0,32.8666,143.5085,-196.54,"Sprung verfehlt",139.8949,-164.9719,13.937749,2.0,0.110301,-0.107074,-3.207909,32.709676],
 	[5,67.41,-94.4715,46.8734,-2.2565,5,40.737,77.487,-86.218,"Am Felsen abgestürzt",90.6854,-75.3122],
 	[5,72.1886,-90.552,46.613,-2.2565,5,43.7675,77.8832,-85.8946,"",94.9237,-71.8113],
 	[6,-52.966,-31.2765,46.3205,0.0383,5,41.5164,-53.4496,-43.8844,"",-54.7637,-74.8137],
@@ -98,9 +98,11 @@ func trial(row: Array, mirror: bool, airborne := false) -> void:
 		var distance_error := Vector2(drive.takeoff.x,drive.takeoff.z).distance_to(Vector2(sign_x*row[7],row[8]))
 		max_speed_error = maxf(max_speed_error,speed_error)
 		max_distance_error = maxf(max_distance_error,distance_error)
-		# Keep the original absolute limit. For the new time trials
-		# measure the deviation relative to the speed at pedal release.
-		var tolerance: float = row[3]*0.05 if row.size()>12 else 2.0
+		# Relative speed limit only for the Canadian and US time trials.
+		var tolerance: float = row[3]*0.05 if row[0] in [0,1] else 2.0
+		if row[0]==3:
+			check(absf(drive.drop-row[13])<0.4,"Fallrate beim Absprung "+name)
+			check(absf(drive.takeoff.y-car.height-row[12])<0.06,"Höhe beim Absprung "+name)
 		check(speed_error<tolerance,"Tempo "+name)
 		check(distance_error<1.2,"Position "+name)
 	for tick in 200:
@@ -124,9 +126,37 @@ func trial(row: Array, mirror: bool, airborne := false) -> void:
 		max_air_error = maxf(max_air_error,impact_error)
 	else:
 		max_impact_error = maxf(max_impact_error,impact_error)
-	check(impact_error<(1.5 if airborne else 4.0),"Aufsetzpunkt "+name)
+	if row[0]==3 and not airborne:
+		check(impact_error<0.8,"Gefälle vor der Rampe "+name)
+	check(impact_error<(1.5 if airborne else 2.0),"Aufsetzpunkt "+name)
 	check(drive.jump<0 and car.systems.landings==int(row[9]=="") and car.systems.wreck_reason==row[9],
 		"Landung "+name+" | "+car.systems.wreck_reason)
+
+	if row[0]==3 and row[9]=="":
+		await downhill(sign_x,airborne)
+
+# The Coop lands, bounces down the slope, then makes brief contact again.
+# Windows samples 151..189 contain the two contacts and the peak between.
+func downhill(sign_x: float, airborne: bool) -> void:
+	var car := drive.car
+	var first := car.position.y
+	var peak := 0.0
+	var lifted := false
+	for tick in range(1,145):
+		await physics_frame
+		peak = maxf(peak,car.position.y-first)
+		if drive.jump==Drive.Flight.CREST:
+			lifted = true
+		elif lifted and drive.jump<0:
+			var expected := Vector2(142.94929*sign_x,-118.54506)
+			var error := Vector2(car.position.x,car.position.z).distance_to(expected)
+			check(absf(peak-0.723)<0.05 and absi(tick-128)<=5,"Höhe und Dauer des Rückpralls")
+			check(error<(1.0 if airborne else 0.5),"Zweiter Bodenkontakt in Brasilien")
+			check(absf(car.flight.bounce_rate+2.317776)<0.05,"Zweiter Rückstoß")
+			check(car.systems.landings==1 and not car.systems.wrecked,"Nur eine gewertete Landung")
+			print("Brasilien | Rückprall ",peak," m | zweiter Kontakt nach ",tick," Schritten | Abstand ",error," m")
+			return
+	check(false,"Zweiter Bodenkontakt fehlt")
 
 func run() -> void:
 	drive = Drive.new()

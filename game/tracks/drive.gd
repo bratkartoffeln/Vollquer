@@ -308,6 +308,16 @@ func _return_step(dt: float) -> void:
 		if returning.landed():
 			restore(true)
 
+# On a steep road a horizontal chassis can intersect the pavement at
+# one end. Keep the requested horizontal speed when matching the slope.
+func place_on_road(point: Vector3, normal: Vector3, yaw: float, speed: float, clearance := 0.0) -> void:
+	if not car.handling or normal.y<=0.45:
+		car.reset_at(point+Vector3.UP*(car.height+clearance),speed,yaw)
+		return
+	car.reset_at(point+Vector3.UP*(car.height/normal.y+clearance),speed,yaw)
+	car.global_basis = Flight.landing_basis(yaw,normal)
+	car.reset_physics_interpolation()
+
 func restore(after_crash := false) -> void:
 	tipped = 0
 	snow = null
@@ -608,7 +618,8 @@ func _advance_flight(dt: float) -> void:
 		car.freeze = false
 		car.linear_velocity = flight_velocity*(TRAVEL if car.handling else 1.0)
 		if car.handling:
-			car.flight.touchdown(car.position.y,drop+GRAVITY*steps)
+			var nose := NAN if flipping else car.flight.nose_at(steps)
+			car.flight.touchdown(car.position.y,drop+GRAVITY*steps,nose)
 			car.linear_velocity.y = -car.flight.bounce_rate*UNIT/STEP
 		else:
 			# The regular suspension already supplies its own rebound.
@@ -628,6 +639,10 @@ func _advance_flight(dt: float) -> void:
 		# The road can descend beyond the far marker. Finish the arc
 		# over that road instead of handing it to the suspension midair.
 		if car.handling:
+			# Between 72 Hz samples the body can already be just below the mesh.
+			# Finish the pending landing before switching to an unsupported fall.
+			if absf(car.flight.landing_mean-bottom.y)<=STEP_UP and car.flight.awaiting_landing(bottom.y,elapsed_time):
+				return
 			var ray := PhysicsRayQueryParameters3D.create(bottom,bottom-Vector3.UP*40,1)
 			if get_world_3d().direct_space_state.intersect_ray(ray):
 				return
@@ -713,7 +728,7 @@ func _fell(dt: float) -> bool:
 		# A long jump can still land. Only right a car close to the pavement.
 		if car.position.y-road.position.y < 2.8 and (tipped >= 0.3 or car.linear_velocity.length() < 1):
 			var yaw := level.nearest_frame(road.position).basis.get_euler().y
-			car.reset_at(road.position+Vector3.UP*(car.height+0.18),0,yaw)
+			place_on_road(road.position,road.normal,yaw,0,0.18)
 			car.systems.shield_until = car.systems.tick+72
 			tipped = 0
 			air = 0
@@ -1006,7 +1021,8 @@ func _physics_process(dt: float) -> void:
 		drop = sensor.bounce_rate+GRAVITY*sensor.bounce_time/STEP
 		takeoff = car.position
 		sensor.hill_ground = takeoff.y-car.height-sensor.bounce_gap
-		sensor.start(car.rotation.y,car.angular_velocity.y,-car.rotation.x,-car.rotation.z,true)
+		var nose := sensor.rebound_pitch(-car.rotation.x)
+		sensor.start(car.rotation.y,car.angular_velocity.y,nose,-car.rotation.z,true)
 		_depart(Flight.CREST,car.linear_velocity.slide(Vector3.UP)/TRAVEL)
 		return
 	if car.spring_time<0 and car.flight.bounce_time<0 and (grounded or car.flight.ramp>=0):

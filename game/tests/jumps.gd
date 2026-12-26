@@ -26,7 +26,7 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 	var before := car.systems.landings
 	var crashes := car.systems.explosions
 	var yaw := atan2(-aim.x,-aim.z)
-	car.reset_at(hit.position+Vector3.UP*car.height,speed,yaw)
+	drive.place_on_road(hit.position,hit.normal,yaw,speed)
 	if high:
 		car.handling.gear = 2
 	car.systems.energy = 20
@@ -112,17 +112,23 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 		peak = maxf(peak,car.position.y-first_y)
 		if drive.jump<0 and car.contacts>=2:
 			touched = true
-	# The bus bounces down the long slope after the Brazilian ramp.
-	# Count the complete second flight while keeping the short crest limit.
+	# The long descent in Brazil also extends the rebound when coasting.
 	if downhill:
 		check(drive.jump==Drive.Flight.CREST and peak>0.75 and peak<1.1,"Rückprall am Gefälle "+name)
 		print("Brasilien | Rückprall ",snappedf(peak,0.001)," m")
+	var long_descent := drive.index==3
+	if long_descent and coasting:
+		check(drive.jump==Drive.Flight.CREST and peak>0.4,"Rückprall beim Ausrollen "+name)
 	if drive.jump==Drive.Flight.CREST:
 		check(touched,"Bodenkontakt vor der nächsten Kuppe "+name)
-		for tick in (110 if downhill else 60):
+		for tick in (110 if long_descent else 60):
 			await physics_frame
 			if drive.jump<0 and car.contacts>=2:
 				break
+	# A 72 Hz touchdown unfreezes the car. Jolt refreshes wheel contacts
+	# in the next 120 Hz step, even when touchdown is on the last tick.
+	if drive.jump<0 and car.contacts<2 and car.visible and not car.freeze:
+		await physics_frame
 	if coasting:
 		check((car.position-landing).dot(direction)>0,"Landemarke "+name)
 	check(car.systems.landings==before+1,"Nur eine gewertete Landung "+name)
