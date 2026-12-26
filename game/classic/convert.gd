@@ -24,6 +24,12 @@ func _initialize() -> void:
 		quit(1)
 		return
 	save(bolt,"res://geometry/bolt.res")
+	var instruments := preload("../tracks/instruments.gd").new()
+	if not instruments.read_file(args[0].path_join("instruments.vqa")):
+		printerr("Instrumententabellen fehlen")
+		quit(1)
+		return
+	save(instruments,"res://assets/instruments.res")
 	var masks := preload("../tracks/trails.gd").particle_masks()
 	if not masks:
 		printerr("Effekttexturen fehlen oder sind ungültig")

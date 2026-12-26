@@ -25,17 +25,18 @@ a{color:#c3dfec}
 .all img{height:113px}
 .all b{font-size:11px}
 </style>
-<header><h1>Vollquer <strong> / </strong> Grafikatlas</h1><a href="#overview">Gesamtansicht</a><output></output></header>
-<p>Effektmasken aus GENERAL und dem Menü im Vergleich mit der gewählten Streckentabelle.
+<header><h1>Vollquer <strong> / </strong> Grafikatlas</h1><a href="#overview">Gesamtansicht</a><a href="#explosion">Explosion</a><a href="#hud">Instrumente</a><output></output></header>
+<p>Effekte und Instrumente mit den Farbtabellen der gewählten Strecke. Der Turboregler zeigt die Füllung in H_pan1.pic.
 Klicke auf eine Grafik zum Vergrößern. Das Schachbrett kennzeichnet in der Vorschau freigestellte Flächen.</p>
 <nav>
 <input type="search" placeholder="Dateiname suchen" aria-label="Dateiname">
 <select id="category" aria-label="Gruppe"><option value="">Alle Gruppen</option></select>
-<label>Effekte auf <select id="track"></select></label>
+<label>Strecke <select id="track"></select></label>
 <select id="base" aria-label="Hintergrund">
 <option value="grid">Hell und dunkel</option><option value="50">Dunkelgrau</option>
 <option value="100">Mittelgrau</option><option value="230">Schneeweiß</option>
 <option value="raw">Rohwerte</option></select>
+<label>Turbo <input id="charge" type="range" min="0" max="100" value="55"><span id="percent"></span></label>
 </nav>
 <main><!--CARDS--></main>
 <dialog>
@@ -44,7 +45,7 @@ Klicke auf eine Grafik zum Vergrößern. Das Schachbrett kennzeichnet in der Vor
 <div id="stage"><img alt="Detail"></div>
 <small id="info"></small></dialog>
 <script>
-const [tables,effects] = /*DATA*/
+const [tables,effects,panels] = /*DATA*/
 const $ = s=>document.querySelector(s)
 const cards = [...document.querySelectorAll('.card')]
 const groups = new Set(cards.map(c=>c.dataset.section))
@@ -60,8 +61,11 @@ function filter(){
   }
   $('output').textContent = count+' von '+cards.length+' Einträgen'
 }
-function render(){
-  const [col,shd] = tables[$('#track').value].map(decode)
+function render(event){
+  const eventOnlyGauge = event?.target === $('#charge')
+  const charge = Number($('#charge').value)
+  $('#percent').textContent = charge+' %'
+  const [col,shd,pan] = tables[$('#track').value].map(decode)
   const base = $('#base').value
   function grey(v){
     let best=Infinity, id=0
@@ -74,19 +78,28 @@ function render(){
   const dark=grey(60), light=grey(175), solid=grey(Number(base))
   for(const img of document.querySelectorAll('main img')){
     img.dataset.file ??= img.getAttribute('src')
-    const encoded = effects[img.dataset.file]
+    const panel = panels[img.dataset.file]
+    if(eventOnlyGauge && img.alt.toLowerCase()!=='h_pan1.pic') continue
+    const lookup = panel ? pan : shd
+    const encoded = panel || effects[img.dataset.file]
     if(!encoded) continue
     const masks=decode(encoded), canvas=document.createElement('canvas')
     const visible=[...new Set(masks)].filter(m=>m!==0)
-    const mixed=visible.filter(m=>shd.subarray(m*256,m*256+256).some(x=>x!==shd[m*256]))
-    img.dataset.summary=mixed.length+' von '+visible.length+' Maskenwerten hängen vom Hintergrund ab. Null lässt die Farbe stehen.'
+    const mixed=visible.filter(m=>lookup.subarray(m*256,m*256+256).some(x=>x!==lookup[m*256]))
+    img.dataset.summary=(panel?'PAN · ':'SHD · ')+mixed.length+' von '+visible.length+' Maskenwerten hängen vom Hintergrund ab. Null lässt die Farbe stehen.'
     img.title=img.dataset.summary
     canvas.width=256
     canvas.height=masks.length/256
     const ctx=canvas.getContext('2d'), pixels=ctx.createImageData(256,canvas.height)
+    const gauge=img.alt.toLowerCase()==='h_pan1.pic'
+    function under(i){
+      if(gauge && (i&255)>=169 && (i&255)<198 && (i>>8)>=192-charge && (i>>8)<192)
+        return pan[215*256]
+      return base==='grid' ? (((i>>5)^(i>>13))&1 ? dark : light) : solid
+    }
+    const blend=(m,bg)=>m || !panel ? lookup[256*m+bg] : bg
     for(let i=0;i<masks.length;i++){
-      const bg=base==='grid' ? (((i>>5)^(i>>13))&1 ? dark : light) : solid
-      const mask=masks[i], result=mask ? shd[256*mask+bg] : bg
+      const mask=masks[i], result=blend(mask,under(i))
       for(let j=0;j<3;j++) pixels.data[i*4+j]=base==='raw'?mask:col[3*result+j]
       pixels.data[i*4+3]=255
     }
@@ -94,8 +107,7 @@ function render(){
     img.describe=(x,y)=>{
       const i=y*256+x, m=masks[i]
       if(base==='raw')return 'Maske '+m
-      const bg=base==='grid' ? (((i>>5)^(i>>13))&1 ? dark : light) : solid
-      const result=shd[256*m+bg]
+      const bg=under(i), result=blend(m,bg)
       const rgb=Array.from(col.subarray(3*result,3*result+3),v=>v.toString(16).padStart(2,'0')).join('')
       return 'Maske '+m+' auf '+bg+' → Index '+result+' · #'+rgb
     }
@@ -108,7 +120,7 @@ for(const card of cards) card.onclick=()=>{
   current=card.querySelector('img')
   $('#stage img').src=current.src
   $('#name').textContent=current.alt
-  $('#info').textContent=effects[current.dataset.file] ?
+  $('#info').textContent=current.describe ?
     current.dataset.summary :
     'Indizierte Grafik · '+current.naturalWidth+' × '+current.naturalHeight
   scale=Math.max(1,Math.min(8,Math.floor(640/current.naturalWidth)))
@@ -127,13 +139,15 @@ $('#minus').onclick=()=>{scale=Math.max(0.25,scale/2);zoom()}
 $('#plus').onclick=()=>{scale=Math.min(32,scale*2);zoom()}
 $('#close').onclick=()=>$('dialog').close()
 $('input').oninput=$('#category').onchange=filter
-$('#track').onchange=$('#base').onchange=render
+$('#charge').oninput=$('#track').onchange=$('#base').onchange=render
 function overview(){
   const all=location.hash==='#overview'
   document.body.classList.toggle('all',all)
   $('a').textContent=all?'Zurück zur Suche':'Gesamtansicht'
   $('a').href=all?'#':'#overview'
-  if(all){$('input').value=$('#category').value=''}
+  $('input').value=''
+  $('#category').value=location.hash==='#hud'?'HUD':''
+  if(location.hash==='#explosion') $('input').value='BOOM.TEX'
   filter()
 }
 window.onhashchange=overview

@@ -12,10 +12,10 @@ import tempfile
 import wave
 
 if __package__:
-    from .import_overlay import overlay, particle_masks, splash_frames
+    from .import_overlay import instrument_data, overlay, particle_masks, splash_frames
     from . import import_cars, import_levels as levels, import_physics as physics
 else:
-    from import_overlay import overlay, particle_masks, splash_frames
+    from import_overlay import instrument_data, overlay, particle_masks, splash_frames
     import import_cars
     import import_levels as levels
     import import_physics as physics
@@ -326,6 +326,7 @@ def game_assets(original, output, moves=None, game=None):
     updates[output / "panel.vqf"] = overlay(original)
     updates[output / "particles.vqa"] = particle_masks(original)
     exe = (original / "Blei_win.exe").read_bytes()
+    updates[output / "instruments.vqa"] = instrument_data(original, exe, levels.TRACKS)
     updates[output / "splash.vqa"] = splash_frames((original / "GENERAL/LIGHT.TEX").read_bytes(), exe)
     updates[output / "bolt.vqb"] = physics.lightning(exe)
     updates[output / "class.vqa"] = race_classes(original / "fun_win.btz")

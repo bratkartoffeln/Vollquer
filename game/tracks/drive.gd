@@ -149,6 +149,7 @@ func choose(i: int, mirror := false) -> bool:
 		actor.rolling_rock = i==5 and actor.kind==300
 		actor.setup_model()
 	trails.bind_palette(level.shade,level.layers.remap if level.layers else null)
+	hud.panel.bind(i,level.shade)
 	camera.bind_course(level)
 	free_line = Line.new(level.route,level)
 	free_distance = 0
@@ -732,6 +733,8 @@ func _advance_course(dt: float, grid: bool) -> void:
 	for actor in level.actors:
 		actor.move(motion,dt)
 	weather.advance(car,level.clock,dt,drivers)
+	var gear := 0 if car.reversing else (car.gear if car.handling else (2 if hud.speed>=100 else 1))
+	hud.panel.advance(dt,gear,car.systems.energy,car.systems.boosting)
 
 func _physics_process(dt: float) -> void:
 	if not car:
@@ -923,7 +926,9 @@ func _process(dt: float) -> void:
 	if panel.sheet:
 		panel.speed = hud.speed
 		panel.tick = car.systems.tick
-		panel.energy = maxi(hud.charge,roundi(99.0*car.systems.burst/Systems.BURST))
+		panel.free_drive = not hud.racing
+		if not panel.paint or not car.handling:
+			panel.energy = maxi(hud.charge,roundi(99.0*car.systems.burst/Systems.BURST))
 		panel.timer = race.time if hud.racing else level.clock
 		panel.lap_time = race.time-race.lap_start if hud.racing else level.clock
 		panel.rank = 0

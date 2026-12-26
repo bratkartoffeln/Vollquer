@@ -62,11 +62,13 @@ def catalogue(source, out):
         prefix = f"levels/{track}/{track}."
         palette = files[prefix+"col"].read_bytes()[8:]
         shd = files[prefix+"shd"].read_bytes()
-        if len(palette) != 768 or len(shd) != 65536:
+        pan = files[prefix+"pan"].read_bytes()
+        if len(palette) != 768 or len(shd) != 65536 or len(pan) != 65536:
             raise ValueError(track)
-        tables[track] = [encode(palette), encode(shd)]
+        tables[track] = [encode(palette), encode(shd), encode(pan)]
     cards = []
     effects = {}
+    panels = {}
     for i, (name, path) in enumerate(sorted(files.items())):
         ext = path.suffix.lower()
         data = path.read_bytes()
@@ -78,6 +80,8 @@ def catalogue(source, out):
         if ext == ".pic":
             width, height = struct.unpack_from("<HH", data, 6)
             pixels = data[846:]
+            if width == 256 and name in {"h_pan1.pic", "h_pan2.pic", "h_signs.pic"}:
+                panels[image] = encode(pixels)
             section = "Menü" if name.startswith("baltazar/") else "HUD"
             if name.startswith("levels/"):
                 section, palette, key = "Vorschau", data[72:840], False
@@ -116,7 +120,7 @@ def catalogue(source, out):
     order = ["Effekte", "Fahrzeuge", "Strecken", "HUD", "Vorschau", "Schrift", "Menü", "Menüeffekte", "Tabellen"]
     cards.sort(key=lambda c: order.index(c[0]))
     template = Path(__file__).with_name("graphic_atlas.html").read_text(encoding="utf-8")
-    page = template.replace("/*DATA*/", json.dumps([tables, effects])).replace(
+    page = template.replace("/*DATA*/", json.dumps([tables, effects, panels])).replace(
         "<!--CARDS-->", "\n".join(card for _, card in cards))
     (out/"index.html").write_text(page, encoding="utf-8")
     return len(cards)
