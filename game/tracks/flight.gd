@@ -3,6 +3,7 @@ extends RefCounted
 const Level = preload("level.gd")
 const STEP := 1.0/72.0
 const UNIT := 0.021
+const STEP_UP := 35*UNIT
 const GRAVITY := 0.2
 const TRAVEL := preload("handling.gd").TRAVEL
 const NOSE_RATE := 0.01
@@ -13,6 +14,7 @@ var previous := Vector3.ZERO
 var phase := 0.0
 var ground := NAN
 var rocks := 0
+var rail_side := 0 # Same bit order as the two rear probes.
 var rear_point := Vector3.ZERO
 var rear_normal := Vector3.ZERO
 var landing_step := 0
@@ -45,10 +47,18 @@ static func limit(down: float, kmh: float) -> float:
 		return 0
 	return down
 
-func _probe(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, kmh: float, landing := false) -> bool:
+static func height_range(kmh: float) -> float:
+	return (100+kmh*0.5)*UNIT
+
+func _probe(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, kmh: float, landing_y := -INF) -> bool:
 	var ray := PhysicsRayQueryParameters3D.create(Vector3.ZERO,Vector3.ZERO,1|Level.CROSSING)
 	var heights := PackedFloat64Array([0,0,0,0])
 	var invalid := 0
+	var reach := height_range(kmh)
+	# If the body is already below the far edge, the front probes
+	# must still see the road above it when checking a short jump.
+	var landing := is_finite(landing_y)
+	var above := maxf(reach,landing_y-at.y)+STEP_UP if landing else 2.0
 	var scale := 1+kmh/220
 	var compact := false
 	# If any probe leaves the upper road, retry all four at half reach.
@@ -57,16 +67,16 @@ func _probe(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, kmh: 
 		rocks = 0
 		for i in 4:
 			var p := at+corners[i].rotated(Vector3.UP,heading)*scale
-			ray.from = p+Vector3.UP*2
+			ray.from = p+Vector3.UP*above
 			ray.to = p-Vector3.UP*40
 			var hit := space.intersect_ray(ray)
 			var y: float = hit.position.y if hit else NAN
 			if not hit or hit.collider.has_meta("contact_code") or hit.normal.y<0.45 \
-					or (is_finite(ground) and absf(y-ground)>(100+kmh*0.5)*UNIT):
+					or (is_finite(ground) and absf(y-ground)>reach):
 				invalid |= 1<<i
 			if hit and hit.collider.get_meta("contact_code",0)==110:
 				rocks |= 1<<i
-				if i==0:
+				if i==0 or (i==1 and rocks==2):
 					rear_point = hit.position
 					rear_normal = hit.normal
 			heights[i] = y
@@ -140,19 +150,34 @@ func approach(space: PhysicsDirectSpaceState3D, index: int, point: Vector3, prio
 func start(heading: float, rotation_rate: float, nose: float, roll: float) -> void:
 	reset()
 	landing_step = 0
+	rail_side = 0
 	rocks = 0
 	yaw = heading
 	spin = rotation_rate
 	pitch = nose
 	bank = roll
 
-func descend(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, speed: float,
-		steps: float, down: float) -> bool:
-	if floori(steps)<=landing_step:
+func hits_rock(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, speed: float,
+		tick: int, down: float, landing_y: float) -> bool:
+	if tick<=landing_step:
 		return false
-	landing_step = floori(steps)
+	landing_step = tick
 	rate = down
-	return _probe(space,at,heading,speed*3.6,true)
+	var prior := ground
+	var was_on_rock := rear_on_rock()
+	if not _probe(space,at,heading,speed*3.6,landing_y) or at.y>ground:
+		return false
+	# Windows 0x423bc0 also checks for a rise of more than 35 units.
+	# Require a real rock contact across seams in the imported mesh.
+	# When the rear clears the face between samples the centre may
+	# already be too far below the road for the short landing ray.
+	var deep := was_on_rock and ground-at.y>STEP_UP
+	return rear_on_rock() or (((rocks & 3)!=0 or deep) and is_finite(prior) and ground-prior>STEP_UP)
+
+func rear_on_rock() -> bool:
+	# After a side impact the trailing corner on that side can still
+	# catch the edge, even if the other corner has cleared the gap.
+	return (rocks & 3)==3 or (rocks & rail_side)!=0
 
 func nose_at(steps: float) -> float:
 	# Test the previous angle before adding the last increment.

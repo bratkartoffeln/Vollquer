@@ -44,6 +44,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.31 · Anfahrt und Absprung](reports/0.0.31/README.md) vergleicht elf Anfahrten von Coop und Schulbus direkt mit der Windows-Fassung. Landung und Absturz stimmen in diesen Fällen überein. Die Aufsetzpunkte weichen bis zu 3,75 m ab. Die übrigen Fahrzeuge und die Sprünge in Kanada und den USA brauchen weitere Vergleichsfahrten ohne Gas.
 
+[0.0.32 · Leitplanken und Landungen](reports/0.0.32/README.md) ergänzt 14 Windows-Vergleiche aus Kanada und den USA. Alle 25 Anfahrten auf sieben Strecken enden wie im Original. Die stärkste Abweichung beim Aufsetzen beträgt 3,50 m, ab dem gemessenen Flugzustand auf den beiden neuen Kursen 1,21 m. Offene Punkte sind die Wirkung der Steigung unter Last, die exakte Eingabeverzögerung und das Fahrverhalten der Gegner an Sprüngen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

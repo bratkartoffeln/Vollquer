@@ -83,6 +83,7 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 	if speed==43 and angle==0 and not miss:
 		runs += 1
 		if car.systems.landings==before and (coasting or (narrow and car.systems.wreck_reason=="Am Felsen abgestürzt")):
+			check(not car.systems.wreck_reason.is_empty() or drive.flight_hits>0,"Aufprall vor dem Rücksetzen "+name)
 			short_jumps += 1
 			miss = true
 			print("Zu kurz | ",name," | ",car.systems.wreck_reason)

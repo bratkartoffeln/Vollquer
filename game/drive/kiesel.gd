@@ -412,6 +412,10 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	if systems.boosting and not locked and brake == 0 and not reversing:
 		drive += handling.turbo_pull(speed,systems.classic_turbo,gas>0)
 	drive = minf(drive,traction)
+	# Coasting on a ramp, from 0x4227e4 and 0x40e75f. The original
+	# angles use map heights before conversion to Godot units.
+	if flight.ramp>=0 and throttle==0 and not systems.boosting:
+		drive += sin(flight.pitch)*9.81*(1.0 if surface_mean>0.4 else 4.0)
 	var yaw: float
 	var target: Vector3
 	if locked:
