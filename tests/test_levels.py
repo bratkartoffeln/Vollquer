@@ -47,6 +47,15 @@ class LevelTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             importer.match_palette(palette, [cube[:-1]])
 
+    def test_camera_codes_follow_road_order(self):
+        plc = bytearray(4+3*20)
+        for i, flags in enumerate((0x02140003, 0x070b0004, 0x05050005)):
+            struct.pack_into("<I", plc, 8+20*i, flags)
+        self.assertEqual(importer.camera_codes(plc, [1, 0, 2]), bytes([11, 20, 5]))
+        plc[10] = 21
+        with self.assertRaises(ValueError):
+            importer.camera_codes(plc, [0])
+
     def test_animation_tiles_preserve_phase_and_repetitions(self):
         def frame(page, u):
             return (17, 0, 0, 0, u, 0, 0, 0, 0, 0, 0, page)

@@ -1,16 +1,19 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled, fog_disabled;
+render_mode world_vertex_coords, unshaded, cull_disabled, fog_disabled;
 
 #include "tiles.gdshaderinc"
 uniform sampler2D atlas : source_color, filter_nearest, repeat_disable;
+uniform vec2 elevation = vec2(1.0,0.0);
 uniform vec3 driver;
 uniform vec2 heading;
 uniform bool overview;
+uniform bool cutaway = true;
 uniform float mist;
 varying vec3 world;
 
 void vertex() {
-	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	VERTEX.y = VERTEX.y * elevation.x + elevation.y;
+	world = VERTEX;
 	if (UV.x >= 0.0) {
 		UV = frame_uv(UV, textureSize(atlas, 0));
 	}
@@ -31,9 +34,7 @@ void fragment() {
 	if (!overview) {
 		// Cut a sight line through roofs and upper road decks.
 		vec3 rel = world - driver;
-		vec3 ray = normalize(CAMERA_POSITION_WORLD - driver);
-		vec3 offset = rel - ray * dot(rel, ray);
-		if (rel.y > 1.3 && dot(offset, offset) < 20.25) {
+		if (cutaway && covers_driver(rel, CAMERA_POSITION_WORLD - driver)) {
 			discard;
 		}
 		vec2 local = vec2(dot(rel.xz, heading), dot(rel.xz, vec2(-heading.y, heading.x)));

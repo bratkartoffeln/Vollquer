@@ -1,0 +1,163 @@
+extends "../drive/chase.gd"
+## The imported courses use a 36 Hz chase camera with a moving pivot.
+const Level = preload("level.gd")
+const UNIT := 0.045
+const MAP_Y := 0.021
+const FOV := 2.0*rad_to_deg(atan(9.0/16))
+const CELL := 12.0
+var sector := -1
+var timer := 0.0
+var elevation := 400.0
+var adjustment := 0.0
+var tilt := 0.0
+var accident := 0.0
+var distance_units := 400
+var pivot := 0.0
+var arm := 0.0
+var azimuth := 0.0
+var angle := 42.0
+var behind := 200.0
+var previous := Vector3.ZERO
+var prior_arm := 0.0
+var prior_yaw := 0.0
+var cells := {}
+var terrain := Transform3D.IDENTITY
+
+# Keep physics in its existing map coordinates. Project scenery vertically
+# around this driver's wheels and move the other vehicle models as a unit.
+func scenery(enabled: bool) -> void:
+	terrain = Transform3D.IDENTITY
+	if enabled:
+		terrain.basis.y.y = UNIT/MAP_Y
+		terrain.origin.y = ground_y*(1-UNIT/MAP_Y)
+
+func vehicle(node: Node3D) -> void:
+	if not is_instance_valid(node) or not node.visible:
+		return
+	var pose := node.get_global_transform_interpolated()
+	var delta := pose.basis.inverse()*(terrain*pose.origin-pose.origin)
+	for part: Node3D in node.get_children():
+		if part.has_meta("mount"):
+			part.position = part.get_meta("mount")+delta
+
+func reset(yaw: float) -> void:
+	super.reset(yaw)
+	timer = 0
+	sector = -1
+	adjustment = 0
+	accident = 0
+	tilt = 0
+	distance_units = 400
+	azimuth = yaw
+	arm = yaw
+	pivot = 400
+	behind = 200
+	angle = 42
+	_snapshot()
+
+func grid() -> void:
+	pivot = 1400
+	tilt = 450
+	angle = 87
+	_snapshot()
+
+func _snapshot() -> void:
+	previous = Vector3(pivot,behind,angle)
+	prior_yaw = azimuth
+	prior_arm = arm
+
+# Index wheel contacts locally. A nearest-centre lookup would switch camera
+# settings under a bridge or on the adjacent arm of a fork.
+func bind_course(level: Level) -> void:
+	cells.clear()
+	if level.sectors.size()*3!=level.road.size():
+		return
+	for i in level.sectors.size():
+		if level.sectors[i]<0:
+			continue
+		var j := i*3
+		var lo := level.road[j].min(level.road[j+1]).min(level.road[j+2])/CELL
+		var hi := level.road[j].max(level.road[j+1]).max(level.road[j+2])/CELL
+		if hi.x-lo.x>32 or hi.z-lo.z>32:
+			continue
+		for x in range(floori(lo.x),floori(hi.x)+1):
+			for z in range(floori(lo.z),floori(hi.z)+1):
+				var key := Vector2i(x,z)
+				if not cells.has(key):
+					cells[key] = []
+				cells[key].append(i)
+
+func locate(level: Level, point: Vector3) -> int:
+	if not point.is_finite():
+		return -1
+	var key := Vector2i(floori(point.x/CELL),floori(point.z/CELL))
+	var probe := Vector3.UP*0.12
+	for i: int in cells.get(key,[]):
+		var j := i*3
+		if Geometry3D.segment_intersects_triangle(point+probe,point-probe,
+				level.road[j],level.road[j+1],level.road[j+2])!=null:
+			return level.sectors[i]
+	return -1
+
+static func offset(code: int) -> float:
+	if code<0 or code>20:
+		return 0
+	return (code-10)*50 if code>10 else -code*50
+
+# Height and distance are in original map units, tilt in tenths of a degree.
+# The arm uses the old heading. Only then does the view turn toward the car.
+func step(yaw: float, y: float, nose: float, kmh: float, road: float, code: int,
+		starting: bool, crash: bool) -> void:
+	_snapshot()
+	arm = azimuth
+	behind = distance_units*0.5
+	azimuth = lerp_angle(azimuth,yaw,0.125)
+	accident = lerpf(accident,150,1.0/30) if crash else accident*0.98
+	var across := sin(azimuth-road)
+	var side := 100*across*across
+	var delay := 25.0 if starting else 10.0
+	var body := y/MAP_Y+5
+	var old_height := elevation-body
+	tilt += (0.5*(old_height-400)+3*side+rad_to_deg(nose)*2-tilt)/delay
+	angle = 42+(tilt+accident)*0.1
+	# Both tests are intentional. The original corrects an overshoot on
+	# the way up immediately, and one on the way down on the next step.
+	var target := offset(code)
+	if adjustment<target:
+		adjustment += kmh/3
+	if adjustment>target:
+		adjustment -= kmh/3
+	pivot = maxf(200,old_height+(400+2*side-adjustment-old_height)/delay)
+	elevation = body+pivot
+	distance_units = int(distance_units+0.1*(400-2*side-distance_units))
+
+func advance(dt: float, level: Level, contact: Vector3, yaw: float, y: float,
+		nose: float, kmh: float, starting: bool, crash: bool) -> void:
+	if sector<0:
+		sector = locate(level,contact)
+		if sector<0:
+			sector = level.route.size()-1
+		elevation = y/MAP_Y+5+pivot
+	timer += dt*36
+	while timer>=1-1e-8:
+		timer -= 1
+		var found := locate(level,contact)
+		if found>=0:
+			sector = found
+		var road := level.recovery_angles[sector] if sector>=0 and sector<level.recovery_angles.size() else yaw
+		var code := level.camera_codes[sector] if sector>=0 and sector<level.camera_codes.size() else 0
+		step(yaw,y,nose,kmh,road,code,starting,crash)
+
+func present(center: Vector3, rear: bool) -> void:
+	var t := clampf(timer,0,1)
+	var values := previous.lerp(Vector3(pivot,behind,angle),t)
+	var turn := PI if rear else 0.0
+	var direction := Vector3.BACK.rotated(Vector3.UP,lerp_angle(prior_arm,arm,t)+turn)
+	heading = lerp_angle(prior_yaw,azimuth,t)
+	ground_y = center.y
+	# Vehicle meshes use uniform units. Keep the arm in their scale even
+	# though road elevations use a separate scale in the physics scene.
+	height = values.x*UNIT
+	position = center+Vector3.UP*(height+5*MAP_Y)+direction*values.y*UNIT
+	rotation = Vector3(-deg_to_rad(values.z),heading+turn,0)
+	fov = FOV

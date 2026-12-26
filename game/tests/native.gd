@@ -19,7 +19,7 @@ const Duel = preload("../classic/duel.gd")
 func duel() -> void:
 	var pair := load("res://classic/duel.tscn").instantiate() as Duel
 	root.add_child(pair)
-	for i in 380:
+	for i in ceili(pair.players[0].race.duration*120)+20:
 		await physics_frame
 	check(pair.players.size()==2 and pair.players[0].race.state==Race.RUNNING,"Duell")
 	for i in 2:
@@ -99,7 +99,7 @@ func run() -> void:
 	await shot("auswahl")
 	keypress(KEY_ENTER)
 	check(game.race.state==Race.GRID,"Start")
-	for i in 380:
+	for i in ceili(game.race.duration*120)+20:
 		await physics_frame
 	pedals(1,0,0)
 	for i in 130:

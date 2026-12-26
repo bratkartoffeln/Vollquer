@@ -1,17 +1,20 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled, fog_disabled, depth_draw_never;
+render_mode world_vertex_coords, unshaded, cull_disabled, fog_disabled, depth_draw_never;
 #include "tiles.gdshaderinc"
 
 uniform sampler2D background : hint_screen_texture, filter_nearest, repeat_disable;
 uniform sampler2D indices : filter_nearest, repeat_disable;
 uniform sampler2D cube : filter_nearest, repeat_disable;
 uniform sampler2D shades : source_color, filter_nearest, repeat_disable;
+uniform vec2 elevation = vec2(1.0,0.0);
 uniform vec3 driver;
 uniform bool overview;
+uniform bool cutaway = true;
 varying vec3 world;
 
 void vertex() {
-	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	VERTEX.y = VERTEX.y * elevation.x + elevation.y;
+	world = VERTEX;
 	vec2 uv = UV.x < 0.0 ? UV + vec2(2.0,0.0) : UV;
 	UV = frame_uv(uv, textureSize(indices, 0));
 }
@@ -21,13 +24,8 @@ void fragment() {
 	if (mask == 0) {
 		discard;
 	}
-	if (!overview && world.y > driver.y + 1.3) {
-		vec3 rel = world - driver;
-		vec3 ray = normalize(CAMERA_POSITION_WORLD - driver);
-		vec3 offset = rel - ray * dot(rel, ray);
-		if (dot(offset, offset) < 20.25) {
-			discard;
-		}
+	if (cutaway && !overview && covers_driver(world-driver, CAMERA_POSITION_WORLD-driver)) {
+		discard;
 	}
 	// The compatibility renderer already supplies display-space RGB.
 	vec3 rgb = textureLod(background, SCREEN_UV, 0.0).rgb;

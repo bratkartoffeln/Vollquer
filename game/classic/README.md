@@ -10,6 +10,9 @@ Bei einem verfehlten Sprung zählt der Abschnitt der Absprungrampe. Bei einem St
 
 ## Spiel anpassen
 
+- Die Startkamera sinkt während der Ampelphase zum Wagen. Rot, Rot-Gelb und Grün verwenden die importierten Ampelbilder und zwei Signaltöne. Die Startdauer unter classic/rules.tres lässt sich mit Countdown Seconds ändern. Die Vorgabe entspricht 200 Schritten bei 36 Hz.
+- Camera Codes am Wurzelknoten jeder Streckenszene enthält zuerst die Hauptstrecke und anschließend die Abzweigungen in der Reihenfolge von Recovery und SideRecovery. 0 steht für die normale Kamerahöhe. 1 bis 10 heben den Blickpunkt an, 11 bis 20 senken ihn ab. Der Übergang hängt vom Tempo ab.
+
 - Unter geometry liegen die Ressourcen mit der Endung _layers.res. Ticks Per Frame zählt Schritte zu je 1/36 Sekunde pro Texturbild. In der Karibik ergeben zwei Schritte 18 Bilder pro Sekunde. Die Felder Masks, Conversion und Colors enthalten die Originalindizes, die Farbumrechnung und die Schattierungsfarben. Die Zuordnung zu den Flächen hängt von der Reihenfolge der Dreiecke und beweglichen Objekte ab. Nach einem Umbau dieser Reihenfolge die Strecke neu konvertieren.
 
 - Die Gischt verwendet elf Bilder mit je 64 × 64 Pixeln untereinander in assets/splash.png und den Aufprallton assets/splash.wav. Die Form und die Bildfolge stehen in tracks/splash.gd. Die Gischt erscheint bei Flugkontakt mit der Wasserfläche 131. Der Fahrer, die Gegner und beide Ansichten im Duell sehen denselben Ablauf.

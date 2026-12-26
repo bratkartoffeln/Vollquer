@@ -25,6 +25,8 @@ var time := 0.0
 var lap_start := 0.0
 var best := INF
 var countdown := 0.0
+var duration := Fleet.Rules.START_SECONDS
+var light := -1
 var unlock := 0
 var config := ConfigFile.new()
 var save_path := "user://serie.cfg"
@@ -144,13 +146,16 @@ func start() -> void:
 	host.car.reset_at(grid.origin+Vector3.UP*(host.car.height+0.16),0,yaw)
 	host.car.reset_physics_interpolation()
 	host.camera.reset(yaw)
+	host.camera.grid()
 	host.camera.ground_y = grid.origin.y
 	host.restored_at = grid.origin
 	host.weather.enabled = obstacles or mode==CUP
 	for actor in host.level.actors:
 		if actor.kind in [300,302,303,304,305,357]:
 			actor.visible = host.weather.enabled
-	countdown = host.fleet.rules.countdown_seconds if host.fleet.rules else 3.0
+	duration = maxf(0.5,host.fleet.rules.countdown_seconds) if host.fleet.rules else Fleet.Rules.START_SECONDS
+	countdown = duration
+	light = -1
 	time = 0
 	lap_start = 0
 	last_lap = 0
@@ -199,6 +204,7 @@ func complete_lap() -> void:
 			var n: int = Fleet.ORDER[slot]*5+j
 			part.mesh = host.fleet.meshes[n]
 			part.position = host.fleet.offsets[n]+Vector3.UP*host.car.radius
+			part.set_meta("mount",part.position)
 	recording.clear()
 	lap_start = time
 	field.completed += 1
@@ -233,13 +239,20 @@ func step(dt: float) -> bool:
 	queue_redraw()
 	if state == GRID:
 		countdown -= dt
-		if countdown<=0:
+		var stage := mini(3,floori(4*(1.0-countdown/duration)+1e-8)-1)
+		if light!=stage:
+			light = stage
+			if light>0 and host.fx and host.seat!=2:
+				host.fx.signal_light(light==3)
+		if countdown<=1e-8:
 			state = RUNNING
 			host.car.freeze = false
 		return false
 	if state != RUNNING:
 		return false
 	time += dt
+	if time>=50.0/36:
+		light = -1
 	if eliminated_time >= 0:
 		if time-eliminated_time > 0.75:
 			finish()
@@ -318,16 +331,13 @@ func _draw() -> void:
 			var path := field.effects[i].returning
 			if path and not path.water and host.hud.panel.sheet:
 				var age := roundi(path.elapsed*120)
-				var impact := path.origin.origin
+				var impact: Vector3 = host.camera.terrain*path.origin.origin
 				if age<host.hud.panel.BLAST_TICKS and host.camera.is_position_in_frustum(impact):
 					var size := clampf(22.0/host.camera.position.distance_to(impact),0.25,1.0)
 					host.hud.panel.blast(self,host.camera.unproject_position(impact),age,size)
 			var pos: Vector2 = host.hud.project(point)
 			draw_circle(pos,4,Color("ff5137") if field.bomb==i else mint)
-	if state==GRID or time < 0.7:
-		box(504,198,272,93)
-		for i in 3:
-			draw_circle(Vector2(555+i*85,246),26,mint if state==RUNNING else (Color("ff493b") if countdown<=3-i else Color("3c4651")))
+	host.hud.panel.start_lights(self,light,Vector2(640,92),1.2)
 	var detail := "Runde   %d / %d" % [mini(field.completed+1,laps),laps]
 	if mode==PURSUIT:
 		detail = "Bombe!   Überholen!" if field.bomb==0 else "%d übrig" % field.order.size()
@@ -337,8 +347,9 @@ func _draw() -> void:
 	label(32,208,detail,20,gold)
 	if field.bomb>=0 and host.hud.panel.sheet:
 		var node: Node3D = host.car if not field.bomb else field.cars[field.bomb]
-		if node.visible and not host.camera.is_position_behind(node.position):
-			var fire: Vector2 = host.camera.unproject_position(node.position+node.basis.z*2.0)
+		var at: Vector3 = host.camera.terrain*node.position if field.bomb else node.position
+		if node.visible and not host.camera.is_position_behind(at):
+			var fire: Vector2 = host.camera.unproject_position(at+node.basis.z*2.0)
 			var frame := 4+int(time*20)%4
 			draw_texture_rect_region(host.hud.panel.sheet,Rect2(fire-Vector2(35,35),Vector2(70,70)),
 				Rect2(768+64*(frame%4),64,64,64))

@@ -69,12 +69,15 @@ func _draw() -> void:
 	draw_circle(marker,6,INK)
 	draw_circle(marker,4,GOLD)
 	draw_line(marker,marker+Vector2.UP.rotated(-yaw)*11,GOLD,3,true)
-	draw_rect(Rect2(20,656,1240,44),INK)
 	var cars := "C/V  Importwagen    F1–F3  Vollquer" if fleet else "F1–F3  Wagen"
 	var view := "G  Fahren" if inspect_car else "G  Ansicht"
-	if racing:
-		_text(Vector2(38,684),title+"      ·      Shift   Turbo      R   Zurücksetzen      Esc   Pause",17,MINT)
-	else:
+	if not racing and panel.sheet and panel.visible:
+		draw_rect(Rect2(20,656,362,44),INK)
+		_text(Vector2(38,684),"M   Karte und Tasten       Esc   Menü",17)
+		draw_rect(Rect2(1060,656,200,44),INK)
+		_text(Vector2(1078,684),"ENTER   Rennen" if has_races else "FREIE FAHRT",17,MINT)
+	elif not racing:
+		draw_rect(Rect2(20,656,1240,44),INK)
 		_text(Vector2(38,684),"1–7  Strecke    "+cars+"    "+view+"    R  Reset    Shift  Turbo    M  Karte    Esc  Menü",17)
 		_text(Vector2(1068,684),"ENTER   Rennen" if has_races else "FREIE FAHRT",17,MINT)
 	if expanded:

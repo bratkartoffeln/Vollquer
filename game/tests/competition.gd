@@ -71,7 +71,7 @@ func run() -> void:
 	await ticks(32)
 	await snap("start")
 	check(race.field.order.size()==6 and race.field.profiles.size()==42,"Fahrer")
-	await ticks(340)
+	await ticks(ceili(race.countdown*120)+12)
 	pedals(1,0,0)
 	await ticks(84)
 	Input.action_press("boost")
@@ -92,11 +92,11 @@ func run() -> void:
 	race.obstacles = false
 	race.start()
 	check(not drive.weather.enabled,"Hindernisse aus")
-	await ticks(370)
+	await ticks(ceili(race.countdown*120)+10)
 	await lap()
 	check(race.state==Race.RESULTS and race.best<INF and race.samples.size()>10,"Geist gespeichert")
 	race.start()
-	await ticks(370)
+	await ticks(ceili(race.countdown*120)+10)
 	check(race.ghost.visible,"Geist geladen")
 	race.mode = Race.CUP
 	race.track = 0

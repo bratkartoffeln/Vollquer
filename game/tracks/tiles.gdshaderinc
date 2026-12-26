@@ -2,6 +2,15 @@
 uniform sampler2D tiles : filter_nearest, repeat_disable;
 uniform int frame = -1;
 
+// Only open the portion of a roof between the camera and the car.
+// Taper toward the eye so nearby walls beside the driver remain intact.
+bool covers_driver(vec3 rel, vec3 eye) {
+	float t = dot(rel,eye) / max(dot(eye,eye),0.001);
+	vec3 offset = rel - t * eye;
+	float radius = 3.1 * (1.0 - t);
+	return rel.y > 1.3 && t > 0.1 && t < 1.0 && dot(offset,offset) < radius*radius;
+}
+
 vec2 frame_uv(vec2 uv, ivec2 size) {
 	if (frame < 0) {
 		return uv;

@@ -54,6 +54,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.36 · Streckenfarben und Animationen](reports/0.0.36/README.md) nutzt auf allen sieben Strecken die Schattierungstabellen für 3.594 Dreiecke und liest die Bildfolgen aus den Abschnitten vom Typ 250. Die Karibikprüfung zeigt 16 verschiedene Wellenbilder und die anschließende Wiederholung. Überschneidungen mehrerer durchscheinender Flächen bleiben angenähert.
 
+[0.0.37 · Kamera und Rennstart](reports/0.0.37/README.md) liest die Kameravorgaben für 1.519 Abschnitte aus den PLC-Dateien. Die Klassikansicht verwendet die Bewegungsregeln der Windows-Fassung und gibt das Rennen nach 200 Takten mit Originalgrafik und Ton frei. Die Sicht unter Brücken und die Übergänge an Gabelungen sind noch angenähert.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
