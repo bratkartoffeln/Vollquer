@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 26.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.24 · [Flugbahn und Landung](reports/0.0.24/README.md)** – Vor dem Wasserfall in Kanada gerade ausrichten und Tempo halten. Die elf Rampen übernehmen Geschwindigkeit, Richtung und Neigung der Fahrbahn. Wer zu langsam ist oder schräg abspringt, kann die Gegenseite verfehlen. Gang und Turboladung bleiben beim Aufsetzen erhalten.
+
 **0.0.23 · [Sprünge auf Abzweigungen](reports/0.0.23/README.md)** – Auf Snake Island kreuzen sich die Sprünge über das Wasser. Yodel Peaks und Cape Thor erhalten je zwei weitere Absprünge. Alle elf Fahrzeuge haben die elf Sprünge auf normalen und gespiegelten Strecken bestanden. Die neue lokale Karte liegt unter `build/strecken/absturz23/index.html`.
 
 **0.0.22 · [Nebenwege und Fahrtrichtung](reports/0.0.22/README.md)** – Die Klassik-Fassung rekonstruiert 15 Abzweigungen aus den lokalen Streckendaten. Nach einer Explosion bleibt der Wagen auf seinem Nebenweg oder kehrt an der Einmündung zur Hauptroute zurück. Die Karte unter `build/strecken/absturz22/index.html` zeigt die neuen Ziele.

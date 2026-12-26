@@ -173,6 +173,10 @@ func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 	steering = 0.0
 	contacts = 0
 	airborne_force = false
+	reset_wheels(speed)
+	reset_physics_interpolation()
+
+func reset_wheels(speed: float) -> void:
 	for w in wheels:
 		w.rotation = Vector3.ZERO
 		w.spin = speed / radius
@@ -195,7 +199,6 @@ func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 			w.slip_vec = Vector2.ZERO
 			w.y_force = 0.0
 			w.spring_curr_length = travel - sag
-	reset_physics_interpolation()
 
 func drive_input(dt: float, gas: float, brake: float, steer: float, handbrake: bool) -> void:
 	var forward := -linear_velocity.dot(global_basis.z)

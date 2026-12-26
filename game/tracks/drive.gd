@@ -36,9 +36,9 @@ var orbit := 0.0
 var jump := -1
 var takeoff := Vector3.ZERO
 var takeoff_yaw := 0.0
-var duration := 0.0
+var drop := 0.0
 var elapsed_time := 0.0
-var launch_speed := 0.0
+var flight_velocity := Vector3.ZERO
 var shell_scale := Vector3.ONE
 var shell_y := 0.0
 const Moving = preload("moving.gd")
@@ -247,48 +247,95 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 
-# Match a ramp to its own landing, including gaps with a large vertical drop.
-# A short arcade arc keeps the car controllable again immediately on touchdown.
+# German Windows version, 0x423a10. Positive drop points down. One
+# horizontal step is 1/72 s, scaled by the imported track coordinates.
+const STEP := 1.0/72.0
+const TRAVEL := 21.76*0.045
+const UNIT := 0.021
+const GRAVITY := 0.2
+const STEP_UP := 35*UNIT
+
 func _launch() -> void:
 	for i in level.lips.size():
-		var across := level.landings[i]-level.lips[i]
-		across.y = 0
-		var distance := car.position.distance_to(level.lips[i])
-		if distance > 5 or car.linear_velocity.dot(across.normalized()) < 4:
+		var offset := car.position-level.lips[i]
+		if offset.length_squared() > 100 or absf(offset.y-car.height)>2:
 			continue
+		var across := (level.landings[i]-level.lips[i]).slide(Vector3.UP).normalized()
+		var planar := car.linear_velocity.slide(Vector3.UP)
+		if absf(offset.dot(across))>3 or planar.dot(across)<=0:
+			continue
+		# Confirm both the gap below the centre and the slope just
+		# behind it, even when the lip marker is several metres away.
+		var floor_point := car.position-Vector3.UP*car.height
+		var ray := PhysicsRayQueryParameters3D.create(floor_point+Vector3.UP*0.5,floor_point-Vector3.UP*0.5,1)
+		var space := get_world_3d().direct_space_state
+		if space.intersect_ray(ray):
+			continue
+		var behind := planar.normalized()*1.25
+		ray.from -= behind
+		ray.to -= behind
+		var ramp := space.intersect_ray(ray)
+		if ramp.is_empty() or ramp.normal.y<0.45:
+			continue
+		var normal: Vector3 = ramp.normal
+		var kmh := planar.length()*3.6
+		drop = planar.dot(normal)/normal.y*STEP*TRAVEL/UNIT
+		if (kmh<50 and absf(drop)>4) or drop>kmh*0.05:
+			drop = 0
 		jump = i
 		takeoff = car.position
 		takeoff_yaw = car.rotation.y
-		launch_speed = clampf(car.linear_velocity.length(),16,40)
-		duration = clampf(across.length()/launch_speed,0.8,1.55)
+		flight_velocity = planar
 		elapsed_time = 0
 		car.freeze = true
+		car.contacts = 0
 		car.systems.jumps += 1
 		hud.info = "Sprung!"
 		return
 
 func _fly(dt: float) -> void:
+	var previous := car.position.y-car.height
 	elapsed_time += dt
-	var t := minf(elapsed_time/duration,1)
-	var target := level.landings[jump]+Vector3.UP*(car.height+0.18)
-	var yaw := level.directions[jump]
-	car.position = takeoff.lerp(target,t)+Vector3.UP*(t*(1-t)*16)
-	car.rotation = Vector3(0.18*cos(t*PI),lerp_angle(takeoff_yaw,yaw,t),0)
-	camera.ground_y = lerpf(takeoff.y,target.y,t)-car.height
-	if t >= 1:
+	# Closed form of d += 0.2, y -= d. Evaluate between original steps
+	# so that neither frame rate nor the Godot physics tick changes range.
+	var steps := elapsed_time/STEP
+	var fall := (drop+GRAVITY*(steps+1)*0.5)*steps*UNIT
+	var vertical := -(drop+GRAVITY*steps)*UNIT/STEP
+	car.position = takeoff+flight_velocity*TRAVEL*elapsed_time-Vector3.UP*fall
+	car.rotation = Vector3(clampf(atan2(vertical,flight_velocity.length()),-0.45,0.45),takeoff_yaw,0)
+	camera.ground_y = car.position.y-car.height
+	var bottom := car.position-Vector3.UP*car.height
+	var ray := PhysicsRayQueryParameters3D.create(
+		Vector3(bottom.x,previous+STEP_UP,bottom.z),bottom,1)
+	var road := get_world_3d().direct_space_state.intersect_ray(ray)
+	if vertical<=0 and road and road.normal.y>0.45:
+		var normal: Vector3 = road.normal
+		var forward := Vector3.FORWARD.rotated(Vector3.UP,takeoff_yaw)
+		car.position = road.position
+		car.global_basis = Basis.looking_at(forward.slide(normal),normal)
+		car.position.y += car.height/normal.y
 		car.freeze = false
-		var ray := PhysicsRayQueryParameters3D.create(target+Vector3.UP,target-Vector3.UP*2,1)
-		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
-		car.reset_at(target,launch_speed,yaw)
-		if hit:
-			var forward := -car.global_basis.z.slide(hit.normal).normalized()
-			car.look_at(target+forward,hit.normal)
-			car.linear_velocity = forward*launch_speed
+		car.linear_velocity = flight_velocity
+		if car.handling:
+			car.linear_velocity.y = minf(-vertical*0.2,15*UNIT/STEP) if -vertical>8*UNIT/STEP else vertical*0.5
+		else:
+			# The regular suspension already supplies its own rebound.
+			car.linear_velocity.y = -flight_velocity.dot(normal)/normal.y
+		car.angular_velocity = Vector3.ZERO
+		car.reset_wheels(flight_velocity.length())
 		car.systems.landings += 1
-		car.systems.energy = 100
+		last_contact = road.position
 		jump = -1
 		hud.info = ""
 		air = 0
+	elif elapsed_time>=1.4 and vertical<0:
+		# Continue as an ordinary fall, including the road probes in _fell.
+		car.freeze = false
+		car.linear_velocity = flight_velocity+Vector3.UP*vertical
+		car.angular_velocity = Vector3.ZERO
+		air = elapsed_time
+		jump = -1
+		hud.info = ""
 
 func _stunt(actor: Moving, cause := "Blitztreffer!") -> void:
 	snow = actor
@@ -504,7 +551,7 @@ func _process(dt: float) -> void:
 	elif not overview:
 		camera.surge = 1.0 if car.systems.boosting else 0.0
 		camera.follow(dt,car.get_global_transform_interpolated().origin-Vector3.UP*car.height,
-			car.linear_velocity,car.reversing,null,car.contacts >= 2 and not flipping and not snow,not seat and Input.is_action_pressed("look_back"))
+			flight_velocity if jump>=0 else car.linear_velocity,car.reversing,null,car.contacts >= 2 and not flipping and not snow,not seat and Input.is_action_pressed("look_back"))
 	hud.racing = race.state != Competition.FREE
 	hud.has_races = race.available()
 	if fx:
@@ -520,7 +567,7 @@ func _process(dt: float) -> void:
 		hud.hazard = "Nebel   ·   Sicht eingeschränkt"
 	hud.expanded = overview
 	hud.inspect_car = inspect_car
-	hud.speed = roundi(car.linear_velocity.length()*3.6)
+	hud.speed = roundi((flight_velocity if jump>=0 else car.linear_velocity).length()*3.6)
 	hud.charge = roundi(car.systems.energy)
 	hud.marker = hud.project(car.position)
 	hud.yaw = car.rotation.y

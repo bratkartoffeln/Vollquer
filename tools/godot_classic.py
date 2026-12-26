@@ -149,7 +149,8 @@ def build(engine, source, output, bundle=False):
     if output.exists() or (bundle and output.with_suffix(".zip").exists()):
         raise FileExistsError("Ziel existiert. Für einen neuen Import --output mit freiem Namen angeben.")
     output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=output.parent) as temp:
+    # Keep unpacked originals under the same Git exclusion as the final build.
+    with tempfile.TemporaryDirectory(prefix="Klassik-Godot-tmp-", dir=output.parent) as temp:
         dest = Path(temp) / "game"
         shutil.copytree(ROOT / "game", dest, ignore=shutil.ignore_patterns(".godot", "README.md"))
         (dest / "assets/menu").mkdir(parents=True)
