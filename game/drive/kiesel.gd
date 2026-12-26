@@ -19,6 +19,7 @@ const Handling = preload("../tracks/handling.gd")
 var handling: Handling
 var road_grip := 1.0
 var surface_mean := 0.0
+var flight := preload("../tracks/flight.gd").new()
 var support_tilt := Vector3.ZERO
 var ratings := Vector4.ZERO
 var shell: Node3D
@@ -174,6 +175,7 @@ func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 	shift_left = 0
 	if handling:
 		handling.reset()
+		flight.reset()
 	rpm = 950.0
 	steering = 0.0
 	contacts = 0
@@ -353,6 +355,7 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 		else:
 			wheel.last_collider = null
 		wheel.process_suspension(0,dt)
+	flight.sample(dt,ground.y/4,contacts==4)
 	if contacts:
 		road_grip /= contacts
 		surface_mean /= contacts

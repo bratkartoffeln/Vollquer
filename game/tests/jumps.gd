@@ -6,7 +6,7 @@ const COUNTS := [2,1,2,1,2,2,1]
 var drive: Drive
 var runs := 0
 
-func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss := false, gas := false) -> float:
+func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss := false, gas := false, high := false) -> float:
 	var car := drive.car
 	var lip := drive.level.lips[k]
 	var landing := drive.level.landings[k]
@@ -24,6 +24,8 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 	var crashes := car.systems.explosions
 	var yaw := atan2(-aim.x,-aim.z)
 	car.reset_at(hit.position+Vector3.UP*car.height,speed,yaw)
+	if high:
+		car.handling.gear = 2
 	car.systems.energy = 20
 	pedals(1 if gas else 0,0,0)
 	drive.camera.reset(yaw)
@@ -54,7 +56,12 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 			for i in 18:
 				down += 0.2
 				height -= down*0.021
-			var offset := drive.flight_velocity*0.25*21.76*0.045
+			var offset := Vector3.ZERO
+			for i in range(1,19):
+				var front := Vector3.FORWARD.rotated(Vector3.UP,car.flight.yaw+car.flight.spin*i/72.0)
+				var grade := front*tan(car.flight.pitch+0.01*i)+Vector3(front.z,0,front.x)*tan(car.flight.bank)
+				offset.x += drive.flight_velocity.x*cos(atan(grade.x))*21.76*0.045/72
+				offset.z += drive.flight_velocity.z*cos(atan(grade.z))*21.76*0.045/72
 			check(absf(car.position.y-height)<0.001,"Fallhöhe "+name)
 			check((car.position-drive.takeoff).slide(Vector3.UP).distance_to(offset)<0.001,"Flugweite "+name)
 		if not folder.is_empty() and not captured and drive.elapsed_time>=0.35:
@@ -91,8 +98,67 @@ func waterfall(mirror: bool) -> void:
 	check(long>short+10,"Tempo bestimmt Flugweite")
 	await trial(0,5,mirror,22.0,0.0,true)
 	await trial(0,5,mirror,43.0,0.1)
+	# One side reaches the cliff, the other only brushes the edge
+	# of the road. Neither provides support on both sides.
 	await trial(0,5,mirror,43.0,0.4,true)
+	await trial(0,5,mirror,43.0,-0.4,true)
 	print("Wasserfall | Weiten ",snappedf(short,0.1)," / ",snappedf(long,0.1)," m | Spiegel ",mirror)
+
+# Flight samples from five time trials in the supplied Windows version.
+# The first observed airborne state isolates flight from the approach.
+func reference(course: int, slot: int, point: Vector3, down: float, nose: float, bank: float,
+		speed: Vector3, ticks: int, delta: Vector2, reason: String) -> void:
+	var sim := Drive.Flight.new()
+	var yaw := atan2(-speed.x,-speed.z)
+	sim.start(yaw,0,nose,bank)
+	var end := ticks/72.0
+	var path := sim.travel(speed,0,end)
+	var name: String = Level.FILES[course]+" "+str(slot)+" / "+str(ticks)
+	check(Vector2(path.x,path.z).distance_to(delta)<0.001,"Windows-Flugweg "+name)
+	var sum := Vector3.ZERO
+	var t := 0.0
+	while t<end:
+		var to := minf(t+1.0/120,end)
+		sum += sim.travel(speed,t,to)
+		t = to
+	check(sum.distance_to(path)<0.001,"120 Hz "+name)
+	for mirror in [false,true]:
+		var sign_x := -1 if mirror else 1
+		check(drive.choose(course,mirror),"Referenzstrecke")
+		drive.weather.enabled = false
+		drive.spawn(3+slot)
+		await physics_frame
+		drive.restore()
+		var car := drive.car
+		drive.takeoff = Vector3(point.x*sign_x,point.y-5*0.021+car.height,point.z)
+		car.reset_at(drive.takeoff)
+		car.freeze = true
+		drive.jump = 0 if course==4 else 1
+		drive.upper_deck = true
+		drive.elapsed_time = 0
+		drive.flight_hits = 0
+		drive.flight_path = Vector3.ZERO
+		drive.drop = down
+		drive.flight_velocity = Vector3(speed.x*sign_x,0,speed.z)
+		car.flight.start(yaw*sign_x,0,nose,bank*sign_x)
+		for tick in 200:
+			await physics_frame
+			if drive.jump<0:
+				break
+		check(drive.jump<0 and car.systems.wreck_reason==reason,"Windows-Aufprall "+name)
+		check(car.systems.landings==int(reason.is_empty()),"Windows-Landung "+name)
+
+func comparisons() -> void:
+	await reference(2,0,Vector3(-209.189449,-33.210407,87.544107),-1.690997,0.144667,0.085662,
+		Vector3(-28.329089,0,-14.229282),55,Vector2(-19.168354,-10.204983),"Ins Wasser gefallen")
+	await reference(4,0,Vector3(108.007765,-11.584356,0.384226),-2.109607,0.120253,-0.100068,
+		Vector3(-3.505312,0,38.554716),47,Vector2(-2.220292,22.797762),"Am Felsen abgestürzt")
+	await reference(5,0,Vector3(75.34469,16.002832,-87.981143),-2.850522,0.108511,0.054367,
+		Vector3(31.025671,0,25.377752),41,Vector2(16.538083,13.677672),"")
+	await reference(4,0,Vector3(107.996047,-11.583742,0.513696),-2.793787,0.109472,-0.100073,
+		Vector3(-4.414733,0,48.557376),52,Vector2(-3.093029,31.527837),"")
+	await reference(5,5,Vector3(77.562832,15.934666,-86.157083),-1.442403,0.098642,-0.042747,
+		Vector3(36.117649,0,29.54679),35,Vector2(16.816504,13.877879),"")
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -112,6 +178,8 @@ func run() -> void:
 					# Hold the accelerator on the approach. At idle a light
 					# car can lose enough speed to miss the opposite bank.
 					await trial(k,slot,mirror,43.0,0.0,false,true)
+					if "--full" in args:
+						await trial(k,slot,mirror,43.0,0.0,false,true,true)
 			if i==2:
 				drive.spawn(3)
 				await physics_frame
@@ -119,6 +187,8 @@ func run() -> void:
 			if i==0 and folder.is_empty():
 				await waterfall(mirror)
 		print(Level.FILES[i]," | Fahrten insgesamt ",runs)
+	if folder.is_empty():
+		await comparisons()
 	drive.queue_free()
 	await process_frame
 	if DisplayServer.get_name()!="headless":
