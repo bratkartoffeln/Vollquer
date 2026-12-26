@@ -11,9 +11,9 @@ import zipfile
 import zlib
 
 if __package__:
-    from . import local_game
+    from . import import_overlay, local_game, menu_film
 else:
-    import local_game
+    import import_overlay, local_game, menu_film
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = ROOT / "build" / "Klassik-Godot"
@@ -30,19 +30,24 @@ def png(path, width, height, rgba):
                      + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
-def indexed(dest, width, height, indices, palette, transparent=True):
+def indexed(dest, width, height, indices, palette, transparent=True, shadows=False):
     if len(palette) != 768:
         raise ValueError("Ungültige Palette")
     pixels = bytearray(len(indices)*4)
     for channel in range(3):
         pixels[channel::4] = indices.translate(palette[channel::3])
     pixels[3::4] = indices.translate(bytes([0 if transparent else 255])+bytes([255])*255)
+    if shadows:
+        # Low palette entries in the menu frame describe the drop shadow.
+        pixels[3::4] = indices.translate(bytes(range(0, 240, 16))+bytes([255])*241)
     png(dest, width, height, pixels)
 
 
 def menu_files(source, out):
     menu = source / "Baltazar/data"
     palette = (menu / "Menu.col").read_bytes()[8:]
+    pages = import_overlay.front_pages(source, (source / "Blei_win.exe").read_bytes())
+    indexed(out / "front.png", 320, 11*200, b"".join(pages), palette, shadows=True)
     for name in ("Conspr", "Ign_logo", "bilar"):
         data = (menu / (name+".pic")).read_bytes()
         width, height = struct.unpack_from("<HH", data, 6)
@@ -131,6 +136,7 @@ def assets(source, intermediate, output):
             continue
         path.write_bytes(data)
     menu_files(source, output / "menu")
+    menu_film.write(source, intermediate / "film.bin")
     storm_sounds(source, output)
 
 

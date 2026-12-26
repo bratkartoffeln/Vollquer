@@ -116,6 +116,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.67 · Pausenmenü](reports/0.0.67/README.md) ergänzt die deutschen Schaltflächen, die J/N-Rückfragen und die Reifen der Meisterschaft im Einzelspiel. Bei der Pause bleiben Anzeigen, Kamerablick und Fahrzeugpose erhalten. Die CD-Auswahl hat keine Musikwiedergabe.
 
+[0.0.68 · Zieleinlauf und Hauptmenü](reports/0.0.68/README.md) hält die Frontkamera bis zur Zieldurchfahrt beim beobachteten Wagen. Die Platzierung aktualisiert sich unabhängig davon. Die lokale Konvertierung liest jetzt das deutsche Hauptmenü, die Rennmodi und den Hintergrundfilm ein. Das Netzwerkspiel bleibt offen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
