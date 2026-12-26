@@ -11,6 +11,7 @@ const Line = preload("racing_line.gd")
 const RivalFlight = preload("rival_flight.gd")
 const Driver = preload("rival_driver.gd")
 const ReturnPath = preload("return_path.gd")
+signal impact(at: Vector3, water: bool)
 const FIRST_ROW := -330*0.045
 const ROW_SPACE := 180*0.045
 const SIDE := 60*0.045
@@ -226,8 +227,8 @@ func _air_step(i: int, level: Level, dt: float) -> void:
 	progress[i] = line.move(progress[i],step,effect.mask)
 	if outcome==RivalFlight.FLYING:
 		return
-	if outcome==RivalFlight.MISSED:
-		_crash(i)
+	if outcome in [RivalFlight.MISSED,RivalFlight.WATER]:
+		_crash(i,outcome==RivalFlight.WATER)
 		return
 	var pose := line.pose(progress[i],0,effect.mask)
 	var ahead := (node.position-pose.origin).dot(-pose.basis.z)
@@ -398,7 +399,7 @@ func _return_step(i: int, car: Car, dt: float) -> void:
 		effect.returning = null
 		guard[i] = 1.0
 
-func _crash(i: int) -> void:
+func _crash(i: int, water := false) -> void:
 	var effect := effects[i]
 	var local := fposmod(progress[i],line.length)
 	var road := line.road_at(local,effect.mask)
@@ -415,6 +416,10 @@ func _crash(i: int) -> void:
 		result = line.pose(progress[i],0,effect.mask)
 	var center_y: float = course.centers[target].y if target>=0 else result.origin.y
 	effect.returning = ReturnPath.new(cars[i].transform,result,target,center_y,return_curve)
+	effect.returning.water = water
+	impact.emit(cars[i].position,water)
+	if target>=0:
+		effect.returning.approach = course.centers[target]+Vector3.UP*ReturnPath.RISE
 	effect.flight.clear()
 	effect.airtime = 0
 	effect.flat = 0

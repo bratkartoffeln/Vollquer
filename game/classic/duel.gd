@@ -70,7 +70,7 @@ func _crashes(seat: int, canvas: Control) -> void:
 	for game in players:
 		var point := game.car.systems.crash_position
 		var panel := game.hud.panel
-		if game.returning and panel.sheet and camera.is_position_in_frustum(point):
+		if game.returning and not game.returning.water and panel.sheet and camera.is_position_in_frustum(point):
 			var age := game.car.systems.tick-game.car.systems.exploded_at
 			panel.blast(canvas,camera.unproject_position(point),age,0.62)
 
@@ -82,6 +82,7 @@ func _sync() -> void:
 	for i in 2:
 		overlays[i].queue_redraw()
 		players[i].drivers = drivers
+		players[i].other_return = players[1-i].returning
 		var car := players[1-i].car
 		var copy := others[i]
 		copy.visible = car.visible

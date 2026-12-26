@@ -5,6 +5,7 @@ import struct
 import tarfile
 import tempfile
 import unittest
+import wave
 
 from tools import import_overlay, local_game
 
@@ -21,6 +22,37 @@ class LocalGameTests(unittest.TestCase):
                         archive.addfile(item, BytesIO(b"a"))
                 with self.assertRaises(ValueError):
                     local_game.unpack(path, Path(temp) / "staging")
+
+    def test_splash_strip_uses_frame_table_and_opacity(self):
+        image = bytearray(256*256)
+        exe = bytearray(0x966e0+11*16)
+        for i in range(11):
+            x, y = 64*(i%4), 64*(i//4)
+            struct.pack_into("<4I", exe, 0x966e0+(10-i)*16, x, y, x+64, y+64)
+            image[y*256+x] = 63-i
+        strip = import_overlay.splash_frames(image, exe)
+        self.assertEqual(len(strip), 11*4096)
+        self.assertEqual(strip[-4096:], bytes([255])+bytes(4095))
+        self.assertEqual(strip[0], 8*255//18)
+        for bad in (image[:-1], bytes([45])+image[1:]):
+            with self.assertRaises(ValueError):
+                import_overlay.splash_frames(bad, exe)
+        exe[0x966e0] = 1
+        with self.assertRaises(ValueError):
+            import_overlay.splash_frames(image, exe)
+
+    def test_splash_sample_preserves_unsigned_pcm(self):
+        patch = bytearray(335)
+        patch[:11] = b"GF1PATCH110"
+        patch[294] = 98
+        struct.pack_into("<3IH", patch, 247, 3, 0, 0, 22050)
+        patch.extend([0, 128, 255])
+        with wave.open(BytesIO(local_game.splash_sound(patch))) as sample:
+            self.assertEqual((sample.getnchannels(), sample.getsampwidth(), sample.getframerate()), (1, 1, 22050))
+            self.assertEqual(sample.readframes(3), bytes([0, 128, 255]))
+        for bad in (patch[:-1], patch+b"x", b"X"+patch[1:]):
+            with self.assertRaises(ValueError):
+                local_game.splash_sound(bad)
 
     def test_import_only_race_classes(self):
         with tempfile.TemporaryDirectory() as temp:

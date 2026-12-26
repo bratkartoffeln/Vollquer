@@ -14,6 +14,7 @@ var wind := AudioStreamPlayer.new()
 var muted := false
 var boost_sample := AudioStreamPlayer.new()
 var crash_sample: AudioStreamWAV
+var splash_sample: AudioStreamWAV
 var launches := 0
 var bang := AudioStreamPlayer.new()
 var explosions := 0
@@ -50,7 +51,7 @@ func motor(sounds: Array[AudioStreamWAV], slot: int) -> void:
 		player.play()
 
 func import_sounds(folder: String) -> void:
-	for name in ["boost","crash"]:
+	for name in ["boost","crash","splash"]:
 		var path := folder.path_join(name+".wav")
 		if FileAccess.file_exists(path) and FileAccess.get_size(path) < 524288:
 			# The retail WAVs have trailing metadata chunks. Decode the
@@ -69,6 +70,8 @@ func import_sounds(folder: String) -> void:
 			if name == "boost":
 				boost_sample.stream = sound
 				boost_sample.volume_db = -6
+			elif name == "splash":
+				splash_sample = sound
 			else:
 				crash_sample = sound
 
@@ -123,11 +126,33 @@ func _impact(flat: bool) -> void:
 	bang.volume_db = -8
 	bang.play()
 
-func update(car: Car, dt: float) -> void:
+func rival_impact(at: Vector3, water: bool) -> void:
+	var sample := splash_sample if water else crash_sample
+	if muted or not sample:
+		return
+	var camera := get_viewport().get_camera_3d()
+	if not camera or camera.global_position.distance_squared_to(at)>80*80:
+		return
+	var voice := AudioStreamPlayer3D.new()
+	voice.stream = sample
+	voice.unit_size = 18
+	voice.max_distance = 80
+	voice.volume_db = -7
+	add_child(voice)
+	voice.global_position = at
+	voice.finished.connect(voice.queue_free)
+	voice.play()
+
+func update(car: Car, dt: float, water := false) -> void:
 	var s := car.systems
 	if s.explosions != explosions or s.squashes != squashes:
 		if not muted:
-			if crash_sample and s.explosions > explosions:
+			if water and s.explosions > explosions:
+				if splash_sample:
+					bang.stream = splash_sample
+					bang.volume_db = -5
+					bang.play()
+			elif crash_sample and s.explosions > explosions:
 				bang.stream = crash_sample
 				bang.volume_db = -5
 				bang.play()

@@ -1,18 +1,20 @@
 """Prepare an isolated reference game and editable numeric data from a local archive."""
 import argparse
 import csv
+import io
 import json
 from pathlib import Path
 import shutil
 import struct
 import tarfile
 import tempfile
+import wave
 
 if __package__:
-    from .import_overlay import overlay
+    from .import_overlay import overlay, splash_frames
     from . import import_cars, import_levels as levels, import_physics as physics
 else:
-    from import_overlay import overlay
+    from import_overlay import overlay, splash_frames
     import import_cars
     import import_levels as levels
     import import_physics as physics
@@ -186,6 +188,20 @@ def race_classes(profile):
     return bytes(2)
 
 
+def splash_sound(data):
+    """One unsigned, unlooped GF1 sample from the retail collision bank."""
+    if len(data) <= 335 or not data.startswith(b"GF1PATCH110") or data[294]&7 != 2:
+        raise ValueError("Unbekannter Wasserklang")
+    size, start, end, rate = struct.unpack_from("<3IH", data, 247)
+    if (size, start, end, rate) != (len(data)-335, 0, 0, 22050) or size > 262144:
+        raise ValueError("Ungültige Wasserklangdaten")
+    out = io.BytesIO()
+    with wave.open(out, "wb") as stream:
+        stream.setparams((1, 1, rate, size, "NONE", ""))
+        stream.writeframes(data[335:])
+    return out.getvalue()
+
+
 def game_assets(original, output, moves=None, game=None):
     """Read game data without launching or writing the Windows application."""
     updates = {}
@@ -194,6 +210,7 @@ def game_assets(original, output, moves=None, game=None):
     updates[output / "cars.vqc"] = import_cars.geometry(cars)
     updates[output / "panel.vqf"] = overlay(original)
     exe = (original / "Blei_win.exe").read_bytes()
+    updates[output / "splash.vqa"] = splash_frames((original / "GENERAL/LIGHT.TEX").read_bytes(), exe)
     updates[output / "bolt.vqb"] = physics.lightning(exe)
     updates[output / "class.vqa"] = race_classes(original / "fun_win.btz")
     updates[output / "steering.vqa"] = physics.steering(exe)
@@ -216,6 +233,7 @@ def game_assets(original, output, moves=None, game=None):
     updates[output / "drivers.vqa"] = struct.pack("<42f", *values)
     sounds = original / "GENERAL" / "SOUND"
     updates[output / "boost.wav"] = (sounds / "Boost/00_boost.wav").read_bytes()
+    updates[output / "splash.wav"] = splash_sound((sounds / "COLL/05_wadea.pat").read_bytes())
     updates[output / "crash.wav"] = (sounds / "COLL/04_EXPLO.wav").read_bytes()
     for name in levels.TRACKS:
         files = {p.suffix[1:].lower(): p for p in (original / "LEVELS").glob("*/*")
