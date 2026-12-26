@@ -63,7 +63,7 @@ func advance(car: Car, dt: float, active: bool) -> void:
 		countdown -= dt
 		if active and before > 0 and countdown <= 0 and car.position.distance_to(target) < RADIUS:
 			if volcanic:
-				car.systems.wrecked = true
+				car.systems.wreck("Lavatreffer")
 			else:
 				flip = true
 			struck += 1

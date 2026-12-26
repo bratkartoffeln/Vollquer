@@ -244,7 +244,7 @@ func step(dt: float) -> bool:
 		host.flipping = false
 		host.snow = null
 		host.jump = -1
-		host.car.systems.wrecked = true
+		host.car.systems.wreck("Ausgeschieden")
 	elif mode == PURSUIT and field.order.size()==1:
 		finish()
 	elif field.progress[0] >= field.line.length*(field.completed+1):

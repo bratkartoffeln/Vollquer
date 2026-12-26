@@ -308,7 +308,7 @@ func _carry(dt: float) -> void:
 	var ray := PhysicsRayQueryParameters3D.create(from,from-Vector3.UP*9,1)
 	if delta.length() >= 3 or stunt_time > 1.65 or (stunt_time > 0.38 and not get_world_3d().direct_space_state.intersect_ray(ray)):
 		snow = null
-		car.systems.wrecked = true
+		car.systems.wreck("Von der Lawine erfasst")
 
 func _flip(dt: float) -> void:
 	stunt_time += dt
@@ -407,10 +407,10 @@ func _physics_process(dt: float) -> void:
 				best = distance
 				safe = i
 	if car.visible and (s.wrecked or _fell(dt)):
+		hud.info = s.wreck_reason if s.wrecked else "Von der Strecke abgekommen"
 		s.explode(car.position)
 		car.hide()
 		car.freeze = true
-		hud.info = "Zurück auf die Strecke!"
 	if not car.visible:
 		var elapsed := s.tick-s.exploded_at
 		if not hud.panel.sheet:

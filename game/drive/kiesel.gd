@@ -157,6 +157,7 @@ func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 		systems.lift = -1000
 		systems.reward = false
 		systems.wrecked = false
+		systems.wreck_reason = ""
 		systems.flattened_until = 0
 		systems.last_road = at
 	linear_velocity = -global_basis.z * speed
@@ -311,9 +312,52 @@ func step(dt: float, gas: float, brake: float, steer: float, handbrake: bool = f
 	apply_central_force(-linear_velocity * linear_velocity.length() * 0.5 * 1.225 * drag_area * (0.7 if systems and systems.tick < systems.wind_until else 1.0))
 	apply_central_force(-global_basis.z * clampf(speed, -1, 1) * mass * 9.8 * rolling / 4)
 
-# Imported cars keep the ray suspension and Jolt collisions. Only one model
-# supplies the tyre forces. Mixing the five-speed drivetrain into these curves
-# changed both the turn radius and the speed after releasing the throttle.
+# Follow the surface actually under the wheels, including the downhill side
+# of a crest. The imported hills change grade faster than the short springs
+# can extend at racing speed. A ramp or an open edge must still release us.
+func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
+	var supported := contacts >= 2
+	var reach := 0.18
+	if supported:
+		reach += smoothstep(5,35,absf(speed))*0.48
+	contacts = 0
+	road_grip = 0
+	var normal := Vector3.ZERO
+	var ground := Vector3.ZERO
+	for i in 4:
+		var wheel := wheels[i] as Easy
+		wheel.steer(-steering if i < 2 else 0.0,deg_to_rad(28))
+		wheel.target_position = Vector3.DOWN*(travel+radius+reach)
+		wheel.force_raycast_update()
+		wheel.last_collider = wheel.get_collider()
+		if wheel.is_colliding() and wheel.get_collision_normal().y > 0.45 and global_basis.y.y > 0.35:
+			wheel.last_collision_point = wheel.get_collision_point()
+			wheel.last_collision_normal = wheel.get_collision_normal()
+			wheel.spin = 0.0 if handbrake and i >= 2 else speed/radius
+			normal += wheel.last_collision_normal
+			ground += wheel.last_collision_point
+			road_grip += handling.grip(wheel.last_collider.get_meta("surface_code",0))
+			contacts += 1
+		else:
+			wheel.last_collider = null
+		wheel.process_suspension(0,dt)
+	if contacts:
+		road_grip /= contacts
+	if contacts < 2:
+		return
+	normal = normal.normalized()
+	ground /= contacts
+	# Match road-relative height and pitch without adding horizontal energy.
+	var error := height-(global_position-ground).dot(normal)
+	var climb := -linear_velocity.slide(Vector3.UP).dot(normal)/normal.y
+	var vertical := climb+clampf(error*24,-8,8)
+	var acceleration := clampf((vertical-linear_velocity.y)*48,-220,220)
+	apply_central_force(Vector3.UP*mass*(acceleration-current_gravity.y))
+	var tilt := global_basis.y.cross(normal)*24
+	angular_velocity = Vector3(tilt.x,angular_velocity.y,tilt.z)
+
+# The imported curves supply the only drive force. Keep Jolt collision
+# response, the suspension visuals and the yaw momentum from side impacts.
 func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	before_velocity = linear_velocity
 	before_spin = angular_velocity
@@ -322,24 +366,7 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	var velocity := linear_velocity.slide(Vector3.UP)
 	var speed := velocity.dot(forward)
 	var pace := velocity.length()
-	contacts = 0
-	road_grip = 0
-	for i in 4:
-		var wheel := wheels[i] as Easy
-		wheel.steer(-steering if i < 2 else 0.0,deg_to_rad(28))
-		wheel.force_raycast_update()
-		wheel.last_collider = wheel.get_collider()
-		if wheel.is_colliding():
-			wheel.last_collision_point = wheel.get_collision_point()
-			wheel.last_collision_normal = wheel.get_collision_normal()
-			road_grip += handling.grip(wheel.last_collider.get_meta("surface_code",0))
-			contacts += 1
-			wheel.spin = 0.0 if handbrake and i >= 2 else speed/radius
-		wheel.process_suspension(0,dt)
-		if wheel.is_colliding() and wheel.spring_force > 0:
-			apply_force(wheel.last_collision_normal*wheel.spring_force,wheel.last_collision_point-global_position)
-	if contacts:
-		road_grip /= contacts
+	_classic_support(dt,speed,handbrake)
 	if contacts < 2:
 		return
 	var grip := road_grip*systems.lateral()*contacts/4.0
