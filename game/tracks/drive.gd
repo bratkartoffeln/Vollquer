@@ -15,6 +15,7 @@ const Effects = preload("../race/arcade_fx.gd")
 const CourseSigns = preload("course_signs.gd")
 var signs := CourseSigns.new()
 var camera := preload("classic_camera.gd").new()
+var watched := -1
 var fx: Effects
 var blast := preload("../race/blast.gd").new()
 var data := preload("../scripts/design_data.gd").new()
@@ -741,11 +742,25 @@ func _advance_course(dt: float, grid: bool) -> void:
 	var gear := 0 if car.reversing else (car.gear if car.handling else (2 if hud.speed>=100 else 1))
 	hud.panel.advance(dt,gear,car.systems.energy,car.systems.boosting)
 
-func _run_out(dt: float) -> void:
-	var s := car.systems
-	s.tick += 1
+func _finish_course(dt: float) -> void:
+	car.systems.tick += 1
 	_advance_course(dt,false)
 	trails.advance(dt)
+	if race.moving_rivals():
+		race.field.hazards(level,weather,trails,car.systems.tick)
+	var i := race.focus
+	if i>0:
+		var rival := race.field.cars[i]
+		var yaw := atan2(rival.basis.z.x,rival.basis.z.z)
+		if watched!=i:
+			camera.reset(yaw)
+		camera.advance(dt,level,rival.position,yaw,rival.position.y,-rival.rotation.x,
+			absf(race.field.speed[i])*3.6,false,race.field.effects[i].returning!=null)
+	watched = i
+
+func _run_out(dt: float) -> void:
+	var s := car.systems
+	_finish_course(dt)
 	if car.contacts>=2:
 		last_contact = car.position-car.basis.y*car.height
 	if car.handling:
@@ -761,15 +776,16 @@ func _run_out(dt: float) -> void:
 func _physics_process(dt: float) -> void:
 	if not car:
 		return
+	if race.state!=Competition.RESULTS:
+		watched = -1
 	_camera_step(dt)
 	_rev(dt)
 	var grid := race.state==Competition.GRID
 	if not race.step(dt):
 		if grid:
 			_advance_course(dt,true)
-		elif race.show_table():
-			_advance_course(dt,false)
-			trails.advance(dt)
+		elif race.results_view():
+			_finish_course(dt)
 		return
 	if race.state==Competition.RESULTS:
 		_run_out(dt)
@@ -890,6 +906,7 @@ func _physics_process(dt: float) -> void:
 func _process(dt: float) -> void:
 	if not car:
 		return
+	var fraction := Engine.get_physics_interpolation_fraction() if race.state==Competition.RUNNING or race.focus>0 else 1.0
 	if inspect_car:
 		orbit += dt*0.42
 		var distance := 9.0 if model >= 3 and (car.shell as MeshInstance3D).mesh.get_aabb().size.z > 5 else 6.7
@@ -897,8 +914,16 @@ func _process(dt: float) -> void:
 		camera.position = target+Vector3(0,0.56,-1).rotated(Vector3.UP,car.rotation.y+orbit)*distance
 		camera.look_at(target)
 		camera.fov = 43
-	elif race.show_table():
-		camera.results(race.finish_grid,level,car.position.y-car.height)
+	elif race.focus>0:
+		# Physics and the player's mesh keep their original height. Use the
+		# same projection for the camera centre and all the rival meshes.
+		camera.ground_y = car.position.y-car.height
+		camera.scenery(true)
+		camera.present(camera.terrain*race.field.display_position(race.focus,fraction),true)
+		camera.ground_y = car.position.y-car.height
+	elif race.results_view():
+		var data := hud.panel.instruments
+		camera.results(race.finish_grid,level,car.position.y-car.height,data.cameras if data else PackedFloat32Array())
 	elif not overview and model>=3:
 		camera.present(car.get_global_transform_interpolated().origin-Vector3.UP*car.height,
 			not seat and Input.is_action_pressed("look_back"))
@@ -925,7 +950,9 @@ func _process(dt: float) -> void:
 			var spray := splashes.get_child(i) as Node3D
 			spray.position = view*spray.position
 		if race.field and race.field.course==level:
-			var fraction := Engine.get_physics_interpolation_fraction() if race.state==Competition.RUNNING else 1.0
+			if race.focus>0:
+				pose = race.field.cars[race.focus].get_global_transform_interpolated()
+				pose.origin = view*race.field.display_position(race.focus,fraction)
 			for i in range(1,race.field.cars.size()):
 				camera.vehicle(race.field.cars[i],race.field.display_position(i,fraction))
 			if is_instance_valid(race.ghost):
@@ -952,9 +979,12 @@ func _process(dt: float) -> void:
 	hud.charge = roundi(car.systems.energy)
 	hud.rivals.clear()
 	hud.bomb = -1
-	if race.field and (race.state in [Competition.GRID,Competition.RUNNING,Competition.PAUSED] or race.show_finish() or race.show_table()):
+	hud.focused = -1
+	if race.field and (race.state in [Competition.GRID,Competition.RUNNING,Competition.PAUSED] or race.show_finish() or race.results_view()):
 		for i in race.field.order:
 			if i:
+				if race.focus==i:
+					hud.focused = hud.rivals.size()
 				if race.field.bomb==i:
 					hud.bomb = hud.rivals.size()
 				hud.rivals.append(hud.project(race.field.cars[i].position))
@@ -970,10 +1000,13 @@ func _process(dt: float) -> void:
 		panel.timer = race.time if hud.racing else level.clock
 		panel.lap_time = race.time-race.lap_start if hud.racing else level.clock
 		panel.completed_times = race.lap_times if hud.racing else PackedFloat64Array()
+		panel.show_points = race.results_view() and race.cup_scored
 		panel.finished = race.state==Competition.RESULTS and race.mode!=Competition.PURSUIT
 		panel.award_scale = race.award_scale()
-		panel.board.field = race.field if race.show_table() else null
+		panel.board.field = race.field if race.standings() else null
 		panel.board.age = race.finish_age-Competition.FINISH_SECONDS
+		panel.board.start_time = race.time+Competition.FINISH_SECONDS
+		panel.board.replay = race.mode==Competition.SINGLE
 		panel.rank = 0
 		panel.waiting = race.state==Competition.GRID or (race.state==Competition.PAUSED and race.previous==Competition.GRID)
 		panel.arrow_tip = Vector2.INF

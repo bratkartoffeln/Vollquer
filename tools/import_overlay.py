@@ -205,6 +205,22 @@ def results_sheet(folder, exe):
     return bytes(widths+sheet)
 
 
+def result_cameras(exe):
+    """0x4371ec selects the first of three five-float views per course."""
+    views = bytearray()
+    for i in range(7):
+        start = 0x96cd0+60*i
+        row = exe[start:start+20]
+        if len(row) != 20:
+            raise ValueError("Unvollständige Zielkamera")
+        x, y, z, pitch, yaw = struct.unpack("<5f", row)
+        if not (0 < x < 51200 and 0 < z < 51200 and -10000 < y < 10000
+                and 0 < pitch < 1.571 and 0 <= yaw < 6.284):
+            raise ValueError("Ungültige Zielkamera")
+        views.extend(row)
+    return bytes(views)
+
+
 def instrument_data(folder, exe, tracks):
     """High-resolution windows, offsets, masks and track-specific PAN colours."""
     rectangles = exe[0x96110:0x96340]  # 0x497910, 35 rectangles
@@ -218,7 +234,7 @@ def instrument_data(folder, exe, tracks):
     if struct.unpack_from("<4i", rectangles, 48) != (0, 72, 157, 130):
         raise ValueError("Unbekannte Instrumentenversion")
     sheet, _ = panel_indices(folder)
-    data = bytearray(b"VQP3"+rectangles+offsets+labels+sheet)
+    data = bytearray(b"VQP4"+rectangles+offsets+labels+sheet)
     files = {(p.stem.lower(), p.suffix.lower()): p for p in (folder / "LEVELS").glob("*/*")}
     for track in tracks:
         colors = files[track, ".col"].read_bytes()[8:]
@@ -235,6 +251,7 @@ def instrument_data(folder, exe, tracks):
         data.extend(pixels)
     data.extend(laurels((folder / "N_sysg_2.pic").read_bytes()))
     data.extend(results_sheet(folder, exe))
+    data.extend(result_cameras(exe))
     return bytes(data)
 
 

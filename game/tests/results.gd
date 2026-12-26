@@ -68,6 +68,7 @@ func run() -> void:
 		for i in range(1,7):
 			race.track = i
 			race.start()
+			race.field.finish_times.fill(0)
 			race.finish()
 			race.finish_age = 10
 			await snap("zielkamera-%d" % i)

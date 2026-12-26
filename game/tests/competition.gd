@@ -109,7 +109,9 @@ func run() -> void:
 		check(race.state==Race.RESULTS,"Etappenziel")
 		if i<6:
 			race.input_key(KEY_ENTER)
-	check(race.points[0]==70 and race.unlock==1,"Cupwertung")
+	check(not race.cup_scored and race.points[0]==60,"Letztes Rennen noch offen")
+	race.input_key(KEY_ENTER)
+	check(race.points[0]==70 and race.unlock==1,"Cupwertung beim Überspringen")
 	if not folder.is_empty():
 		await ticks(405)
 	await snap("tabelle")

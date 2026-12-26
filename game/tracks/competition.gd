@@ -39,6 +39,9 @@ var recording := PackedVector4Array()
 var last_lap := 0.0
 var lap_times := PackedFloat64Array()
 var finish_age := 0.0
+var focus := -1
+var change_age := 0.0
+var cup_scored := false
 var finish_grid := Transform3D.IDENTITY
 const FINISH_SECONDS := 120.0/36
 var result := ""
@@ -65,6 +68,7 @@ func menu() -> void:
 	slot = maxi(0,Fleet.ORDER.find(host.model-3))
 	track = host.index
 	cursor = 0
+	focus = -1
 	state = MENU
 	host.car.freeze = true
 	host.hud.panel.warning = -1
@@ -103,6 +107,14 @@ func input_key(code: Key) -> bool:
 		elif code in [KEY_LEFT,KEY_RIGHT]:
 			select(1 if code == KEY_RIGHT else -1)
 	elif state == RESULTS:
+		if mode==CUP and code==KEY_ENTER and not cup_scored:
+			# Explicit skip uses the running order, without inventing target times.
+			_score_cup()
+			if track==6:
+				focus = -1
+				finish_age = FINISH_SECONDS
+				queue_redraw()
+				return true
 		if mode==SINGLE and code==KEY_J:
 			start()
 		elif mode==SINGLE and code==KEY_N:
@@ -136,6 +148,9 @@ func record_key() -> String:
 	return "%d-%d-%d" % [track,int(skill==3),int(obstacles)]
 
 func start() -> void:
+	focus = -1
+	change_age = 0
+	cup_scored = false
 	if host.fx:
 		host.fx.signal_player.stop()
 	host.inspect_car = false
@@ -246,9 +261,46 @@ func show_finish() -> bool:
 func rolling() -> bool:
 	return show_finish() and mode in [SINGLE,CUP,TRIAL] and not host.car.freeze
 
+func results_view() -> bool:
+	return state==RESULTS and mode in [SINGLE,CUP] and not duel and not show_finish()
+
+func standings() -> bool:
+	return results_view() and (mode==SINGLE or not cup_scored)
+
 func show_table() -> bool:
-	return state==RESULTS and mode==SINGLE and not duel and not show_finish() \
-		and host.hud.panel.paint!=null and host.hud.panel.board.texture!=null
+	return standings() and host.hud.panel.paint!=null and host.hud.panel.board.texture!=null
+
+func moving_rivals() -> bool:
+	if duel or mode not in [SINGLE,CUP] or field.racers.is_empty():
+		return false
+	var last_time := field.finish_times[field.order.back()]
+	return last_time<0 or field.race_clock-last_time<FINISH_SECONDS
+
+func next_racer() -> int:
+	if not field.racers.is_empty():
+		for i in field.order:
+			if field.finish_times[i]<0:
+				return i
+	return -1
+
+func _update_focus(dt: float) -> void:
+	var target := next_racer()
+	if mode==CUP and target<0:
+		_score_cup()
+	if not results_view() or cup_scored:
+		focus = -1
+		return
+	# 0x438060 filters placed cars and debounces changes of leader.
+	# Cut directly on arrival, including several finishes in the same step.
+	if focus==target:
+		change_age = 0
+		return
+	if focus>=0 and field.finish_times[focus]<0:
+		change_age += dt
+		if change_age*36<21-1e-6:
+			return
+	focus = target
+	change_age = 0
 
 func awarded() -> bool:
 	var place := field.order.find(0)+1
@@ -274,18 +326,24 @@ func finish() -> void:
 		result = "Ausgeschieden   ·   Platz %d" % (field.order.size()+1) if field.eliminated else "Überlebt!   ·   Platz 1"
 	elif mode == TRIAL:
 		result = "Bestzeit    %.2f s" % best
-	elif mode == CUP:
-		var rules: Fleet.Rules = host.fleet.rules
-		for i in field.order.size():
-			points[field.order[i]] += rules.places[i] if rules and rules.places.size()==6 else SCORE[i]
-		if track == 6 and points[0] == points.max():
-			result = "Meisterschaft gewonnen!"
-			if unlock == skill and skill<3:
-				unlock += 1
-				config.set_value("cup","class",unlock)
-				config.save(save_path)
-				result += "   ·   "+SKILL[unlock]+" frei"
+	elif mode == CUP and next_racer()<0:
+		_score_cup()
 	queue_redraw()
+
+func _score_cup() -> void:
+	if cup_scored:
+		return
+	cup_scored = true
+	var rules: Fleet.Rules = host.fleet.rules
+	for i in field.order.size():
+		points[field.order[i]] += rules.places[i] if rules and rules.places.size()==6 else SCORE[i]
+	if track == 6 and points[0] == points.max():
+		result = "Meisterschaft gewonnen!"
+		if unlock == skill and skill<3:
+			unlock += 1
+			config.set_value("cup","class",unlock)
+			config.save(save_path)
+			result += "   ·   "+SKILL[unlock]+" frei"
 
 # Windows 0x4177f6 compares the reset race clock with the previous
 # sample. POS advances again only when the race catches up (0x420cf6).
@@ -317,10 +375,10 @@ func step(dt: float) -> bool:
 			host.car.freeze = true
 		# A rival can cross after the player's clock has stopped. Keep the
 		# original finish order and record real times, including late arrivals.
-		if mode in [SINGLE,CUP] and not duel and not field.racers.is_empty():
-			var last_time := field.finish_times[field.order.back()]
-			if last_time<0 or field.race_clock-last_time<FINISH_SECONDS:
-				field.advance(dt,host.level,host.car,skill,false)
+		if moving_rivals():
+			field.advance(dt,host.level,host.car,skill,false)
+		if mode in [SINGLE,CUP] and not duel:
+			_update_focus(dt)
 		return rolling()
 	if state != RUNNING:
 		return false
@@ -367,6 +425,27 @@ func show_arrow() -> bool:
 	var tick := grid_tick()
 	return tick>=60 and tick<130 and (tick&8)==0
 
+func _cup_table() -> void:
+	var mint := Color("43e8bb")
+	var gold := Color("ffbe37")
+	var rows := field.order.duplicate()
+	rows.sort_custom(func(a,b): return points[a]>points[b])
+	var goal: Vector2 = host.camera.unproject_position(host.camera.terrain*finish_grid.origin)
+	var x := 40 if goal.x>=640 else 676
+	box(x,126,564,458)
+	label(x+26,174,"MEISTERSCHAFT    /    %d VON 7" % (track+1),23,mint)
+	label(x+26,211,result,21,gold)
+	for j in rows.size():
+		var i: int = rows[j]
+		var y := 260+j*42
+		var ink := mint if i==0 else Color.WHITE
+		if i==0:
+			draw_rect(Rect2(x+16,y-27,532,38),Color("254052"))
+		label(x+26,y,str(j+1),22,ink)
+		label(x+74,y,host.fleet.names[field.models[i]]+("   ·   Du" if i==0 else ""),22,ink)
+		draw_string(ThemeDB.fallback_font,Vector2(x+415,y),"%d Pkt." % points[i],HORIZONTAL_ALIGNMENT_RIGHT,118,22,ink)
+	label(x+26,546,"Enter   Nächste Strecke       Esc   Menü" if track<6 else "Enter   Rennmenü",20,gold)
+
 func _draw() -> void:
 	if state == FREE:
 		return
@@ -395,18 +474,19 @@ func _draw() -> void:
 	if state == RESULTS:
 		if show_finish() or show_table():
 			return
+		if mode==CUP and cup_scored:
+			_cup_table()
+			return
 		box(300,130,680,440)
 		label(333,190,result,26,gold)
 		if mode==TRIAL:
 			label(333,262,"Gesamt   %.2f s       Letzte Runde   %.2f s" % [time,last_lap])
 		else:
-			var rows := field.order.duplicate()
-			if mode==CUP:
-				rows.sort_custom(func(a,b): return points[a]>points[b])
-			for j in rows.size():
-				var i: int = rows[j]
-				var suffix := "    %d Pkt." % points[i] if mode==CUP else ""
-				label(336,245+j*42,"%d    %s%s%s" % [j+1,host.fleet.names[field.models[i]],"   ·   Du" if i==0 else "",suffix],22,mint if i==0 else Color.WHITE)
+			for j in field.order.size():
+				var i: int = field.order[j]
+				if results_view() and not field.racers.is_empty() and field.finish_times[i]<0:
+					break
+				label(336,245+j*42,"%d    %s%s" % [j+1,host.fleet.names[field.models[i]],"   ·   Du" if i==0 else ""],22,mint if i==0 else Color.WHITE)
 		var prompt := "Enter   Rennmenü"
 		if mode==SINGLE:
 			prompt = "Nochmal fahren?    J    Ja        N / Enter    Menü"

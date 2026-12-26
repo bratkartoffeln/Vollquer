@@ -106,6 +106,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.62 · Ausrollen und Streckenergebnisse](reports/0.0.62/README.md) trennt die Zielzeiten aller Fahrer und baut im Einzelrennen die Tabelle zeilenweise auf. Für die gemessene Platzierung aus Kanada stimmten 42.621 geprüfte deckende Bildpunkte der Tabelle überein. Die erhöhte Kamera und das Abbremsen sind angenähert.
 
+[0.0.63 · Zielkamera und Platzierungen](reports/0.0.63/README.md) ergänzt im Einzelrennen und in der Meisterschaft die Frontansicht der noch fahrenden Wagen. Die hohe Kamera blickt nach der letzten Zieldurchfahrt auf die Ziellinie. Für Kanada und Japan verwendet sie die importierte Position, auf fünf Kursen einen angepassten Blickwinkel.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
