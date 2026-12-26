@@ -182,6 +182,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.100](reports/0.0.100/README.md) korrigiert den Aufprall des Coop an der kanadischen Kreuzung und zwei verfrühte Gegnerkontakte in den USA. Bei allen 14 gemessenen Flugbahnen aus diesen beiden Ländern stimmen der Kontaktschritt und die Bodenhöhe bei Spieler und Gegner mit der Windows-Aufzeichnung überein. Vier Landungen liegen zwischen zwei aufgezeichneten Positionen. Mit Anfahrt bleiben bis zu 1,71 m Abweichung.
 
+[0.0.101](reports/0.0.101/README.md) berücksichtigt Neigung und Messabstand beim Ausrollen vor Rampen. Der Test übernimmt zusätzlich den Anfahrtszustand aus den Aufzeichnungen. In den 25 ungespiegelten Fahrten auf sieben Strecken beträgt der größte Tempofehler beim Abheben 0,30 m/s. Die Anfahrt mit gehaltenem Gas und Nitro ist noch nicht entsprechend vermessen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
