@@ -1,0 +1,146 @@
+extends SceneTree
+## Offline conversion inside a new project. Never invoked by the playable game.
+const Level = preload("level_scene.gd")
+const Moving = preload("../tracks/moving.gd")
+const Fleet = preload("../tracks/fleet.gd")
+const Vehicle = preload("car_scene.gd")
+const Rules = preload("rules.gd")
+const PARTS := ["Body","FrontLeft","FrontRight","RearLeft","RearRight"]
+var rules := Rules.new()
+var failed := false
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size()!=1 or not FileAccess.file_exists("res://assets/menu/widths.txt") or Level.native():
+		printerr("Nur in einem neuen Konvertierungsprojekt ausführbar")
+		quit(1)
+		return
+	Level.source_folder = args[0]
+	for width in FileAccess.get_file_as_string("res://assets/menu/widths.txt").split(","):
+		rules.widths.append(width.to_int())
+	rules.drivers = FileAccess.get_file_as_bytes(args[0].path_join("drivers.vqa")).to_float32_array()
+	var fleet := Fleet.new()
+	if not fleet.load_file() or not fleet.physical or rules.drivers.size()!=42:
+		quit(1)
+		return
+	rules.bus_reference = fleet.handling.rows[5].duplicate()
+	rules.surface_grip = fleet.handling.surfaces
+	fleet.material.albedo_texture = load("res://assets/cars.png")
+	save(fleet.material,"res://cars/paint.tres")
+	for i in 11:
+		vehicle(fleet,i)
+	for i in Level.FILES.size():
+		var level := Level.new()
+		if not level.build(i):
+			level.free()
+			quit(1)
+			return
+		course(level,Level.FILES[i])
+		level.free()
+	save(rules,"res://classic/rules.tres")
+	print("7 Strecken und 11 Fahrzeuge konvertiert")
+	quit(1 if failed else 0)
+
+func save(res: Resource, path: String) -> void:
+	var flags := ResourceSaver.FLAG_CHANGE_PATH
+	if path.ends_with(".res"):
+		flags |= ResourceSaver.FLAG_COMPRESS
+	if ResourceSaver.save(res,path,flags)!=OK:
+		push_error("Speichern fehlgeschlagen "+path)
+		failed = true
+	else:
+		res.take_over_path(path)
+
+func pack(node: Node, path: String) -> PackedScene:
+	for child in node.find_children("*","",true,false):
+		child.owner = node
+	var scene := PackedScene.new()
+	if scene.pack(node)!=OK:
+		push_error("Packen fehlgeschlagen "+path)
+		failed = true
+	else:
+		save(scene,path)
+	return scene
+
+func vehicle(fleet: Fleet, i: int) -> void:
+	var car := Vehicle.new()
+	car.display_name = Fleet.NAMES[i]
+	car.name = car.display_name.replace(" ","")
+	var row := fleet.handling.rows[i]
+	car.idle = load("res://assets/engine_%02d_0.wav" % i)
+	car.revs = load("res://assets/engine_%02d_1.wav" % i)
+	car.grip = row[0]
+	car.mass_kg = roundi(row[1])
+	car.turbo = roundi(row[2])
+	for j in range(3,11,2):
+		car.low_gear.append(Vector2(row[j],row[j+1]))
+		car.high_gear.append(Vector2(row[j+8],row[j+9]))
+	for j in 5:
+		var n := i*5+j
+		var part := fleet.part(n)
+		part.name = PARTS[j]
+		part.position = fleet.offsets[n]
+		save(part.mesh,"res://geometry/car_%02d_%d.res" % [i,j])
+		car.add_child(part)
+	rules.car_scenes.append(pack(car,"res://cars/%s.tscn" % car.name))
+	car.free()
+
+func marker(parent: Node3D, title: String, point: Vector3, yaw := 0.0) -> Marker3D:
+	var node := Marker3D.new()
+	node.name = title
+	node.position = point
+	node.rotation.y = yaw
+	parent.add_child(node)
+	return node
+
+func curve(parent: Node3D, title: String, points: PackedVector3Array, offset := Vector3.ZERO) -> void:
+	var node := Path3D.new()
+	node.name = title
+	node.curve = Curve3D.new()
+	for p in points:
+		node.curve.add_point(p-offset)
+	parent.add_child(node)
+
+func course(level: Level, title: String) -> void:
+	level.name = title.capitalize()
+	level.reset_angles = level.angles
+	level.surface_ids = level.surfaces
+	var base := "res://geometry/"+title
+	save(level.paint,base+".tres")
+	var i := 0
+	for child in level.get_children():
+		i += 1
+		var file := base+"_%03d.res" % i
+		if child is Moving:
+			var kind: String = {150:"Cone",151:"Cone",152:"Prop",153:"Prop",154:"Cone",300:"Traffic",
+				303:"Rock",304:"Snow",357:"Snow",305:"Lava"}.get(child.kind,"Object")
+			child.name = "%s_%03d" % [kind,i]
+			var model := child.get_child(0) as MeshInstance3D
+			model.name = "Model"
+			save(model.mesh,file)
+			if not child.route.is_empty():
+				curve(child,"Motion",child.route,child.position)
+		elif child is StaticBody3D:
+			child.name = "Guardrail" if child.collision_layer==4 else "Surface_%02d" % child.get_meta("surface_code")
+			var collider := child.get_child(0) as CollisionShape3D
+			collider.name = "Collision"
+			save(collider.shape,file)
+		elif child is MeshInstance3D:
+			child.name = "Terrain"
+			save(child.mesh,file)
+	marker(level,"Start",level.points[0],level.angles[0])
+	curve(level,"ResetPoints",level.points)
+	curve(level,"RacingLine",level.route)
+	var jumps := Node3D.new()
+	jumps.name = "Jumps"
+	level.add_child(jumps)
+	for j in level.lips.size():
+		var ramp := marker(jumps,"Ramp_%02d" % j,level.lips[j])
+		marker(ramp,"Landing",level.landings[j]-level.lips[j],level.directions[j])
+	var mist := Node3D.new()
+	mist.name = "Mist"
+	level.add_child(mist)
+	for j in level.sources.size():
+		var source := marker(mist,"Source_%02d" % j,level.sources[j])
+		source.set_meta("kind",level.source_types[j])
+	pack(level,"res://levels/"+title+".tscn")

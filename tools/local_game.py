@@ -119,6 +119,17 @@ def apply(root=ROOT, output=levels.OUTPUT):
     output.mkdir(parents=True, exist_ok=True)
     exe = tune((original / "Blei_win.exe").read_bytes(), json.loads((root / "Fahrwerte.json").read_text()))
     updates = {game / "Blei_win.exe": exe, output / "handling.vqh": physics.parameters(exe, editable=True)}
+    updates.update(game_assets(original, output, root / "Bewegungen", game))
+    for dest, data in updates.items():
+        with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as temp:
+            temp.write(data)
+        Path(temp.name).replace(dest)
+    print("Arbeitskopie und Vollquer-Import aktualisiert")
+
+
+def game_assets(original, output, moves=None, game=None):
+    """Read game data without launching or writing the Windows application."""
+    updates = {}
     cars = {p.suffix[1:].lower(): p.read_bytes() for p in (original / "CARS").glob("Cars.*")}
     cars["col"] = (original / "sys.col").read_bytes()
     updates[output / "cars.vqc"] = import_cars.geometry(cars)
@@ -143,17 +154,14 @@ def apply(root=ROOT, output=levels.OUTPUT):
         files = {p.suffix[1:].lower(): p for p in (original / "LEVELS").glob("*/*")
                  if p.stem.lower() == name and p.suffix[1:].lower() in levels.PARTS | levels.EXTRA}
         track = {part: p.read_bytes() for part, p in files.items()}
-        with (root / "Bewegungen" / (name+".csv")).open(newline="") as stream:
-            rows = csv.reader(stream)
-            next(rows)
-            track["pos"] = motions(track, rows)
-        updates[game / files["pos"].relative_to(original)] = track["pos"]
+        if moves is not None:
+            with (moves / (name+".csv")).open(newline="") as stream:
+                rows = csv.reader(stream)
+                next(rows)
+                track["pos"] = motions(track, rows)
+            updates[game / files["pos"].relative_to(original)] = track["pos"]
         updates[output / (name+".vqt")] = levels.geometry(track)
-    for dest, data in updates.items():
-        with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as temp:
-            temp.write(data)
-        Path(temp.name).replace(dest)
-    print("Arbeitskopie und Vollquer-Import aktualisiert")
+    return updates
 
 
 if __name__ == "__main__":

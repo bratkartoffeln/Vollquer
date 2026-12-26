@@ -7,6 +7,8 @@ var paint := StandardMaterial3D.new()
 var stamps: Array[int] = []
 var poses: Array[Transform3D] = []
 var engine := AudioStreamPlayer.new()
+var idle := AudioStreamPlayer.new()
+var synthesized: AudioStream
 var tyres := AudioStreamPlayer.new()
 var wind := AudioStreamPlayer.new()
 var muted := false
@@ -25,10 +27,27 @@ func _ready() -> void:
 	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_loop(engine,0)
+	synthesized = engine.stream
+	add_child(idle)
 	_loop(tyres,1)
 	_loop(wind,2)
 	add_child(bang)
 	add_child(boost_sample)
+
+func motor(sounds: Array[AudioStreamWAV], slot: int) -> void:
+	idle.stop()
+	if slot < 0 or sounds.is_empty() or not sounds[slot*2] or not sounds[slot*2+1]:
+		engine.stream = synthesized
+		engine.play()
+		return
+	for i in 2:
+		var sample := sounds[slot*2+i].duplicate() as AudioStreamWAV
+		sample.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		sample.loop_end = roundi(sample.get_length()*sample.mix_rate)
+		var player := idle if i==0 else engine
+		player.stream = sample
+		player.volume_db = -80
+		player.play()
 
 func import_sounds(folder: String) -> void:
 	for name in ["boost","crash"]:
@@ -128,6 +147,11 @@ func update(car: Car, dt: float) -> void:
 	var load := 0.21 if car.driving_forward and not car.shift_left else 0.09
 	if not car.visible:
 		load = 0
+	if idle.playing:
+		var rev := smoothstep(0.0,9.0,speed)
+		idle.volume_linear = lerpf(idle.volume_linear,level*load*(1-rev),blend)
+		load *= rev
+		engine.pitch_scale = clampf(0.8+car.rpm/9600.0,0.8,1.8)
 	engine.volume_linear = lerpf(engine.volume_linear,level*load,blend)
 	tyres.pitch_scale = 0.8+speed*0.012
 	tyres.volume_linear = lerpf(tyres.volume_linear,level*0.45*drift,blend)

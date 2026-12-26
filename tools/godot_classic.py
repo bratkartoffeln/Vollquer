@@ -1,0 +1,185 @@
+"""Build a movable, editor-ready Godot project from the user's local Classic files."""
+import argparse
+import io
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import tempfile
+import wave
+import zipfile
+import zlib
+
+if __package__:
+    from . import local_game
+else:
+    import local_game
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT = ROOT / "build" / "Klassik-Godot"
+
+
+def png(path, width, height, rgba):
+    def chunk(tag, data):
+        return struct.pack(">I", len(data))+tag+data+struct.pack(">I", zlib.crc32(tag+data))
+
+    if not 0 < width <= 4096 or not 0 < height <= 4096 or len(rgba) != 4*width*height:
+        raise ValueError(f"Ungültige Bildgröße {path}")
+    rows = b"".join(b"\x00"+rgba[i:i+4*width] for i in range(0, len(rgba), 4*width))
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">2I5B", width, height, 8, 6, 0, 0, 0))
+                     + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def indexed(dest, width, height, indices, palette, transparent=True):
+    if len(palette) != 768:
+        raise ValueError("Ungültige Palette")
+    pixels = bytearray(len(indices)*4)
+    for channel in range(3):
+        pixels[channel::4] = indices.translate(palette[channel::3])
+    pixels[3::4] = indices.translate(bytes([0 if transparent else 255])+bytes([255])*255)
+    png(dest, width, height, pixels)
+
+
+def menu_files(source, out):
+    menu = source / "Baltazar/data"
+    palette = (menu / "Menu.col").read_bytes()[8:]
+    for name in ("Conspr", "Ign_logo", "Trk_spr", "bilar"):
+        data = (menu / (name+".pic")).read_bytes()
+        width, height = struct.unpack_from("<HH", data, 6)
+        indexed(out / (name+".png"), width, height, data[846:], palette)
+    for name in ("red_lite", "bluelite"):
+        data = (menu / (name+".lft")).read_bytes()
+        if data[:4] != b"LFT\0" or data[10] != 15:
+            raise ValueError("Unbekannte Menüschrift")
+        glyphs = bytearray(512*105)
+        widths = []
+        for j, offset in enumerate(struct.unpack_from("<224i", data, 12)):
+            width, = struct.unpack_from("<H", data, 1676+2*j)
+            widths.append(width)
+            if offset == -1:
+                continue
+            if not 0 < width <= 16 or offset < 0 or 2124+offset+width*15 > len(data):
+                raise ValueError("Ungültiges Zeichen")
+            for y in range(15):
+                i = 2124+offset+y*width
+                pos = (j//32*15+y)*512+j%32*16
+                glyphs[pos:pos+width] = data[i:i+width]
+        indexed(out / (name+".png"), 512, 105, glyphs, palette)
+    (out / "widths.txt").write_text(",".join(map(str, widths)))
+    for path in (source / "LEVELS").glob("*/*"):
+        if path.suffix.lower() == ".pic" and path.stem.lower() in local_game.levels.TRACKS:
+            data = path.read_bytes()
+            width, height = struct.unpack_from("<HH", data, 6)
+            indexed(out / (path.stem.lower()+".png"), width, height, data[846:], data[72:840], False)
+    for wav in ("0_sel", "1_flip", "2_no"):
+        sound(out / (wav+".wav"), (menu / "Sound/0_grp0" / (wav+".wav")).read_bytes())
+
+
+def sound(path, data):
+    with wave.open(io.BytesIO(data), "rb") as src, wave.open(str(path), "wb") as dest:
+        dest.setparams(src.getparams())
+        pcm = src.readframes(src.getnframes())
+        if len(pcm)%2:
+            pcm += b"\x80"
+        dest.writeframes(pcm)
+
+
+def engines(source, output):
+    # Folder order in the German retail build. 00 is idle, 01 is the rev loop.
+    order = ("COOPER", "PORSCHE", "JEEP", "Cop", "Mustang", "School",
+             "Van", "VW", "Truck", "Dodge", "Nascar")
+    for slot, folder in enumerate(order):
+        for mode in range(2):
+            path, = (source / "CARS" / folder / "SOUND").glob(f"0{mode}_a.*")
+            data = path.read_bytes()
+            target = output / f"engine_{slot:02d}_{mode}.wav"
+            if data.startswith(b"RIFF"):
+                sound(target, data)
+                continue
+            # Single unsigned mono sample in a GF1 patch, with a full-length loop.
+            if not data.startswith(b"GF1PATCH110") or len(data)<335 or data[294]&3 != 2:
+                raise ValueError(f"Unbekannter Motorsound {path}")
+            size, start, end, rate = struct.unpack_from("<3IH", data, 247)
+            if (size, start, end, rate) != (len(data)-335, 0, len(data)-336, 22050):
+                raise ValueError(f"Unbekannte Schleife {path}")
+            with wave.open(str(target), "wb") as stream:
+                stream.setparams((1, 1, rate, size, "NONE", ""))
+                stream.writeframes(data[335:])
+
+
+def assets(source, intermediate, output):
+    files = local_game.game_assets(source, intermediate)
+    files[intermediate / "handling.vqh"] = local_game.physics.parameters((source / "Blei_win.exe").read_bytes())
+    for path, data in files.items():
+        if path.suffix == ".wav":
+            sound(output / path.name, data)
+            continue
+        if path.suffix == ".vqt":
+            rows, faces, ground, walls, gates, jumps = struct.unpack_from("<6I", data, 4)
+            offset = 28+16*gates+28*jumps+faces*60+(ground+walls)*36
+            png(output / (path.stem+".png"), 1024, 256*rows, data[offset:offset+rows*1048576])
+        if path.name == "cars.vqc":
+            png(output / "cars.png", 1024, 512, data[-2097152:])
+        if path.name == "panel.vqf":
+            png(output / "panel.png", 1024, 512, data[4:])
+            continue
+        path.write_bytes(data)
+    menu_files(source, output / "menu")
+    engines(source, output)
+
+
+def build(engine, source, output, bundle=False):
+    if output.exists() or (bundle and output.with_suffix(".zip").exists()):
+        raise FileExistsError("Ziel existiert. Für einen neuen Import --output mit freiem Namen angeben.")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as temp:
+        dest = Path(temp) / "game"
+        shutil.copytree(ROOT / "game", dest, ignore=shutil.ignore_patterns(".godot", "README.md"))
+        (dest / "assets/menu").mkdir(parents=True)
+        for folder in ("cars", "levels", "geometry"):
+            (dest / folder).mkdir()
+        raw = Path(temp) / "staging"
+        raw.mkdir()
+        if source.is_file():
+            extracted = Path(temp) / "original"
+            local_game.unpack(source, extracted)
+            source = extracted
+        assets(source, raw, dest / "assets")
+        config = dest / "project.godot"
+        config.write_text(config.read_text().replace("Vollquer – Nachtschicht in Funkenau", "Vollquer Klassik")
+                          .replace("res://scenes/start.tscn", "res://classic/main.tscn"))
+        (dest / "README.md").write_text((ROOT / "game/classic/README.md").read_text())
+
+        def godot(*args):
+            result = subprocess.run([str(engine), "--headless", "--path", str(dest), *args],
+                                    text=True, timeout=150, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            if result.returncode or "ERROR:" in result.stdout:
+                raise RuntimeError(result.stdout[-3500:])
+            if "--script" in args:
+                print(result.stdout.strip().splitlines()[-1])
+
+        godot("--import")
+        godot("--quit-after", "3", "--script", "classic/convert.gd", "--", str(raw))
+        (dest / "assets/menu/widths.txt").unlink()
+        godot("--import")
+        godot("--fixed-fps", "15", "--script", "tests/native.gd")
+        if bundle:
+            with zipfile.ZipFile(Path(temp) / "source.zip", "x", zipfile.ZIP_DEFLATED) as archive:
+                for file in sorted(dest.rglob("*")):
+                    rel = file.relative_to(dest)
+                    if file.is_file() and ".godot" not in rel.parts:
+                        archive.write(file, Path(output.name) / rel)
+            (Path(temp) / "source.zip").rename(output.with_suffix(".zip"))
+        dest.rename(output)
+    print(output / "project.godot")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("engine", type=Path)
+    parser.add_argument("--source", type=Path, default=local_game.ROOT / "Klassik",
+                        help="Vollständiges Archiv oder Ordner mit Blei_win.exe")
+    parser.add_argument("--output", type=Path, default=DEFAULT)
+    parser.add_argument("--zip", action="store_true")
+    args = parser.parse_args()
+    build(args.engine, args.source.resolve(), args.output.resolve(), args.zip)

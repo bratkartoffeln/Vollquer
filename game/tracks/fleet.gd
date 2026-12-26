@@ -14,8 +14,57 @@ var physical := false
 var meshes: Array[ArrayMesh] = []
 var offsets := PackedVector3Array()
 var material := StandardMaterial3D.new()
+const Rules = preload("../classic/rules.gd")
+const Vehicle = preload("../classic/car_scene.gd")
+var rules: Rules
+var names := PackedStringArray(NAMES)
+var paints: Array[Material] = []
+var sounds: Array[AudioStreamWAV] = []
+
+func native_fleet() -> bool:
+	rules = load("res://classic/rules.tres")
+	if not rules or rules.car_scenes.size()!=11 or rules.surface_grip.size()!=10 or rules.track_names.size()!=7:
+		return false
+	handling.bus_reference = rules.bus_reference
+	handling.surfaces = rules.surface_grip
+	if handling.surfaces[1]<=0:
+		return false
+	for i in 11:
+		var template := rules.car_scenes[i].instantiate() as Vehicle
+		if not template:
+			return false
+		var row := template.driving_row()
+		if row.size()!=19:
+			template.free()
+			return false
+		handling.rows.append(row)
+		handling.acceleration_scales.append(template.acceleration_scale)
+		handling.speed_scales.append(template.speed_scale)
+		names[i] = template.display_name
+		sounds.append(template.idle)
+		sounds.append(template.revs)
+		for title in ["Body","FrontLeft","FrontRight","RearLeft","RearRight"]:
+			var part := template.get_node_or_null(title) as MeshInstance3D
+			if not part or not part.mesh:
+				template.free()
+				return false
+			# Bake edited local orientation and scale into the wheel/body meshes.
+			var mesh := part.mesh as ArrayMesh
+			if not mesh or not part.basis.is_equal_approx(Basis.IDENTITY):
+				var arrays := part.mesh.surface_get_arrays(0)
+				arrays[Mesh.ARRAY_VERTEX] = Transform3D(part.basis,Vector3.ZERO)*arrays[Mesh.ARRAY_VERTEX]
+				mesh = ArrayMesh.new()
+				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+			meshes.append(mesh)
+			offsets.append(part.position)
+			paints.append(part.get_active_material(0))
+		template.free()
+	physical = true
+	return true
 
 func load_file() -> bool:
+	if Level.native():
+		return native_fleet()
 	var path := Level.path(0).get_base_dir().path_join("cars.vqc")
 	if not FileAccess.file_exists(path):
 		return false
@@ -68,7 +117,7 @@ func spec(i: int) -> Dictionary:
 	var mass := clampf(length*width*165,760,2700)
 	if physical:
 		mass = handling.rows[i][1]
-	return {"name":NAMES[i],"id":"I%d" % i,"drive":"AWD","wheelbase_m":base,"width":width,
+	return {"name":names[i],"id":"I%d" % i,"drive":"AWD","wheelbase_m":base,"width":width,
 		"length":length,"kg":mass,"kw":mass*0.1,"radius":radius,"ratings":RATINGS[i]}
 
 func _mesh(vertices: PackedVector3Array, uv: PackedVector2Array) -> ArrayMesh:
@@ -105,7 +154,7 @@ func tandem(i: int) -> Node3D:
 			vertices[j].z -= axle
 		var tyre := MeshInstance3D.new()
 		tyre.mesh = _mesh(vertices,uv)
-		tyre.material_override = material
+		tyre.material_override = material if paints.is_empty() else paints[i]
 		tyre.position.z = axle
 		pivot.add_child(tyre)
 	return pivot
@@ -113,7 +162,7 @@ func tandem(i: int) -> Node3D:
 func part(i: int) -> MeshInstance3D:
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = meshes[i]
-	mesh.material_override = material
+	mesh.material_override = material if paints.is_empty() else paints[i]
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mesh
 

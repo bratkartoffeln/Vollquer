@@ -17,6 +17,7 @@ var completed := 0
 var cutoff := 0
 var eliminated := false
 var bomb := -1
+var pace := 1.0
 
 static func vehicle(fleet: Fleet, slot: int, ghost := false) -> Node3D:
 	var node := Node3D.new()
@@ -36,12 +37,16 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool) -> void:
 	if solo:
 		return
 	var path := Level.path(0).get_base_dir().path_join("drivers.vqa")
-	if FileAccess.file_exists(path) and FileAccess.get_size(path) == 168:
+	if fleet.rules:
+		if fleet.rules.drivers.size()==42:
+			profiles = fleet.rules.drivers.duplicate()
+		pace = fleet.rules.rival_speed
+	elif FileAccess.file_exists(path) and FileAccess.get_size(path) == 168:
 		profiles = FileAccess.get_file_as_bytes(path).to_float32_array()
-		for value in profiles:
-			if not is_finite(value) or value < 0 or value > 1:
-				profiles.clear()
-				break
+	for value in profiles:
+		if not is_finite(value) or value < 0 or value > 1:
+			profiles.clear()
+			break
 	for i in range(1,6):
 		var id: int = Fleet.ORDER[(Fleet.ORDER.find(player)+i)%Fleet.ORDER.size()]
 		var rival := vehicle(fleet,id)
@@ -75,7 +80,7 @@ func advance(dt: float, level: Level, car: RigidBody3D, difficulty: int, obstacl
 		var f := line.direction(d)
 		var ahead := line.direction(d+25)
 		var corner := clampf(1-f.dot(ahead),0,1)
-		var target := (22+4*difficulty+6*rating(i,2))*(1-0.65*corner*rating(i,3)-ahead.y*rating(i,4))
+		var target := pace*(22+4*difficulty+6*rating(i,2))*(1-0.65*corner*rating(i,3)-ahead.y*rating(i,4))
 		if fmod(now+i*1.87,6.7)<1.1 and corner<0.15:
 			target += 8
 		var offset := 2.3*sin(now*0.68+i*4.0)

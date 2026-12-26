@@ -1,7 +1,7 @@
 extends Control
 ## Locally converted indexed panels and frame strips.
 const Level = preload("level.gd")
-var sheet: ImageTexture
+var sheet: Texture2D
 var timer := 0.0
 var lap_time := 0.0
 var rank := 0
@@ -19,6 +19,9 @@ var high := false
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	if Level.native():
+		sheet = load("res://assets/panel.png")
+		return
 	var path := Level.path(0).get_base_dir().path_join("panel.vqf")
 	if not FileAccess.file_exists(path):
 		return

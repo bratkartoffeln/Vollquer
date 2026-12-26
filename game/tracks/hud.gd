@@ -11,6 +11,7 @@ var inspect_car := false
 var fleet := false
 var ratings := Vector4.ZERO
 var title := ""
+var titles := PackedStringArray(Level.TITLES)
 var info := ""
 var hazard := ""
 var speed := 0
@@ -33,7 +34,7 @@ func project(point: Vector3) -> Vector2:
 	return (Vector2(point.x,point.z)-center)*zoom+Vector2(1164,116)
 
 func setup(level: Level, index: int, vehicle: String) -> void:
-	title = "%02d   /   %s     ·     %s" % [index+1,Level.TITLES[index].to_upper(),vehicle]
+	title = "%02d   /   %s     ·     %s" % [index+1,titles[index].to_upper(),vehicle]
 	var bounds := Rect2(Vector2(level.points[0].x,level.points[0].z),Vector2.ZERO)
 	for v in level.road:
 		bounds = bounds.expand(Vector2(v.x,v.z))
@@ -79,8 +80,8 @@ func _draw() -> void:
 	if expanded:
 		draw_rect(Rect2(20,124,206,278),INK)
 		_text(Vector2(38,157),"STRECKEN",17,MINT)
-		for i in Level.TITLES.size():
-			_text(Vector2(38,192+31*i),"%d    %s" % [i+1,Level.TITLES[i]],18)
+		for i in titles.size():
+			_text(Vector2(38,192+31*i),"%d    %s" % [i+1,titles[i]],18)
 	if ratings != Vector4.ZERO and (expanded or inspect_car or (speed < 4 and not panel.sheet)):
 		var top := 416 if expanded else 114
 		draw_rect(Rect2(20,top,269,132),INK)

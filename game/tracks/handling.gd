@@ -4,6 +4,9 @@ extends RefCounted
 var surfaces := PackedFloat32Array()
 var rows: Array[PackedFloat32Array] = []
 var slot := 0
+var bus_reference := PackedFloat32Array()
+var speed_scales := PackedFloat32Array()
+var acceleration_scales := PackedFloat32Array()
 
 func load_file(path: String) -> bool:
 	if not FileAccess.file_exists(path):
@@ -30,11 +33,14 @@ func load_file(path: String) -> bool:
 		rows.append(row)
 	return true
 
+func reference_row() -> PackedFloat32Array:
+	return rows[5] if bus_reference.is_empty() else bus_reference
+
 func grip(code: int) -> float:
-	return surfaces[code]*rows[slot][0]/(surfaces[1]*rows[5][0])
+	return surfaces[code]*rows[slot][0]/(surfaces[1]*reference_row()[0])
 
 func curve(index: int, speed: float, high: bool) -> float:
-	var row := rows[index]
+	var row := reference_row() if index<0 else rows[index]
 	var k := 11 if high else 3
 	var x := clampf(speed,0,199)
 	while k < (15 if high else 7) and x > row[k+2]:
@@ -42,10 +48,11 @@ func curve(index: int, speed: float, high: bool) -> float:
 	return remap(x,row[k],row[k+2],row[k+1],row[k+3])
 
 func max_speed() -> float:
-	return rows[slot][15]*(171.0/rows[5][15])/3.6
+	var factor := 1.0 if speed_scales.is_empty() else speed_scales[slot]
+	return factor*rows[slot][15]*(171.0/reference_row()[15])/3.6
 
 func boost() -> float:
-	return 19.0*rows[slot][2]/rows[5][2]
+	return 19.0*rows[slot][2]/reference_row()[2]
 
 func acceleration(speed: float) -> float:
 	var top := max_speed()
@@ -54,9 +61,11 @@ func acceleration(speed: float) -> float:
 	var high := fraction*rows[slot][15]
 	var shift := smoothstep(0.52,0.65,fraction)
 	var pull := lerpf(curve(slot,low,false),curve(slot,high,true),shift)
-	var reference := lerpf(curve(5,fraction*rows[5][7],false),curve(5,fraction*rows[5][15],true),shift)
+	var reference := lerpf(curve(-1,fraction*reference_row()[7],false),curve(-1,fraction*reference_row()[15],true),shift)
 	# Scale the measured two-stage bus acceleration by force per unit mass.
-	var ratio := (pull+1)/(reference+1)*rows[5][1]/rows[slot][1]
+	var ratio := (pull+1)/(reference+1)*reference_row()[1]/rows[slot][1]
 	var thrust := lerpf(9.5,47,smoothstep(4,8,speed))
 	thrust *= 1.0-0.86*smoothstep(27,32,speed)+0.34*smoothstep(34,37,speed)
+	if not acceleration_scales.is_empty():
+		thrust *= acceleration_scales[slot]
 	return thrust*clampf(sqrt(ratio),0.84,1.14)*(1-smoothstep(top-5,top,speed))

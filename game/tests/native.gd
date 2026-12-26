@@ -1,0 +1,119 @@
+extends "res://tests/course.gd"
+const Main = preload("../classic/main.gd")
+const Race = preload("../tracks/competition.gd")
+var game: Main
+
+func keypress(code: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = true
+	game._unhandled_input(event)
+
+func shot(title: String) -> void:
+	await process_frame
+	await process_frame
+	capture(title)
+
+const Duel = preload("../classic/duel.gd")
+
+func duel() -> void:
+	var pair := load("res://classic/duel.tscn").instantiate() as Duel
+	root.add_child(pair)
+	for i in 380:
+		await physics_frame
+	check(pair.players.size()==2 and pair.players[0].race.state==Race.RUNNING,"Duell")
+	for i in 2:
+		var drive := pair.players[i]
+		var car := drive.car
+		car.reset_at(car.position,16 if i else 24,car.rotation.y)
+	for i in 33:
+		await physics_frame
+	await shot("duell")
+	check(pair.players[0].car.position.distance_to(pair.players[1].car.position)>3,"Unabhängige Wagen")
+	var pause := InputEventKey.new()
+	pause.keycode = KEY_ESCAPE
+	pause.pressed = true
+	pair._unhandled_input(pause)
+	var at := pair.players[1].race.time
+	for i in 12:
+		await physics_frame
+	check(pair.players[1].race.time==at and pair.players[0].car.freeze,"Duellpause")
+	pair._unhandled_input(pause)
+	pair.players[1].race.finish()
+	for i in 3:
+		await physics_frame
+	check(pair.winner==1,"Duellsieg")
+	pair.queue_free()
+	await process_frame
+
+func direct_start() -> void:
+	for path in ["res://levels/austria.tscn","res://cars/Coop.tscn"]:
+		change_scene_to_file(path)
+		for j in 6:
+			await process_frame
+		var active := current_scene as Main
+		check(active!=null and not active.front.visible and (active.index==4 if path.contains("austria") else active.model==3),"F6 "+path)
+	unload_current_scene()
+	await process_frame
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() and not args[0].begins_with("--"):
+		folder = args[0]
+	game = load("res://classic/main.tscn").instantiate()
+	game.race.save_path = "user://native-test.cfg"
+	root.add_child(game)
+	if not game.fleet.rules or not game.level or not game.imported:
+		printerr("Konvertierung fehlt")
+		quit(1)
+		return
+	check(game.fleet.meshes.size()==55 and game.fleet.sounds.size()==22,"Modelle und Sounds")
+	for sound in game.fleet.sounds:
+		check(sound!=null and sound.get_length()>0,"Motor")
+	check(game.front.visible,"Menü")
+	await shot("hauptmenue")
+	keypress(KEY_ENTER)
+	keypress(KEY_DOWN)
+	keypress(KEY_RIGHT)
+	keypress(KEY_DOWN)
+	keypress(KEY_RIGHT)
+	check(game.index==1 and game.model==9,"Vorschau")
+	await shot("auswahl")
+	keypress(KEY_ENTER)
+	check(game.race.state==Race.GRID,"Start")
+	for i in 380:
+		await physics_frame
+	pedals(1,0,0)
+	for i in 130:
+		await physics_frame
+	pedals(0,0,0)
+	check(game.car.linear_velocity.length()>5 and game.race.time>0,"Spielbar")
+	await shot("fahrt")
+	keypress(KEY_ESCAPE)
+	keypress(KEY_8)
+	keypress(KEY_ESCAPE)
+	keypress(KEY_DOWN)
+	keypress(KEY_DOWN)
+	keypress(KEY_ENTER)
+	keypress(KEY_ENTER)
+	check(game.race.state==Race.FREE and not game.front.visible,"Freie Fahrt")
+	for i in 7:
+		check(game.choose(i),"Strecke")
+		var at := game.level.points[0]
+		check(game.level.get_node("Terrain").mesh!=null and game.level.route.size()>100,"Geometrie")
+		check(game.choose(i,true),"Spiegel")
+		check(at.is_equal_approx(game.level.points[0]*Vector3(-1,1,1)),"Spiegelposition")
+		for tick in 90:
+			await physics_frame
+		check(game.car.contacts>=2,"Startkontakt")
+	for i in 11:
+		game.spawn(i+3)
+		check(game.car.rims.size()==4 and game.car.handling!=null,"Fahrzeuge")
+	game.queue_free()
+	await process_frame
+	await duel()
+	await direct_start()
+	if DisplayServer.get_name()!="headless":
+		OS.delay_msec(300)
+	print("Godot Klassik | Fehler ",failures)
+	quit(1 if failures else 0)
