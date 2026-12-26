@@ -6,7 +6,9 @@ Unter „Lap Time“ stehen bis zu drei Rundenzeiten. Nach dem Zieleinlauf zeigt
 
 In der Meisterschaft wechselt Enter von den Zielzeiten zu den Streckenpunkten. Drückst du Enter, solange noch Fahrer unterwegs sind, zählt für die Punkte die aktuelle Reihenfolge. Die Plätze eins bis sechs bringen 10, 7, 5, 3, 2 und 1 Punkt. Unter den ersten drei kommst du weiter. Enter zeigt dann die Gesamtpunkte und startet beim nächsten Tastendruck den folgenden Kurs. Dort startet der Sieger hinten und der Letzte vorn.
 
-Ab Platz vier musst du die Strecke wiederholen. Die Punkte aus diesem Versuch verfallen. Für die ganze Serie hast du drei zusätzliche Versuche. Auch ein Neustart mit R im Pausenmenü kostet einen davon. Einsteiger fahren fünf Kurse, Amateure sechs, Profis und die Spiegelklasse sieben. Der Gesamtsieg schaltet die nächste Klasse frei.
+Ab Platz vier verfallen die Punkte aus diesem Versuch. Mit ↑ und ↓ oder dem Steuerkreuz wählst du „Nochmal“ oder „Beenden“. Enter oder A bestätigt die Auswahl. Jeder Reifen neben „Nochmal“ steht für einen der drei zusätzlichen Versuche der Serie. Auch ein Neustart mit R im Pausenmenü kostet einen davon. Ohne übrigen Versuch erscheint bei einer weiteren verpassten Qualifikation „Game Over“. Mit Enter kommst du zurück ins Hauptmenü.
+
+Einsteiger fahren fünf Kurse, Amateure sechs, Profis und die Spiegelklasse sieben. Der Gesamtsieg schaltet die nächste Klasse frei.
 
 Halte zum Bremsen die Pfeiltaste nach unten oder S. In einer Kurve rutscht der Wagen bei blockierten Rädern in seiner bisherigen Bewegungsrichtung weiter und kann sich dabei drehen. Lässt du die Bremse los, greift die Lenkung wieder. Hältst du die Taste bis zum Stillstand gedrückt, fährt der Wagen anschließend rückwärts.
 

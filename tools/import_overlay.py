@@ -147,14 +147,15 @@ def results_sheet(folder, exe):
     icons = (folder / "N_sysgfx.pic").read_bytes()
     frame = (folder / "menubkg.dat").read_bytes()
     large = (folder / "Baltazar/data/red_lite.lft").read_bytes()
+    dark = (folder / "Baltazar/data/red_dark.lft").read_bytes()
     small = (folder / "fonts/small.LFT").read_bytes()
     if (len(icons) != 846+256*412 or struct.unpack_from("<HH", icons, 6) != (256, 412)
-            or len(frame) != 0x9358 or len(exe) < 0x94a28):
+            or len(frame) != 0x9358 or len(exe) < 0x94c80):
         raise ValueError("Unbekannte Ergebnisgrafik")
-    sheet = bytearray(320*552)
+    sheet = bytearray(320*750)
 
     def put(x, y, w, h, pixels):
-        if len(pixels) != w*h or not (0 <= x <= 320-w and 0 <= y <= 552-h):
+        if len(pixels) != w*h or not (0 <= x <= 320-w and 0 <= y <= 750-h):
             raise ValueError("Ungültiger Ergebnisausschnitt")
         for j in range(h):
             pos = (j+y)*320+x
@@ -165,13 +166,13 @@ def results_sheet(folder, exe):
             raise ValueError("Unbekannte Ergebnisschrift")
         offset = 2124+struct.unpack_from("<i", font, 12+(code-32)*4)[0]
         width = struct.unpack_from("<H", font, 1676+(code-32)*2)[0]
-        height = 15 if font is large else 12
+        height = 12 if font is small else 15
         if not 0 < width <= 16 or font[10] != height or offset < 2124:
             raise ValueError("Unbekanntes Ergebniszeichen")
         return width, height, font[offset:offset+width*height]
 
     def caption(x, y, font, text):
-        glyphs = [glyph(font, c) if c != 32 else (5 if font is large else 4, 0, b"") for c in text]
+        glyphs = [glyph(font, c) if c != 32 else (4 if font is small else 5, 0, b"") for c in text]
         x -= sum(g[0] for g in glyphs)//2
         for w, h, pixels in glyphs:
             put(x, y, w, h, pixels)
@@ -214,6 +215,42 @@ def results_sheet(folder, exe):
     caption(160, 372, small, exe[0x949c4:0x94a28].split(b"\0")[0].replace(b"\xb4", b""))
     caption(160, 432, small, exe[0x9402a:0x94048].split(b"\0")[0])
     bar(0, 448, 22)
+    # 0x43ad7e. Two lines in the small font and two selectable rows.
+    # The German umlaut in the first line is an LFT character code.
+    for y, start in ((552, 0x94c1c), (567, 0x94c4e)):
+        caption(160, y, small, exe[start:start+50].split(b"\0")[0])
+    options = [exe[p:p+30].split(b"\0")[0] for p in (0x9363a, 0x935fe)]
+    lengths = [sum(glyph(large, c)[0] for c in text) for text in options]
+    delta = lengths[0]-lengths[1]
+    if abs(delta) > 14 or max(lengths) > 150:
+        raise ValueError("Unbekannte Breite der Wiederholungsoptionen")
+
+    def corner(x, y, offset, width=16):
+        # 0x401730 blits 19 lines in reverse order, skipping transparent pixels.
+        for j in range(19):
+            start = offset+(18-j)*width
+            for i, pixel in enumerate(frame[start:start+width]):
+                if pixel:
+                    sheet[(y+j)*320+x+i] = pixel
+
+    for selected, y in enumerate((584, 642)):
+        for row, length in enumerate(lengths):
+            for j in range(24):
+                put(63, y+8+row*19+j, length, 1, bytes([frame[0x9340+j]])*length)
+        # 0x4011c0. Connect the two rows with the tile for their width difference.
+        corner(47, y, 0)
+        corner(63+lengths[0], y, 0x130)
+        corner(31, y+19, 0x4c0, 32)
+        joint = 0x44e0 if delta >= 0 else 0x6880
+        corner(63+min(lengths), y+19, joint+abs(delta)*32*19, 32)
+        corner(47, y+38, 0x260)
+        corner(63+lengths[1], y+38, 0x390)
+        for row, text in enumerate(options):
+            font = large if row == selected else dark
+            caption(64+lengths[row]//2, y+12+row*19, font, text)
+    # 0x41f02a. Preserve the final 16 rows below the regular icon strip.
+    for j in range(50):
+        put(0, 700+j, 153, 1, icons[0xc14e+256*j:0xc14e+256*j+153])
     return bytes(widths+sheet)
 
 
@@ -246,7 +283,7 @@ def instrument_data(folder, exe, tracks):
     if struct.unpack_from("<4i", rectangles, 48) != (0, 72, 157, 130):
         raise ValueError("Unbekannte Instrumentenversion")
     sheet, _ = panel_indices(folder)
-    data = bytearray(b"VQP5"+rectangles+offsets+labels+sheet)
+    data = bytearray(b"VQP6"+rectangles+offsets+labels+sheet)
     files = {(p.stem.lower(), p.suffix.lower()): p for p in (folder / "LEVELS").glob("*/*")}
     for track in tracks:
         colors = files[track, ".col"].read_bytes()[8:]

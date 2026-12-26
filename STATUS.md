@@ -110,6 +110,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.64 · Meisterschaft und Punkte](reports/0.0.64/README.md) ergänzt getrennte Ansichten für Zeiten, Streckenpunkte und Gesamtstand, die Qualifikation unter den ersten drei, drei zusätzliche Versuche und die umgekehrte Startreihenfolge. Die Bildschirme für die Wiederholung und den Serienabschluss sind eigene Darstellungen.
 
+[0.0.65 · Wiederholung und Spielende](reports/0.0.65/README.md) ergänzt den deutschen Dialog für verpasste Qualifikationen, die Reifenanzeige, „Game Over“ und die Kreisblende. Die Kamera am Ziel und die Dauer der Blende sind angenähert. Der Abschluss nach erfolgreicher Qualifikation im letzten Rennen bleibt offen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

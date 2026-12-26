@@ -88,6 +88,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and event.pressed and race.state!=Competition.FREE:
 		if event.is_action_pressed("pause") or event.button_index==JOY_BUTTON_B:
 			race.input_key(KEY_ESCAPE)
+		elif race.retry_menu() and event.button_index in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]:
+			race.input_key(KEY_UP if event.button_index==JOY_BUTTON_DPAD_UP else KEY_DOWN)
 		elif event.button_index==JOY_BUTTON_A and race.state in [Competition.PAUSED,Competition.RESULTS]:
 			race.input_key(KEY_ENTER)
 	else:
@@ -99,6 +101,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(dt: float) -> void:
 	super(dt)
+	if race.state==Competition.MENU and not front.visible:
+		# The retry dialogue returns asynchronously after the iris closes.
+		front.page = Menu.HOME
+		front.row = 0
+		enter_menu()
 	if front.visible and car:
 		var size: Vector3 = car.shell.mesh.get_aabb().size
 		var distance := maxf(10.3,1.96*size.z+size.y*0.7)

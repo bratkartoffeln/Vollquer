@@ -921,6 +921,8 @@ func _process(dt: float) -> void:
 		camera.scenery(true)
 		camera.present(camera.terrain*race.field.display_position(race.focus,fraction),true)
 		camera.ground_y = car.position.y-car.height
+	elif race.retry_menu():
+		camera.retry(race.finish_grid)
 	elif race.results_view():
 		var data := hud.panel.instruments
 		camera.results(race.finish_grid,level,car.position.y-car.height,
@@ -1001,10 +1003,13 @@ func _process(dt: float) -> void:
 		panel.timer = race.time if hud.racing else level.clock
 		panel.lap_time = race.time-race.lap_start if hud.racing else level.clock
 		panel.completed_times = race.lap_times if hud.racing else PackedFloat64Array()
-		panel.show_points = race.results_view() and race.cup_page==Competition.REVIEW
+		panel.show_points = race.close_age>=0 or (race.results_view() and race.cup_page==Competition.REVIEW and not race.show_table())
 		panel.finished = race.state==Competition.RESULTS and race.mode!=Competition.PURSUIT
 		panel.award_scale = race.award_scale()
-		panel.board.field = race.field if race.standings() else null
+		panel.board.field = race.field if race.standings() or race.retry_menu() else null
+		panel.board.retries = race.retries if race.retry_menu() else -1
+		panel.board.quit_selected = race.quit_selected
+		panel.board.review_age = race.review_age
 		panel.board.age = race.finish_age-Competition.FINISH_SECONDS
 		panel.board.scores = race.heat if race.cup_page==Competition.HEAT else (race.points if race.cup_page==Competition.TOTAL else [])
 		panel.board.ranking = race.totals if race.cup_page==Competition.TOTAL else []

@@ -9,6 +9,38 @@ func keypress(code: Key) -> void:
 	event.pressed = true
 	game._unhandled_input(event)
 
+func joy(button: JoyButton) -> void:
+	var event := InputEventJoypadButton.new()
+	event.button_index = button
+	event.pressed = true
+	game._unhandled_input(event)
+
+func retry_controls() -> void:
+	var race := game.race
+	race.mode = Race.CUP
+	game.go(false)
+	for attempt in 2:
+		race.field.order.assign([1,2,3,0,4,5])
+		race.field.finish_times.fill(100)
+		race.time = 100
+		race.finish()
+		keypress(KEY_ENTER)
+		keypress(KEY_ENTER)
+		joy(JOY_BUTTON_DPAD_DOWN)
+		check(race.retry_menu() and race.quit_selected,"Steuerkreuz wählt Beenden")
+		if attempt==0:
+			joy(JOY_BUTTON_DPAD_UP)
+		joy(JOY_BUTTON_A)
+		joy(JOY_BUTTON_A)
+		for tick in 250:
+			await physics_frame
+		if attempt==0:
+			check(race.state==Race.GRID and race.retries==2 and not game.front.visible,"Neustart über Controller")
+		else:
+			await process_frame
+			await process_frame
+			check(game.front.visible and game.front.page==Main.Menu.HOME and race.retries==2,"Zurück im Hauptmenü")
+
 func shot(title: String) -> void:
 	await process_frame
 	await process_frame
@@ -135,6 +167,7 @@ func run() -> void:
 	for i in 11:
 		game.spawn(i+3)
 		check(game.car.rims.size()==4 and game.car.handling!=null,"Fahrzeuge")
+	await retry_controls()
 	game.queue_free()
 	await process_frame
 	await duel()
