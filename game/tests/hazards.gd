@@ -103,6 +103,7 @@ func train() -> void:
 	capture("zug")
 	await ticks(94)
 	check(drive.car.systems.explosions == 1,"Zug trifft Wagen auf dem Gleis")
+	check(drive.hud.info == "Hindernis getroffen","Ursache am Gleis")
 	await ticks(140)
 	check(drive.car.visible and drive.car.contacts >= 2,"Rückkehr nach Zugkontakt")
 	print("Zug | Treffer ",train.hits," | Explosionen ",drive.car.systems.explosions)
@@ -129,6 +130,7 @@ func snow() -> void:
 			break
 	print("Lawine | Strecke ",first.distance_to(s.crash_position)," | Explosionen ",s.explosions)
 	check(s.squashes == 0 and s.explosions == 1 and not drive.car.visible,"Lawine und Explosion")
+	check(drive.hud.info == "Von der Lawine erfasst","Ursache Lawine")
 	await ticks(32)
 	await process_frame
 	capture("explosion")
@@ -172,6 +174,7 @@ func weather() -> void:
 	park(drive.weather.zones[2])
 	await ticks(189)
 	check(drive.weather.struck == 1 and drive.car.systems.explosions == 1,"Lava")
+	check(drive.hud.info == "Lavatreffer","Ursache Lava")
 	await process_frame
 	capture("lava")
 	drive.choose(3)

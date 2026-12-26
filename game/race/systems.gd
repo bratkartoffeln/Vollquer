@@ -14,6 +14,7 @@ var arcade := false
 var refill_rate := REFILL
 var flattened_until := 0
 var wrecked := false
+var wreck_reason := ""
 var exploded_at := -1000
 var crash_position := Vector3.ZERO
 var last_road := Vector3.INF
@@ -62,8 +63,13 @@ func squash() -> void:
 func steering_for(value: float) -> float:
 	return -value if arcade and tick < flattened_until else value
 
+func wreck(reason: String) -> void:
+	wrecked = true
+	wreck_reason = reason
+
 func explode(at: Vector3) -> void:
 	wrecked = false
+	wreck_reason = ""
 	exploded_at = tick
 	crash_position = at
 	explosions += 1

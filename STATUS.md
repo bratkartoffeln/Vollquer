@@ -16,6 +16,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.17 · Strecke und Fahrzeugkontakte](reports/0.0.17/README.md) ergänzt Kontakte zwischen KI-Fahrzeugen und gleicht die Kollisionsberechnung in Einzelrennen und lokalem Duell an. Die Tests umfassen sieben Startfelder, Hindernisse sowie die Unterscheidung zwischen Dachlage und Absturz.
 
+[0.0.18 · Bodenkontakt an Kuppen](reports/0.0.18/README.md) korrigiert das Abheben auf normalen Fahrbahnabschnitten. Alle elf Klassik-Wagen bestehen den kanadischen Kuppentest. Der Schulbus schafft die ganze Runde mit beiden Sprüngen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

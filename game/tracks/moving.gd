@@ -155,6 +155,6 @@ func contact(car: Car, box: AABB) -> bool:
 		car.linear_velocity *= 0.72
 		car.systems.shield_until = car.systems.flattened_until+36
 	else:
-		car.systems.wrecked = true
+		car.systems.wreck("Hindernis getroffen")
 	hits += 1
 	return true
