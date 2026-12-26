@@ -152,6 +152,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.85](reports/0.0.85/README.md) ordnet die 17 japanischen Markierungen vom Typ 354 dem Lichtschein zu. Die Grafik wurde in einer isolierten Windows-Kopie geprüft. Alle 17 Lichtpunkte und zwei verdeckte Ansichten wurden in Godot verglichen.
 
+[0.0.86](reports/0.0.86/README.md) trennt Motorkraft und Radblockade bei gleichzeitigem Gasgeben und Bremsen. Die Automatik prüft die Schwelle von 2 m/s im Getriebetakt. Die Vergleichsfahrten stammen aus dem kanadischen Zeitfahren mit dem Schulbus.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

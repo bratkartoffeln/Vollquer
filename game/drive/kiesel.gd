@@ -47,6 +47,7 @@ var traction := true
 var assist := true
 var driving_forward := false
 var reversing := false
+var automatic_brake := false
 var reverse_time := 0.0
 var front_load := 0.60
 var track_width := 1.47
@@ -175,6 +176,7 @@ func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 	linear_velocity = -global_basis.z * speed * (Handling.TRAVEL if handling else 1.0)
 	driving_forward = false
 	reversing = false
+	automatic_brake = false
 	reverse_time = 0.0
 	angular_velocity = Vector3.ZERO
 	support_tilt = Vector3.ZERO
@@ -243,9 +245,11 @@ func drive_input(dt: float, gas: float, brake: float, steer: float, handbrake: b
 		else:
 			var speed := classic_speed()
 			var sample := handling.phase+dt*Handling.Turbo.RATE>=1-1e-8
-			# Keep braking through the last forward sample, including
-			# the intermediate physics ticks before the shifter runs.
-			var stopping := not reversing and (gas<=0.5 or speed>2)
+			# Keep braking through the last forward sample. With both
+			# pedals down, check the 2 m/s threshold at 36 Hz (0x44224a).
+			if sample:
+				automatic_brake = speed>2
+			var stopping := not reversing and (gas<=0.5 or automatic_brake)
 			step(dt,-brake if reversing else gas,brake if stopping else 0.0,steer,handbrake)
 			if sample and contacts>=2:
 				select_classic(gas,brake,speed)
@@ -509,7 +513,9 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 		handling.grade = Vector2.ZERO
 	var traction := handling.traction(surface_mean)*support
 	var locked := brake>0.5 or handbrake
-	var throttle := 0.0 if brake>0 or locked else gas
+	# 0x442178 updates engine force before 0x442e00 locks the wheels.
+	# motion() ignores drive while locked, preserving pull for release.
+	var throttle := 0.0 if handbrake else gas
 	var drive := handling.advance(dt,speed,throttle,global_basis.y.y>0)*systems.factor(0)
 	gear = handling.gear
 	shift_left = handling.requests
@@ -517,7 +523,7 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	rpm = lerpf(950,6800,clampf(absf(speed)/threshold,0,1))
 	if systems.boosting and not locked and brake == 0 and not reversing:
 		drive += handling.turbo_pull(speed,systems.classic_turbo,gas>0)
-	update_skid(dt,speed,velocity.dot(forward.cross(Vector3.UP)),drive>=traction and drive>0,
+	update_skid(dt,speed,velocity.dot(forward.cross(Vector3.UP)),not locked and drive>=traction and drive>0,
 			(locked and speed>2) or (gas>0 and speed*3.6< -2) or (handbrake and speed< -2))
 	if throttle==0 and not systems.boosting:
 		drive = handling.pull*(0.7 if systems.tick<systems.wind_until else 1.0)
