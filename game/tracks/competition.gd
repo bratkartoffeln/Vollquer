@@ -135,6 +135,7 @@ func start() -> void:
 		host.car.handling.select_class(skill)
 	host.car.freeze = true
 	field = Field.new()
+	field.lap_limit = laps
 	field.bump.connect(host.bump)
 	field.impact.connect(host.trails.explosions.impact)
 	field.rail_sound.connect(host.rail_sound)
@@ -292,7 +293,7 @@ func step(dt: float) -> bool:
 		host.car.systems.wreck("Ausgeschieden")
 	elif mode == PURSUIT and field.order.size()==1:
 		finish()
-	elif field.progress[0] >= field.line.length*(field.completed+1):
+	elif field.lap_complete():
 		complete_lap()
 	return state==RUNNING
 

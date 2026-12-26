@@ -93,6 +93,7 @@ func run() -> void:
 			check(visited!=0,"Nebenweg befahren "+name)
 			for i in range(1,6):
 				check(field.progress[i]>=line.length,"Ziel "+name)
+				check(field.racers[i].laps>=1,"Gültige Runde "+name+" Wagen "+str(i))
 			if track==6:
 				check(level.decisions[4]==0,"Vorgabe Hauptweg in Japan "+name)
 			if track==0:

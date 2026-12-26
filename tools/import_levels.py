@@ -183,7 +183,7 @@ def jumps(entries, links=None):
                 yield (*exit_point, *destination)
 
 
-def surface_refs(files, parts, grid=None):
+def surface_refs(files, parts, grid=None, table=None):
     """SRF uses 42-word section indices, omitting scenery, and MSH word offsets."""
     data = files["srf"]
     _, _, width, depth, nx, nz, count, left, right = struct.unpack_from("<9I", data)
@@ -196,6 +196,7 @@ def surface_refs(files, parts, grid=None):
     terrain = [i for i, part in enumerate(parts) if part[0] <= 50]
     refs = set()
     strips = bytearray()
+    slots = bytearray()
     for x, z, lo, hi, span, face, section in struct.iter_unpack("<4ihHI", data[start:end]):
         idx, rest = divmod(section, 42)
         if rest or idx >= len(terrain):
@@ -208,6 +209,8 @@ def surface_refs(files, parts, grid=None):
         refs.add((group, number))
         if grid is None:
             continue
+        if table and table.slots:
+            slots.extend(struct.pack("<i", table.slots.get(group, 10000)))
         flags, a, b, c, *_ = faces[number]
         if max(a, b, c) >= len(points):
             raise ValueError("Ungültiges SRF-Dreieck")
@@ -240,7 +243,9 @@ def surface_refs(files, parts, grid=None):
             offsets.append(len(entries))
         if len(entries) != left+right:
             raise ValueError("Unvollständige SRF-Zellen")
-        grid.append(struct.pack("<4sII", b"VQH1", count, len(entries))
+        if slots:
+            strips.extend(struct.pack("<I", table.slot_count)+slots)
+        grid.append(struct.pack("<4sII", b"VQR1" if slots else b"VQH1", count, len(entries))
                     + struct.pack(f"<{len(offsets)}I", *offsets)
                     + struct.pack(f"<{len(entries)}I", *entries) + strips)
     return refs
@@ -356,6 +361,7 @@ class RoadTable:
                         for kind, _, v, f in parts]
         table = road_order([p[0] for p in parts], self.centers)
         self.targets, self.yaws, self.following = {}, {}, {}
+        self.slots, self.slot_count = {}, 0
         self.forks = []
         if table is None or any(parts[i][1] is None for i in table[0]):
             # Keep partial imports and tracks without the original type pairs usable.
@@ -363,6 +369,13 @@ class RoadTable:
             self.sections = [i for i, _ in self.route]
             return
         main, forks = table
+        # Windows 0x41680a counts both arms but skips the shared exit
+        # only once, and visits a type-7 pair in one iteration. Padding
+        # repeats the final section. Its last occurrence owns the slot.
+        pairs = sum(parts[i][0] == 7 for i in main)//2
+        self.slot_count = len(main)+max(0, len(forks)+pairs-1)
+        self.slots = {section: j for j, section in enumerate(main)}
+        self.slots[main[-1]] = self.slot_count-1
         self.sections = main[1:]+main[:1]
         self.route = [(i, tuple((a+b)/2 for a, b in zip(*parts[i][1]))) for i in self.sections]
         for j, i in enumerate(main):
@@ -374,6 +387,7 @@ class RoadTable:
             self.forks.append((fork-1, merge-1, branch))
             self.sections.extend(branch)
             for j, i in enumerate(branch):
+                self.slots[i] = -(fork+1+j)
                 following = branch[j+1] if j+1 < len(branch) else main[merge]
                 self.following[i] = following
                 self.yaws[i] = self.heading(i, following)
@@ -570,7 +584,8 @@ def geometry(files, name=None, *, layers=None, interval=1, grid=None):
     selected = []
     elevated = set()
     parts = [(k, g, v, list(f)) for k, g, v, f in sections(files)]
-    refs = surface_refs(files, parts, grid) if "srf" in files else None
+    table = RoadTable(parts) if "srf" in files else None
+    refs = surface_refs(files, parts, grid, table) if "srf" in files else None
     motion = paths(files, len(parts)) if "pos" in files else {}
     moving, materials = [], bytearray()
     sources = []
@@ -655,7 +670,8 @@ def geometry(files, name=None, *, layers=None, interval=1, grid=None):
                 start = safe
             elif safe:
                 gates.append(safe)
-    table = RoadTable(parts) if refs is not None or moving else None
+    if table is None and moving:
+        table = RoadTable(parts)
     route = table.route if table else []
     for (a, b), inside in pavement.items():
         if inside is None:

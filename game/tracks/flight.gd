@@ -15,6 +15,7 @@ const FLIP_STEPS := 80
 var somersault := false
 var corners := PackedVector3Array()
 var rear_contacts := PackedVector3Array()
+var road_slots := PackedInt32Array()
 var grid: Level.SurfaceGrid
 var reflected := false
 var upper := false
@@ -121,6 +122,7 @@ func configure(box: AABB, level: Level = null) -> void:
 
 func reset() -> void:
 	rear_contacts.clear()
+	road_slots.clear()
 	somersault = false
 	landing_dust = false
 	bounce_time = -1
@@ -153,13 +155,16 @@ static func height_range(kmh: float) -> float:
 func measure(at: Vector3, heading: float, scale: float, track_rear := false) -> bool:
 	if track_rear:
 		rear_contacts.clear()
+		road_slots.clear()
 	var axes := Basis(Vector3.UP,heading)
 	var compact := false
 	rail_contact = false
 	for pass_index in 2:
 		for i in 4:
 			var point := at+axes*corners[i]*scale
-			var sample := grid.probe(point,reflected)
+			var sample := grid.contact(point,reflected)
+			if track_rear and pass_index==0 and grid.slot_count:
+				road_slots.append(int(sample.z))
 			var code := int(sample.x)
 			codes[i] = code
 			elevations[i] = sample.y
