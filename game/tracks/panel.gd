@@ -9,6 +9,8 @@ var completed_times := PackedFloat64Array()
 var finished := false
 var laurels: Texture2D
 var award_scale := 0.0
+const Results = preload("results.gd")
+var board := Results.new()
 var rank := 0
 var speed := 0
 var energy := 100
@@ -67,6 +69,7 @@ func bind(index: int, shade: ShaderMaterial) -> void:
 		masks = ImageTexture.create_from_image(instruments.masks)
 	if instruments.laurels and not laurels:
 		laurels = ImageTexture.create_from_image(instruments.laurels)
+	board.setup(instruments)
 	paint = ShaderMaterial.new()
 	paint.shader = preload("panel.gdshader")
 	paint.set_shader_parameter("pan",ImageTexture.create_from_image(instruments.tables[index]))
@@ -109,8 +112,7 @@ func region(x: float, y: float, u: float, v: float, w: float, h: float, scale_by
 	draw_texture_rect_region(sheet,Rect2(x,y,w*scale_by,h*scale_by),Rect2(u,v,w,h))
 
 func clock_at(y: int, seconds: float) -> void:
-	var hundredths := int(seconds*100)
-	var value := "%02d:%02d:%02d" % [int(seconds/60)%100,int(seconds)%60,hundredths%100]
+	var value := Results.clock(seconds)
 	for i in value.length():
 		var n := 10 if value[i] == ":" else value[i].to_int()
 		region(16+24*i,y,256+n*20,352,20,24,1.35)
@@ -119,8 +121,7 @@ func _part(at: Vector2, rect: Rect2) -> void:
 	draw_texture_rect_region(masks,Rect2(at,rect.size*SCALE),rect)
 
 func _time_at(y: int, seconds: float) -> void:
-	var hundredths := int(seconds*100)
-	var value := "%02d:%02d:%02d" % [int(seconds/60)%100,int(seconds)%60,hundredths%100]
+	var value := Results.clock(seconds)
 	for i in value.length():
 		var n := 10 if value[i]==":" else (11 if waiting else value[i].to_int())
 		_part(Vector2(6+i*20,y)*SCALE,Rect2(256+n*20,352,20,24))
@@ -141,6 +142,9 @@ func lap_seconds(row: int) -> float:
 	return completed_times[i] if i<completed_times.size() else lap_time
 
 func _indexed() -> void:
+	if board.field:
+		board.draw(self)
+		return
 	var data := instruments
 	if arrow_tip.is_finite():
 		var extent := Vector2(72,66)*SCALE
