@@ -31,11 +31,13 @@ func scenery(enabled: bool) -> void:
 		terrain.basis.y.y = UNIT/MAP_Y
 		terrain.origin.y = ground_y*(1-UNIT/MAP_Y)
 
-func vehicle(node: Node3D) -> void:
+func vehicle(node: Node3D, center := Vector3.INF) -> void:
 	if not is_instance_valid(node) or not node.visible:
 		return
 	var pose := node.get_global_transform_interpolated()
-	var delta := pose.basis.inverse()*(terrain*pose.origin-pose.origin)
+	if not center.is_finite():
+		center = pose.origin
+	var delta := pose.basis.inverse()*(terrain*center-pose.origin)
 	for part: Node3D in node.get_children():
 		if part.has_meta("mount"):
 			part.position = part.get_meta("mount")+delta

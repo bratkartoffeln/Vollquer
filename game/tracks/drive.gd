@@ -888,8 +888,9 @@ func _process(dt: float) -> void:
 			var spray := splashes.get_child(i) as Node3D
 			spray.position = view*spray.position
 		if race.field and race.field.course==level:
+			var fraction := Engine.get_physics_interpolation_fraction() if race.state==Competition.RUNNING else 1.0
 			for i in range(1,race.field.cars.size()):
-				camera.vehicle(race.field.cars[i])
+				camera.vehicle(race.field.cars[i],race.field.display_position(i,fraction))
 			if is_instance_valid(race.ghost):
 				camera.vehicle(race.ghost)
 		level.paint.set_shader_parameter("cutaway",not snow and not returning)

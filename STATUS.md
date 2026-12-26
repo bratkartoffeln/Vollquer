@@ -80,6 +80,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.49 · Kuppen und Leitplanken](reports/0.0.49/README.md) ergänzt freie Flüge für Spieler und Gegner ab 25 Höheneinheiten über der Ruhelage. In Kanada schafften alle elf Wagen die ersten 235 Meter ohne Explosion. Bei zwei nachgespielten Flügen lag der erste Bodenkontakt rund 69 cm vom ersten aufgezeichneten Bodenpunkt entfernt.
 
+[0.0.50 · Gegner und Fahrzeugkontakte](reports/0.0.50/README.md) übernimmt für die Gegner den festen Physiktakt der Windows-Fassung. Im Vergleich ohne Spieler und aktive Streckenereignisse stimmten auf sieben Kursen alle 2.742 Stichproben bei 30, 72 und 120 Aufrufen pro Sekunde überein. Das Spiel wertet die Zieldurchfahrt des Spielers auch zwischen zwei Gegnerschritten aus.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

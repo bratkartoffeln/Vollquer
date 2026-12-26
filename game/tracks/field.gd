@@ -43,10 +43,17 @@ var eliminated := false
 var bomb := -1
 var pace := 1.0
 var axles := PackedVector2Array()
+# Windows 0x4225f0 and 0x42354d consume half a 36 Hz interval per pass.
+const STEP := RivalFlight.STEP
+var time_left := 0.0
+var physics_ticks := 0
 var decision_phase := 0.0
 var decision_slot := 2
 
 class Reaction:
+	var before_tick := Vector3.INF
+	var view_from := Vector3.INF
+	var view_to := Vector3.INF
 	var yaw_offset := 0.0
 	var flat := 0.0
 	var spring_time := -1.0
@@ -517,15 +524,56 @@ func _drive(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int)
 		tyre.basis = turn*roll if wheel<=2 else roll
 
 func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
-		player_flight := Vector3.INF) -> Vector3:
+		player_flight := Vector3.INF, player_elapsed := 0.0) -> Vector3:
 	if car.visible:
 		track_player(line.project(car.position,progress[0]))
-	var now := level.clock
+	if cars.size()==1:
+		return player_flight
+	time_left += dt
+	# A player can cross the finish line between two rival updates.
+	if time_left<STEP-1e-9 and car.visible:
+		_rank(pursuit)
+	while time_left>=STEP-1e-9:
+		time_left = maxf(0,time_left-STEP)
+		physics_ticks += 1
+		player_flight = _step(level,car,difficulty,pursuit,player_flight)
+		if player_flight.is_finite() and order.size()>1:
+			car.flight.redirect(bodies[0].spin,player_elapsed)
+		if pursuit and (eliminated or order.size()==1):
+			break
+	# Keep display positions separate from collision and road queries.
+	# Never blend across the hidden part of a return to the course.
+	var weight := clampf(time_left/STEP,0,1)
+	for i in range(1,cars.size()):
+		var effect := effects[i]
+		var point := cars[i].position
+		effect.view_from = effect.view_to
+		if not effect.before_tick.is_finite() or not cars[i].visible:
+			effect.view_from = point
+			effect.view_to = point
+		else:
+			effect.view_to = effect.before_tick.lerp(point,weight)
+			if not effect.view_from.is_finite():
+				effect.view_from = effect.before_tick
+	return player_flight
+
+func display_position(i: int, fraction: float) -> Vector3:
+	var effect := effects[i]
+	if not effect.view_to.is_finite():
+		return cars[i].position
+	return effect.view_from.lerp(effect.view_to,fraction)
+
+func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight: Vector3) -> Vector3:
+	var dt := STEP
+	var now := physics_ticks*STEP
 	var due := decisions(dt)
-	for i in order:
-		if i == 0:
+	# Racing position changes during overtaking. Body updates still
+	# visit the original grid slots in order (0x42262f..0x4228f4).
+	for i in range(1,cars.size()):
+		if not order.has(i):
 			continue
 		var node := cars[i]
+		effects[i].before_tick = node.position if node.visible else Vector3.INF
 		guard[i] -= dt
 		var effect := effects[i]
 		if effect.driver and not effect.returning:
@@ -637,6 +685,10 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 		for j in range(1,5):
 			node.get_child(j).rotate_x(-speed[i]*dt*2.7)
 	player_flight = _collide(car,player_flight,dt)
+	_rank(pursuit)
+	return player_flight
+
+func _rank(pursuit: bool) -> void:
 	order.sort_custom(func(a,b): return progress[a]>progress[b])
 	if pursuit and order.size()>1:
 		if progress[order[0]] >= (cutoff+1)*line.length:
@@ -647,7 +699,6 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 			else:
 				eliminated = true
 		bomb = order.back() if order.size()>1 else -1
-	return player_flight
 
 func occupied(i: int, path: ReturnPath, car: Car) -> bool:
 	if is_instance_valid(duel_car) and duel_car.visible and path.near(duel_car.position-Vector3.UP*duel_car.height):
@@ -678,6 +729,7 @@ func _return_step(i: int, car: Car, dt: float) -> void:
 		if not road.bit:
 			effect.mask &= ~line.road_at(fposmod(progress[i],line.length),effect.mask).bit
 		effect.section = -999
+		effect.view_to = node.position
 		node.show()
 		node.reset_physics_interpolation()
 	if path.landed():
