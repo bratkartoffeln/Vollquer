@@ -1,5 +1,7 @@
 extends "flight.gd"
 ## Keep the road index for scoring, but move the body freely across the gap.
+signal rail_sound(at: Vector3, closing: float)
+var mass: float
 enum {FLYING, LANDED, MISSED, WATER}
 var jump := -1
 var velocity := Vector3.ZERO
@@ -87,7 +89,11 @@ func fly(level: Level, node: Node3D, dt: float) -> int:
 	var deck := space.intersect_ray(PhysicsRayQueryParameters3D.create(
 		node.position+Vector3.UP*0.12,node.position-Vector3.UP*reach,Level.DECK))
 	if deck and deck.collider.get_meta("contact_code")==10:
-		velocity = rail(space,deck.position,heading,velocity,elapsed)
+		var hit := rail(level,prior,deck.position,velocity,elapsed,mass,dt)
+		if hit:
+			velocity = hit.velocity/TRAVEL
+			node.position -= hit.normal*hit.SEPARATION
+			rail_sound.emit(node.position,hit.closing)
 	var tick := floori(steps+1e-8)
 	var at := prior.lerp(node.position,clampf((tick*STEP-time)/dt,0,1))
 	if hits_rock(space,at,heading,velocity.length(),tick,drop+GRAVITY*tick,level.landings[jump].y):

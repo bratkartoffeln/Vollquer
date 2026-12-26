@@ -195,6 +195,10 @@ func bump(delta: Vector3, closing: float, hard: bool) -> void:
 	if hard:
 		_hit("metal",int(minf(65536,closing*30)*gain))
 
+func rail(delta: Vector3, closing: float) -> void:
+	if not muted and closing>5:
+		_hit("bump",int(minf(65536,(closing-5)*2500)*Voice.distance_gain(delta)))
+
 func press_sound(delta: Vector3, released: bool) -> void:
 	if not muted:
 		_hit("spring" if released else "squash",int(65536*Voice.distance_gain(delta)))

@@ -135,6 +135,7 @@ func start() -> void:
 	host.car.freeze = true
 	field = Field.new()
 	field.bump.connect(host.bump)
+	field.rail_sound.connect(host.rail_sound)
 	field.pressed.connect(host.pressed)
 	if host.fx:
 		field.impact.connect(host.fx.rival_impact)

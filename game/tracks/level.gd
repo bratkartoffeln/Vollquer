@@ -21,6 +21,7 @@ var directions := PackedFloat32Array()
 var route := PackedVector3Array()
 var sources := PackedVector3Array()
 var source_types := PackedInt32Array()
+var guardrails := preload("rails.gd").new()
 var road := PackedVector3Array()
 var sectors := PackedInt32Array()
 var centers := PackedVector3Array()
@@ -297,6 +298,7 @@ func build(index: int, mirror := false) -> bool:
 			body.set_meta("sectors",sector_ids[code])
 	if walls:
 		Circuit.collision(self,"Bande",rails,4)
+		guardrails.configure(rails)
 	if coords.is_empty():
 		return true
 	var arrays := []
@@ -497,6 +499,7 @@ func placement(target: int, body: CollisionShape3D = null, height := 0.0, bounds
 	return null
 
 func reflect_layout() -> void:
+	guardrails.map_origin.x *= -1
 	retry_x *= -1
 	for array: PackedVector3Array in [points,road,lips,landings,route,sources,centers,side_route,gate_edges]:
 		for i in array.size():

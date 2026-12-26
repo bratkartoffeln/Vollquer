@@ -3,7 +3,8 @@ extends "res://tests/course.gd"
 const Drive = preload("../tracks/drive.gd")
 # Track, x, z, m/s, yaw, model, airborne m/s, x, z, outcome, first impact x, z.
 # Additional columns for Canada and USA start a second trial in midair.
-# Bottom y, fall rate, pitch, roll, vx, vz, optional vx and vz after rail contact.
+# Bottom y, fall rate, pitch, roll, vx, vz, optional vx, vz and yaw rate after rail contact.
+# Rates measured from the first change in heading in the Windows trace.
 const CORNERS := {
 	0: [Vector3(-0.9405,0,1.485),Vector3(0.891,0,-1.782)],
 	1: [Vector3(-0.9405,0,2.1285),Vector3(0.9405,0,-1.9305)],
@@ -20,9 +21,9 @@ const RUNS := [
 	[0,-103.3314,30.6425,45.703,-0.1171,0,37.1932,-102.14057,20.82855,"",-98.54141,-6.64139,7.85655,-2.23839,0.122,0.0059,4.34608,-36.9384],
 	[0,-103.7442,34.0232,42.6949,-0.1171,0,30.54053,-102.21544,21.45751,"Am Felsen abgestürzt",-99.0178,-2.7598,7.77483,-1.63102,0.10565,0.00549,3.56871,-30.33131],
 	[1,-96.8882,-33.1677,45.1155,1.2395,5,39.40974,-107.90424,-37.09166,"",-136.33396,-47.69536,26.31442,-2.61378,0.11223,-0.13443,-37.26714,-12.8175],
-	[0,-103.285,30.2046,43.8681,-0.1172,5,38.93767,-101.95928,19.16822,"Am Felsen abgestürzt",-98.33603,-7.03708,7.79519,-1.51606,0.12751,0.05835,4.55168,-38.67072,15.31484,-33.35903],
-	[0,-102.8087,26.3127,45.489,-0.1172,5,42.4306,-101.8275,18.05252,"",-96.62534,-10.11405,7.87979,-1.57464,0.11988,0.05691,4.96,-42.1397,16.74421,-36.32412],
-	[0,-103.1366,28.9859,44.4933,-0.1172,5,40.02779,-101.85602,18.30048,"",-97.33313,-8.89215,7.8687,-1.42009,0.11958,0.05757,4.67911,-39.75336,15.78971,-34.27021],
+	[0,-103.285,30.2046,43.8681,-0.1172,5,38.93767,-101.95928,19.16822,"Am Felsen abgestürzt",-98.33603,-7.03708,7.79519,-1.51606,0.12751,0.05835,4.55168,-38.67072,15.31484,-33.35903,-1.20024],
+	[0,-102.8087,26.3127,45.489,-0.1172,5,42.4306,-101.8275,18.05252,"",-96.62534,-10.11405,7.87979,-1.57464,0.11988,0.05691,4.96,-42.1397,16.74421,-36.32412,-1.31411],
+	[0,-103.1366,28.9859,44.4933,-0.1172,5,40.02779,-101.85602,18.30048,"",-97.33313,-8.89215,7.8687,-1.42009,0.11958,0.05757,4.67911,-39.75336,15.78971,-34.27021,-1.23898],
 	[1,-96.3583,-32.8491,48.1434,1.2432,1,39.3361,-106.01798,-36.29998,"",-136.5056,-47.75363,26.27933,-3.62604,0.11715,-0.08416,-37.24451,-12.65605],
 	[1,-93.9741,-31.9764,46.2685,1.2432,1,35.04225,-105.89342,-36.25053,"Am Felsen abgestürzt",-132.64465,-46.30268,26.23598,-2.93462,0.12388,-0.08485,-33.17897,-11.27454],
 	[0,-104.0361,36.4563,38.518,-0.1171,0,23.74509,-102.20702,21.39335,"Am Felsen abgestürzt",-99.38434,0.87644,7.73039,-0.59033,0.14567,0.00507,2.77465,-23.58242],
@@ -38,6 +39,14 @@ const RUNS := [
 	[6,-53.0045,-32.2823,48.9281,0.0383,0,41.4243,-53.336,-40.9269,"",-54.6885,-72.7102],
 	[6,-53.104,-31.0007,36.6058,0.0446,0,28.9652,-53.5478,-40.9386,"Am Felsen abgestürzt",-54.5959,-62.1815]
 ]
+# Mirror the course only. The bus extends 1.188 m on the right, versus
+# 1.1385 m on the left. Calculated independently for that corner and the
+# segment (-102.6,-5.625) to (-97.47,-16.02) at ticks 55, 45 and 51.
+const RIGHT_SIDE := {
+	43.8681: Vector3(-15.41960,-33.30733,1.21193),
+	45.489: Vector3(-16.51376,-36.43784,1.28841),
+	44.4933: Vector3(-15.89949,-34.21603,1.25124)
+}
 var drive: Drive
 var max_speed_error := 0.0
 var max_distance_error := 0.0
@@ -97,11 +106,12 @@ func trial(row: Array, mirror: bool, airborne := false) -> void:
 		await physics_frame
 		if drive.jump<0:
 			break
-	if row.size()==20:
-		var expected := Vector3(sign_x*row[18],0,row[19])
+	if row.size()==21:
+		var target: Vector3 = RIGHT_SIDE[row[3]] if mirror else Vector3(row[18],row[19],row[20])
+		var expected := Vector3(target.x,0,target.y)
 		check(drive.flight_hits==1 and car.flight.rail_side==(2 if mirror else 1),"Leitplanke "+name)
-		check(drive.flight_velocity.distance_to(expected)<(0.2 if airborne else 0.8),"Ablenkung "+name)
-		check(car.flight.spin*sign_x < -2,"Drehung "+name)
+		check(drive.flight_velocity.distance_to(expected)<(0.005 if airborne else 0.8),"Ablenkung "+name)
+		check(absf(car.flight.spin-target.z)<(0.005 if airborne else 0.06),"Drehung "+name)
 	var impact_error := Vector2(car.position.x,car.position.z).distance_to(Vector2(sign_x*row[10],row[11]))
 	if airborne:
 		max_air_error = maxf(max_air_error,impact_error)
