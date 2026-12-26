@@ -200,6 +200,7 @@ def game_assets(original, output, moves=None, game=None):
     updates[output / "pull.vqa"] = physics.rival_pull(exe)
     updates[output / "order.vqa"] = physics.rival_order(exe)
     updates[output / "rivals.vqa"] = physics.rival_engine(exe)
+    updates[output / "return.vqa"] = physics.return_curve(exe)
     profiles = []
     for line in (original / "CARS/TEST.AIS").read_text().splitlines():
         if line.strip():

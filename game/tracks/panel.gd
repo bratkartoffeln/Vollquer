@@ -9,6 +9,7 @@ var speed := 0
 var energy := 100
 var tick := 0
 var warning := -1
+const BLAST_TICKS := 224
 var boom := -1
 var center := Vector2.ZERO
 var clouds: Array[Vector3] = []
@@ -31,8 +32,8 @@ func _ready() -> void:
 			Image.FORMAT_RGBA8,file.get_buffer(2097152)))
 
 func effects(camera: Camera3D, at: Vector3, elapsed: int, spray: PackedVector3Array) -> void:
-	boom = elapsed
-	center = camera.unproject_position(at) if elapsed >= 0 else Vector2.ZERO
+	boom = elapsed if elapsed>=0 and elapsed<BLAST_TICKS and camera.is_position_in_frustum(at) else -1
+	center = camera.unproject_position(at) if boom>=0 else Vector2.ZERO
 	clouds.clear()
 	for i in spray.size():
 		var p := spray[i]
@@ -54,13 +55,42 @@ func clock_at(y: int, seconds: float) -> void:
 		var n := 10 if value[i] == ":" else value[i].to_int()
 		region(16+24*i,y,256+n*20,352,20,24,1.35)
 
+func _tile(canvas: CanvasItem, at: Vector2, frame: int, smoke: bool, extent: float, color: Color) -> void:
+	var y := 256 if smoke else 0
+	canvas.draw_texture_rect_region(sheet,Rect2(at-Vector2.ONE*extent/2,Vector2.ONE*extent),
+		Rect2(768+(frame%4)*64,y+(frame>>2)*64,64,64),color)
+
 func blast(canvas: CanvasItem, at: Vector2, age: int, factor: float) -> void:
-	var frame := mini(15,age/6)
-	for y in [256,0]:
-		var extent := (258.0 if y else 226.0)*factor
-		var opacity := 1.0-smoothstep(52,96,age)
-		canvas.draw_texture_rect_region(sheet,Rect2(at-Vector2.ONE*extent/2,Vector2.ONE*extent),
-			Rect2(768+(frame%4)*64,y+(frame>>2)*64,64,64),Color(1,1,1,opacity))
+	if age<0 or age>=BLAST_TICKS:
+		return
+	# Stagger BOOM and EXSMOKE bursts around a fixed impact point.
+	# Compute fragments from age so a pause freezes both duel views.
+	for i in 5:
+		var t := (age-i*10)/128.0
+		if t<0 or t>=1:
+			continue
+		var dir := Vector2.from_angle(2.4*i)
+		var drift := dir*(20+i*4+32*t) if i else Vector2.ZERO
+		var p := at+(drift-Vector2(0,48*t))*factor
+		var size := (148 if i else 220)*factor
+		var fade := 1-smoothstep(0.55,1,t)
+		_tile(canvas,p,mini(15,int(t*16)),true,size*(1+0.4*t),Color(1,1,1,fade))
+		if t<0.82:
+			_tile(canvas,p,mini(15,int(t*19)),false,size,Color(1,1,1,1-smoothstep(0.6,0.82,t)))
+	for i in 32:
+		var t := (age-(i*17)%47)/174.0
+		if t<0 or t>=1:
+			continue
+		var dir := Vector2.from_angle(i*2.4)
+		var p := at+(dir*(185+i*73%300)+Vector2(0,310*t-240))*t*factor
+		var fade := 1-smoothstep(0.72,1,t)
+		if i%3==0:
+			var edge := dir.rotated(t*13)*factor*9
+			canvas.draw_colored_polygon(PackedVector2Array([p+edge,p-edge,p+edge.orthogonal()*0.7]),
+				Color(0.12,0.08,0.04,fade))
+		else:
+			var size := (12+(i*17)%36)*factor
+			_tile(canvas,p,int(t*6),false,size,Color(1,1,0.7,fade))
 
 func _draw() -> void:
 	if not sheet:

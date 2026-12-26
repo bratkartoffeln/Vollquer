@@ -107,7 +107,7 @@ func train() -> void:
 	await ticks(94)
 	check(drive.car.systems.explosions == 1,"Zug trifft Wagen auf dem Gleis")
 	check(drive.hud.info == "Hindernis getroffen","Ursache am Gleis")
-	await ticks(140)
+	await ticks(390)
 	check(drive.car.visible and drive.car.contacts >= 2,"Rückkehr nach Zugkontakt")
 	print("Zug | Treffer ",train.hits," | Explosionen ",drive.car.systems.explosions)
 
@@ -137,7 +137,7 @@ func snow() -> void:
 	await ticks(32)
 	await process_frame
 	capture("explosion")
-	await ticks(135)
+	await ticks(385)
 	check(drive.car.visible and drive.car.contacts >= 2 and s.explosions == 1,"Rückkehr nach der Lawine")
 
 func markers() -> void:

@@ -94,7 +94,7 @@ func recovery(drive: Drive) -> void:
 	car.reset_at(car.position-Vector3.UP*15)
 	await ticks(190)
 	check(drive.hud.info=="Von der Strecke abgekommen","Ursache Absturz")
-	await ticks(160)
+	await ticks(406)
 	check(car.systems.explosions==1 and car.visible and car.contacts>=2,"Absturz und genau eine Rückkehr")
 
 func starts(drive: Drive) -> void:

@@ -92,7 +92,7 @@ func trial(a: Vector3, b: Vector3, outward: Vector3, angle: float, speed: float)
 			row.result = "fall" if crossed and fall and last.distance_to(p)<6 else "remote"
 			row.last = coords(last)
 			row.drop = snappedf(last.y-s.crash_position.y,0.1)
-			for i in 145:
+			for i in 395:
 				await physics_frame
 			row.reset = coords(drive.restored_at)
 			row.recovered = car.visible and car.contacts>=2 and s.explosions==explosions+1
@@ -141,7 +141,7 @@ func probe_drives() -> void:
 				break
 		pedals(0,0,0)
 		print(entry," | ",car.systems.explosions," Explosionen | letzter Kontakt ",roundi(at)," m ",last," ",drive.hud.info)
-		for tick in 160:
+		for tick in 410:
 			await physics_frame
 		check(car.contacts>=2 and car.visible,"Schulbus nach der Testfahrt")
 	drive.queue_free()

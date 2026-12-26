@@ -313,11 +313,13 @@ func _draw() -> void:
 	for i in field.order:
 		if i:
 			var point := field.cars[i].position
-			if field.delay[i]>0 and host.hud.panel.sheet:
-				var age := roundi((Field.CRASH_DELAY-field.delay[i])*120)
-				if age<96 and host.camera.is_position_in_frustum(point):
-					var size := clampf(22.0/host.camera.position.distance_to(point),0.25,1.0)
-					host.hud.panel.blast(self,host.camera.unproject_position(point),age,size)
+			var path := field.effects[i].returning
+			if path and host.hud.panel.sheet:
+				var age := roundi(path.elapsed*120)
+				var impact := path.origin.origin
+				if age<host.hud.panel.BLAST_TICKS and host.camera.is_position_in_frustum(impact):
+					var size := clampf(22.0/host.camera.position.distance_to(impact),0.25,1.0)
+					host.hud.panel.blast(self,host.camera.unproject_position(impact),age,size)
 			var pos: Vector2 = host.hud.project(point)
 			draw_circle(pos,4,Color("ff5137") if field.bomb==i else mint)
 	if state==GRID or time < 0.7:

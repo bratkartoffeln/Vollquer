@@ -20,6 +20,17 @@ class PhysicsTests(unittest.TestCase):
             struct.pack_into("<16i", data, base+560+i*96, *curve, *curve)
         return data
 
+    def test_return_curve(self):
+        data = bytearray(0x92C78) + struct.pack("<201i", *range(200), 199)
+        self.assertEqual(import_physics.return_curve(data), bytes(range(200))+bytes([199]))
+        with self.assertRaises(ValueError):
+            import_physics.return_curve(data[:-1])
+        for i, sample in ((0, 1), (102, 100), (180, -1), (200, 200)):
+            invalid = data.copy()
+            struct.pack_into("<i", invalid, 0x92C78+i*4, sample)
+            with self.assertRaises(ValueError):
+                import_physics.return_curve(invalid)
+
     def test_steering_keeps_model_order(self):
         base, ground = import_physics.LAYOUTS[0]
         data = self.tables((base, ground))

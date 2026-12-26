@@ -48,6 +48,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.33 · Gegner an Sprungschanzen](reports/0.0.33/README.md) nutzt Karosserieproben, Schwerkraft, Neigung und Leitplankenkontakt auch für die Gegner. Zwei Flugbahnen aus der Windows-Fassung und 88 Versuche auf den elf Rampen wurden geprüft. Die Wahl der Absprungrichtung und die Rückkehr zur Rennlinie bleiben Näherungen.
 
+[0.0.34 · Rückkehr nach einem Unfall](reports/0.0.34/README.md) korrigiert die in 0.0.25 angenommene Rückkehr auf die untere Straße. Die Originaldaten liefern die Rückkehrkurve. Im unveränderten Kanada-Rennen wurden sechs Unfälle auf zwei Nebenwegen erfasst. Die Messungen am zweiten Sprung zeigen, dass der Abschnitt der oberen Rampe im Flug erhalten bleibt. Die Flugbahnen einzelner Explosionsteilchen und die Federung beim Absetzen bleiben angenähert.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

@@ -31,13 +31,27 @@ func jump(k: int, speed: float, reason: String) -> void:
 		check(drive.flight_hits>0 and drive.flight_velocity.length()<launch*0.4,"Felskontakt "+name)
 	else:
 		check(car.systems.wreck_reason==reason,reason+" "+name)
-	for tick in 140:
+	for tick in 320:
 		await physics_frame
+		if not folder.is_empty() and speed==19 and tick in [82,164,258]:
+			await process_frame
+			capture("rueckkehr-%d" % tick)
 		if car.visible and car.systems.explosions>crashes:
+			break
+	check(car.visible and car.freeze and drive.returning!=null,"Rückkehr in der Luft "+name)
+	if k==1:
+		var x := 86.535 if lip.x>0 else -86.535
+		check((car.position-Vector3.UP*car.height).distance_to(Vector3(x,8.337,-18.63))<0.02,"Windows-Absetzhöhe "+name)
+	for tick in 90:
+		await physics_frame
+		if not folder.is_empty() and speed==19 and tick==32:
+			await process_frame
+			capture("rueckkehr-fall")
+		if not car.freeze:
 			break
 	check(car.systems.explosions==crashes+1 and car.systems.landings==before,"Genau ein Absturz "+name)
 	if k==1:
-		check(drive.restored_at.z>10 and drive.restored_at.y<0,"Rückkehr auf dem unteren Weg "+name)
+		check(drive.restored_at.distance_to(drive.level.centers[105])<0.1,"Rückkehr auf dem oberen Weg "+name)
 	for tick in 35:
 		await physics_frame
 	check(car.contacts>=2 and car.visible and not car.freeze,"Bodenkontakt "+name)
@@ -106,5 +120,8 @@ func run() -> void:
 		await jump(0,23,"Ins Wasser gefallen")
 	drive.queue_free()
 	await process_frame
+	# Allow the audio mixer to release the crash sample in accelerated renders.
+	if DisplayServer.get_name()!="headless":
+		OS.delay_msec(300)
 	print("Ebenen | Fehler ",failures)
 	quit(1 if failures else 0)

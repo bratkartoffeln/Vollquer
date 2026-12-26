@@ -10,6 +10,7 @@ var players: Array[Drive] = []
 var views: Array[SubViewport] = []
 var others: Array[Node3D] = []
 var overlay := Control.new()
+var overlays: Array[Control] = []
 var winner := -1
 var paused := false
 const Contact = preload("../tracks/contact.gd")
@@ -50,6 +51,11 @@ func _ready() -> void:
 	var seed_value := randi()
 	for i in 2:
 		players[i].trails.other = players[1-i].trails
+		players[i].race.field.duel_car = players[1-i].car
+		var effects := Control.new()
+		views[i].add_child(effects)
+		effects.draw.connect(_crashes.bind(i,effects))
+		overlays.append(effects)
 		players[i].weather.random.seed = seed_value
 	if players[1].weather.bolt:
 		players[1].weather.thunder.volume_db = -80
@@ -59,12 +65,22 @@ func _ready() -> void:
 	overlay.draw.connect(_display)
 	_sync()
 
+func _crashes(seat: int, canvas: Control) -> void:
+	var camera := players[seat].camera
+	for game in players:
+		var point := game.car.systems.crash_position
+		var panel := game.hud.panel
+		if game.returning and panel.sheet and camera.is_position_in_frustum(point):
+			var age := game.car.systems.tick-game.car.systems.exploded_at
+			panel.blast(canvas,camera.unproject_position(point),age,0.62)
+
 func _sync() -> void:
 	var drivers := PackedVector3Array()
 	for player in players:
 		if player.car.visible:
 			drivers.append(player.car.position)
 	for i in 2:
+		overlays[i].queue_redraw()
 		players[i].drivers = drivers
 		var car := players[1-i].car
 		var copy := others[i]
@@ -153,11 +169,6 @@ func _display() -> void:
 		for j in 2:
 			var p := players[j].car.position
 			overlay.draw_circle(origin+(Vector2(p.x,p.z)-game.hud.center)*scale_by,5,COLORS[j])
-		if game.hud.panel.boom>=0 and game.hud.panel.sheet:
-			var k := mini(15,game.hud.panel.boom/6)
-			var pos := game.camera.unproject_position(game.car.systems.crash_position)
-			overlay.draw_texture_rect_region(game.hud.panel.sheet,Rect2(pos+Vector2(-78,y-78),Vector2(156,156)),
-				Rect2(768+64*(k%4),64*(k>>2),64,64))
 		var msg := game.hud.info if game.hud.info else game.hud.hazard
 		if race.state==Race.GRID:
 			msg = str(ceili(race.countdown))
