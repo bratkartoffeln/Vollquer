@@ -26,8 +26,20 @@ class LocalGameTests(unittest.TestCase):
             pan[215*256:216*256] = bytes([216])*256
             pan[2*256+10] = 45
             (path/"Ice.pan").write_bytes(pan)
+            pic = bytearray(846+242*172)
+            struct.pack_into("<HH", pic, 6, 242, 172)
+            for i, offset in enumerate((846+153, 846+88*242, 846+88*242+89)):
+                pic[offset] = i+1
+                pic[offset+83*242+88] = i+4
+            (Path(temp)/"N_sysg_2.pic").write_bytes(pic)
             data = import_overlay.instrument_data(Path(temp), exe, ["ice"])
-            self.assertEqual(data[:4], b"VQP1")
+            self.assertEqual(data[:4], b"VQP2")
+            badges = data[-267*84:]
+            self.assertEqual(badges[:267:89], bytes([1, 2, 3]))
+            self.assertEqual(badges[-179::89], bytes([4, 5, 6]))
+            with self.assertRaisesRegex(ValueError, "Zielgrafik"):
+                import_overlay.laurels(pic[:-1])
+            data = data[:-267*84]
             self.assertEqual(data[-3*65536-1], 216)
             table = data[-3*65536:]
             pos = 3*(2*256+10)

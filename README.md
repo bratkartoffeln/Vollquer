@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 26.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.61 · [Rundenzeiten und Zieleinlauf](reports/0.0.61/README.md)** – Die Zeiten aller drei Runden bleiben im Ziel sichtbar. Für die ersten drei Plätze erscheinen die Siegerkränze. Mit **J** startest du das Einzelrennen erneut, mit **N** kehrst du zur Auswahl zurück.
+
 **0.0.60 · [Rundenzählung und Platzierung](reports/0.0.60/README.md)** – Die Fahrbahnkontakte bestimmen den Zieleinlauf. Für die Platzierung zählen die gefahrenen Runden, der Abschnitt und bei Gleichstand die Zeit im Abschnitt. Auch die Nebenwege sind erfasst.
 
 **0.0.59 · [Rennstart und Streckenhinweise](reports/0.0.59/README.md)** – Die sieben Kurse liefern Kurvenpfeile und Warnzeichen direkt an das HUD. Ein blinkender Pfeil markiert den eigenen Wagen vor dem Start. Die Uhr läuft ab Grün.

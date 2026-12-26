@@ -37,6 +37,9 @@ var ghost: Node3D
 var samples := PackedVector4Array()
 var recording := PackedVector4Array()
 var last_lap := 0.0
+var lap_times := PackedFloat64Array()
+var finish_age := 0.0
+const FINISH_SECONDS := 120.0/36
 var result := ""
 var held_velocity := Vector3.ZERO
 var held_spin := Vector3.ZERO
@@ -54,6 +57,8 @@ func available() -> bool:
 func menu() -> void:
 	if not available():
 		return
+	if state==RESULTS and host.fx:
+		host.fx.signal_player.stop()
 	if host.overview or host.inspect_car:
 		host.restore()
 	slot = maxi(0,Fleet.ORDER.find(host.model-3))
@@ -97,7 +102,11 @@ func input_key(code: Key) -> bool:
 		elif code in [KEY_LEFT,KEY_RIGHT]:
 			select(1 if code == KEY_RIGHT else -1)
 	elif state == RESULTS:
-		if code == KEY_ENTER and mode == CUP and track<6:
+		if mode==SINGLE and code==KEY_J:
+			start()
+		elif mode==SINGLE and code==KEY_N:
+			menu()
+		elif code == KEY_ENTER and mode == CUP and track<6:
 			track += 1
 			start()
 		elif back or code == KEY_ENTER:
@@ -126,6 +135,8 @@ func record_key() -> String:
 	return "%d-%d-%d" % [track,int(skill==3),int(obstacles)]
 
 func start() -> void:
+	if host.fx:
+		host.fx.signal_player.stop()
 	host.inspect_car = false
 	if not host.choose(track,skill==3):
 		state = MENU
@@ -169,6 +180,8 @@ func start() -> void:
 	time = 0
 	lap_start = 0
 	last_lap = 0
+	lap_times.clear()
+	finish_age = 0
 	eliminated_time = -1
 	ghost = null
 	samples = PackedVector4Array()
@@ -202,6 +215,7 @@ func ghost_step() -> void:
 
 func complete_lap() -> void:
 	last_lap = time-lap_start
+	lap_times.append(last_lap)
 	if mode == TRIAL and last_lap < best and recording.size() < 18000:
 		best = last_lap
 		samples = recording.duplicate()
@@ -221,8 +235,26 @@ func complete_lap() -> void:
 	if mode != PURSUIT and field.completed >= laps:
 		finish()
 
+func show_finish() -> bool:
+	if state!=RESULTS or duel or finish_age>=FINISH_SECONDS:
+		return false
+	var data = host.hud.panel.instruments
+	return data!=null and data.laurels!=null
+
+func awarded() -> bool:
+	var place := field.order.find(0)+1
+	return mode!=TRIAL and place>=1 and place<=(1 if mode==PURSUIT else 3)
+
+func award_scale() -> float:
+	if not show_finish() or not awarded():
+		return 0.0
+	return minf(1.0,floorf(finish_age*36+1e-6)*0.04)
+
 func finish() -> void:
 	state = RESULTS
+	finish_age = 0
+	if show_finish() and awarded() and host.fx and not host.fx.muted:
+		host.fx.play_signal(2)
 	host.car.freeze = true
 	var place := field.order.find(0)+1
 	result = "Platz %d    ·    %.2f s" % [place,time]
@@ -266,6 +298,9 @@ func step(dt: float) -> bool:
 		if countdown<=1e-8:
 			state = RUNNING
 			host.car.freeze = false
+		return false
+	if state == RESULTS:
+		finish_age += dt
 		return false
 	if state != RUNNING:
 		return false
@@ -338,6 +373,8 @@ func _draw() -> void:
 		label(362,394,"Enter   Weiter      R   Neustart      8   Auswahl",21)
 		return
 	if state == RESULTS:
+		if show_finish():
+			return
 		box(300,130,680,440)
 		label(333,190,result,26,gold)
 		if mode==TRIAL:
@@ -350,7 +387,12 @@ func _draw() -> void:
 				var i: int = rows[j]
 				var suffix := "    %d Pkt." % points[i] if mode==CUP else ""
 				label(336,245+j*42,"%d    %s%s%s" % [j+1,host.fleet.names[field.models[i]],"   ·   Du" if i==0 else "",suffix],22,mint if i==0 else Color.WHITE)
-		label(333,531,"Enter   Nächste Strecke       Esc   Menü" if mode==CUP and track<6 else "Enter   Rennmenü",21,gold)
+		var prompt := "Enter   Rennmenü"
+		if mode==SINGLE:
+			prompt = "Nochmal fahren?    J    Ja        N / Enter    Menü"
+		elif mode==CUP and track<6:
+			prompt = "Enter   Nächste Strecke       Esc   Menü"
+		label(333,531,prompt,21,gold)
 		return
 	host.hud.panel.start_lights(self,light,Vector2(640,92),1.2)
 	var detail := "Runde   %d / %d" % [mini(field.completed+1,laps),laps]
@@ -358,8 +400,9 @@ func _draw() -> void:
 		detail = "Bombe!   Überholen!" if field.bomb==0 else "%d übrig" % field.order.size()
 	elif mode==TRIAL and best < INF:
 		detail += "     Bestzeit   %.2f" % best
-	box(16,171,346,56)
-	label(32,208,detail,20,gold)
+	if laps!=3 or mode==PURSUIT or (mode==TRIAL and best<INF) or not host.hud.panel.paint:
+		box(16,222,346,56)
+		label(32,259,detail,20,gold)
 	if field.bomb>=0 and host.hud.panel.sheet:
 		var node: Node3D = host.car if not field.bomb else field.cars[field.bomb]
 		var at: Vector3 = host.camera.terrain*node.position if field.bomb else node.position

@@ -102,6 +102,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.60 · Rundenzählung und Platzierung](reports/0.0.60/README.md) wertet die originalen Fahrbahnabschnitte aus. Bei 2.595 von 2.599 Messungen in Kanada stimmten alle sechs Plätze direkt mit der Windows-Fassung überein. Vier Messungen zeigten dort noch die vorherige Reihenfolge. Die fünf Gegner schlossen auf jedem Kurs und seiner Spiegelvariante eine gültige Runde ab.
 
+[0.0.61 · Rundenzeiten und Zieleinlauf](reports/0.0.61/README.md) ergänzt drei Zeitzeilen, die Siegerkränze und den Neustart mit J. Beim Vergleich mit einer Kanada-Aufnahme stimmten alle 7.820 geprüften deckenden Pixel der Zeitangaben überein. Ausrollen und Ergebnistabelle weichen noch ab.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

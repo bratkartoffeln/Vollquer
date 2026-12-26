@@ -5,6 +5,10 @@ var sheet: Texture2D
 var lights := false
 var timer := 0.0
 var lap_time := 0.0
+var completed_times := PackedFloat64Array()
+var finished := false
+var laurels: Texture2D
+var award_scale := 0.0
 var rank := 0
 var speed := 0
 var energy := 100
@@ -61,6 +65,8 @@ func bind(index: int, shade: ShaderMaterial) -> void:
 		return
 	if not masks:
 		masks = ImageTexture.create_from_image(instruments.masks)
+	if instruments.laurels and not laurels:
+		laurels = ImageTexture.create_from_image(instruments.laurels)
 	paint = ShaderMaterial.new()
 	paint.shader = preload("panel.gdshader")
 	paint.set_shader_parameter("pan",ImageTexture.create_from_image(instruments.tables[index]))
@@ -126,6 +132,14 @@ func fill_region() -> Vector4i:
 	var bottom := start.y+p[18]
 	return Vector4i(start.x+p[17],bottom-energy,start.x+p[19]+1,bottom)
 
+# The three original slots follow the current lap for races longer than three.
+func lap_count() -> int:
+	return mini(3,completed_times.size()+int(not finished))
+
+func lap_seconds(row: int) -> float:
+	var i := completed_times.size()+int(not finished)-lap_count()+row
+	return completed_times[i] if i<completed_times.size() else lap_time
+
 func _indexed() -> void:
 	var data := instruments
 	if arrow_tip.is_finite():
@@ -135,7 +149,8 @@ func _indexed() -> void:
 	_part(Vector2(7,7)*SCALE,data.rect(0))
 	_time_at(data.labels[0],timer)
 	_part(Vector2(7,66)*SCALE,data.rect(1))
-	_time_at(data.labels[1],lap_time)
+	for row in lap_count():
+		_time_at(data.labels[1+row],lap_seconds(row))
 	if rank>0 and rank<=6:
 		_part(Vector2(12,490)*SCALE,data.rect(2))
 		_part(Vector2(16,520)*SCALE,Rect2(256+(rank-1)*46,384,46,66))
@@ -157,6 +172,10 @@ func _indexed() -> void:
 	paint.set_shader_parameter("fill_rect",fill_region())
 	_part(origin+data.anchor(13)*SCALE,data.rect(27))
 	_part(origin+data.anchor(15)*SCALE,data.rect(29 if charged else 28))
+	if laurels and rank in [1,2,3] and award_scale>0:
+		var factor := award_scale*SCALE
+		var dest := Rect2(Vector2(640,360)-Vector2(44,42)*factor,Vector2(89,84)*factor)
+		draw_texture_rect_region(laurels,dest,Rect2((rank-1)*89,0,89,84))
 
 func _draw() -> void:
 	if not sheet:
@@ -168,7 +187,8 @@ func _draw() -> void:
 	region(16,12,0,0,161,24,1.35)
 	clock_at(47,timer)
 	region(16,85,0,24,130,24,1.35)
-	clock_at(120,lap_time)
+	for row in lap_count():
+		clock_at(120+36*row,lap_seconds(row))
 	if rank > 0 and rank <= 6:
 		region(20,532,0,48,54,24,1.35)
 		region(24,566,256+(rank-1)*46,384,46,66,1.25)
