@@ -77,24 +77,31 @@ func fly(level: Level, node: Node3D, dt: float) -> int:
 			heading = yaw+spin*elapsed
 			node.position -= hit.normal*hit.SEPARATION
 			rail_sound.emit(node.position,hit.closing)
-	if drop+GRAVITY*steps<0:
-		return FLYING
+	var rising := drop+GRAVITY*steps<0
 	var space := level.get_world_3d().direct_space_state
 	var face := space.intersect_ray(PhysicsRayQueryParameters3D.create(prior,node.position,Level.ROCK|Level.CROSSING))
-	if face and face.collider.get_meta("contact_code") in [110,131] and (jump!=CREST or face.normal.y>0.45):
-		node.position = face.position
-		return WATER if face.collider.get_meta("contact_code")==131 else MISSED
+	if face:
+		var code: int = face.collider.get_meta("contact_code")
+		var wall := code==110 and absf(face.normal.y)<0.70
+		var clear_lip := rising and jump!=CREST and velocity.length()*elapsed<absf(corners[0].z)
+		if (wall and not clear_lip) or (not rising and code in [110,131]):
+			node.position = face.position
+			return WATER if code==131 else MISSED
 	if jump!=CREST:
-		var hit := landing_rail(level,jump,prior,node.position,velocity,elapsed,mass,dt)
+		var hit := landing_rail(level,jump,prior,node.position,velocity,elapsed,mass,dt,rising)
 		if hit:
 			velocity = hit.velocity/TRAVEL
 			heading = yaw+spin*elapsed
 			node.position -= hit.normal*hit.SEPARATION
 			rail_sound.emit(node.position,hit.closing)
+		if rising:
+			return FLYING
 		var tick := floori(steps+1e-8)
 		var at := prior.lerp(node.position,clampf((tick*STEP-time)/dt,0,1))
 		if hits_rock(space,at,heading,velocity.length(),tick,drop+GRAVITY*tick,level.landings[jump].y):
 			return MISSED
+	if rising:
+		return FLYING
 	var top := Vector3(node.position.x,prior.y+STEP_UP,node.position.z)
 	var road := space.intersect_ray(PhysicsRayQueryParameters3D.create(top,node.position,1))
 	if road and road.normal.y>0.45:

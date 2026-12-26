@@ -132,6 +132,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.75 · Tonprüfung](reports/0.0.75/README.md) ordnet 112 von 130 Dateien einem aktiven Abspielweg zu. 15 Zuordnungen sind offen. Die Liste trennt diese von zwei stummen Reifenklängen und der doppelten Sirenenaufnahme.
 
+[0.0.76 · Streckenkanten und Modelle](reports/0.0.76/README.md) prüft die Kontaktflächen auf sieben Kursen in beiden Richtungen. Acht schräge Anfahrten in der Karibik gelingen. Die Hovercrafts haben geschlossene Böden. Alle 44 Radgruppen bestehen den Kantentest.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

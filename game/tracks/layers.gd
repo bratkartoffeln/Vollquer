@@ -110,6 +110,31 @@ static func sign_normals(points: PackedVector3Array, pose: Transform3D, mirrored
 
 # Keep the collision mesh and the editable scene resources unchanged. The two
 # draw lists reuse the same local coordinates, including on moving scenery.
+# The four type-300 hovercraft have an open, eight-point skirt. Reuse
+# its rim (including the rubber texture) only in the opaque draw list.
+# Actor collision and the original shade indices keep their own geometry.
+func _skirt(points: PackedVector3Array, solid: PackedInt32Array) -> bool:
+	var low := INF
+	for p in points:
+		low = minf(low,p.y)
+	var rim := {}
+	for i in solid:
+		if absf(points[i].y-low)<0.001:
+			rim[Vector2(points[i].x,points[i].z)] = i
+	if rim.size()!=8:
+		return false
+	var center := Vector2.ZERO
+	for p: Vector2 in rim:
+		center += p/8
+	var ring := rim.keys()
+	ring.sort_custom(func(a: Vector2,b: Vector2): return (a-center).angle()<(b-center).angle())
+	var floor_ids := Geometry2D.triangulate_polygon(PackedVector2Array(ring))
+	if floor_ids.size()!=18:
+		return false
+	for i in floor_ids:
+		solid.append(rim[ring[i]])
+	return true
+
 func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, shade: ShaderMaterial,
 		traffic := false, terrain := false, mirrored := false) -> void:
 	var arrays := node.mesh.surface_get_arrays(0)
@@ -149,6 +174,9 @@ func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, 
 		dest.append(3*i)
 		dest.append(3*i+1)
 		dest.append(3*i+2)
+	var actor := node.get_parent() as Moving
+	if actor and actor.kind==300 and count==74 and ids.size()==20 and _skirt(arrays[Mesh.ARRAY_VERTEX],solid):
+		node.set_instance_shader_parameter("opaque_skirt",true)
 	var split := ArrayMesh.new()
 	arrays[Mesh.ARRAY_INDEX] = solid
 	split.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)

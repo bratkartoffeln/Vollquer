@@ -159,6 +159,7 @@ func setup(candidate: String, stock: Dictionary) -> void:
 
 func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 	global_transform = Transform3D(Basis(Vector3.UP, yaw), at)
+	before_position = at
 	spring_time = -1
 	if systems:
 		slide = 0.0

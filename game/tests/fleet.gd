@@ -9,6 +9,20 @@ func press(drive: Drive, code: Key) -> void:
 	event.pressed = true
 	drive._unhandled_input(event)
 
+func wheel_surfaces(fleet: Fleet) -> void:
+	for part in fleet.meshes.size():
+		if part%5==0:
+			continue
+		var xyz: PackedVector3Array = fleet.meshes[part].surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var edges := {}
+		for i in range(0,xyz.size(),3):
+			for j in 3:
+				var a := xyz[i+j]
+				var b := xyz[i+(j+1)%3]
+				var key := [a,b] if a<b else [b,a]
+				edges[key] = edges.get(key,0)+1
+		check(edges.values().all(func(count): return count==2),"Geschlossener Reifen %d" % part)
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() and not args[0].begins_with("--"):
@@ -19,6 +33,7 @@ func run() -> void:
 		printerr("Kanada oder Fahrzeugimport fehlt")
 		quit(1)
 		return
+	wheel_surfaces(drive.fleet)
 	for i in Fleet.ORDER.size():
 		if i:
 			drive.safe = 0

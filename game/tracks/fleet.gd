@@ -170,7 +170,7 @@ func native_fleet() -> bool:
 				arrays[Mesh.ARRAY_VERTEX] = Transform3D(part.basis,Vector3.ZERO)*arrays[Mesh.ARRAY_VERTEX]
 				mesh = ArrayMesh.new()
 				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-			meshes.append(mesh)
+			meshes.append(_tread_mesh(mesh,meshes.size()))
 			offsets.append(part.position)
 			paints.append(part.get_active_material(0))
 		template.free()
@@ -251,7 +251,7 @@ func load_file() -> bool:
 				return false
 			vertices.append(v)
 			uv.append(tex)
-		meshes.append(_mesh(vertices,uv))
+		meshes.append(_tread_mesh(_mesh(vertices,uv),i))
 		offsets.append(offset)
 	if file.get_length()-file.get_position() != PIXELS:
 		return false
@@ -300,6 +300,38 @@ func spec(i: int) -> Dictionary:
 		mass = handling.rows[i][1]
 	return {"name":names[i],"id":"I%d" % i,"drive":"AWD","wheelbase_m":base,"width":width,
 		"length":length,"kg":mass,"kw":mass*0.1,"radius":radius,"ratings":RATINGS[i]}
+
+# Repair only the measured seams in the stock, unindexed wheel meshes.
+# Never write back into the shared scene resource or change the tyre bounds.
+func _tread_mesh(mesh: ArrayMesh, index: int) -> ArrayMesh:
+	if index not in [6,8,31,32] or mesh.get_surface_count()!=1 or mesh.surface_get_array_index_len(0):
+		return mesh
+	var banana := index<10
+	if mesh.surface_get_array_len(0)!=(54 if banana else 60):
+		return mesh
+	var arrays := mesh.surface_get_arrays(0)
+	var xyz: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var low := mesh.get_aabb().position.y
+	if banana:
+		# Two triangles between the bottom edges of the adjacent tread strips.
+		for i in [12,13,20,21]:
+			if absf(xyz[i].y-low)>0.001:
+				return mesh
+		for i in [21,20,13,12,21,13]:
+			xyz.append(xyz[i])
+			uv.append(uv[i])
+	else:
+		# Monster's lower strip ends one map unit above the two sidewalls.
+		var changed := false
+		for i in range(24,30):
+			for j in [12,13]:
+				if (xyz[i]-xyz[j]).is_equal_approx(Vector3.UP*0.045):
+					xyz[i] = xyz[j]
+					changed = true
+		if not changed:
+			return mesh
+	return _mesh(xyz,uv)
 
 func _mesh(vertices: PackedVector3Array, uv: PackedVector2Array) -> ArrayMesh:
 	var arrays := []

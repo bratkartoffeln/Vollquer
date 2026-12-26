@@ -27,10 +27,9 @@ func jump(k: int, speed: float, reason: String) -> void:
 		if drive.jump<0:
 			break
 	var name := "Rampe %d bei %d km/h" % [k,roundi(launch*3.6)]
-	if reason.is_empty():
-		check(drive.flight_hits>0 and drive.flight_velocity.length()<launch*0.4,"Felskontakt "+name)
-	else:
-		check(car.systems.wreck_reason==reason,reason+" "+name)
+	check(car.systems.wreck_reason==reason,reason+" "+name)
+	if speed==32:
+		check(drive.flight_hits==0,"Direkter Felsaufprall ohne Abprallen "+name)
 	for tick in 320:
 		await physics_frame
 		if not folder.is_empty() and speed==19 and tick in [82,164,258]:
@@ -60,7 +59,9 @@ func jump(k: int, speed: float, reason: String) -> void:
 	if speed==19 and not folder.is_empty():
 		await process_frame
 		capture("rueckkehr")
-	for tick in 145:
+	# Last blue star is emitted just before the shield expires.
+	var remaining := maxi(0,drive.sparkle_until-car.systems.tick)
+	for tick in remaining+ceili(drive.trails.SPARK*Engine.physics_ticks_per_second)+1:
 		await physics_frame
 	check(drive.trails.stars.is_empty(),"Sterne abgelaufen "+name)
 
@@ -87,6 +88,47 @@ func lower_road(mirror: bool) -> void:
 	check(crossed and car.visible and drive.jump<0 and car.systems.explosions==before,
 			"Freie Fahrt auf der unteren Straße")
 
+# SRF references from the seven supplied courses, grouped like flight_shapes.
+# Upper deck, lower deck, barriers 80/90, rock and water.
+const SURFACES := [
+	[98,137,2189,295,309,26], [22,42,571,1646,102,0],
+	[75,0,253,3286,25,102], [36,32,692,2170,402,34],
+	[56,53,604,2776,113,0], [39,54,413,2024,322,0], [53,0,586,1862,43,14]
+]
+
+func inspect_faces(index: int) -> void:
+	var level := drive.level
+	var counts := [0,0,0,0,0,0]
+	var tested := false
+	for body in level.get_children():
+		if not (body is StaticBody3D and body.has_meta("contact_code")):
+			continue
+		var code: int = body.get_meta("contact_code")
+		var shape: ConcavePolygonShape3D = body.get_child(0).shape
+		var points := shape.get_faces()
+		counts[[10,20,80,90,110,131].find(code)] += points.size()/3
+		if code!=110:
+			continue
+		# A short fall through a real rock face, outside the ramp code.
+		for j in range(0,points.size(),3):
+			var normal := (points[j+1]-points[j]).cross(points[j+2]-points[j])
+			if normal.length()<1:
+				continue
+			var at := (points[j]+points[j+1]+points[j+2])/3
+			var delta := normal.normalized()*0.1
+			if delta.y<0:
+				delta = -delta
+			var car := drive.car
+			car.reset_at(at+Vector3.UP*car.height+delta)
+			car.position -= 2*delta
+			drive.air = 0.01
+			check(drive._fell(0.01) and car.systems.wreck_reason=="Am Felsen abgestürzt","Felskontakt "+str(index))
+			drive.restore()
+			tested = true
+			break
+	check(tested and counts==SURFACES[index],"Kontaktflächen %d %s" % [index,counts])
+	check(level.guardrails.guides.size()==(6 if index==2 else 0),"Fangkanten "+str(index))
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size():
@@ -102,6 +144,7 @@ func run() -> void:
 			for body in level.get_children():
 				if body is StaticBody3D and body.has_meta("contact_code"):
 					check(body.collision_mask==0 and body.collision_layer&7==0,"Nur für Flugabfragen")
+			inspect_faces(i)
 			for j in level.lips.size():
 				var p := level.lips[j]-(level.landings[j]-level.lips[j]).slide(Vector3.UP).normalized()*1.25
 				var ray := PhysicsRayQueryParameters3D.create(p+Vector3.UP*2,p-Vector3.UP*2,1)
@@ -116,7 +159,7 @@ func run() -> void:
 		await jump(1,23,"Am Felsen abgestürzt")
 		await jump(1,27,"Am Felsen abgestürzt")
 		await jump(1,30,"Am Felsen abgestürzt")
-		await jump(1,32,"")
+		await jump(1,32,"Am Felsen abgestürzt")
 		await jump(0,23,"Ins Wasser gefallen")
 	drive.queue_free()
 	await process_frame

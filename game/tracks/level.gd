@@ -409,6 +409,7 @@ func flight_shapes(vertices: PackedVector3Array) -> bool:
 		if not groups.has(code):
 			groups[code] = PackedVector3Array()
 		groups[code].append_array(vertices.slice(i*3,i*3+3))
+	guardrails.bridge_edges(groups)
 	for code in groups:
 		var layer := DECK if code<30 else ROCK if code<100 else CROSSING
 		var body := Circuit.collision(self,"Flight_%d" % code,groups[code],layer,true)
