@@ -155,7 +155,7 @@ def navigation(exe, name, track):
             and all((s, v) == (-999, 0) or (abs(s) < len(table.route) and 0 < v <= 500)
                     for s, v in zip(limits[::2], limits[1::2]))):
         raise ValueError("Unbekannte KI-Fahrwerte")
-    data = bytearray(struct.pack("<4sII12i16i11f", b"VQI2", len(table.route), len(table.forks),
+    data = bytearray(struct.pack("<4sII12i16i11f", b"VQI3", len(table.route), len(table.forks),
                                  *choices, *limits, *drivers))
     for start, end, branch in table.forks:
         data.extend(struct.pack("<3I", start, end, len(branch)))
@@ -173,7 +173,15 @@ def navigation(exe, name, track):
             raise ValueError("KI-Tor zu schmal")
         scale = 1-18*levels.XZ/width
         surface = track["tri"][4+500*i]
-        data.extend(struct.pack("<3f", x*scale, z*scale, surface % 10 if surface < 30 else 0))
+        # The Windows AI reads the first TRI edge in the road table's
+        # vertical coordinate system, including twice the MSH section origin.
+        height = round(a[1]/levels.Y) + 2*table.centers[i][1]
+        # TRI +109 splits the approach into two gates before a fork.
+        # Other values at this offset (36, 46) do not select a half.
+        split = track["tri"][4+500*i+109]
+        middle = height + int(round((b[1]-a[1])/levels.Y)/2)
+        data.extend(struct.pack("<3fiiB", x*scale, z*scale, surface % 10 if surface < 30 else 0,
+                                height, middle, split if split in (1, 2) else 0))
     return bytes(data)
 
 

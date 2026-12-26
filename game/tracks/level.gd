@@ -47,6 +47,9 @@ const CROSSING := 32
 @export var lookahead := PackedInt32Array()
 @export var driving_profiles := PackedFloat32Array()
 @export_storage var gate_edges := PackedVector3Array()
+@export_storage var gate_heights := PackedInt32Array()
+@export_storage var gate_mid_heights := PackedInt32Array()
+@export_storage var gate_splits := PackedByteArray()
 
 static var source_folder := ""
 
@@ -97,7 +100,7 @@ func read_navigation(pathname: String) -> bool:
 	if not file or file.get_length()<168 or file.get_length()>65536:
 		return false
 	var version := file.get_buffer(4).get_string_from_ascii()
-	if version not in ["VQI1","VQI2"] or file.get_32()!=route.size():
+	if version not in ["VQI1","VQI2","VQI3"] or file.get_32()!=route.size():
 		return false
 	var count := file.get_32()
 	if count<1 or count>16:
@@ -124,9 +127,10 @@ func read_navigation(pathname: String) -> bool:
 				return false
 			side_route.append(p)
 		last = end
-	if version=="VQI2":
+	if version in ["VQI2","VQI3"]:
+		var stride := 21 if version=="VQI3" else 12
 		var total := route.size()+side_route.size()
-		if file.get_position()+420+12*total!=file.get_length():
+		if file.get_position()+420+stride*total!=file.get_length():
 			return false
 		lookahead = file.get_buffer(24).to_int32_array()
 		var previous := 0
@@ -146,6 +150,15 @@ func read_navigation(pathname: String) -> bool:
 			if not edge.is_finite() or edge.length_squared()>800 or surface<0 or surface>9:
 				return false
 			gate_edges.append(edge)
+			if version=="VQI3":
+				var height := file.get_buffer(4).decode_s32(0)
+				var middle := file.get_buffer(4).decode_s32(0)
+				var split := file.get_8()
+				if absi(height)>1500000 or absi(middle)>1500000 or split>2:
+					return false
+				gate_heights.append(height)
+				gate_mid_heights.append(middle)
+				gate_splits.append(split)
 	return file.get_position()==file.get_length()
 
 func build(index: int, mirror := false) -> bool:

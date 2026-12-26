@@ -72,6 +72,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.45 · Kurvenbremsung](reports/0.0.45/README.md) ergänzt die Hangkräfte und korrigiert die Gegenkraft beim Einlegen des Rückwärtsgangs. Beim Bremsen mit anschließender Rückwärtsfahrt in Kanada lagen School Bus und Monster am Ende rund 41 und 26 cm vom gemessenen Punkt entfernt.
 
+[0.0.46 · Gegnersteuerung](reports/0.0.46/README.md) ergänzt die geteilten Zufahrten an 33 Toren und den Eingabetakt der Windows-Fassung. In zwei kanadischen Testfahrten traf die Einzelprüfung 783 von 873 Gasbefehlen exakt. 596 Lenkbefehle wichen weniger als einen Punkt ab. Die gefahrene Linie und das Verhalten beim Festfahren bleiben angenähert.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
