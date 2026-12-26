@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vollquer · Streckenprüfung</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101921;color:#f5f6ee;font:15px/1.45 system-ui,sans-serif}
+main{max-width:1450px;margin:auto;padding:22px}
+header,nav,.legend,.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:16px}
+h1,h2,p{margin:0}h1{font-size:clamp(22px,3vw,34px);line-height:1.2}
+h2{font-size:18px}small,.dim,footer{color:#b4c6ce}small{font-size:13px}
+b{color:#63ecd8;font-variant-numeric:tabular-nums}button,select{font:inherit;color:inherit;background:#253643;border:1px solid #465969;padding:8px 12px;border-radius:6px;cursor:pointer}
+button:hover,select:hover{background:#374957}
+section{display:grid;grid-template-columns: minmax(0,1fr) 370px;gap:16px}
+figure,aside{margin:0;background:#182632;border:1px solid #344655;border-radius:10px;overflow:hidden}
+figure{display:flex;flex-direction:column}
+.bar{padding:10px 14px;justify-content:space-between}.bar button{padding:4px 11px}
+.legend{padding:12px;font-size:13px;gap:8px 16px}.legend span:before,.item:before{content:"";display:inline-block;background:var(--tone);width:10px;height:10px;border-radius:50%;margin-right:6px}
+#map{display:block;width:100%;height:clamp(400px,61vh,860px);touch-action:none;cursor:grab;background-color:#0b141c;background-image:radial-gradient(#253744 1px, transparent 1px);background-size:18px 18px}
+#map:active{cursor:grabbing}#map circle[data-i]{cursor:pointer}circle[data-i]:hover{stroke:white;stroke-width:3}
+#detail{padding:15px;border-bottom:1px solid #435564;min-height:230px}
+#detail p{margin:6px 0;font-size:14px}
+#cases{max-height:clamp(210px,36vh,540px);overflow:auto;padding:0 10px 12px}
+.item{border:0;border-bottom:1px solid #384857;background:transparent;display:flex;align-items:center;width:100%;text-align:left;padding:9px;font-size:14px;gap:6px}
+.item[aria-pressed=true]{background:#324855;box-shadow:inset 3px 0 var(--tone)}
+.item small{margin-left:auto}table{width:100%;font-size:13px;border-spacing:0;text-align:left}td,th{padding:2px 3px}th{color:#b4c6ce}td:first-child{width:28%}
+footer{padding:15px 0 0;font-size:13px;max-width:1150px}
+@media(max-width:900px){section{grid-template-columns:1fr}#map{height:55vh}main{padding:10px}#cases{max-height:230px}nav{gap:6px}}
+</style>
+<main>
+<header>
+<div><small>VOLLQUER &nbsp; / &nbsp; KLASSIK &nbsp; · &nbsp; 0.0.20</small><h1>Absturzstellen</h1></div>
+<nav><select id="track" aria-label="Strecke"></select>
+<select id="filter" aria-label="Auswahl der Kanten">
+<option value="confirmed">Alle Abstürze</option><option value="wall">Mit möglicher Begrenzung</option>
+<option value="fall">Übrige Abstürze</option><option value="other">Ohne Absturznachweis</option>
+<option value="unknown">Ungeklärt</option></select></nav>
+</header>
+<section>
+<figure>
+<div class="bar"><strong id="summary"></strong><nav><button id="minus" aria-label="Verkleinern">−</button><button id="plus" aria-label="Vergrößern">+</button><button id="fit">Gesamte Strecke</button></nav></div>
+<svg id="map" xmlns="http://www.w3.org/2000/svg" aria-label="Karte der Fahrbahn mit auswählbaren Teststellen"></svg>
+<div class="legend">
+<span style="--tone:#ff6860">Absturz</span><span style="--tone:#ffba44">Absturz an Typ 80 / 90</span>
+<span style="--tone:#6ae9d2">Start und Sprung</span><span style="--tone:#c899fd">Rückkehr</span><span style="--tone:#ffffff">Vergleichsziel</span>
+</div>
+</figure>
+<aside>
+<div id="detail" aria-live="polite"></div>
+<div class="bar"><strong id="count"></strong><button id="focus">Zur Stelle</button></div>
+<div id="cases"></div>
+</aside>
+</section>
+<footer>
+<p>Wähle eine Kante in der Karte oder Liste. Mit dem Mausrad zoomen und die Karte mit gedrückter Maustaste verschieben. Die gestrichelte violette Linie zeigt das Rücksetzziel des ersten bestätigten Absturzes. Die mintfarbene Pfeilspitze markiert den Start. Die weiße Raute zeigt ein mögliches Ziel nach der Originalregel für die Hauptroute.</p>
+<p>Godot-Fahrversuche mit 72 km/h ohne aktive Hindernisse. 0° steht für eine rechtwinklige Anfahrt zum Rand. Die Entfernungen beziehen sich auf die nächste Stelle der Hauptroute in Normalrichtung. Bei Nebenwegen und Brücken gelten die Kartenposition und die PLC-Nummer. Mehrere Kanten können zu einer Kurve gehören. Die Fahrten beginnen jeweils 5,5 m vor dem Rand. Bei einzelnen abgesetzten Flächen bleibt offen, ob sie vom Start aus erreichbar sind.</p>
+<p>Orange markiert Stellen, an denen die Originaldaten auf eine mögliche Begrenzung hindeuten. Der Test zeigt das Verhalten der Godot-Fassung. Auch an einer ungeklärten Kante kann ein Absturz möglich sein.</p>
+</footer>
+</main>
+<script>
+const data=/*DATA*/[];
+const el=id=>document.getElementById(id);
+const svg=el('map'), track=el('track'), filter=el('filter'), list=el('cases');
+const colors={fall:'#ff6860',wall:'#ffba44',other:'#8fccff',unknown:'#d2dce4'};
+const names={fall:'Absturz',wall:'Absturz · Typ 80 / 90',other:'Ohne Absturznachweis',unknown:'Ungeklärt'};
+const labels={fall:'Absturz',rail:'Bande',road:'Boden',land:'tiefer',miss:'verfehlt',start:'kein Start',jump:'Sprung',remote:'entfernt',unresolved:'offen'};
+const models=['Coop','School Bus'];
+let map, cases, chosen, cx, cy, width, height, zoom, drag;
+const xy=p=>p[0]+','+p[2];
+const path=a=>'M'+a.join(' ')+'Z';
+const number=x=>x.toLocaleString('de-DE',{maximumFractionDigits:1});
+data.forEach((v,i)=>track.add(new Option((i+1)+' · '+v.name,i)));
+function setCourse(){
+ map=data[track.selectedIndex];
+ const coords=map.roads.flat(), xs=coords.filter((_,i)=>!(i%2)), zs=coords.filter((_,i)=>i%2);
+ const x=Math.min(...xs)-24,z=Math.min(...zs)-24;
+ width=Math.max(...xs)+24-x;height=Math.max(...zs)+24-z;
+ map.center=[x+width/2,z+height/2];
+ const total=map.edges.filter(e=>['wall','fall'].includes(e.type)).length;
+ el('summary').textContent=total+' von '+(map.edges.length+map.rails.length)+' Kanten mit Absturz';
+ const [sx,sy,sz,yaw]=map.start;
+ svg.innerHTML='<path fill="#506675" stroke="#506675" stroke-width=".6" fill-rule="nonzero" d="'+map.roads.map(path).join('')+'"/>'+
+ '<path fill="none" stroke="#a9c2ca" stroke-width="1.2" d="'+map.rails.map(a=>'M'+a.join(' ')).join('')+'"/>'+
+ '<path fill="none" stroke="#6ae9d2" stroke-width="4" stroke-dasharray="6 4" d="'+map.ramps.map(a=>'M'+xy(a)+'L'+xy(a.slice(3))).join('')+'"/>'+
+ '<path fill="#6ae9d2" stroke="#0b141c" stroke-width="1.6" transform="translate('+sx+' '+sz+') rotate('+(-yaw*180/Math.PI)+')" d="M0 -13L9 10L0 6L-9 10Z"/>'+
+ '<g id="dots"></g><g id="selected" pointer-events="none"></g>';
+ selectFilter();
+}
+function selectFilter(){
+ cases=map.edges.filter(e=>filter.value==='confirmed'?['fall','wall'].includes(e.type):e.type===filter.value);
+ el('count').textContent=cases.length+(cases.length===1?' Kante':' Kanten')+' in Fahrtrichtung';
+ list.replaceChildren();
+ cases.forEach((e,i)=>{
+  const button=document.createElement('button');
+  button.className='item';button.style.setProperty('--tone',colors[e.type]);
+  button.innerHTML='<b>'+number(e.m)+' m</b> '+e.side+' <small>PLC '+e.section+' · '+number(e.percent)+' %</small>';
+  button.onclick=()=>{choose(i);focusEdge()};
+  list.append(button);
+ });
+ list.scrollTop=0;zoom=1;choose(0);fit();
+}
+function choose(i){
+ chosen=cases[i];el('focus').disabled=!chosen;
+ if(!chosen){el('detail').textContent='Keine passende Kante auf dieser Strecke.';return}
+ const e=chosen;
+ [...list.children].forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
+ let table='<table><tr><th>Wagen</th><th>0°</th><th>−45°</th><th>+45°</th></tr>';
+ for(const car of models){
+  table+='<tr><td>'+car+'</td>';
+  for(const angle of [0,-45,45]){
+   const t=e.tests.find(t=>t.angle===angle&&t.model===car);
+   table+='<td>'+(t?labels[t.result]:'–')+'</td>';
+  }
+  table+='</tr>';
+ }
+ const first=e.tests.find(t=>t.result==='fall');
+ const target=e.candidate;
+ const note={first:'Fahrbahn',lower:'untere Ebene',retry:'zweiter Versuch',gap:'kein sicherer Boden',empty:'keine Fläche'};
+ el('detail').innerHTML='<small style="color:'+colors[e.type]+'">'+names[e.type]+'</small><h2>'+number(e.m)+' m · '+e.side+' · '+number(e.percent)+' %</h2>'+
+ '<p class="dim">PLC '+e.section+' &nbsp; · &nbsp; Belag '+e.code+' &nbsp; · &nbsp; Außen '+(e.outside.join(' / ')||'ohne Nachbarfläche')+'</p>'+
+ table+'</table><p>XYZ in m &nbsp; '+e.p.map(number).join(' / ')+'</p>'+
+ (first?'<p style="color:#c899fd">Rückkehr &nbsp; '+first.reset.map(number).join(' / ')+'</p>':'')+
+ (target?'<p>◇ Vergleich · PLC '+target.section+' · '+note[target.result]+'</p>':'<p class="dim">Keine eindeutige Hauptroute</p>');
+}
+function fit(){[cx,cy]=map.center;zoom=1;draw()}
+function focusEdge(){cx=chosen.p[0];cy=chosen.p[2];zoom=4;draw()}
+function draw(){
+ const w=width/zoom,h=height/zoom,r=Math.max(width,height)/105/Math.sqrt(zoom);
+ svg.setAttribute('viewBox',[cx-w/2,cy-h/2,w,h].join(' '));
+ el('dots').innerHTML=cases.map((e,i)=>'<circle data-i="'+i+'" cx="'+e.p[0]+'" cy="'+e.p[2]+'" r="'+r+'" fill="'+colors[e.type]+'" stroke="#0b141c" stroke-width="'+r*.21+'"><title>'+e.m+' m · '+e.side+' · PLC '+e.section+'</title></circle>').join('');
+ const e=chosen;
+ if(!e){el('selected').innerHTML='';return}
+ const t=e.tests.find(v=>v.result==='fall');
+ const q=e.candidate?.hit||e.candidate?.at;
+ el('selected').innerHTML='<path fill="none" stroke="white" stroke-width="'+r*.52+'" d="M'+xy(e.a)+'L'+xy(e.b)+'"/>'+
+ (t?'<path stroke="#c899fd" stroke-width="'+r*.4+'" stroke-dasharray="3 2" d="M'+xy(e.p)+'L'+xy(t.reset)+'"/><circle fill="#c899fd" cx="'+t.reset[0]+'" cy="'+t.reset[2]+'" r="'+r*.86+'"/>':'')+
+ (q?'<path transform="translate('+q[0]+' '+q[2]+') scale('+r+')" d="M0 -1.35L1.35 0L0 1.35L-1.35 0Z" fill="#0b141c" stroke="white" stroke-width=".34"/>':'')+
+ '<circle fill="none" stroke="white" stroke-width="'+r*.35+'" cx="'+e.p[0]+'" cy="'+e.p[2]+'" r="'+r*1.6+'"/>';
+}
+function changeZoom(f,x=cx,z=cy){
+ const next=Math.max(1,Math.min(15,zoom*f));
+ cx=x+(cx-x)*zoom/next;cy=z+(cy-z)*zoom/next;zoom=next;
+ if(zoom===1)fit();else draw();
+}
+const locationOf=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+svg.onwheel=e=>{e.preventDefault();const p=locationOf(e);changeZoom(e.deltaY<0?1.26:1/1.26,p.x,p.y)};
+svg.onpointerdown=e=>{
+ if(e.target.dataset.i!==undefined){
+  const i=+e.target.dataset.i;choose(i);draw();
+  list.scrollTop=list.children[i].offsetTop-list.firstChild.offsetTop-list.clientHeight/2;return;
+ }
+ drag=locationOf(e);svg.setPointerCapture(e.pointerId);
+};
+svg.onpointermove=e=>{if(drag){const p=locationOf(e);cx+=drag.x-p.x;cy+=drag.y-p.y;draw()}};
+svg.onpointerup=svg.onpointercancel=()=>drag=null;
+track.onchange=setCourse;filter.onchange=selectFilter;el('fit').onclick=fit;el('focus').onclick=focusEdge;
+el('plus').onclick=()=>changeZoom(1.5);el('minus').onclick=()=>changeZoom(1/1.5);
+setCourse();
+</script>
+</html>
