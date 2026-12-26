@@ -305,7 +305,7 @@ func _mesh(vertices: PackedVector3Array, uv: PackedVector2Array) -> ArrayMesh:
 	return mesh
 
 # Each of Smoke's rear wheel groups contains two tyres. Split their meshes
-# at the gap and rotate around their individual hubs on a shared suspension.
+# at the gap and keep both hubs on a shared suspension.
 func tandem(i: int) -> Node3D:
 	var pivot := Node3D.new()
 	var arrays := meshes[i].surface_get_arrays(0)
@@ -334,9 +334,17 @@ func tandem(i: int) -> Node3D:
 		pivot.add_child(tyre)
 	return pivot
 
+# X centre relative to the hub and half of the tread width. Keep each
+# side separate because some of the source meshes differ by one unit.
+func tread(i: int) -> Vector2:
+	var bounds := meshes[i].get_aabb()
+	return Vector2(bounds.get_center().x,bounds.size.x*0.5)
+
 func part(i: int) -> MeshInstance3D:
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = meshes[i]
+	if i%5==0:
+		preload("nitro.gd").attach(mesh,i/5)
 	mesh.material_override = material if paints.is_empty() else paints[i]
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mesh
@@ -349,6 +357,8 @@ func body(car: Car, i: int) -> void:
 	for j in 4:
 		var wheel := car.wheels[j]
 		var rim := tandem(n+j+1) if i == 8 and j >= 2 else part(n+j+1)
+		# Smoke's tandem group shares the same strip at both hubs.
+		wheel.set_meta("tread",tread(n+j+1))
 		wheel.add_child(rim)
 		car.rims.append(rim)
 		rim.position.y = car.sag-car.travel

@@ -62,10 +62,10 @@ class Reaction:
 	var last := Vector3.ZERO
 	var turbo := false
 	var flight := RivalFlight.new()
-	var wheel_angle := 0.0
 	var returning: ReturnPath
 	var driver: Driver
 	var spare_turbo: Driver.Turbo
+	var trailing := false
 	var braking := false
 	var slip_time := 0.0
 	var section := -999
@@ -82,6 +82,8 @@ static func vehicle(fleet: Fleet, slot: int, ghost := false) -> Node3D:
 	for j in 5:
 		var part := fleet.part(slot*5+j)
 		part.position = fleet.offsets[slot*5+j]+Vector3.UP*radius
+		if j>0:
+			part.set_meta("tread",fleet.tread(slot*5+j))
 		part.set_meta("mount",part.position)
 		part.set_meta("base_mount",part.position)
 		part.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -515,12 +517,10 @@ func _drive(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int)
 	if effect.spring_time<0:
 		_run_up(i,level,prior,dt)
 	body.down = (prior.y-node.position.y)/dt
-	effect.wheel_angle = wrapf(effect.wheel_angle-velocity.dot(facing)*dt/node.get_meta("wheel_radius"),-PI,PI)
-	var roll := Basis(Vector3.RIGHT,effect.wheel_angle)
-	var turn := Basis(Vector3.UP,-driver.motor.wheel_display*deg_to_rad(40))
-	for wheel in range(1,5):
-		var tyre := node.get_child(wheel) as Node3D
-		tyre.basis = turn*roll if wheel<=2 else roll
+	# 0x43d6f6 transforms the two front groups in the horizontal plane.
+	var turn := Basis(Vector3.UP,-driver.motor.wheel_display*deg_to_rad(40) if effect.flat<=0 else 0.0)
+	for wheel in [1,2]:
+		node.get_child(wheel).basis = turn
 
 func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 		player_flight := Vector3.INF, player_elapsed := 0.0) -> Vector3:
@@ -672,8 +672,6 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 		bodies[i].down = (prior.y-node.position.y)/dt
 		if effect.spring_time<0:
 			_run_up(i,level,prior,dt)
-		for j in range(1,5):
-			node.get_child(j).rotate_x(-speed[i]*dt*2.7)
 	player_flight = _collide(car,player_flight,dt,player_elapsed)
 	_rank(pursuit)
 	return player_flight
@@ -812,11 +810,14 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 		var node := cars[i]
 		var effect := effects[i]
 		var box := bodies[i].bounds
+		var fired := effect.turbo and not effect.trailing
+		effect.trailing = effect.turbo
+		if models[i]==3:
+			Trails.Nitro.lights(node.get_child(0),effect.turbo and effect.returning==null and effect.flat<=0,tick)
 		if effect.returning:
-			if tick%4==0:
-				trails.rival(i,node.transform,box,false)
-				if effect.returning.sparkling():
-					trails.recovery(node.transform,box)
+			trails.interrupt(i)
+			if tick%4==0 and effect.returning.sparkling():
+				trails.recovery(node.transform,box)
 			continue
 		if weather.enabled and guard[i]<=0 and node.visible and effect.airtime<=0 and effect.flight.jump<0:
 			if weather.hit(node.transform,box):
@@ -829,14 +830,23 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 						react(i,actor.kind,actor)
 						break
 		var on_road := node.visible and effect.airtime<=0 and effect.flight.jump<0
-		if tick%4==0:
-			trails.rival(i,node.transform,box,on_road and effect.braking)
+		if on_road and effect.flat<=0:
+			trails.rival(i,node,tick,bodies[i].velocity,bodies[i].spin,
+				effect.flight.codes,effect.braking or effect.slip_time>0)
+		else:
+			trails.interrupt(i)
 		if not on_road:
 			continue
 		if effect.flat>0:
 			trails.soot(node.position,tick)
-		elif effect.turbo and tick%4==0:
-			trails.turbo(node.transform,box)
+		else:
+			if effect.driver:
+				var motor := effect.driver.motor
+				trails.dust(node.transform,box,tick,motor.rear_code,absf(speed[i])*3.6,
+					effect.flight.landing_dust,fired)
+				effect.flight.landing_dust = false
+			if effect.turbo:
+				trails.turbo(node.transform,box,tick,node.get_child(0),bodies[i].velocity)
 
 func _project(i: int) -> void:
 	var node := cars[i]

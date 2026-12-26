@@ -290,6 +290,33 @@ def tyre_bank(sounds, exe):
     return bytes(tables)
 
 
+def nitro_sounds(folder):
+    """Windows 0x443422 selects sample 4 + car ID, played at 22000 Hz."""
+    for slot, title in enumerate(("honk", "cool", "jeep", "cop", "cruis", "schoo",
+                                  "monst", "bug", "truck", "bad", "doggi")):
+        path = folder / f"{slot+4:02}_{title}"
+        if slot == 3:
+            data = path.with_suffix(".pat").read_bytes()
+            if len(data) <= 335 or not data.startswith(b"GF1PATCH110") or data[294]&7 != 2:
+                raise ValueError("Unbekanntes Sirenenformat")
+            size, start, end, rate = struct.unpack_from("<3IH", data, 247)
+            if (size, start, end, rate) != (len(data)-335, 0, 0, 22100):
+                raise ValueError("Ungültige Sirene")
+            samples = data[335:]
+        else:
+            with wave.open(str(path.with_suffix(".wav")), "rb") as src:
+                if src.getnchannels()!=1 or src.getsampwidth()!=1 or not 1<=src.getnframes()<=262144:
+                    raise ValueError("Unbekannter Turboton")
+                samples = src.readframes(src.getnframes())
+                if len(samples) != src.getnframes():
+                    raise ValueError("Unvollständiger Turboton")
+        out = io.BytesIO()
+        with wave.open(out, "wb") as stream:
+            stream.setparams((1, 1, 22000, len(samples), "NONE", ""))
+            stream.writeframes(samples+b"\x80"*(len(samples)%2))
+        yield f"nitro_{slot:02}.wav", out.getvalue()
+
+
 def game_assets(original, output, moves=None, game=None):
     """Read game data without launching or writing the Windows application."""
     updates = {}
@@ -325,6 +352,9 @@ def game_assets(original, output, moves=None, game=None):
     updates[output / "motors.vqa"] = engine_bank(original)
     updates[output / "tyres.vqa"] = tyre_bank(sounds, exe)
     updates[output / "boost.wav"] = (sounds / "Boost/00_boost.wav").read_bytes()
+    for name, data in nitro_sounds(sounds / "Boost"):
+        updates[output / name] = data
+    updates[output / "sparks.vqa"] = (original / "GENERAL/DIVSPR.TEX").read_bytes()
     for target, name in (("squash", "06_mos"), ("spring", "07_omos")):
         updates[output / (target+".wav")] = (sounds / "COLL" / (name+".wav")).read_bytes()
     smoke = (original / "GENERAL/DARKSMOK.TEX").read_bytes()

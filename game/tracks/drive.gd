@@ -855,12 +855,6 @@ func _physics_process(dt: float) -> void:
 	trails.sample(car,frame,footprint)
 	if s.tick<sparkle_until and s.tick%4==0:
 		trails.recovery(car.transform.translated_local(Vector3.DOWN*car.height),footprint)
-	if model == 3+8:
-		for i in [2,3]:
-			var pivot := car.rims[i]
-			for tyre: Node3D in pivot.get_children():
-				tyre.rotate_x(-car.wheels[i].spin*dt)
-			pivot.rotation = Vector3.ZERO
 
 func _process(dt: float) -> void:
 	if not car:

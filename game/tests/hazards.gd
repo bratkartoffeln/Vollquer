@@ -250,12 +250,12 @@ func effects() -> void:
 	drive.car.reset_at(drive.car.position,9,drive.car.rotation.y)
 	pedals(0,0,0)
 	await ticks(24)
-	check(trails.marks.is_empty() and drive.car.contacts==4,"Keine Bremsspur beim Rollen")
+	check(trails.marks.is_empty() and trails.clouds.is_empty() and drive.car.contacts==4,"Keine Bremsspur beim Rollen")
 	drive.restore()
 	await ticks(20)
 	pedals(1,0,0)
 	await ticks(80)
-	check(not trails.marks.is_empty(),"Durchdrehende Räder beim Anfahren")
+	check(not trails.marks.is_empty() and not trails.clouds.is_empty(),"Gummi und Staub beim Anfahren")
 	Input.action_press("boost")
 	await ticks(38)
 	Input.action_release("boost")
@@ -263,7 +263,9 @@ func effects() -> void:
 	capture("turbo")
 	check(trails.stars.size()>=12 and trails.stars.size()<=26,"Turbo mit Sternen")
 	await ticks(150)
-	check(not drive.car.systems.boosting and trails.stars.is_empty(),"Sterne abgelaufen")
+	check(not drive.car.systems.boosting and not trails.stars.is_empty(),"Sternspur nach Schubende")
+	await ticks(42)
+	check(trails.stars.is_empty(),"Sterne abgelaufen")
 	# Test braking on the straight, away from side slip in the first bend.
 	drive.safe = 0
 	drive.restore()
@@ -273,6 +275,7 @@ func effects() -> void:
 	await process_frame
 	capture("bremsen")
 	check(trails.marks.size()>12 and trails.last.size()==2,"Beide Hinterräder bremsen")
+	check(trails.clouds.any(func(c): return c.drag==0.5 and trails.now-c.time<0.08),"Reifenrauch beim Bremsen")
 	var n := trails.marks.size()
 	pedals(0,0,0)
 	await ticks(4)

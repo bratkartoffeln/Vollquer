@@ -45,11 +45,17 @@ func run() -> void:
 		for j in 60:
 			await physics_frame
 		var speeds := []
+		var impacts := car.systems.impacts
+		var approach := 0.0
 		pedals(1,0,0)
 		for j in 5:
 			for k in 60:
 				await physics_frame
+				if car.systems.impacts==impacts:
+					approach = absf(car.classic_speed())*3.6
 			speeds.append(roundi(absf(car.classic_speed())*3.6))
+			for rim in car.rims:
+				check(rim.rotation.is_zero_approx(),title+" keine Achsrotation")
 		pedals(0,0,0)
 		print(title," | km/h ",speeds," | Räder ",car.contacts," | Crash ",car.systems.explosions)
 		if idx == 8:
@@ -58,7 +64,12 @@ func run() -> void:
 			var reference := [80,127,149,172,172]
 			for point in reference.size():
 				check(absi(speeds[point]-reference[point]) <= 8,"Schulbus Messpunkt "+str(point))
-		check(car.visible and speeds[1] > 45 and speeds[4] > 90,title+" Anfahren")
+		# Ignition already reaches the first barrier before the final
+		# sample without steering. Measure acceleration before that hit.
+		var hit := car.systems.impacts>impacts
+		check(car.visible and speeds[1]>45 and approach>90,title+" Anfahren")
+		if hit:
+			check(speeds[4]>60 and car.systems.explosions==0,title+" Weiterfahrt nach Bandentreffer")
 	drive.safe = 0
 	press(drive,KEY_V)
 	check(drive.model == 3+Fleet.ORDER[0],"Alle Modelle")
@@ -85,5 +96,8 @@ func run() -> void:
 	check(drive.model == 3+Fleet.ORDER[-1],"Rückwärts wählen")
 	press(drive,KEY_F1)
 	check(drive.model == 0,"Vollquer-Wagen")
+	drive.queue_free()
+	await process_frame
+	OS.delay_msec(300)
 	print("Fahrzeuge | Fehler ",failures)
 	quit(1 if failures else 0)

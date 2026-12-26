@@ -79,6 +79,20 @@ def particle_masks(folder):
     return bytes(masks)
 
 
+def instrument_glass(sheet, rgba):
+    """The low indices inside the gauges describe glass and its highlights."""
+    # Approximate transmission from the supplied picture. Leave the bezel,
+    # numerals and the illuminated lightning symbol at their palette colours.
+    for left, top, width, height in ((0, 72, 158, 130), (161, 0, 45, 44), (161, 88, 45, 111)):
+        for y in range(top, top+height):
+            for x in range(left, left+width):
+                pos = y*1024+x
+                index = sheet[pos]
+                if 1 <= index <= 9:
+                    alpha = (20, 28, 35, 44, 54, 72, 95, 155, 235)[index-1]
+                    rgba[pos*4:pos*4+4] = bytes((244, 241, 252, alpha))
+
+
 def overlay(folder):
     palette = (folder / "sys.col").read_bytes()[8:]
     if len(palette) != 768:
@@ -121,6 +135,7 @@ def overlay(folder):
     for i in range(3):
         rgba[i::4] = sheet.translate(palette[i::3])
     rgba[3::4] = sheet.translate(b"\0"+b"\xff"*255)
+    instrument_glass(sheet, rgba)
     effect_pixels(sheet, rgba, 0, 256, 128, "mist")
     effect_pixels(sheet, rgba, 768, 0, 256, "fire")
     effect_pixels(sheet, rgba, 768, 256, 256, "smoke")

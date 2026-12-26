@@ -89,8 +89,10 @@ func _draw() -> void:
 	if warning >= 0:
 		region(598,16,512+(warning%4)*56,(warning>>2)*56,56,56,1.5)
 	# Dial, pointer, spindle and seven-segment speed.
-	region(1053,489,0,72,158,130,1.26)
+	var glass := Color(0.035,0.038,0.05,0.36)
 	var axis := Vector2(1053,489)+Vector2(66,66)*1.26
+	draw_circle(axis,77,glass)
+	region(1053,489,0,72,158,130,1.26)
 	var dir := Vector2.DOWN.rotated(rpm*1.5*PI)
 	var edge := dir.orthogonal()*6*1.26
 	draw_colored_polygon(PackedVector2Array([axis+edge,axis-edge,axis+dir*52*1.26]),Color("ce1102"))
@@ -98,13 +100,18 @@ func _draw() -> void:
 	for i in 3:
 		var digit := ("%03d" % mini(speed,999))[i].to_int()
 		region(1163+i*22,589,256+digit*18,320,18,29,1.22)
-	# Original charge glass and flashing ready light.
-	region(1214,347,161,88,45,111,1.2)
+	# Draw the charge behind the original glass and its reflections.
+	draw_circle(Vector2(1241,320),22,glass)
+	draw_line(Vector2(1241,371),Vector2(1241,457),glass,39)
+	draw_circle(Vector2(1241,371),19.5,glass)
+	draw_circle(Vector2(1241,457),19.5,glass)
 	var pixels := roundi(energy*0.96)
 	if pixels:
 		draw_rect(Rect2(1227,460-pixels,28,pixels),Color("ffcc00cb"))
 		draw_rect(Rect2(1230,460-pixels,5,pixels),Color("fffbc487"))
 		for i in 1+int(pixels/22.0):
 			draw_line(Vector2(1227,460-i*22),Vector2(1255,460-i*22),Color("2d2000"),2)
+	region(1214,347,161,88,45,111,1.2)
 	region(1215,294,161,44 if energy == 100 and tick%48 < 30 else 0,45,44,1.16)
+	draw_rect(Rect2(1209,487,50,86),Color(0.035,0.038,0.05,0.24))
 	region(1208,486,256+45*(0 if reverse else (1 if high else 3)),56,45,76,1.16)

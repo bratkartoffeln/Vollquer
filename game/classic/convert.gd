@@ -30,6 +30,12 @@ func _initialize() -> void:
 		quit(1)
 		return
 	save(masks,"res://assets/particles.res")
+	var sparks := preload("../tracks/trails.gd").spark_masks()
+	if not sparks:
+		printerr("Sterntextur fehlt")
+		quit(1)
+		return
+	save(sparks,"res://assets/sparks.res")
 	var tyres := preload("../tracks/tyre_bank.gd").new()
 	if not tyres.read_file(args[0].path_join("tyres.vqa")):
 		printerr("Reifengeräusche fehlen oder sind ungültig")

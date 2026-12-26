@@ -32,6 +32,7 @@ var rail_phase := 0.0
 var rail_kmh := NAN
 var rail_side := 0 # Same bit order as the two rear probes.
 var landing_step := 0
+var landing_dust := false
 var bounce_time := -1.0
 var bounce_rate := 0.0
 var bounce_y := 0.0
@@ -119,6 +120,7 @@ func configure(box: AABB, level: Level = null) -> void:
 
 func reset() -> void:
 	somersault = false
+	landing_dust = false
 	bounce_time = -1
 	reset_hill()
 	upper = false
@@ -329,6 +331,7 @@ static func rebound(down: float) -> float:
 	return maxf(-15,-0.2*down if down>8 else 0.5*down)
 
 func touchdown(y: float, down: float) -> void:
+	landing_dust = true
 	bounce_y = y
 	bounce_gap = 0
 	bounce_rate = rebound(down)
