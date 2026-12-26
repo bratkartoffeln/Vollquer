@@ -133,6 +133,19 @@ func _quiet(player: Drive) -> void:
 			if voice is AudioStreamPlayer:
 				voice.stop()
 
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		for game in players:
+			if game.preferences:
+				game.preferences.shift_down = false
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.keycode==KEY_SHIFT:
+		# DirectInput distinguishes right Shift (boost) and left Shift (gear).
+		var index := 1 if event.location==KEY_LOCATION_LEFT else 0
+		if index<players.size() and players[index].preferences:
+			players[index].preferences.shift_down = event.pressed
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.is_echo():
 		return

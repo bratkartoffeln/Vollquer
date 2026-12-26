@@ -25,6 +25,12 @@ func _initialize() -> void:
 		quit(1)
 		return
 	save(records,"res://assets/menu/records.res")
+	var art := preload("option_art.gd").new()
+	if not art.read_file(args[0].path_join("options.bin")):
+		printerr("Ungültige Optionen")
+		quit(1)
+		return
+	save(art,"res://assets/menu/options.res")
 	var cars := preload("menu_cars.gd").new()
 	if not cars.read_file(args[0].path_join("showroom.bin")):
 		printerr("Ungültige Menüfahrzeuge")

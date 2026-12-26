@@ -1,6 +1,7 @@
 """Build a movable, editor-ready Godot project from the user's local Classic files."""
 import argparse
 import io
+import json
 from pathlib import Path
 import shutil
 import struct
@@ -123,6 +124,66 @@ def selection_palette(palette, table):
     return bytes(rgba)
 
 
+def option_settings(source):
+    settings = {}
+    profile = source / "fun_win.btz"
+    if profile.is_file() and profile.stat().st_size == 0x597:
+        data = profile.read_bytes()
+        if data[:4] == struct.pack("<I", 31):
+            for name, pos, low, high in [
+                    ("ghost", 0x10, 0, 1), ("hazards", 0x14, 0, 1), ("track", 0xf7, -1, 7),
+                    ("cd", 0xfb, 0, 1), ("volume", 0xff, 0, 10), ("size", 0x103, 0, 3),
+                    ("resolution", 0x10b, 0, 2), ("perspective", 0x10f, 0, 1),
+                    ("marks", 0x113, 0, 1), ("smoke", 0x117, 0, 1), ("mipmap", 0x15b, 0, 1),
+                    ("auto0", 0x48, 0, 1), ("auto1", 0x68, 0, 1), ("device0", 0x123, 0, 2),
+                    ("device1", 0x127, 0, 2), ("gas0", 0x12b, 0, 1), ("gas1", 0x12f, 0, 1),
+                    ("row0", 0x50b, 0, 6), ("row1", 0x543, 0, 2), ("row2", 0x52b, 0, 5),
+                    ("row3", 0x52f, 0, 2)]:
+                value, = struct.unpack_from("<i", data, pos)
+                if low <= value <= high:
+                    settings[name] = value
+            settings["keys"] = list(data[0x17f:0x18f])
+    return settings
+
+
+def option_data(source):
+    """Import the German labels, menu primitives and only the relevant profile fields."""
+    menu = source / "Baltazar/data"
+    exe = (source / "Blei_win.exe").read_bytes()
+    groups = [
+        (0x90310, 0x90300, 0x902f0, 0x902dc, 0x902c8, 0x902b0, 0x9029c),
+        (0x904f4, 0x904cc, 0x904b8),
+        (0x904ac, 0x904a0, 0x90470, 0x90464, 0x90454, 0x9044c),
+        (0x90440, 0x90434, 0x90428),
+        (0x906d8, 0x90404, 0x903e4, 0x903c4, 0x903b0, 0x9039c, 0x90384),
+        (0x90534, 0x9052c, 0x90528, 0x90520, 0x90514, 0x90508, 0x9084c, 0x904fc),
+        (0x90544, 0x9053c), (0x7bcbc, 0x7bca8, 0x7bfd0),
+        (0x904e8, 0x90824, 0x904e0, 0x904d4), (0x904c8, 0x904c4),
+        (0x907e4, 0x907dc, 0x907d4), (0x90498, 0x90490, 0x90488, 0x9047c),
+        (0x90410, 0x9041c), (0x903fc, 0x903f0), (0x903d8, 0x9069c, 0x903d0),
+        (0x7bdec, 0x7bdd8, 0x7bdc4, 0x7bdb0), (0x7bd18, 0x7bd08, 0x7bcf8, 0x7bce8, 0x7bdb0)]
+    labels = [[exe[p:p+32].split(b"\0")[0].decode("ascii") for p in group] for group in groups]
+    if any(not name for group in labels for name in group):
+        raise ValueError("Fehlende Beschriftung der Optionen")
+    settings = option_settings(source)
+    info = json.dumps([labels, settings]).encode("ascii")
+    frame = (source / "menubkg.dat").read_bytes()
+    if len(frame) != 0x9358:
+        raise ValueError("Ungültige Optionsrahmen")
+    palette = selection_palette((menu / "Menu.col").read_bytes()[8:], (menu / "Menu.tab").read_bytes())
+    result = bytearray(struct.pack("<I", len(info))+info+palette+frame+frame.translate(import_overlay.BLUE_FRAME))
+    for title in ("red_dark", "red_lite", "bluedark", "bluelite"):
+        font = (menu / (title+".lft")).read_bytes()
+        for code in range(33, 127):
+            if struct.unpack_from("<i", font, 12+(code-32)*4)[0] < 0:
+                result.append(0)
+                continue
+            width, _, glyph = import_overlay.result_glyph(font, code, 15)
+            result.append(width)
+            result.extend(glyph)
+    return bytes(result)
+
+
 def selection_files(source, out, exe, palette):
     menu = source / "Baltazar/data"
     rgba = selection_palette(palette, (menu / "Menu.tab").read_bytes())
@@ -236,6 +297,7 @@ def assets(source, intermediate, output):
             continue
         path.write_bytes(data)
     menu_files(source, output / "menu")
+    (intermediate / "options.bin").write_bytes(option_data(source))
     (intermediate / "showroom.bin").write_bytes(showroom(source, output / "menu"))
     (intermediate / "records.bin").write_bytes(record_data(source, (source / "Blei_win.exe").read_bytes()))
     menu_film.write(source, intermediate / "film.bin")

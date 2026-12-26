@@ -8,6 +8,8 @@ const SpriteBatch = preload("compositor.gd")
 var composite: SpriteBatch
 var lamps: Array[MeshInstance3D] = []
 var smoke_shader: ShaderMaterial
+var show_smoke := true
+var show_marks := true
 const Car = preload("../drive/kiesel.gd")
 const Frame = preload("../race/input_frame.gd")
 const LIFE := 8.0
@@ -212,7 +214,7 @@ func advance(dt: float) -> void:
 		stars.pop_front()
 
 func soot(at: Vector3, tick: int) -> void:
-	if not dark.albedo_texture or (tick*3)%5>=3 or random.randi_range(0,5)!=0:
+	if not show_smoke or not dark.albedo_texture or (tick*3)%5>=3 or random.randi_range(0,5)!=0:
 		return
 	var puff := Star.new()
 	puff.at = at+Vector3(random.randf_range(-1.125,1.125),0.21,random.randf_range(-1.125,1.125))
@@ -292,7 +294,7 @@ func track(id: int, p: Vector3, side: Vector3) -> void:
 		var length := last[id].distance_to(p)
 		if length<0.28:
 			return
-		if length<2.5:
+		if show_marks and length<2.5:
 			var mark := Mark.new()
 			mark.a = last[id]-edges[id]
 			mark.b = last[id]+edges[id]
@@ -319,6 +321,8 @@ func recovery(pose: Transform3D, box: AABB) -> void:
 		stars.pop_front()
 
 func add_cloud(cloud: Cloud) -> void:
+	if not show_smoke:
+		return
 	cloud.time = now
 	clouds.append(cloud)
 	if clouds.size()>200:
@@ -327,7 +331,7 @@ func add_cloud(cloud: Cloud) -> void:
 # The first contact starts the strip. Each following 36 Hz step can
 # emit one puff per tyre, except when either wheel is on surface 5.
 func wheel_cloud(key: int, point: Vector3, tick: int, code: int, other_code: int) -> void:
-	if not last.has(key) or tick*3%10>=3 or code%10==5 or other_code%10==5:
+	if not show_smoke or not last.has(key) or tick*3%10>=3 or code%10==5 or other_code%10==5:
 		return
 	var cloud := Cloud.new()
 	cloud.at = point+Vector3.UP*0.06
@@ -344,6 +348,8 @@ func wheel_cloud(key: int, point: Vector3, tick: int, code: int, other_code: int
 # the first half of SMOKE (0x433983), the burst uses the second half.
 func dust(pose: Transform3D, box: AABB, tick: int, code: int, kmh: float, landed: bool,
 		launch: bool, shell: Node3D = null) -> void:
+	if not show_smoke:
+		return
 	if launch:
 		for i in 10:
 			var cloud := Cloud.new()

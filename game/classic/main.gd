@@ -77,7 +77,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	var code := KEY_NONE
 	if event is InputEventKey and event.pressed:
 		code = event.keycode
-	if race.state==Competition.FREE and (code in [KEY_ENTER,KEY_8] or event.is_action_pressed("pause")):
+	if race.state==Competition.FREE and (code in [KEY_ENTER,KEY_8,KEY_ESCAPE] or event.is_action_pressed("pause")):
 		race.track = index
 		race.slot = maxi(0,Fleet.ORDER.find(model-3))
 		front.page = Menu.SETUP

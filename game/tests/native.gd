@@ -58,6 +58,20 @@ const Duel = preload("../classic/duel.gd")
 func duel() -> void:
 	var pair := load("res://classic/duel.tscn").instantiate() as Duel
 	root.add_child(pair)
+	var shift := InputEventKey.new()
+	shift.keycode = KEY_SHIFT
+	shift.location = KEY_LOCATION_RIGHT
+	shift.pressed = true
+	pair._input(shift)
+	check(pair.players[0].preferences.shift_down and not pair.players[1].preferences.shift_down,"Rechte Umschalttaste nur für Spieler eins")
+	shift.pressed = false
+	pair._input(shift)
+	shift.location = KEY_LOCATION_LEFT
+	shift.pressed = true
+	pair._input(shift)
+	check(not pair.players[0].preferences.shift_down and pair.players[1].preferences.shift_down,"Linke Umschalttaste nur für Spieler zwei")
+	shift.pressed = false
+	pair._input(shift)
 	for i in ceili(pair.players[0].race.duration*120)+20:
 		await physics_frame
 	check(pair.players.size()==2 and pair.players[0].race.state==Race.RUNNING,"Duell")

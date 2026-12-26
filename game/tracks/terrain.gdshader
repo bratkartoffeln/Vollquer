@@ -2,7 +2,10 @@ shader_type spatial;
 render_mode world_vertex_coords, unshaded, cull_disabled, fog_disabled;
 
 #include "tiles.gdshaderinc"
-uniform sampler2D atlas : source_color, filter_nearest, repeat_disable;
+uniform sampler2D atlas : source_color, filter_nearest_mipmap, repeat_disable;
+uniform bool mipmaps = false;
+uniform bool affine = false;
+varying vec3 linear_uv;
 uniform vec2 elevation = vec2(1.0,0.0);
 uniform vec3 driver;
 uniform vec2 heading;
@@ -18,6 +21,7 @@ void vertex() {
 	if (UV.x >= 0.0) {
 		UV = frame_uv(UV, textureSize(atlas, 0));
 	}
+	linear_uv = vec3(UV, 1.0) * (PROJECTION_MATRIX * VIEW_MATRIX * vec4(VERTEX, 1.0)).w;
 }
 
 void fragment() {
@@ -25,7 +29,18 @@ void fragment() {
 		discard;
 	}
 	bool water = UV.x < 0.0;
-	vec4 texel = texture(atlas, water ? UV + vec2(2.0,0.0) : UV);
+	vec2 uv = affine ? linear_uv.xy / linear_uv.z : UV;
+	if (water) {
+		uv.x += 2.0;
+	}
+	// The atlas uses 64-pixel tiles. Limit sampling to the current tile.
+	float lod = 0.0;
+	if (mipmaps) {
+		vec2 pixel = uv * vec2(textureSize(atlas, 0));
+		float span = max(length(dFdx(pixel)), length(dFdy(pixel)));
+		lod = clamp(floor(log2(max(1.0,span))+0.5), 0.0, 5.0);
+	}
+	vec4 texel = textureLod(atlas, uv, lod);
 	if (water) {
 		float wave = sin(1.7*world.x + 2.4*world.z - 2.0*TIME) * 0.08;
 		float detail = dot(texel.rgb, vec3(0.3,0.5,0.2));

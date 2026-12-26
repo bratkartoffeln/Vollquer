@@ -1,0 +1,156 @@
+extends RefCounted
+## Imported options seed a local ConfigFile. None of the writes target the original game.
+const Art = preload("option_art.gd")
+const PATH := "res://assets/menu/options.res"
+const DEFAULTS := {
+	"volume":10,"cd":1,"track":0,"size":3,"resolution":0,"mipmap":0,"perspective":0,
+	"marks":1,"smoke":1,"ghost":1,"hazards":1,"auto0":1,"auto1":1,
+	"device0":0,"device1":0,"gas0":0,"gas1":0
+}
+const KEYS := [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN,KEY_SLASH,KEY_PERIOD,KEY_SHIFT,KEY_APOSTROPHE,
+	KEY_C,KEY_B,KEY_F,KEY_V,KEY_SHIFT,KEY_CTRL,KEY_Z,KEY_S]
+const SCANS := {203:KEY_LEFT,205:KEY_RIGHT,200:KEY_UP,208:KEY_DOWN,53:KEY_SLASH,52:KEY_PERIOD,
+	54:KEY_SHIFT,42:KEY_SHIFT,29:KEY_CTRL,157:KEY_CTRL,40:KEY_APOSTROPHE,51:KEY_COMMA,
+	57:KEY_SPACE,56:KEY_ALT,15:KEY_TAB,199:KEY_HOME,207:KEY_END,201:KEY_PAGEUP,209:KEY_PAGEDOWN}
+const ROWS := {2:"1234567890-=",16:"QWERTYUIOP",30:"ASDFGHJKL",44:"ZXCVBNM"}
+var art: Art
+var values := {}
+var keys := PackedInt32Array()
+var names := PackedStringArray()
+var seat := 0
+var split := false
+var shifting := 0
+var shift_down := false
+var neutral := [Vector2.ZERO,Vector2.ZERO]
+
+func decode(scan: int, fallback: int) -> int:
+	for start in ROWS:
+		var row: String = ROWS[start]
+		if scan>=start and scan<start+row.length():
+			return row.unicode_at(scan-start)
+	return SCANS.get(scan,fallback)
+
+func setup(race, index: int) -> void:
+	art = load(PATH)
+	seat = maxi(0,index-1)
+	split = index>0
+	for key in DEFAULTS:
+		var value: int = int(race.config.get_value("options",key,art.settings.get(key,DEFAULTS[key])))
+		var limit: int = {"volume":10,"track":7,"resolution":2,"size":3,"device0":2,"device1":2}.get(key,1)
+		values[key] = clampi(value,-1 if key=="track" else 0,limit)
+	keys = PackedInt32Array(KEYS)
+	var scans: Array = art.settings.get("keys",[])
+	if scans.size()==16:
+		for i in 16:
+			keys[i] = decode(int(scans[i]),KEYS[i])
+	var saved = race.config.get_value("options","keys",keys)
+	if saved is PackedInt32Array and saved.size()==16:
+		keys = saved
+	race.records = race.records.duplicate()
+	for i in 2:
+		var name := str(race.config.get_value("options","name"+str(i),race.records.initials[i])).left(3)
+		names.append(name if name else "PL%d"%(i+1))
+		neutral[i] = race.config.get_value("options","center"+str(i),Vector2.ZERO)
+	race.laps = clampi(int(race.config.get_value("options","laps",race.laps)),1,9)
+	apply(race)
+
+func apply(race) -> void:
+	race.obstacles = bool(values.hazards)
+	race.show_ghost = bool(values.ghost)
+	race.random_cd = values.track==-1
+	race.records.initials = names.duplicate()
+	var panel = race.host.hud.panel
+	panel.board.set_initials(panel.instruments,art,names[seat])
+	AudioServer.set_bus_volume_linear(0,values.volume*0.1)
+
+func save(race) -> void:
+	apply(race)
+	race.config.set_value("cup","selected",race.skill)
+	for key in values:
+		race.config.set_value("options",key,values[key])
+	race.config.set_value("options","keys",keys)
+	race.config.set_value("options","laps",race.laps)
+	for i in 2:
+		race.config.set_value("options","name"+str(i),names[i])
+		race.config.set_value("options","center"+str(i),neutral[i])
+	if race.config.save(race.save_path)!=OK:
+		push_warning("Optionen konnten nicht gespeichert werden")
+
+func reset(race) -> void:
+	values = DEFAULTS.duplicate()
+	keys = PackedInt32Array(KEYS)
+	names = PackedStringArray(["PL1","PL2"])
+	neutral = [Vector2.ZERO,Vector2.ZERO]
+	race.skill = 0
+	race.laps = 3
+	save(race)
+
+func clear_ghosts(race) -> void:
+	for section in race.config.get_sections():
+		if section.length()==5 and section[0] in "0123456" and section.substr(1) in ["-0-0","-0-1","-1-0","-1-1"]:
+			race.config.erase_section(section)
+	save(race)
+
+func graphics(view: Viewport, terrain: ShaderMaterial, trails) -> void:
+	trails.show_marks = bool(values.marks)
+	trails.show_smoke = bool(values.smoke)
+	terrain.set_shader_parameter("affine",not values.perspective)
+	terrain.set_shader_parameter("mipmaps",bool(values.mipmap))
+	# Keep the driver's view and HUD widescreen. Scale only the 3D framebuffer.
+	var width: int = [320,640,800][values.resolution]
+	var factor: float = [0.625,0.75,0.875,1.0][values.size]
+	view.scaling_3d_scale = clampf(width*factor/maxf(1,view.get_visible_rect().size.x),0.1,1.0)
+
+func controller() -> int:
+	var pads := Input.get_connected_joypads()
+	return pads[seat] if seat<pads.size() else -1
+
+func held(action: int) -> bool:
+	var key := keys[8*seat+action] as Key
+	if key==KEY_SHIFT and split:
+		return shift_down
+	return Input.is_physical_key_pressed(key)
+
+func rear(single: bool) -> bool:
+	if values["device"+str(seat)] and controller()!=-1:
+		return Input.is_joy_button_pressed(controller(),JOY_BUTTON_LEFT_SHOULDER)
+	return held(7) or (single and keys[7]==KEYS[7] and Input.is_action_pressed("look_back"))
+
+func throttle(single: bool) -> float:
+	if values["gas"+str(seat)]:
+		return 1.0
+	if values["device"+str(seat)] and controller()!=-1:
+		return maxf(0,Input.get_joy_axis(controller(),JOY_AXIS_TRIGGER_RIGHT)-neutral[seat].y)
+	if single and keys[2]==KEYS[2]:
+		return Input.get_action_strength("accelerate")
+	return float(held(2))
+
+func control(frame, car, single: bool) -> bool:
+	var device: int = values["device"+str(seat)]
+	var pad := controller() if device else -1
+	var boost := false
+	var shift := 0
+	frame.gas = throttle(single)
+	if pad>=0:
+		var axis: float = Input.get_joy_axis(pad,JOY_AXIS_LEFT_X)-neutral[seat].x
+		frame.steer = clampf(axis,-1,1) if device==2 or absf(axis)>0.08 else 0.0
+		frame.brake = maxf(0,Input.get_joy_axis(pad,JOY_AXIS_TRIGGER_LEFT))
+		frame.handbrake = Input.is_joy_button_pressed(pad,JOY_BUTTON_A)
+		boost = Input.is_joy_button_pressed(pad,JOY_BUTTON_RIGHT_SHOULDER)
+		shift = int(Input.is_joy_button_pressed(pad,JOY_BUTTON_Y))-int(Input.is_joy_button_pressed(pad,JOY_BUTTON_X))
+	else:
+		frame.brake = Input.get_action_strength("brake") if single and keys[3]==KEYS[3] else float(held(3))
+		var left := Input.get_action_strength("steer_left") if single and keys[0]==KEYS[0] else float(held(0))
+		var right := Input.get_action_strength("steer_right") if single and keys[1]==KEYS[1] else float(held(1))
+		frame.steer = right-left
+		frame.handbrake = Input.is_action_pressed("handbrake") if single else Input.is_physical_key_pressed(KEY_SPACE if seat==0 else KEY_ENTER)
+		boost = Input.is_action_pressed("boost") if single and keys[6]==KEYS[6] else held(6)
+		shift = int(held(4))-int(held(5))
+	if frame.brake>0:
+		frame.gas = 0.0
+	if car.handling:
+		car.handling.manual = not values["auto"+str(seat)]
+		if car.handling.manual and shift and shift!=shifting:
+			car.handling.shift(shift)
+		shifting = shift
+	return boost

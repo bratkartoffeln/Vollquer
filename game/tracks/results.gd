@@ -3,6 +3,7 @@ extends RefCounted
 const SCALE := 720.0/600
 const DIGITS := "0123456789:-"
 var texture: Texture2D
+var initials := "PL1"
 var widths := PackedByteArray()
 const Field = preload("field.gd")
 const Instruments = preload("instruments.gd")
@@ -51,6 +52,22 @@ func setup(data: Instruments) -> void:
 	if data.results and not texture:
 		texture = ImageTexture.create_from_image(data.results)
 		widths = data.digit_widths
+
+func set_initials(data: Instruments, art, name: String) -> void:
+	if name==initials or not data or not data.results or data.results.get_height()<552:
+		return
+	# Keep the resource shared by other views unchanged. Only the two
+	# player strips in this board's local copy use the new initials.
+	var pixels := data.results.get_data()
+	for y in [272,528]:
+		for j in 24:
+			var start: int = (y+j)*320+232
+			for i in 40:
+				pixels[start+i] = art.frames[0][0x9340+j]
+		var center := 253 if y==272 else 251
+		art.caption(pixels,center-art.width(name)/2,y+4,name,art.fonts[1])
+	texture = ImageTexture.create_from_image(Image.create_from_data(320,data.results.get_height(),false,Image.FORMAT_R8,pixels))
+	initials = name
 
 static func clock(seconds: float) -> String:
 	if seconds<0:
