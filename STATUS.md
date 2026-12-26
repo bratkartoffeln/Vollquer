@@ -40,6 +40,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.29 · Lenkung und Reifenhaftung](reports/0.0.29/README.md) nutzt die Lenkwerte der Windows-Fassung und die Abstände der Räder zur Karosserie. Die gemessenen Kurvenfahrten mit Bus und Monster weichen an sechs Messpunkten um höchstens 1,41 m ab. Die Sprungprüfung mit Gas besteht auf allen elf Rampen jeweils normal und gespiegelt. Ohne Gas erreichten 22 von 242 Anfahrten das bisherige Testziel nicht. Der Vergleich dieser Landungen mit Windows und der Seitenkontakte im Feld ist noch offen.
 
+[0.0.30 · Flugbahnen und Kanten](reports/0.0.30/README.md) gleicht fünf Flugbahnen ab dem gemessenen Flugzustand mit der Windows-Fassung ab. Die Prüfung mit Gas in beiden Gängen besteht bei 484 Anfahrten. Beim Ausrollen verfehlen 54 von 242 Anfahrten die Landung. Beim direkten Vergleich mit Coop auf der ersten Österreichrampe landet der Wagen in Godot noch zu weit. Die genaue Übergabe vom letzten Radkontakt an die Flugbewegung und der Vergleich weiterer Strecken bleiben offen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
