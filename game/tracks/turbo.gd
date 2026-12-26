@@ -1,10 +1,13 @@
 extends RefCounted
 ## The classic gauge is shared by the declining impulse and subsequent refill.
+signal charged
+signal premature
 const RATE := 36.0
 const DRAIN := 2.5
 var charge := 100.0
 var active := false
 var starts := 0
+var click_wait := 0
 var phase := 0.0
 var thrust := 0.0
 var impulse_step := -1
@@ -21,7 +24,12 @@ func pull(speed: float, gas: bool, strength: float, mass: float) -> float:
 	return minf(54,thrust/mass)
 
 func advance(dt: float, request: bool, fill: float) -> void:
+	# 0x44250f. A failed request below the threshold is silent.
+	if request and not active and charge>20 and charge<100 and click_wait<=0:
+		click_wait = 30
+		premature.emit()
 	if request and not active and charge>=100:
+		click_wait = 0
 		active = true
 		starts += 1
 		phase = 0
@@ -30,13 +38,15 @@ func advance(dt: float, request: bool, fill: float) -> void:
 	phase += dt*RATE
 	while phase>=1-1e-8:
 		phase -= 1
+		click_wait = maxi(0,click_wait-1)
 		if active:
 			charge = maxf(0,charge-DRAIN)
 			active = charge>0
-		else:
-			charge = minf(100,charge+fill)
+		elif charge<100:
+			charge += fill
 			if charge>99.99998:
 				charge = 100
+				charged.emit()
 
 func interrupt() -> void:
 	if active:

@@ -181,6 +181,12 @@ func course(level: Level, title: String) -> void:
 	level.surface_ids = level.surfaces
 	var base := "res://geometry/"+title
 	save(level.paint,base+".tres")
+	var audio := preload("../tracks/course_audio.gd").new()
+	if not audio.read_file(Level.source_folder.path_join(title+".vqa")):
+		push_error("Ungültige Streckengeräusche "+title)
+		failed = true
+	else:
+		save(audio,base+"_audio.res")
 	var grid_path := Level.source_folder.path_join(title+".vqh")
 	if FileAccess.file_exists(grid_path):
 		var grid := Level.SurfaceGrid.new()

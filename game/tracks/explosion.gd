@@ -106,6 +106,9 @@ func _emit(center: Vector3, age: int) -> void:
 		var rise := Vector3(_draw_value(2,-1),_draw_value(4,2),_draw_value(2,-1))
 		_sprite(DARK,center+shift*SCALE,rise,300,2,102,79)
 
+signal tiny(at: Vector3)
+var sound_rng := RandomNumberGenerator.new()
+
 func _step() -> void:
 	clock += 1
 	for i in range(sprites.size()-1,-1,-1):
@@ -119,7 +122,11 @@ func _step() -> void:
 	for piece in pieces:
 		if random.randf()>0.85:
 			var point := piece.point(clock-piece.born-1)
+			var before := sprites.size()
 			_sprite(EMBER,point,Vector3.UP*_draw_value(1,1),50,2,256,28)
+			# 0x42ffdc. Keep the extra sound draw independent of the visuals.
+			if sprites.size()>before and sound_rng.randf()*24<2:
+				tiny.emit(point)
 	while pieces and clock-pieces[0].born>=PIECE_LIFE:
 		pieces.pop_front()
 
