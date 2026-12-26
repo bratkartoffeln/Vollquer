@@ -385,6 +385,7 @@ def game_assets(original, output, moves=None, game=None):
     updates[output / "bump.wav"] = effect_sound((sounds / "COLL/03_duns.pat").read_bytes())
     updates[output / "metal.wav"] = effect_sound((sounds / "COLL/00_me_me.pat").read_bytes())
     updates[output / "splash.wav"] = effect_sound((sounds / "COLL/05_wadea.pat").read_bytes())
+    updates[output / "gear.wav"] = effect_sound((sounds / "Div/02_gear.pat").read_bytes())
     for signal in ("00_redye", "01_green"):
         updates[output / (signal+".wav")] = effect_sound((sounds / "Div" / (signal+".pat")).read_bytes())
     updates[output / "05_swosh.wav"] = (sounds / "Div/05_swosh.wav").read_bytes()

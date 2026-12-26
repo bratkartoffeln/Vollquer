@@ -692,13 +692,29 @@ func _rev(dt: float) -> void:
 	if race.state not in [Competition.GRID,Competition.RUNNING,Competition.FREE]:
 		return
 	var gas := Input.get_action_strength("accelerate")
+	var brake := Input.get_action_strength("brake")
+	var grid := race.state==Competition.GRID
 	if preferences:
-		gas = preferences.throttle(seat==0)
+		if grid:
+			var frame := Frame.new(0,0)
+			preferences.control(frame,car,seat==0)
+			gas = frame.gas
+			brake = frame.brake
+		else:
+			brake = preferences.braking(seat==0)
+			gas = preferences.throttle(seat==0,brake)
 	elif seat:
 		gas = float(Input.is_physical_key_pressed(KEY_W if seat==1 else KEY_UP))
+		brake = float(Input.is_physical_key_pressed(KEY_S if seat==1 else KEY_DOWN))
+	var throttle := brake if car.reversing and not car.handling.manual else gas
+	if grid and car.handling.engine_phase+dt*Car.Handling.Turbo.RATE>=1-1e-8:
+		var previous := car.selected_gear()
+		car.select_classic(gas,brake,0)
+		if fx and previous!=car.selected_gear():
+			fx.gear_change()
 	var speed := flight_velocity.length() if jump>=0 else car.classic_speed()
 	var free := race.state==Competition.GRID or jump>=0 or flipping
-	car.handling.rev(dt,speed,gas,free,car.skidding and not free,car.reversing)
+	car.handling.rev(dt,speed,throttle,free,car.skidding and not free,car.reversing)
 
 func _flat_model() -> void:
 	var flat := car.flattened()
@@ -752,7 +768,7 @@ func _advance_course(dt: float, grid: bool) -> void:
 	for actor in level.actors:
 		actor.move(motion,dt)
 	weather.advance(car,level.clock,dt,drivers)
-	var gear := 0 if car.reversing else (car.gear if car.handling else (2 if hud.speed>=100 else 1))
+	var gear := car.selected_gear() if car.handling else (0 if car.reversing else (2 if hud.speed>=100 else 1))
 	hud.panel.advance(dt,gear,car.systems.energy,car.systems.boosting)
 
 func _finish_course(dt: float) -> void:
@@ -941,7 +957,10 @@ func _physics_process(dt: float) -> void:
 		frame.handbrake = Input.is_physical_key_pressed(KEY_SPACE if first else KEY_PERIOD)
 		boost = Input.is_physical_key_pressed(KEY_E if first else KEY_SHIFT)
 	s.power(boost,grounded,car.linear_velocity.length()*3.6)
+	var previous := car.selected_gear()
 	frame.apply(car,dt)
+	if fx and car.handling and previous!=car.selected_gear() and not race.celebration():
+		fx.gear_change()
 	trails.sample(car,frame,footprint)
 	if s.tick<sparkle_until and s.tick%4==0:
 		trails.recovery(car.transform.translated_local(Vector3.DOWN*car.height),footprint)

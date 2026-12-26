@@ -124,6 +124,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.71 · Deutsche Optionen](reports/0.0.71/README.md) ergänzt die deutschen Menüs mit getrennten Spielerprofilen und gespeichertem Spiel-, Grafik- und Tonverhalten. Die 18 verglichenen Optionsgrafiken stimmen vor der Farbumrechnung mit der Windows-Ausgabe überein. CD-Wiedergabe und der Praxisabgleich mit einem Lenkrad bleiben offen.
 
+[0.0.72 · Gangwahl und Schaltton](reports/0.0.72/README.md) ergänzt die Gangwahl vor dem Start und korrigiert das Ausrollen in R. Der Schulbus wich beim Rückwärtsstart und Ausrollen um weniger als 1 km/h von den beiden Windows-Messpunkten ab. Ein Fehlschlag im gerenderten Ausscheidungstest ließ sich im Wiederholungslauf nicht reproduzieren.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

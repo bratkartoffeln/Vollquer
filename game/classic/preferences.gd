@@ -116,8 +116,13 @@ func rear(single: bool) -> bool:
 		return Input.is_joy_button_pressed(controller(),JOY_BUTTON_LEFT_SHOULDER)
 	return held(7) or (single and keys[7]==KEYS[7] and Input.is_action_pressed("look_back"))
 
-func throttle(single: bool) -> float:
-	if values["gas"+str(seat)]:
+func braking(single: bool) -> float:
+	if values["device"+str(seat)] and controller()!=-1:
+		return maxf(0,Input.get_joy_axis(controller(),JOY_AXIS_TRIGGER_LEFT))
+	return Input.get_action_strength("brake") if single and keys[3]==KEYS[3] else float(held(3))
+
+func throttle(single: bool, brake: float) -> float:
+	if values["gas"+str(seat)] and brake==0:
 		return 1.0
 	if values["device"+str(seat)] and controller()!=-1:
 		return maxf(0,Input.get_joy_axis(controller(),JOY_AXIS_TRIGGER_RIGHT)-neutral[seat].y)
@@ -130,24 +135,21 @@ func control(frame, car, single: bool) -> bool:
 	var pad := controller() if device else -1
 	var boost := false
 	var shift := 0
-	frame.gas = throttle(single)
 	if pad>=0:
 		var axis: float = Input.get_joy_axis(pad,JOY_AXIS_LEFT_X)-neutral[seat].x
 		frame.steer = clampf(axis,-1,1) if device==2 or absf(axis)>0.08 else 0.0
-		frame.brake = maxf(0,Input.get_joy_axis(pad,JOY_AXIS_TRIGGER_LEFT))
 		frame.handbrake = Input.is_joy_button_pressed(pad,JOY_BUTTON_A)
 		boost = Input.is_joy_button_pressed(pad,JOY_BUTTON_RIGHT_SHOULDER)
 		shift = int(Input.is_joy_button_pressed(pad,JOY_BUTTON_Y))-int(Input.is_joy_button_pressed(pad,JOY_BUTTON_X))
 	else:
-		frame.brake = Input.get_action_strength("brake") if single and keys[3]==KEYS[3] else float(held(3))
 		var left := Input.get_action_strength("steer_left") if single and keys[0]==KEYS[0] else float(held(0))
 		var right := Input.get_action_strength("steer_right") if single and keys[1]==KEYS[1] else float(held(1))
 		frame.steer = right-left
 		frame.handbrake = Input.is_action_pressed("handbrake") if single else Input.is_physical_key_pressed(KEY_SPACE if seat==0 else KEY_ENTER)
 		boost = Input.is_action_pressed("boost") if single and keys[6]==KEYS[6] else held(6)
 		shift = int(held(4))-int(held(5))
-	if frame.brake>0:
-		frame.gas = 0.0
+	frame.brake = braking(single)
+	frame.gas = throttle(single,frame.brake)
 	if car.handling:
 		car.handling.manual = not values["auto"+str(seat)]
 		if car.handling.manual and shift and shift!=shifting:
