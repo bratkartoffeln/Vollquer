@@ -517,17 +517,12 @@ func _flight_contact(start: Vector3, end: Vector3) -> void:
 	# The top of the takeoff face can protrude through the road mesh.
 	if car.handling and upper_deck and code==110 and end.y>start.y and flight_path.length()<absf(car.wheels[2].position.z):
 		return
+	if code==110 and upper_deck and car.handling and car.flight.ground_before_wall(drop,elapsed_time):
+		return
 	if absf(normal.y)<0.70 and code!=131:
-		# A front axle within the road step can clear a lip even when
-		# the centre sweep hits the steep face immediately below it.
-		if code==110 and upper_deck and car.handling and end.y<start.y:
-			var front := end-car.global_basis.z.slide(Vector3.UP).normalized()*absf(car.wheels[0].position.z)
-			ray.from = front+Vector3.UP*Flight.height_range(flight_velocity.length()*3.6)
-			ray.to = front-Vector3.UP*STEP_UP
-			ray.collision_mask = 1
-			var edge := space.intersect_ray(ray)
-			if edge and edge.normal.y>0.45 and level.deck_at(edge.position)==10:
-				return
+		if code==110 and upper_deck and car.handling and end.y<start.y \
+				and Flight.clears_lip(level,end,car.global_basis,car.wheels[0].position.z,flight_velocity.length()*3.6):
+			return
 		if code==110:
 			car.position = hit.position+Vector3.UP*car.height
 			_missed("Am Felsen abgestürzt")

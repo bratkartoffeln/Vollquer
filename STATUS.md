@@ -180,6 +180,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.99](reports/0.0.99/README.md) ergänzt 802 Dreiecke für Geländespalten und die offene Rückwand in Kanada. Ein Höhenraster deckt die äußeren Ränder aller sieben Strecken ab. Bei 6.378 Kamerapositionen einschließlich der Spiegelvarianten war kein magentafarbener Hintergrund mehr sichtbar. Ohne das Raster bleiben offene Bereiche. Der Schulbus behält die fünf Kanten der Originalreifen. Die Karosserie sitzt 18 cm höher, Fahrphysik und Kollisionsgrenzen bleiben gleich.
 
+[0.0.100](reports/0.0.100/README.md) korrigiert den Aufprall des Coop an der kanadischen Kreuzung und zwei verfrühte Gegnerkontakte in den USA. Bei allen 14 gemessenen Flugbahnen aus diesen beiden Ländern stimmen der Kontaktschritt und die Bodenhöhe bei Spieler und Gegner mit der Windows-Aufzeichnung überein. Vier Landungen liegen zwischen zwei aufgezeichneten Positionen. Mit Anfahrt bleiben bis zu 1,71 m Abweichung.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
