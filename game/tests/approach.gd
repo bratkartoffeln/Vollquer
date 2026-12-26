@@ -2,7 +2,30 @@ extends "res://tests/course.gd"
 ## Windows telemetry at throttle release and at the first airborne tick.
 const Drive = preload("../tracks/drive.gd")
 # Track, x, z, m/s, yaw, model, airborne m/s, x, z, outcome, first impact x, z.
+# Additional columns for Canada and USA start a second trial in midair.
+# Bottom y, fall rate, pitch, roll, vx, vz, optional vx and vz after rail contact.
+const CORNERS := {
+	0: [Vector3(-0.9405,0,1.485),Vector3(0.891,0,-1.782)],
+	1: [Vector3(-0.9405,0,2.1285),Vector3(0.9405,0,-1.9305)],
+	2: [Vector3(-0.99,0,2.178),Vector3(0.9405,0,-1.2375)],
+	5: [Vector3(-1.1385,0,4.2075),Vector3(1.188,0,-2.376)]
+}
 const RUNS := [
+	# Two independent Evac runs after calibration.
+	[1,-95.4724,-32.5153,41.4902,1.2432,2,33.61182,-106.41134,-36.43633,"Am Felsen abgestürzt",-132.58315,-46.35952,26.28016,-2.60239,0.13435,-0.08513,-31.82461,-10.81427],
+	[0,-102.9058,27.1523,42.3262,-0.1172,2,38.60964,-102.12932,20.72662,"",-98.39039,-7.88098,7.81354,-2.46842,0.11266,0.00768,4.51334,-38.34493],
+	[1,-96.7311,-32.9947,46.5927,1.2432,0,38.44421,-105.6735,-36.1981,"",-136.31351,-47.71902,26.28358,-3.7018,0.10978,-0.08427,-36.40005,-12.36904],
+	[1,-94.7907,-32.2848,45.844,1.2432,0,34.34268,-105.99586,-36.30084,"Am Felsen abgestürzt",-132.28656,-46.28939,26.24393,-2.44821,0.1459,-0.08494,-32.5166,-11.04946],
+	[1,-93.2296,-31.713,44.4822,1.2432,0,31.42007,-105.22319,-36.03438,"Am Felsen abgestürzt",-131.16488,-45.97813,26.12857,-2.25605,0.13442,-0.08541,-29.7494,-10.10909],
+	[0,-103.3314,30.6425,45.703,-0.1171,0,37.1932,-102.14057,20.82855,"",-98.54141,-6.64139,7.85655,-2.23839,0.122,0.0059,4.34608,-36.9384],
+	[0,-103.7442,34.0232,42.6949,-0.1171,0,30.54053,-102.21544,21.45751,"Am Felsen abgestürzt",-99.0178,-2.7598,7.77483,-1.63102,0.10565,0.00549,3.56871,-30.33131],
+	[1,-96.8882,-33.1677,45.1155,1.2395,5,39.40974,-107.90424,-37.09166,"",-136.33396,-47.69536,26.31442,-2.61378,0.11223,-0.13443,-37.26714,-12.8175],
+	[0,-103.285,30.2046,43.8681,-0.1172,5,38.93767,-101.95928,19.16822,"Am Felsen abgestürzt",-98.33603,-7.03708,7.79519,-1.51606,0.12751,0.05835,4.55168,-38.67072,15.31484,-33.35903],
+	[0,-102.8087,26.3127,45.489,-0.1172,5,42.4306,-101.8275,18.05252,"",-96.62534,-10.11405,7.87979,-1.57464,0.11988,0.05691,4.96,-42.1397,16.74421,-36.32412],
+	[0,-103.1366,28.9859,44.4933,-0.1172,5,40.02779,-101.85602,18.30048,"",-97.33313,-8.89215,7.8687,-1.42009,0.11958,0.05757,4.67911,-39.75336,15.78971,-34.27021],
+	[1,-96.3583,-32.8491,48.1434,1.2432,1,39.3361,-106.01798,-36.29998,"",-136.5056,-47.75363,26.27933,-3.62604,0.11715,-0.08416,-37.24451,-12.65605],
+	[1,-93.9741,-31.9764,46.2685,1.2432,1,35.04225,-105.89342,-36.25053,"Am Felsen abgestürzt",-132.64465,-46.30268,26.23598,-2.93462,0.12388,-0.08485,-33.17897,-11.27454],
+	[0,-104.0361,36.4563,38.518,-0.1171,0,23.74509,-102.20702,21.39335,"Am Felsen abgestürzt",-99.38434,0.87644,7.73039,-0.59033,0.14567,0.00507,2.77465,-23.58242],
 	[2,-200.786,91.8825,39.6007,1.1053,0,31.7019,-209.1894,87.5441,"Ins Wasser gefallen",-228.3578,77.3391],
 	[5,68.8725,-93.2847,47.8364,-2.2564,0,40.0827,75.3447,-87.9811,"",92.6401,-73.6662],
 	[4,108.9632,-9.7635,46.2385,3.0509,5,41.0813,107.8303,2.4415,"Am Felsen abgestürzt",105.6731,24.68],
@@ -19,47 +42,72 @@ var drive: Drive
 var max_speed_error := 0.0
 var max_distance_error := 0.0
 var max_impact_error := 0.0
+var max_air_error := 0.0
 
-func trial(row: Array, mirror: bool) -> void:
+func trial(row: Array, mirror: bool, airborne := false) -> void:
 	var sign_x := -1.0 if mirror else 1.0
-	var ramp := 1 if row[0] in [2,5] else 0
+	var ramp := 1 if row[0] in [0,2,5] else 0
 	var name := "%s Modell %s Spiegel %s Start %s" % [row[0],row[5],mirror,row[3]]
+	if airborne:
+		name += " ab Absprung"
 	check(drive.choose(row[0],mirror),"Strecke "+name)
 	drive.weather.enabled = false
 	drive.spawn(3+row[5])
 	await physics_frame
 	var car := drive.car
-	var rear := Vector3(-0.9405,0,1.485) if row[5]==0 else Vector3(-1.1385,0,4.2075)
-	var front := Vector3(0.891,0,-1.782) if row[5]==0 else Vector3(1.188,0,-2.376)
-	check(car.flight.corners[0].is_equal_approx(rear),"Heck "+name)
-	check(car.flight.corners[2].is_equal_approx(front),"Front "+name)
-	var at := Vector3(sign_x*row[1],drive.level.lips[ramp].y,row[2])
-	var ray := PhysicsRayQueryParameters3D.create(at+Vector3.UP*4,at-Vector3.UP*4,1)
-	var hit := car.get_world_3d().direct_space_state.intersect_ray(ray)
-	check(not hit.is_empty(),"Anfahrt "+name)
-	if hit.is_empty():
-		return
+	check(car.flight.corners[0].is_equal_approx(CORNERS[row[5]][0]),"Heck "+name)
+	check(car.flight.corners[2].is_equal_approx(CORNERS[row[5]][1]),"Front "+name)
 	drive.restore()
-	car.reset_at(hit.position+Vector3.UP*car.height,row[3],sign_x*row[4])
-	pedals(0,0,0)
-	for tick in 90:
-		await physics_frame
-		if drive.jump>=0:
-			break
-	check(drive.jump==ramp,"Absprung "+name)
-	var speed_error := absf(drive.flight_velocity.length()-row[6])
-	var distance_error := Vector2(drive.takeoff.x,drive.takeoff.z).distance_to(Vector2(sign_x*row[7],row[8]))
-	max_speed_error = maxf(max_speed_error,speed_error)
-	max_distance_error = maxf(max_distance_error,distance_error)
-	check(speed_error<2,"Tempo "+name)
-	check(distance_error<1.2,"Position "+name)
+	if airborne:
+		drive.takeoff = Vector3(sign_x*row[7],row[12]+car.height,row[8])
+		car.reset_at(drive.takeoff)
+		car.freeze = true
+		drive.jump = ramp
+		drive.upper_deck = true
+		drive.elapsed_time = 0
+		drive.flight_hits = 0
+		drive.flight_path = Vector3.ZERO
+		drive.drop = row[13]
+		drive.flight_velocity = Vector3(sign_x*row[16],0,row[17])
+		car.flight.start(sign_x*row[4],0,row[14],sign_x*row[15])
+	else:
+		var at := Vector3(sign_x*row[1],drive.level.lips[ramp].y,row[2])
+		var ray := PhysicsRayQueryParameters3D.create(at+Vector3.UP*4,at-Vector3.UP*4,1)
+		var hit := car.get_world_3d().direct_space_state.intersect_ray(ray)
+		check(not hit.is_empty(),"Anfahrt "+name)
+		if hit.is_empty():
+			return
+		car.reset_at(hit.position+Vector3.UP*car.height,row[3],sign_x*row[4])
+		pedals(0,0,0)
+		for tick in 90:
+			await physics_frame
+			if drive.jump>=0:
+				break
+		check(drive.jump==ramp,"Absprung "+name)
+		var speed_error := absf(drive.flight_velocity.length()-row[6])
+		var distance_error := Vector2(drive.takeoff.x,drive.takeoff.z).distance_to(Vector2(sign_x*row[7],row[8]))
+		max_speed_error = maxf(max_speed_error,speed_error)
+		max_distance_error = maxf(max_distance_error,distance_error)
+		# Keep the original absolute limit. For the new time trials
+		# measure the deviation relative to the speed at pedal release.
+		var tolerance: float = row[3]*0.05 if row.size()>12 else 2.0
+		check(speed_error<tolerance,"Tempo "+name)
+		check(distance_error<1.2,"Position "+name)
 	for tick in 200:
 		await physics_frame
 		if drive.jump<0:
 			break
+	if row.size()==20:
+		var expected := Vector3(sign_x*row[18],0,row[19])
+		check(drive.flight_hits==1 and car.flight.rail_side==(2 if mirror else 1),"Leitplanke "+name)
+		check(drive.flight_velocity.distance_to(expected)<(0.2 if airborne else 0.8),"Ablenkung "+name)
+		check(car.flight.spin*sign_x < -2,"Drehung "+name)
 	var impact_error := Vector2(car.position.x,car.position.z).distance_to(Vector2(sign_x*row[10],row[11]))
-	max_impact_error = maxf(max_impact_error,impact_error)
-	check(impact_error<4.0,"Aufsetzpunkt "+name)
+	if airborne:
+		max_air_error = maxf(max_air_error,impact_error)
+	else:
+		max_impact_error = maxf(max_impact_error,impact_error)
+	check(impact_error<(1.5 if airborne else 4.0),"Aufsetzpunkt "+name)
 	check(drive.jump<0 and car.systems.landings==int(row[9]=="") and car.systems.wreck_reason==row[9],
 		"Landung "+name+" | "+car.systems.wreck_reason)
 
@@ -69,7 +117,11 @@ func run() -> void:
 	for mirror in [false,true]:
 		for row in RUNS:
 			await trial(row,mirror)
+			if row.size()>12:
+				await trial(row,mirror,true)
 		print("Spiegel ",mirror," | maximale Abweichung ",max_speed_error," m/s und ",max_distance_error," m am Absprung, ",max_impact_error," m beim Aufprall")
+		print("Nur Flugphase | maximale Abweichung ",max_air_error," m")
+		max_air_error = 0
 		max_impact_error = 0
 		max_speed_error = 0
 		max_distance_error = 0

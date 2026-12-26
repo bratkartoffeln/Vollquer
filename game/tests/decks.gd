@@ -101,7 +101,8 @@ func run() -> void:
 		await jump(1,19,"Sprung verfehlt")
 		await jump(1,23,"Am Felsen abgestürzt")
 		await jump(1,27,"Am Felsen abgestürzt")
-		await jump(1,30,"")
+		await jump(1,30,"Am Felsen abgestürzt")
+		await jump(1,32,"")
 		await jump(0,23,"Ins Wasser gefallen")
 	drive.queue_free()
 	await process_frame
