@@ -219,6 +219,10 @@ func reset_wheels(speed: float) -> void:
 
 func drive_input(dt: float, gas: float, brake: float, steer: float, handbrake: bool) -> void:
 	var forward := -linear_velocity.dot(global_basis.z)
+	if handling and handling.manual:
+		reversing = handling.manual_reverse
+		step(dt,-gas if reversing else gas,brake,steer,handbrake)
+		return
 	var select_reverse := false
 	if handling and gas > 0 and reversing:
 		reversing = false

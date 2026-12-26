@@ -5,7 +5,8 @@ const Fleet = preload("../tracks/fleet.gd")
 const Showroom = preload("showroom.gd")
 const COURSE_WIDTHS := [177,112,143,117,136,111,149]
 enum {HOME, SETUP, OPTIONS, RECORDS, MODES, MULTI, QUIT, CARS, COURSES}
-const FILM_PAGES := [HOME,MODES,MULTI,RECORDS,QUIT,CARS,COURSES]
+const FILM_PAGES := [HOME,MODES,MULTI,RECORDS,QUIT,CARS,COURSES,OPTIONS]
+const Options = preload("options.gd")
 const Film = preload("menu_film.gd")
 const ORDER := [Race.CUP,Race.SINGLE,Race.TRIAL,Race.PURSUIT]
 const SCREEN := Rect2(64,0,1152,720)
@@ -30,7 +31,7 @@ var rules: Fleet.Rules
 var images := {}
 var clicks := AudioStreamPlayer.new()
 var sfx := {}
-var volume := 8
+var options := Options.new()
 var free_mode := false
 var duel := false
 var second := Fleet.ORDER.find(0)
@@ -61,10 +62,7 @@ func setup(game) -> void:
 	add_child(clicks)
 	visibility_changed.connect(update_preview)
 	clicks.volume_db = -8
-	volume = clampi(int(race.config.get_value("options","volume",8)),0,10)
-	race.obstacles = race.config.get_value("options","hazards",true)
-	race.show_ghost = race.config.get_value("options","ghost",true)
-	AudioServer.set_bus_volume_linear(0,volume/10.0)
+	options.setup(self)
 
 func update_preview() -> void:
 	if preview:
@@ -102,15 +100,7 @@ func count() -> int:
 		return 3
 	if page==COURSES:
 		return mini(7,5+race.unlock)
-	return 6 if page==OPTIONS else 2
-
-func options() -> void:
-	race.config.set_value("cup","selected",race.skill)
-	race.config.set_value("options","volume",volume)
-	race.config.set_value("options","hazards",race.obstacles)
-	race.config.set_value("options","ghost",race.show_ghost)
-	race.config.save(race.save_path)
-	AudioServer.set_bus_volume_linear(0,volume/10.0)
+	return 2
 
 func handle(event: InputEvent) -> void:
 	var code := KEY_NONE
@@ -123,6 +113,8 @@ func handle(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed:
 			if event.button_index==MOUSE_BUTTON_RIGHT:
 				code = KEY_ESCAPE
+			elif page==OPTIONS and options.section==Options.GAME and Options.LAPS.has_point(event.position) and event.button_index==MOUSE_BUTTON_LEFT:
+				code = KEY_PAGEDOWN if event.position.x<640 else KEY_PAGEUP
 			elif event.button_index==MOUSE_BUTTON_LEFT and page==HOME and FREE_BUTTON.has_point(event.position):
 				code = KEY_F
 		for i in (boxes.size() if code==KEY_NONE else 0):
@@ -131,18 +123,26 @@ func handle(event: InputEvent) -> void:
 					if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
 						code = [KEY_LEFT,KEY_ENTER,KEY_RIGHT][i]
 					break
+				if page==OPTIONS and options.editing:
+					break
 				if row!=i:
+					options.dirty = true
 					row = i
 					queue_redraw()
 				if event is InputEventMouseButton and event.pressed:
 					if event.button_index!=MOUSE_BUTTON_LEFT:
 						return
-					if page==RECORDS or ((page==SETUP or page==OPTIONS) and row<count()-1):
+					if page==RECORDS or (page==SETUP and row<count()-1) or (page==OPTIONS and
+							(options.section in [Options.GAME,Options.GRAPHICS,Options.SOUND] or
+							(options.section==Options.PLAYER and row in [1,2,3]))):
 						code = KEY_LEFT if event.position.x<boxes[i].get_center().x else KEY_RIGHT
 					else:
 						code = KEY_ENTER
 				break
 	if code == KEY_NONE:
+		return
+	if page==OPTIONS:
+		options.handle(code,event)
 		return
 	if code in [KEY_ESCAPE,KEY_BACKSPACE]:
 		sound("2_no")
@@ -176,15 +176,6 @@ func select(delta: int) -> void:
 		race.cursor = row+1
 		race.select(delta)
 		host.preview()
-	elif page==OPTIONS:
-		match row:
-			0: volume = clampi(volume+delta,0,10)
-			1: race.obstacles = not race.obstacles
-			2: race.show_ghost = not race.show_ghost
-			3,4:
-				race.cursor = row
-				race.select(delta)
-		options()
 	sound("1_flip")
 
 func back() -> void:
@@ -232,6 +223,8 @@ func activate() -> void:
 	if page==HOME:
 		page = [MODES,MULTI,OPTIONS,RECORDS,QUIT][row]
 		row = 1 if page==QUIT else 0
+		if page==OPTIONS:
+			options.open(Options.LIST)
 		if page==RECORDS:
 			record_track = 0
 			record_lap = false
@@ -266,8 +259,6 @@ func activate() -> void:
 			get_tree().change_scene_to_file("res://classic/duel.tscn")
 		else:
 			host.go(false)
-	elif page==OPTIONS and row<count()-1:
-		select(1)
 	else:
 		back()
 
@@ -364,6 +355,9 @@ func draw_front() -> void:
 		draw_texture_rect(movie,SCREEN,false)
 	draw_corners()
 	var zoom := SCREEN.size.x/320
+	if page==OPTIONS:
+		options.paint(zoom)
+		return
 	if page in [CARS,COURSES]:
 		draw_selection()
 		return
@@ -415,21 +409,12 @@ func _draw() -> void:
 			draw_rect(Rect2(i*25,j*13,25,13),Color("eae8cf") if (i+j)%2==0 else Color("222226"))
 	bar(Rect2(54,48,552,82))
 	letters(rules.game_title,Vector2(330,89),4.0,467)
-	var subtitle := "OPTIONEN" if page==OPTIONS else "FREIE FAHRT"
 	var font := ThemeDB.fallback_font
-	draw_string(font,Vector2(47,165),subtitle,HORIZONTAL_ALIGNMENT_CENTER,565,22,GOLD)
+	draw_string(font,Vector2(47,165),"FREIE FAHRT",HORIZONTAL_ALIGNMENT_CENTER,565,22,GOLD)
 	if page==SETUP:
 		line(0,"Strecke",rules.track_names[race.track])
 		line(1,"Wagen",host.fleet.names[Fleet.ORDER[race.slot]])
 		line(2,"Los!")
-	elif page==OPTIONS:
-		line(0,"Ton",str(volume*10)+" / 100")
-		line(1,"Fallen","An" if race.obstacles else "Aus")
-		line(2,"Geist","An" if race.show_ghost else "Aus")
-		line(3,"Runden",str(race.laps))
-		line(4,"Klasse",Race.SKILL[race.skill])
-		line(5,"Zurück")
-		text_at(Vector2(65,632),"In der Meisterschaft sind Fallen immer aktiv.",19)
 	var track := 0 if race.mode==Race.CUP else race.track
 	draw_texture_rect_region(images.Trk_spr,Minimap.FRAME,Minimap.region(track))
 	draw_texture_rect_region(images.bilar,Rect2(842,513,391,128),Rect2(0,61*Fleet.ORDER[race.slot],186,61))

@@ -1,0 +1,269 @@
+extends RefCounted
+## Each column is rebuilt only on input. The movie continues independently.
+const Preferences = preload("preferences.gd")
+enum {LIST, GAME, GRAPHICS, SOUND, PLAYER, KEYS, CONFIRM, CALIBRATE}
+const COUNTS := [7,3,6,3,7,8,2,1]
+const LEFT := [37,24,21,28,33,22,140]
+const RIGHT := [0,180,196,192,180,188,0]
+const TOP := [52,60,60,60,52,14,103]
+const LAPS := Rect2(360,517,560,54)
+var menu
+var prefs: Preferences
+var race
+var section := LIST
+var owner := 0
+var selection := 0
+var editing := false
+var conflict := false
+var draft := ""
+var texture: ImageTexture
+var dirty := true
+var hardware := -1
+
+func setup(front) -> void:
+	menu = front
+	prefs = front.host.preferences
+	race = front.race
+
+func open(target: int, index := -1) -> void:
+	section = target
+	var key := cursor_key()
+	var initial: int = prefs.art.settings.get(key,1 if target==SOUND else 0)
+	menu.row = clampi(int(race.config.get_value("options",key,initial)) if index<0 else index,0,COUNTS[target]-1)
+	menu.boxes.clear()
+	editing = false
+	conflict = false
+	dirty = true
+
+func cursor_key() -> String:
+	return "row"+str(section)+("_"+str(owner) if section in [PLAYER,KEYS] else "")
+
+func remember() -> void:
+	if section<CONFIRM:
+		race.config.set_value("options",cursor_key(),menu.row)
+
+func back() -> void:
+	remember()
+	if section==LIST:
+		prefs.save(race)
+		menu.back()
+	elif section in [KEYS,CALIBRATE]:
+		open(PLAYER,4 if section==KEYS else 5+hardware)
+	else:
+		open(LIST,selection)
+
+func key_name(index: int) -> String:
+	var key := prefs.keys[index]
+	if key==KEY_SHIFT:
+		return "R SHIFT" if index<8 else "L SHIFT"
+	if key==KEY_CTRL:
+		return "L CTRL"
+	if key>=33 and key<127:
+		return String.chr(key)
+	return OS.get_keycode_string(key as Key).to_upper().left(8)
+
+func labels() -> Array:
+	var words := prefs.art.words
+	var v := prefs.values
+	var on: Array = words[9]
+	match section:
+		GAME: return [words[8][race.skill],on[int(race.show_ghost)],on[int(race.obstacles)]]
+		GRAPHICS: return [words[10][v.resolution],words[11][v.size],on[v.mipmap],on[v.perspective],on[v.marks],on[v.smoke]]
+		SOUND: return [on[v.cd],str(v.volume),str(v.track) if v.track>0 else words[12][-v.track]]
+		PLAYER:
+			var id := str(owner)
+			return [draft if editing else prefs.names[owner],words[13][v["auto"+id]],
+				words[14][v["device"+id]],on[v["gas"+id]]]
+		KEYS:
+			var result := []
+			for i in 8:
+				result.append(key_name(8*owner+i))
+			return result
+	return []
+
+func layer() -> PackedByteArray:
+	var art := prefs.art
+	if section==CALIBRATE:
+		return art.column(0,58,art.words[15+hardware],-1,true)
+	if conflict:
+		return art.column(83,78,[art.words[7][2]],0,false)
+	var left := art.column(LEFT[section],TOP[section],art.words[section],menu.row,false)
+	var right := PackedByteArray()
+	if section==CONFIRM:
+		var question: String = art.words[7][selection-5]
+		right = art.column(160-art.width(question)/2,58,[question],0,true)
+	elif section!=LIST:
+		var values := labels()
+		var blank := -1
+		if section==KEYS and editing:
+			blank = menu.row
+		if section==PLAYER and editing and not draft:
+			values[0] = prefs.names[owner]
+			blank = 0
+		right = art.column(RIGHT[section],TOP[section],values,menu.row,true,blank)
+	# At the first full-width player row the red frame covers the
+	# shadow below the shorter column on the right.
+	var seam := (TOP[PLAYER]+8+4*19)*320
+	for i in right.size():
+		if right[i] and (section!=PLAYER or i<seam or left[i]<=5):
+			left[i] = right[i]
+	if section==PLAYER:
+		# The keyboard row spans both columns. The corners above it
+		# connect to its red frame before the captions are printed.
+		var top := TOP[PLAYER]+4*19
+		var text: String = labels()[3]
+		art.corner(left,art.frames[1],RIGHT[PLAYER]-13,top,0x90e0,16,art.frames[0])
+		art.corner(left,art.frames[1],RIGHT[PLAYER]+art.width(text),top,0x9210,16,art.frames[0])
+		art.caption(left,RIGHT[PLAYER],top-7,text,art.fonts[2+int(menu.row==3)])
+		art.caption(left,LEFT[PLAYER],top+12,art.words[PLAYER][4],art.fonts[int(menu.row==4)])
+	return left
+
+func paint(zoom: float) -> void:
+	if dirty:
+		var image := prefs.art.picture(layer())
+		if texture:
+			texture.update(image)
+		else:
+			texture = ImageTexture.create_from_image(image)
+		dirty = false
+	if section!=KEYS:
+		menu.plate(menu.images.front,Vector2.ZERO,Rect2(0,0,320,60))
+	menu.draw_texture_rect(texture,menu.SCREEN,false)
+	if section==GAME:
+		menu.draw_rect(LAPS,Color("08080aca"))
+		menu.draw_string(ThemeDB.fallback_font,LAPS.position+Vector2(0,35),
+			"‹    Runden    %d    ›       Bild ↑ / ↓" % race.laps,HORIZONTAL_ALIGNMENT_CENTER,LAPS.size.x,21,menu.GOLD)
+	elif section==CALIBRATE or section==SOUND:
+		var hint := "CD-Auswahl gespeichert · Keine CD-Wiedergabe"
+		if section==CALIBRATE:
+			hint = "Gerät zentrieren und Enter drücken" if Input.get_connected_joypads().size()>owner else "Kein Gerät erkannt · Esc zurück"
+		var area := Rect2(305,605,670,52)
+		menu.draw_rect(area,Color("08080aca"))
+		menu.draw_string(ThemeDB.fallback_font,area.position+Vector2(0,34),hint,HORIZONTAL_ALIGNMENT_CENTER,area.size.x,21,menu.GOLD)
+	if section==CALIBRATE or editing:
+		return
+	var values := labels()
+	for i in COUNTS[section]:
+		var x: int = LEFT[section]
+		var w := prefs.art.width(prefs.art.words[section][i])
+		if i<values.size():
+			w = RIGHT[section]-x+prefs.art.width(values[i])
+		menu.boxes.append(Rect2(menu.SCREEN.position+Vector2(x-13,TOP[section]+8+19*i)*zoom,Vector2(w+29,19)*zoom))
+
+func adjust(step: int) -> void:
+	var v := prefs.values
+	var row: int = menu.row
+	match section:
+		GAME:
+			match row:
+				0: race.skill = posmod(race.skill+step,race.unlock+1)
+				1: v.ghost = 1-v.ghost
+				2: v.hazards = 1-v.hazards
+		GRAPHICS:
+			var key: String = ["resolution","size","mipmap","perspective","marks","smoke"][row]
+			v[key] = posmod(v[key]+step,[3,4,2,2,2,2][row])
+		SOUND:
+			match row:
+				0: v.cd = 1-v.cd
+				1: v.volume = posmod(v.volume+step,11)
+				2: v.track = posmod(v.track+1+step,9)-1
+		PLAYER:
+			if row<1 or row>3:
+				return
+			var key: String = ["","auto","device","gas"][row]+str(owner)
+			v[key] = posmod(v[key]+step,3 if row==2 else 2)
+		_: return
+	remember()
+	prefs.save(race)
+
+func activate() -> void:
+	var row: int = menu.row
+	remember()
+	match section:
+		LIST:
+			prefs.save(race)
+			selection = row
+			if row<3:
+				open(row+1)
+			elif row<=4:
+				owner = row-3
+				open(PLAYER)
+			else:
+				open(CONFIRM,1)
+		PLAYER:
+			if row==0:
+				draft = prefs.names[owner]
+				editing = true
+			elif row==4:
+				open(KEYS)
+			elif row>=5:
+				hardware = row-5
+				open(CALIBRATE,0)
+			else:
+				adjust(1)
+		KEYS: editing = true
+		CONFIRM:
+			if row==0:
+				if selection==5:
+					prefs.reset(race)
+				else:
+					prefs.clear_ghosts(race)
+			back()
+		CALIBRATE:
+			var devices := Input.get_connected_joypads()
+			if devices.size()>owner:
+				var pad := devices[owner]
+				prefs.neutral[owner] = Vector2(Input.get_joy_axis(pad,JOY_AXIS_LEFT_X),Input.get_joy_axis(pad,JOY_AXIS_TRIGGER_RIGHT))
+				prefs.save(race)
+			back()
+		_: adjust(1)
+
+func edit(code: Key, event: InputEvent) -> void:
+	conflict = false
+	if code==KEY_ESCAPE:
+		editing = false
+	elif section==PLAYER:
+		if code in [KEY_ENTER,KEY_KP_ENTER]:
+			if draft:
+				prefs.names[owner] = draft
+				prefs.save(race)
+			editing = false
+		elif code==KEY_BACKSPACE:
+			draft = draft.left(-1)
+		elif (code>=KEY_A and code<=KEY_Z) or (code>=KEY_0 and code<=KEY_9):
+			draft = draft.left(2)+String.chr(code)
+	elif event is InputEventKey:
+		var candidate: int = event.physical_keycode if event.physical_keycode else code
+		var idx: int = 8*owner+menu.row
+		var other := prefs.keys.find(candidate,8*owner if candidate==KEY_SHIFT else 0)
+		if candidate==KEY_SHIFT and other>8*owner+7:
+			other = -1
+		if candidate in [KEY_P,KEY_R,KEY_K,KEY_8,KEY_SPACE,KEY_ENTER,KEY_KP_ENTER,KEY_BACKSPACE] or (other>=0 and other!=idx):
+			conflict = true
+			menu.sound("2_no")
+			return
+		prefs.keys[idx] = candidate
+		prefs.save(race)
+		editing = false
+
+func handle(code: Key, event: InputEvent) -> void:
+	dirty = true
+	if editing:
+		edit(code,event)
+	elif code in [KEY_ESCAPE,KEY_BACKSPACE]:
+		menu.sound("2_no")
+		back()
+	elif code in [KEY_UP,KEY_DOWN]:
+		menu.row = posmod(menu.row+(1 if code==KEY_DOWN else -1),COUNTS[section])
+		menu.sound("1_flip")
+	elif code in [KEY_LEFT,KEY_RIGHT]:
+		adjust(1 if code==KEY_RIGHT else -1)
+		menu.sound("1_flip")
+	elif code in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:
+		menu.sound("0_sel")
+		activate()
+	elif section==GAME and code in [KEY_PAGEUP,KEY_PAGEDOWN]:
+		race.laps = 1+posmod(race.laps-1+(1 if code==KEY_PAGEUP else -1),9)
+		prefs.save(race)
+		menu.sound("1_flip")
+	menu.queue_redraw()

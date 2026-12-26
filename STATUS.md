@@ -122,6 +122,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.70 · Wagen und Strecken](reports/0.0.70/README.md) ergänzt die rotierenden Menümodelle und die Streckenliste. Der Fortschritt schaltet bis zu elf Wagen und sieben Kurse frei. Die freie Fahrt bleibt uneingeschränkt.
 
+[0.0.71 · Deutsche Optionen](reports/0.0.71/README.md) ergänzt die deutschen Menüs mit getrennten Spielerprofilen und gespeichertem Spiel-, Grafik- und Tonverhalten. Die 18 verglichenen Optionsgrafiken stimmen vor der Farbumrechnung mit der Windows-Ausgabe überein. CD-Wiedergabe und der Praxisabgleich mit einem Lenkrad bleiben offen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

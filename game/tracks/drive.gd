@@ -2,6 +2,8 @@ extends Node3D
 const Fleet = preload("fleet.gd")
 const Weather = preload("weather.gd")
 var weather: Weather
+const Preferences = preload("../classic/preferences.gd")
+var preferences: Preferences
 var trails := preload("trails.gd").new()
 var drivers := PackedVector3Array()
 var tornado: Moving
@@ -120,6 +122,9 @@ func _ready() -> void:
 	if fleet.rules and imported:
 		race.laps = fleet.rules.default_laps
 		hud.titles = fleet.rules.track_names
+		if ResourceLoader.exists(Preferences.PATH):
+			preferences = Preferences.new()
+			preferences.setup(race,seat)
 	if data.load_files().is_empty():
 		for i in Level.FILES.size():
 			if (Level.native() or FileAccess.file_exists(Level.path(i))) and choose(i):
@@ -151,6 +156,8 @@ func choose(i: int, mirror := false) -> bool:
 	level.course_index = i
 	level.setup_surfaces(i)
 	level.setup_layers(i)
+	if preferences:
+		preferences.graphics(get_viewport(),level.paint,trails)
 	for actor in level.actors:
 		actor.rolling_rock = i==5 and actor.kind==300
 		actor.setup_model()
@@ -685,7 +692,9 @@ func _rev(dt: float) -> void:
 	if race.state not in [Competition.GRID,Competition.RUNNING,Competition.FREE]:
 		return
 	var gas := Input.get_action_strength("accelerate")
-	if seat:
+	if preferences:
+		gas = preferences.throttle(seat==0)
+	elif seat:
 		gas = float(Input.is_physical_key_pressed(KEY_W if seat==1 else KEY_UP))
 	var speed := flight_velocity.length() if jump>=0 else car.classic_speed()
 	var free := race.state==Competition.GRID or jump>=0 or flipping
@@ -919,7 +928,11 @@ func _physics_process(dt: float) -> void:
 	var boost := Input.is_action_pressed("boost")
 	if race.celebration():
 		_parade_input(frame)
+		if car.handling:
+			car.handling.manual = false
 		boost = false
+	elif preferences:
+		boost = preferences.control(frame,car,seat==0)
 	elif seat:
 		var first := seat==1
 		frame.gas = float(Input.is_physical_key_pressed(KEY_W if first else KEY_UP))
@@ -976,7 +989,7 @@ func _process(dt: float) -> void:
 			data.cameras if data else PackedFloat32Array(),mini(race.cup_page,Competition.TOTAL))
 	elif not overview and model>=3:
 		camera.present(car.get_global_transform_interpolated().origin-Vector3.UP*car.height,
-			not seat and not race.celebration() and Input.is_action_pressed("look_back"))
+			not race.celebration() and (preferences.rear(seat==0) if preferences else not seat and Input.is_action_pressed("look_back")))
 	elif not overview:
 		camera.surge = 1.0 if car.systems.boosting else 0.0
 		var velocity := flight_velocity if jump>=0 else car.linear_velocity

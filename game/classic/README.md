@@ -4,9 +4,11 @@
 
 Im Hauptmenü führt „Einzelspieler“ zur Auswahl von Meisterschaft, Einzelrennen, Zeitrennen und Verfolgermodus. Unter „Mehrspieler“ startet „Split-Screen“ das lokale Duell. Das Netzwerkspiel ist noch nicht verfügbar. Die freie Fahrt erreichst du mit F, am Controller mit Y oder per Klick auf „Freie Fahrt“. Esc geht eine Ebene zurück.
 
-Mit ← und → wechselst du den Wagen. Enter bestätigt ihn. Im Duell wählt danach Spieler 2. Mit ↑ und ↓ blätterst du durch die Strecken. Die Meisterschaft beginnt direkt auf dem ersten Kurs. Unter „Optionen“ stellst du Rundenzahl und Klasse ein. Zu Beginn stehen sieben Wagen und fünf Strecken bereit. In der freien Fahrt sind alle elf Wagen und sieben Strecken verfügbar.
+Mit ← und → wechselst du den Wagen. Enter bestätigt ihn. Im Duell wählt danach Spieler 2. Mit ↑ und ↓ blätterst du durch die Strecken. Die Meisterschaft beginnt direkt auf dem ersten Kurs. Unter „Optionen“ → „Spiel-Optionen“ wählst du die Stufe, den Geist und die Hindernisse. Mit Bild ↑ und Bild ↓ oder einem Klick auf die Zusatzzeile änderst du die Rundenzahl. Zu Beginn stehen sieben Wagen und fünf Strecken bereit. In der freien Fahrt sind alle elf Wagen und sieben Strecken verfügbar.
 
-Im Duell fährt Spieler 1 mit WASD, E für Turbo, Leertaste für Drift und R für Zurücksetzen. Spieler 2 verwendet die Pfeiltasten, Shift, Punkt und K.
+Die Optionen verwenden die Werte des konvertierten Profils. Mit ← und → änderst du eine Einstellung. In den Spieleroptionen kannst du nach Enter das dreistellige Kürzel mit der Rücktaste löschen und neu eingeben. Unter „Tastaturbelegung“ drückst du Enter und dann die gewünschte Taste. Bei einer Doppelbelegung wählst du eine andere Taste oder brichst mit Esc ab. Beide Spieler können zwischen Automatik und manueller Schaltung wechseln. Die Kalibrierung übernimmt mit Enter die aktuelle Mittelstellung des angeschlossenen Eingabegeräts.
+
+Die Grafikoptionen skalieren die 3D-Auflösung im Breitbildfenster. Die Menü- und HUD-Schrift bleibt gleich groß. Die Soundoptionen merken sich die CD-Auswahl, eine CD wird nicht abgespielt. Das Zurücksetzen der Einstellungen erhält die freigeschalteten Klassen und Rekorde. „Geisterwagen-Reset“ entfernt die lokalen Zeitfahrgeister und die zugehörigen Trainingsbestzeiten nach Bestätigung.
 
 Unter „Rekorde“ wählst du mit ↑ und ↓ zwischen Strecke und Zeit. Mit ← und → wechselst du den Kurs oder schaltest zwischen Gesamtzeit und Rundenzeit um. Esc führt zurück. Jede Liste zeigt fünf Plätze. Das Spiel übernimmt die Zeiten aus dem lokalen Profil beim Konvertieren. Neue Zeiten speichert es nach drei vollständigen Runden in `user://serie.cfg`. Ausscheidungsrennen und andere Rundenzahlen bleiben außerhalb der Rekordtafeln. Deine Zeitfahrgeister bleiben getrennt gespeichert.
 
@@ -22,7 +24,7 @@ Einsteiger fahren fünf Kurse, Amateure sechs, Profis und die Spiegelklasse sieb
 
 Halte zum Bremsen die Pfeiltaste nach unten oder S. In einer Kurve rutscht der Wagen bei blockierten Rädern in seiner bisherigen Bewegungsrichtung weiter und kann sich dabei drehen. Lässt du die Bremse los, greift die Lenkung wieder. Hältst du die Taste bis zum Stillstand gedrückt, fährt der Wagen anschließend rückwärts.
 
-Im lokalen Duell fährt Spieler 1 mit WASD, E für Turbo, Leertaste für Drift und R für Reset. Spieler 2 nimmt die Pfeiltasten, Shift, Punkt und K. Esc pausiert beide Ansichten. Beide Ansichten teilen Zeit, Fahrzeugpositionen, Bremsspuren, Turbosterne, Explosionen und Blitze. Bewegliche Kleinteile werden pro Ansicht berechnet.
+Im lokalen Duell gelten die Tastaturbelegungen beider Spieler. In der Standardbelegung fährt Spieler 1 mit den Pfeiltasten und zündet den Turbo mit der rechten Umschalttaste. Spieler 2 lenkt mit C und B, gibt mit F Gas, bremst mit V und zündet den Turbo mit Z. Die Handbremsen liegen auf Leertaste und Enter, das Zurücksetzen auf R und K. Esc pausiert beide Ansichten. Beide Ansichten teilen Zeit, Fahrzeugpositionen, Bremsspuren, Turbosterne, Explosionen und Blitze. Bewegliche Kleinteile werden pro Ansicht berechnet.
 
 Beim Zugtreffer fliegen 15 Splitter vom Aufprallort weg. Die Splitter hinterlassen kleine Feuerbälle. Aus dem Zentrum steigt Rauch auf. Die Farben an den Rändern hängen von der jeweiligen Strecke und dem Hintergrund ab. Im Wasser entsteht eine Fontäne.
 

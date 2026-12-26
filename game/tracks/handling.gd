@@ -293,6 +293,8 @@ func rev(dt: float, speed: float, throttle: float, free: bool, slip: bool, rever
 var weak_steps := 0
 var extra := 0
 var gear := 1
+var manual := false
+var manual_reverse := false
 var requests := 0
 var phase := 0.0
 var pull := 0.0
@@ -311,9 +313,16 @@ func reset() -> void:
 	weak_steps = 0
 	extra = 0
 	gear = 1
+	manual_reverse = false
 	requests = 0
 	phase = 0
 	pull = 0
+
+func shift(direction: int) -> void:
+	var next := clampi((0 if manual_reverse else gear)+direction,0,2)
+	manual_reverse = next==0
+	gear = maxi(1,next)
+	requests = 0
 
 func advance(dt: float, speed: float, gas: float, upright := true) -> float:
 	phase += dt*Turbo.RATE
@@ -322,7 +331,7 @@ func advance(dt: float, speed: float, gas: float, upright := true) -> float:
 		if gas<0:
 			gear = 1
 			requests = 0
-		else:
+		elif not manual:
 			# The automatic compares the first pair without a class factor.
 			var kmh := mini(199,int(absf(speed)*3.6))
 			var desired := 2 if upright and curves[0][kmh]<=curves[1][kmh] else 1

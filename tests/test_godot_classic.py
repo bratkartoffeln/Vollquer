@@ -78,6 +78,28 @@ class ProjectTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             converter.selection_palette(palette, b"")
 
+    def test_menu_import_reads_only_known_valid_settings(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            self.assertEqual(converter.option_settings(path), {})
+            profile = bytearray(b"!"*0x597)
+            struct.pack_into("<i", profile, 0, 31)
+            struct.pack_into("<i", profile, 0xf7, -1)
+            struct.pack_into("<i", profile, 0xff, 11)
+            struct.pack_into("<i", profile, 0x10b, 2)
+            struct.pack_into("<i", profile, 0x113, 1)
+            struct.pack_into("<i", profile, 0x48, 0)
+            struct.pack_into("<i", profile, 0x68, 1)
+            profile[0x17f:0x18f] = bytes(range(16))
+            file = path / "fun_win.btz"
+            file.write_bytes(profile)
+            self.assertEqual(converter.option_settings(path), {
+                "track": -1, "resolution": 2, "marks": 1, "auto0": 0, "auto1": 1,
+                "keys": list(range(16))})
+            self.assertEqual(file.read_bytes(), profile)
+            file.write_bytes(profile[:-1])
+            self.assertEqual(converter.option_settings(path), {})
+
     def test_texture_keeps_index_zero_transparent(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "sheet.png"
