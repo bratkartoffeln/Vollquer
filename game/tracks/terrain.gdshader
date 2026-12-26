@@ -4,6 +4,9 @@ render_mode world_vertex_coords, unshaded, cull_disabled, fog_disabled;
 #include "tiles.gdshaderinc"
 uniform sampler2D atlas : source_color, filter_nearest_mipmap, repeat_disable;
 uniform bool mipmaps = false;
+// The hovercraft's solid faces (21) use palette index zero as black.
+// The fan and its supports (23) still use the separate shade pass.
+instance uniform bool opaque_skirt = false;
 uniform bool affine = false;
 varying vec3 linear_uv;
 uniform vec2 elevation = vec2(1.0,0.0);
@@ -47,7 +50,7 @@ void fragment() {
 		texel = vec4(mix(vec3(0.045,0.23,0.32),vec3(0.67,0.94,0.97),
 			clamp(0.12 + detail + wave,0.0,1.0)),1.0);
 	}
-	if (texel.a < 0.5) {
+	if (texel.a < 0.5 && !opaque_skirt) {
 		discard;
 	}
 	if (!overview) {

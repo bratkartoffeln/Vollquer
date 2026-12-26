@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 26.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.76 · [Felskanten und Hovercrafts](reports/0.0.76/README.md)** – Die Karibikschanze fängt seitliche Sprünge über dem Wasser ab. Ein Treffer am Felsen löst den Absturz aus. Die Böden der Hovercrafts und vier offene Reifen sind geschlossen.
+
 **0.0.75 · [Geräusche](reports/0.0.75/README.md)** – Ist das Nitro wieder voll, hörst du den Bereitschaftston. Hinzu kommen Geräusche beim Landen und an 105 Stellen auf den sieben Kursen.
 
 **0.0.74 · [Landekurve in Kanada](reports/0.0.74/README.md)** – Bei langen Turbosprüngen kann die Leitplanke den Wagen bereits in der Luft ablenken. Gegner drehen sich beim Aufsetzen weniger stark.

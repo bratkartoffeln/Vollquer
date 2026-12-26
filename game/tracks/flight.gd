@@ -275,7 +275,9 @@ func _probe(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, kmh: 
 		if bottom<y:
 			bottom = y
 			# A change of probe spacing must not act like a vertical step.
-			rate = 0 if shortened!=compact else limit((ground-y)/UNIT,kmh)
+			# An oblique run-up can switch from a lower surface to the
+			# ramp within one sample. That step is not a launch slope.
+			rate = 0 if shortened!=compact or y-ground>STEP_UP else limit((ground-y)/UNIT,kmh)
 	ground = y
 	shortened = compact
 	return true
@@ -479,12 +481,18 @@ func hill_rail(level: Level, prior: Vector3, at: Vector3, velocity: Vector3,
 # Windows wall check still follows the rail on the road beyond it.
 # Never pick up the barriers of a lower crossing inside the gap.
 func landing_rail(level: Level, index: int, prior: Vector3, at: Vector3, velocity: Vector3,
-		elapsed: float, mass: float, dt: float) -> Impact:
+		elapsed: float, mass: float, dt: float, rising := false) -> Impact:
+	if not level.guardrails.guides.is_empty():
+		var guide := rail(level,prior,at,velocity,elapsed,mass,dt,false,true)
+		if guide:
+			return guide
+	if rising:
+		return null
 	var reach := height_range(velocity.length()*3.6)
 	var landing := level.landings[index]
 	if grid and (at-landing).slide(Vector3.UP).dot(landing-level.lips[index])>=0:
 		var point := grid.probe(at+Vector3.UP*(5*UNIT),reflected)
-		if point.x>=0 and point.x<10 and absf(point.y-landing.y)<reach:
+		if point.x>=0 and point.x<20 and absf(point.y-landing.y)<reach and at.y>=point.y-STEP_UP:
 			at.y = point.y
 			return rail(level,prior,at,velocity,elapsed,mass,dt)
 	var space := level.get_world_3d().direct_space_state
@@ -497,7 +505,7 @@ func landing_rail(level: Level, index: int, prior: Vector3, at: Vector3, velocit
 # At a landing the nose can already have brushed a rail while the
 # centre of the body is clear. The velocity changes before touchdown.
 func rail(level: Level, prior: Vector3, road: Vector3, velocity: Vector3,
-		elapsed: float, mass: float, dt: float, hill := false) -> Impact:
+		elapsed: float, mass: float, dt: float, hill := false, over_gap := false) -> Impact:
 	# The first airborne sample is half a control interval from the next
 	# wall check. Keep its phase even before reaching the landing deck.
 	var sample := STEP+floorf((elapsed-STEP+1e-8)/RAIL_STEP)*RAIL_STEP
@@ -506,7 +514,12 @@ func rail(level: Level, prior: Vector3, road: Vector3, velocity: Vector3,
 	var at := prior.lerp(road,clampf(1-(elapsed-sample)/dt,0,1))
 	at.y = road.y
 	var heading := yaw+spin*sample
-	var hit := guardrail(level,at,heading,mass,velocity*TRAVEL,spin,RAIL_STEP,not hill)
+	var hit: Impact
+	if over_gap:
+		var kmh := absf(velocity.dot(Vector3.FORWARD.rotated(Vector3.UP,heading)))*3.6
+		hit = level.guardrails.strike(at,heading,corners,mass,velocity*TRAVEL,spin,kmh,true)
+	else:
+		hit = guardrail(level,at,heading,mass,velocity*TRAVEL,spin,RAIL_STEP,not hill)
 	if hit:
 		var side := hit.normal.dot(Vector3.RIGHT.rotated(Vector3.UP,heading))
 		rail_side |= 2 if side>0 else 1

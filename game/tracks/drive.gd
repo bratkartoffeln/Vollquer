@@ -476,6 +476,10 @@ func _flight_contact(start: Vector3, end: Vector3) -> void:
 			var edge := space.intersect_ray(ray)
 			if edge and edge.normal.y>0.45 and level.deck_at(edge.position)==10:
 				return
+		if code==110:
+			car.position = hit.position+Vector3.UP*car.height
+			_missed("Am Felsen abgestürzt")
+			return
 		var side := normal.slide(Vector3.UP).normalized()
 		var speed := -flight_velocity.dot(side)
 		if speed<=0:
@@ -488,7 +492,7 @@ func _flight_contact(start: Vector3, end: Vector3) -> void:
 		car.position += correction
 		flight_path += correction
 		flight_hits += 1
-	elif upper_deck and code in [110,131] and end.y<start.y:
+	elif code in [110,131] and end.y<start.y:
 		if code==131:
 			car.position = hit.position+Vector3.UP*car.height
 			car.systems.wreck("Ins Wasser gefallen",true)
@@ -539,9 +543,9 @@ func _advance_flight(dt: float) -> void:
 			bottom = car.position-Vector3.UP*car.height
 			rail_sound(car.position,hit.closing)
 			flight_hits += 1
-	elif car.handling and upper_deck and vertical<=0:
+	elif car.handling and upper_deck:
 		var space := get_world_3d().direct_space_state
-		var hit := car.flight.landing_rail(level,jump,previous,bottom,flight_velocity,elapsed_time,car.mass,dt)
+		var hit := car.flight.landing_rail(level,jump,previous,bottom,flight_velocity,elapsed_time,car.mass,dt,vertical>0)
 		if hit:
 			flight_velocity = hit.velocity/TRAVEL
 			yaw = car.flight.yaw+car.flight.spin*elapsed_time
@@ -549,6 +553,8 @@ func _advance_flight(dt: float) -> void:
 			car.position -= hit.normal*hit.SEPARATION
 			rail_sound(car.position,hit.closing)
 			flight_hits += 1
+		if vertical>0:
+			return
 		# Evaluate contact at the last 72 Hz sample within this frame.
 		var tick := floori(steps+1e-8)
 		var at := previous.lerp(bottom,clampf((tick*STEP-start_time)/dt,0,1))
@@ -649,6 +655,21 @@ func _carry(dt: float) -> void:
 # Wheel rays can point sideways after hitting a rail. Check the actual SRF
 # collision surfaces below the chassis before treating lost contact as a fall.
 func _fell(dt: float) -> bool:
+	# A car leaving an unmarked cliff stays under suspension physics.
+	# Sweep its last step before the delayed off-course recovery can
+	# carry it through the rock or find another road underneath.
+	if air>0 and car.linear_velocity.y<=0 and car.flight.ramp<0 and not level.contact_ids.is_empty():
+		var base := Vector3.UP*car.height
+		var at := car.position-base
+		var prior := car.before_position-base
+		if prior.distance_to(at)<car.linear_velocity.length()*dt+0.6 and prior!=at:
+			var face := get_world_3d().direct_space_state.intersect_ray(
+				PhysicsRayQueryParameters3D.create(prior,at,Level.CROSSING))
+			if face:
+				var water: bool = face.collider.get_meta("contact_code")==131
+				car.position = face.position+base
+				car.systems.wreck("Ins Wasser gefallen" if water else "Am Felsen abgestürzt",water)
+				return true
 	tipped = tipped+dt if car.global_basis.y.y < 0.35 else 0.0
 	if air < 1.4 and tipped < 0.3:
 		return false

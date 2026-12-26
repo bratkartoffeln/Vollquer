@@ -242,6 +242,19 @@ func run() -> void:
 			else:
 				check(level.shade!=null,"Material %d" % i)
 				await boards(i,mirror)
+				if i==2:
+					var craft := 0
+					for actor in level.actors:
+						if actor.kind!=300:
+							continue
+						var model := actor.get_child(0) as MeshInstance3D
+						var mesh := model.mesh
+						check(mesh.surface_get_array_index_len(0)==60*3 and mesh.surface_get_array_index_len(1)==20*3,
+							"Geschlossene Luftschürze und getrennte Schattierung")
+						check(mesh.surface_get_array_len(0)==74*3 and model.get_instance_shader_parameter("opaque_skirt")==true,
+							"Hovercraft mit ursprünglicher Kontaktgeometrie")
+						craft += 1
+					check(craft==4,"Vier Hovercrafts")
 				var fire := drive.trails.flashes
 				check(fire!=null and fire.get_shader_parameter("shades")==level.shade.get_shader_parameter("shades"),"Effekttabelle %d" % i)
 			if not layers:

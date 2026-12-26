@@ -66,7 +66,8 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 				offset.x += drive.flight_velocity.x*cos(atan(grade.x))*21.76*0.045/72
 				offset.z += drive.flight_velocity.z*cos(atan(grade.z))*21.76*0.045/72
 			check(absf(car.position.y-height)<0.001,"Fallhöhe "+name)
-			check((car.position-drive.takeoff).slide(Vector3.UP).distance_to(offset)<0.001,"Flugweite "+name)
+			if drive.flight_hits==0:
+				check((car.position-drive.takeoff).slide(Vector3.UP).distance_to(offset)<0.001,"Flugweite "+name)
 		if not folder.is_empty() and not captured and drive.elapsed_time>=0.35:
 			captured = true
 			await process_frame
@@ -225,6 +226,12 @@ func run() -> void:
 				drive.spawn(3)
 				await physics_frame
 				await trial(1,0,mirror,43.0,0.0,true)
+				# Both outer edges of the crossed ramps guide an oblique jump.
+				for k in 2:
+					for degrees in [20,24]:
+						var angle := deg_to_rad(degrees)*(-1 if mirror else 1)*(1 if k==0 else -1)
+						await trial(k,0,mirror,50,angle,false,true)
+						check(drive.flight_hits>0,"Fangbande über dem Wasser")
 			if i==0 and folder.is_empty():
 				await waterfall(mirror)
 		if runs:
