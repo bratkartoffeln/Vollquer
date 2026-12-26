@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 26.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.94 · [Kamera für die drei Grafikmodi](reports/0.0.94/README.md)** – Die Klassik-Kamera berücksichtigt die in der Windows-Fassung gemessene Brennweite und den Abstand für die gewählte Auflösung. Der Rückblick, die Zielansichten und beide Spieler im Splitscreen verwenden dieselbe Projektion. Die Minimap bleibt sichtbar.
+
 **0.0.93 · [Zielwertung im Zeitrennen](reports/0.0.93/README.md)** – Die Zielkamera zeigt deine Zeit und die des Geisterwagens. Auch bei einer neuen Bestzeit bleibt die vorige Fahrt zum Vergleich sichtbar. Mit **J** startest du erneut, mit **N** kehrst du ins Menü zurück.
 
 **0.0.92 · [Geisterwagen im Zeitrennen](reports/0.0.92/README.md)** – Der Geist folgt der besten Gesamtfahrt über alle Runden. Godot liest und schreibt GST-Dateien. Die Windows-Fassung hat eine in Godot gefahrene Drei-Runden-Zeit auf Moosejaw Falls übernommen.

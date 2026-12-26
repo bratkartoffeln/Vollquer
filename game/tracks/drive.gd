@@ -172,6 +172,7 @@ func choose(i: int, mirror := false) -> bool:
 	level.setup_layers(i)
 	if preferences:
 		preferences.graphics(get_viewport(),level.paint,trails)
+		camera.resolution = preferences.values.resolution
 	trails.cones.clear()
 	for actor in level.actors:
 		if actor.kind==154:

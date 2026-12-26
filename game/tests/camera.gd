@@ -46,6 +46,31 @@ func compare() -> void:
 		cam.advance(1.0/120,drive.level,Vector3.INF,0.5,0,0,0,false,false)
 	check(absf(turn-cam.azimuth)<1e-6 and absf(turn-0.5*(1-pow(0.875,36)))<1e-6,"36 Schritte pro Sekunde")
 
+func projection() -> void:
+	var cam := drive.camera
+	var original := cam.resolution
+	var size := root.get_visible_rect().size
+	# Native height, vertical focal length and depth offset captured
+	# in Canada on the grid and 205 ticks after the green light.
+	var modes := [Vector3(200,164,25),Vector3(480,425,10),Vector3(600,550,10)]
+	for i in modes.size():
+		var mode: Vector3 = modes[i]
+		cam.resolution = i
+		cam.reset(0)
+		for rear in [false,true]:
+			cam.present(Vector3.ZERO,rear)
+			var origin := Vector3(0,405,-200 if rear else 200)*Chase.UNIT
+			for distance: int in [300,2000]:
+				var world := origin+cam.basis*Vector3(35,75,-distance)*Chase.UNIT
+				var pixels := (cam.unproject_position(world)-size*0.5)*mode.x/size.y
+				var expected := Vector2(35,-75)*mode.y/(distance+mode.z)
+				check(pixels.distance_to(expected)<0.002,"Projektion %d bei Tiefe %d" % [i,distance])
+		cam.retry(Transform3D.IDENTITY)
+		var retry := cam.transform
+		cam.retry(Transform3D.IDENTITY)
+		check(cam.transform.is_equal_approx(retry),"Kein zusätzlicher Versatz beim Wiederholen")
+	cam.resolution = original
+
 func heights() -> void:
 	var cam := drive.camera
 	cam.ground_y = -4
@@ -77,6 +102,13 @@ func routes() -> void:
 		for i in 7:
 			check(drive.choose(i,mirror),"Strecke")
 			var level := drive.level
+			var grid := drive.free_line.pose(0,0)
+			var views := drive.hud.panel.instruments.cameras if drive.hud.panel.instruments else PackedFloat32Array()
+			for page in 3:
+				drive.camera.results(grid,level,grid.origin.y,views,page)
+				check(drive.camera.transform.is_finite(),"Zielansicht %d auf Strecke %d" % [page,i])
+				if page==0:
+					check(drive.camera.is_position_in_frustum(grid.origin),"Ziel im Bild auf Strecke %d" % i)
 			var marked := 0
 			for c in level.camera_codes:
 				if c>0:
@@ -109,6 +141,7 @@ func run() -> void:
 	drive = Drive.new()
 	root.add_child(drive)
 	compare()
+	projection()
 	heights()
 	routes()
 	drive.race.track = 0

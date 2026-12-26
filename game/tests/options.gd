@@ -129,6 +129,7 @@ func run() -> void:
 	check(game.trails.marks.is_empty() and game.trails.clouds.is_empty(),"Keine neuen Spuren und Staubwolken")
 	check(game.level.paint.get_shader_parameter("affine") and not game.level.paint.get_shader_parameter("mipmaps"),"Texturprojektion")
 	check(is_equal_approx(game.get_viewport().scaling_3d_scale,0.4375),"Reduzierte 3D-Auflösung")
+	check(game.camera.resolution==1,"Kamera für 640 × 480 nach dem Laden")
 	await shot("fahrt-reduziert")
 	var frame := Main.Frame.new(0,0)
 	prefs.control(frame,game.car,true)
