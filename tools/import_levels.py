@@ -83,6 +83,18 @@ def sections(files):
         raise ValueError("Unerwartetes Mesh-Ende")
 
 
+def height_at(x, z, a, b, c):
+    ux, uz, vx, vz = b[0]-a[0], b[2]-a[2], c[0]-a[0], c[2]-a[2]
+    det = ux*vz - uz*vx
+    if abs(det) < 0.0001:
+        return None
+    u = ((x-a[0])*vz - (z-a[2])*vx) / det
+    v = ((z-a[2])*ux - (x-a[0])*uz) / det
+    if u >= 0 and v >= 0 and u+v <= 1:
+        return a[1] + u*(b[1]-a[1]) + v*(c[1]-a[1])
+    return None
+
+
 def project_gate(marker, triangles):
     # The midpoint of a wide, cambered gate may be above the surface.
     # Sample just inside the section and discard markers over a void.
@@ -90,16 +102,9 @@ def project_gate(marker, triangles):
     for distance in (1.8, 3.5, 0.5):
         px, pz = x - distance*math.sin(yaw), z - distance*math.cos(yaw)
         for a, b, c in triangles:
-            ux, uz, vx, vz = b[0]-a[0], b[2]-a[2], c[0]-a[0], c[2]-a[2]
-            det = ux*vz - uz*vx
-            if abs(det) < 0.0001:
-                continue
-            u = ((px-a[0])*vz - (pz-a[2])*vx) / det
-            v = ((pz-a[2])*ux - (px-a[0])*uz) / det
-            if u >= 0 and v >= 0 and u+v <= 1:
-                height = a[1] + u*(b[1]-a[1]) + v*(c[1]-a[1])
-                if abs(height-y) < 3:
-                    return px, height, pz, yaw
+            height = height_at(px, pz, a, b, c)
+            if height is not None and abs(height-y) < 3:
+                return px, height, pz, yaw
     return None
 
 
@@ -254,10 +259,78 @@ def race_line(parts):
     return [(i, gates[i]) for i in ordered]
 
 
+def restart_center(vertices, faces):
+    """Mean of all eligible triangle corners, including repeated vertices.
+
+    The game adds 25600 horizontally before integer division. This matters
+    for rounding negative coordinates.
+    """
+    corners = [vertices[n] for face in faces if face[0] >> 16 < 40 for n in face[1:4]]
+    if not corners:
+        return None
+    result = []
+    for axis, scale, shift in ((0, XZ, 25600), (1, Y, 0), (2, XZ, 25600)):
+        total = sum(round(p[axis]/scale)+shift for p in corners)
+        result.append(round((math.trunc(total/len(corners))-shift)*scale, 3))
+    return result
+
+
+def crosses_route(a, b, route):
+    """Exclude a barrier across a driveable segment on the same deck."""
+    dx, dz = b[0]-a[0], b[2]-a[2]
+    for (_, p), (_, q) in zip(route, route[1:]+route[:1]):
+        x, z = q[0]-p[0], q[2]-p[2]
+        det = x*dz-z*dx
+        if abs(det) < 1e-6:
+            continue
+        t = ((a[0]-p[0])*dz-(a[2]-p[2])*dx)/det
+        u = ((a[0]-p[0])*z-(a[2]-p[2])*x)/det
+        if 0 <= t <= 1 and 0 < u < 1 and abs(p[1]+t*(q[1]-p[1])-a[1]-u*(b[1]-a[1])) < 2:
+            return True
+    return False
+
+
+def roadside(a, b, inside, faces):
+    # SRF scenery often has different tessellation than the road. Look
+    # immediately outside the edge, retrying only across narrow voids.
+    dx, dz = b[0]-a[0], b[2]-a[2]
+    length = math.hypot(dx, dz)
+    side = math.copysign(1, dx*(inside[2]-a[2])-dz*(inside[0]-a[0]))
+    x1, x2 = sorted((a[0], b[0]))
+    z1, z2 = sorted((a[2], b[2]))
+    local = [face for left, right, low, high, face in faces
+             if left <= x2+1 and right >= x1-1 and low <= z2+1 and high >= z1-1]
+    for t in (0.1, 0.25, 0.5, 0.75, 0.9):
+        y = a[1]+t*(b[1]-a[1])
+        for offset in (0.16, 0.5, 0.9):
+            x = a[0]+t*dx+side*offset*dz/length
+            z = a[2]+t*dz-side*offset*dx/length
+            hits = [(abs(h-y), code) for code, p, q, r in local
+                    if (h := height_at(x, z, p, q, r)) is not None]
+            if hits:
+                gap, code = min(hits)
+                if gap >= 1.5 or code not in (80, 90):
+                    return False
+                break
+        else:
+            return False
+    return True
+
+
+def contact_edge(a, b, inside, codes, route, faces):
+    # 110/131 depend on the active deck. Never infer a new wall there.
+    if codes & {110, 131} or math.hypot(a[0]-b[0], a[2]-b[2]) < 0.1:
+        return False
+    if codes and not codes & {80, 90}:
+        return False
+    return not crosses_route(a, b, route) and (bool(codes) or roadside(a, b, inside, faces))
+
+
 def geometry(files, name=None):
     positions, texture, road, rails = bytearray(), [], bytearray(), bytearray()
     pages, start, gates = 0, None, []
-    sides, borders, entries = {}, set(), []
+    sides, borders, entries = set(), {}, []
+    pavement, sectors, terrain = {}, [], []
     parts = [(k, g, v, list(f)) for k, g, v, f in sections(files)]
     refs = surface_refs(files, parts) if "srf" in files else None
     motion = paths(files, len(parts)) if "pos" in files else {}
@@ -302,21 +375,27 @@ def geometry(files, name=None):
                 texture.append((u_atlas, page//4 + y/65536))
             if refs is not None and (section, number) not in refs:
                 continue
+            if refs is not None:
+                xs, _, zs = zip(p, q, r)
+                terrain.append((min(xs), max(xs), min(zs), max(zs), (surface, p, q, r)))
             if kind <= 8 and surface < 78:
                 materials.append(surface)
+                sectors.append(section)
                 road.extend(triangle)
                 triangles.append((p, q, r))
-            # Guard only longitudinal pavement edges adjoining scenery.
-            # Unconnected edges at jumps or across a fork stay open.
-            for x, y in ((p, q), (q, r), (r, p)):
+            # Keep jump gaps and shared edges between two road faces open.
+            for x, y, inside in ((p, q, r), (q, r, p), (r, p, q)):
                 edge = tuple(sorted((x, y)))
                 if surface >= 78:
-                    borders.add(edge)
-                elif gate:
+                    borders.setdefault(edge, set()).add(surface)
+                elif kind <= 8:
+                    pavement[edge] = None if edge in pavement else inside
+                    if not gate:
+                        continue
                     dx, dz = x[0]-y[0], x[2]-y[2]
                     along = abs(dx*math.sin(yaw) + dz*math.cos(yaw))
                     if along > 0.68 * math.hypot(dx, dz):
-                        sides[edge] = sides.get(edge, 0)+1
+                        sides.add(edge)
         entries.append((kind, marker, triangles))
         if marker and kind in (0, 1, 2, 4, 5, 6):
             safe = project_gate(marker, triangles)
@@ -324,8 +403,12 @@ def geometry(files, name=None):
                 start = safe
             elif safe:
                 gates.append(safe)
-    for (a, b), count in sides.items():
-        if count == 1 and (a, b) in borders:
+    route = race_line(parts) if refs is not None or moving else []
+    for (a, b), inside in pavement.items():
+        if inside is None:
+            continue
+        codes = borders.get((a, b), set())
+        if (codes and (a, b) in sides) or (refs is not None and contact_edge(a, b, inside, codes, route, terrain)):
             c, d = (a[0], a[1]+1.4, a[2]), (b[0], b[1]+1.4, b[2])
             rails.extend(struct.pack("<18f", *a, *b, *c, *b, *d, *c))
     if not start or not road:
@@ -340,7 +423,6 @@ def geometry(files, name=None):
     data = header + markers + positions + uv + road + rails + pixels
     if refs is None and not moving:
         return data
-    route = race_line(parts)
     if name == "canada":
         # Lightning is spawned relative to the PLC origin of a road sector.
         # Keep the same order as the racing line, including reordered forks.
@@ -350,7 +432,14 @@ def geometry(files, name=None):
     extra = struct.pack("<II", len(route), len(sources))
     extra += b"".join(struct.pack("<3f", *pt) for _, pt in route)
     extra += b"".join(struct.pack("<I3f", *pt) for pt in sources)
-    return (b"VQT3" + data[4:] + materials + struct.pack("<I", len(moving))
+    for i, _ in route:
+        center = restart_center(*parts[i][2:])
+        if center is None:
+            raise ValueError("Keine Rücksetzfläche im Streckenabschnitt")
+        extra += struct.pack("<3f", *center)
+    order = {section: i for i, (section, _) in enumerate(route)}
+    extra += struct.pack(f"<{len(sectors)}h", *(order.get(s, -1) for s in sectors))
+    return (b"VQT4" + data[4:] + materials + struct.pack("<I", len(moving))
             + b"".join(moving) + extra)
 
 

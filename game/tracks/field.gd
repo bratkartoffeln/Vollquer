@@ -21,6 +21,7 @@ var delay := PackedFloat32Array([0])
 var guard := PackedFloat32Array([0])
 var profiles := PackedFloat32Array()
 var completed := 0
+var quarters := 0
 var cutoff := 0
 var eliminated := false
 var bomb := -1
@@ -87,8 +88,29 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool) -> void:
 func rating(i: int, key: int) -> float:
 	return 0.65 if profiles.is_empty() else profiles[(i-1)*6+key]
 
+# The original uses integer quarters of the section count. In particular,
+# the last few sections of an uneven route do not start a new quarter.
+func track_player(distance: float) -> void:
+	var start := completed*line.length
+	var finish := start+line.length
+	var count := line.lengths.size()-1
+	var width := count >> 2
+	if distance >= finish:
+		# Progress is continuous across the last segment, even when a
+		# respawn or a low sampling rate skips the final gate position.
+		if width and quarters != 3:
+			distance -= line.length
+		quarters = 0
+	elif distance >= start and width and quarters < 3:
+		var section := line.lengths.bsearch(distance-start,false)-1
+		var lower := (quarters+1)*width
+		if section >= lower and section < lower+width:
+			quarters += 1
+	progress[0] = distance
+
 func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool) -> void:
-	progress[0] = line.project(car.position,progress[0])
+	if car.visible:
+		track_player(line.project(car.position,progress[0]))
 	var now := level.clock
 	for i in order:
 		if i == 0:

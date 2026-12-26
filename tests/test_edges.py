@@ -1,6 +1,6 @@
 """Synthetic checks of the offline edge report."""
 import unittest
-from tools import check_edges as edges
+from tools import check_edges as edges, import_levels
 
 
 class EdgeTests(unittest.TestCase):
@@ -31,6 +31,6 @@ class EdgeTests(unittest.TestCase):
     def test_center_uses_repeated_corners_and_integer_world_offsets(self):
         points = [(0, 0, 0), (-0.045, -0.021, 0), (0, 0, 0.045), (0.18, 0, 0.09)]
         faces = [(0, 0, 1, 2), (24 << 16, 0, 2, 3), (80 << 16, 0, 3, 3)]
-        self.assertEqual(edges.restart_center(points, faces), [0, 0, 0])
-        self.assertEqual(edges.restart_center(points, faces[:1]), [-0.045, 0, 0])
-        self.assertIsNone(edges.restart_center(points, faces[-1:]))
+        self.assertEqual(import_levels.restart_center(points, faces), [0, 0, 0])
+        self.assertEqual(import_levels.restart_center(points, faces[:1]), [-0.045, 0, 0])
+        self.assertIsNone(import_levels.restart_center(points, faces[-1:]))

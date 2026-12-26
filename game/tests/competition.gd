@@ -14,6 +14,20 @@ func snap(title: String) -> void:
 	await process_frame
 	capture(title)
 
+func checkpoints(line: Line) -> void:
+	var field := preload("../tracks/field.gd").new()
+	field.line = line
+	var width := (line.lengths.size()-1) >> 2
+	field.track_player(line.lengths[2*width])
+	field.track_player(line.lengths[3*width])
+	field.track_player(line.length+1)
+	check(field.progress[0]<2 and field.quarters==0,"Fehlendes zweites Viertel")
+	for i in range(1,4):
+		field.track_player(line.lengths[width*i])
+		check(field.quarters==i,"Abschnittsviertel %d" % i)
+	field.track_player(line.length+1)
+	check(field.progress[0]>line.length and field.quarters==0,"Gewertete Überfahrt")
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() and not args[0].begins_with("--"):
@@ -31,6 +45,7 @@ func run() -> void:
 	for i in 7:
 		drive.choose(i)
 		var line := Line.new(drive.level.route)
+		checkpoints(line)
 		var distance := 0.0
 		var forward := -drive.car.basis.z
 		check(forward.dot(line.direction(0))>0.5,"Startausrichtung %d" % i)

@@ -20,7 +20,9 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.19 · Gewitter und Fahrspuren](reports/0.0.19/README.md) ergänzt das Blitzmodell, die Gewitterzone und den Vulkantakt aus der deutschen Windows-Fassung. Im lokalen Duell sehen beide Fahrer dieselben Blitze, Bremsspuren und Turbosterne.
 
-[0.0.20 · Absturzstellen](reports/0.0.20/README.md) prüft 3.284 Fahrbahnkanten. Für 285 Kanten ist ein Absturz nachgewiesen. Die Zuordnung von Begrenzungen und die Rücksetzlogik der Windows-Fassung sind untersucht. Änderungen am Fahrverhalten stehen aus.
+[0.0.20 · Absturzstellen](reports/0.0.20/README.md) prüft 3.284 Fahrbahnkanten. Für 285 Kanten ist ein Absturz nachgewiesen. Die Zuordnung von Begrenzungen und die Rücksetzlogik der Windows-Fassung sind untersucht. Die Fahrphysik blieb in dieser Untersuchung unverändert.
+
+[0.0.21 · Streckenränder und Rückkehr](reports/0.0.21/README.md) ergänzt 241 Begrenzungen, die Rückkehr zwei Abschnitte weiter auf der Hauptroute und die Rundenprüfung nach Abschnittsvierteln. Die Originaldaten bleiben lokal. Für die vollständige Rekonstruktion sind unter anderem Nebenwege und die Behandlung mehrerer Fahrbahnebenen offen.
 
 ## Arbeitsliste
 

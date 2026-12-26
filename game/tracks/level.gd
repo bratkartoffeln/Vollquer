@@ -1,5 +1,5 @@
 extends Node3D
-## Data-only VQT1–3 sidecar. No ResourceLoader access to external files.
+## Data-only VQT1–4 sidecar. No ResourceLoader access to external files.
 const Moving = preload("moving.gd")
 var actors: Array[Moving] = []
 var clock := 0.0
@@ -17,6 +17,9 @@ var route := PackedVector3Array()
 var sources := PackedVector3Array()
 var source_types := PackedInt32Array()
 var road := PackedVector3Array()
+var sectors := PackedInt32Array()
+var centers := PackedVector3Array()
+var retry_x := -0.9
 
 static var source_folder := ""
 
@@ -65,7 +68,7 @@ func build(index: int, mirror := false) -> bool:
 	if not file or file.get_length() < 28:
 		return false
 	var version := file.get_buffer(4).get_string_from_ascii()
-	if version not in ["VQT1","VQT2","VQT3"]:
+	if version not in ["VQT1","VQT2","VQT3","VQT4"]:
 		return false
 	var rows := file.get_32()
 	var faces := file.get_32()
@@ -133,10 +136,11 @@ func build(index: int, mirror := false) -> bool:
 				return false
 			actors.append(actor)
 			add_child(actor)
-		if version == "VQT3":
+		if version in ["VQT3","VQT4"]:
 			var n := file.get_32()
 			var effects := file.get_32()
-			if n < 1 or n > 2048 or effects > 512 or file.get_position()+12*n+16*effects != file.get_length():
+			var extra := 12*n+2*ground if version=="VQT4" else 0
+			if n < 1 or n > 2048 or effects > 512 or file.get_position()+12*n+16*effects+extra != file.get_length():
 				return false
 			for i in n+effects:
 				if i >= n:
@@ -148,6 +152,17 @@ func build(index: int, mirror := false) -> bool:
 					route.append(v)
 				else:
 					sources.append(v)
+			if version=="VQT4":
+				for i in n:
+					var v := Vector3(file.get_float(),file.get_float(),file.get_float())
+					if not v.is_finite() or v.length() > 10000:
+						return false
+					centers.append(v)
+				for i in ground:
+					var id := file.get_16()
+					if id != 65535 and id >= n:
+						return false
+					sectors.append(-1 if id==65535 else id)
 		if file.get_position() != file.get_length():
 			return false
 	if mirror:
@@ -156,14 +171,20 @@ func build(index: int, mirror := false) -> bool:
 			for i in array.size():
 				array[i].x *= -1
 	var patches := {}
+	var sector_ids := {}
 	for i in ground:
 		var code := int(surfaces[i])%10 if surfaces.size() else 0
 		if not patches.has(code):
 			patches[code] = PackedVector3Array()
+			sector_ids[code] = PackedInt32Array()
+		if sectors.size():
+			sector_ids[code].append(sectors[i])
 		patches[code].append_array(road.slice(i*3,i*3+3))
 	for code in patches:
 		var body := Circuit.collision(self,"Tarmac",patches[code],1,true)
 		body.set_meta("surface_code",code)
+		if sectors.size():
+			body.set_meta("sectors",sector_ids[code])
 	if walls:
 		Circuit.collision(self,"Bande",rails,4)
 	if coords.is_empty():
@@ -181,8 +202,38 @@ func build(index: int, mirror := false) -> bool:
 	add_child(terrain)
 	return true
 
+# Resolve only on a crash. A wheel contact identifies the last road triangle
+# even where two decks overlap or a shortcut runs beside the main route.
+func sector_at(contact: Vector3) -> int:
+	if not contact.is_finite() or sectors.size()*3 != road.size():
+		return -1
+	var offset := Vector3.UP*0.12
+	for i in sectors.size():
+		var j := 3*i
+		if Geometry3D.segment_intersects_triangle(contact+offset,contact-offset,
+				road[j],road[j+1],road[j+2]) != null:
+			return sectors[i]
+	return -1
+
+func recovery(sector: int) -> Variant:
+	if sector < 0 or sector >= route.size() or centers.size()!=route.size():
+		return null
+	var target := sector+2 if sector+2 < route.size() else 0
+	var forward := (route[(target+1)%route.size()]-route[target]).slide(Vector3.UP)
+	if forward.is_zero_approx():
+		return null
+	var space := get_world_3d().direct_space_state
+	for dx: float in [0.0,retry_x]:
+		var p := centers[target]+Vector3.RIGHT*dx
+		var ray := PhysicsRayQueryParameters3D.create(p+Vector3.UP*2.99,p-Vector3.UP*3,1)
+		var hit := space.intersect_ray(ray)
+		if hit and hit.normal.y>0.45:
+			return Transform3D(Basis.looking_at(forward),hit.position)
+	return null
+
 func reflect_layout() -> void:
-	for array: PackedVector3Array in [points,road,lips,landings,route,sources]:
+	retry_x *= -1
+	for array: PackedVector3Array in [points,road,lips,landings,route,sources,centers]:
 		for i in array.size():
 			array[i].x *= -1
 	for array: PackedFloat32Array in [angles,directions]:

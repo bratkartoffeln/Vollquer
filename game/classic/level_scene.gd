@@ -13,6 +13,8 @@ func prepare(mirrored: bool) -> bool:
 	points = _points($ResetPoints)
 	angles = reset_angles.duplicate()
 	route = _points($RacingLine)
+	if has_node("Recovery"):
+		centers = _points($Recovery)
 	surfaces = surface_ids
 	if points.is_empty() or points.size()!=angles.size() or route.size()<3:
 		return false
@@ -51,6 +53,7 @@ func prepare(mirrored: bool) -> bool:
 			var faces := shape.get_faces()
 			if not rails:
 				road.append_array(node.transform*faces)
+				sectors.append_array(node.get_meta("sectors",PackedInt32Array()))
 			if mirrored:
 				for i in faces.size():
 					faces[i].x *= -1
