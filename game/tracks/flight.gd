@@ -174,10 +174,45 @@ func hits_rock(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, sp
 	var deep := was_on_rock and ground-at.y>STEP_UP
 	return rear_on_rock() or (((rocks & 3)!=0 or deep) and is_finite(prior) and ground-prior>STEP_UP)
 
+# At a landing the nose can already have brushed a rail while the
+# centre of the body is clear. The velocity changes before touchdown.
+func rail(space: PhysicsDirectSpaceState3D, road: Vector3, heading: float, velocity: Vector3,
+		elapsed: float) -> Vector3:
+	var base := road+Vector3.UP*(30*UNIT)
+	var ray := PhysicsRayQueryParameters3D.create(base,base,4)
+	var reach := 1+velocity.length()*3.6/220
+	for i in [2,3]:
+		var side: int = 1<<(3-i) # Map the front corner to its rear partner.
+		if rail_side & side:
+			continue
+		ray.to = base+corners[i].rotated(Vector3.UP,heading)*reach
+		var hit := space.intersect_ray(ray)
+		if not hit:
+			continue
+		var normal: Vector3 = hit.normal
+		var speed := -velocity.dot(normal)
+		if speed<=0:
+			continue
+		# Estimated from the three Canadian bus runs. Resolve the
+		# normal component only and keep the heading continuous.
+		var before := velocity
+		velocity += normal*speed*0.92
+		var angle := before.signed_angle_to(velocity,Vector3.UP)
+		var turn := angle*8.0
+		yaw -= turn*elapsed
+		spin += turn
+		rail_side |= side
+		break
+	return velocity
+
 func rear_on_rock() -> bool:
 	# After a side impact the trailing corner on that side can still
 	# catch the edge, even if the other corner has cleared the gap.
 	return (rocks & 3)==3 or (rocks & rail_side)!=0
+
+# Closed form of d += 0.2, y -= d, interpolated between 72 Hz ticks.
+static func fall(drop: float, steps: float) -> float:
+	return (drop+GRAVITY*(steps+1)*0.5)*steps*UNIT
 
 func nose_at(steps: float) -> float:
 	# Test the previous angle before adding the last increment.

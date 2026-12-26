@@ -243,7 +243,12 @@ func step(dt: float) -> bool:
 			finish()
 			return false
 		return true
-	field.advance(dt,host.level,host.car,skill,mode==PURSUIT)
+	var before: Vector3 = host.car.position
+	var velocity := field.advance(dt,host.level,host.car,skill,mode==PURSUIT,
+		host.flight_velocity if host.jump>=0 else Vector3.INF)
+	if host.jump>=0:
+		host.flight_path += host.car.position-before
+		host.flight_velocity = velocity
 	if mode == TRIAL:
 		ghost_step()
 	if field.eliminated:
@@ -307,7 +312,13 @@ func _draw() -> void:
 		return
 	for i in field.order:
 		if i:
-			var pos: Vector2 = host.hud.project(field.cars[i].position)
+			var point := field.cars[i].position
+			if field.delay[i]>0 and host.hud.panel.sheet:
+				var age := roundi((Field.CRASH_DELAY-field.delay[i])*120)
+				if age<96 and host.camera.is_position_in_frustum(point):
+					var size := clampf(22.0/host.camera.position.distance_to(point),0.25,1.0)
+					host.hud.panel.blast(self,host.camera.unproject_position(point),age,size)
+			var pos: Vector2 = host.hud.project(point)
 			draw_circle(pos,4,Color("ff5137") if field.bomb==i else mint)
 	if state==GRID or time < 0.7:
 		box(504,198,272,93)

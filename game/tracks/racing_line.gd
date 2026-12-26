@@ -26,8 +26,7 @@ class Road:
 				continue
 			for k in level.landings.size():
 				if level.landings[k].distance_to(points[j])<4:
-					var lip := Geometry3D.get_closest_point_to_segment(level.lips[k],points[j-1],points[j])
-					ramps[j-1] = lengths[j-1]+lip.distance_to(points[j-1])*scale
+					ramps[j-1] = k
 					break
 
 var main := Road.new()
@@ -125,14 +124,7 @@ func direction(d: float, mask := 0) -> Vector3:
 
 func pose(d: float, lane: float, mask := 0) -> Transform3D:
 	var axes := Basis.looking_at(direction(d,mask))
-	var local := fposmod(d,length)
-	var road := road_at(local,mask)
-	var p := road.at(local)+axes.x*lane
-	var j := road.segment(local)
-	if road.ramps.has(j) and local>road.ramps[j]:
-		var t := inverse_lerp(road.ramps[j],road.lengths[j+1],local)
-		p.y += 14*t*(1-t)
-	return Transform3D(axes,p)
+	return Transform3D(axes,at(d,mask)+axes.x*lane)
 
 func project(point: Vector3, previous: float) -> float:
 	var best := INF
