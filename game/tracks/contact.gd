@@ -1,5 +1,7 @@
 extends RefCounted
 ## Planar collision of the four body edges in the Windows driving model.
+const Squash = preload("squash.gd")
+const Car = preload("../drive/kiesel.gd")
 const Fleet = preload("fleet.gd")
 const UNIT := 0.045/0.04596
 const TRAVEL := preload("handling.gd").TRAVEL
@@ -14,6 +16,7 @@ class Body:
 	var pose: Transform3D
 	var velocity: Vector3
 	var spin := 0.0
+	var down := 0.0
 	var active := true
 	var impact := 0.0
 	var point := Vector3.ZERO
@@ -26,11 +29,20 @@ class Body:
 		# parts in bounds for traffic, the recovery checks and the effects.
 		hull = AABB(shell.position*1.1,shell.size*1.1)
 
-	func read_player(car: RigidBody3D, height: float) -> void:
-		active = car.visible and not car.freeze
-		pose = car.transform.translated_local(Vector3.DOWN*height)
-		velocity = car.linear_velocity
-		spin = car.angular_velocity.y
+	func read_player(car: Car, airborne := Vector3.INF) -> void:
+		active = car.visible and not car.flattened()
+		if airborne.is_finite():
+			# During a jump Drive moves the frozen car around a world-up pivot.
+			pose = car.transform.translated(Vector3.DOWN*car.height)
+			velocity = airborne
+			spin = car.flight.spin
+			down = car.flight.rate*car.flight.UNIT/car.flight.STEP
+		else:
+			active = active and not car.freeze
+			pose = car.transform.translated_local(Vector3.DOWN*car.height)
+			velocity = car.linear_velocity
+			spin = car.angular_velocity.y
+			down = -velocity.y
 
 	func write_player(car: RigidBody3D, height: float) -> void:
 		car.position = pose.origin+pose.basis.y*height
@@ -58,6 +70,15 @@ class Body:
 		velocity += normal*(change*TRAVEL)
 		spin += change*turn
 		pose.origin += normal*signf(change)*SEPARATION
+
+# At very close range the smaller downward velocity loses. The second
+# slot loses a tie. The normal impulse still applies to this first pair.
+static func pinned(a: Body, b: Body) -> Body:
+	if not a.active or not b.active or absf(a.pose.origin.y-b.pose.origin.y)>=70*0.021:
+		return null
+	if not Squash.near(a.pose.origin,b.pose.origin,Squash.HIT):
+		return null
+	return a if a.down<b.down else b
 
 static func penetration(a: Body, b: Body) -> Vector3:
 	if not a.active or not b.active:

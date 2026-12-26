@@ -113,6 +113,11 @@ def assets(source, intermediate, output):
             png(output / (path.stem+".png"), 1024, 256*rows, data[offset:offset+rows*1048576])
         if path.name == "cars.vqc":
             png(output / "cars.png", 1024, 512, data[-2097152:])
+        if path.name == "soot.vqa":
+            rgba = bytearray(b"\x00"*(len(data)*4))
+            rgba[3::4] = data
+            png(output / "soot.png", 256, 128, bytes(rgba))
+            continue
         if path.name == "splash.vqa":
             rgba = bytearray(b"\xff"*(len(data)*4))
             rgba[3::4] = data

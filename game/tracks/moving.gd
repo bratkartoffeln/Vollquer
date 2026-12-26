@@ -154,9 +154,9 @@ func contact(car: Car, box: AABB) -> bool:
 		# Drive takes over the vehicle along this avalanche's POS samples.
 		pass
 	elif kind in [303,304,357]:
-		car.systems.squash()
-		car.linear_velocity *= 0.72
-		car.systems.shield_until = car.systems.flattened_until+36
+		if car.flattened():
+			return false
+		car.squash()
 	else:
 		car.systems.wreck("Hindernis getroffen")
 	hits += 1

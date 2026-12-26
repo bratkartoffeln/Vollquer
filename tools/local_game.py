@@ -315,6 +315,13 @@ def game_assets(original, output, moves=None, game=None):
     updates[output / "motors.vqa"] = engine_bank(original)
     updates[output / "tyres.vqa"] = tyre_bank(sounds, exe)
     updates[output / "boost.wav"] = (sounds / "Boost/00_boost.wav").read_bytes()
+    for target, name in (("squash", "06_mos"), ("spring", "07_omos")):
+        updates[output / (target+".wav")] = (sounds / "COLL" / (name+".wav")).read_bytes()
+    smoke = (original / "GENERAL/DARKSMOK.TEX").read_bytes()
+    if len(smoke) != 256*128 or set(smoke) - {0, *range(34, 45)}:
+        raise ValueError("Unbekannte Rauchgrafik")
+    # Eight 64 x 64 smoke sprites. Index zero is completely transparent.
+    updates[output / "soot.vqa"] = bytes((45-pixel)*22 if pixel else 0 for pixel in smoke)
     updates[output / "bump.wav"] = effect_sound((sounds / "COLL/03_duns.pat").read_bytes())
     updates[output / "metal.wav"] = effect_sound((sounds / "COLL/00_me_me.pat").read_bytes())
     updates[output / "splash.wav"] = effect_sound((sounds / "COLL/05_wadea.pat").read_bytes())

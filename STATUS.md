@@ -62,6 +62,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.40 · Fahrzeugkontakte](reports/0.0.40/README.md) rekonstruiert den Trefferpunkt und die Änderungen von Geschwindigkeit und Drehung beider Wagen. Die unmittelbare Reaktion stimmt bei 93 gemessenen Kontakten in Kanada bis auf Rundungsfehler mit der Windows-Fassung überein. Das Einordnen der Gegner danach und die Darstellung der Splitter sind angenähert.
 
+[0.0.41 · Plattgedrückte Fahrzeuge](reports/0.0.41/README.md) ergänzt Landungen auf anderen Wagen und korrigiert die Dauer, das Aufspringen und die Radstellung bei einem Felsentreffer. Die Windows-Vergleichsfahrt fand in einer getrennten Testkopie von Gold Rush statt. Die Rauchdarstellung und das Verhalten auf abschüssiger Fahrbahn bleiben angenähert.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

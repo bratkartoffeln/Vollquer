@@ -13,6 +13,7 @@ var overlay := Control.new()
 var overlays: Array[Control] = []
 var winner := -1
 var paused := false
+const Squash = preload("../tracks/squash.gd")
 const Contact = preload("../tracks/contact.gd")
 var options := [0,0,1,3,true]
 
@@ -90,7 +91,7 @@ func _sync() -> void:
 		copy.visible = car.visible
 		copy.transform = car.transform
 		copy.position = players[i].camera.terrain*(copy.position-Vector3.UP*car.height)+car.basis.y*car.radius
-		copy.get_child(0).scale = car.shell.scale
+		Squash.model(copy,car.flattened())
 		for wheel in 4:
 			copy.get_child(wheel+1).rotation.x = car.rims[wheel].rotation.x
 
@@ -109,18 +110,33 @@ func _physics_process(dt: float) -> void:
 				player.car.freeze = true
 				_quiet(player)
 			return
-	var a := players[0].car
-	var b := players[1].car
-	var first := players[0].race.field.bodies[0]
-	var second := players[1].race.field.bodies[0]
-	first.read_player(a,a.height)
-	second.read_player(b,b.height)
+	var first := _body(players[0])
+	var second := _body(players[1])
+	var pinned := Contact.pinned(first,second)
 	if Contact.resolve(first,second):
 		if first.impact>0:
 			players[0].bump(first.point,first.impact,(first.velocity+second.velocity)*0.5)
-		first.write_player(a,a.height)
-		second.write_player(b,b.height)
+		_push(players[0],first)
+		_push(players[1],second)
+	if pinned:
+		players[0 if pinned==first else 1].car.squash()
 	_sync()
+
+func _body(game: Drive) -> Contact.Body:
+	var body := game.race.field.bodies[0]
+	body.read_player(game.car,game.flight_velocity*Contact.TRAVEL if game.jump>=0 else Vector3.INF)
+	return body
+
+func _push(game: Drive, body: Contact.Body) -> void:
+	var car := game.car
+	if game.jump<0:
+		body.write_player(car,car.height)
+		return
+	var before := car.position
+	car.position = body.pose.origin+Vector3.UP*car.height
+	game.flight_path += car.position-before
+	game.flight_velocity = body.velocity/Contact.TRAVEL
+	car.flight.redirect(body.spin,game.elapsed_time)
 
 func _quiet(player: Drive) -> void:
 	if player.fx:
