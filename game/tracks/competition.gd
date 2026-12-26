@@ -28,6 +28,8 @@ var countdown := 0.0
 var unlock := 0
 var config := ConfigFile.new()
 var save_path := "user://serie.cfg"
+var duel := false
+var show_ghost := true
 var ghost: Node3D
 var samples := PackedVector4Array()
 var recording := PackedVector4Array()
@@ -128,18 +130,18 @@ func start() -> void:
 	host.spawn(3+Fleet.ORDER[slot])
 	host.car.freeze = true
 	field = Field.new()
-	field.setup(host.level,host.fleet,Fleet.ORDER[slot],mode==TRIAL)
+	field.setup(host.level,host.fleet,Fleet.ORDER[slot],mode==TRIAL or duel)
 	if field.line.length < 50:
 		menu()
 		return
 	if mode != TRIAL:
-		host.car.position += host.car.basis.x*2.15
+		host.car.position += host.car.basis.x*(-2.15 if host.seat==2 else 2.15)
 		host.car.reset_physics_interpolation()
 	host.weather.enabled = obstacles or mode==CUP
 	for actor in host.level.actors:
 		if actor.kind in [300,302,303,304,305,357]:
 			actor.visible = host.weather.enabled
-	countdown = 3
+	countdown = host.fleet.rules.countdown_seconds if host.fleet.rules else 3.0
 	time = 0
 	lap_start = 0
 	last_lap = 0
@@ -165,7 +167,7 @@ func ghost_step() -> void:
 		var p: Vector3 = host.car.position-Vector3.UP*host.car.height
 		recording.append(Vector4(p.x,p.y,p.z,host.car.rotation.y))
 	var i := int(age*20)
-	ghost.visible = i+1<samples.size() and samples[i].is_finite() and samples[i+1].is_finite()
+	ghost.visible = show_ghost and i+1<samples.size() and samples[i].is_finite() and samples[i+1].is_finite()
 	if ghost.visible:
 		var a := samples[i]
 		var b := samples[i+1]
@@ -204,8 +206,9 @@ func finish() -> void:
 	elif mode == TRIAL:
 		result = "Bestzeit    %.2f s" % best
 	elif mode == CUP:
+		var rules: Fleet.Rules = host.fleet.rules
 		for i in field.order.size():
-			points[field.order[i]] += SCORE[i]
+			points[field.order[i]] += rules.places[i] if rules and rules.places.size()==6 else SCORE[i]
 		if track == 6 and points[0] == points.max():
 			result = "Meisterschaft gewonnen!"
 			if unlock == skill and skill<3:
@@ -263,7 +266,7 @@ func _draw() -> void:
 	if state == MENU:
 		box(280,97,720,512)
 		label(316,157,"VOLLQUER    /    RENNEN",33,mint)
-		var values := [MODES[mode],"Alle sieben" if mode==CUP else Level.TITLES[track],Fleet.NAMES[Fleet.ORDER[slot]],
+		var values := [MODES[mode],"Alle sieben" if mode==CUP else host.hud.titles[track],host.fleet.names[Fleet.ORDER[slot]],
 			"Ausscheidung" if mode==PURSUIT else str(laps),SKILL[skill] + ("   ·   Cup gewinnen" if not unlock else ""),
 			"Immer an" if mode==CUP else ("An" if obstacles else "Aus")]
 		for i in 6:
@@ -292,7 +295,7 @@ func _draw() -> void:
 			for j in rows.size():
 				var i: int = rows[j]
 				var suffix := "    %d Pkt." % points[i] if mode==CUP else ""
-				label(336,245+j*42,"%d    %s%s%s" % [j+1,Fleet.NAMES[field.models[i]],"   ·   Du" if i==0 else "",suffix],22,mint if i==0 else Color.WHITE)
+				label(336,245+j*42,"%d    %s%s%s" % [j+1,host.fleet.names[field.models[i]],"   ·   Du" if i==0 else "",suffix],22,mint if i==0 else Color.WHITE)
 		label(333,531,"Enter   Nächste Strecke       Esc   Menü" if mode==CUP and track<6 else "Enter   Rennmenü",21,gold)
 		return
 	for i in field.order:

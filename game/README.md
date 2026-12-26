@@ -43,6 +43,12 @@ Fahre über eine der drei farbigen Markierungen. **E** oder **X** setzt das Extr
 | GRIP | Profilband verbessert die Haftung auf Schotter drei Sekunden lang |
 | WIND | Windfang senkt den Luftwiderstand vier Sekunden lang um 30 Prozent |
 
+## Klassik als Godot-Projekt
+
+Im Repository mit `python3 tools/godot_classic.py /pfad/zu/godot --zip` ein neues Projekt aus `build/ignition/Klassik` erstellen. Mit `--source ~/Downloads/BLEIFUSS.FUN.tar.gz` ist auch der direkte Import des vollständigen Archivs möglich. Ein neuer Import benötigt einen freien Zielnamen, beispielsweise `--output build/Klassik-Godot-Neu`. Der Konverter überschreibt keine bearbeitete Fassung.
+
+Öffne anschließend **build/Klassik-Godot/project.godot**. Dieses Projekt enthält die konvertierten Szenen und alle für den Spielbetrieb genutzten Medien. [Steuerung und Bearbeitung](classic/README.md) und [Tests und Grenzen](../reports/0.0.15/README.md).
+
 ## Klassik und Rennserie
 
 Im Projektordner einmal `python3 tools/local_game.py ~/Downloads/BLEIFUSS.FUN.tar.gz` aufrufen. Das Werkzeug erwartet das vollständige deutsche Windows-Archiv mit Blei_win.exe, CARS, LEVELS, GENERAL, fonts und den Anzeigen im Stammverzeichnis. Die Quelldateien bleiben unter `build/ignition/Original`. Das Werkzeug führt keine Programmdatei aus.

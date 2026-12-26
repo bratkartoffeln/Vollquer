@@ -1,0 +1,162 @@
+extends Control
+## Two local views on a common physics clock. Each camera keeps its own terrain cutaway.
+const Drive = preload("../tracks/drive.gd")
+const Field = preload("../tracks/field.gd")
+const Fleet = preload("../tracks/fleet.gd")
+const Race = preload("../tracks/competition.gd")
+const COLORS := [Color("ffcc29"),Color("49edec")]
+const INK := Color("0d1926e8")
+var players: Array[Drive] = []
+var views: Array[SubViewport] = []
+var others: Array[Node3D] = []
+var overlay := Control.new()
+var winner := -1
+var paused := false
+var cooldown := 0.0
+var options := [0,0,1,3,true]
+
+func _ready() -> void:
+	options = get_tree().get_meta("duel",options)
+	for i in 2:
+		var frame := SubViewportContainer.new()
+		frame.position = Vector2(0,i*360)
+		frame.size = Vector2(1280,360)
+		frame.mouse_filter = MOUSE_FILTER_IGNORE
+		add_child(frame)
+		var view := SubViewport.new()
+		view.size = Vector2i(1280,360)
+		view.world_3d = World3D.new()
+		view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		frame.add_child(view)
+		views.append(view)
+		var game := Drive.new()
+		game.seat = i+1
+		game.race.duel = true
+		view.add_child(game)
+		if not game.fleet.rules:
+			push_error("Duell benötigt das konvertierte Projekt")
+			return
+		players.append(game)
+		game.hud.hide()
+		game.race.hide()
+		game.race.track = options[0]
+		game.race.slot = options[i+1]
+		game.race.laps = options[3]
+		game.race.obstacles = options[4]
+		game.race.start()
+		var other := Field.vehicle(game.fleet,Fleet.ORDER[options[2-i]])
+		game.add_child(other)
+		others.append(other)
+	add_child(overlay)
+	overlay.mouse_filter = MOUSE_FILTER_IGNORE
+	overlay.draw.connect(_display)
+	_sync()
+
+func _sync() -> void:
+	for i in 2:
+		var car := players[1-i].car
+		var copy := others[i]
+		copy.visible = car.visible
+		copy.transform = car.transform
+		copy.position += car.basis.y*(car.radius-car.height)
+		copy.get_child(0).scale = car.shell.scale
+		for wheel in 4:
+			copy.get_child(wheel+1).rotation.x = car.rims[wheel].rotation.x
+
+func _physics_process(dt: float) -> void:
+	if players.size()!=2 or paused or winner>=0:
+		return
+	_sync()
+	overlay.queue_redraw()
+	for i in 2:
+		if players[i].race.state==Race.RESULTS:
+			winner = i
+			if players[1-i].race.state==Race.RESULTS:
+				winner = 2
+			for view in views:
+				view.process_mode = PROCESS_MODE_DISABLED
+			for player in players:
+				player.car.freeze = true
+				_quiet(player)
+			return
+	cooldown -= dt
+	var a := players[0].car
+	var b := players[1].car
+	if cooldown>0 or a.freeze or b.freeze or not a.visible or not b.visible:
+		return
+	var diff := b.position-a.position
+	var local := diff*a.basis
+	if absf(local.x)<2.1 and absf(local.z)<3.9 and absf(local.y)<1.8:
+		var normal := diff.slide(Vector3.UP).normalized()
+		var push := clampf((a.linear_velocity-b.linear_velocity).dot(normal)*0.45,2,9)
+		a.linear_velocity -= normal*push
+		b.linear_velocity += normal*push
+		cooldown = 0.28
+
+func _quiet(player: Drive) -> void:
+	if player.fx:
+		for voice in player.fx.get_children():
+			if voice is AudioStreamPlayer:
+				voice.stop()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.is_echo():
+		return
+	var key: Key = event.keycode
+	if winner>=0 or paused:
+		if key==KEY_8 or (key==KEY_ESCAPE and winner>=0):
+			get_tree().remove_meta("duel")
+			get_tree().change_scene_to_file("res://classic/main.tscn")
+			return
+		if key==KEY_R or (winner>=0 and key==KEY_ENTER):
+			get_tree().reload_current_scene()
+			return
+	if winner>=0:
+		return
+	if key==KEY_ESCAPE or (paused and key==KEY_ENTER):
+		paused = not paused
+		for game in players:
+			game.race.input_key(KEY_ESCAPE)
+		overlay.queue_redraw()
+	elif not paused and key in [KEY_R,KEY_K]:
+		players[0 if key==KEY_R else 1].set_meta("reset_requested",true)
+
+func _label(x: float, y: float, title: String, size: int, color := Color.WHITE) -> void:
+	overlay.draw_string(ThemeDB.fallback_font,Vector2(x,y),title,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
+
+func _display() -> void:
+	overlay.draw_rect(Rect2(0,358,1280,4),INK)
+	for i in 2:
+		var game := players[i]
+		var race := game.race
+		var y := 360*i
+		overlay.draw_rect(Rect2(12,y+12,282,87),INK)
+		_label(26,y+40,"P%d    %s" % [i+1,game.fleet.names[game.model-3]],20,COLORS[i])
+		_label(26,y+67,"Runde %d/%d      %03d km/h" % [mini(race.laps,race.field.completed+1),race.laps,game.hud.speed],18)
+		overlay.draw_rect(Rect2(26,y+79,250,8),Color("354753"))
+		overlay.draw_rect(Rect2(26,y+79,2.5*game.hud.charge,8),COLORS[i])
+		overlay.draw_rect(Rect2(1124,y+12,144,144),INK)
+		var path := PackedVector2Array()
+		var origin := Vector2(1196,y+84)
+		var scale_by := game.hud.zoom*0.77
+		for p in race.field.line.points:
+			path.append(origin+(Vector2(p.x,p.z)-game.hud.center)*scale_by)
+		overlay.draw_polyline(path,Color("d8e9ee"),3,true)
+		for j in 2:
+			var p := players[j].car.position
+			overlay.draw_circle(origin+(Vector2(p.x,p.z)-game.hud.center)*scale_by,5,COLORS[j])
+		if game.hud.panel.boom>=0 and game.hud.panel.sheet:
+			var k := mini(15,game.hud.panel.boom/6)
+			var pos := game.camera.unproject_position(game.car.systems.crash_position)
+			overlay.draw_texture_rect_region(game.hud.panel.sheet,Rect2(pos+Vector2(-78,y-78),Vector2(156,156)),
+				Rect2(768+64*(k%4),64*(k>>2),64,64))
+		var msg := game.hud.info if game.hud.info else game.hud.hazard
+		if race.state==Race.GRID:
+			msg = str(ceili(race.countdown))
+		if msg:
+			_label(525,y+86,msg,24,COLORS[i])
+	if paused or winner>=0:
+		overlay.draw_rect(Rect2(350,289,580,142),INK)
+		var title := "Pause" if paused else ("Gleichstand" if winner==2 else "Spieler %d gewinnt!" % (winner+1))
+		_label(385,349,title,32,COLORS[0])
+		_label(385,398,("Enter   Weiter      " if paused else "")+"R   Neustart      8   Menü",21)

@@ -46,6 +46,7 @@ var last_snow := Vector3.ZERO
 const Line = preload("racing_line.gd")
 var free_line: Line
 var free_distance := 0.0
+var seat := 0
 
 func _ready() -> void:
 	var canvas := CanvasLayer.new()
@@ -63,24 +64,42 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless":
 		fx = Effects.new()
 		add_child(fx)
-		fx.import_sounds(Level.path(0).get_base_dir())
+		if Level.native():
+			fx.boost_sample.stream = load("res://assets/boost.wav")
+			fx.boost_sample.volume_db = -6
+			fx.crash_sample = load("res://assets/crash.wav")
+		else:
+			fx.import_sounds(Level.path(0).get_base_dir())
 	add_child(blast)
 	imported = fleet.load_file()
 	if imported:
 		model = 3+Fleet.ORDER[0]
 		hud.fleet = true
+	if fleet.rules and imported:
+		race.laps = fleet.rules.default_laps
+		hud.titles = fleet.rules.track_names
 	if data.load_files().is_empty():
 		for i in Level.FILES.size():
-			if FileAccess.file_exists(Level.path(i)) and choose(i):
+			if (Level.native() or FileAccess.file_exists(Level.path(i))) and choose(i):
 				if "--serie" in OS.get_cmdline_user_args():
 					race.menu()
 				return
 	hud.info = "Import fehlt oder ist beschädigt"
 
 func choose(i: int, mirror := false) -> bool:
-	var next := Level.new()
-	if not next.build(i,mirror):
-		next.free()
+	var next: Level
+	var loaded := false
+	if Level.native():
+		var scene := load(Level.path(i)) as PackedScene
+		if scene:
+			next = scene.instantiate() as Level
+			loaded = next and next.call("prepare",mirror)
+	else:
+		next = Level.new()
+		loaded = next.build(i,mirror)
+	if not loaded:
+		if next:
+			next.free()
 		hud.info = "Strecke %d nicht lesbar" % (i+1)
 		hud.queue_redraw()
 		return false
@@ -109,6 +128,8 @@ func spawn(i: int) -> void:
 	else:
 		stock = data.lookup("cars","V0%d" % (model+1)).value
 	if fx:
+		if fleet.rules:
+			fx.motor(fleet.sounds,model-3)
 		fx.explosions = 0
 		fx.launches = 0
 		fx.stamps.clear()
@@ -169,7 +190,7 @@ func restore() -> void:
 	air = 0
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_echo():
+	if seat or event.is_echo():
 		return
 	if event is InputEventKey and event.pressed and race.input_key(event.keycode):
 		return
@@ -301,7 +322,12 @@ func _physics_process(dt: float) -> void:
 	if race.eliminated_time >= 0 and race.state == Competition.RUNNING and not car.visible:
 		car.systems.tick += 1
 		return
-	if Input.is_action_just_pressed("reset_vehicle") and not snow and not flipping and car.visible \
+	var reset := Input.is_action_just_pressed("reset_vehicle")
+	if seat:
+		reset = has_meta("reset_requested")
+		if reset:
+			remove_meta("reset_requested")
+	if reset and not snow and not flipping and car.visible \
 			and (race.state == Competition.FREE or race.eliminated_time < 0):
 		restore()
 	if overview or inspect_car:
@@ -367,7 +393,15 @@ func _physics_process(dt: float) -> void:
 	frame.brake = Input.get_action_strength("brake")
 	frame.steer = Input.get_axis("steer_left","steer_right")
 	frame.handbrake = Input.is_action_pressed("handbrake")
-	s.power(Input.is_action_pressed("boost"),grounded,car.linear_velocity.length()*3.6)
+	var boost := Input.is_action_pressed("boost")
+	if seat:
+		var first := seat==1
+		frame.gas = float(Input.is_physical_key_pressed(KEY_W if first else KEY_UP))
+		frame.brake = float(Input.is_physical_key_pressed(KEY_S if first else KEY_DOWN))
+		frame.steer = float(Input.is_physical_key_pressed(KEY_D if first else KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A if first else KEY_LEFT))
+		frame.handbrake = Input.is_physical_key_pressed(KEY_SPACE if first else KEY_PERIOD)
+		boost = Input.is_physical_key_pressed(KEY_E if first else KEY_SHIFT)
+	s.power(boost,grounded,car.linear_velocity.length()*3.6)
 	frame.apply(car,dt)
 	if model == 3+8:
 		for i in [2,3]:
@@ -389,7 +423,7 @@ func _process(dt: float) -> void:
 	elif not overview:
 		camera.surge = 1.0 if car.systems.boosting else 0.0
 		camera.follow(dt,car.get_global_transform_interpolated().origin-Vector3.UP*car.height,
-			car.linear_velocity,car.reversing,null,car.contacts >= 2 and not flipping and not snow,Input.is_action_pressed("look_back"))
+			car.linear_velocity,car.reversing,null,car.contacts >= 2 and not flipping and not snow,not seat and Input.is_action_pressed("look_back"))
 	hud.racing = race.state != Competition.FREE
 	hud.has_races = race.available()
 	if fx:

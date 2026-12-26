@@ -18,7 +18,16 @@ var sources := PackedVector3Array()
 var source_types := PackedInt32Array()
 var road := PackedVector3Array()
 
+static var source_folder := ""
+
+static func native() -> bool:
+	return ResourceLoader.exists("res://classic/rules.tres")
+
 static func path(index: int) -> String:
+	if source_folder:
+		return source_folder.path_join(FILES[index]+".vqt")
+	if native():
+		return "res://levels/"+FILES[index]+".tscn"
 	var folder := OS.get_executable_path().get_base_dir().path_join("strecken")
 	if not FileAccess.file_exists("res://project.binary"):
 		folder = ProjectSettings.globalize_path("res://../build/strecken").simplify_path()
@@ -26,7 +35,7 @@ static func path(index: int) -> String:
 
 static func first() -> int:
 	for i in FILES.size():
-		if FileAccess.file_exists(path(i)):
+		if (native() and ResourceLoader.exists(path(i))) or FileAccess.file_exists(path(i)):
 			return i
 	return -1
 
@@ -95,15 +104,18 @@ func build(index: int, mirror := false) -> bool:
 	if vertices.is_empty() or road.is_empty() or rails.size() != walls*3:
 		return false
 	var coords := PackedVector2Array()
-	if DisplayServer.get_name() != "headless":
+	if source_folder or DisplayServer.get_name() != "headless":
 		coords.resize(vertices.size())
 		for i in coords.size():
 			coords[i] = Vector2(uv[2*i],uv[2*i+1])
 			if not coords[i].is_finite():
 				return false
-		var atlas := Image.create_from_data(1024,256*rows,false,Image.FORMAT_RGBA8,file.get_buffer(pixels))
 		paint.shader = preload("terrain.gdshader")
-		paint.set_shader_parameter("atlas",ImageTexture.create_from_image(atlas))
+		if source_folder:
+			paint.set_shader_parameter("atlas",load("res://assets/"+FILES[index]+".png"))
+		else:
+			var atlas := Image.create_from_data(1024,256*rows,false,Image.FORMAT_RGBA8,file.get_buffer(pixels))
+			paint.set_shader_parameter("atlas",ImageTexture.create_from_image(atlas))
 	file.seek(end)
 	if version != "VQT1":
 		if file.get_length() < end+ground+4:
@@ -139,20 +151,10 @@ func build(index: int, mirror := false) -> bool:
 		if file.get_position() != file.get_length():
 			return false
 	if mirror:
-		for array: PackedVector3Array in [points,vertices,road,rails,lips,landings,route,sources]:
+		reflect_layout()
+		for array: PackedVector3Array in [vertices,rails]:
 			for i in array.size():
 				array[i].x *= -1
-		for array: PackedFloat32Array in [angles,directions]:
-			for i in array.size():
-				array[i] *= -1
-		for actor in actors:
-			actor.position.x *= -1
-			actor.rest.x *= -1
-			actor.mirror = true
-			actor.scale.x *= -1
-			for i in actor.route.size():
-				actor.route[i].x *= -1
-				actor.angles[i] *= Vector3(1,-1,-1)
 	var patches := {}
 	for i in ground:
 		var code := int(surfaces[i])%10 if surfaces.size() else 0
@@ -178,3 +180,19 @@ func build(index: int, mirror := false) -> bool:
 	terrain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(terrain)
 	return true
+
+func reflect_layout() -> void:
+	for array: PackedVector3Array in [points,road,lips,landings,route,sources]:
+		for i in array.size():
+			array[i].x *= -1
+	for array: PackedFloat32Array in [angles,directions]:
+		for i in array.size():
+			array[i] *= -1
+	for actor in actors:
+		actor.position.x *= -1
+		actor.rest.x *= -1
+		actor.mirror = true
+		actor.scale.x *= -1
+		for i in actor.route.size():
+			actor.route[i].x *= -1
+			actor.angles[i] *= Vector3(1,-1,-1)

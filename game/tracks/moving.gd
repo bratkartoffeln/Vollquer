@@ -2,12 +2,13 @@ extends Node3D
 ## A placed mesh, either animated from POS samples or displaced on contact.
 const Car = preload("../drive/kiesel.gd")
 const FPS := 30.0
-var kind := 0
+@export var kind := 0
+@export_range(0.1,120.0) var frames_per_second := FPS
 var rest := Vector3.ZERO
 var route := PackedVector3Array()
-var angles := PackedVector3Array()
-var marked := PackedVector3Array()
-var bounds := AABB()
+@export_storage var angles := PackedVector3Array()
+@export_storage var marked := PackedVector3Array()
+@export_storage var bounds := AABB()
 var travel := Vector3.ZERO
 var thrown := 0.0
 var hits := 0
@@ -63,7 +64,7 @@ func read(file: FileAccess, vertices: PackedVector3Array, coords: PackedVector2A
 
 func move(time: float, dt: float) -> void:
 	if not route.is_empty():
-		var phase := fmod(time*FPS,route.size())
+		var phase := fmod(time*frames_per_second,route.size())
 		var i := int(phase)
 		var j := mini(i+1,route.size()-1)
 		position = route[i].lerp(route[j],phase-i)

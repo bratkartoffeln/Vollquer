@@ -1,0 +1,64 @@
+extends "../tracks/level.gd"
+## Rebuild runtime state from the edited scene. All paths are in level space.
+@export_storage var reset_angles: PackedFloat32Array
+@export_storage var surface_ids: PackedByteArray
+
+func _ready() -> void:
+	# F6 on a standalone asset opens that scene in the driving environment.
+	if get_tree().current_scene==self and ResourceLoader.exists("res://classic/rules.tres"):
+		get_tree().set_meta("preview_scene",scene_file_path)
+		get_tree().change_scene_to_file.call_deferred("res://classic/main.tscn")
+
+func prepare(mirrored: bool) -> bool:
+	points = _points($ResetPoints)
+	angles = reset_angles.duplicate()
+	route = _points($RacingLine)
+	surfaces = surface_ids
+	if points.is_empty() or points.size()!=angles.size() or route.size()<3:
+		return false
+	points[0] = $Start.position
+	angles[0] = $Start.rotation.y
+	for ramp in $Jumps.get_children():
+		lips.append(ramp.position)
+		landings.append(ramp.transform*ramp.get_node("Landing").position)
+		directions.append(ramp.rotation.y+ramp.get_node("Landing").rotation.y)
+	for emitter in $Mist.get_children():
+		sources.append(emitter.position)
+		source_types.append(emitter.get_meta("kind"))
+	paint = $Terrain.material_override.duplicate()
+	$Terrain.material_override = paint
+	for node in get_children():
+		if node is Moving:
+			actors.append(node)
+			node.rest = node.position
+			if node.has_node("Motion"):
+				node.route = _points(node.get_node("Motion"))
+				if node.route.size()!=node.angles.size():
+					return false
+				for i in node.route.size():
+					node.route[i] += node.position
+			if node.has_node("Model"):
+				node.get_node("Model").material_override = paint
+		elif node is StaticBody3D:
+			var rails: bool = node.collision_layer == 4
+			node.add_to_group("Bande" if rails else "Tarmac")
+			var collider := node.get_node("Collision") as CollisionShape3D
+			var shape := collider.shape as ConcavePolygonShape3D
+			var faces := shape.get_faces()
+			if not rails:
+				road.append_array(node.transform*faces)
+			if mirrored:
+				for i in faces.size():
+					faces[i].x *= -1
+				collider.shape = shape.duplicate()
+				collider.shape.set_faces(faces)
+	if mirrored:
+		$Terrain.scale.x *= -1
+		reflect_layout()
+	return not road.is_empty()
+
+func _points(path: Path3D) -> PackedVector3Array:
+	var result := PackedVector3Array()
+	for i in path.curve.point_count:
+		result.append(path.transform*path.curve.get_point_position(i))
+	return result

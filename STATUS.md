@@ -10,6 +10,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.14 · Klassik und Rennserie](reports/0.0.14/README.md) richtet eine geprüfte lokale Spielfassung mit der mitgelieferten Windows-Engine ein. Die Godot-Version ergänzt vier Einzelspielermodi, Originalanzeigen und Streckeneffekte. Eine vollständige Neuentwicklung aller Originalsysteme ist offen.
 
+[0.0.15 · Godot-Konvertierung](reports/0.0.15/README.md) erzeugt ein lokal editierbares, eigenständig exportierbares Godot-Projekt. Die vier Einzelspielermodi und das lokale Duell laufen ohne Wine. Die Projektdateien mit konvertierten Spieldaten sind lokal. Der Netzwerkmodus bleibt offen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
