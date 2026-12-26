@@ -30,7 +30,7 @@ var muted := false:
 			gauge.stop()
 			ghost_voice.stop()
 		muted = value
-const HIT_NAMES := ["bump","metal","squash","spring","gear","ready","click","landing","restart","tiny","ghost"]
+const HIT_NAMES := ["bump","metal","squash","spring","gear","ready","click","landing","restart","tiny","ghost","prop"]
 var ghost_voice := AudioStreamPlayer.new()
 var boost_sample := AudioStreamPlayer.new()
 var gauge := AudioStreamPlayer.new()
@@ -247,6 +247,10 @@ func bump(delta: Vector3, closing: float, hard: bool) -> void:
 func rail(delta: Vector3, closing: float) -> void:
 	if not muted and closing>5:
 		_hit("bump",int(minf(65536,(closing-5)*2500)*Voice.distance_gain(delta)))
+
+func prop_sound(delta: Vector3, closing: float) -> void:
+	if not muted and closing>10:
+		_hit("prop",int(minf(65536,(closing-10)*3000)*Voice.distance_gain(delta)))
 
 func press_sound(delta: Vector3, released: bool) -> void:
 	if not muted:

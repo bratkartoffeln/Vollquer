@@ -199,6 +199,21 @@ def race_classes(profile):
     return bytes(2)
 
 
+def prop_sound(data):
+    """Single 8-bit, delta-coded, non-looping XI sample at 0x429fee."""
+    if len(data) < 339 or not data.startswith(b"Extended Instrument: "):
+        raise ValueError("Unbekanntes Aufprallinstrument")
+    count, size, start, length, _, _, mode = struct.unpack_from("<HIII3B", data, 296)
+    if (count, start, length, mode) != (1, 0, 0, 0) or not 0 < size <= 262144 or len(data)-338 not in (size, size+1):
+        raise ValueError("Ungültige XI-Aufpralldaten")
+    pcm = bytes((value+128) % 256 for value in accumulate(data[338:338+size]))
+    out = io.BytesIO()
+    with wave.open(out, "wb") as stream:
+        stream.setparams((1, 1, 22050, size, "NONE", ""))
+        stream.writeframes(pcm)
+    return out.getvalue()
+
+
 def effect_sound(data):
     """One unsigned, unlooped GF1 sample from the collision or signal bank."""
     if len(data) <= 335 or not data.startswith(b"GF1PATCH110") or data[294]&7 != 2:
@@ -436,6 +451,9 @@ def game_assets(original, output, moves=None, game=None):
         raise ValueError("Unbekannte Rauchgrafik")
     # Eight 64 x 64 smoke sprites. Index zero is completely transparent.
     updates[output / "soot.vqa"] = bytes((45-pixel)*22 if pixel else 0 for pixel in smoke)
+    prop = sounds / "COLL/01_ME_JO.XI"
+    if prop.is_file():
+        updates[output / "prop.wav"] = prop_sound(prop.read_bytes())
     updates[output / "bump.wav"] = effect_sound((sounds / "COLL/03_duns.pat").read_bytes())
     updates[output / "metal.wav"] = effect_sound((sounds / "COLL/00_me_me.pat").read_bytes())
     updates[output / "splash.wav"] = effect_sound((sounds / "COLL/05_wadea.pat").read_bytes())
@@ -458,6 +476,12 @@ def game_assets(original, output, moves=None, game=None):
             updates[game / files["pos"].relative_to(original)] = track["pos"]
         folder = next(p for p in files["plc"].parent.iterdir() if p.name.lower()=="sound")
         updates[output / (name+".vqa")] = course_sounds(track, folder)
+        # 0x41d08b selects two loops by road section, outside the PLC emitters.
+        regional = {"canada": "00_rain.wav", "usa": "02_syrsa.wav"}.get(name)
+        if regional:
+            sample = next((p for p in folder.iterdir() if p.name.lower() == regional), None)
+            if sample:
+                updates[output / regional] = sample.read_bytes()
         layers, grid = [], []
         if "shd" in track and cubes:
             track["conv"] = levels.match_palette(track["col"], cubes)

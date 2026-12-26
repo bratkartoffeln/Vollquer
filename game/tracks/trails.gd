@@ -56,6 +56,43 @@ class Cloud:
 
 var clouds: Array[Cloud] = []
 
+# SRF probes run rear-left, rear-right, front-right, front-left.
+const PROBE := [3,2,0,1]
+const DROP_LIMIT := 200
+const DROP_LIFE := 60
+class Drop:
+	var at: Vector3
+	var velocity: Vector3
+	var time: float
+
+	func point(age: float) -> Vector3:
+		const DRAG := 983.0/1024
+		var distance := (1-pow(DRAG,age))/(1-DRAG)
+		var gravity := 0.5*153/1024*0.021*age*(age+1)
+		return at+velocity*Vector3(distance,age,distance)-Vector3.UP*gravity
+
+var spray: Array[Drop] = []
+var water_rng := RandomNumberGenerator.new()
+
+# Windows 0x43336f..0x43382d, two type 8 particles per wet corner at 36 Hz.
+func wet_tyre(code: int, point: Vector3, velocity: Vector3) -> void:
+	if code not in [6,16,26]:
+		return
+	var horizontal := velocity.slide(Vector3.UP)
+	var kmh := horizontal.length()*3.6/Car.Handling.TRAVEL
+	if kmh<=5:
+		return
+	for i in 2:
+		var drop := Drop.new()
+		drop.at = point
+		drop.time = now
+		drop.velocity = horizontal*(2.0/7/36)
+		drop.velocity += Vector3(water_rng.randf_range(-2,2)*0.045,
+			(1+kmh/15)*0.021,water_rng.randf_range(-2,2)*0.045)
+		if spray.size()>=DROP_LIMIT:
+			spray.pop_front()
+		spray.append(drop)
+
 class Chip:
 	var at: Vector3
 	var velocity: Vector3
@@ -193,6 +230,7 @@ func clear() -> void:
 	edges.clear()
 	marks.clear()
 	chips.clear()
+	spray.clear()
 	puffs.clear()
 	clouds.clear()
 	stars.clear()
@@ -206,6 +244,8 @@ func advance(dt: float) -> void:
 			clouds.remove_at(i)
 	while puffs and now-puffs[0].time>=SMOKE_LIFE:
 		puffs.pop_front()
+	while spray and (now-spray[0].time)*36>=DROP_LIFE:
+		spray.pop_front()
 	while chips and (now-chips[0].time)*CHIP_HZ>=CHIP_TICKS:
 		chips.pop_front()
 	while marks and now-marks[0].time>=LIFE:
@@ -264,6 +304,8 @@ func sample(car: Car, input: Frame, box: AABB) -> void:
 			if car.flight.grid:
 				code = car.flight.codes[3 if front else 0]
 				other_code = car.flight.codes[2 if front else 1]
+				if grounded and input.tick*3%10<3 and wheel.is_colliding():
+					wet_tyre(car.flight.codes[PROBE[i]],wheel.get_collision_point(),velocity)
 			active = grounded and sliding(local,car.angular_velocity.y,wheel.position.z,front,code,car.skid_ticks>0.00001)
 		if not active or velocity.length_squared()<2.25 or not wheel.is_colliding() or wheel.get_collision_normal().y<0.45:
 			last.erase(i)
@@ -433,6 +475,7 @@ func rival(id: int, node: Node3D, tick: int, velocity: Vector3,
 		var code := codes[3 if front else 0]
 		var wheel := node.get_child(i+1) as Node3D
 		var mount: Vector3 = wheel.get_meta("base_mount")
+		wet_tyre(codes[PROBE[i]],pose*Vector3(mount.x,0,mount.z),velocity)
 		if sliding(local,yaw_rate,mount.z,front,code,slip) and velocity.length_squared()>=2.25:
 			var p := pose*Vector3(mount.x,0,mount.z)
 			var ray := PhysicsRayQueryParameters3D.create(p+Vector3.UP*1.5,p-Vector3.UP*1.5,1)
@@ -474,6 +517,7 @@ func _process(_dt: float) -> void:
 func _draw_player(source, camera: Camera3D) -> void:
 	_draw_trails(source.marks,source.stars,source.now,camera)
 	_draw_chips(source.chips,source.now,camera)
+	_draw_spray(source.spray,source.now,camera)
 	_draw_bursts(source.explosions,camera)
 	if not composite:
 		_draw_clouds(source.clouds,source.now,camera)
@@ -610,6 +654,25 @@ func _draw_soot(smoke: Array[Star], time: float, camera: Camera3D) -> void:
 		for uv: Vector2 in UV:
 			batch.surface_set_uv((origin*64+Vector2(0.5,0.5)+uv*63)/Vector2(256,128))
 			batch.surface_add_vertex(point+camera.basis*Vector3(uv.x-0.5,0.5-uv.y,0)*(2+3*t))
+	if drawing:
+		batch.surface_end()
+
+func _draw_spray(drops: Array[Drop], time: float, camera: Camera3D) -> void:
+	var drawing := false
+	for drop in drops:
+		var age := (time-drop.time)*36
+		var point := terrain*drop.point(age)
+		if point.distance_squared_to(camera.position)>6400 or point.y<(terrain*drop.at).y:
+			continue
+		if not drawing:
+			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,rubber)
+			drawing = true
+		batch.surface_set_color(Color(0.78,0.91,1,0.8*(1-age/DROP_LIFE)))
+		var side := camera.basis.x*0.05
+		var top := camera.basis.y*0.1
+		batch.surface_add_vertex(point+top)
+		batch.surface_add_vertex(point-side-top)
+		batch.surface_add_vertex(point+side-top)
 	if drawing:
 		batch.surface_end()
 

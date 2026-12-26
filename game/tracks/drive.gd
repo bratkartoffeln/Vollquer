@@ -163,6 +163,10 @@ func choose(i: int, mirror := false) -> bool:
 	for actor in level.actors:
 		actor.rolling_rock = i==5 and actor.kind==300
 		actor.setup_model()
+		if actor.kind in [150,152,153,154]:
+			actor.grid = level.surface_grid
+			if fx:
+				actor.clatter.connect(_clatter)
 	trails.bind_palette(level.shade,level.layers.remap if level.layers else null)
 	hud.panel.bind(i,level.shade)
 	camera.bind_course(level)
@@ -244,6 +248,9 @@ func spawn(i: int) -> void:
 	restore()
 	if stay:
 		_inspect()
+
+func _clatter(at: Vector3, closing: float) -> void:
+	fx.prop_sound(at-car.position,closing)
 
 func _tiny_sound(at: Vector3) -> void:
 	fx.tiny_sound(at-car.position)
@@ -799,6 +806,16 @@ func _advance_course(dt: float, grid: bool) -> void:
 	for actor in level.actors:
 		actor.move(motion,dt)
 	weather.advance(car,level.clock,dt,drivers)
+	var slot := Level.SurfaceGrid.NO_SLOT
+	var probes := car.flight.road_slots
+	if probes.size()==4:
+		if probes[0]==probes[1]:
+			slot = probes[0]
+	elif signs.confirmed>=0:
+		slot = signs.current
+	if race.field and race.focus>0 and race.focus<race.field.racers.size():
+		slot = race.field.racers[race.focus].section
+	weather.precipitation.advance(weather.frame,slot)
 	var gear := car.selected_gear() if car.handling else (0 if car.reversing else (2 if hud.speed>=100 else 1))
 	hud.panel.advance(dt,gear,car.systems.energy,car.systems.boosting)
 
@@ -1019,6 +1036,7 @@ func _process(dt: float) -> void:
 	board.random_cd = race.random_cd
 	if fx and paused!=paused_audio:
 		paused_audio = paused
+		weather.precipitation.mix(fx.muted or seat==2,paused)
 		for voice in fx.get_children():
 			if voice is AudioStreamPlayer or voice is AudioStreamPlayer3D:
 				voice.stream_paused = paused
@@ -1088,6 +1106,8 @@ func _process(dt: float) -> void:
 		level.paint.set_shader_parameter("overview",overview)
 		level.update_layers()
 		fx.muted = overview or inspect_car or race.state in [Competition.RESULTS,Competition.MENU]
+		weather.precipitation.draw_weather(camera,not overview and not inspect_car)
+		weather.precipitation.mix(fx.muted or seat==2,paused)
 		if seat!=2 and not paused:
 			var listeners := drivers
 			if not seat:

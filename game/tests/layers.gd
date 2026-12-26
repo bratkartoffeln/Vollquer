@@ -191,7 +191,9 @@ func boards(index: int, mirror: bool) -> void:
 	for axis in sides:
 		if axis!=Vector2.ZERO:
 			count += 1
-	print(Level.FILES[index]," | Spiegel ",mirror," | Tafeln ",count/12)
+	var seams: int = model.get_meta("seams",0)
+	print(Level.FILES[index]," | Spiegel ",mirror," | Tafeln ",count/12," | Nähte ",seams)
+	check(seams==[46,39,47,67,42,31,66][index] and sides.size()==3*(drive.level.layers.faces+seams),"Geschlossene Geländenähte")
 	check(count%12==0,"Vollständige Schildseiten")
 	if index!=4:
 		return

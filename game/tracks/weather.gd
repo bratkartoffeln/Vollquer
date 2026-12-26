@@ -34,6 +34,7 @@ class Plume:
 		return (width+growth*age)*0.045/1024
 
 var plumes: Array[Plume] = []
+var precipitation := preload("precipitation.gd").new()
 var mist := preload("mist.gd").new()
 var enabled := true
 var struck := 0
@@ -72,6 +73,8 @@ static func bolt_model() -> ArrayMesh:
 	return model
 
 func setup(level: Level, index: int) -> void:
+	add_child(precipitation)
+	precipitation.setup(index,level.reflected)
 	mist.setup(level)
 	for i in level.sources.size():
 		if level.source_types[i]==301 and index==0:

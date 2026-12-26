@@ -927,10 +927,15 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 			if tick%4==0 and effect.returning.sparkling():
 				trails.recovery(node.transform,box)
 			continue
-		if finish_times[i]<0 and weather.enabled and guard[i]<=0 and node.visible and effect.airtime<=0 and effect.flight.jump<0:
-			if weather.hit(node.transform,box):
+		if finish_times[i]<0 and guard[i]<=0 and node.visible and effect.airtime<=0 and effect.flight.jump<0:
+			for prop in level.actors:
+				if prop.kind>=150 and prop.kind<=154 and prop.position.distance_squared_to(node.position)<100:
+					if prop.scatter(node.transform,box,bodies[i].velocity,bodies[i].spin):
+						bodies[i].velocity -= prop.recoil
+						bodies[i].spin += prop.yaw_impulse
+			if weather.enabled and weather.hit(node.transform,box):
 				react(i,301 if weather.bolt else 305)
-			else:
+			elif weather.enabled:
 				for actor in level.actors:
 					if actor.kind not in [300,302,303,304,357] or actor.position.distance_squared_to(node.position)>1600:
 						continue

@@ -50,8 +50,11 @@ func run() -> void:
 					check(size[size.max_axis_index()]<1.25*size[size.min_axis_index()],"Proportionen "+str(i))
 					check(mesh.get_instance_shader_parameter("rigid_roll")==true,"Drehung im Modellraum")
 					round_models += 1
-				else:
-					check(mesh.scale.is_equal_approx(Vector3.ONE),"Unverändertes Hindernis")
+				check(mesh.scale.is_equal_approx(Vector3(1,0.045/0.021,1)) and
+					mesh.get_instance_shader_parameter("rigid_roll")==true,"Maßstab vor der Drehung")
+				var before := mesh.basis*mesh.mesh.get_aabb().size
+				var rotation := Basis.from_euler(Vector3(PI/2,0.6,PI/4))
+				check(is_equal_approx(before.length(),(rotation*before).length()),"Starre Drehung")
 			if a.route.size():
 				animated += 1
 				a.move(1.0,0.0)
@@ -164,15 +167,34 @@ func snow() -> void:
 func markers() -> void:
 	drive.choose(6)
 	var cone := drive.level.actors.filter(func(a): return a.kind == 154)[0] as Moving
-	park(cone.rest)
-	drive.car.reset_at(cone.rest+Vector3.UP*0.2,12)
+	var start := cone.rest+Vector3.UP*(drive.car.height-0.2)+Vector3.BACK*(1.25-drive.footprint.position.z)
+	drive.car.reset_at(start,22)
+	drive.camera.reset(0)
+	drive.camera.ground_y = cone.rest.y
+	cone.launch_rng.seed = 77
 	drive.car.systems.shield_until = 0
 	await ticks(13)
-	check(cone.hits == 1 and cone.position.distance_to(cone.rest) > 0.3,"Markierung fliegt")
+	check(cone.hits == 1 and cone.position.distance_to(cone.rest)>1.5,"Markierung fliegt")
 	await process_frame
 	capture("huetchen")
-	await ticks(490)
-	check(cone.position == cone.rest,"Markierung kehrt zurück")
+	await ticks(47)
+	print("Wurf nach rund 0,5 s ",cone.position-cone.rest)
+	check(cone.position.distance_to(cone.rest)>10,"Markierung fliegt über zehn Meter")
+	await ticks(443)
+	check(cone.position.distance_to(cone.rest)>5,"Markierung bleibt versetzt")
+	for kind in [150,152,153,154]:
+		var prop := Moving.new()
+		prop.kind = kind
+		prop.launch_rng.seed = 77
+		var pose := Transform3D(Basis.IDENTITY,Vector3.BACK*(1.25-drive.footprint.position.z))
+		check(not prop.scatter(pose,drive.footprint,Vector3.BACK*20,0),"Trennende Bewegung")
+		check(prop.scatter(pose,drive.footprint,Vector3.FORWARD*20,0),"Gegenstand getroffen")
+		var launch := prop.travel
+		var speed: float = 30.0/(1+{150:0.03,152:2.5,153:0.2,154:0.03}[kind])
+		check(is_equal_approx(-launch.z*0.045*36,speed),"Masse %d" % kind)
+		prop.move(0,1.0/36)
+		check(is_equal_approx(prop.travel.z,launch.z*0.99) and is_equal_approx(prop.travel.y,launch.y-0.4),"Wurfschritt")
+		prop.free()
 
 func weather() -> void:
 	drive.choose(0)

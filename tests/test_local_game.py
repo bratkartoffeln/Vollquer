@@ -12,6 +12,20 @@ from tools import import_overlay, local_game
 
 
 class LocalGameTests(unittest.TestCase):
+    def test_prop_sample_respects_xi_length_and_delta_wrap(self):
+        data = bytearray(338)
+        data[:21] = b"Extended Instrument: "
+        struct.pack_into("<HIII3B", data, 296, 1, 4, 0, 0, 64, 0, 0)
+        data.extend([1, 255, 128, 1, 42])
+        with wave.open(BytesIO(local_game.prop_sound(data))) as sample:
+            self.assertEqual(sample.getframerate(), 22050)
+            self.assertEqual(sample.readframes(8), bytes([129, 128, 0, 1]))
+        with self.assertRaises(ValueError):
+            local_game.prop_sound(data[:-2])
+        data[312] = 1
+        with self.assertRaises(ValueError):
+            local_game.prop_sound(data)
+
     def test_course_audio_reuses_pcm_and_skips_empty_slots(self):
         plc = struct.pack("<I", 3)+b"".join(struct.pack("<5i", 0, code, -100, 8, 200)
                                               for code in (400, 400, 407))

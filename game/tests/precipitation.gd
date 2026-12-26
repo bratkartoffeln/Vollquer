@@ -1,0 +1,156 @@
+extends "res://tests/course.gd"
+const Drive = preload("../tracks/drive.gd")
+const Rain = preload("../tracks/precipitation.gd")
+var drive: Drive
+
+func drops() -> void:
+	var trails := drive.trails
+	trails.clear()
+	var speed := Vector3.RIGHT*20
+	for code in [-1,0,1,5,7,36,46,80,110]:
+		trails.wet_tyre(code,Vector3.ZERO,speed)
+	trails.wet_tyre(6,Vector3.ZERO,Vector3.RIGHT)
+	check(trails.spray.is_empty(),"Kein Spritzwasser bei Schritttempo oder auf trockener Straße")
+	for code in [6,16,26]:
+		trails.wet_tyre(code,Vector3.ZERO,speed)
+	check(trails.spray.size()==6,"Zwei Tropfen pro nasser Ecke")
+	var drop := trails.spray[0]
+	check(drop.point(1).y>0 and drop.point(1).x>0 and drop.point(10).y<drop.velocity.y*10,"Flugbahn")
+	for i in 200:
+		trails.wet_tyre(6,Vector3.ZERO,speed)
+	check(trails.spray.size()==200,"Begrenzte Tropfenliste")
+	trails.advance(61.0/36)
+	check(trails.spray.is_empty(),"Tropfen entfernt")
+
+func drive_through_water(index: int, mirror: bool) -> void:
+	var point: Vector3 = {
+		0: Vector3(-47.58,-5.271,178.605),
+		2: Vector3(-195.255,-39.417,181.695),
+		3: Vector3(119.22,-23.625,179.07)
+	}[index]
+	if mirror:
+		point.x *= -1
+	var yaw := drive.level.nearest_frame(point).basis.get_euler().y
+	drive.spawn(8)
+	drive.car.reset_at(point+Vector3.UP*(drive.car.height+0.07),20,yaw)
+	drive.camera.reset(yaw)
+	drive.camera.ground_y = point.y
+	drive.set_physics_process(true)
+	drive.set_process(true)
+	for tick in 36:
+		await physics_frame
+	drive.set_physics_process(false)
+	print("Spritzwasser ",index," | Spiegel ",mirror," | Tropfen ",drive.trails.spray.size())
+	check(drive.trails.spray.size()>20,"Wasserkontakt in Fahrt")
+	if not folder.is_empty() and not mirror:
+		await process_frame
+		await process_frame
+		capture("spritzwasser-"+str(index))
+	drive.set_process(false)
+
+func inspect(index: int, mirror: bool) -> void:
+	check(drive.choose(index,mirror),"Strecke")
+	if index in [0,2,3]:
+		await drive_through_water(index,mirror)
+		drive.level.clock = 0
+		drive.weather.precipitation.advance(0,0)
+	drive.spawn(8)
+	var level := drive.level
+	var rain := drive.weather.precipitation
+	if index in [0,4]:
+		rain.rng.seed = 77
+		rain.seed_volume()
+	var wet := 0
+	var at := Vector3.INF
+	var yaw := 0.0
+	var target := 0
+	for i in level.surfaces.size():
+		if level.surfaces[i] in [6,16,26]:
+			wet += 1
+	for point in level.centers:
+		if index not in [0,1,4]:
+			break
+		yaw = level.nearest_frame(point).basis.get_euler().y
+		drive.car.flight.measure(point,yaw,1,true)
+		var slots := drive.car.flight.road_slots
+		if slots.size()==4 and slots[0]==slots[1] and Rain.active(index,slots[0]) and slots[0]>0 and (index!=4 or slots[0]==46):
+			target = slots[0]
+			at = point
+			break
+	check(wet==[32,0,8,6,0,0,0][index],"Wasserflächen "+str(wet))
+	check((rain.sound!=null)==(index in [0,1]),"Abschnittsklang")
+	print(level.TITLES[index]," | Spiegel ",mirror," | Nass ",wet," | Abschnitt ",target)
+	if index not in [0,1,4]:
+		rain.advance(120,60)
+		check(rain.amount==0 and rain.pairs.is_empty(),"Kein Niederschlag")
+		return
+	check(at.is_finite(),"Testabschnitt gefunden")
+	if not at.is_finite():
+		return
+	drive.car.reset_at(at+Vector3.UP*(drive.car.height+0.07),0,yaw)
+	drive.car.freeze = true
+	drive.car.reset_physics_interpolation()
+	drive.car.flight.measure(at,yaw,1,true)
+	drive.camera.reset(yaw)
+	drive.camera.ground_y = at.y
+	drive._advance_course(4,false)
+	check(rain.section==target and rain.amount==(0 if index==1 else 50),"Abschnitt aus beiden Hinterrädern")
+	if rain.sound:
+		rain.mix(false,false)
+		check(rain.sound.playing and rain.volume==30000,"Schleife läuft")
+		rain.mix(false,true)
+		check(rain.sound.stream_paused,"Pause")
+		rain.mix(false,false)
+		check(not rain.sound.stream_paused,"Fortsetzen")
+	if not folder.is_empty() and not mirror and index in [0,4]:
+		await process_frame
+		await process_frame
+		drive._process(0.1)
+		drive.camera.reset_physics_interpolation()
+		await process_frame
+		await process_frame
+		var count := rain.batch.get_surface_count()
+		check(count>0,"Wetter im Sichtfeld")
+		var file := "regen" if index==0 else "schnee"
+		capture(file)
+		var after := root.get_texture().get_image().get_data()
+		rain.hide()
+		await process_frame
+		await process_frame
+		RenderingServer.force_draw()
+		var before := root.get_texture().get_image().get_data()
+		var changed := 0
+		for i in range(0,after.size(),4):
+			if before[i]!=after[i] or before[i+1]!=after[i+1] or before[i+2]!=after[i+2]:
+				changed += 1
+		print(file," | Pixel ",changed)
+		check(changed>12,"Sichtbarer Niederschlag")
+	rain.advance(146,0)
+	check(rain.amount==(0 if index==1 else 49),"Ausblenden")
+	rain.advance(260,0)
+	rain.mix(false,false)
+	check(rain.amount==0 and (not rain.sound or not rain.sound.playing),"Trocken und still")
+	rain.advance(0,0)
+	check(rain.frame==0 and rain.offset==Vector3.ZERO,"Neustart")
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if not args.is_empty():
+		folder = args[0]
+	for i in range(-130,131):
+		check(Rain.active(0,i)==(i>=46 and i<=119),"Regen")
+		check(Rain.active(1,i)==(absi(i) in range(1,30)),"USA")
+		check(Rain.active(4,i)==(absi(i) in range(29,100)),"Schnee")
+	drive = Drive.new()
+	root.add_child(drive)
+	drive.set_physics_process(false)
+	drive.set_process(false)
+	drops()
+	for index in 7:
+		for mirror in [true,false]:
+			await inspect(index,mirror)
+	drive.queue_free()
+	await process_frame
+	OS.delay_msec(300)
+	print("Wetter | Fehler ",failures)
+	quit(1 if failures else 0)

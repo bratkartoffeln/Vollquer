@@ -134,6 +134,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.76 · Streckenkanten und Modelle](reports/0.0.76/README.md) prüft die Kontaktflächen auf sieben Kursen in beiden Richtungen. Acht schräge Anfahrten in der Karibik gelingen. Die Hovercrafts haben geschlossene Böden. Alle 44 Radgruppen bestehen den Kantentest.
 
+[0.0.77 · Schnee, Regen und Streckenobjekte](reports/0.0.77/README.md) ergänzt Niederschlag nach Streckenabschnitt, Spritzwasser pro Rad und das Abprallen von 148 beweglichen Gegenständen. Die sieben Strecken erhalten zusammen 338 zusätzliche Dreiecke an schmalen Geländenähten. Alle 14 Klippentests bestehen. [115 von 130 Tondateien](reports/0.0.77/tondateien.csv) sind einem Abspielweg zugeordnet.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
