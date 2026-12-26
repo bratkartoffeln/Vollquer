@@ -250,10 +250,11 @@ def race_line(parts):
     if (p[0]-q[0])*forward[0]+(p[2]-q[2])*forward[1] < 0:
         order.reverse()
         pivot = order.index(start)
-    return [gates[i] for i in order[pivot:]+order[:pivot]]
+    ordered = order[pivot:]+order[:pivot]
+    return [(i, gates[i]) for i in ordered]
 
 
-def geometry(files):
+def geometry(files, name=None):
     positions, texture, road, rails = bytearray(), [], bytearray(), bytearray()
     pages, start, gates = 0, None, []
     sides, borders, entries = {}, set(), []
@@ -340,8 +341,14 @@ def geometry(files):
     if refs is None and not moving:
         return data
     route = race_line(parts)
+    if name == "canada":
+        # Lightning is spawned relative to the PLC origin of a road sector.
+        # Keep the same order as the racing line, including reordered forks.
+        for i, _ in route:
+            x, y, z = struct.unpack_from("<3i", files["plc"], 12+20*i)
+            sources.append((301, x*XZ, y*Y, z*XZ))
     extra = struct.pack("<II", len(route), len(sources))
-    extra += b"".join(struct.pack("<3f", *pt) for pt in route)
+    extra += b"".join(struct.pack("<3f", *pt) for _, pt in route)
     extra += b"".join(struct.pack("<I3f", *pt) for pt in sources)
     return (b"VQT3" + data[4:] + materials + struct.pack("<I", len(moving))
             + b"".join(moving) + extra)
@@ -353,7 +360,7 @@ def convert(path, output=OUTPUT):
     with tempfile.TemporaryDirectory(dir=output) as temp:
         for name, files in levels.items():
             try:
-                data = geometry(files)
+                data = geometry(files, name)
             except (struct.error, ValueError) as error:
                 raise ValueError(f"{name} – {error}") from error
             (Path(temp) / (name + ".vqt")).write_bytes(data)

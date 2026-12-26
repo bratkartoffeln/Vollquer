@@ -28,6 +28,13 @@ def effect_pixels(sheet, rgba, left, top, height, layers):
             rgba[pos*4:pos*4+4] = bytes((r, g, b, alpha*(neighbors+1)//5))
 
 
+def turbo_frames(data):
+    """Five 33-pixel stars between the ring sprites and the arrow row."""
+    if len(data) != 256*256:
+        raise ValueError("Ungültige Effektgrafik")
+    return b"".join(data[y*256:y*256+165] for y in range(84, 117))
+
+
 def overlay(folder):
     palette = (folder / "sys.col").read_bytes()[8:]
     if len(palette) != 768:
@@ -49,6 +56,7 @@ def overlay(folder):
         put(i*256, 0, width, height, pic[846:])
     for name, x, y in (("BOOM", 768, 0), ("EXSMOKE", 768, 256), ("SMOKE", 0, 256)):
         put(x, y, 256, 256, (folder / "GENERAL" / (name+".TEX")).read_bytes())
+    put(544, 320, 165, 33, turbo_frames((folder / "GENERAL/DIVSPR.TEX").read_bytes()))
     for name, chars, y, height, step in (("SPEED", "0123456789", 320, 29, 18),
                                          ("YELLOW", "0123456789:", 352, 24, 20),
                                          ("POS", "123456", 384, 66, 46)):

@@ -147,6 +147,9 @@ func contact(car: Car, box: AABB) -> bool:
 		travel = car.linear_velocity.slide(Vector3.UP).limit_length(24)*0.32+outward*2.4
 		thrown = 4
 		car.linear_velocity *= 0.98
+	elif kind == 302:
+		# The moving funnel lifts the car. Drive controls its return.
+		pass
 	elif kind in [304,357] and route.size() > 1:
 		# Drive takes over the vehicle along this avalanche's POS samples.
 		pass

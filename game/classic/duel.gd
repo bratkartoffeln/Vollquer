@@ -47,13 +47,25 @@ func _ready() -> void:
 		var other := Field.vehicle(game.fleet,Fleet.ORDER[options[2-i]])
 		game.add_child(other)
 		others.append(other)
+	var seed_value := randi()
+	for i in 2:
+		players[i].trails.other = players[1-i].trails
+		players[i].weather.random.seed = seed_value
+	if players[1].weather.bolt:
+		players[1].weather.thunder.volume_db = -80
+		players[1].weather.crack.volume_db = -80
 	add_child(overlay)
 	overlay.mouse_filter = MOUSE_FILTER_IGNORE
 	overlay.draw.connect(_display)
 	_sync()
 
 func _sync() -> void:
+	var drivers := PackedVector3Array()
+	for player in players:
+		if player.car.visible:
+			drivers.append(player.car.position)
 	for i in 2:
+		players[i].drivers = drivers
 		var car := players[1-i].car
 		var copy := others[i]
 		copy.visible = car.visible

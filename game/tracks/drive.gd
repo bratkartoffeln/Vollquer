@@ -2,6 +2,9 @@ extends Node3D
 const Fleet = preload("fleet.gd")
 const Weather = preload("weather.gd")
 var weather: Weather
+var trails := preload("trails.gd").new()
+var drivers := PackedVector3Array()
+var tornado: Moving
 const Competition = preload("competition.gd")
 var race := Competition.new()
 const Level = preload("level.gd")
@@ -54,6 +57,8 @@ func _ready() -> void:
 	var canvas := CanvasLayer.new()
 	add_child(canvas)
 	canvas.add_child(hud)
+	add_child(trails)
+	trails.setup(hud.panel.sheet)
 	race.host = self
 	canvas.add_child(race)
 	add_child(camera)
@@ -115,11 +120,13 @@ func choose(i: int, mirror := false) -> bool:
 	weather = Weather.new()
 	level.add_child(weather)
 	weather.setup(level,index)
+	trails.weather = weather
 	safe = 0
 	spawn(model)
 	return true
 
 func spawn(i: int) -> void:
+	trails.clear()
 	var stay := inspect_car
 	if car:
 		car.free()
@@ -179,7 +186,8 @@ func restore() -> void:
 	tipped = 0
 	snow = null
 	flipping = false
-	weather.flip = false
+	tornado = null
+	trails.interrupt()
 	inspect_car = false
 	jump = -1
 	overview = false
@@ -273,7 +281,7 @@ func _fly(dt: float) -> void:
 		hud.info = ""
 		air = 0
 
-func _stunt(actor: Moving) -> void:
+func _stunt(actor: Moving, cause := "Blitztreffer!") -> void:
 	snow = actor
 	flipping = actor == null
 	stunt_start = car.position
@@ -288,7 +296,7 @@ func _stunt(actor: Moving) -> void:
 		var ray := PhysicsRayQueryParameters3D.create(end+Vector3.UP*3,end-Vector3.UP*4,1)
 		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 		stunt_end = hit.position+Vector3.UP*(car.height+0.12) if hit else stunt_start
-		hud.info = "Blitztreffer!"
+		hud.info = cause
 	car.systems.boosting = false
 	car.systems.burst = 0
 	car.linear_velocity = Vector3.ZERO
@@ -314,9 +322,18 @@ func _flip(dt: float) -> void:
 	stunt_time += dt
 	var t := minf(1,stunt_time/0.84)
 	car.position = stunt_start.lerp(stunt_end,t)+Vector3.UP*(15*t*(1-t))
-	car.basis = Basis(Vector3.UP,stunt_yaw)*Basis(Vector3.RIGHT,-TAU*t)
+	if tornado:
+		var delta := tornado.position-last_snow
+		last_snow = tornado.position
+		if delta.length()<3:
+			stunt_start += delta
+		car.position = stunt_start.lerp(stunt_end,t*t)+Vector3.UP*(28*t*(1-t))
+		car.basis = Basis(Vector3.UP,stunt_yaw+TAU*2*t)*Basis(Vector3.FORWARD,sin(t*PI)*0.7)
+	else:
+		car.basis = Basis(Vector3.UP,stunt_yaw)*Basis(Vector3.RIGHT,-TAU*t)
 	if t >= 1:
 		flipping = false
+		tornado = null
 		car.freeze = false
 		car.reset_at(stunt_end,stunt_speed,stunt_yaw)
 		car.systems.shield_until = car.systems.tick+72
@@ -370,14 +387,29 @@ func _physics_process(dt: float) -> void:
 	s.tick += 1
 	level.clock += dt
 	var vulnerable := car.visible and jump < 0 and not flipping and not snow and s.tick >= s.shield_until
-	weather.advance(car,dt,vulnerable)
-	if weather.flip:
-		_stunt(null)
+	trails.advance(dt)
+	if not seat:
+		drivers.clear()
+		if car.visible:
+			drivers.append(car.position)
+	weather.advance(car,level.clock,dt,drivers)
+	if vulnerable and weather.hit(car.transform.translated_local(Vector3.DOWN*car.height),footprint):
+		weather.struck += 1
+		_stunt(null,"Blitztreffer!" if weather.bolt else "Lavatreffer!")
 	for actor in level.actors:
 		actor.move(level.clock,dt)
 		if (weather.enabled or actor.kind < 200) and vulnerable and not flipping and not snow and not s.wrecked and s.tick >= s.shield_until:
-			if actor.contact(car,footprint) and actor.kind in [304,357] and actor.route.size() > 1:
-				_stunt(actor)
+			if actor.contact(car,footprint):
+				if actor.kind == 302:
+					_stunt(null,"Wirbelsturm!")
+					tornado = actor
+					last_snow = actor.position
+				elif actor.kind in [304,357] and actor.route.size() > 1:
+					_stunt(actor)
+	if race.field and race.state==Competition.RUNNING:
+		race.field.hazards(level,weather,trails,s.tick)
+	if flipping or snow or jump>=0 or s.wrecked or not car.visible:
+		trails.interrupt()
 	if flipping:
 		_flip(dt)
 		return
@@ -437,6 +469,7 @@ func _physics_process(dt: float) -> void:
 		boost = Input.is_physical_key_pressed(KEY_E if first else KEY_SHIFT)
 	s.power(boost,grounded,car.linear_velocity.length()*3.6)
 	frame.apply(car,dt)
+	trails.sample(car,frame,footprint)
 	if model == 3+8:
 		for i in [2,3]:
 			var pivot := car.rims[i]
@@ -469,9 +502,7 @@ func _process(dt: float) -> void:
 		fx.muted = overview or inspect_car or race.state in [Competition.PAUSED,Competition.RESULTS,Competition.MENU]
 		fx.update(car,dt)
 	hud.hazard = ""
-	if weather.countdown > 0 and weather.cooldown > 0:
-		hud.hazard = "Lava!   ·   Kreis verlassen" if weather.volcanic else "Blitz!   ·   Kreis verlassen"
-	elif weather.fog > 0.65:
+	if weather.fog > 0.65:
 		hud.hazard = "Nebel   ·   Sicht eingeschränkt"
 	hud.expanded = overview
 	hud.inspect_car = inspect_car

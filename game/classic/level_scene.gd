@@ -25,6 +25,10 @@ func prepare(mirrored: bool) -> bool:
 	for emitter in $Mist.get_children():
 		sources.append(emitter.position)
 		source_types.append(emitter.get_meta("kind"))
+	if has_node("Storm"):
+		for p in _points($Storm):
+			sources.append(p)
+			source_types.append(301)
 	paint = $Terrain.material_override.duplicate()
 	$Terrain.material_override = paint
 	for node in get_children():

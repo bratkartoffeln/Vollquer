@@ -1,21 +1,51 @@
 extends Node3D
-## Local mist and spray are inferred from the positions of effect markers.
-const Car = preload("../drive/kiesel.gd")
+## Weather and hazards run on the 30 Hz clock of the imported motion samples.
 const Level = preload("level.gd")
-const WARNING := 1.05
-const RADIUS := 3.6
-var zones := PackedVector3Array()
-var volcanic := false
-var target := Vector3.ZERO
-var fog := 0.0
+const Moving = preload("moving.gd")
+const Car = preload("../drive/kiesel.gd")
+const FIRST := 46
+const LAST := 119
+const BOLT_FRAMES := 6
+const PERIOD := 55
+const REST := 40
+const EXTENT := 80*0.045
 var spray := PackedVector3Array()
-var flip := false
+var fog := 0.0
 var enabled := true
-var countdown := 0.0
-var cooldown := 0.0
 var struck := 0
+var storm := PackedVector3Array()
+var vents: Array[Moving] = []
+var road := PackedVector3Array()
+var bolt: Moving
+var target := Vector3.ZERO
+var remaining := 0
+var frame := 0
+var random := RandomNumberGenerator.new()
 var mesh := ImmediateMesh.new()
 var paint := StandardMaterial3D.new()
+var thunder: AudioStreamPlayer
+var crack: AudioStreamPlayer
+
+static func bolt_model() -> ArrayMesh:
+	if Level.native():
+		return load("res://geometry/bolt.res") if ResourceLoader.exists("res://geometry/bolt.res") else null
+	var file := Level.path(0).get_base_dir().path_join("bolt.vqb")
+	if not FileAccess.file_exists(file) or FileAccess.get_size(file)!=66*12:
+		return null
+	var data := FileAccess.get_file_as_bytes(file).to_float32_array()
+	var vertices := PackedVector3Array()
+	for i in range(0,data.size(),3):
+		var point := Vector3(data[i],data[i+1],data[i+2])
+		if not point.is_finite() or point.length()>150:
+			return null
+		vertices.append(point)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices.slice(0,60)
+	var model := ArrayMesh.new()
+	model.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	model.set_meta("contact",vertices.slice(60))
+	return model
 
 func setup(level: Level, index: int) -> void:
 	for i in level.sources.size():
@@ -23,22 +53,42 @@ func setup(level: Level, index: int) -> void:
 		var point := level.sources[i]
 		if kind == 358 or (index == 5 and kind in [351,359]) or (index == 3 and kind == 359):
 			spray.append(point)
-	volcanic = index == Level.FILES.find("iceland")
-	for actor in level.actors:
-		if volcanic and actor.kind == 305:
-			zones.append(actor.rest)
-			continue
-		if index != Level.FILES.find("canada") or actor.kind < 408 or actor.kind > 413:
-			continue
-		var distance := INF
-		var at := actor.rest
-		for point in level.points:
-			var d := (point-actor.rest).slide(Vector3.UP).length_squared()
-			if d < distance:
-				distance = d
-				at = point
-		zones.append(at)
-	if not zones.is_empty():
+		elif kind == 301 and index == 0:
+			storm.append(point)
+	if index == 5:
+		for actor in level.actors:
+			if actor.kind == 305:
+				vents.append(actor)
+	if index == 0 and level.route.size()>LAST+3:
+		road = level.route
+		if storm.size()!=road.size():
+			# Earlier imports only include the gate positions.
+			storm = road
+		bolt = Moving.new()
+		bolt.kind = 301
+		add_child(bolt)
+		bolt.hide()
+		var model := bolt_model()
+		if model:
+			bolt.marked = model.get_meta("contact")
+			bolt.bounds = AABB(bolt.marked[0],Vector3.ZERO)
+			for p in bolt.marked:
+				bolt.bounds = bolt.bounds.expand(p)
+			var body := MeshInstance3D.new()
+			body.mesh = model
+			body.material_override = paint
+			body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			bolt.add_child(body)
+		thunder = AudioStreamPlayer.new()
+		crack = AudioStreamPlayer.new()
+		if DisplayServer.get_name()!="headless" and ResourceLoader.exists("res://assets/thunder.wav") and ResourceLoader.exists("res://assets/lightning.wav"):
+			thunder.stream = load("res://assets/thunder.wav")
+			crack.stream = load("res://assets/lightning.wav")
+		add_child(thunder)
+		add_child(crack)
+	else:
+		storm.clear()
+	if bolt or not vents.is_empty():
 		var marker := MeshInstance3D.new()
 		marker.mesh = mesh
 		marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -47,38 +97,83 @@ func setup(level: Level, index: int) -> void:
 		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		paint.cull_mode = BaseMaterial3D.CULL_DISABLED
 
-func advance(car: Car, dt: float, active: bool) -> void:
+func sector(at: Vector3) -> int:
+	var best := INF
+	var result := -1
+	for i in road.size():
+		var d := road[i].distance_squared_to(at)
+		if d < best:
+			best = d
+			result = i
+	return result
+
+func strike(at: Vector3) -> void:
+	target = at
+	remaining = BOLT_FRAMES
+	bolt.position = at
+	bolt.show()
+	bolt.reset_physics_interpolation()
+	if crack.stream:
+		crack.play()
+		thunder.play()
+
+func phase(i: int) -> int:
+	return (frame+i*8)%PERIOD
+
+func hit(pose: Transform3D, box: AABB) -> bool:
+	if not enabled:
+		return false
+	if remaining>0:
+		if bolt.marked.is_empty():
+			return pose.origin.distance_to(target)<2.7
+		# The two horizontal hit faces sit just above the road. Allow for
+		# the vertical offset between a PLC origin and banked pavement.
+		return bolt.touches(pose,box.grow(0.15))
+	for i in vents.size():
+		var vent := vents[i]
+		if phase(i)<REST or not vent.contact_enabled or not vent.visible:
+			continue
+		var d := (pose.origin-vent.position).abs()
+		if d.x<EXTENT and d.z<EXTENT and d.y<2.0:
+			return true
+	return false
+
+func advance(car: Car, clock: float, dt: float, drivers: PackedVector3Array) -> void:
 	var density := 0.0
-	flip = false
 	for p in spray:
 		var rel := car.position-p
 		rel.y *= 0.6
 		density = maxf(density,1-smoothstep(6,23,rel.length()))
 	fog = move_toward(fog,density,dt*1.6)
-	if zones.is_empty() or not enabled:
+	var next := floori(clock*Moving.FPS+0.00001)
+	if next == frame or (not bolt and vents.is_empty()):
 		return
-	cooldown -= dt
-	if countdown > -0.22 and cooldown > 0:
-		var before := countdown
-		countdown -= dt
-		if active and before > 0 and countdown <= 0 and car.position.distance_to(target) < RADIUS:
-			if volcanic:
-				car.systems.wreck("Lavatreffer")
-			else:
-				flip = true
-			struck += 1
-		_draw_strike()
-	elif active and cooldown <= 0:
-		var speed := car.linear_velocity.length()
-		var look := car.position+car.linear_velocity*WARNING
-		var best := 12.0
-		for zone in zones:
-			var d := zone.distance_to(look)
-			if d < best and zone.distance_to(car.position) < maxf(14,speed*1.35):
-				best = d
-				target = zone
-				countdown = WARNING
-				cooldown = 2.8
+	frame = next
+	if not enabled:
+		remaining = 0
+		if bolt:
+			bolt.hide()
+		mesh.clear_surfaces()
+		return
+	if bolt:
+		remaining = maxi(0,remaining-1)
+		bolt.visible = remaining>0
+		if remaining==0:
+			for driver in drivers:
+				var i := sector(driver)
+				if i<FIRST or i>LAST or random.randi_range(0,199)!=0:
+					continue
+				var point := storm[i+random.randi_range(0,3)]
+				point.x += random.randf_range(-4.5,4.5)
+				point.z += random.randf_range(-4.5,4.5)
+				var ray := PhysicsRayQueryParameters3D.create(point+Vector3.UP*3,point-Vector3.UP*3,1)
+				var ground := get_world_3d().direct_space_state.intersect_ray(ray)
+				if ground:
+					strike(ground.position)
+					break
+		if remaining:
+			bolt.rotation_degrees = Vector3(random.randf_range(0,5),random.randf_range(0,360),0)
+	_draw_strike()
 
 func _quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
 	mesh.surface_set_color(color)
@@ -87,27 +182,34 @@ func _quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void
 
 func _draw_strike() -> void:
 	mesh.clear_surfaces()
-	if countdown <= -0.22:
-		return
-	position = target+Vector3.UP*(0.46 if volcanic else 0.23)
-	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,paint)
-	for j in 28:
-		var a := Vector3.RIGHT.rotated(Vector3.UP,j*TAU/28)
-		var b := Vector3.RIGHT.rotated(Vector3.UP,(j+0.84)*TAU/28)
-		_quad(a*RADIUS,b*RADIUS,b*(RADIUS-0.42),a*(RADIUS-0.42),Color("ffcc29"))
-	if countdown <= 0 and volcanic:
-		for i in 12:
-			var dir := Vector3.RIGHT.rotated(Vector3.UP,i*TAU/12)
-			var tip := Vector3.UP*(4+i%5) + dir*(0.8+i%3)
+	var drawing := remaining>0
+	if drawing:
+		mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,paint)
+		var t := 1.0-remaining/float(BOLT_FRAMES)
+		if bolt.marked.is_empty():
+			var side := Vector3.RIGHT*0.25
+			_quad(target-side,target+side,target+side+Vector3.UP*19,target-side+Vector3.UP*19,Color.WHITE)
+		for j in 8:
+			var dir := Vector3.RIGHT.rotated(Vector3.UP,j*TAU/8)
+			var p := target+dir*(0.6+3*t)+Vector3.UP*(0.4+t*(j%3+1))
+			var w := dir.cross(Vector3.UP)*0.14
+			_quad(p-w,p+w,p+w+dir,p-w+dir,Color("fff699"))
+	for i in vents.size():
+		var age := phase(i)
+		if not vents[i].visible or age<REST-7:
+			continue
+		if not drawing:
+			mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,paint)
+			drawing = true
+		var center := vents[i].position+Vector3.UP*0.14
+		var heat := clampf((age-REST+7)/8.0,0,1)
+		for j in 18:
+			var dir := Vector3.RIGHT.rotated(Vector3.UP,j*TAU/18)
 			var side := dir.cross(Vector3.UP)
-			_quad(dir*1.6-side,dir*1.6+side,tip+side*0.2,tip-side*0.2,
-				Color("ff4918") if i%2 else Color("ffbf30"))
-	elif countdown <= 0:
-		var from := Vector3.ZERO
-		for i in 12:
-			var to := Vector3(sin(22.7*i)*1.6,(i+1)*1.6,cos(18.2*i)*1.3)
-			for axis in [Vector3.RIGHT,Vector3.BACK]:
-				var w: Vector3 = axis*0.24
-				_quad(from-w,from+w,to+w,to-w,Color("a7f2ff"))
-			from = to
-	mesh.surface_end()
+			var t := fmod(frame*0.085+j*0.37,1.0)
+			var p := center+dir*(0.55+t*2.2)+Vector3.UP*(t*(1-t)*heat*13)
+			var tip := p+(dir+Vector3.UP*(1-2*t)*4)*heat*0.36
+			_quad(p-side*0.12,p+side*0.12,tip+side*0.05,tip-side*0.05,
+				Color("dc3612").lerp(Color("ffcd35"),1-t))
+	if drawing:
+		mesh.surface_end()

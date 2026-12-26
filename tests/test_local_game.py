@@ -42,6 +42,16 @@ class LocalGameTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 local_game.motions(files, iter(rows))
 
+    def test_star_strip_excludes_adjacent_sprites(self):
+        data = bytearray(256*256)
+        data[83*256:84*256] = bytes([9])*256
+        data[84*256] = 1
+        data[116*256+164:116*256+166] = bytes([2, 9])
+        data[117*256] = 9
+        self.assertEqual(import_overlay.turbo_frames(data), bytes([1])+bytes(165*33-2)+bytes([2]))
+        with self.assertRaises(ValueError):
+            import_overlay.turbo_frames(data[:-1])
+
     def test_translucent_effects_have_independent_tiles(self):
         sheet = bytearray(2048)
         sheet[61:65] = bytes([46, 47, 49, 49])

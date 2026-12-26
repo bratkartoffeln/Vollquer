@@ -45,6 +45,22 @@ class PhysicsTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 import_physics.parameters(data)
 
+    def test_bolt_faces_and_bounds(self):
+        data = bytearray(0x92488)
+        data.extend(struct.pack("<II", 17, 22))
+        for i in range(17):
+            data.extend(struct.pack("<3i", i, -i, i))
+        data.extend(struct.pack("<5I", 15, 0, 1, 2, 251)*20)
+        data.extend(struct.pack("<5I", 20, 3, 4, 5, 0)*2)
+        bolt = import_physics.lightning(data)
+        self.assertEqual(len(bolt), 66*12)
+        self.assertAlmostEqual(struct.unpack_from("<f", bolt, 60*12+4)[0], 3*0.021)
+        with self.assertRaises(ValueError):
+            import_physics.lightning(data[:-1])
+        struct.pack_into("<I", data, len(data)-8, 17)
+        with self.assertRaises(ValueError):
+            import_physics.lightning(data)
+
     def test_relative_path_offsets(self):
         poses = struct.pack("<12i", *range(12))
         data = struct.pack("<iiII", -1, 1, 2, 0)+poses
