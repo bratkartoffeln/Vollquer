@@ -19,8 +19,8 @@ var race_clock := 0.0
 var finish_times := PackedFloat64Array([-1,-1,-1,-1,-1,-1])
 const RUN_OUT := 16.0/36
 const ReturnPath = preload("return_path.gd")
-signal landing_sound(delta: Vector3, rebound: float)
-signal restart_sound(delta: Vector3)
+signal landing_sound(at: Vector3, rebound: float)
+signal restart_sound(at: Vector3)
 signal rail_sound(at: Vector3, closing: float)
 signal hazard_sound(at: Vector3, kind: int)
 signal pressed(at: Vector3, released: bool)
@@ -374,7 +374,7 @@ func _run_up(i: int, level: Level, prior: Vector3, dt: float) -> void:
 	if flight.jump>=0:
 		effects[i].yaw_offset = 0
 
-func _air_step(i: int, level: Level, dt: float, listener := Vector3.ZERO) -> void:
+func _air_step(i: int, level: Level, dt: float) -> void:
 	var node := cars[i]
 	var effect := effects[i]
 	var flight := effect.flight
@@ -404,7 +404,7 @@ func _air_step(i: int, level: Level, dt: float, listener := Vector3.ZERO) -> voi
 	lane[i] = (node.position-pose.origin).dot(pose.basis.x)
 	pose.origin += pose.basis.x*lane[i]
 	flight.rejoin(node,pose,effect.yaw_offset)
-	landing_sound.emit(node.position-listener,flight.bounce_rate)
+	landing_sound.emit(node.position,flight.bounce_rate)
 	bodies[i].down = flight.bounce_rate*flight.UNIT/flight.STEP
 
 func covered(i: int, car: Car) -> bool:
@@ -690,7 +690,7 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 			continue
 		var flight := effect.flight
 		if flight.jump>=0:
-			_air_step(i,level,dt,car.position)
+			_air_step(i,level,dt)
 			continue
 		# Section decisions resume after touchdown.
 		navigate(i,level)
@@ -846,7 +846,7 @@ func _return_step(i: int, car: Car, dt: float) -> void:
 	var held := not path.released and path.elapsed+dt>=ReturnPath.DURATION-1e-8 and occupied(i,path,car)
 	path.advance(dt,held)
 	if path.elapsed>=40.0/36 and path.elapsed-dt<40.0/36:
-		restart_sound.emit(node.position-car.position)
+		restart_sound.emit(node.position)
 	node.transform = path.pose()
 	if not path.released:
 		return

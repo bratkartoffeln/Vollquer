@@ -228,7 +228,8 @@ func _physics_process(dt: float) -> void:
 		results.show()
 		for player in players:
 			player.hud.panel.hide()
-			_quiet(player)
+		# The first view keeps the shared field and its running audio loops.
+		_quiet(players[1])
 	board.age += dt
 	if page==Race.REVIEW:
 		board.review_age += dt

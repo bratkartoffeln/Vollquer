@@ -165,6 +165,13 @@ func duel() -> void:
 	var watched := first.race.focus
 	check(watched>=2 and watched==first.race.next_racer(),"Kamera folgt nachkommendem Gegner")
 	if watched>=2:
+		if first.fx:
+			await process_frame
+			await process_frame
+			var motor := first.fx.motors[watched]
+			check(not first.fx.muted and first.fx.focus==watched and motor.channels[0].playing
+				and motor.settings.y+motor.settings.w>0,"Gemeinsame Kamera mit laufendem Motor")
+			check(pair.players[1].fx.muted,"Zweite Ansicht bleibt stumm")
 		cross_line(pair,watched)
 		await split_ticks(5)
 		check(first.race.focus!=watched and first.race.focus>=2,"Nächster Fahrer")

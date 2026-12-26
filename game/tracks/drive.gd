@@ -71,28 +71,39 @@ var free_distance := 0.0
 var seat := 0
 var grid_boost := false
 
+# Keep positional effects in the same (unprojected) space as the engines.
+func _listener() -> Vector3:
+	return race.field.cars[race.focus].position if race.focus>0 and race.field else car.position
+
+func landing_sound(at: Vector3, rebound: float) -> void:
+	fx.landing(at-_listener(),rebound)
+
+func restart_sound(at: Vector3) -> void:
+	fx.restart_sound(at-_listener())
+
 func rail_sound(at: Vector3, closing: float) -> void:
 	if fx:
-		fx.rail(at-car.position,closing)
-		if at==car.position:
-			var speed := car.linear_velocity.slide(Vector3.UP).length()
+		var delta := at-_listener()
+		fx.rail(delta,closing)
+		if delta.is_zero_approx():
+			var velocity := race.field.bodies[race.focus].velocity if race.focus>0 else car.linear_velocity
+			var speed := velocity.slide(Vector3.UP).length()
 			fx.scrape_rail(sqrt(maxf(0,speed*speed-closing*closing)))
 
 func hazard_sound(at: Vector3, kind: int) -> void:
 	if fx:
-		var listener := race.field.cars[race.focus].position if race.field and race.focus>0 else car.position
-		fx.hazard_sound(at-listener,kind)
+		fx.hazard_sound(at-_listener(),kind)
 
 func pressed(at: Vector3, released: bool) -> void:
 	if fx:
-		fx.press_sound(at-car.position,released)
+		fx.press_sound(at-_listener(),released)
 
 func bump(at: Vector3, closing: float, drift: Vector3) -> void:
 	var hard := closing>15
 	if hard:
 		trails.debris(at,drift)
 	if fx:
-		fx.bump(at-car.position,closing,hard)
+		fx.bump(at-_listener(),closing,hard)
 
 func _ready() -> void:
 	var canvas := CanvasLayer.new()
@@ -266,10 +277,10 @@ func spawn(i: int) -> void:
 		_inspect()
 
 func _clatter(at: Vector3, closing: float) -> void:
-	fx.prop_sound(at-car.position,closing)
+	fx.prop_sound(at-_listener(),closing)
 
 func _tiny_sound(at: Vector3) -> void:
-	fx.tiny_sound(at-car.position)
+	fx.tiny_sound(at-_listener())
 
 func _inspect() -> void:
 	inspect_car = not inspect_car
@@ -1186,18 +1197,20 @@ func _process(dt: float) -> void:
 		level.paint.set_shader_parameter("overview",overview)
 		level.update_layers()
 		var shared_audio := seat==1 and not race.duel_overview
-		fx.muted = overview or inspect_car or race.state==Competition.MENU or (race.state==Competition.RESULTS and not shared_audio)
+		# RESULTS also includes the live front camera before the last finish.
+		var watching := race.focus>0
+		fx.muted = overview or inspect_car or race.state==Competition.MENU \
+				or (race.state==Competition.RESULTS and not shared_audio and not watching)
 		weather.precipitation.draw_weather(camera,not overview and not inspect_car)
 		weather.precipitation.mix(fx.muted or seat==2,paused)
 		if seat!=2 and not paused:
 			var listeners := drivers
-			if not seat:
-				var at := race.field.cars[race.focus].position if race.field and race.focus>0 else car.position
-				listeners = PackedVector3Array([at])
+			if not seat or watching:
+				listeners = PackedVector3Array([_listener()])
 			ambience.mix(listeners,fx.muted,weather.enabled,level.clock)
 		var ghost_visible := is_instance_valid(race.ghost) and race.ghost.visible
 		fx.ghost_sound(race.ghost.position-car.position if ghost_visible else Vector3.ZERO,ghost_visible)
-		var stopped := shared_audio and race.state==Competition.RESULTS and not race.rolling()
+		var stopped := watching or (shared_audio and race.state==Competition.RESULTS and not race.rolling())
 		fx.mix_motors(car,race.field,returning!=null or stopped,dt,race.focus)
 		fx.update(car,dt,returning!=null and returning.water,not returning and jump<0 and not flipping and not snow)
 	hud.hazard = ""
