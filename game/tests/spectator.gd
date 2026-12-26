@@ -30,6 +30,73 @@ func advance(seconds: float) -> void:
 	drive._physics_process(1.0/120)
 	drive._process(0)
 
+# Capture the two engine channels in isolation. An active stream can
+# still be silent if the result screen has set both gains to zero.
+func listen(i: int) -> void:
+	var fx := drive.fx
+	if not fx:
+		return
+	check(not fx.muted and fx.focus==i,"Ton folgt Wagen %d" % i)
+	var pair := fx.motors[i]
+	var motor := race.field.effects[i].driver.motor
+	check(pair.curve==drive.fleet.engine_curves[race.field.models[i]]
+		and pair.settings==Drive.Effects.Voice.mix(pair.curve,motor.engine_load,1.0),"Motorprofil und Drehzahl")
+	var index := AudioServer.bus_count
+	AudioServer.add_bus()
+	AudioServer.set_bus_name(index,"Zielkamera")
+	var pcm := AudioEffectCapture.new()
+	AudioServer.add_bus_effect(index,pcm)
+	AudioServer.set_bus_mute(index,true)
+	for voice in pair.channels:
+		voice.bus = "Zielkamera"
+	OS.delay_msec(75)
+	pcm.clear_buffer()
+	OS.delay_msec(110)
+	var peak := 0.0
+	for point in pcm.get_buffer(pcm.get_frames_available()):
+		peak = maxf(peak,point.length())
+	for voice in pair.channels:
+		voice.bus = "Master"
+	AudioServer.remove_bus(index)
+	print("Zielkamera | Wagen ",i," | Motorspitze ",peak)
+	check(peak>0.0001,"Motor hörbar bei Wagen %d" % i)
+	var player := fx.motors[0].settings
+	check(player.y==0 and player.w==0,"Eigener Motor nach Ziel stumm")
+
+func driving_sounds(i: int) -> void:
+	var fx := drive.fx
+	if not fx or not fx.bank:
+		return
+	var field := race.field
+	var body := field.bodies[i]
+	var effect := field.effects[i]
+	var at := field.cars[i].position
+	var saved := body.velocity
+	var code := effect.flight.codes[0]
+	var slip := effect.slip_time
+	var pulse := effect.turbo
+	body.velocity = -field.cars[i].basis.z*30
+	effect.flight.codes[0] = 12
+	effect.slip_time = 0.1
+	effect.turbo = false
+	drive._process(0.1)
+	check(fx.terrain.playing and fx.terrain.stream==fx.textures[2] and fx.skids[i].playing,
+		"Schlamm und Rutschen beim beobachteten Fahrer")
+	check(is_equal_approx(fx.wind.pitch_scale,0.65+30*0.016),"Fahrtwind des beobachteten Fahrers")
+	effect.turbo = true
+	drive._process(0.1)
+	check(fx.boost_sample.playing and fx.specials.size()>i and fx.specials[i].playing
+		and fx.specials[i].stream==fx.nitro[field.models[i]],"Modellspezifischer Schub")
+	for voice in fx.impacts:
+		voice.stop()
+	field.landing_sound.emit(at,-2)
+	check(not fx.impacts.is_empty() and fx.impacts[0].playing and fx.impacts[0].stream==fx.hits["landing"]
+		and is_equal_approx(fx.impacts[0].volume_linear,0.3125),"Landung am Kameraziel")
+	body.velocity = saved
+	effect.flight.codes[0] = code
+	effect.slip_time = slip
+	effect.turbo = pulse
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size():
@@ -68,10 +135,18 @@ func run() -> void:
 	drive._process(0)
 	check(rival.position.distance_to(before)>10 and race.time==164.81,"Weiterfahrt im Hintergrund")
 	check(board.reveal(4)==320 and board.reveal(5)==0,"Fünf gewertete Zeiten")
+	listen(4)
+	driving_sounds(4)
 	await snap("front")
 	place(4,175.862)
 	advance(175.862)
 	check(race.focus<0 and board.reveal(5)==0,"Hohe Kamera beim letzten Zieleinlauf")
+	if drive.fx:
+		var fx := drive.fx
+		check(fx.muted and not fx.boost_sample.playing and not fx.terrain.playing
+			and not fx.skids[4].playing,"Keine verbleibenden Fahrgeräusche")
+		for pair in fx.motors:
+			check(pair.settings.y==0 and pair.settings.w==0,"Motoren in der Übersicht stumm")
 	advance(176.27)
 	check(board.reveal(5)>0 and board.reveal(5)<320,"Verspätete Zeile läuft ein")
 	await snap("einlauf")
@@ -92,10 +167,12 @@ func run() -> void:
 	advance(125.9)
 	check(race.focus==1 and drive.watched==1,"Keine Umschaltung beim Zieleinlauf des Überholenden")
 	check(board.reveal(1)==320 and board.reveal(2)==0,"Überholender erscheint vor dem beobachteten Wagen")
+	listen(1)
 	await snap("ueberholt")
 	place(1,126)
 	advance(126)
 	check(race.focus==2 and drive.watched==2,"Wechsel zum nächsten Wagen beim Zieleinlauf")
+	listen(2)
 	place(2,127)
 	place(5,127)
 	advance(127)
@@ -104,6 +181,8 @@ func run() -> void:
 	advance(130)
 	advance(132)
 	check(race.focus<0 and race.cup_scored and race.points==[10,5,3,7,1,2],"Einmalige Punkte nach Reihenfolge")
+	if drive.fx:
+		check(drive.fx.muted,"Ruhe nach dem letzten Zieleinlauf")
 	check(board.field==race.field and board.scores.is_empty(),"Zuerst die letzten Zielzeiten")
 	check(board.field.order==[0,3,1,2,5,4],"Reihenfolge der sechs Zieleinfahrten")
 	var times := [120,125,126,127,127,130]

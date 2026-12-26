@@ -186,6 +186,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.102](reports/0.0.102/README.md) korrigiert die Ergebnisanzeige nach dem Laden eines eigenen Spielerkürzels. Alle sechs Zeiten und beide Punktetafeln wurden im Meisterschaftstest geprüft. In 6.378 Kameraansichten der sieben Strecken einschließlich Spiegelung blieb die Testfarbe verdeckt. Einige Öffnungen außerhalb der Fahrbahn benötigen weiterhin den Geländeabschluss.
 
+[0.0.103](reports/0.0.103/README.md) lässt den Rennsound während der Kamerafahrt nach dem Ziel weiterlaufen. Auch beim Wechsel von zwei Ansichten zur gemeinsamen Kamera bleiben die Motoren hörbar. Der Test misst die Tonspur des jeweils gezeigten Fahrzeugs und prüft das Verstummen in der Übersicht.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

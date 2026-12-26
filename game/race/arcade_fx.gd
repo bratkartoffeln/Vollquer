@@ -25,6 +25,9 @@ var terrain := AudioStreamPlayer.new()
 var skids: Array[AudioStreamPlayer] = []
 var onset_left := PackedFloat64Array()
 var focus := 0
+var focus_speed := 0.0
+var focus_boost := false
+var focus_gear := -1
 var local_gain := 1.0
 var scrape := AudioStreamPlayer.new()
 var scrape_time := 0.0
@@ -200,8 +203,10 @@ func _skid(i: int, surface: int, kmh: float, slipping: bool, dt: float, gain: fl
 		player.stream = clip
 		player.play()
 
-func play_nitro(driver: int, slot: int, gain: float) -> void:
+func play_nitro(driver: int, slot: int, gain: float, elapsed := 0.0) -> void:
 	if muted or gain<=0 or slot<0 or slot>=nitro.size() or not nitro[slot]:
+		return
+	if elapsed>=nitro[slot].get_length():
 		return
 	while specials.size()<=driver:
 		var next := AudioStreamPlayer.new()
@@ -210,7 +215,7 @@ func play_nitro(driver: int, slot: int, gain: float) -> void:
 	var channel := specials[driver]
 	channel.stream = nitro[slot]
 	channel.volume_linear = gain*0.65
-	channel.play()
+	channel.play(elapsed)
 
 func motor(fleet: Voice.Fleet, slot: int) -> void:
 	vehicle = slot
@@ -269,7 +274,14 @@ func rivals(fleet: Voice.Fleet, field: Field) -> void:
 func mix_motors(car: Car, field: Field, returning: bool, dt := 1.0/36, target := 0) -> void:
 	if motors.is_empty():
 		return
+	var previous := focus
 	focus = target if field and target>0 and target<motors.size() and target in field.order else 0
+	focus_speed = 0.0
+	focus_boost = false
+	if previous!=focus:
+		focus_gear = -1
+		scrape.stop()
+		boost_sample.stop()
 	var listener := field.cars[focus].position if focus else car.position
 	local_gain = Voice.distance_gain(car.position-listener)
 	var audible := not muted and car.visible and not returning
@@ -278,6 +290,9 @@ func mix_motors(car: Car, field: Field, returning: bool, dt := 1.0/36, target :=
 		if muted or not field or i<field.first_cpu or i not in field.order or not field.cars[i].visible or field.effects[i].returning:
 			motors[i].update(0,0)
 			skids[i].stop()
+			if i<specials.size():
+				specials[i].stop()
+			active_nitro.erase(i)
 			if bank and i==focus:
 				_roll(-1,0)
 			continue
@@ -285,10 +300,27 @@ func mix_motors(car: Car, field: Field, returning: bool, dt := 1.0/36, target :=
 		var driver := effect.driver
 		var node := field.cars[i]
 		var gain := Voice.distance_gain(node.position-listener)
-		if field.first_cpu==2 and is_instance_valid(field.duel_car):
+		if not focus and field.first_cpu==2 and is_instance_valid(field.duel_car):
 			gain = maxf(gain,Voice.distance_gain(node.position-field.duel_car.position))
 		var pulse := effect.turbo
-		if pulse and not active_nitro.get(i,false):
+		if i<specials.size() and specials[i].playing:
+			specials[i].volume_linear = gain*0.65
+		if i==focus:
+			focus_speed = field.bodies[i].velocity.length()
+			focus_boost = pulse
+			if driver:
+				var gear := 0 if driver.reverse_gear else driver.motor.gear
+				if focus_gear>=0 and focus_gear!=gear:
+					gear_change()
+				focus_gear = gear
+		if pulse and i==focus and previous!=focus and driver:
+			# Join a boost already in progress, even when its start was out of earshot.
+			var elapsed := (100.0-driver.turbo.charge)/(driver.turbo.DRAIN*driver.turbo.RATE)
+			if i>=specials.size() or not specials[i].playing:
+				play_nitro(i,field.models[i],gain,elapsed)
+		elif pulse and not active_nitro.get(i,false):
+			if i==focus:
+				_boost_sound(false)
 			play_nitro(i,field.models[i],gain)
 		active_nitro[i] = pulse
 		motors[i].update(driver.motor.engine_load if driver else 0.0,gain)
@@ -518,6 +550,15 @@ func rival_impact(at: Vector3, water: bool) -> void:
 	voice.finished.connect(voice.queue_free)
 	voice.play()
 
+func _boost_sound(launch: bool) -> void:
+	if not boost_sample.stream:
+		return
+	# 0x4426d4 requests boost #15 at full volume. The supplied
+	# bank ends at #14, so keep the base whoosh at that level.
+	boost_sample.volume_linear = 1.0 if launch else 0xa000/65536.0
+	boost_sample.pitch_scale = 22000.0/RATE
+	boost_sample.play()
+
 func update(car: Car, dt: float, water := false, on_road := true) -> void:
 	if scrape.playing:
 		scrape_time -= dt
@@ -545,19 +586,13 @@ func update(car: Car, dt: float, water := false, on_road := true) -> void:
 		explosions = s.explosions
 		squashes = s.squashes
 	if launches != s.launches:
-		if not muted and launches < s.launches:
+		if not muted and not focus and launches < s.launches:
 			gauge.stop()
-			if boost_sample.stream:
-				# 0x4426d4 requests boost #15 at full volume. The supplied
-				# bank ends at #14, so keep the base whoosh at that level.
-				var launch := s.classic_turbo!=null and s.classic_turbo.fast_start
-				boost_sample.volume_linear = 1.0 if launch else 0xa000/65536.0
-				boost_sample.pitch_scale = 22000.0/RATE
-				boost_sample.play()
+			_boost_sound(s.classic_turbo!=null and s.classic_turbo.fast_start)
 			play_nitro(0,vehicle,local_gain)
 		launches = s.launches
-	var speed := car.linear_velocity.length()
-	var drift := car.slide if car.contacts >= 2 and speed > 6 else 0.0
+	var speed := focus_speed if focus else car.linear_velocity.length()
+	var drift := car.slide if not focus and car.contacts >= 2 and speed > 6 else 0.0
 	if bank:
 		var grounded := car.handling and on_road and car.visible and not car.freeze and car.contacts>=2
 		road_contact(car.rear_surface if grounded else -1,absf(car.classic_speed())*3.6,car.skidding,dt)
@@ -579,7 +614,8 @@ func update(car: Car, dt: float, water := false, on_road := true) -> void:
 	tyres.pitch_scale = 0.8+speed*0.012
 	tyres.volume_linear = lerpf(tyres.volume_linear,level*0.45*drift,blend)
 	wind.pitch_scale = 0.65+speed*0.016
-	wind.volume_linear = lerpf(wind.volume_linear,level*(0.60 if s.boosting else 0.08*smoothstep(20,46,speed)),blend)
+	var boosting := focus_boost if focus else s.boosting
+	wind.volume_linear = lerpf(wind.volume_linear,level*(0.60 if boosting else 0.08*smoothstep(20,46,speed)),blend)
 	if not boost_sample.stream:
 		_trails(car,s.boosting)
 
