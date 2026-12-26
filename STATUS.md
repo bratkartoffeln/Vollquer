@@ -74,6 +74,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.46 · Gegnersteuerung](reports/0.0.46/README.md) ergänzt die geteilten Zufahrten an 33 Toren und den Eingabetakt der Windows-Fassung. In zwei kanadischen Testfahrten traf die Einzelprüfung 783 von 873 Gasbefehlen exakt. 596 Lenkbefehle wichen weniger als einen Punkt ab. Die gefahrene Linie und das Verhalten beim Festfahren bleiben angenähert.
 
+[0.0.47 · Kurvenfahrt der Gegner](reports/0.0.47/README.md) verbindet die Fahrbefehle mit der Reifenphysik und der Rückwärtsautomatik. In Kanada stimmten 2.725 von 2.757 gemessenen Lenkwinkeln bis auf 0,02 Radiant überein. Die zusätzliche Begrenzung am Fahrbahnrand und die Richtungskorrekturen bei Sprüngen bleiben Annäherungen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

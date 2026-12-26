@@ -123,6 +123,8 @@ func native_fleet() -> bool:
 		return false
 	if not rules.return_curve.is_empty() and not set_return_curve(rules.return_curve):
 		return false
+	if not handling.set_rival_steering(rules.rival_steering):
+		return false
 	if not rules.rival_grip.is_empty() and not set_rival_grip(rules.rival_grip):
 		return false
 	if not rules.rival_pull.is_empty() and not set_pull(rules.rival_pull):
@@ -189,10 +191,12 @@ func load_file() -> bool:
 		decode_motors(FileAccess.get_file_as_bytes(motors))
 	var steering := path.get_base_dir().path_join("steering.vqa")
 	if physical and FileAccess.file_exists(steering):
-		if FileAccess.get_size(steering)!=132:
+		if FileAccess.get_size(steering) not in [132,140]:
 			return false
 		var params := FileAccess.get_file_as_bytes(steering).to_float32_array()
-		if params.size()!=33:
+		if params.size() not in [33,35]:
+			return false
+		if params.size()==35 and not handling.set_rival_steering(Vector2(params[33],params[34])):
 			return false
 		for i in range(0,33,3):
 			if not handling.add_steering(Vector3(params[i],params[i+1],params[i+2])):

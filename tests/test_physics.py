@@ -37,12 +37,15 @@ class PhysicsTests(unittest.TestCase):
         struct.pack_into("<12d", data, base+192, *range(30, 42))
         struct.pack_into("<12d", data, base+288, *range(90, 102))
         struct.pack_into("<12i", data, base+384, *range(3, 15))
-        rows = list(struct.iter_unpack("<3f", import_physics.steering(data)))
+        steering = import_physics.steering(data)
+        rows = list(struct.iter_unpack("<3f", steering[:-8]))
+        self.assertEqual(struct.unpack_from("<2f", steering, -8), (41, 101))
         self.assertEqual(len(rows), 11)
         self.assertEqual(rows[7], (37, 97, 10))
         with self.assertRaises(ValueError):
             import_physics.steering(data[:base+430])
-        for offset, fmt, value in [(192, "d", float("nan")), (288, "d", 0), (384, "i", 1)]:
+        for offset, fmt, value in [(192, "d", float("nan")), (288, "d", 0), (384, "i", 1),
+                                   (192+88, "d", 201), (288+88, "d", 0)]:
             broken = data.copy()
             struct.pack_into("<"+fmt, broken, base+offset, value)
             with self.assertRaises(ValueError):

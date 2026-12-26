@@ -78,8 +78,10 @@ func run() -> void:
 	check(cpu.throttle>0 and cpu.brake==0,"Ganzzahlige Bremsschwelle")
 	cpu.zone_command(90,102.5/3.6)
 	check(cpu.throttle==0 and cpu.brake==6,"Bremszone unterbricht Gas")
-	var next := cpu.accelerate(1.0/36,30,60,cpu.brake,1)
-	check(next<30 and next>29,"Ausrollen im Bremsbereich")
+	cpu.motor.road_mean = 4
+	cpu.steering = 0
+	var next := cpu.integrate(1.0/36,Vector3.RIGHT*30,Vector3.RIGHT,0,1)
+	check(next.x<30 and next.x>29,"Ausrollen im Bremsbereich")
 	cpu.zone_command(90,200/3.6)
 	check(cpu.brake==50,"Obergrenze der Bremse")
 	cpu.zone_command(500,30)

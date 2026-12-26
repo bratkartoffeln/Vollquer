@@ -41,7 +41,7 @@ def return_curve(data):
 
 
 def steering(data):
-    """Speed knee, low-speed denominator and steering delay per car."""
+    """Steering rows per car, followed by the shared CPU gain parameters."""
     base = LAYOUTS[0][0]
     if len(data) < base+432:
         raise ValueError("Fehlende Lenkwerte")
@@ -53,6 +53,9 @@ def steering(data):
         if not (0 < knees[i] <= 200 and 0 < widths[i] <= 500 and 2 <= delays[i] <= 100):
             raise ValueError("Ungültige Lenkwerte")
         output.extend(struct.pack("<3f", knees[i], widths[i], delays[i]))
+    if not (0 < knees[11] <= 200 and 0 < widths[11] <= 500):
+        raise ValueError("Ungültige KI-Lenkwerte")
+    output.extend(struct.pack("<2f", knees[11], widths[11]))
     return bytes(output)
 
 
