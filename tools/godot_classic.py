@@ -100,29 +100,6 @@ def storm_sounds(source, output):
             stream.writeframes(data[335:] + b"\x80"*(size % 2))
 
 
-def engines(source, output):
-    # Folder order in the German retail build. 00 is idle, 01 is the rev loop.
-    order = ("COOPER", "PORSCHE", "JEEP", "Cop", "Mustang", "School",
-             "Van", "VW", "Truck", "Dodge", "Nascar")
-    for slot, folder in enumerate(order):
-        for mode in range(2):
-            path, = (source / "CARS" / folder / "SOUND").glob(f"0{mode}_a.*")
-            data = path.read_bytes()
-            target = output / f"engine_{slot:02d}_{mode}.wav"
-            if data.startswith(b"RIFF"):
-                sound(target, data)
-                continue
-            # Single unsigned mono sample in a GF1 patch, with a full-length loop.
-            if not data.startswith(b"GF1PATCH110") or len(data)<335 or data[294]&3 != 2:
-                raise ValueError(f"Unbekannter Motorsound {path}")
-            size, start, end, rate = struct.unpack_from("<3IH", data, 247)
-            if (size, start, end, rate) != (len(data)-335, 0, len(data)-336, 22050):
-                raise ValueError(f"Unbekannte Schleife {path}")
-            with wave.open(str(target), "wb") as stream:
-                stream.setparams((1, 1, rate, size, "NONE", ""))
-                stream.writeframes(data[335:])
-
-
 def assets(source, intermediate, output):
     files = local_game.game_assets(source, intermediate)
     files[intermediate / "handling.vqh"] = local_game.physics.parameters((source / "Blei_win.exe").read_bytes())
@@ -146,7 +123,6 @@ def assets(source, intermediate, output):
             continue
         path.write_bytes(data)
     menu_files(source, output / "menu")
-    engines(source, output)
     storm_sounds(source, output)
 
 

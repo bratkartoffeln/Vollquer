@@ -208,6 +208,34 @@ func acceleration(speed: float, high := false, reverse := false, update := false
 		result *= acceleration_scales[slot]
 	return result
 
+# Windows uses a 0..100 dial value, independent of the traction table
+# selected for a full grid. CPU drivers use the twelfth engine's knots.
+var engine_load := 0.0
+var dial := 0.0
+var engine_phase := 0.0
+
+func rev(dt: float, speed: float, throttle: float, free: bool, slip: bool, reverse := false) -> void:
+	engine_phase += dt*Turbo.RATE
+	while engine_phase>=1-1e-8:
+		engine_phase -= 1
+		var kmh := absf(speed)*3.6
+		var index := mini(199,int(int(kmh)/scale()))
+		var row := rows[slot]
+		var limit := row[15 if gear==2 else 7]
+		if cpu and not rival_engine.is_empty():
+			limit = rival_engine[13 if gear==2 else 5]
+		elif reverse and row.size()==28:
+			limit = row[23]
+		var ratio := index/limit
+		if ratio<=1.5:
+			if free and (not cpu or throttle>0.8):
+				engine_load += (absf(throttle)*100-engine_load)/6
+			else:
+				engine_load = ratio*66
+		if slip and kmh<60:
+			engine_load += (100-engine_load)/6
+		dial = minf(270,dial+(engine_load*2.7-dial)*0.25)
+
 var weak_steps := 0
 var extra := 0
 var gear := 1
@@ -216,6 +244,9 @@ var phase := 0.0
 var pull := 0.0
 
 func reset() -> void:
+	engine_phase = 0
+	engine_load = 0
+	dial = 0
 	lock_angle = 0
 	pending_angle = 0
 	wheel_display = 0

@@ -2,6 +2,9 @@ extends MeshInstance3D
 ## Cosmetic only. World-space trails and engine, tyre and air noise for the local seat.
 const Car = preload("../drive/kiesel.gd")
 const RATE := 22050
+const Voice = preload("../tracks/engine_voice.gd")
+const Field = preload("../tracks/field.gd")
+var motors: Array[Voice] = []
 var ribbon := ImmediateMesh.new()
 var paint := StandardMaterial3D.new()
 var stamps: Array[int] = []
@@ -96,8 +99,18 @@ func road_contact(surface: int, kmh: float, slipping: bool, dt := 1.0/36) -> voi
 		squeal.volume_linear = bank.skid_volume[code]/65536.0
 		squeal.play()
 
-func motor(sounds: Array[AudioStreamWAV], slot: int) -> void:
+func motor(fleet: Voice.Fleet, slot: int) -> void:
+	for old in motors:
+		old.clear()
+	motors.clear()
 	idle.stop()
+	var first := Voice.new()
+	if first.start(self,fleet,slot):
+		engine.stop()
+		motors.append(first)
+		return
+	# Earlier projects only have a pair of WAVs without ENGINE.INF.
+	var sounds := fleet.sounds
 	if slot < 0 or sounds.is_empty() or not sounds[slot*2] or not sounds[slot*2+1]:
 		engine.stream = synthesized
 		engine.play()
@@ -110,6 +123,27 @@ func motor(sounds: Array[AudioStreamWAV], slot: int) -> void:
 		player.stream = sample
 		player.volume_db = -80
 		player.play()
+
+func rivals(fleet: Voice.Fleet, field: Field) -> void:
+	if motors.size()!=1:
+		return
+	for i in range(1,field.models.size()):
+		var pair := Voice.new()
+		pair.start(self,fleet,field.models[i])
+		motors.append(pair)
+
+func mix_motors(car: Car, field: Field, returning: bool) -> void:
+	if motors.is_empty():
+		return
+	var audible := not muted and car.visible and not returning
+	motors[0].update(car.handling.engine_load if car.handling else 0.0,float(audible))
+	for i in range(1,motors.size()):
+		if muted or not field or i not in field.order or not field.cars[i].visible or field.effects[i].returning:
+			motors[i].update(0,0)
+			continue
+		var driver := field.effects[i].driver
+		var gain := Voice.distance_gain(field.cars[i].position-car.position)
+		motors[i].update(driver.motor.engine_load if driver else 0.0,gain)
 
 func import_sounds(folder: String) -> void:
 	for name in ["boost","crash","splash","00_redye","01_green"]:
@@ -242,16 +276,17 @@ func update(car: Car, dt: float, water := false, on_road := true) -> void:
 			drift = 0
 	var blend := 1-exp(-12*dt)
 	var level := 0.0 if muted else 1.0
-	engine.pitch_scale = lerpf(engine.pitch_scale,clampf(car.rpm/3000,0.35,2.25),blend)
-	var load := 0.21 if car.driving_forward and not car.shift_left else 0.09
-	if not car.visible:
-		load = 0
-	if idle.playing:
-		var rev := smoothstep(0.0,9.0,speed)
-		idle.volume_linear = lerpf(idle.volume_linear,level*load*(1-rev),blend)
-		load *= rev
-		engine.pitch_scale = clampf(0.8+car.rpm/9600.0,0.8,1.8)
-	engine.volume_linear = lerpf(engine.volume_linear,level*load,blend)
+	if motors.is_empty():
+		engine.pitch_scale = lerpf(engine.pitch_scale,clampf(car.rpm/3000,0.35,2.25),blend)
+		var load := 0.21 if car.driving_forward and not car.shift_left else 0.09
+		if not car.visible:
+			load = 0
+		if idle.playing:
+			var rev := smoothstep(0.0,9.0,speed)
+			idle.volume_linear = lerpf(idle.volume_linear,level*load*(1-rev),blend)
+			load *= rev
+			engine.pitch_scale = clampf(0.8+car.rpm/9600.0,0.8,1.8)
+		engine.volume_linear = lerpf(engine.volume_linear,level*load,blend)
 	tyres.pitch_scale = 0.8+speed*0.012
 	tyres.volume_linear = lerpf(tyres.volume_linear,level*0.45*drift,blend)
 	wind.pitch_scale = 0.65+speed*0.016

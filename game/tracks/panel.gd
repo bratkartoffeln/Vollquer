@@ -134,10 +134,10 @@ func _draw() -> void:
 		region(598,16,512+(warning%4)*56,(warning>>2)*56,56,56,1.5)
 	# Dial, pointer, spindle and seven-segment speed.
 	region(1053,489,0,72,158,130,1.26)
-	var axis := Vector2(1135,572)
-	var dir := Vector2.DOWN.rotated(0.65+rpm*4.12)
-	var edge := dir.orthogonal()*6
-	draw_colored_polygon(PackedVector2Array([axis+edge,axis-edge,axis+dir*62]),Color("f52011"))
+	var axis := Vector2(1053,489)+Vector2(66,66)*1.26
+	var dir := Vector2.DOWN.rotated(rpm*1.5*PI)
+	var edge := dir.orthogonal()*6*1.26
+	draw_colored_polygon(PackedVector2Array([axis+edge,axis-edge,axis+dir*52*1.26]),Color("ce1102"))
 	region(axis.x-17,axis.y-17,0,202,29,29,1.18)
 	for i in 3:
 		var digit := ("%03d" % mini(speed,999))[i].to_int()

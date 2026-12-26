@@ -137,6 +137,8 @@ func start() -> void:
 	if host.fx:
 		field.impact.connect(host.fx.rival_impact)
 	field.setup(host.level,host.fleet,Fleet.ORDER[slot],mode==TRIAL or duel,skill)
+	if host.fx:
+		host.fx.rivals(host.fleet,field)
 	if field.line.length < 50:
 		menu()
 		return

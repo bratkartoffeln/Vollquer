@@ -11,6 +11,7 @@ extends Node3D
 @export_range(2,100,1) var steering_delay := 10
 @export var idle: AudioStreamWAV
 @export var revs: AudioStreamWAV
+@export var engine_curve := PackedByteArray()
 @export_range(0.01,5,0.01) var turbo_charge := 0.4
 @export var reverse_gear := PackedVector2Array()
 @export var low_gear := PackedVector2Array()
