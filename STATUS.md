@@ -70,6 +70,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.44 · Reifenhaftung](reports/0.0.44/README.md) nutzt das Fahrbahnraster auch beim Fahren. Bei 7.398 Messungen in Kanada und Österreich stimmen Belagmittelwert, Längs- und Seitenhaftung für die aufgezeichneten Kennungen mit der Windows-Fassung überein. Das Fahrwerk und die Linienwahl der KI bleiben angenähert.
 
+[0.0.45 · Kurvenbremsung](reports/0.0.45/README.md) ergänzt die Hangkräfte und korrigiert die Gegenkraft beim Einlegen des Rückwärtsgangs. Beim Bremsen mit anschließender Rückwärtsfahrt in Kanada lagen School Bus und Monster am Ende rund 41 und 26 cm vom gemessenen Punkt entfernt.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

@@ -219,6 +219,7 @@ func reset_wheels(speed: float) -> void:
 
 func drive_input(dt: float, gas: float, brake: float, steer: float, handbrake: bool) -> void:
 	var forward := -linear_velocity.dot(global_basis.z)
+	var select_reverse := false
 	if handling and gas > 0 and reversing:
 		reversing = false
 		reverse_time = 0.0
@@ -226,9 +227,14 @@ func drive_input(dt: float, gas: float, brake: float, steer: float, handbrake: b
 		if gas == 0 and brake == 0:
 			reversing = false
 			reverse_time = 0.0
-	elif brake > (0.05 if handling else 0.1) and gas == 0 and (forward<=2.0*Handling.TRAVEL if handling else absf(forward)<2.0/3.6):
+	elif handling:
+		# 0x44224a. Automatic reverse is selected after the current
+		# control sample has set the brake and coast force.
+		select_reverse = brake>0.05 and gas==0 and classic_speed()<=2 \
+				and handling.phase+dt*Handling.Turbo.RATE>=1-1e-8
+	elif brake>0.1 and gas==0 and absf(forward)<2.0/3.6:
 		reverse_time += dt
-		if handling or reverse_time>=0.35:
+		if reverse_time>=0.35:
 			reversing = true
 			gear = 1
 			shift_left = 0
@@ -239,6 +245,8 @@ func drive_input(dt: float, gas: float, brake: float, steer: float, handbrake: b
 		step(dt,reverse_gas,gas,steer,handbrake)
 	else:
 		step(dt, gas, brake, steer, handbrake)
+		if select_reverse and contacts>=2:
+			reversing = true
 
 func step(dt: float, gas: float, brake: float, steer: float, handbrake: bool = false) -> void:
 	driving_forward = gas > 0 and brake == 0 and not handbrake
@@ -458,9 +466,12 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	var support := systems.lateral()*(1.0 if rear_support or flight.grid else contacts/4.0)
 	if systems.tick < systems.grip_until:
 		support *= 1.12
-	var traction := handling.longitudinal(surface_mean)*9.81*support
-	var lateral_limit := traction*handling.class_grip
-	var locked := brake>0.5 or handbrake or (reversing and speed>0.01)
+	if flight.ramp>=0:
+		handling.grade = Vector2(flight.pitch,flight.bank)
+	elif not flight.grid:
+		handling.grade = Vector2.ZERO
+	var traction := handling.traction(surface_mean)*support
+	var locked := brake>0.5 or handbrake
 	var throttle := 0.0 if brake>0 or locked else gas
 	var drive := handling.advance(dt,speed,throttle,global_basis.y.y>0)*systems.factor(0)
 	gear = handling.gear
@@ -471,33 +482,12 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 		drive += handling.turbo_pull(speed,systems.classic_turbo,gas>0)
 	update_skid(dt,speed,velocity.dot(forward.cross(Vector3.UP)),drive>=traction and drive>0,
 			(locked and speed>2) or (gas>0 and speed*3.6< -2) or (handbrake and speed< -2))
-	drive = minf(drive,traction)
-	# Coasting on a ramp, from 0x4227e4 and 0x40e75f. The original
-	# angles use map heights before conversion to Godot units.
-	if flight.ramp>=0 and throttle==0 and not systems.boosting:
-		drive += sin(flight.pitch)*9.81*(1.0 if surface_mean>0.4 else 4.0)
-	var yaw: float
-	var target: Vector3
-	if locked:
-		# Locked wheels slow the whole velocity vector. Slip drives the
-		# yaw instead of the steering rack until the wheels roll again.
-		var desired := velocity.dot(forward.cross(Vector3.UP))*0.2
-		yaw = move_toward(angular_velocity.y,desired,dt*traction*mass/8000.0*2)
-		target = velocity.move_toward(Vector3.ZERO,lateral_limit*dt*systems.factor(2))
-	else:
-		yaw = handling.yaw_rate(dt,angular_velocity.y,speed,traction)
-		var nose := forward.rotated(Vector3.UP,yaw*dt)
-		var side := nose.cross(Vector3.UP)
-		# Resolve lateral and longitudinal forces independently in the
-		# frame of the new heading. Excess side speed remains as slip.
-		var drag := brake*lateral_limit*systems.factor(2)
-		if throttle==0 and not systems.boosting:
-			drag += maxf(0,-handling.pull*signf(speed))
-		if systems.tick < systems.wind_until:
-			drag *= 0.7
-		target = velocity.move_toward(Vector3.ZERO,dt*drag)+nose*drive*dt
-		target -= side*clampf(target.dot(side),-lateral_limit*dt,lateral_limit*dt)
-	apply_torque(Vector3.UP*inertia.y*(yaw-angular_velocity.y)/dt)
+	if throttle==0 and not systems.boosting:
+		drive = handling.pull*(0.7 if systems.tick<systems.wind_until else 1.0)
+	var target := handling.motion(dt,velocity,forward,angular_velocity.y,drive,traction,
+			locked,surface_mean,systems.factor(2))
+	apply_torque(Vector3.UP*inertia.y*(target.y-angular_velocity.y)/dt)
+	target.y = 0
 	apply_central_force((target-velocity)*Handling.TRAVEL*mass/dt)
 
 # Add a ground-limited turning force at the centre of mass. Wheel forces,

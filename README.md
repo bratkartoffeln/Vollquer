@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 26.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.45 · [Bremsen in der Kurve](reports/0.0.45/README.md)** – Bei blockierten Rädern dreht sich der Wagen mit dem seitlichen Rutschen weiter. Beim Ausrollen und Bremsen wirken Steigung und Querneigung. Wer die Bremse gedrückt hält, wechselt bei niedrigem Tempo in die Rückwärtsfahrt.
+
 **0.0.44 · [Reifenhaftung bei Belagwechseln](reports/0.0.44/README.md)** – Fährt der Bus in Österreich mit einer Ecke auf den glatten Abschnitt, ändert sich die Haftung schon vor der nächsten Achse. Die fünf Gegner haben jetzt eigene Werte für die Seitenführung je Fahrzeug und Klasse.
 
 **0.0.43 · [Fahrbahnen über und unter dem Wagen](reports/0.0.43/README.md)** – An Rampen und bei der Landung prüft die Klassikfassung alle vier Fahrzeugecken im Höhenraster der Originalstrecke. So kann sie am selben Ort eine Brücke von der Straße darunter unterscheiden. Beim Umbau einer Strecke lässt sich das Raster abschalten.
