@@ -28,6 +28,7 @@ func run() -> void:
 	await ticks(14)
 	var car := game.car
 	var engine := car.handling
+	var start := car.global_transform
 	var fx := game.fx
 	prefs.values.auto0 = 0
 	prefs.shift = 1
@@ -85,7 +86,62 @@ func run() -> void:
 	pedals(1,1,0)
 	prefs.control(frame,car,true)
 	check(frame.gas==1 and frame.brake==1,"Beide Pedale werden einzeln übertragen")
+	# Windows time trial. With both pedals down the manual brake holds
+	# the bus still, but the engine continues to build force in either gear.
+	prefs.values.gas0 = 0
+	prefs.shift = 0
+	var mass := engine.rows[engine.slot][1]
+	var previous := engine.pull*mass
+	for tick in 16:
+		var phase := engine.phase
+		await physics_frame
+		if engine.phase<phase:
+			previous = lerpf(previous,-25000,0.2)
+	check(car.classic_speed()>0 and absf(engine.pull*mass-previous)<1,"R bremst bei Vorwärtsfahrt mit beiden Pedalen")
+	car.reset_at(start.origin,0,start.basis.get_euler().y)
+	prefs.shift = -1
+	pedals(0,1,0)
+	await ticks(24)
+	prefs.shift = 0
+	print("R an der Startlinie | m/s ",car.classic_speed())
+	check(car.reversing and absf(car.classic_speed())<0.05,"Handschaltung hält den Bus in R")
+	pedals(1,1,0)
+	var samples := 0
+	for tick in 46:
+		var phase := engine.phase
+		await physics_frame
+		if engine.phase<phase:
+			samples += 1
+			if samples==13:
+				break
+	print("Beide Pedale in R | Schritte ",samples," | N ",engine.pull*mass," | m/s ",car.classic_speed())
+	check(samples==13 and absf(engine.pull*mass+28350.72)<5 and absf(car.classic_speed())<0.05,
+			"R baut trotz stehender Räder Kraft auf")
+	prefs.shift = 1
+	await ticks(100)
+	print("Beide Pedale in LO | N ",engine.pull*mass," | m/s ",car.classic_speed())
+	check(car.selected_gear()==1 and absf(car.classic_speed())<0.05 and absf(engine.pull*mass-95000)<300,
+			"LO baut trotz stehender Räder Kraft auf")
+	prefs.shift = 0
+	pedals(1,0,0)
+	await ticks(12)
+	var launch := car.classic_speed()
+	print("Nach Lösen der Bremse | m/s ",launch)
+	check(launch>4 and launch<5.5,"Beim Lösen der Bremse liegt die volle Zugkraft an")
+	pedals(1,1,0)
+	prefs.values.auto0 = 1
+	var peak := 0.0
+	var low := INF
+	for tick in 120:
+		await physics_frame
+		if tick>=30:
+			peak = maxf(peak,car.classic_speed())
+			low = minf(low,car.classic_speed())
+	print("Beide Pedale mit Automatik | m/s ",low," bis ",peak," | N ",engine.pull*mass)
+	check(car.selected_gear()==1 and peak>2.5 and peak<4.5 and low<1.4 and low> -0.05 and engine.pull*mass>90000,
+			"Automatik wechselt um 2 m/s zwischen Bremsen und Anfahren")
 	pedals(0,0,0)
+	await ticks(6)
 	game.queue_free()
 	await process_frame
 	if DisplayServer.get_name()!="headless":

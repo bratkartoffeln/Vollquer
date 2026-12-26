@@ -87,6 +87,12 @@ func run() -> void:
 	compare(drive,WINDOWS)
 	for path in args:
 		compare(drive,JSON.parse_string(FileAccess.get_file_as_string(path)))
+	drive.queue_free()
+	await process_frame
+	if DisplayServer.get_name()!="headless":
+		# Let the mixer release the voices before the test exits.
+		OS.delay_msec(300)
+		await process_frame
 	print("Kurvenbremsung | Fehler ",failures)
 	quit(0 if failures==0 else 1)
 
