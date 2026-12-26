@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 26.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.88 · [Aufholhilfe](reports/0.0.88/README.md)** – Wer zurückliegt, bekommt beim Gasgeben mehr Antriebskraft. Die Platzierung zählt etwa alle fünf Sekunden. Beim Rückwärtsrutschen entscheidet die Bewegung der Hinterachse über die Motorkraft.
+
 **0.0.87 · [Startturbo](reports/0.0.87/README.md)** – Drücke **Shift** in der ersten Viertelsekunde nach Grün für den stärkeren Start. Hältst du die Taste schon vorher, hörst du ein Klicken und startest mit dem normalen Turbo.
 
 **0.0.86 · [Gas und Bremse zusammen](reports/0.0.86/README.md)** – Bei Handschaltung hält die Bremse den Wagen fest. Bleibt das Gas gedrückt, zieht der Wagen beim Lösen der Bremse sofort an.

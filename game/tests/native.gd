@@ -75,6 +75,8 @@ func duel() -> void:
 	for i in ceili(pair.players[0].race.duration*120)+20:
 		await physics_frame
 	check(pair.players.size()==2 and pair.players[0].race.state==Race.RUNNING,"Duell")
+	check(pair.players[0].car.handling.place_bonus==0 and pair.players[1].car.handling.place_bonus==1.5,
+		"Getrennte Zuschläge nach Startposition")
 	for i in 2:
 		var drive := pair.players[i]
 		var car := drive.car

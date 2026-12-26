@@ -156,6 +156,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.87](reports/0.0.87/README.md) ergänzt den Startturbo in den ersten 0,25 Sekunden nach Grün. Der Antrieb von Spieler und Gegnern übernimmt die kombinierte Kraft aus Motor und Turbo in den nächsten Motorschritt. Der Vergleich mit der deutschen Windows-Fassung umfasst Gaswechsel, Auslaufen des Schubs und automatische Gangwechsel.
 
+[0.0.88](reports/0.0.88/README.md) ergänzt die Aufholhilfe für menschliche Fahrer und die Kraftberechnung beim Rückwärtsrutschen. Fünf Messfahrten mit der Windows-Fassung decken 2.290 Zeitpunkte und 1.091 Kraftvergleiche ab. Im geteilten Bildschirm fehlen noch die vier KI-Wagen der gemessenen Rennen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

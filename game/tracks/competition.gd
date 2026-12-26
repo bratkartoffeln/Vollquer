@@ -40,6 +40,7 @@ var unlock := 0
 var config := ConfigFile.new()
 var save_path := "user://serie.cfg"
 var duel := false
+var duel_place := 1
 var show_ghost := true
 var ghost: Node3D
 var samples := PackedVector4Array()
@@ -291,6 +292,8 @@ func start() -> void:
 		host.level.add_child(ghost)
 		ghost.hide()
 	state = GRID
+	if host.car.handling and mode!=TRIAL:
+		host.car.handling.place_bonus = 1.0
 	queue_redraw()
 
 func ghost_step() -> void:
@@ -555,6 +558,14 @@ func motion_time() -> float:
 		return minf(grid_motion,host.level.clock)
 	return maxf(grid_motion,time+finish_age)
 
+# 0x44296a samples the current position on the uninterrupted race
+# clock, including the lights. A pause or respawn does not restart it.
+func _sample_place(clock: float) -> void:
+	if mode==TRIAL or not host.car.handling:
+		return
+	var place := duel_place if duel else field.order.find(0)+1
+	host.car.handling.sample_place(clock*Turbo.RATE,place)
+
 func step(dt: float) -> bool:
 	if state == FREE:
 		return true
@@ -567,6 +578,7 @@ func step(dt: float) -> bool:
 		return false
 	if state == GRID:
 		countdown -= dt
+		_sample_place(duration-maxf(countdown,0))
 		var stage := mini(3,floori(4*(1.0-countdown/duration)+1e-8)-1)
 		if light!=stage:
 			light = stage
@@ -609,6 +621,7 @@ func step(dt: float) -> bool:
 	if state != RUNNING:
 		return false
 	time += dt
+	_sample_place(duration+time)
 	if time>=50.0/36:
 		light = -1
 	var before: Vector3 = host.car.position
