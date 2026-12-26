@@ -5,8 +5,9 @@ import struct
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from tools import import_levels as importer
+from tools import import_levels as importer, local_game
 
 
 def fixture():
@@ -89,11 +90,34 @@ class LevelTests(unittest.TestCase):
         def part(k, x):
             p = (x*importer.XZ, 0, 0)
             return k, (p, p), [p], [(0, 0, 0, 0)]
-        table = importer.RoadTable([part(k, x) for k, x in zip(kinds, xs)])
+        parts = [part(k, x) for k, x in zip(kinds, xs)]
+        table = importer.RoadTable(parts)
+        self.assertEqual(table.forks, [(1, 5, [3, 8])])
         self.assertEqual(table.sections, [1, 2, 6, 5, 4, 7, 9, 11, 10, 0, 3, 8])
         self.assertEqual((table.targets[3], table.targets[8]), (7, 7))
         self.assertEqual((table.targets[11], table.targets[10], table.targets[0]), (0, 0, 2))
         self.assertAlmostEqual(table.yaws[3], -1.57079632679)
+
+    def test_navigation_reads_remapped_weights_but_direct_flags(self):
+        points = [(x, 0, 0) for x in (0, 1, 2, 4, 6, 3, 7)]
+        parts = [(k, (p, p), [p], [(0, 0, 0, 0)])
+                 for k, p in zip((0, 1, 3, 4, 4, 5, 6), points)]
+        exe = bytearray(0x92500)
+        struct.pack_into("<12h", exe, 0x91f70, *(1, 42, 1)*4)
+        struct.pack_into("<12h", exe, 0x91f70+24, *(2, 64, 0)*4)
+        struct.pack_into("<16h", exe, 0x92018+32, *(-4, 97)*8)
+        struct.pack_into("<d", exe, 0x92118, 0.25)
+        with patch.object(importer, "sections", return_value=parts):
+            data = local_game.navigation(exe, "canada", {})
+            self.assertEqual(struct.unpack_from("<4sII3i", data), (b"VQI1", 6, 1, 2, 64, 1))
+            self.assertEqual(struct.unpack_from("<2i", data, 60), (-4, 97))
+            self.assertEqual(struct.unpack_from("<f", data, 124), (0.25,))
+            self.assertEqual(struct.unpack_from("<3I3f", data, 168), (1, 4, 1, 3, 0, 0))
+            with self.assertRaises(ValueError):
+                local_game.navigation(exe[:180], "canada", {})
+            struct.pack_into("<d", exe, 0x92118, float("nan"))
+            with self.assertRaises(ValueError):
+                local_game.navigation(exe, "canada", {})
 
     def test_height_weight_and_invalid_branch(self):
         centers = [(0, 0, 0), (1, 0, 0), (2, 3, 0), (6, 0, 0)]

@@ -120,7 +120,7 @@ func choose(i: int, mirror := false) -> bool:
 	if level:
 		level.free()
 	level = next
-	free_line = Line.new(level.route)
+	free_line = Line.new(level.route,level)
 	free_distance = 0
 	add_child(level)
 	index = i

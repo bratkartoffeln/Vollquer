@@ -29,6 +29,11 @@ var crossing_ids := PackedInt32Array()
 @export_storage var contact_ids := PackedInt32Array()
 @export_storage var recovery_ids := PackedInt32Array()
 @export_storage var recovery_angles := PackedFloat32Array()
+@export var decisions := PackedInt32Array()
+@export var speed_zones := PackedInt32Array()
+@export var preferences := PackedFloat32Array()
+@export_storage var forks := PackedInt32Array()
+@export var side_route := PackedVector3Array()
 
 static var source_folder := ""
 
@@ -71,6 +76,41 @@ func nearest_frame(at: Vector3) -> Transform3D:
 			distance = d
 			closest = i
 	return Transform3D(Basis(Vector3.UP,angles[closest]),points[closest])
+
+func read_navigation(pathname: String) -> bool:
+	if not FileAccess.file_exists(pathname):
+		return true
+	var file := FileAccess.open(pathname,FileAccess.READ)
+	if not file or file.get_length()<168 or file.get_length()>65536:
+		return false
+	if file.get_buffer(4).get_string_from_ascii()!="VQI1" or file.get_32()!=route.size():
+		return false
+	var count := file.get_32()
+	if count<1 or count>16:
+		return false
+	decisions = file.get_buffer(48).to_int32_array()
+	speed_zones = file.get_buffer(64).to_int32_array()
+	preferences = file.get_buffer(44).to_float32_array()
+	for value in preferences:
+		if not is_finite(value) or value<0 or value>1:
+			return false
+	var last := 0
+	for k in count:
+		if file.get_position()+12>file.get_length():
+			return false
+		var first := file.get_32()
+		var end := file.get_32()
+		var n := file.get_32()
+		if first<last or end>=route.size() or n<1 or first+n>=end or file.get_position()+12*n>file.get_length():
+			return false
+		forks.append_array([first,end,side_route.size(),n])
+		for j in n:
+			var p := Vector3(file.get_float(),file.get_float(),file.get_float())
+			if not p.is_finite() or p.length_squared()>1e8:
+				return false
+			side_route.append(p)
+		last = end
+	return file.get_position()==file.get_length()
 
 func build(index: int, mirror := false) -> bool:
 	var file := FileAccess.open(path(index),FileAccess.READ)
@@ -194,6 +234,8 @@ func build(index: int, mirror := false) -> bool:
 					contact_ids = file.get_buffer(contact_bytes).to_int32_array()
 		if file.get_position() != file.get_length():
 			return false
+	if not read_navigation(path(index).get_basename()+".vqi"):
+		return false
 	if mirror:
 		reflect_layout()
 		for array: PackedVector3Array in [vertices,rails]:
@@ -349,7 +391,7 @@ func recovery(sector: int, body: CollisionShape3D = null, height := 0.0) -> Vari
 
 func reflect_layout() -> void:
 	retry_x *= -1
-	for array: PackedVector3Array in [points,road,lips,landings,route,sources,centers]:
+	for array: PackedVector3Array in [points,road,lips,landings,route,sources,centers,side_route]:
 		for i in array.size():
 			array[i].x *= -1
 	for array: PackedFloat32Array in [angles,directions,recovery_angles]:
