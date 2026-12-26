@@ -36,6 +36,7 @@ var rail_kmh := NAN
 var rail_side := 0 # Same bit order as the two rear probes.
 var landing_step := 0
 var landing_mean := NAN
+var crossing_point := Vector3.INF
 var landing_gap := 0.0
 var prior_kmh := NAN
 var landing_rail_contact := false
@@ -132,6 +133,7 @@ func reset() -> void:
 	road_slots.clear()
 	somersault = false
 	landing_dust = false
+	crossing_point = Vector3.INF
 	landing_gap = 0.0
 	bounce_time = -1
 	reset_hill()
@@ -352,7 +354,7 @@ static func substep(elapsed: float, end: float) -> float:
 
 # Windows 0x423ac2 compares the new underside to the mean sampled
 # before moving. The probe spacing uses the previous forward speed.
-func sample_landing(at: Vector3, velocity: Vector3, elapsed: float) -> void:
+func sample_landing(at: Vector3, velocity: Vector3, elapsed: float, drop: float) -> void:
 	if not grid or absf(elapsed/STEP-roundf(elapsed/STEP))>1e-8:
 		return
 	var axes := Basis(Vector3.UP,yaw+spin*elapsed)
@@ -360,6 +362,8 @@ func sample_landing(at: Vector3, velocity: Vector3, elapsed: float) -> void:
 	landing_kmh = prior_kmh if is_finite(prior_kmh) else kmh
 	var scale := 1+landing_kmh/220
 	prior_kmh = kmh
+	var prior := crossing_point
+	crossing_point = Vector3.INF
 	landing_mean = NAN
 	if corners.size()!=4:
 		return
@@ -367,6 +371,8 @@ func sample_landing(at: Vector3, velocity: Vector3, elapsed: float) -> void:
 	measure(at+Vector3.UP*(5*UNIT),yaw+spin*elapsed,scale)
 	upper = deck
 	landing_rail_contact = rail_contact
+	if deck and _sample_crossing(at,prior,drop+GRAVITY*roundf(elapsed/STEP)):
+		return
 	var total := 0.0
 	for i in 4:
 		# Keep the separate crossing, rock and missing-road checks at gaps.
@@ -375,10 +381,37 @@ func sample_landing(at: Vector3, velocity: Vector3, elapsed: float) -> void:
 		total += elevations[i]
 	landing_mean = total*0.25
 
+# Windows 0x4256f9..0x425945. At a lower crossing the front probes
+# may already be on the rock bank. Extrapolate only the unsupported
+# corners. Once all four reach rock the raw heights apply again.
+func _sample_crossing(at: Vector3, prior: Vector3, down: float) -> bool:
+	var lower := false
+	var total := 0.0
+	var valid := 0.0
+	var count := 0
+	var reach := 100+landing_kmh*0.5
+	for i in 4:
+		if codes[i]>=20 and codes[i]<30:
+			lower = true
+			if not prior.is_finite() or int(absf(elevations[i]-prior.y)/UNIT)<=reach:
+				valid += elevations[i]
+				count += 1
+		elif codes[i]!=110:
+			return false
+		total += elevations[i]
+	if not lower and not prior.is_finite():
+		return false
+	if count>0 and count<4 and prior.is_finite():
+		total = valid+(4-count)*(prior.y-down*UNIT)
+	crossing_point = Vector3(at.x,total*0.25,at.z)
+	return true
+
 func awaiting_landing(y: float, elapsed: float) -> bool:
 	return is_finite(landing_mean) and (absf(elapsed/STEP-roundf(elapsed/STEP))>1e-8 or y>=landing_mean)
 
 func landing_road(space: PhysicsDirectSpaceState3D, prior: Vector3, at: Vector3, elapsed: float) -> Dictionary:
+	if crossing_point.is_finite():
+		return {}
 	var top := Vector3(at.x,prior.y+STEP_UP,at.z)
 	var bottom := at
 	if is_finite(landing_mean):
@@ -500,15 +533,21 @@ func strike(heading: float, angular: float, grade: Vector2, whirlwind := false) 
 static func gust(lift: int, turn: int) -> Vector2:
 	return Vector2(4.5+3*(lift & 0x3fff)/16384.0,2.5+1.5*(turn & 0x3fff)/16384.0)
 
-func hits_rock(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, speed: float,
+func missed_landing(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, speed: float,
 		tick: int, down: float, landing_y: float) -> bool:
 	if tick<=landing_step:
 		return false
 	landing_step = tick
 	rate = down
+	# 0x423ac2 and 0x423b90 resolve the downward step before horizontal
+	# travel. Keep the impact at the position used to sample the road.
+	if crossing_point.is_finite() and at.y<crossing_point.y:
+		return true
 	var prior := ground
 	var was_on_rock := rear_on_rock()
-	if not _probe(space,at,heading,speed*3.6,landing_y) or at.y>ground:
+	# Keep the separate support history current even high over a
+	# crossing so the next upper ramp sees the correct previous height.
+	if not _probe(space,at,heading,speed*3.6,landing_y) or crossing_point.is_finite() or at.y>ground:
 		return false
 	# Windows 0x423bc0 also checks for a rise of more than 35 units.
 	# Require a real rock contact across seams in the imported mesh.

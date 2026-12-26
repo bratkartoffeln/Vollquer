@@ -1,6 +1,7 @@
 extends "res://tests/course.gd"
 ## Windows telemetry at throttle release and at the first airborne tick.
 const Drive = preload("../tracks/drive.gd")
+const RivalFlight = preload("../tracks/rival_flight.gd")
 # Track, x, z, m/s, yaw, model, airborne m/s, x, z, outcome, first impact x, z.
 # Additional columns for Canada, USA and Brazil start a second trial in midair.
 # Bottom y, fall rate, pitch, roll, vx, vz, optional vx, vz and yaw rate after rail contact.
@@ -182,15 +183,56 @@ func bus_jump(label: String, ramp: int, point: Vector3, velocity: Vector3,
 	check(car.systems.landings-prior_landings==int(reason=="") and car.systems.wreck_reason==reason,
 		"Ausgang "+label)
 
+# Windows time trials at 42.9, 52.1, 55.7, 67.0 and 76.8 km/h.
+# Each replay starts at the first airborne sample. Tick counts follow
+# from the vertical rates at launch and at the recorded explosion.
+func crossing(label: String, point: Vector3, velocity: Vector3, heading: float, spin: float,
+		pitch: float, bank: float, drop: float, impact: Vector3, steps: int, rock_mask := 0) -> void:
+	var reason := "Am Felsen abgestürzt" if rock_mask&1 else "Sprung verfehlt"
+	bus_jump(label,1,point,velocity,heading,spin,pitch,bank,drop,Vector2(impact.x,impact.z),reason)
+	var car := drive.car
+	var bottom := car.position-Vector3.UP*car.height
+	check(bottom.distance_to(impact)<0.001 and absf(drive.elapsed_time/Drive.STEP-steps)<0.001,
+		"Ort und Zeitpunkt beim Spieler "+label)
+	var codes := PackedInt32Array([21,21,21,21])
+	for i in 4:
+		if rock_mask&(1<<i):
+			codes[i] = 110
+	check(car.flight.codes==codes,"Messpunkte beim Spieler "+label)
+
+	# Apply the same measured flight to an opponent at 72 Hz.
+	var rival := RivalFlight.new()
+	rival.configure(drive.fleet.meshes[5*5].get_aabb(),drive.level)
+	rival.mass = car.mass
+	var node := Node3D.new()
+	node.position = point
+	rival.launch(1,node,velocity,drop,heading,pitch,bank,spin)
+	var result := RivalFlight.FLYING
+	for tick in steps:
+		result = rival.fly(drive.level,node,Drive.STEP)
+		if result!=RivalFlight.FLYING:
+			break
+	check(result==RivalFlight.MISSED and absf(rival.elapsed/Drive.STEP-steps)<0.001,
+		"Aufprallzeit beim Gegner "+label)
+	check(node.position.distance_to(impact)<0.001 and rival.codes==codes,"Ort und Messpunkte beim Gegner "+label)
+	node.free()
+
 func beginner_bus() -> void:
 	check(drive.choose(0,false),"Kanada mit Schulbus")
 	drive.weather.enabled = false
 	drive.spawn(8)
 	await physics_frame
 	drive.car.handling.select_class(0)
-	bus_jump("Untere Straße",1,Vector3(-98.580101,7.744106,21.006427),Vector3(3.844192,0,-14.987441),
-		-0.251081,-0.000074,0.102604,-0.049235,-1.113516,Vector2(-94.432095,6.849326),"Sprung verfehlt")
-	check(drive.car.flight.codes==PackedInt32Array([21,21,21,21]),"Vier Messpunkte auf der unteren Straße")
+	crossing("Untere Straße langsam",Vector3(-98.279084,7.690819,21.350314),Vector3(2.691541,0,-11.603359),
+		-0.227930,0,0.115489,-0.038088,-0.140691,Vector3(-95.539765,-4.413625,10.998913),77)
+	crossing("Untere Straße mit Drehung",Vector3(-98.680974,7.687530,21.376031),Vector3(3.129171,0,-14.037599),
+		-0.219326,-0.240380,0.100868,-0.028757,-0.712210,Vector3(-95.440467,-4.479440,8.218715),80)
+	crossing("Untere Straße",Vector3(-98.580101,7.744106,21.006427),Vector3(3.844192,0,-14.987441),
+		-0.251081,-0.000074,0.102604,-0.049235,-1.113516,Vector3(-94.432095,-4.361520,6.849326),82)
+	crossing("Straße und Böschung",Vector3(-100.045678,7.741489,20.680044),Vector3(2.282442,0,-18.899354),
+		-0.120185,0.000131,0.088352,0.003430,-1.977642,Vector3(-97.383999,-4.674580,1.822072),87,12)
+	crossing("Schräg zum Fels",Vector3(-95.928931,7.753906,21.496081),Vector3(9.047598,0,-19.166375),
+		-0.441042,0.056717,0.088911,-0.074710,-2.038041,Vector3(-86.621688,-1.971412,3.576536),80,15)
 	bus_jump("Kreuzung ohne Nitro",1,Vector3(-98.293500,7.748660,19.477447),Vector3(8.272183,0,-35.773610),
 		-0.234198,-0.500909,0.144466,-0.046984,-0.647977,Vector2(-92.837831,-2.942417),"Am Felsen abgestürzt")
 	bus_jump("Kreuzung mit Nitro",1,Vector3(-98.054968,7.953722,18.141794),Vector3(12.186152,0,-58.882678),

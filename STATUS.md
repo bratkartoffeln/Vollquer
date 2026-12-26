@@ -174,6 +174,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.96](reports/0.0.96/README.md) prüft den Schulbus auf „Anfänger“ an der kanadischen Schanze über der Straße. In der Windows-Fassung explodierte der Bus bei drei gezielten Landungen auf der unteren Fahrbahn. Mit Nitro erreichte er die obere Strecke. Die Sprungweite ergibt sich aus der Anfahrt und der Flugbahn. Bei der Landung auf schrägen Flächen erfasst die Bodenprüfung nun auch den letzten Teil eines angebrochenen Physikschritts.
 
+[0.0.97](reports/0.0.97/README.md) vergleicht fünf kurze und schräge Sprünge des Schulbusses in Kanada ab dem ersten gemessenen Flugzustand. Beim Übergang zwischen der unteren Fahrbahn und der Böschung berücksichtigt Godot die vier Höhenmessungen vor der horizontalen Bewegung. Die Aufprallpunkte dieser fünf Flugbahnen liegen bei Spieler und Gegner unter einem Millimeter vom Windows-Wert entfernt. Die Messung gilt für den Flug ab den vorgegebenen Startwerten. Die Abweichung der Anfahrt und die rund 42 cm beim schnelleren Felsaufprall aus 0.0.96 bleiben offen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
