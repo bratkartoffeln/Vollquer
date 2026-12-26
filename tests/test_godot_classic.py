@@ -9,6 +9,33 @@ from tools import godot_classic as converter
 
 
 class ProjectTests(unittest.TestCase):
+    def test_record_profile_extracts_only_initials_and_tables(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "fonts").mkdir()
+            font = bytearray(2124+12)
+            font[:4] = b"LFT\0"
+            font[10] = 12
+            struct.pack_into("<H", font, 1676+2*(65-32), 1)
+            font[-12:] = bytes([190])*12
+            (root / "fonts/small.LFT").write_bytes(font)
+            exe = bytearray(0x97ad4)
+            exe[0x97a64] = exe[0x97ac4] = 65
+            data = converter.record_data(root, exe)
+            self.assertEqual(data[:846], b"PL1PL2"+bytes(840))
+            self.assertEqual(data[846+80::160], bytes([190])*24)
+            profile = bytearray(0x597)
+            profile[0] = 31
+            profile[0x6c:0x6f] = b"ABC"
+            profile[0xe4:0xe7] = b"XYZ"
+            profile[0x1bf:0x507] = bytes([29])*840
+            profile[0x507:] = b"!"*(len(profile)-0x507)
+            (root / "fun_win.btz").write_bytes(profile)
+            data = converter.record_data(root, exe)
+            self.assertEqual(data[:846], b"ABCXYZ"+bytes([29])*840)
+            self.assertNotIn(b"!", data)
+            self.assertEqual((root / "fun_win.btz").read_bytes(), profile)
+
     def test_texture_keeps_index_zero_transparent(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "sheet.png"

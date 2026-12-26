@@ -43,10 +43,38 @@ def indexed(dest, width, height, indices, palette, transparent=True, shadows=Fal
     png(dest, width, height, pixels)
 
 
+def record_data(source, exe):
+    """Keep local initials and the fourteen five-place lists, never the full profile."""
+    profile = source / "fun_win.btz"
+    data = profile.read_bytes() if profile.is_file() and profile.stat().st_size == 0x597 else b""
+    if data[:4] == struct.pack("<I", 31):
+        values = data[0x6c:0x6f]+data[0xe4:0xe7]+data[0x1bf:0x507]
+    else:
+        values = b"PL1PL2"+bytes(840)
+    # 0x424b34 / 0x424c4d. Preserve PAN indices for the in-race messages.
+    font = (source / "fonts/small.LFT").read_bytes()
+    messages = bytearray(160*24)
+    for i, offset in enumerate((0x97ac4, 0x97a64)):
+        text = exe[offset:offset+16].split(b"\0")[0]
+        letters = [import_overlay.result_glyph(font, c, 12) for c in text]
+        width = sum(w for w, _, _ in letters)
+        if not 0 < width <= 160:
+            raise ValueError("Ungültige Rekordmeldung")
+        x = 80-width//2
+        for w, h, glyph in letters:
+            for j in range(h):
+                pos = (12*i+j)*160+x
+                messages[pos:pos+w] = glyph[j*w:(j+1)*w]
+            x += w
+    return values+messages
+
+
 def menu_files(source, out):
     menu = source / "Baltazar/data"
     palette = (menu / "Menu.col").read_bytes()[8:]
-    pages = import_overlay.front_pages(source, (source / "Blei_win.exe").read_bytes())
+    exe = (source / "Blei_win.exe").read_bytes()
+    pages = import_overlay.front_pages(source, exe)
+    indexed(out / "boards.png", 320, 1622, import_overlay.record_sheet(source, exe), palette, shadows=True)
     indexed(out / "front.png", 320, 11*200, b"".join(pages), palette, shadows=True)
     for name in ("Conspr", "Ign_logo", "bilar"):
         data = (menu / (name+".pic")).read_bytes()
@@ -136,8 +164,16 @@ def assets(source, intermediate, output):
             continue
         path.write_bytes(data)
     menu_files(source, output / "menu")
+    (intermediate / "records.bin").write_bytes(record_data(source, (source / "Blei_win.exe").read_bytes()))
     menu_film.write(source, intermediate / "film.bin")
     storm_sounds(source, output)
+
+
+def preserve_record_shadows(project):
+    # The automatic bleed fix replaces even the low nonzero shadow colours.
+    settings = project / "assets/menu/boards.png.import"
+    settings.write_text(settings.read_text().replace("process/fix_alpha_border=true",
+                                                     "process/fix_alpha_border=false"))
 
 
 def build(engine, source, output, bundle=False):
@@ -174,6 +210,7 @@ def build(engine, source, output, bundle=False):
         godot("--import")
         godot("--quit-after", "3", "--script", "classic/convert.gd", "--", str(raw))
         (dest / "assets/menu/widths.txt").unlink()
+        preserve_record_shadows(dest)
         godot("--import")
         godot("--fixed-fps", "15", "--script", "tests/native.gd")
         if bundle:

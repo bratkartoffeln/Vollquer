@@ -19,6 +19,12 @@ func _initialize() -> void:
 	for width in FileAccess.get_file_as_string("res://assets/menu/widths.txt").split(","):
 		rules.widths.append(width.to_int())
 	rules.drivers = FileAccess.get_file_as_bytes(args[0].path_join("drivers.vqa")).to_float32_array()
+	var records := preload("records.gd").new()
+	if not records.read_file(args[0].path_join("records.bin")):
+		printerr("Ungültige Rekorddaten")
+		quit(1)
+		return
+	save(records,"res://assets/menu/records.res")
 	var film := preload("menu_film.gd").new()
 	if not film.read_file(args[0].path_join("film.bin")) or not film.picture(0):
 		printerr("Ungültiger Menüfilm")

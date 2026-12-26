@@ -1053,6 +1053,10 @@ func _process(dt: float) -> void:
 		panel.show_points = race.close_age>=0 or (race.results_view() and race.cup_page==Competition.REVIEW and not race.show_table())
 		panel.finished = race.state==Competition.RESULTS and race.mode!=Competition.PURSUIT
 		panel.award_scale = race.award_scale()
+		if race.records and not panel.notices:
+			panel.notices = ImageTexture.create_from_image(race.records.notices)
+		panel.lap_notice = race.record_notice(race.lap_notice)
+		panel.total_notice = race.record_notice(race.total_notice)
 		panel.board.field = race.field if race.standings() or race.retry_menu() or race.celebration() else null
 		panel.board.celebration = race.celebration()
 		if panel.board.celebration:
