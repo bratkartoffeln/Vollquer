@@ -567,6 +567,15 @@ func _atmosphere() -> void:
 	if not weather:
 		return
 	if cone_map:
+		# Type 354 uses a static light at the imported height. The first
+		# 64x64 LIGHT cell is also the first frame of the warning cones.
+		if not weather.flares.is_empty():
+			# The tips extend up to 32 units above the light. The Windows
+			# glow covers them. Test depth just ahead of the tip while
+			# keeping the center and sorting depth at the PLC position.
+			var clearance := maxf(0,composite.camera.global_basis.z.y)*32*terrain.basis.y.y*Level.SurfaceGrid.Y+0.05
+			for point in weather.flares:
+				composite.add(terrain*point,500*Nitro.UNIT*0.25,SpriteBatch.WARNING,true,clearance)
 		for i in cones.size():
 			var frame := warning_frame(weather.frame,i)
 			var cone := cones[i]

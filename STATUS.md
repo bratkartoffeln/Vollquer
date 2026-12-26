@@ -150,6 +150,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.84](reports/0.0.84/README.md) behebt sichtbare Lücken an den Rampen mit lokalen Texturen. Die Prüfung umfasst elf Sprungstellen normal und gespiegelt. Die zusätzlichen Flächen haben keine Kollision.
 
+[0.0.85](reports/0.0.85/README.md) ordnet die 17 japanischen Markierungen vom Typ 354 dem Lichtschein zu. Die Grafik wurde in einer isolierten Windows-Kopie geprüft. Alle 17 Lichtpunkte und zwei verdeckte Ansichten wurden in Godot verglichen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

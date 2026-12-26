@@ -593,8 +593,12 @@ def geometry(files, name=None, *, layers=None, interval=1, grid=None):
     for section, (kind, gate, points, faces) in enumerate(parts):
         # Windows reads the PLC origin even for visible models such as the
         # Austrian jets. POS-driven sources travel with the actor instead.
-        if kind in (351, 353, 358, 359) and section not in motion:
+        if kind in (351, 353, 354, 358, 359) and section not in motion:
             x, y, z = struct.unpack_from("<3i", files["plc"], 12+20*section)
+            # 0x41c045 adds 80 to the lamp origin, independently of the
+            # three mesh faces that form the support below its glow.
+            if kind == 354:
+                y += 80
             sources.append((kind, x*XZ, y*Y, z*XZ))
         # Single triangles at effect and sound origins are invisible markers.
         if len(faces) == 1 and (kind in (351, 358, 359) or 400 <= kind <= 413):

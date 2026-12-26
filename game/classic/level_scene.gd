@@ -32,6 +32,10 @@ func prepare(mirrored: bool) -> bool:
 	for emitter in $Mist.get_children():
 		sources.append(emitter.position)
 		source_types.append(emitter.get_meta("kind"))
+	if has_node("Flares"):
+		for lamp in $Flares.get_children():
+			sources.append($Flares.transform*lamp.position)
+			source_types.append(354)
 	if has_node("Storm"):
 		for p in _points($Storm):
 			sources.append(p)
