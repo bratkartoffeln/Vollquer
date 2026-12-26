@@ -10,7 +10,7 @@ uniform bool cutaway = true;
 varying vec3 world;
 
 void vertex() {
-	VERTEX.y = VERTEX.y * elevation.x + elevation.y;
+	VERTEX.y = projected_height(VERTEX.y, MODEL_MATRIX[3].y, elevation);
 	world = VERTEX;
 	vec2 uv = UV.x < 0.0 ? UV + vec2(2.0,0.0) : UV;
 	UV = frame_uv(uv, textureSize(indices, 0));

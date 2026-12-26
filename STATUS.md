@@ -88,6 +88,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.53 · Feuerbälle, Splitter und Rauch](reports/0.0.53/README.md) ersetzt die gezeichnete Explosion durch Teilchen an der Unfallstelle. Mit den aufgezeichneten Startwerten stimmten alle 3.496 gemessenen relativen Positionen der 60 Splitter aus vier Zugtreffern überein. Zufallsfolge und exakte Bildwirkung bleiben offen.
 
+[0.0.54 · Klippen, Rückprall und rollende Brocken](reports/0.0.54/README.md) prüft die Oberfläche an den Fahrzeugecken vor einem Bandentreffer. Bei 3.284 untersuchten Kanten gab es 34 zusätzliche direkte Abstürze. Der Rückprall kann einen zweiten Flug auslösen. 25 Fels- und Schneebrocken drehen sich mit einheitlichem Maßstab. Die genaue Flugbahn nach jedem Stoß bleibt offen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

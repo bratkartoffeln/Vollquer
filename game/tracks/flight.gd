@@ -18,6 +18,8 @@ var grid: Level.SurfaceGrid
 var reflected := false
 var upper := false
 var rail_contact := false
+var rail_upper := false
+var rail_pending := false
 var codes := PackedInt32Array([-1,-1,-1,-1])
 var elevations := PackedFloat64Array([0,0,0,0])
 var ramp := -1
@@ -30,6 +32,10 @@ var rail_phase := 0.0
 var rail_kmh := NAN
 var rail_side := 0 # Same bit order as the two rear probes.
 var landing_step := 0
+var bounce_time := -1.0
+var bounce_rate := 0.0
+var bounce_y := 0.0
+var bounce_gap := 0.0
 var released := false
 var bottom := NAN
 var rate := 0.0
@@ -113,9 +119,12 @@ func configure(box: AABB, level: Level = null) -> void:
 
 func reset() -> void:
 	somersault = false
+	bounce_time = -1
 	reset_hill()
 	upper = false
 	rail_contact = false
+	rail_upper = false
+	rail_pending = false
 	released = false
 	ramp = -1
 	shortened = false
@@ -152,11 +161,10 @@ func measure(at: Vector3, heading: float, scale: float) -> bool:
 				upper = true
 			elif code>=0 and code<10 and at.y<sample.y+20*UNIT:
 				upper = false
-			if pass_index==0:
-				if code>19:
-					compact = true
-				if code==80 or code==90 or (not upper and code in [110,131]):
-					rail_contact = true
+			if pass_index==0 and code>19:
+				compact = true
+			if code==80 or code==90 or (not upper and code in [110,131]):
+				rail_contact = true
 		if not compact:
 			break
 		scale *= 0.5
@@ -320,6 +328,24 @@ static func supported(space: PhysicsDirectSpaceState3D, road: Vector3, heading: 
 static func rebound(down: float) -> float:
 	return maxf(-15,-0.2*down if down>8 else 0.5*down)
 
+func touchdown(y: float, down: float) -> void:
+	bounce_y = y
+	bounce_gap = 0
+	bounce_rate = rebound(down)
+	bounce_time = 0 if bounce_rate<0 else -1
+
+# Test the moving road against the free arc, so an uphill landing
+# shortens the hop and a downhill landing extends it.
+func bounce(road_y: float, dt: float) -> float:
+	bounce_time += dt
+	var steps := bounce_time/STEP
+	var y := bounce_y-fall(bounce_rate,steps)
+	if y>road_y:
+		bounce_gap = y-road_y
+		return y
+	touchdown(road_y,bounce_rate+GRAVITY*steps)
+	return road_y
+
 func redirect(rate_after: float, elapsed: float) -> void:
 	# Continue rotating from the current heading, even in mid-air.
 	yaw += (spin-rate_after)*elapsed
@@ -383,21 +409,40 @@ func hits_rock(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, sp
 # sliding sideways has a shorter probe than one driving at the same speed.
 func guardrail(level: Level, road: Vector3, heading: float, mass: float, velocity: Vector3,
 		yaw_rate: float, dt: float, airborne := false) -> Impact:
+	var first := rail_phase<STEP-1e-8
 	rail_phase += dt
-	if rail_phase<RAIL_STEP-1e-8:
+	# 0x424ec3 sets the obstacle flag on either 72 Hz pass. The wall
+	# routine consumes it at 36 Hz. Preserve the ramp's own deck state.
+	var due := rail_phase>=RAIL_STEP-1e-8
+	if not due and (not grid or airborne or not first or rail_phase<STEP-1e-8):
+		return null
+	var forward := Vector3.FORWARD.rotated(Vector3.UP,heading)
+	var speed := absf(velocity.dot(forward))*3.6/TRAVEL
+	var kmh := rail_kmh if is_finite(rail_kmh) else speed
+	if not due:
+		sample_rail(road,heading,kmh)
 		return null
 	rail_phase = maxf(0,rail_phase-floorf((rail_phase+1e-8)/RAIL_STEP)*RAIL_STEP)
-	var forward := Vector3.FORWARD.rotated(Vector3.UP,heading)
-	var previous_kmh := rail_kmh
-	rail_kmh = absf(velocity.dot(forward))*3.6/TRAVEL
-	var kmh := previous_kmh if is_finite(previous_kmh) else rail_kmh
-	if grid and airborne:
-		measure(road+Vector3.UP*(5*UNIT),heading,1+kmh/220)
-		# Thin barriers may fit between two corners. On the ground keep
-		# the segment test. In flight ignore barriers on the road below.
-		if not rail_contact:
+	rail_kmh = speed
+	if grid:
+		if airborne:
+			measure(road+Vector3.UP*(5*UNIT),heading,1+kmh/220)
+			rail_pending = rail_contact
+		else:
+			sample_rail(road,heading,kmh)
+		var blocked := rail_pending
+		rail_pending = false
+		if not blocked:
 			return null
 	return level.guardrails.strike(road,heading,corners,mass,velocity,yaw_rate,kmh)
+
+func sample_rail(road: Vector3, heading: float, kmh: float) -> void:
+	var deck := upper
+	upper = rail_upper
+	measure(road+Vector3.UP*(5*UNIT),heading,1+kmh/220)
+	rail_upper = upper
+	upper = deck
+	rail_pending = rail_pending or rail_contact
 
 # Ordinary crests keep the barriers of the underlying road even when
 # the car is several metres above them. Track the same deck through

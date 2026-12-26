@@ -143,11 +143,11 @@ func choose(i: int, mirror := false) -> bool:
 		level.free()
 	level = next
 	level.course_index = i
-	if i==5:
-		for actor in level.actors:
-			actor.rolling_rock = actor.kind==300
 	level.setup_surfaces(i)
 	level.setup_layers(i)
+	for actor in level.actors:
+		actor.rolling_rock = i==5 and actor.kind==300
+		actor.setup_model()
 	trails.bind_palette(level.shade)
 	camera.bind_course(level)
 	free_line = Line.new(level.route,level)
@@ -553,7 +553,8 @@ func _advance_flight(dt: float) -> void:
 		car.freeze = false
 		car.linear_velocity = flight_velocity*(TRAVEL if car.handling else 1.0)
 		if car.handling:
-			car.linear_velocity.y = -Flight.rebound(drop+GRAVITY*steps)*UNIT/STEP
+			car.flight.touchdown(car.position.y,drop+GRAVITY*steps)
+			car.linear_velocity.y = -car.flight.bounce_rate*UNIT/STEP
 		else:
 			# The regular suspension already supplies its own rebound.
 			car.linear_velocity.y = -flight_velocity.dot(normal)/normal.y
@@ -817,7 +818,18 @@ func _physics_process(dt: float) -> void:
 		return
 	if not car.visible:
 		return
-	if car.spring_time<0 and (grounded or car.flight.ramp>=0):
+	if car.spring_time<0 and car.flight.bounce_time>=0 and car.flight.bounce_gap>Flight.CLEARANCE:
+		# A hard landing can send the body above the crest threshold
+		# again. Continue its existing arc without scoring another ramp.
+		var sensor := car.flight
+		upper_deck = false
+		drop = sensor.bounce_rate+GRAVITY*sensor.bounce_time/STEP
+		takeoff = car.position
+		sensor.hill_ground = takeoff.y-car.height-sensor.bounce_gap
+		sensor.start(car.rotation.y,car.angular_velocity.y,-car.rotation.x,-car.rotation.z,true)
+		_depart(Flight.CREST,car.linear_velocity.slide(Vector3.UP)/TRAVEL)
+		return
+	if car.spring_time<0 and car.flight.bounce_time<0 and (grounded or car.flight.ramp>=0):
 		_launch(dt)
 		if jump >= 0:
 			return
