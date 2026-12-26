@@ -101,6 +101,21 @@ class LevelTests(unittest.TestCase):
         self.assertIsNone(importer.road_order([0, 1, 3, 4], centers))
         self.assertIsNone(importer.road_order([0, 1, 7, 2], centers))
 
+    def test_jump_follows_branch_link_and_requires_open_space(self):
+        def patch(start, end):
+            a, b = (-5, 0, start), (5, 0, start)
+            c, d = (5, 0, end), (-5, 0, end)
+            return (5, (0, 0, start, 0), [(a, b, c), (a, c, d)])
+        landing = patch(-36, -48)
+        origin = patch(0, -10)
+        other = patch(-10, -16)
+        # Another arm of the fork sits between the records in file order.
+        result, = importer.jumps([origin, other, landing], {0: 2})
+        self.assertEqual(result[:3], (0, 0, -10))
+        self.assertAlmostEqual(result[5], -37.8)
+        self.assertFalse(list(importer.jumps([patch(0, -36), landing], {0: 1})))
+        self.assertFalse(list(importer.jumps([origin, landing], {})))
+
     def test_bad_geometry(self):
         for part in importer.PARTS:
             with self.subTest(part=part), self.assertRaises((ValueError, struct.error)):

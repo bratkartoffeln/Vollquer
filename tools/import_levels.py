@@ -108,18 +108,26 @@ def project_gate(marker, triangles):
     return None
 
 
-def jumps(entries):
-    # Paired ramps, plus the interrupted road over the Canadian waterfall.
-    for i, (kind, gate, triangles) in enumerate(entries[:-1]):
+def jumps(entries, links=None):
+    # The track table links both forks in driving order, even when the PLC
+    # list has interleaved scenery. Older partial imports can lack that table.
+    for i, (kind, gate, triangles) in enumerate(entries):
         if not gate or not triangles:
             continue
-        j = i+1
-        while j < len(entries) and entries[j][0] == 50:
-            j += 1
-        if j == len(entries):
-            break
+        if links:
+            if i not in links:
+                continue
+            j = links[i]
+        else:
+            j = i+1
+            while j < len(entries) and entries[j][0] == 50:
+                j += 1
+            if j == len(entries):
+                break
         next_kind, target, landing = entries[j]
-        if not target or not (kind == next_kind == 7 or (kind == next_kind == 2 and j > i+1)):
+        if not target or not landing:
+            continue
+        if not links and not (kind == next_kind == 7 or (kind == next_kind == 2 and j > i+1)):
             continue
         dx, dz = target[0]-gate[0], target[2]-gate[2]
         length = math.hypot(dx, dz)
@@ -128,6 +136,9 @@ def jumps(entries):
         def forward(p):
             return ((p[0]-gate[0])*dx + (p[2]-gate[2])*dz) / length
         far = max(forward(p) for tri in triangles for p in tri)
+        # A long section or a change of deck alone is not a jump.
+        if links and min(forward(p) for tri in landing for p in tri)-far < 10:
+            continue
         lip = {p for tri in triangles for p in tri if forward(p) > far-3}
         if len(lip) >= 2:
             exit_point = tuple(sum(axis)/len(axis) for axis in zip(*lip))
@@ -268,7 +279,7 @@ class RoadTable:
         self.centers = [navigation_center(v, f) if kind < 10 else None
                         for kind, _, v, f in parts]
         table = road_order([p[0] for p in parts], self.centers)
-        self.targets, self.yaws = {}, {}
+        self.targets, self.yaws, self.following = {}, {}, {}
         if table is None or any(parts[i][1] is None for i in table[0]):
             # Keep partial imports and tracks without the original type pairs usable.
             self.route = race_line(parts)
@@ -279,11 +290,13 @@ class RoadTable:
         self.route = [(i, tuple((a+b)/2 for a, b in zip(*parts[i][1]))) for i in self.sections]
         for j, i in enumerate(main):
             self.targets[i] = main[j+2 if j+2 < len(main) else 0]
-            self.yaws[i] = self.heading(i, main[(j+1) % len(main)])
+            self.following[i] = main[(j+1) % len(main)]
+            self.yaws[i] = self.heading(i, self.following[i])
         for branch, merge in forks:
             self.sections.extend(branch)
             for j, i in enumerate(branch):
                 following = branch[j+1] if j+1 < len(branch) else main[merge]
+                self.following[i] = following
                 self.yaws[i] = self.heading(i, following)
                 # The short column is padded up to the common exit. Advance
                 # through padding, and use the main column after rejoining.
@@ -428,6 +441,7 @@ def geometry(files, name=None):
     pages, start, gates = 0, None, []
     sides, borders, entries = set(), {}, []
     pavement, sectors, terrain = {}, [], []
+    elevated = set()
     parts = [(k, g, v, list(f)) for k, g, v, f in sections(files)]
     refs = surface_refs(files, parts) if "srf" in files else None
     motion = paths(files, len(parts)) if "pos" in files else {}
@@ -476,6 +490,8 @@ def geometry(files, name=None):
                 xs, _, zs = zip(p, q, r)
                 terrain.append((min(xs), max(xs), min(zs), max(zs), (surface, p, q, r)))
             if kind <= 8 and surface < 78:
+                if 10 <= surface < 20:
+                    elevated.add(section)
                 materials.append(surface)
                 sectors.append(section)
                 road.extend(triangle)
@@ -512,7 +528,8 @@ def geometry(files, name=None):
     if not start or not road:
         raise ValueError("Start oder Fahrbahn fehlt")
     rows, pixels = atlas(files, pages)
-    ramps = list(jumps(entries))
+    links = {i: j for i, j in table.following.items() if i in elevated} if table else None
+    ramps = list(jumps(entries, links))
     header = struct.pack("<4s6I", b"VQT1", rows, len(positions)//36, len(road)//36,
                          len(rails)//36, len(gates)+1, len(ramps))
     markers = b"".join(struct.pack("<4f", *g) for g in [start, *gates])
