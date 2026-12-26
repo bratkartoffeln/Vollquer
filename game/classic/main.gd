@@ -97,8 +97,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	else:
 		super(event)
 	if race.state == Competition.MENU:
-		front.page = Menu.SETUP
-		front.row = 0
+		front.choose_car(0)
 		enter_menu()
 
 func _process(dt: float) -> void:

@@ -188,6 +188,51 @@ BLUE_FRAME = bytes.maketrans(bytes.fromhex("c1 c3 c4 d5 d6 fd c0 c2"),
                              bytes.fromhex("f5 bd be b4 bb bc bd f4"))
 
 
+def course_pages(folder, exe):
+    """The selection has five to seven active rows, plus grey locked courses."""
+    menu = folder / "Baltazar/data"
+    light, dark, grey = [(menu / (name+".lft")).read_bytes()
+                         for name in ("red_lite", "red_dark", "red_grey")]
+    frame = (folder / "menubkg.dat").read_bytes()
+    labels = [exe[p:p+20].split(b"\0")[0] for p in
+              (0x7c2d8, 0x7c32c, 0x7c31c, 0x7c310, 0x7c304, 0x7c2f8, 0x7c2e8)]
+    sizes = [sum(result_glyph(light, c, 15)[0] if c != 32 else 5 for c in text) for text in labels]
+    if min(sizes) <= 0 or max(sizes) > 250 or len(frame) != 0x9358:
+        raise ValueError("Unbekannte Streckenauswahl")
+    atlas = bytearray()
+    for unlocked in range(5, 8):
+        for selected in range(unlocked):
+            sheet = bytearray(320*203)
+            joined_buttons(sheet, frame, 34, 51, sizes)
+            for i, text in enumerate(labels):
+                font = grey if i >= unlocked else light if i == selected else dark
+                put_label(sheet, 34, 63+19*i, font, text)
+            atlas.extend(sheet[:320*200])
+    return bytes(atlas)
+
+
+def put_label(sheet, x, y, font, text, height=15, space=5):
+    for c in text:
+        if c == 32:
+            x += space
+            continue
+        w, h, glyph = result_glyph(font, c, height)
+        for j in range(h):
+            pos = (y+j)*320+x
+            sheet[pos:pos+w] = glyph[j*w:(j+1)*w]
+        x += w
+
+
+def player_labels(folder, exe):
+    font = (folder / "fonts/mini.LFT").read_bytes()
+    sheet = bytearray(320*16)
+    for i, p in enumerate((0x7bfa8, 0x7bf90)):
+        text = exe[p:p+32].split(b"\0")[0]
+        width = sum(result_glyph(font, c, 8)[0] if c != 32 else 2 for c in text)
+        put_label(sheet, 160-width//2, 8*i, font, text, 8, 2)
+    return bytes(sheet)
+
+
 def record_sheet(folder, exe):
     """Native records controls, five fixed-width rows, quit dialogue and name font."""
     menu = folder / "Baltazar/data"
@@ -207,15 +252,7 @@ def record_sheet(folder, exe):
         return sum(result_glyph(light, c, 15)[0] if c != 32 else 5 for c in text)
 
     def put(x, y, font, text):
-        for c in text:
-            if c == 32:
-                x += 5
-                continue
-            w, h, glyph = result_glyph(font, c, 15)
-            for j in range(h):
-                pos = (y+j)*320+x
-                sheet[pos:pos+w] = glyph[j*w:(j+1)*w]
-            x += w
+        put_label(sheet, x, y, font, text)
 
     def buttons(x, y, labels):
         sizes = [width(text) for text in labels]

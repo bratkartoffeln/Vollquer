@@ -4,6 +4,10 @@
 
 Im Hauptmenü führt „Einzelspieler“ zur Auswahl von Meisterschaft, Einzelrennen, Zeitrennen und Verfolgermodus. Unter „Mehrspieler“ startet „Split-Screen“ das lokale Duell. Das Netzwerkspiel ist noch nicht verfügbar. Die freie Fahrt erreichst du mit F, am Controller mit Y oder per Klick auf „Freie Fahrt“. Esc geht eine Ebene zurück.
 
+Mit ← und → wechselst du den Wagen. Enter bestätigt ihn. Im Duell wählt danach Spieler 2. Mit ↑ und ↓ blätterst du durch die Strecken. Die Meisterschaft beginnt direkt auf dem ersten Kurs. Unter „Optionen“ stellst du Rundenzahl und Klasse ein. Zu Beginn stehen sieben Wagen und fünf Strecken bereit. In der freien Fahrt sind alle elf Wagen und sieben Strecken verfügbar.
+
+Im Duell fährt Spieler 1 mit WASD, E für Turbo, Leertaste für Drift und R für Zurücksetzen. Spieler 2 verwendet die Pfeiltasten, Shift, Punkt und K.
+
 Unter „Rekorde“ wählst du mit ↑ und ↓ zwischen Strecke und Zeit. Mit ← und → wechselst du den Kurs oder schaltest zwischen Gesamtzeit und Rundenzeit um. Esc führt zurück. Jede Liste zeigt fünf Plätze. Das Spiel übernimmt die Zeiten aus dem lokalen Profil beim Konvertieren. Neue Zeiten speichert es nach drei vollständigen Runden in `user://serie.cfg`. Ausscheidungsrennen und andere Rundenzahlen bleiben außerhalb der Rekordtafeln. Deine Zeitfahrgeister bleiben getrennt gespeichert.
 
 **Pause im Einzelspiel** öffnest und schließt du mit Esc oder P. Mit ↑ und ↓ wählst du einen Eintrag, mit Enter bestätigst du ihn. R öffnet die Rückfrage für den Neustart, 8 die für das Beenden. J bestätigt, N oder Esc kehrt zur Pause zurück. Am Controller verwendest du das Steuerkreuz, A und B. Die Anzeige „CD-Titel“ wechselt mit ← und → zwischen „Zufällig“ und „Normal“. Die Godot-Fassung spielt keine CD-Musik ab.
