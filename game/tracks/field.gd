@@ -11,6 +11,7 @@ const Line = preload("racing_line.gd")
 const RivalFlight = preload("rival_flight.gd")
 const Driver = preload("rival_driver.gd")
 const ReturnPath = preload("return_path.gd")
+signal bump(at: Vector3, closing: float, drift: Vector3)
 signal impact(at: Vector3, water: bool)
 const FIRST_ROW := -330*0.045
 const ROW_SPACE := 180*0.045
@@ -38,6 +39,7 @@ var bomb := -1
 var pace := 1.0
 
 class Reaction:
+	var yaw_offset := 0.0
 	var flat := 0.0
 	var airtime := 0.0
 	var spin := false
@@ -79,7 +81,7 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0) -> v
 		motion_scale = Car.Handling.TRAVEL
 	progress[0] = FIRST_ROW
 	models.append(player)
-	bodies.append(Contact.Body.new(fleet.footprint(player),fleet.spec(player).kg))
+	bodies.append(Contact.Body.new(fleet,player))
 	cars.append(null)
 	if solo:
 		return
@@ -100,7 +102,7 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0) -> v
 		level.add_child(rival)
 		cars.append(rival)
 		models.append(id)
-		bodies.append(Contact.Body.new(fleet.footprint(id),fleet.spec(id).kg))
+		bodies.append(Contact.Body.new(fleet,id))
 		lateral.append(0)
 		order.append(i)
 		progress.append(FIRST_ROW-ROW_SPACE*floorf(i/2.0))
@@ -205,6 +207,28 @@ func travel(i: int, meters: float) -> void:
 	progress[i] = line.move(progress[i],meters,effect.mask)
 	cars[i].transform = line.pose(progress[i],lane[i],effect.mask)
 	effect.flight.align_to_road(cars[i])
+	cars[i].rotate_y(effect.yaw_offset)
+
+# Rivals follow the racing line. Let tyre grip arrest the angular impulse
+# before easing the shell back onto the heading of that line.
+func _recover_heading(i: int, dt: float) -> void:
+	var body := bodies[i]
+	var effect := effects[i]
+	if body.spin==0 and effect.yaw_offset==0:
+		return
+	var traction := 9.81
+	if effect.driver:
+		var motor := effect.driver.motor
+		traction *= motor.surfaces[effect.driver.surface]*motor.rows[motor.slot][0]
+	var target := clampf(-effect.yaw_offset*4,-3,3)
+	body.spin = move_toward(body.spin,target,dt*traction*body.mass/Contact.INERTIA*3)
+	effect.yaw_offset = wrapf(effect.yaw_offset+body.spin*dt,-PI,PI)
+	if absf(effect.yaw_offset)<0.0001 and absf(body.spin)<0.001:
+		effect.yaw_offset = 0
+		body.spin = 0
+
+func _lane_axes(i: int) -> Basis:
+	return cars[i].basis.orthonormalized().rotated(Vector3.UP,-effects[i].yaw_offset)
 
 func _run_up(i: int, level: Level, prior: Vector3, dt: float) -> void:
 	var local := fposmod(progress[i],line.length)
@@ -216,6 +240,9 @@ func _run_up(i: int, level: Level, prior: Vector3, dt: float) -> void:
 	var node := cars[i]
 	flight.run_up(level,road.ramps.get(road.segment(local),-1),node,prior,speed[i],dt)
 	if flight.jump>=0:
+		flight.spin = bodies[i].spin
+		flight.yaw += effects[i].yaw_offset
+		effects[i].yaw_offset = 0
 		var target := line.move(progress[i],flight.reach(level.landings[flight.jump].y),mask)
 		flight.aim_at(node.position,line.pose(target,lane[i],mask).origin)
 
@@ -239,6 +266,7 @@ func _air_step(i: int, level: Level, dt: float) -> void:
 	pose = line.pose(progress[i],0,effect.mask)
 	lane[i] = clampf((node.position-pose.origin).dot(pose.basis.x),-3.5,3.5)
 	flight.rejoin(node,line.pose(progress[i],lane[i],effect.mask))
+	bodies[i].spin = 0
 	lateral[i] = 0
 
 func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
@@ -357,6 +385,7 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 		else:
 			speed[i] = move_toward(speed[i],target,dt*(10+14*rating(i,0)+brake*0.2))
 		var prior := node.position
+		_recover_heading(i,dt)
 		travel(i,speed[i]*dt*motion_scale)
 		_run_up(i,level,prior,dt)
 		for j in range(1,5):
@@ -434,6 +463,8 @@ func _crash(i: int, water := false) -> void:
 	if target>=0:
 		effect.returning.approach = course.centers[target]+Vector3.UP*ReturnPath.RISE
 	effect.flight.clear()
+	effect.yaw_offset = 0
+	bodies[i].spin = 0
 	effect.airtime = 0
 	effect.flat = 0
 	effect.braking = false
@@ -509,6 +540,7 @@ func _collide(car: Car, player_flight := Vector3.INF) -> Vector3:
 		bodies[0].active = car.visible
 		bodies[0].pose = car.transform.translated(Vector3.DOWN*car.height)
 		bodies[0].velocity = player_flight*motion_scale
+		bodies[0].spin = car.flight.spin
 	else:
 		bodies[0].read_player(car,car.height)
 	for i in range(1,cars.size()):
@@ -518,8 +550,10 @@ func _collide(car: Car, player_flight := Vector3.INF) -> Vector3:
 		body.pose = node.transform
 		if effects[i].flight.jump>=0:
 			body.velocity = effects[i].flight.velocity*motion_scale
+			body.spin = effects[i].flight.spin
 		else:
-			body.velocity = -node.basis.z*speed[i]*motion_scale+node.basis.x*lateral[i]
+			var axes := _lane_axes(i)
+			body.velocity = -axes.z*speed[i]*motion_scale+axes.x*lateral[i]
 	var player_hit := false
 	# Reproject the kinematic cars after each pass. On a bend, advancing a
 	# car along its lane changes the contact axes for the next pair.
@@ -527,7 +561,9 @@ func _collide(car: Car, player_flight := Vector3.INF) -> Vector3:
 		var changed := 0
 		for i in bodies.size():
 			for j in range(i+1,bodies.size()):
-				if Contact.resolve(bodies[i],bodies[j]):
+				if Contact.resolve(bodies[i],bodies[j],iteration==0):
+					if bodies[i].impact>0:
+						bump.emit(bodies[i].point,bodies[i].impact,(bodies[i].velocity+bodies[j].velocity)*0.5)
 					changed |= (1<<i)|(1<<j)
 		if not changed:
 			break
@@ -541,18 +577,21 @@ func _collide(car: Car, player_flight := Vector3.INF) -> Vector3:
 			var flight := effects[i].flight
 			if flight.jump>=0:
 				node.position = body.pose.origin
+				flight.redirect(body.spin,flight.elapsed)
 				flight.velocity = body.velocity.slide(Vector3.UP)/motion_scale
 				speed[i] = flight.velocity.length()
 				continue
+			var axes := _lane_axes(i)
 			var delta := body.pose.origin-node.position
-			lane[i] = clampf(lane[i]+delta.dot(node.basis.x),-3.5,3.5)
+			lane[i] = clampf(lane[i]+delta.dot(axes.x),-3.5,3.5)
 			var height := node.position.y
-			travel(i,-delta.dot(node.basis.z))
+			travel(i,-delta.dot(axes.z))
 			if flight.ramp>=0:
 				node.position.y = height
 			body.pose = node.transform
-			speed[i] = -body.velocity.dot(node.basis.z)/motion_scale
-			lateral[i] = body.velocity.dot(node.basis.x)
+			axes = _lane_axes(i)
+			speed[i] = -body.velocity.dot(axes.z)/motion_scale
+			lateral[i] = body.velocity.dot(axes.x)
 	if player_hit:
 		if player_flight.is_finite():
 			car.position = bodies[0].pose.origin+Vector3.UP*car.height

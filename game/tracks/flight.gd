@@ -142,6 +142,11 @@ func approach(space: PhysicsDirectSpaceState3D, index: int, point: Vector3, prio
 	previous = point
 	return false
 
+func redirect(rate_after: float, elapsed: float) -> void:
+	# Continue rotating from the current heading, even in mid-air.
+	yaw += (spin-rate_after)*elapsed
+	spin = rate_after
+
 func start(heading: float, rotation_rate: float, nose: float, roll: float) -> void:
 	reset()
 	landing_step = 0
@@ -194,8 +199,7 @@ func rail(space: PhysicsDirectSpaceState3D, road: Vector3, heading: float, veloc
 		velocity += normal*speed*0.92
 		var angle := before.signed_angle_to(velocity,Vector3.UP)
 		var turn := angle*8.0
-		yaw -= turn*elapsed
-		spin += turn
+		redirect(spin+turn,elapsed)
 		rail_side |= side
 		break
 	return velocity

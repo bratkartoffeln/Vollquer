@@ -134,6 +134,7 @@ func start() -> void:
 		host.car.handling.select_class(skill)
 	host.car.freeze = true
 	field = Field.new()
+	field.bump.connect(host.bump)
 	if host.fx:
 		field.impact.connect(host.fx.rival_impact)
 	field.setup(host.level,host.fleet,Fleet.ORDER[slot],mode==TRIAL or duel,skill)
@@ -266,6 +267,8 @@ func step(dt: float) -> bool:
 	if host.jump>=0:
 		host.flight_path += host.car.position-before
 		host.flight_velocity = velocity
+		if field.order.size()>1:
+			host.car.flight.redirect(field.bodies[0].spin,host.elapsed_time)
 	if mode == TRIAL:
 		ghost_step()
 	if field.eliminated:

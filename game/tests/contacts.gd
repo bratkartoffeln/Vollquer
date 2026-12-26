@@ -13,11 +13,14 @@ func ticks(n: int) -> void:
 
 func impulses(drive: Drive) -> void:
 	var fleet := drive.fleet
-	var a := Contact.Body.new(fleet.footprint(5),fleet.spec(5).kg)
-	var b := Contact.Body.new(fleet.footprint(0),fleet.spec(0).kg)
+	var a := Contact.Body.new(fleet,5)
+	var b := Contact.Body.new(fleet,0)
 	check(a.bounds.size.z>b.bounds.size.z*1.5 and a.mass>b.mass,"Bus und Coop aus MSH und Fahrwerten")
 	a.pose = Transform3D.IDENTITY
-	var reach := b.bounds.end.z-a.bounds.position.z
+	# Only a centred hit has identical rotational denominators.
+	a.hull.position.x = -a.hull.size.x/2
+	b.hull.position.x = -b.hull.size.x/2
+	var reach := b.hull.end.z-a.hull.position.z
 	print("Bus und Coop | Kontaktgrenze ",reach," m")
 	b.pose = Transform3D(Basis.IDENTITY,Vector3.FORWARD*(reach+0.05))
 	check(not Contact.resolve(a,b),"Abstand vor Kontakt")
@@ -26,14 +29,16 @@ func impulses(drive: Drive) -> void:
 	b.velocity = Vector3(2,0,-13)
 	var momentum := a.velocity*a.mass+b.velocity*b.mass
 	check(Contact.resolve(a,b),"Auffahrkontakt mit langem Bus")
-	check((a.velocity*a.mass+b.velocity*b.mass).distance_to(momentum)<0.01,"Impulssumme")
+	check((a.velocity*a.mass+b.velocity*b.mass).distance_to(momentum)<0.01,"Impulssumme beim mittigen Stoß")
 	check(a.velocity.x==2 and b.velocity.x==2 and b.velocity.z<a.velocity.z,"Längsstoß")
 	check(-b.velocity.z-13>28+a.velocity.z,"Leichter Wagen reagiert stärker")
 	var after := b.velocity
 	b.pose.origin = a.pose.origin+Vector3.FORWARD*(reach-0.1)
 	Contact.resolve(a,b)
 	check(b.velocity.is_equal_approx(after),"Kein zweiter Stoß beim Trennen")
-	b.pose.origin = a.pose.origin+Vector3.UP*5
+	b.pose.origin = a.pose.origin+Vector3.UP*(69*0.021)
+	check(not Contact.penetration(a,b).is_zero_approx(),"Noch auf gleicher Höhe")
+	b.pose.origin = a.pose.origin+Vector3.UP*(71*0.021)
 	check(not Contact.resolve(a,b),"Getrennte Brückenebenen")
 	b.pose = Transform3D(Basis(Vector3.UP,PI/2),a.pose.origin+Vector3.RIGHT*2.15)
 	a.velocity = Vector3(7,0,-20)
