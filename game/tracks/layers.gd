@@ -389,6 +389,45 @@ func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, 
 	node.material_override = null
 	node.mesh = split
 
+# Original 64px atlas cells for canyon, ocean, canopy and volcanic rock.
+const DISTANT_TILES := {
+	1: Vector2i(6,14),
+	2: Vector2i(8,5),
+	3: Vector2i(9,6),
+	5: Vector2i(3,12),
+}
+
+# The wide chase view can see beyond the canyon and the canopy. Keep
+# the distant terrain below even the lowest valley, outside the road,
+# camera and collision queries. Reuse a single opaque tile per course.
+func _backdrop(terrain: MeshInstance3D, paint: ShaderMaterial, tile: Vector2i, mirror: bool) -> void:
+	var atlas := paint.get_shader_parameter("atlas") as Texture2D
+	if not atlas:
+		return
+	var image := atlas.get_image()
+	if not image or (image.is_compressed() and image.decompress()!=OK):
+		return
+	var patch := image.get_region(Rect2i(tile*64,Vector2i(64,64)))
+	patch.generate_mipmaps()
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	material.albedo_texture = ImageTexture.create_from_image(patch)
+	material.uv1_scale = Vector3(-48 if mirror else 48,48,1)
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(2048,2048)
+	plane.material = material
+	var floor_mesh := MeshInstance3D.new()
+	floor_mesh.name = "DistantTerrain"
+	floor_mesh.mesh = plane
+	floor_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# The chase camera stretches terrain around the car by 45/21.
+	# Allow for the pivot being at the top of the course.
+	var bounds := terrain.get_aabb()
+	floor_mesh.position.y = bounds.position.y-bounds.size.y*(45.0/21-1)-5
+	terrain.add_child(floor_mesh)
+
 func apply(models: Array[MeshInstance3D], paint: ShaderMaterial, mirrored := false,
 		course := -1) -> ShaderMaterial:
 	if models.size()!=actors+1 or not models[0] or models[0].mesh.surface_get_array_len(0)!=3*faces:
@@ -409,6 +448,14 @@ func apply(models: Array[MeshInstance3D], paint: ShaderMaterial, mirrored := fal
 		for mat in [paint,shade]:
 			mat.set_shader_parameter("tiles",tiles)
 			mat.set_shader_parameter("frame",0)
+	if DISTANT_TILES.has(course):
+		# Native mirrored levels already reflect their Terrain node.
+		_backdrop(models[0],paint,DISTANT_TILES[course],
+			mirrored and models[0].transform.basis.determinant()>0)
+	if course in [5,6]:
+		# Iceland page 12 (2,2) and Japan page 1 (0,0) use zero as
+		# black in the lava rock and on the broken bridge respectively.
+		models[0].set_instance_shader_parameter("opaque_tile",Vector2(2,14) if course==5 else Vector2(4,0))
 	for id in groups:
 		var ids: PackedInt32Array = groups[id]
 		if course==1 and id==0:

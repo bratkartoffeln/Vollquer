@@ -148,6 +148,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.83](reports/0.0.83/README.md) korrigiert die Anfahrt am Gefälle, den zweiten Flug nach der Landung und einen falschen Sprungimpuls an der senkrechten Rampenkante in der Karibik. Bei 25 Anfahrten sank die größte horizontale Abweichung vom gemessenen Aufprallpunkt von 3,414 auf 1,705 m.
 
+[0.0.84](reports/0.0.84/README.md) behebt sichtbare Lücken an den Rampen mit lokalen Texturen. Die Prüfung umfasst elf Sprungstellen normal und gespiegelt. Die zusätzlichen Flächen haben keine Kollision.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
