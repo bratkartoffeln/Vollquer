@@ -217,25 +217,43 @@ func reset_wheels(speed: float) -> void:
 			w.y_force = 0.0
 			w.spring_curr_length = travel - sag
 
-func drive_input(dt: float, gas: float, brake: float, steer: float, handbrake: bool) -> void:
-	var forward := -linear_velocity.dot(global_basis.z)
-	if handling and handling.manual:
+func selected_gear() -> int:
+	return 0 if reversing else gear
+
+# Windows 0x44224a. Automatic reverse stays engaged when both pedals
+# are released. Read the old gear for this sample before selecting the next.
+func select_classic(gas: float, brake: float, speed: float) -> void:
+	if handling.manual:
 		reversing = handling.manual_reverse
-		step(dt,-gas if reversing else gas,brake,steer,handbrake)
-		return
-	var select_reverse := false
-	if handling and gas > 0 and reversing:
+	elif gas>0.5:
 		reversing = false
-		reverse_time = 0.0
+	elif brake>0.05 and speed<=2:
+		reversing = true
+	if reversing:
+		handling.gear = 1
+		handling.requests = 0
+	gear = handling.gear
+
+func drive_input(dt: float, gas: float, brake: float, steer: float, handbrake: bool) -> void:
+	if handling:
+		if handling.manual:
+			select_classic(gas,brake,0)
+			step(dt,-gas if reversing else gas,brake,steer,handbrake)
+		else:
+			var speed := classic_speed()
+			var sample := handling.phase+dt*Handling.Turbo.RATE>=1-1e-8
+			# Keep braking through the last forward sample, including
+			# the intermediate physics ticks before the shifter runs.
+			var stopping := not reversing and (gas<=0.5 or speed>2)
+			step(dt,-brake if reversing else gas,brake if stopping else 0.0,steer,handbrake)
+			if sample and contacts>=2:
+				select_classic(gas,brake,speed)
+		return
+	var forward := -linear_velocity.dot(global_basis.z)
 	if reversing:
 		if gas == 0 and brake == 0:
 			reversing = false
 			reverse_time = 0.0
-	elif handling:
-		# 0x44224a. Automatic reverse is selected after the current
-		# control sample has set the brake and coast force.
-		select_reverse = brake>0.05 and gas==0 and classic_speed()<=2 \
-				and handling.phase+dt*Handling.Turbo.RATE>=1-1e-8
 	elif brake>0.1 and gas==0 and absf(forward)<2.0/3.6:
 		reverse_time += dt
 		if reverse_time>=0.35:
@@ -245,12 +263,10 @@ func drive_input(dt: float, gas: float, brake: float, steer: float, handbrake: b
 	else:
 		reverse_time = 0.0
 	if reversing:
-		var reverse_gas := -brake if handling else (-0.5*brake if forward > -9 else 0.0)
+		var reverse_gas := -0.5*brake if forward > -9 else 0.0
 		step(dt,reverse_gas,gas,steer,handbrake)
 	else:
 		step(dt, gas, brake, steer, handbrake)
-		if select_reverse and contacts>=2:
-			reversing = true
 
 func step(dt: float, gas: float, brake: float, steer: float, handbrake: bool = false) -> void:
 	driving_forward = gas > 0 and brake == 0 and not handbrake

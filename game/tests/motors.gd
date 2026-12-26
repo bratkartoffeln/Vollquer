@@ -51,7 +51,7 @@ func compare(fleet: Fleet) -> void:
 	check(absi(Voice.mix(fleet.engine_curves[9],0,distance).y-60840)<=1,"Startabstand")
 	check(Voice.distance_gain(Vector3(0,0,85))==0,"Hörweite")
 
-func sound_check() -> void:
+func sound_check(paused := false) -> void:
 	var index := AudioServer.bus_count
 	AudioServer.add_bus()
 	AudioServer.set_bus_name(index,"MotorTest")
@@ -62,7 +62,9 @@ func sound_check() -> void:
 		var pair := drive.fx.motors[i]
 		check(pair.channels.size()==2,"Kanäle %d" % i)
 		for voice in pair.channels:
-			check(voice.playing,"Motor läuft %d" % i)
+			check(voice.stream_paused==paused,"Pausenzustand %d" % i)
+			if not paused:
+				check(voice.playing,"Motor läuft %d" % i)
 			voice.bus = "MotorTest"
 		OS.delay_msec(60)
 		pcm.clear_buffer()
@@ -72,7 +74,10 @@ func sound_check() -> void:
 		for point in frames:
 			peak = maxf(peak,point.length())
 		print("Motor ",i," | Spitze ",peak)
-		check(peak>0.0001,"Motor hörbar %d" % i)
+		if paused:
+			check(peak<0.0001,"Motor in Pause stumm %d" % i)
+		else:
+			check(peak>0.0001,"Motor hörbar %d" % i)
 		for voice in pair.channels:
 			voice.bus = "Master"
 	AudioServer.remove_bus(index)
@@ -110,9 +115,7 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	if drive.fx:
-		for pair in drive.fx.motors:
-			for voice in pair.channels:
-				check(voice.volume_linear<0.0001,"Pause")
+		sound_check(true)
 	race.input_key(KEY_ENTER)
 	for i in 630:
 		await physics_frame
@@ -122,6 +125,7 @@ func run() -> void:
 	for i in range(1,6):
 		check(race.field.effects[i].driver.motor.engine_load>10,"Gegner %d" % i)
 	if drive.fx:
+		sound_check()
 		capture("motor-race")
 		drive.fx.mix_motors(drive.car,race.field,true)
 		var player := drive.fx.motors[0]
