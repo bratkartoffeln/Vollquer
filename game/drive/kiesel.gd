@@ -360,16 +360,23 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 			wheel.spin = 0.0 if handbrake and i >= 2 else speed/radius
 			normal += wheel.last_collision_normal
 			ground += wheel.last_collision_point
-			var code: int = wheel.last_collider.get_meta("surface_code",0)
-			if i==2:
-				rear_surface = code
-			road_grip += handling.grip(code)
-			surface_mean += handling.surfaces[code]
+			if not flight.grid:
+				var code: int = wheel.last_collider.get_meta("surface_code",0)
+				if i==2:
+					rear_surface = code
+				road_grip += handling.grip(code)
+				surface_mean += handling.surfaces[code]
 			contacts += 1
 		else:
 			wheel.last_collider = null
 		wheel.process_suspension(0,dt)
-	if contacts:
+	if flight.grid and contacts>=2:
+		var heading := atan2(global_basis.z.x,global_basis.z.z)
+		flight.tyres(handling,global_position-Vector3.UP*height,heading,speed,dt)
+		surface_mean = handling.road_mean
+		rear_surface = handling.rear_code
+		road_grip = handling.relative_grip(surface_mean)
+	elif contacts:
 		road_grip /= contacts
 		surface_mean /= contacts
 	if contacts < 2:
@@ -448,10 +455,10 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 		skid_ticks = 0
 		return
 	handling.steer(dt,steering,speed,surface_mean)
-	var support := systems.lateral()*(1.0 if rear_support else contacts/4.0)
+	var support := systems.lateral()*(1.0 if rear_support or flight.grid else contacts/4.0)
 	if systems.tick < systems.grip_until:
 		support *= 1.12
-	var traction := surface_mean*handling.rows[handling.slot][0]*9.81*support
+	var traction := handling.longitudinal(surface_mean)*9.81*support
 	var lateral_limit := traction*handling.class_grip
 	var locked := brake>0.5 or handbrake or (reversing and speed>0.01)
 	var throttle := 0.0 if brake>0 or locked else gas

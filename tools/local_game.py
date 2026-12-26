@@ -294,6 +294,7 @@ def game_assets(original, output, moves=None, game=None):
     updates[output / "bolt.vqb"] = physics.lightning(exe)
     updates[output / "class.vqa"] = race_classes(original / "fun_win.btz")
     updates[output / "steering.vqa"] = physics.steering(exe)
+    updates[output / "grip.vqa"] = physics.rival_grip(exe)
     updates[output / "pull.vqa"] = physics.rival_pull(exe)
     updates[output / "order.vqa"] = physics.rival_order(exe)
     updates[output / "rivals.vqa"] = physics.rival_engine(exe)

@@ -70,6 +70,24 @@ class PhysicsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             import_physics.rival_pull(data)
 
+    def test_rival_grip_in_model_order(self):
+        data = bytearray(0x98248+44)
+        base = import_physics.LAYOUTS[0][0]+11*8
+        struct.pack_into("<d", data, base, 1.25)
+        struct.pack_into("<11i", data, 0x98248, *reversed(range(11)))
+        struct.pack_into("<44d", data, 0x980e8, *(1+i/64 for i in range(44)))
+        row = struct.unpack("<45f", import_physics.rival_grip(data))
+        self.assertEqual(row[0], 1.25)
+        self.assertEqual(row[1::11], tuple(1+i/64 for i in (10, 21, 32, 43)))
+        self.assertEqual(row[11::11], tuple(1+i/64 for i in (0, 11, 22, 33)))
+        with self.assertRaises(ValueError):
+            import_physics.rival_grip(data[:-1])
+        for offset, fmt, value in [(0x98248, "i", 1), (base, "d", 0), (0x980e8, "d", float("nan"))]:
+            bad = data.copy()
+            struct.pack_into("<"+fmt, bad, offset, value)
+            with self.assertRaises(ValueError):
+                import_physics.rival_grip(bad)
+
     def test_ai_motor_and_class_multipliers(self):
         layout = import_physics.LAYOUTS[0]
         data = self.tables(layout)
@@ -139,5 +157,7 @@ class PhysicsTests(unittest.TestCase):
         header = struct.pack("<9I", 200, 200, 512, 512, 1, 1, 1, 0, 0)
         data = header+bytes(12)+struct.pack("<6I", 0, 0, 0, 0, 25 << 16, 0)
         self.assertEqual(import_levels.surface_refs({"srf": data}, parts), {(1, 1)})
+        with self.assertRaisesRegex(ValueError, "Rastergröße"):
+            import_levels.surface_refs({"srf": data}, parts, [])
         with self.assertRaises(ValueError):
             import_levels.surface_refs({"srf": data[:-4]+struct.pack("<I", 42)}, parts)

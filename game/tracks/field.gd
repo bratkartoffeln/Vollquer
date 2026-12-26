@@ -265,8 +265,7 @@ func _recover_heading(i: int, dt: float) -> void:
 		return
 	var traction := 9.81
 	if effect.driver:
-		var motor := effect.driver.motor
-		traction *= motor.surfaces[effect.driver.surface]*motor.rows[motor.slot][0]
+		traction = effect.driver.traction()
 	var target := clampf(-effect.yaw_offset*4,-3,3)
 	body.spin = move_toward(body.spin,target,dt*traction*body.mass/Contact.INERTIA*3)
 	effect.yaw_offset = wrapf(effect.yaw_offset+body.spin*dt,-PI,PI)
@@ -370,7 +369,12 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 		if effect.driver and not effect.returning:
 			var driver := effect.driver
 			var flying := effect.flight.jump>=0 or effect.airtime>0
-			var traction := driver.motor.surfaces[driver.surface]*driver.motor.rows[driver.motor.slot][0]*9.81
+			if not flying and effect.flight.grid:
+				var heading := atan2(node.basis.z.x,node.basis.z.z)
+				effect.flight.tyres(driver.motor,node.position,heading,speed[i],dt)
+			elif not effect.flight.grid:
+				driver.motor.road_mean = driver.motor.surfaces[driver.surface]
+			var traction := driver.traction()
 			effect.slip_time = maxf(0,effect.slip_time-dt)
 			if not flying and driver.motor.pull>=traction:
 				effect.slip_time = 30.0/72
@@ -467,7 +471,10 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 			if effect.turbo:
 				target += 8
 		effect.braking = (brake>0 or target<speed[i]-2) and speed[i]>3
-		lateral[i] = move_toward(lateral[i],target_side,dt*22)
+		var side_limit := 22.0
+		if driver and not driver.motor.rival_grip.is_empty():
+			side_limit = driver.traction()*driver.motor.class_grip*motion_scale
+		lateral[i] = move_toward(lateral[i],target_side,dt*side_limit)
 		lane[i] = clampf(lane[i]+dt*lateral[i],-3.5,3.5)
 		if driver:
 			speed[i] = driver.accelerate(dt,speed[i],target,brake,pace)

@@ -68,6 +68,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.43 · Fahrbahnebenen](reports/0.0.43/README.md) nutzt die SRF-Raster aller sieben Strecken bei Sprüngen und Landungen. In 5.694 von 5.697 verglichenen Zuständen stimmen alle vier Flächenkennungen mit der Windows-Fassung überein. Bei vollständigen Anfahrten weicht der Aufprallpunkt noch um bis zu 3,51 m ab.
 
+[0.0.44 · Reifenhaftung](reports/0.0.44/README.md) nutzt das Fahrbahnraster auch beim Fahren. Bei 7.398 Messungen in Kanada und Österreich stimmen Belagmittelwert, Längs- und Seitenhaftung für die aufgezeichneten Kennungen mit der Windows-Fassung überein. Das Fahrwerk und die Linienwahl der KI bleiben angenähert.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

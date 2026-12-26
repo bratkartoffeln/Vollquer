@@ -80,6 +80,15 @@ func set_return_curve(samples: PackedByteArray) -> bool:
 	return_curve = samples
 	return true
 
+func set_rival_grip(values: PackedFloat32Array) -> bool:
+	if values.size()!=45:
+		return false
+	for i in values.size():
+		if not is_finite(values[i]) or values[i]<(0.5 if i else 0.25) or values[i]>(2 if i else 3):
+			return false
+	handling.rival_grip = values
+	return true
+
 func set_pull(values: PackedInt32Array) -> bool:
 	if values.size()!=44:
 		return false
@@ -113,6 +122,8 @@ func native_fleet() -> bool:
 	if not rules or rules.car_scenes.size()!=11 or rules.surface_grip.size()!=10 or rules.track_names.size()!=7:
 		return false
 	if not rules.return_curve.is_empty() and not set_return_curve(rules.return_curve):
+		return false
+	if not rules.rival_grip.is_empty() and not set_rival_grip(rules.rival_grip):
 		return false
 	if not rules.rival_pull.is_empty() and not set_pull(rules.rival_pull):
 		return false
@@ -189,6 +200,10 @@ func load_file() -> bool:
 	var curve := path.get_base_dir().path_join("return.vqa")
 	if FileAccess.file_exists(curve):
 		if FileAccess.get_size(curve)!=201 or not set_return_curve(FileAccess.get_file_as_bytes(curve)):
+			return false
+	var grip := path.get_base_dir().path_join("grip.vqa")
+	if FileAccess.file_exists(grip):
+		if FileAccess.get_size(grip)!=180 or not set_rival_grip(FileAccess.get_file_as_bytes(grip).to_float32_array()):
 			return false
 	var pull := path.get_base_dir().path_join("pull.vqa")
 	if FileAccess.file_exists(pull):

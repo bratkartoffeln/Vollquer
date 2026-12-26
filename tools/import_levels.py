@@ -187,7 +187,7 @@ def surface_refs(files, parts, grid=None):
     """SRF uses 42-word section indices, omitting scenery, and MSH word offsets."""
     data = files["srf"]
     _, _, width, depth, nx, nz, count, left, right = struct.unpack_from("<9I", data)
-    if (width, depth, nx, nz) != (512, 512, 101, 101):
+    if grid is not None and (width, depth, nx, nz) != (512, 512, 101, 101):
         raise ValueError("Unbekannte SRF-Rastergröße")
     start = 36 + nx*nz*12
     end = start + count*24
