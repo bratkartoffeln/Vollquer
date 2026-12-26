@@ -178,6 +178,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.98](reports/0.0.98/README.md) berücksichtigt den Übergang von Fels zur oberen Straße. Damit sinkt beim Schulbus der bisherige Fehler von 42 cm am Gegenhang in Kanada auf unter einen Millimeter ab dem gemessenen Flugzustand. Zwei weitere Windows-Fahrten zeigen einen Aufprall bei 139,8 km/h und eine knappe Landung bei 153,4 km/h. Die Geschwindigkeiten beziehen sich auf die ersten Messpunkte im Flug. Die Anfahrt bleibt eine Näherung.
 
+[0.0.99](reports/0.0.99/README.md) ergänzt 802 Dreiecke für Geländespalten und die offene Rückwand in Kanada. Ein Höhenraster deckt die äußeren Ränder aller sieben Strecken ab. Bei 6.378 Kamerapositionen einschließlich der Spiegelvarianten war kein magentafarbener Hintergrund mehr sichtbar. Ohne das Raster bleiben offene Bereiche. Der Schulbus behält die fünf Kanten der Originalreifen. Die Karosserie sitzt 18 cm höher, Fahrphysik und Kollisionsgrenzen bleiben gleich.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

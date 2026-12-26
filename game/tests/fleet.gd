@@ -14,6 +14,12 @@ func wheel_surfaces(fleet: Fleet) -> void:
 		if part%5==0:
 			continue
 		var xyz: PackedVector3Array = fleet.meshes[part].surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		if part in [26,27,28,29]:
+			var outline := PackedVector2Array()
+			for v in xyz:
+				outline.append(Vector2(v.z,v.y))
+			# The hull repeats its first vertex to close the polygon.
+			check(Geometry2D.convex_hull(outline).size()==6,"Fünfeckiger Busreifen")
 		var edges := {}
 		for i in range(0,xyz.size(),3):
 			for j in 3:
@@ -44,12 +50,19 @@ func mounts(drive: Drive, model: int) -> void:
 		else:
 			var ray := car.wheels[part-1]
 			actual = ray.transform*car.rims[part-1].position
+		mesh.position += expected
+		combined = mesh if part==0 else combined.merge(mesh)
+		if part==0:
+			expected.y += Fleet.BODY_LIFT[model]*0.045
+		elif model in [5,9]:
+			var arches := Vector2(13,12) if model==5 else Vector2(8,10)
+			var arch := arches.x if part<=2 else arches.y
+			var sill := car.shell.position.y+car.height+fleet.meshes[base].get_aabb().position.y
+			check(mesh.end.y<sill+arch*0.045,"Freier Radkasten "+label)
 		actual.y += car.height
 		check(actual.is_equal_approx(expected),"Spieler "+label)
 		for copy: Node3D in [rival,ghost]:
 			check(copy.get_child(part).position.is_equal_approx(expected),"KI und Geist "+label)
-		mesh.position += expected
-		combined = mesh if part==0 else combined.merge(mesh)
 	check(combined.is_equal_approx(drive.footprint),"Außenmaße "+Fleet.NAMES[model])
 	rival.free()
 	ghost.free()

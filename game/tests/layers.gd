@@ -186,13 +186,26 @@ func boards(index: int, mirror: bool) -> void:
 	if not model:
 		return
 	var backdrop := model.get_node_or_null("DistantTerrain") as MeshInstance3D
-	check((backdrop!=null)==(index in [0,1,2,3,5,6]),"Kulisse "+Level.FILES[index])
+	check(backdrop!=null,"Geländeabschluss "+Level.FILES[index])
 	if backdrop:
-		var material := backdrop.mesh.surface_get_material(0) as StandardMaterial3D
-		check(backdrop.mesh is PlaneMesh and backdrop.get_child_count()==0 and
-			backdrop.position.y<model.get_aabb().position.y,"Kulisse unter dem Gelände ohne Kollision")
-		check(material.albedo_texture.get_size()==Vector2(64,64) and
-			material.albedo_texture.get_image().detect_alpha()==Image.ALPHA_NONE,"Deckende Geländekachel")
+		var tile: Vector2i = Level.Layers.DISTANT_TILES[index]
+		var material := backdrop.material_override as ShaderMaterial
+		var grid := backdrop.mesh.surface_get_arrays(0)
+		var points: PackedVector3Array = grid[Mesh.ARRAY_VERTEX]
+		var coords: PackedVector2Array = grid[Mesh.ARRAY_TEX_UV]
+		var atlas := material.get_shader_parameter("atlas") as Texture2D
+		check(backdrop.mesh is ArrayMesh and backdrop.get_child_count()==0 and material==drive.level.paint,
+			"Geländeabschluss ohne Kollision")
+		check(points.size()>4 and points.size()<=45*45 and backdrop.get_aabb().size.y>0,
+			"Begrenztes Höhenraster")
+		var cell := atlas.get_image()
+		if cell.is_compressed():
+			cell.decompress()
+		check(cell.get_region(Rect2i(tile*64,Vector2i(64,64))).detect_alpha()==Image.ALPHA_NONE,"Deckende Geländekachel")
+		for uv in coords:
+			check(Vector2i(uv*Vector2(atlas.get_size())/64)==tile,"UV im Gelände")
+		if index==0:
+			check(tile==Vector2i(11,13),"Gras am kanadischen Bahnübergang")
 	if index in [5,6]:
 		var tile := Vector2(2,14) if index==5 else Vector2(4,0)
 		check(model.get_instance_shader_parameter("opaque_tile")==tile,"Schwarz an Krater und Brücke")
@@ -204,7 +217,7 @@ func boards(index: int, mirror: bool) -> void:
 			count += 1
 	var seams: int = model.get_meta("seams",0)
 	print(Level.FILES[index]," | Spiegel ",mirror," | Tafeln ",count/12," | Nähte ",seams)
-	check(seams==[79,53,60,77,70,57,72][index] and sides.size()==3*(drive.level.layers.faces+seams),"Geschlossene Geländenähte")
+	check(seams==[228,144,254,152,146,130,216][index] and sides.size()==3*(drive.level.layers.faces+seams),"Geschlossene Geländenähte")
 	check(count%12==0,"Vollständige Schildseiten")
 	if index==1:
 		var overlay := model.mesh.surface_get_arrays(1)

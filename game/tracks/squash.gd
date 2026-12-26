@@ -35,6 +35,8 @@ static func model(node: Node3D, flat: bool) -> void:
 	shell.scale = SCALE if flat else Vector3.ONE
 	for part: Node3D in node.get_children():
 		var base: Vector3 = part.get_meta("base_mount")
+		if flat and part==shell:
+			base = part.get_meta("flat_base",base)
 		var at := mount(base,node.get_meta("hub_height"),part==shell) if flat else base
 		part.set_meta("mount",at)
 		part.position = at

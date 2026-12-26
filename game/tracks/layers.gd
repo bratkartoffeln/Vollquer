@@ -214,9 +214,121 @@ static func _strips(borders: Dictionary, edges: Dictionary, used: Dictionary, po
 							used[key] = true
 	return added
 
+# A long open edge can meet several shorter edges without sharing a
+# vertex. Stitch their common interval only where two solid surfaces
+# face the gap from opposite sides. Leave water, signs and drops alone.
+static func _join(a: Vector3, b: Vector3, inside: Vector3, other: int,
+		points: PackedVector3Array, coords: PackedVector2Array, solid: PackedInt32Array) -> int:
+	var c := points[other]
+	var end := other-other%3+(other+1)%3
+	var d := points[end]
+	var axis := (d-c).normalized()
+	var length := d.distance_to(c)
+	var slope := (b-a).dot(axis)
+	if absf(slope)<0.975*a.distance_to(b):
+		return 0
+	var left := (a-c).dot(axis)
+	var right := left+slope
+	var lo := maxf(0,minf(left,right))
+	var hi := minf(length,maxf(left,right))
+	if hi-lo<0.5:
+		return 0
+	var p := a.lerp(b,(lo-left)/slope)
+	var q := a.lerp(b,(hi-left)/slope)
+	var u := c+axis*lo
+	var v := c+axis*hi
+	var width := maxf(p.distance_to(u),q.distance_to(v))
+	if width<0.001 or width>minf(0.85,0.18*(hi-lo)):
+		return 0
+	var opposite := points[other-other%3+(other+2)%3]
+	var side := (inside-a).slide(axis).normalized()
+	if side.dot((opposite-c).slide(axis).normalized())>-0.25:
+		return 0
+	var gap := (u+v-p-q)*0.5
+	if side.dot(gap)>0.01 or (opposite-c).slide(axis).normalized().dot(gap)<-0.01:
+		return 0
+	var added := 0
+	for tri: Array in [[p,u,v],[p,v,q]]:
+		if tri[0].distance_squared_to(tri[1])<1e-8 or tri[1].distance_squared_to(tri[2])<1e-8:
+			continue
+		for point: Vector3 in tri:
+			solid.append(points.size())
+			points.append(point)
+			coords.append(coords[other].lerp(coords[end],clampf((point-c).dot(axis)/length,0,1)))
+		added += 1
+	return added
+
+static func _stitch(edges: Dictionary, used: Dictionary, points: PackedVector3Array,
+		coords: PackedVector2Array, solid: PackedInt32Array) -> int:
+	var cells := {}
+	var added := 0
+	for key: Vector2i in edges:
+		var id: int = edges[key]
+		if used.has(key):
+			continue
+		var a := points[id]
+		var b := points[id-id%3+(id+1)%3]
+		var inside := points[id-id%3+(id+2)%3]
+		if a.distance_squared_to(b)<0.25 or absf((a-b).normalized().y)>0.8:
+			continue
+		var start := Vector3i(((a.min(b)-Vector3.ONE)/8).floor())
+		var finish := Vector3i(((a.max(b)+Vector3.ONE)/8).floor())
+		var seen := {}
+		for x in range(start.x,finish.x+1):
+			for z in range(start.z,finish.z+1):
+				var cell := Vector2i(x,z)
+				if not cells.has(cell):
+					cells[cell] = []
+				for other: int in cells[cell]:
+					if seen.has(other):
+						continue
+					seen[other] = true
+					added += _join(a,b,inside,other,points,coords,solid)
+				cells[cell].append(id)
+	return added
+
+# The Canadian grain elevators have six open bays facing the hillside.
+# Join each pair of foundation corners to the eaves and ridge above
+# them. Require the complete original profile before adding any faces.
+static func _barn(points: PackedVector3Array, coords: PackedVector2Array, solid: PackedInt32Array) -> int:
+	var columns := {}
+	for p in points:
+		if absf(p.z+185.85)>0.15 or absf(p.x)<36 or absf(p.x)>104.3:
+			continue
+		var col := roundi((absf(p.x)-36.25)/5.66)
+		if absf(absf(p.x)-36.25-col*5.66)>0.5:
+			continue
+		if not columns.has(col):
+			columns[col] = [p,p]
+		var pair: Array = columns[col]
+		if p.y<pair[0].y:
+			pair[0] = p
+		if p.y>pair[1].y:
+			pair[1] = p
+	if columns.size()!=13:
+		return 0
+	for i in 13:
+		var pair: Array = columns[i]
+		var low := 2.24 if i%2 else -4.0
+		var high := 3.85 if i%2 else (1.18 if i%4==0 else 4.89)
+		if absf(pair[0].y-low)>0.15 or absf(pair[1].y-high)>0.15:
+			return 0
+	for i in range(0,12,2):
+		var bay: Array = columns[i]+columns[i+1]+columns[i+2]
+		# Alternate the high end of each bay.
+		var order := [0,1,2,0,2,4,4,2,3,4,3,5] if i%4==0 else [0,1,3,0,3,2,0,2,4,4,2,5]
+		for index: int in order:
+			var p: Vector3 = bay[index]
+			solid.append(points.size())
+			points.append(p)
+			# Plain boards below the windows on the front wall.
+			var u := absf(p.x)-absf(bay[0].x)
+			coords.append(Vector2(843+u*1.6,436-p.y*2)/1024.0)
+	return 24
+
 # Join three unmatched edges only when the missing face is a narrow seam.
 # Reuse the longest edge's UVs. No changes to SRF, jumps or road barriers.
-static func seal(arrays: Array, solid: PackedInt32Array) -> int:
+func seal(arrays: Array, solid: PackedInt32Array, course := -1) -> int:
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var coords: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	var sides: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
@@ -240,6 +352,8 @@ static func seal(arrays: Array, solid: PackedInt32Array) -> int:
 			edges[key] = -1 if edges.has(key) else i+j
 	var links := {}
 	var borders := {}
+	var open_edges := {}
+	var opaque := {}
 	for key: Vector2i in edges:
 		var id: int = edges[key]
 		if id<0 or coords[id].x<0 or sides[id]!=Vector2.ZERO:
@@ -247,6 +361,15 @@ static func seal(arrays: Array, solid: PackedInt32Array) -> int:
 		var candidate := solid.bsearch(id)
 		if candidate>=solid.size() or solid[candidate]!=id:
 			continue
+		# Never stitch across cutout artwork such as the US timber tower.
+		var first := id-id%3
+		var uv := (coords[first]+coords[first+1]+coords[first+2])/3
+		var tile := Vector2i(uv*Vector2(masks.get_size())/64)
+		if not opaque.has(tile):
+			var cell := masks.get_region(Rect2i(tile*64,Vector2i(64,64)))
+			opaque[tile] = not cell.get_data().has(0)
+		if opaque[tile]:
+			open_edges[key] = id
 		if not links.has(key.x):
 			links[key.x] = []
 		links[key.x].append(key.y)
@@ -295,6 +418,9 @@ static func seal(arrays: Array, solid: PackedInt32Array) -> int:
 					used[key] = true
 				added += 1
 	added += _strips(borders,edges,used,points,coords,solid)
+	added += _stitch(open_edges,used,points,coords,solid)
+	if course==0:
+		added += _barn(points,coords,solid)
 	sides.resize(points.size())
 	arrays[Mesh.ARRAY_TEX_UV2] = sides
 	arrays[Mesh.ARRAY_VERTEX] = points
@@ -329,7 +455,7 @@ func _skirt(points: PackedVector3Array, solid: PackedInt32Array) -> bool:
 	return true
 
 func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, shade: ShaderMaterial,
-		traffic := false, terrain := false, mirrored := false) -> void:
+		traffic := false, terrain := false, mirrored := false, course := -1) -> void:
 	var arrays := node.mesh.surface_get_arrays(0)
 	if terrain:
 		arrays[Mesh.ARRAY_TEX_UV2] = sign_normals(arrays[Mesh.ARRAY_VERTEX],node.transform,mirrored)
@@ -376,7 +502,7 @@ func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, 
 		dest.append(3*i+1)
 		dest.append(3*i+2)
 	if terrain:
-		node.set_meta("seams",seal(arrays,solid))
+		node.set_meta("seams",seal(arrays,solid,course))
 	if actor and actor.kind==300 and count==74 and ids.size()==20 and _skirt(arrays[Mesh.ARRAY_VERTEX],solid):
 		node.set_instance_shader_parameter("opaque_skirt",true)
 	var split := ArrayMesh.new()
@@ -389,45 +515,72 @@ func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, 
 	node.material_override = null
 	node.mesh = split
 
-# Opaque 64px atlas cells behind the visible edges of each course.
-const DISTANT_TILES := {
-	0: Vector2i(5,6),
-	1: Vector2i(6,14),
-	2: Vector2i(8,5),
-	3: Vector2i(9,6),
-	5: Vector2i(3,12),
-	6: Vector2i(6,8),
-}
+# Ground textures only. A 64 px cell may be fully opaque yet contain
+# a sign, road marking or lettering. Check these against the local atlas.
+const DISTANT_TILES := [
+	Vector2i(11,13), Vector2i(15,10), Vector2i(8,5), Vector2i(11,7),
+	Vector2i(10,3), Vector2i(3,12), Vector2i(2,0)
+]
 
-# The wide chase view can see beyond the canyon and the canopy. Keep
-# the distant terrain below even the lowest valley, outside the road,
-# camera and collision queries. Reuse a single opaque tile per course.
-func _backdrop(terrain: MeshInstance3D, paint: ShaderMaterial, tile: Vector2i, mirror: bool) -> void:
+# Extend the *lowest* terrain around open scenery, including the coast.
+# Each grid corner is below every triangle touching its four cells, so
+# no patch can cover a road, a tunnel floor or an existing cliff face.
+# The shared material projects these vertices with the rest of the map.
+func _backdrop(terrain: MeshInstance3D, paint: ShaderMaterial, tile: Vector2i) -> void:
 	var atlas := paint.get_shader_parameter("atlas") as Texture2D
 	if not atlas:
 		return
-	var image := atlas.get_image()
-	if not image or (image.is_compressed() and image.decompress()!=OK):
-		return
-	var patch := image.get_region(Rect2i(tile*64,Vector2i(64,64)))
-	patch.generate_mipmaps()
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-	material.albedo_texture = ImageTexture.create_from_image(patch)
-	material.uv1_scale = Vector3(-48 if mirror else 48,48,1)
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(2048,2048)
-	plane.material = material
+	var bounds := terrain.get_aabb()
+	var step := maxf(20,maxf(bounds.size.x,bounds.size.z)/40)
+	var origin := Vector2(bounds.position.x,bounds.position.z)-Vector2.ONE*step*2
+	var size := Vector2i(ceilf(bounds.size.x/step),ceilf(bounds.size.z/step))+Vector2i(5,5)
+	var low := PackedFloat32Array()
+	low.resize(size.x*size.y)
+	low.fill(INF)
+	var points: PackedVector3Array = terrain.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	for i in range(0,points.size(),3):
+		var a := points[i].min(points[i+1]).min(points[i+2])
+		var b := points[i].max(points[i+1]).max(points[i+2])
+		var first := Vector2i(((Vector2(a.x,a.z)-origin)/step).floor())
+		var last := Vector2i(((Vector2(b.x,b.z)-origin)/step).floor())
+		for z in range(first.y,last.y+2):
+			for x in range(first.x,last.x+2):
+				var index := z*size.x+x
+				low[index] = minf(low[index],a.y-1)
+	var vertices := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var indices := PackedInt32Array()
+	for z in size.y:
+		for x in size.x:
+			var index := z*size.x+x
+			var p := origin+Vector2(x,z)*step
+			var height := low[index] if is_finite(low[index]) else bounds.position.y-2
+			# Close the horizon beyond the last empty cell. In Brazil the
+			# upper pixels can look level with the canopy after a crest.
+			if x==0 or x==size.x-1 or z==0 or z==size.y-1:
+				height = bounds.end.y+60
+				if x==0 or x==size.x-1:
+					p.x += -360 if x==0 else 360
+				if z==0 or z==size.y-1:
+					p.y += -360 if z==0 else 360
+			vertices.append(Vector3(p.x,height,p.y))
+			var pixel := Vector2(tile*64)+Vector2(2+59*(x%2),2+59*(z%2))
+			uv.append(pixel/Vector2(atlas.get_size()))
+			if x>0 and z>0:
+				var prior := index-size.x
+				indices.append_array(PackedInt32Array([prior-1,prior,index,index,index-1,prior-1]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var ground := ArrayMesh.new()
+	ground.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	var floor_mesh := MeshInstance3D.new()
 	floor_mesh.name = "DistantTerrain"
-	floor_mesh.mesh = plane
+	floor_mesh.mesh = ground
+	floor_mesh.material_override = paint
 	floor_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# The chase camera stretches terrain around the car by 45/21.
-	# Allow for the pivot being at the top of the course.
-	var bounds := terrain.get_aabb()
-	floor_mesh.position.y = bounds.position.y-bounds.size.y*(45.0/21-1)-5
 	terrain.add_child(floor_mesh)
 
 func apply(models: Array[MeshInstance3D], paint: ShaderMaterial, mirrored := false,
@@ -450,10 +603,6 @@ func apply(models: Array[MeshInstance3D], paint: ShaderMaterial, mirrored := fal
 		for mat in [paint,shade]:
 			mat.set_shader_parameter("tiles",tiles)
 			mat.set_shader_parameter("frame",0)
-	if DISTANT_TILES.has(course):
-		# Native mirrored levels already reflect their Terrain node.
-		_backdrop(models[0],paint,DISTANT_TILES[course],
-			mirrored and models[0].transform.basis.determinant()>0)
 	if course in [5,6]:
 		# Iceland page 12 (2,2) and Japan page 1 (0,0) use zero as
 		# black in the lava rock and on the broken bridge respectively.
@@ -470,7 +619,9 @@ func apply(models: Array[MeshInstance3D], paint: ShaderMaterial, mirrored := fal
 				if not Rect2(0,640,64,64).has_point(pixel):
 					overlays.append(face)
 			ids = overlays
-		_split(models[id],ids,paint,shade,false,id==0,mirrored)
+		_split(models[id],ids,paint,shade,false,id==0,mirrored,course)
+	if course>=0 and course<DISTANT_TILES.size():
+		_backdrop(models[0],paint,DISTANT_TILES[course])
 	for i in range(1,models.size()):
 		var node := models[i]
 		if not node or groups.has(i) or not node.mesh or node.mesh.get_surface_count()!=1:
