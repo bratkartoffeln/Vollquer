@@ -11,6 +11,19 @@ from tools import import_overlay, local_game
 
 
 class LocalGameTests(unittest.TestCase):
+    def test_particle_masks_preserve_shade_rows(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "GENERAL"
+            path.mkdir()
+            for name, value in (("BOOM", 213), ("EXSMOKE", 0), ("SMOKE", 155), ("DARKSMOK", 34)):
+                (path / (name+".TEX")).write_bytes(bytes([value])*256*(128 if value == 34 else 256))
+            data = import_overlay.particle_masks(path.parent)
+            self.assertEqual(len(data), 256*896)
+            self.assertEqual(data[::65536], bytes((213, 0, 155, 34)))
+            (path / "BOOM.TEX").write_bytes(data[:65535])
+            with self.assertRaises(ValueError):
+                import_overlay.particle_masks(path.parent)
+
     def test_archive_cannot_escape_or_replace_files(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "game.tar.gz"

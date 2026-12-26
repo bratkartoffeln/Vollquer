@@ -136,6 +136,7 @@ func start() -> void:
 	host.car.freeze = true
 	field = Field.new()
 	field.bump.connect(host.bump)
+	field.impact.connect(host.trails.explosions.impact)
 	field.rail_sound.connect(host.rail_sound)
 	field.pressed.connect(host.pressed)
 	if host.fx:
@@ -345,13 +346,6 @@ func _draw() -> void:
 	for i in field.order:
 		if i:
 			var point := field.cars[i].position
-			var path := field.effects[i].returning
-			if path and not path.water and host.hud.panel.sheet:
-				var age := roundi(path.elapsed*120)
-				var impact: Vector3 = host.camera.terrain*path.origin.origin
-				if age<host.hud.panel.BLAST_TICKS and host.camera.is_position_in_frustum(impact):
-					var size := clampf(22.0/host.camera.position.distance_to(impact),0.25,1.0)
-					host.hud.panel.blast(self,host.camera.unproject_position(impact),age,size)
 			var pos: Vector2 = host.hud.project(point)
 			draw_circle(pos,4,Color("ff5137") if field.bomb==i else mint)
 	host.hud.panel.start_lights(self,light,Vector2(640,92),1.2)

@@ -4,7 +4,9 @@
 
 Halte zum Bremsen die Pfeiltaste nach unten oder S. In einer Kurve rutscht der Wagen bei blockierten Rädern in seiner bisherigen Bewegungsrichtung weiter und kann sich dabei drehen. Lässt du die Bremse los, greift die Lenkung wieder. Hältst du die Taste bis zum Stillstand gedrückt, fährt der Wagen anschließend rückwärts.
 
-Im lokalen Duell fährt Spieler 1 mit WASD, E für Turbo, Leertaste für Drift und R für Reset. Spieler 2 nimmt die Pfeiltasten, Shift, Punkt und K. Esc pausiert beide Ansichten. Beide Ansichten teilen Zeit, Fahrzeugpositionen, Bremsspuren, Turbosterne und Blitze. Bewegliche Kleinteile werden pro Ansicht berechnet.
+Im lokalen Duell fährt Spieler 1 mit WASD, E für Turbo, Leertaste für Drift und R für Reset. Spieler 2 nimmt die Pfeiltasten, Shift, Punkt und K. Esc pausiert beide Ansichten. Beide Ansichten teilen Zeit, Fahrzeugpositionen, Bremsspuren, Turbosterne, Explosionen und Blitze. Bewegliche Kleinteile werden pro Ansicht berechnet.
+
+Beim Zugtreffer fliegen 15 Splitter vom Aufprallort weg. Die Splitter hinterlassen kleine Feuerbälle. Aus dem Zentrum steigt Rauch auf. Die Farben an den Rändern hängen von der jeweiligen Strecke und dem Hintergrund ab. Im Wasser entsteht eine Fontäne.
 
 Während der Startampel fahren Zug und andere bewegliche Streckenteile an. Bei Grün bleiben sie kurz stehen, bis die Rennuhr ihren Vorsprung eingeholt hat. Für einen Zugtreffer muss die Wagenmitte in die Kontaktfläche geraten. Auf Island laufen die fünf Krater unabhängig davon weiter. Der aufsteigende Rauch ist auch noch zu sehen, wenn der Krater schon wieder ungefährlich ist.
 

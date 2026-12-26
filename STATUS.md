@@ -86,6 +86,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.52 · Zugkreuzung und Vulkane](reports/0.0.52/README.md) trennt die Zeit der beweglichen Objekte von den Vulkanausbrüchen. Bei der Wiedergabe einer kanadischen Originalfahrt wurden dieselben drei von sechs Wagen vom Zug getroffen. Die Abweichung betrug höchstens einen Schritt bei 36 Hz.
 
+[0.0.53 · Feuerbälle, Splitter und Rauch](reports/0.0.53/README.md) ersetzt die gezeichnete Explosion durch Teilchen an der Unfallstelle. Mit den aufgezeichneten Startwerten stimmten alle 3.496 gemessenen relativen Positionen der 60 Splitter aus vier Zugtreffern überein. Zufallsfolge und exakte Bildwirkung bleiben offen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

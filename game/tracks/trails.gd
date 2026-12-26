@@ -1,10 +1,17 @@
 extends MeshInstance3D
 ## Bounded world-space effects, independent of engine sounds and HUD visibility.
+const Level = preload("level.gd")
+const MASK_SIZE := Vector2(256,896)
+var masks: Texture2D
+var flashes: ShaderMaterial
+var smoke_shader: ShaderMaterial
 const Car = preload("../drive/kiesel.gd")
 const Frame = preload("../race/input_frame.gd")
 const LIFE := 8.0
 const SPARK := 0.38
 const LIMIT := 480
+const Explosion = preload("explosion.gd")
+var explosions := Explosion.new()
 const Weather = preload("weather.gd")
 const UV := [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]
 
@@ -40,16 +47,44 @@ var edges: Dictionary[int,Vector3] = {}
 var now := 0.0
 var batch := ImmediateMesh.new()
 var rubber := StandardMaterial3D.new()
+var fire := StandardMaterial3D.new()
 var gold := StandardMaterial3D.new()
 var random := RandomNumberGenerator.new()
 var other
 var weather: Weather
 var terrain := Transform3D.IDENTITY
 
+static func particle_masks() -> Image:
+	if Level.native():
+		return load("res://assets/particles.res") if ResourceLoader.exists("res://assets/particles.res") else null
+	var file := Level.path(0).get_base_dir().path_join("particles.vqa")
+	if not FileAccess.file_exists(file) or FileAccess.get_size(file)!=256*896:
+		return null
+	return Image.create_from_data(256,896,false,Image.FORMAT_R8,FileAccess.get_file_as_bytes(file))
+
+func bind_palette(shade: ShaderMaterial) -> void:
+	flashes = null
+	smoke_shader = null
+	if not shade or not masks:
+		return
+	flashes = ShaderMaterial.new()
+	flashes.shader = preload("fire.gdshader")
+	flashes.render_priority = 1
+	smoke_shader = ShaderMaterial.new()
+	smoke_shader.shader = preload("shade.gdshader")
+	smoke_shader.set_shader_parameter("cutaway",false)
+	for material in [smoke_shader,flashes]:
+		material.set_shader_parameter("indices",masks)
+		for key in ["cube","shades"]:
+			material.set_shader_parameter(key,shade.get_shader_parameter(key))
+
 func setup(sheet: Texture2D) -> void:
+	var image := particle_masks()
+	if image:
+		masks = ImageTexture.create_from_image(image)
 	mesh = batch
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for material in [rubber,gold,dark]:
+	for material in [rubber,gold,dark,fire]:
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		material.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -65,6 +100,12 @@ func setup(sheet: Texture2D) -> void:
 			for i in alpha.size():
 				pixels[i*4+3] = alpha[i]
 			dark.albedo_texture = ImageTexture.create_from_image(Image.create_from_data(256,128,false,Image.FORMAT_RGBA8,pixels))
+	# The impact can be inside an avalanche or train. Keep the flash
+	# readable there, but let scenery hide solid shards and drifting soot.
+	fire.no_depth_test = true
+	fire.render_priority = 1
+	fire.albedo_texture = sheet
+	fire.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	gold.albedo_texture = sheet
 	gold.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 
@@ -73,6 +114,7 @@ func interrupt() -> void:
 	last.erase(3)
 
 func clear() -> void:
+	explosions.clear()
 	last.clear()
 	edges.clear()
 	marks.clear()
@@ -82,6 +124,7 @@ func clear() -> void:
 	batch.clear_surfaces()
 
 func advance(dt: float) -> void:
+	explosions.advance(dt)
 	now += dt
 	while puffs and now-puffs[0].time>=SMOKE_LIFE:
 		puffs.pop_front()
@@ -200,12 +243,65 @@ func _process(_dt: float) -> void:
 	_draw_trails(marks,stars,now,camera)
 	_draw_chips(chips,now,camera)
 	_draw_soot(puffs,now,camera)
+	_draw_bursts(explosions,camera)
 	if weather and weather.enabled and not weather.vents.is_empty() and gold.albedo_texture:
 		_eruptions(camera)
 	if is_instance_valid(other):
 		_draw_trails(other.marks,other.stars,other.now,camera)
 		_draw_chips(other.chips,other.now,camera)
 		_draw_soot(other.puffs,other.now,camera)
+		_draw_bursts(other.explosions,camera)
+
+func _draw_bursts(pool: Explosion, camera: Camera3D) -> void:
+	if pool.count()==0 or not gold.albedo_texture:
+		return
+	var drawing := false
+	for piece in pool.pieces:
+		var age := pool.clock-piece.born
+		var point := terrain*piece.point(age)
+		if point.distance_squared_to(camera.position)>6400:
+			continue
+		if not drawing:
+			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,rubber)
+			drawing = true
+		var axes := Basis.from_euler(piece.spin*age)
+		batch.surface_set_color(Color("140e0b"))
+		for vertex in piece.triangle:
+			batch.surface_add_vertex(point+axes*vertex*Explosion.SCALE.x)
+	if drawing:
+		batch.surface_end()
+	for smoke in [true,false]:
+		if smoke and not smoke_shader and not dark.albedo_texture:
+			continue
+		drawing = false
+		for puff in pool.sprites:
+			if (puff.kind==Explosion.DARK)!=smoke:
+				continue
+			var age := pool.clock-puff.born
+			var point := terrain*puff.point(age)
+			if point.distance_squared_to(camera.position)>6400:
+				continue
+			if not drawing:
+				var material: Material = dark if smoke else fire
+				if flashes:
+					material = smoke_shader if smoke else flashes
+				batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,material)
+				batch.surface_set_color(Color.WHITE)
+				drawing = true
+			var tile := puff.tile(age)
+			var corner := Vector2(tile%4,tile>>2)*64
+			var atlas := Vector2(256,128) if smoke else Vector2(1024,512)
+			if flashes:
+				atlas = MASK_SIZE
+				corner.y += 768 if smoke else (256 if puff.kind==Explosion.EMBER else 0)
+			elif not smoke:
+				corner += Vector2(768,256 if puff.kind==Explosion.EMBER else 0)
+			var width := (puff.width+puff.growth*age)*Explosion.SCALE.x*0.25
+			for uv: Vector2 in UV:
+				batch.surface_set_uv((corner+Vector2(0.5,0.5)+uv*63)/atlas)
+				batch.surface_add_vertex(point+camera.basis*Vector3(uv.x-0.5,(0.5-uv.y)*1.2,0)*width)
+		if drawing:
+			batch.surface_end()
 
 func _draw_soot(smoke: Array[Star], time: float, camera: Camera3D) -> void:
 	var drawing := false
@@ -274,10 +370,10 @@ func _draw_trails(lines: Array[Mark], sparks: Array[Star], time: float, camera: 
 	if drawing:
 		batch.surface_end()
 
-func _sprite(camera: Camera3D, p: Vector3, origin: Vector2, width: float, size: float) -> void:
+func _sprite(camera: Camera3D, p: Vector3, origin: Vector2, width: float, size: float, atlas := Vector2(1024,512)) -> void:
 	p = terrain*p
 	for uv: Vector2 in UV:
-		batch.surface_set_uv((origin+uv*width)/Vector2(1024,512))
+		batch.surface_set_uv((origin+uv*width)/atlas)
 		batch.surface_add_vertex(p+camera.basis*Vector3(uv.x-0.5,0.5-uv.y,0)*size)
 
 func _eruptions(camera: Camera3D) -> void:
@@ -286,11 +382,13 @@ func _eruptions(camera: Camera3D) -> void:
 		if not plume.vent.visible or plume.origin.distance_squared_to(camera.position)>6400:
 			continue
 		if not drawing:
-			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,gold)
+			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,smoke_shader if smoke_shader else gold)
 			drawing = true
 		var age := weather.frame-plume.born
 		var tile := plume.tile(age)
 		batch.surface_set_color(Color.WHITE)
-		_sprite(camera,plume.origin+plume.drift*age,Vector2(tile%4*64,384+(tile>>2)*64),64,plume.size_at(age))
+		var corner := Vector2(tile%4*64,(tile>>2)*64+(640 if smoke_shader else 384))
+		var atlas := MASK_SIZE if smoke_shader else Vector2(1024,512)
+		_sprite(camera,plume.origin+plume.drift*age,corner,64,plume.size_at(age),atlas)
 	if drawing:
 		batch.surface_end()

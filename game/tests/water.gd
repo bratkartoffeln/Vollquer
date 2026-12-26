@@ -46,7 +46,7 @@ func trial(mirror: bool) -> void:
 		await physics_frame
 	await process_frame
 	await process_frame
-	check(drive.splashes.active==1 and drive.hud.panel.boom<0,"Eine Fontäne ohne Feuer")
+	check(drive.splashes.active==1 and drive.trails.explosions.count()==0,"Eine Fontäne ohne Feuer")
 	if drive.fx:
 		check(drive.fx.splash_sample!=null and drive.fx.bang.stream==drive.fx.splash_sample,"Wasserklang")
 	if not mirror:

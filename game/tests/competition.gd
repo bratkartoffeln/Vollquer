@@ -125,6 +125,7 @@ func run() -> void:
 		race.field.progress[i] = race.field.line.length+12*i
 	await ticks(98)
 	check(race.state==Race.RESULTS and race.field.eliminated and drive.car.systems.explosions==1,"Bombe")
+	check(drive.trails.explosions.clock>=25,"Bombenexplosion läuft bis zum Ergebnis")
 	race.input_key(KEY_ESCAPE)
 	race.input_key(KEY_ESCAPE)
 	check(race.state==Race.FREE and not drive.car.freeze,"Freie Fahrt")

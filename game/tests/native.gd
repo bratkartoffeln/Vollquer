@@ -45,6 +45,14 @@ func duel() -> void:
 	for i in 84:
 		await physics_frame
 	await shot("duell-unfall")
+	var burst := first.trails.explosions
+	check(burst.pieces.size()==15 and pair.players[1].trails.other.explosions==burst,"Dieselben Splitter in beiden Ansichten")
+	pair._unhandled_input(pause)
+	var age := burst.clock
+	for i in 12:
+		await physics_frame
+	check(burst.clock==age,"Explosion während Duellpause eingefroren")
+	pair._unhandled_input(pause)
 	check(first.returning!=null and not first.car.visible,"Rückkehr im Duell")
 	for i in 310:
 		await physics_frame
