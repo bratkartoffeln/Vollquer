@@ -10,6 +10,8 @@ var speed := 0
 var energy := 100
 var tick := 0
 var warning := -1
+var waiting := false
+var arrow_tip := Vector2.INF
 var rpm := 0.0
 var reverse := false
 var high := false
@@ -114,7 +116,7 @@ func _time_at(y: int, seconds: float) -> void:
 	var hundredths := int(seconds*100)
 	var value := "%02d:%02d:%02d" % [int(seconds/60)%100,int(seconds)%60,hundredths%100]
 	for i in value.length():
-		var n := 10 if value[i]==":" else value[i].to_int()
+		var n := 10 if value[i]==":" else (11 if waiting else value[i].to_int())
 		_part(Vector2(6+i*20,y)*SCALE,Rect2(256+n*20,352,20,24))
 
 func fill_region() -> Vector4i:
@@ -126,6 +128,9 @@ func fill_region() -> Vector4i:
 
 func _indexed() -> void:
 	var data := instruments
+	if arrow_tip.is_finite():
+		var extent := Vector2(72,66)*SCALE
+		draw_texture_rect_region(masks,Rect2(arrow_tip-extent*Vector2(0.5,1),extent),Rect2(416,208,44,38))
 	var origin := Vector2(1280,664 if free_drive else 720)
 	_part(Vector2(7,7)*SCALE,data.rect(0))
 	_time_at(data.labels[0],timer)
@@ -137,7 +142,7 @@ func _indexed() -> void:
 	if warning>=0:
 		var sign := data.rect(34)
 		sign.position += Vector2(512+warning%4*sign.size.x,(warning>>2)*sign.size.y)
-		_part(Vector2(640-sign.size.x*SCALE*0.5,0),sign)
+		_part(Vector2(640-sign.size.x*SCALE*0.5,data.positions[27]*SCALE),sign)
 	_part(origin+data.anchor(5)*SCALE,data.rect(3))
 	var axis := origin+data.anchor(9)*SCALE
 	var dir := Vector2.DOWN.rotated(clampf(rpm,0,1)*1.5*PI)

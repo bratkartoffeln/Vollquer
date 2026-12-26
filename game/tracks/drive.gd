@@ -12,6 +12,8 @@ const Car = preload("../drive/kiesel.gd")
 const Frame = preload("../race/input_frame.gd")
 const Systems = preload("../race/systems.gd")
 const Effects = preload("../race/arcade_fx.gd")
+const CourseSigns = preload("course_signs.gd")
+var signs := CourseSigns.new()
 var camera := preload("classic_camera.gd").new()
 var fx: Effects
 var blast := preload("../race/blast.gd").new()
@@ -165,6 +167,7 @@ func choose(i: int, mirror := false) -> bool:
 	return true
 
 func spawn(i: int) -> void:
+	signs = CourseSigns.new()
 	trails.clear()
 	var stay := inspect_car
 	if car:
@@ -668,6 +671,8 @@ func _camera_step(dt: float) -> void:
 	if not contact.is_finite():
 		contact = restored_at
 	camera.advance(dt,level,contact,yaw,car.position.y-car.height,nose,kmh,race.state==Competition.GRID,returning!=null)
+	if race.state!=Competition.GRID and not level.sign_codes.is_empty():
+		signs.advance(dt,level,camera.sector,yaw,camera,car.flight.rear_contacts)
 
 func _rev(dt: float) -> void:
 	if not car.handling or returning or overview or inspect_car or not car.visible:
@@ -940,15 +945,21 @@ func _process(dt: float) -> void:
 		panel.timer = race.time if hud.racing else level.clock
 		panel.lap_time = race.time-race.lap_start if hud.racing else level.clock
 		panel.rank = 0
+		panel.waiting = race.state==Competition.GRID or (race.state==Competition.PAUSED and race.previous==Competition.GRID)
+		panel.arrow_tip = Vector2.INF
+		if race.show_arrow() and not camera.is_position_behind(car.position):
+			panel.arrow_tip = camera.unproject_position(car.position-2*car.basis.z)-Vector2(0,8)
 		panel.warning = -1
-		if not hud.racing and free_line.length > 50:
-			free_distance = free_line.project(car.position,free_distance)
-			panel.warning = free_line.sign_at(free_distance,car.linear_velocity,level.lips)
 		if race.field and race.state in [Competition.GRID,Competition.RUNNING]:
 			panel.rank = race.field.order.find(0)+1 if race.mode != Competition.TRIAL else 0
-			panel.warning = race.field.line.sign_at(race.field.progress[0],car.linear_velocity,level.lips)
-		if hud.racing and race.light>=0:
-			panel.warning = -1
+		if race.state in [Competition.RUNNING,Competition.FREE]:
+			if model>=3 and not level.sign_codes.is_empty():
+				panel.warning = signs.tile
+			elif race.state==Competition.RUNNING and race.field:
+				panel.warning = race.field.line.sign_at(race.field.progress[0],car.linear_velocity,level.lips)
+			elif free_line.length>50:
+				free_distance = free_line.project(car.position,free_distance)
+				panel.warning = free_line.sign_at(free_distance,car.linear_velocity,level.lips)
 		panel.reverse = car.reversing
 		panel.high = car.gear == 2 if car.handling else hud.speed >= 100
 		panel.rpm = car.handling.dial/270 if car.handling else clampf(car.rpm/7500.0,0,1)

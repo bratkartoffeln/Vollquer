@@ -155,22 +155,26 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0) -> v
 		else:
 			state.spare_turbo = Driver.Turbo.new()
 		effects.append(state)
-		rival.transform = line.pose(progress[i],lane[i])
+		rival.transform = grid_pose(level,lane[i],progress[i])
 		bodies[i].pose = rival.transform
 
-func grid_pose(level: Level, side: float) -> Transform3D:
+func grid_pose(level: Level, side: float, distance := FIRST_ROW) -> Transform3D:
 	var last := level.route.size()-1
-	var pose := line.pose(FIRST_ROW,side)
+	var pose := line.pose(distance,side)
 	if last>=0 and last<level.recovery_angles.size():
 		var basis := Basis(Vector3.UP,level.recovery_angles[last])
-		var target := level.route[0]-basis.z*FIRST_ROW+basis.x*side
+		var target := level.route[0]-basis.z*distance+basis.x*side
 		# Follow the racing line on starts that are already curved.
 		if (target-pose.origin).slide(Vector3.UP).length()<0.75:
 			pose = Transform3D(basis,Vector3(target.x,pose.origin.y,target.z))
+	if not level.is_inside_tree():
+		return pose
 	var ray := PhysicsRayQueryParameters3D.create(pose.origin+Vector3.UP*3,pose.origin-Vector3.UP*3,1)
 	var hit := level.get_world_3d().direct_space_state.intersect_ray(ray)
 	if hit and hit.normal.y>0.45:
 		pose.origin = hit.position
+		return pose
+	if distance!=FIRST_ROW:
 		return pose
 	return Transform3D(Basis(Vector3.UP,level.angles[0]),level.points[0]+Basis(Vector3.UP,level.angles[0]).x*side)
 

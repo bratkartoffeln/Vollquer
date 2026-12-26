@@ -155,7 +155,7 @@ def navigation(exe, name, track):
             and all((s, v) == (-999, 0) or (abs(s) < len(table.route) and 0 < v <= 500)
                     for s, v in zip(limits[::2], limits[1::2]))):
         raise ValueError("Unbekannte KI-Fahrwerte")
-    data = bytearray(struct.pack("<4sII12i16i11f", b"VQI3", len(table.route), len(table.forks),
+    data = bytearray(struct.pack("<4sII12i16i11f", b"VQI4", len(table.route), len(table.forks),
                                  *choices, *limits, *drivers))
     for start, end, branch in table.forks:
         data.extend(struct.pack("<3I", start, end, len(branch)))
@@ -182,6 +182,8 @@ def navigation(exe, name, track):
         middle = height + int(round((b[1]-a[1])/levels.Y)/2)
         data.extend(struct.pack("<3fiiB", x*scale, z*scale, surface % 10 if surface < 30 else 0,
                                 height, middle, split if split in (1, 2) else 0))
+    # High byte of the PLC road word, in the same order as the camera sectors.
+    data.extend(track["plc"][11+20*i] for i in table.sections)
     return bytes(data)
 
 

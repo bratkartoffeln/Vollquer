@@ -303,6 +303,14 @@ func box(x: int,y: int,w: int,h: int) -> void:
 	draw_rect(Rect2(x,y,w,h),Color("0a1625ed"))
 	draw_rect(Rect2(x,y,w,4),Color("43e8bb"))
 
+func grid_tick() -> int:
+	return floori(200*(1.0-countdown/duration)+1e-6) if state==GRID else -1
+
+func show_arrow() -> bool:
+	# 0x437a02, also applied separately to each half of a split screen.
+	var tick := grid_tick()
+	return tick>=60 and tick<130 and (tick&8)==0
+
 func _draw() -> void:
 	if state == FREE:
 		return
@@ -359,3 +367,9 @@ func _draw() -> void:
 			var frame := 4+int(time*20)%4
 			draw_texture_rect_region(host.hud.panel.sheet,Rect2(fire-Vector2(35,35),Vector2(70,70)),
 				Rect2(768+64*(frame%4),64,64,64))
+	# Windows reveals eight pixels per tick across a 1000-pixel diagonal.
+	var tick := grid_tick()
+	if tick>=0 and tick<63:
+		var center := Vector2(640,360)
+		var radius := center.length()*tick/62.5
+		draw_arc(center,radius+380,0,TAU,161,Color.BLACK,760)
