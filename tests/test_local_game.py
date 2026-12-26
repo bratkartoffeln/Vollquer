@@ -52,6 +52,13 @@ class LocalGameTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             import_overlay.turbo_frames(data[:-1])
 
+    def test_recovery_stars_have_a_transparent_border_and_white_core(self):
+        pixels = import_overlay.return_stars(bytes([0, 71, 77, 158, 159]))
+        self.assertEqual(pixels[:4], bytes(4))
+        self.assertGreater(pixels[10], pixels[8])
+        self.assertEqual(pixels[-4:], bytes([255])*4)
+        self.assertEqual(sorted(pixels[3::4]), list(pixels[3::4]))
+
     def test_translucent_effects_have_independent_tiles(self):
         sheet = bytearray(2048)
         sheet[61:65] = bytes([46, 47, 49, 49])

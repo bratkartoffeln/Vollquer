@@ -441,6 +441,7 @@ def geometry(files, name=None):
     pages, start, gates = 0, None, []
     sides, borders, entries = set(), {}, []
     pavement, sectors, terrain = {}, [], []
+    contacts = []
     elevated = set()
     parts = [(k, g, v, list(f)) for k, g, v, f in sections(files)]
     refs = surface_refs(files, parts) if "srf" in files else None
@@ -478,6 +479,11 @@ def geometry(files, name=None):
             p, q, r = points[i], points[j], points[k]
             triangle = struct.pack("<9f", *p, *q, *r)
             positions.extend(triangle)
+            # VQT6 indexes the rendered triangles. Only SRF-referenced faces
+            # participate, so decorative meshes don't obstruct a jump.
+            contact = surface if refs and (section, number) in refs and (
+                10 <= surface < 30 or surface in (80, 90, 110, 131)) else 0
+            contacts.append((contact, section))
             for x, y in ((u, v), (s, t), (w, h)):
                 u_atlas = (page % 4 + x/65536)/4
                 # Negative U marks animated water. Retain the original texture detail.
@@ -559,6 +565,13 @@ def geometry(files, name=None):
     if table.targets:
         extra += b"".join(struct.pack("<Hf", order[table.targets[i]], table.yaws[i]) for i in table.sections)
     extra += struct.pack(f"<{len(sectors)}h", *(order.get(s, -1) for s in sectors))
+    if table.targets and refs:
+        version = b"VQT6"
+        # Low byte = contact type. The upper bits store a one-based
+        # recovery section for contacts on the crossing below a ramp.
+        extra += struct.pack(f"<{len(contacts)}I", *(
+            code | ((order.get(i, -1)+1) << 8) if code in (110, 131) else code
+            for code, i in contacts))
     return (version + data[4:] + materials + struct.pack("<I", len(moving))
             + b"".join(moving) + extra)
 

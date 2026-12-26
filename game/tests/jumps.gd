@@ -34,6 +34,8 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 	check(drive.jump==k,"Absprung "+name)
 	if drive.jump!=k:
 		return 0
+	if not drive.level.contact_ids.is_empty():
+		check(drive.upper_deck,"Obere Fahrbahn "+name)
 	var gear := car.gear
 	var charge := car.systems.energy
 	check(drive.flight_velocity.normalized().dot(aim)>0.995,"Richtung "+name)

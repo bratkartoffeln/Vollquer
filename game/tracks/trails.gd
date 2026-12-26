@@ -18,6 +18,7 @@ class Mark:
 class Star:
 	var at: Vector3
 	var drift: Vector3
+	var recovery := false
 	var time: float
 
 var marks: Array[Mark] = []
@@ -95,6 +96,19 @@ func track(id: int, p: Vector3, side: Vector3) -> void:
 	last[id] = p
 	edges[id] = side
 
+func recovery(pose: Transform3D, box: AABB) -> void:
+	if not gold.albedo_texture:
+		return
+	var star := Star.new()
+	star.recovery = true
+	star.at = pose*Vector3(random.randf_range(box.position.x,box.end.x),box.end.y,
+			random.randf_range(box.position.z,box.end.z))
+	star.drift = Vector3.UP*random.randf_range(0.5,2.0)
+	star.time = now
+	stars.append(star)
+	if stars.size()>160:
+		stars.pop_front()
+
 func turbo(pose: Transform3D, box: AABB) -> void:
 	if not gold.albedo_texture:
 		return
@@ -157,7 +171,7 @@ func _draw_trails(lines: Array[Mark], sparks: Array[Star], time: float, camera: 
 			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,gold)
 			drawing = true
 		var frame := clampi(int(age/SPARK*5),0,4)
-		var origin := Vector2(544+33*frame,320)
+		var origin := Vector2(544+33*frame,360 if star.recovery else 320)
 		batch.surface_set_color(Color(1,1,1,1-smoothstep(0.28,SPARK,age)))
 		_sprite(camera,p,origin,33,1.14)
 	if drawing:

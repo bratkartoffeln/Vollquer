@@ -1,0 +1,108 @@
+extends "res://tests/course.gd"
+const Drive = preload("../tracks/drive.gd")
+var drive: Drive
+
+func jump(k: int, speed: float, reason: String) -> void:
+	var car := drive.car
+	var lip := drive.level.lips[k]
+	var direction := (drive.level.landings[k]-lip).slide(Vector3.UP).normalized()
+	var approach := lip-direction*4
+	var ray := PhysicsRayQueryParameters3D.create(approach+Vector3.UP*4,approach-Vector3.UP*4,1)
+	var hit := car.get_world_3d().direct_space_state.intersect_ray(ray)
+	check(not hit.is_empty(),"Anfahrt zur Rampe")
+	if not hit:
+		return
+	drive.restore()
+	var before := car.systems.landings
+	var crashes := car.systems.explosions
+	car.reset_at(hit.position+Vector3.UP*car.height,speed,atan2(-direction.x,-direction.z))
+	for tick in 160:
+		await physics_frame
+		if drive.jump>=0:
+			break
+	check(drive.jump==k and drive.upper_deck,"Absprung vom oberen Weg")
+	var launch := drive.flight_velocity.length()
+	for tick in 240:
+		await physics_frame
+		if drive.jump<0:
+			break
+	var name := "Rampe %d bei %d km/h" % [k,roundi(launch*3.6)]
+	if reason.is_empty():
+		check(drive.flight_hits>0 and drive.flight_velocity.length()<launch*0.4,"Felskontakt "+name)
+	else:
+		check(car.systems.wreck_reason==reason,reason+" "+name)
+	for tick in 140:
+		await physics_frame
+		if car.visible and car.systems.explosions>crashes:
+			break
+	check(car.systems.explosions==crashes+1 and car.systems.landings==before,"Genau ein Absturz "+name)
+	if k==1:
+		check(drive.restored_at.z>10 and drive.restored_at.y<0,"Rückkehr auf dem unteren Weg "+name)
+	for tick in 35:
+		await physics_frame
+	check(car.contacts>=2 and car.visible and not car.freeze,"Bodenkontakt "+name)
+	check(drive.trails.stars.any(func(s): return s.recovery),"Blaue Sterne "+name)
+	print(name," | Kontakte ",drive.flight_hits," | Rückkehr ",drive.restored_at)
+	if speed==19 and not folder.is_empty():
+		await process_frame
+		capture("rueckkehr")
+	for tick in 145:
+		await physics_frame
+	check(drive.trails.stars.is_empty(),"Sterne abgelaufen "+name)
+
+func lower_road(mirror: bool) -> void:
+	var car := drive.car
+	var sign_x := -1.0 if mirror else 1.0
+	var p := Vector3(-112.7*sign_x,-3.9,5.1)
+	var ray := PhysicsRayQueryParameters3D.create(p+Vector3.UP*2,p-Vector3.UP*2,1)
+	var hit := car.get_world_3d().direct_space_state.intersect_ray(ray)
+	check(not hit.is_empty(),"Unterer Weg")
+	if not hit:
+		return
+	drive.restore()
+	var before := car.systems.explosions
+	car.reset_at(hit.position+Vector3.UP*car.height,27,-1.87*sign_x)
+	pedals(1,0,0)
+	var crossed := false
+	for tick in 110:
+		await physics_frame
+		if car.contacts>=2 and car.position.x*sign_x>-92 and car.position.y<0:
+			crossed = true
+			break
+	pedals(0,0,0)
+	check(crossed and car.visible and drive.jump<0 and car.systems.explosions==before,
+			"Freie Fahrt auf der unteren Straße")
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size():
+		folder = args[0]
+	drive = Drive.new()
+	root.add_child(drive)
+	for mirror in [false,true] if folder.is_empty() else [false]:
+		for i in 7:
+			check(drive.choose(i,mirror),"Strecke laden")
+			await physics_frame
+			var level := drive.level
+			check(not level.contact_ids.is_empty(),"SRF-Flächen")
+			for body in level.get_children():
+				if body is StaticBody3D and body.has_meta("contact_code"):
+					check(body.collision_mask==0 and body.collision_layer&7==0,"Nur für Flugabfragen")
+			for j in level.lips.size():
+				var p := level.lips[j]-(level.landings[j]-level.lips[j]).slide(Vector3.UP).normalized()*1.25
+				var ray := PhysicsRayQueryParameters3D.create(p+Vector3.UP*2,p-Vector3.UP*2,1)
+				var hit := level.get_world_3d().direct_space_state.intersect_ray(ray)
+				check(hit and level.deck_at(hit.position)==10,"Obere Rampe %d / %d" % [i,j])
+		drive.choose(0,mirror)
+		drive.weather.enabled = false
+		drive.spawn(8)
+		await physics_frame
+		await lower_road(mirror)
+		await jump(1,19,"Sprung verfehlt")
+		await jump(1,23,"Am Felsen abgestürzt")
+		await jump(1,27,"")
+		await jump(0,23,"Ins Wasser gefallen")
+	drive.queue_free()
+	await process_frame
+	print("Ebenen | Fehler ",failures)
+	quit(1 if failures else 0)

@@ -1,5 +1,5 @@
 extends Node3D
-## Data-only VQT1–5 sidecar. No ResourceLoader access to external files.
+## Data-only VQT1–6 sidecar. No ResourceLoader access to external files.
 const Moving = preload("moving.gd")
 var actors: Array[Moving] = []
 var clock := 0.0
@@ -20,6 +20,13 @@ var road := PackedVector3Array()
 var sectors := PackedInt32Array()
 var centers := PackedVector3Array()
 var retry_x := -0.9
+# Query-only layers. Neither the chassis nor wheel rays touch this geometry.
+const DECK := 8
+const ROCK := 16
+const CROSSING := 32
+var crossings := PackedVector3Array()
+var crossing_ids := PackedInt32Array()
+@export_storage var contact_ids := PackedInt32Array()
 @export_storage var recovery_ids := PackedInt32Array()
 @export_storage var recovery_angles := PackedFloat32Array()
 
@@ -70,7 +77,7 @@ func build(index: int, mirror := false) -> bool:
 	if not file or file.get_length() < 28:
 		return false
 	var version := file.get_buffer(4).get_string_from_ascii()
-	if version not in ["VQT1","VQT2","VQT3","VQT4","VQT5"]:
+	if version not in ["VQT1","VQT2","VQT3","VQT4","VQT5","VQT6"]:
 		return false
 	var rows := file.get_32()
 	var faces := file.get_32()
@@ -138,15 +145,16 @@ func build(index: int, mirror := false) -> bool:
 				return false
 			actors.append(actor)
 			add_child(actor)
-		if version in ["VQT3","VQT4","VQT5"]:
+		if version in ["VQT3","VQT4","VQT5","VQT6"]:
 			var n := file.get_32()
 			var effects := file.get_32()
+			var contact_bytes := faces*4 if version=="VQT6" else 0
 			var extra := 12*n+2*ground if version=="VQT4" else 0
-			if version=="VQT5":
-				extra = file.get_length()-file.get_position()-12*n-16*effects
+			if version in ["VQT5","VQT6"]:
+				extra = file.get_length()-file.get_position()-12*n-16*effects-contact_bytes
 				if extra < 4+18*n+2*ground:
 					return false
-			if n < 1 or n > 2048 or effects > 512 or file.get_position()+12*n+16*effects+extra != file.get_length():
+			if n < 1 or n > 2048 or effects > 512 or file.get_position()+12*n+16*effects+extra+contact_bytes != file.get_length():
 				return false
 			for i in n+effects:
 				if i >= n:
@@ -158,9 +166,9 @@ func build(index: int, mirror := false) -> bool:
 					route.append(v)
 				else:
 					sources.append(v)
-			if version in ["VQT4","VQT5"]:
+			if version in ["VQT4","VQT5","VQT6"]:
 				var total := n
-				if version=="VQT5":
+				if version in ["VQT5","VQT6"]:
 					total = file.get_32()
 					if total < n or total > 2048 or extra != 4+18*total+2*ground:
 						return false
@@ -169,7 +177,7 @@ func build(index: int, mirror := false) -> bool:
 					if not v.is_finite() or v.length() > 10000:
 						return false
 					centers.append(v)
-				if version=="VQT5":
+				if version in ["VQT5","VQT6"]:
 					for i in total:
 						var target := file.get_16()
 						var yaw := file.get_float()
@@ -182,6 +190,8 @@ func build(index: int, mirror := false) -> bool:
 					if id != 65535 and id >= total:
 						return false
 					sectors.append(-1 if id==65535 else id)
+				if version=="VQT6":
+					contact_ids = file.get_buffer(contact_bytes).to_int32_array()
 		if file.get_position() != file.get_length():
 			return false
 	if mirror:
@@ -189,6 +199,8 @@ func build(index: int, mirror := false) -> bool:
 		for array: PackedVector3Array in [vertices,rails]:
 			for i in array.size():
 				array[i].x *= -1
+	if not source_folder and not flight_shapes(vertices):
+		return false
 	var patches := {}
 	var sector_ids := {}
 	for i in ground:
@@ -220,6 +232,52 @@ func build(index: int, mirror := false) -> bool:
 	terrain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(terrain)
 	return true
+
+func flight_shapes(vertices: PackedVector3Array) -> bool:
+	if contact_ids.is_empty():
+		return true
+	if vertices.size()!=contact_ids.size()*3:
+		return false
+	var groups := {}
+	for i in contact_ids.size():
+		var code := contact_ids[i]&255
+		var section := (contact_ids[i]>>8)-1
+		if section < -1 or section>=centers.size():
+			return false
+		if section>=0:
+			crossings.append_array(vertices.slice(i*3,i*3+3))
+			crossing_ids.append(section)
+		if code==0:
+			continue
+		if code>=10 and code<30:
+			code -= code%10
+		elif code not in [80,90,110,131]:
+			return false
+		if not groups.has(code):
+			groups[code] = PackedVector3Array()
+		groups[code].append_array(vertices.slice(i*3,i*3+3))
+	for code in groups:
+		var layer := DECK if code<30 else ROCK if code<100 else CROSSING
+		var body := Circuit.collision(self,"Flight_%d" % code,groups[code],layer,true)
+		body.collision_mask = 0
+		body.set_meta("contact_code",code)
+	return true
+
+func deck_at(point: Vector3) -> int:
+	if contact_ids.is_empty():
+		return 0
+	var offset := Vector3.UP*0.12
+	var ray := PhysicsRayQueryParameters3D.create(point+offset,point-offset,DECK)
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	return hit.collider.get_meta("contact_code") if hit else 0
+
+func crossing_at(point: Vector3, normal: Vector3) -> int:
+	for i in crossing_ids.size():
+		var j := 3*i
+		if Geometry3D.segment_intersects_triangle(point+normal*0.1,point-normal*0.1,
+				crossings[j],crossings[j+1],crossings[j+2]) != null:
+			return crossing_ids[i]
+	return -1
 
 # Resolve only on a crash. A wheel contact identifies the last road triangle
 # even where two decks overlap or a shortcut runs beside the main route.

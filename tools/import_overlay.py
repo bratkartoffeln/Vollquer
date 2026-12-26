@@ -35,6 +35,14 @@ def turbo_frames(data):
     return b"".join(data[y*256:y*256+165] for y in range(84, 117))
 
 
+def return_stars(stars):
+    """Use the original star intensities with the blue-white respawn colours."""
+    colors = {71: (3, 54, 117, 60), 72: (5, 85, 180, 90), 73: (10, 112, 218, 125),
+              74: (23, 140, 235, 165), 75: (50, 163, 247, 185), 76: (78, 179, 255, 205),
+              77: (110, 211, 255, 230), 158: (183, 238, 255, 246), 159: (255, 255, 255, 255)}
+    return b"".join(bytes(colors.get(p, (0, 0, 0, 0))) for p in stars)
+
+
 def overlay(folder):
     palette = (folder / "sys.col").read_bytes()[8:]
     if len(palette) != 768:
@@ -56,7 +64,8 @@ def overlay(folder):
         put(i*256, 0, width, height, pic[846:])
     for name, x, y in (("BOOM", 768, 0), ("EXSMOKE", 768, 256), ("SMOKE", 0, 256)):
         put(x, y, 256, 256, (folder / "GENERAL" / (name+".TEX")).read_bytes())
-    put(544, 320, 165, 33, turbo_frames((folder / "GENERAL/DIVSPR.TEX").read_bytes()))
+    stars = turbo_frames((folder / "GENERAL/DIVSPR.TEX").read_bytes())
+    put(544, 320, 165, 33, stars)
     for name, chars, y, height, step in (("SPEED", "0123456789", 320, 29, 18),
                                          ("YELLOW", "0123456789:", 352, 24, 20),
                                          ("POS", "123456", 384, 66, 46)):
@@ -77,4 +86,8 @@ def overlay(folder):
     effect_pixels(sheet, rgba, 0, 256, 128, "mist")
     effect_pixels(sheet, rgba, 768, 0, 256, "fire")
     effect_pixels(sheet, rgba, 768, 256, 256, "smoke")
+    blue = return_stars(stars)
+    for row in range(33):
+        offset = 4*((360+row)*1024+544)
+        rgba[offset:offset+660] = blue[row*660:(row+1)*660]
     return b"VQF1"+rgba

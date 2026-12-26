@@ -65,6 +65,10 @@ func prepare(mirrored: bool) -> bool:
 	if mirrored:
 		$Terrain.scale.x *= -1
 		reflect_layout()
+	if not contact_ids.is_empty():
+		var terrain: PackedVector3Array = $Terrain.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		if not flight_shapes($Terrain.transform*terrain):
+			return false
 	return not road.is_empty()
 
 func _points(path: Path3D) -> PackedVector3Array:
