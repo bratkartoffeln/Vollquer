@@ -4,6 +4,10 @@ const SCALE := 720.0/600
 const DIGITS := "0123456789:-"
 var texture: Texture2D
 var second_name: Texture2D
+# The ghost has a dedicated badge in N_sysgfx.pic, not a second physics body.
+const GHOST_BADGE := 11
+var ghost_time := INF
+var trial_order: Array[int] = []
 var initials := "PL1"
 var widths := PackedByteArray()
 const Field = preload("field.gd")
@@ -58,6 +62,10 @@ func setup(data: Instruments) -> void:
 func set_initials(data: Instruments, art, name: String) -> void:
 	if name==initials or not data or not data.results or data.results.get_height()<552:
 		return
+	texture = name_texture(data,art,name)
+	initials = name
+
+func name_texture(data: Instruments, art, name: String) -> Texture2D:
 	# Keep the resource shared by other views unchanged. Only the two
 	# player strips in this board's local copy use the new initials.
 	var pixels := data.results.get_data()
@@ -68,8 +76,22 @@ func set_initials(data: Instruments, art, name: String) -> void:
 				pixels[start+i] = art.frames[0][0x9340+j]
 		var center := 253 if y==272 else 251
 		art.caption(pixels,center-art.width(name)/2,y+4,name,art.fonts[1])
-	texture = ImageTexture.create_from_image(Image.create_from_data(320,data.results.get_height(),false,Image.FORMAT_R8,pixels))
-	initials = name
+	return ImageTexture.create_from_image(Image.create_from_data(320,data.results.get_height(),false,Image.FORMAT_R8,pixels))
+
+func clear_trial() -> void:
+	trial_order.clear()
+	ghost_time = INF
+	second_name = null
+
+func compare_trial(data: Instruments, art, name: String, previous: float, current: float) -> void:
+	# 0x439f10. A tie keeps the saved run in front.
+	ghost_time = previous
+	trial_order.assign([0,1] if current<previous else [1,0])
+	if data and data.results and data.results.get_height()>=552 and art:
+		second_name = name_texture(data,art,name)
+
+func result_time(i: int) -> float:
+	return ghost_time if i==1 and not trial_order.is_empty() else field.finish_times[i]
 
 static func clock(seconds: float) -> String:
 	if seconds<0:
@@ -83,7 +105,12 @@ func reveal(row: int) -> int:
 		return 320
 	var start := 0
 	for j in row+1:
-		var arrival := field.finish_times[field.order[j]]
+		# 0x43c079 gates the second strip on whole ghost seconds.
+		var arrival: float
+		if trial_order.is_empty():
+			arrival = field.finish_times[field.order[j]]
+		else:
+			arrival = floorf(ghost_time) if j==1 else result_time(trial_order[0])
 		if arrival<0 and not field.racers.is_empty():
 			return 0
 		start = maxi(start,ceili((arrival-start_time)*36-1e-6))
@@ -142,13 +169,15 @@ func draw(canvas: CanvasItem) -> void:
 			part(canvas,136,y,Rect2(code%4*72,224+code/4*24,72,24),320,second_name if i==1 else null)
 		return
 	var rows := field.order if ranking.is_empty() else ranking
+	if not trial_order.is_empty():
+		rows = trial_order
 	var shift := 34 if scored else 0
 	for row in rows.size():
 		var limit := reveal(row)
 		if not limit:
 			break
 		var i: int = rows[row]
-		var car := field.models[i]
+		var car := GHOST_BADGE if i==1 and not trial_order.is_empty() else field.models[i]
 		var code := 11 if i==0 or (i==1 and second_name) else car
 		var y := 69+40*row
 		var badge := (34 if row%2==0 else 235) if scored else (1 if row%2==0 else 269)
@@ -160,7 +189,7 @@ func draw(canvas: CanvasItem) -> void:
 			part(canvas,180,y,Rect2(0,448,54,24),limit)
 		else:
 			part(canvas,143,y,Rect2(0,312,127,24),limit)
-		var value := str(scores[i]) if scored else clock(field.finish_times[i])
+		var value := str(scores[i]) if scored else clock(result_time(i))
 		var width := 0
 		for c in value:
 			width += widths[DIGITS.find(c)]

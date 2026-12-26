@@ -187,9 +187,9 @@ func input_key(code: Key) -> bool:
 			quit_selected = not quit_selected
 		elif mode==CUP and code==KEY_ENTER:
 			_advance_cup()
-		elif mode in [SINGLE,PURSUIT] and code==KEY_J:
+		elif mode in [SINGLE,TRIAL,PURSUIT] and code==KEY_J:
 			start()
-		elif mode in [SINGLE,PURSUIT] and code==KEY_N:
+		elif mode in [SINGLE,TRIAL,PURSUIT] and code==KEY_N:
 			menu()
 		elif back or code == KEY_ENTER:
 			menu()
@@ -311,6 +311,7 @@ func start() -> void:
 	focus_delay = 0
 	ghost = null
 	trial = null
+	host.hud.panel.board.clear_trial()
 	if mode==TRIAL and not duel:
 		trial = Trial.new()
 		trial.begin(save_path,track,laps,skill==3)
@@ -383,7 +384,7 @@ func rolling() -> bool:
 func results_view() -> bool:
 	if duel:
 		return state==RESULTS and duel_overview
-	return state==RESULTS and mode in [SINGLE,CUP,PURSUIT] and not show_finish()
+	return state==RESULTS and not show_finish()
 
 func retry_menu() -> bool:
 	return state==RESULTS and mode==CUP and cup_page==REVIEW and not qualified
@@ -481,7 +482,10 @@ func finish() -> void:
 		result = "Ausgeschieden   ·   Platz %d" % field.pursuit_place(0) if field.eliminated else "Überlebt!   ·   Platz 1"
 	elif mode == TRIAL:
 		if ghost:
-			ghost.hide()
+			# Capture the old time before a personal best replaces the file.
+			var panel = host.hud.panel
+			panel.board.compare_trial(panel.instruments,host.preferences.art if host.preferences else null,
+					trial.initials,trial.best,time)
 		var name: String = host.preferences.names[0] if host.preferences else "PL1"
 		if trial.finish(time,Fleet.ORDER[slot],name)!=OK:
 			push_warning("Geisterwagen konnte nicht gespeichert werden")
@@ -632,6 +636,8 @@ func step(dt: float) -> bool:
 					start()
 			return false
 		finish_age += dt
+		if mode==TRIAL and ghost and ghost.visible:
+			trial.show_frame(ghost,time+finish_age)
 		if cup_page==REVIEW:
 			review_age += dt
 			if celebration():
@@ -764,7 +770,7 @@ func _draw() -> void:
 					break
 				label(336,245+j*42,"%d    %s%s" % [j+1,host.fleet.names[field.models[i]],"   ·   Du" if i==0 else ""],22,mint if i==0 else Color.WHITE)
 		var prompt := "Enter   Rennmenü"
-		if mode==SINGLE:
+		if mode in [SINGLE,TRIAL,PURSUIT]:
 			prompt = "Nochmal fahren?    J    Ja        N / Enter    Menü"
 		elif mode==CUP:
 			prompt = "Enter   Streckenpunkte       Esc   Menü"
