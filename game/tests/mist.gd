@@ -46,6 +46,11 @@ func inspect(index: int, mirror: bool) -> void:
 	var sim := drive.weather.mist
 	var counts := {}
 	var sign_x := -1 if mirror else 1
+	var lights := drive.weather.flares
+	check(lights.size()==(17 if index==6 else 0),"Ortsfeste Lichter "+str(index))
+	if lights.size()==17:
+		check(lights[0].is_equal_approx(Vector3(-3537*sign_x,-456,860)*Mist.SCALE),"Japan PLC 318")
+		check(lights[16].is_equal_approx(Vector3(-3462*sign_x,-452,-4833)*Mist.SCALE),"Japan PLC 449")
 	var moving := 0
 	sim.random.seed = 193
 	for source in sim.sources:
@@ -123,6 +128,57 @@ func picture(index: int, id: int, tick: int) -> void:
 	print(file," | Pixel ",changed)
 	check(changed>25,"Sichtbare Wolken "+file)
 
+func lamps() -> void:
+	var lights := drive.weather.flares
+	if lights.size()!=17:
+		return
+	drive.car.hide()
+	drive.hud.hide()
+	drive.trails.cones.clear()
+	drive.level.paint.set_shader_parameter("overview",true)
+	var camera := drive.camera
+	# View every light from above, then look through the elevated road
+	# and the building to confirm they hide the cores at the lower angle.
+	for shot in lights.size()+2:
+		var blocked := shot>=lights.size()
+		var id: int = [10,16][shot-lights.size()] if blocked else shot
+		var point := lights[id]
+		var name := "tokyo-%d" % id
+		if blocked:
+			name += "-verdeckt"
+		var view := Transform3D.IDENTITY
+		view.basis.y.y = 0.045/0.021
+		view.origin.y = point.y*(1-view.basis.y.y)
+		drive.level.paint.set_shader_parameter("elevation",Vector2(view.basis.y.y,view.origin.y))
+		drive.level.update_layers()
+		drive.trails.terrain = view
+		var offset := Vector3(0,19,-2)
+		if blocked or id in [0,2]:
+			offset = Vector3(5,15,12)
+		elif id==10:
+			# The upper roadway crosses 10.65 m above this source.
+			offset = Vector3(0,6,-10)
+		camera.position = point+offset
+		camera.look_at(point)
+		camera.reset_physics_interpolation()
+		await process_frame
+		await process_frame
+		capture(name)
+		var after := root.get_texture().get_image()
+		drive.weather.flares = PackedVector3Array()
+		await process_frame
+		await process_frame
+		RenderingServer.force_draw()
+		var before := root.get_texture().get_image()
+		drive.weather.flares = lights
+		var center := after.get_size()/2
+		var color := after.get_pixelv(center)
+		print(name," | ",before.get_pixelv(center)," > ",color)
+		if blocked:
+			check(color==before.get_pixelv(center),"Verdeckter Lichtkern "+name)
+		else:
+			check(color.v>0.95 and color.s<0.05 and before.get_pixelv(center).v<0.8,"Weißer Lichtkern "+name)
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty():
@@ -148,6 +204,7 @@ func run() -> void:
 			5:
 				await picture(5,4,125)
 				await picture(5,10,150)
+			6: await lamps()
 	drive.queue_free()
 	await process_frame
 	OS.delay_msec(300)

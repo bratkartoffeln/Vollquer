@@ -17,7 +17,7 @@ class Layer:
 	var center: Vector2
 	var inverse_size: Vector2
 	var tile: int
-	var occlude: bool
+	var test_depth: float
 
 var layers: Array[Layer] = []
 var screen: Rect2i
@@ -31,7 +31,7 @@ func begin(view: Camera3D) -> void:
 	layers.clear()
 	references = 0
 
-func add(point: Vector3, width: float, tile: int, occlude := false) -> void:
+func add(point: Vector3, width: float, tile: int, occlude := false, clearance := 0.0) -> void:
 	var delta := point-camera.global_position
 	var depth := -camera.global_basis.z.dot(delta)
 	if depth<=camera.near or depth>=camera.far or delta.length_squared()>6400 or width<=0:
@@ -52,7 +52,7 @@ func add(point: Vector3, width: float, tile: int, occlude := false) -> void:
 	layer.center = center
 	layer.inverse_size = Vector2(0.5,0.5)/extent
 	layer.tile = tile
-	layer.occlude = occlude
+	layer.test_depth = maxf(camera.near,depth-clearance) if occlude else 0.0
 	layer.order = layers.size()
 	layers.append(layer)
 
@@ -74,7 +74,7 @@ func draw(batch: ImmediateMesh, material: ShaderMaterial) -> void:
 		data[at+2] = layer.inverse_size.x
 		data[at+3] = layer.inverse_size.y
 		data[at+4] = layer.tile
-		data[at+5] = layer.depth if layer.occlude else 0.0
+		data[at+5] = layer.test_depth
 		var first := layer.rect.position/CELL
 		var last := (layer.rect.end-Vector2i.ONE)/CELL
 		for y in range(first.y,last.y+1):

@@ -246,10 +246,18 @@ func course(level: Level, title: String) -> void:
 	var mist := Node3D.new()
 	mist.name = "Mist"
 	level.add_child(mist)
+	var flares: Node3D
 	var storm := PackedVector3Array()
 	for j in level.sources.size():
 		if level.source_types[j] == 301:
 			storm.append(level.sources[j])
+			continue
+		if level.source_types[j] == 354:
+			if not flares:
+				flares = Node3D.new()
+				flares.name = "Flares"
+				level.add_child(flares)
+			marker(flares,"Lamp_%02d" % flares.get_child_count(),level.sources[j])
 			continue
 		var source := marker(mist,"Source_%02d" % j,level.sources[j])
 		source.set_meta("kind",level.source_types[j])

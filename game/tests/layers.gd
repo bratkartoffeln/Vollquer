@@ -186,7 +186,7 @@ func boards(index: int, mirror: bool) -> void:
 	if not model:
 		return
 	var backdrop := model.get_node_or_null("DistantTerrain") as MeshInstance3D
-	check((backdrop!=null)==(index in [1,2,3,5]),"Kulisse "+Level.FILES[index])
+	check((backdrop!=null)==(index in [0,1,2,3,5,6]),"Kulisse "+Level.FILES[index])
 	if backdrop:
 		var material := backdrop.mesh.surface_get_material(0) as StandardMaterial3D
 		check(backdrop.mesh is PlaneMesh and backdrop.get_child_count()==0 and

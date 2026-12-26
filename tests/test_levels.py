@@ -98,7 +98,7 @@ class LevelTests(unittest.TestCase):
 
     def test_smoke_uses_placement_and_follows_moving_actors(self):
         files = fixture()
-        items = [(353, 2), (351, 2), (358, 1), (359, 1), (351, 1)]
+        items = [(353, 2), (351, 2), (358, 1), (359, 1), (354, 2), (351, 1)]
         plc = bytearray(files["plc"])
         struct.pack_into("<I", plc, 0, 1+len(items))
         model = files["msh"]
@@ -106,16 +106,17 @@ class LevelTests(unittest.TestCase):
             plc += struct.pack("<5i", len(files["msh"])//4, kind, i*10, 100, -20)
             files["msh"] += struct.pack("<II", 4, count)+model[8:56+44*count]
         files["plc"] = plc
-        files["pos"] = struct.pack("<6iII6i", -1, -1, -1, -1, -1, 1, 1, 0, *([0]*6))
+        files["pos"] = struct.pack("<7iII6i", -1, -1, -1, -1, -1, -1, 1, 1, 0, *([0]*6))
         data = importer.geometry(files)
-        # The two solid models stay in the terrain. The moving marker
+        # The three solid models stay in the terrain. The moving marker
         # remains a degenerate triangle with a POS route, no static copy.
-        self.assertEqual(struct.unpack_from("<I", data, 8)[0], 7)
-        expected = b"".join(struct.pack("<I3f", kind, i*10*importer.XZ, 100*importer.Y, -20*importer.XZ)
+        self.assertEqual(struct.unpack_from("<I", data, 8)[0], 9)
+        expected = b"".join(struct.pack("<I3f", kind, i*10*importer.XZ,
+                                        (180 if kind == 354 else 100)*importer.Y, -20*importer.XZ)
                             for i, (kind, _) in enumerate(items[:-1]))
-        self.assertIn(struct.pack("<II", 1, 4), data)
+        self.assertIn(struct.pack("<II", 1, 5), data)
         self.assertIn(expected, data)
-        self.assertNotIn(struct.pack("<I3f", 351, 40*importer.XZ, 100*importer.Y, -20*importer.XZ), data)
+        self.assertNotIn(struct.pack("<I3f", 351, 50*importer.XZ, 100*importer.Y, -20*importer.XZ), data)
 
     def test_geometry_and_palette(self):
         data = importer.geometry(fixture())

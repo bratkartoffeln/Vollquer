@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 26.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.85 · [Lichtschein in Tokyo Bullet](reports/0.0.85/README.md)** – Die 17 Lichter an der Japan-Strecke verwenden die im Windows-Vergleich bestätigte Grafik. Im Godot-Projekt lassen sie sich unter `Flares` verschieben.
+
 **0.0.84 · [Gelände an den Sprungstellen](reports/0.0.84/README.md)** – Die breite Kamera zeigt hinter den Baumkronen und Felsen wieder Gelände. Die dunklen Stellen am Krater und auf der japanischen Brücke bleiben deckend.
 
 **0.0.83 · [Sprünge am Gefälle](reports/0.0.83/README.md)** – Die Rampen übernehmen die Abwärtsbewegung der Anfahrt. Beim Rückprall in Brasilien richtet sich die Flugbahn schrittweise an der Straße aus.

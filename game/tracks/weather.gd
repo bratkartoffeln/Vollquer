@@ -40,6 +40,7 @@ var enabled := true
 var original_centres := false
 var struck := 0
 var storm := PackedVector3Array()
+var flares := PackedVector3Array()
 var vents: Array[Moving] = []
 var road := PackedVector3Array()
 var bolt: Moving
@@ -80,6 +81,8 @@ func setup(level: Level, index: int) -> void:
 	for i in level.sources.size():
 		if level.source_types[i]==301 and index==0:
 			storm.append(level.sources[i])
+		elif level.source_types[i]==354:
+			flares.append(level.sources[i])
 	if index == 5:
 		for actor in level.actors:
 			if actor.kind == 305:

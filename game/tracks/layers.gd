@@ -389,12 +389,14 @@ func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, 
 	node.material_override = null
 	node.mesh = split
 
-# Original 64px atlas cells for canyon, ocean, canopy and volcanic rock.
+# Opaque 64px atlas cells behind the visible edges of each course.
 const DISTANT_TILES := {
+	0: Vector2i(5,6),
 	1: Vector2i(6,14),
 	2: Vector2i(8,5),
 	3: Vector2i(9,6),
 	5: Vector2i(3,12),
+	6: Vector2i(6,8),
 }
 
 # The wide chase view can see beyond the canyon and the canopy. Keep
