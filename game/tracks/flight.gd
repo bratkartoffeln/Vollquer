@@ -34,6 +34,11 @@ var rail_phase := 0.0
 var rail_kmh := NAN
 var rail_side := 0 # Same bit order as the two rear probes.
 var landing_step := 0
+var landing_mean := NAN
+var landing_gap := 0.0
+var prior_kmh := NAN
+var landing_rail_contact := false
+var landing_kmh := 0.0
 var landing_dust := false
 var bounce_time := -1.0
 var bounce_rate := 0.0
@@ -125,6 +130,7 @@ func reset() -> void:
 	road_slots.clear()
 	somersault = false
 	landing_dust = false
+	landing_gap = 0.0
 	bounce_time = -1
 	reset_hill()
 	upper = false
@@ -318,6 +324,54 @@ func approach(space: PhysicsDirectSpaceState3D, index: int, point: Vector3, prio
 	previous = point
 	return false
 
+# Stop at each 72 Hz boundary, even if a frame spans several steps.
+static func substep(elapsed: float, end: float) -> float:
+	var next := (floorf(elapsed/STEP+1e-8)+1)*STEP
+	return minf(end,next)-elapsed
+
+# Windows 0x423ac2 compares the new underside to the mean sampled
+# before moving. The probe spacing uses the previous forward speed.
+func sample_landing(at: Vector3, velocity: Vector3, elapsed: float) -> void:
+	if not grid or absf(elapsed/STEP-roundf(elapsed/STEP))>1e-8:
+		return
+	var axes := Basis(Vector3.UP,yaw+spin*elapsed)
+	var kmh := absf(velocity.dot(axes.z))*3.6
+	landing_kmh = prior_kmh if is_finite(prior_kmh) else kmh
+	var scale := 1+landing_kmh/220
+	prior_kmh = kmh
+	landing_mean = NAN
+	if corners.size()!=4:
+		return
+	var deck := upper
+	measure(at+Vector3.UP*(5*UNIT),yaw+spin*elapsed,scale)
+	upper = deck
+	landing_rail_contact = rail_contact
+	var total := 0.0
+	for i in 4:
+		# Keep the separate crossing, rock and missing-road checks at gaps.
+		if codes[i]<0 or codes[i]>=20:
+			return
+		total += elevations[i]
+	landing_mean = total*0.25
+
+func landing_road(space: PhysicsDirectSpaceState3D, prior: Vector3, at: Vector3, elapsed: float) -> Dictionary:
+	var top := Vector3(at.x,prior.y+STEP_UP,at.z)
+	var bottom := at
+	if is_finite(landing_mean):
+		bottom.y -= STEP_UP
+	var road := space.intersect_ray(PhysicsRayQueryParameters3D.create(top,bottom,1))
+	if road.is_empty() or road.normal.y<=0.45:
+		return {}
+	# Only use the grid on the same road as the physical support.
+	if is_finite(landing_mean) and absf(road.position.y-landing_mean)<=STEP_UP:
+		if absf(elapsed/STEP-roundf(elapsed/STEP))>1e-8 or at.y>=landing_mean:
+			return {}
+		landing_gap = maxf(0,landing_mean-road.position.y)
+		road.position.y = landing_mean
+	elif road.position.y<at.y:
+		return {}
+	return road
+
 # Resolve tilt without rotating the horizontal heading towards the slope.
 static func landing_basis(heading: float, normal: Vector3) -> Basis:
 	var forward := Vector3.FORWARD.rotated(Vector3.UP,heading)
@@ -377,6 +431,9 @@ func start(heading: float, rotation_rate: float, nose: float, roll: float, hill 
 	var road_y := hill_ground
 	reset()
 	landing_step = 0
+	landing_mean = NAN
+	prior_kmh = NAN
+	landing_rail_contact = false
 	upper = not hill
 	if hill:
 		ground = road_y
@@ -430,13 +487,13 @@ func hits_rock(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, sp
 # The Windows tick sizes the hull before updating the velocity. A car
 # sliding sideways has a shorter probe than one driving at the same speed.
 func guardrail(level: Level, road: Vector3, heading: float, mass: float, velocity: Vector3,
-		yaw_rate: float, dt: float, airborne := false) -> Impact:
+		yaw_rate: float, dt: float) -> Impact:
 	var first := rail_phase<STEP-1e-8
 	rail_phase += dt
 	# 0x424ec3 sets the obstacle flag on either 72 Hz pass. The wall
 	# routine consumes it at 36 Hz. Preserve the ramp's own deck state.
 	var due := rail_phase>=RAIL_STEP-1e-8
-	if not due and (not grid or airborne or not first or rail_phase<STEP-1e-8):
+	if not due and (not grid or not first or rail_phase<STEP-1e-8):
 		return null
 	var forward := Vector3.FORWARD.rotated(Vector3.UP,heading)
 	var speed := absf(velocity.dot(forward))*3.6/TRAVEL
@@ -447,11 +504,7 @@ func guardrail(level: Level, road: Vector3, heading: float, mass: float, velocit
 	rail_phase = maxf(0,rail_phase-floorf((rail_phase+1e-8)/RAIL_STEP)*RAIL_STEP)
 	rail_kmh = speed
 	if grid:
-		if airborne:
-			measure(road+Vector3.UP*(5*UNIT),heading,1+kmh/220)
-			rail_pending = rail_contact
-		else:
-			sample_rail(road,heading,kmh)
+		sample_rail(road,heading,kmh)
 		var blocked := rail_pending
 		rail_pending = false
 		if not blocked:
@@ -510,9 +563,10 @@ func landing_rail(level: Level, index: int, prior: Vector3, at: Vector3, velocit
 # centre of the body is clear. The velocity changes before touchdown.
 func rail(level: Level, prior: Vector3, road: Vector3, velocity: Vector3,
 		elapsed: float, mass: float, dt: float, hill := false, over_gap := false) -> Impact:
-	# The first airborne sample is half a control interval from the next
-	# wall check. Keep its phase even before reaching the landing deck.
-	var sample := STEP+floorf((elapsed-STEP+1e-8)/RAIL_STEP)*RAIL_STEP
+	# A landing rail can strike on consecutive half-steps. Hill and
+	# gap guides keep the previous 36 Hz phase.
+	var interval := STEP if grid and not hill and not over_gap else RAIL_STEP
+	var sample := STEP+floorf((elapsed-STEP+1e-8)/interval)*interval
 	if sample<=elapsed-dt+1e-8:
 		return null
 	var at := prior.lerp(road,clampf(1-(elapsed-sample)/dt,0,1))
@@ -522,8 +576,13 @@ func rail(level: Level, prior: Vector3, road: Vector3, velocity: Vector3,
 	if over_gap:
 		var kmh := absf(velocity.dot(Vector3.FORWARD.rotated(Vector3.UP,heading)))*3.6
 		hit = level.guardrails.strike(at,heading,corners,mass,velocity*TRAVEL,spin,kmh,true)
+	elif grid and not hill:
+		# The original flags the obstacle before travel and applies
+		# the impulse at the advanced position, with the same hull scale.
+		if landing_rail_contact:
+			hit = level.guardrails.strike(at,heading,corners,mass,velocity*TRAVEL,spin,landing_kmh)
 	else:
-		hit = guardrail(level,at,heading,mass,velocity*TRAVEL,spin,RAIL_STEP,not hill)
+		hit = guardrail(level,at,heading,mass,velocity*TRAVEL,spin,RAIL_STEP)
 	if hit:
 		var side := hit.normal.dot(Vector3.RIGHT.rotated(Vector3.UP,heading))
 		rail_side |= 2 if side>0 else 1

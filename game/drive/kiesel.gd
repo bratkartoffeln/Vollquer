@@ -370,7 +370,10 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 	# Keep the tyre rays long enough during the small rise that precedes
 	# a free flight. The 72 Hz body probes decide when support ends.
 	var lift := flight.hill_lift()
-	var reach := 0.18+lift
+	# At touchdown the four speed-dependent probes can average higher
+	# than the road at the axle. Bridge that gap for the first wheel rays.
+	var reach := 0.18+lift+flight.landing_gap
+	flight.landing_gap = 0.0
 	if flight.bounce_time>=0:
 		reach += flight.bounce_gap
 	if supported:

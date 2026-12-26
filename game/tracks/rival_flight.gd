@@ -62,8 +62,17 @@ func launch(index: int, node: Node3D, planar: Vector3, down: float, heading: flo
 	elapsed = 0
 
 func fly(level: Level, node: Node3D, dt: float) -> int:
+	var end := elapsed+dt
+	while end-elapsed>1e-8:
+		var result := _advance_flight(level,node,substep(elapsed,end))
+		if result!=FLYING:
+			return result
+	return FLYING
+
+func _advance_flight(level: Level, node: Node3D, dt: float) -> int:
 	var prior := node.position
 	var time := elapsed
+	sample_landing(prior,velocity,time)
 	elapsed += dt
 	var steps := elapsed/STEP
 	node.position += travel(velocity,time,elapsed)
@@ -102,9 +111,8 @@ func fly(level: Level, node: Node3D, dt: float) -> int:
 			return MISSED
 	if rising:
 		return FLYING
-	var top := Vector3(node.position.x,prior.y+STEP_UP,node.position.z)
-	var road := space.intersect_ray(PhysicsRayQueryParameters3D.create(top,node.position,1))
-	if road and road.normal.y>0.45:
+	var road := landing_road(space,prior,node.position,elapsed)
+	if road:
 		if jump!=CREST and level.deck_at(road.position)==20:
 			return MISSED
 		if supported(space,road.position,heading,node.get_children().slice(1,5)):
