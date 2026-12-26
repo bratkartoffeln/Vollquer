@@ -185,6 +185,17 @@ func boards(index: int, mirror: bool) -> void:
 	check(model!=null,"Gelände")
 	if not model:
 		return
+	var backdrop := model.get_node_or_null("DistantTerrain") as MeshInstance3D
+	check((backdrop!=null)==(index in [1,2,3,5]),"Kulisse "+Level.FILES[index])
+	if backdrop:
+		var material := backdrop.mesh.surface_get_material(0) as StandardMaterial3D
+		check(backdrop.mesh is PlaneMesh and backdrop.get_child_count()==0 and
+			backdrop.position.y<model.get_aabb().position.y,"Kulisse unter dem Gelände ohne Kollision")
+		check(material.albedo_texture.get_size()==Vector2(64,64) and
+			material.albedo_texture.get_image().detect_alpha()==Image.ALPHA_NONE,"Deckende Geländekachel")
+	if index in [5,6]:
+		var tile := Vector2(2,14) if index==5 else Vector2(4,0)
+		check(model.get_instance_shader_parameter("opaque_tile")==tile,"Schwarz an Krater und Brücke")
 	var arrays := model.mesh.surface_get_arrays(0)
 	var sides: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
 	var count := 0
