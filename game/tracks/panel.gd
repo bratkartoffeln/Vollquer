@@ -24,6 +24,9 @@ var high := false
 const Instruments = preload("instruments.gd")
 const SCALE := 720.0/600
 var instruments: Instruments
+var notices: Texture2D
+var lap_notice := false
+var total_notice := false
 var masks: Texture2D
 var paint: ShaderMaterial
 var lever := 4.0
@@ -177,6 +180,12 @@ func _indexed() -> void:
 	paint.set_shader_parameter("fill_rect",fill_region())
 	_part(origin+data.anchor(13)*SCALE,data.rect(27))
 	_part(origin+data.anchor(15)*SCALE,data.rect(29 if charged else 28))
+	if notices:
+		var line := 0
+		for i in 2:
+			if lap_notice if i==0 else total_notice:
+				draw_texture_rect_region(notices,Rect2(640-80*SCALE,(564-line*24)*SCALE,160*SCALE,12*SCALE),Rect2(0,i*12,160,12))
+				line += 1
 	if laurels and rank in [1,2,3] and award_scale>0:
 		var factor := award_scale*SCALE
 		var dest := Rect2(Vector2(640,360)-Vector2(44,42)*factor,Vector2(89,84)*factor)

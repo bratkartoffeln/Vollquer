@@ -118,6 +118,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.68 · Zieleinlauf und Hauptmenü](reports/0.0.68/README.md) hält die Frontkamera bis zur Zieldurchfahrt beim beobachteten Wagen. Die Platzierung aktualisiert sich unabhängig davon. Die lokale Konvertierung liest jetzt das deutsche Hauptmenü, die Rennmodi und den Hintergrundfilm ein. Das Netzwerkspiel bleibt offen.
 
+[0.0.69 · Rekorde](reports/0.0.69/README.md) übernimmt die 14 Rekordlisten des lokalen Profils und ergänzt die deutschen Rekordmeldungen und die Rückfrage beim Beenden. Neue Zeiten bleiben im Godot-Spielstand.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

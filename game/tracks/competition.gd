@@ -26,6 +26,11 @@ var points := [0,0,0,0,0,0]
 var time := 0.0
 var lap_start := 0.0
 var best := INF
+const Records = preload("../classic/records.gd")
+var records: Records
+var fastest_lap := INF
+var lap_notice := -INF
+var total_notice := -INF
 var countdown := 0.0
 var duration := Fleet.Rules.START_SECONDS
 var grid_motion := 0.0
@@ -71,6 +76,8 @@ var eliminated_time := -1.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if ResourceLoader.exists("res://assets/menu/records.res"):
+		records = load("res://assets/menu/records.res")
 	if config.load(save_path) == OK:
 		unlock = clampi(int(config.get_value("cup","class",0)),0,3)
 
@@ -261,6 +268,9 @@ func start() -> void:
 	lap_start = 0
 	last_lap = 0
 	lap_times.clear()
+	lap_notice = -INF
+	total_notice = -INF
+	fastest_lap = records.best(config,track,true) if records else INF
 	finish_age = 0
 	eliminated_time = -1
 	ghost = null
@@ -293,9 +303,37 @@ func ghost_step() -> void:
 		ghost.position = Vector3(p.x,p.y,p.z)
 		ghost.rotation.y = lerp_angle(a.w,b.w,t)
 
+func update_records() -> void:
+	# The original tables cover completed three-lap races, not elimination
+	# or custom distances. The ghost remains specific to the trial settings.
+	if not records or mode==PURSUIT or laps!=3:
+		return
+	if last_lap<fastest_lap:
+		fastest_lap = last_lap
+		lap_notice = time
+	if lap_times.size()!=3:
+		return
+	if time<records.best(config,track,false):
+		total_notice = time
+	var driver := 1 if duel and host.seat==2 else 0
+	var changed := records.insert(config,track,false,driver,time)
+	for seconds in lap_times:
+		if records.insert(config,track,true,driver,seconds):
+			changed = true
+	if changed and config.save(save_path)!=OK:
+		push_warning("Rekorde konnten nicht gespeichert werden")
+
+# 0x441200. Advance on the race clock so pausing also freezes the blink.
+func record_notice(start: float) -> bool:
+	if not is_finite(start) or state not in [RUNNING,RESULTS,PAUSED]:
+		return false
+	var tick := floori((time+finish_age-start)*36+1e-6)
+	return tick>=0 and tick<=80 and tick%16<8
+
 func complete_lap() -> void:
 	last_lap = time-lap_start
 	lap_times.append(last_lap)
+	update_records()
 	if mode == TRIAL and last_lap < best and recording.size() < 18000:
 		best = last_lap
 		samples = recording.duplicate()

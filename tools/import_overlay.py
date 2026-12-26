@@ -183,6 +183,91 @@ def joined_buttons(sheet, frame, x, y, sizes):
     corner(x+sizes[-1], y+19*len(sizes), 0x390)
 
 
+# 0x401000 uses these PAN substitutions on the blue frame only.
+BLUE_FRAME = bytes.maketrans(bytes.fromhex("c1 c3 c4 d5 d6 fd c0 c2"),
+                             bytes.fromhex("f5 bd be b4 bb bc bd f4"))
+
+
+def record_sheet(folder, exe):
+    """Native records controls, five fixed-width rows, quit dialogue and name font."""
+    menu = folder / "Baltazar/data"
+    red, light, blue, bright = [(menu / (name+".lft")).read_bytes()
+                                for name in ("red_dark", "red_lite", "bluedark", "bluelite")]
+    frame = (folder / "menubkg.dat").read_bytes()
+    if len(frame) != 0x9358 or len(exe) < 0x90554:
+        raise ValueError("Unbekannte Rekordgrafik")
+
+    def label(offset):
+        text = exe[offset:offset+20].split(b"\0")[0]
+        if not text:
+            raise ValueError("Fehlende Beschriftung der Rekordtafel")
+        return text
+
+    def width(text):
+        return sum(result_glyph(light, c, 15)[0] if c != 32 else 5 for c in text)
+
+    def put(x, y, font, text):
+        for c in text:
+            if c == 32:
+                x += 5
+                continue
+            w, h, glyph = result_glyph(font, c, 15)
+            for j in range(h):
+                pos = (y+j)*320+x
+                sheet[pos:pos+w] = glyph[j*w:(j+1)*w]
+            x += w
+
+    def buttons(x, y, labels):
+        sizes = [width(text) for text in labels]
+        if max(sizes)+x+16 > 320:
+            raise ValueError("Unbekannte Breite in der Rekordtafel")
+        joined_buttons(sheet, frame, x, y, sizes)
+
+    atlas = bytearray()
+    for location in (0x7c338, 0x7c32c, 0x7c31c, 0x7c310, 0x7c304, 0x7c2f8, 0x7c2e8):
+        for time_label in (0x90328, 0x90320):
+            for selected in range(2):
+                sheet = bytearray(320*80)
+                left = [label(0x7bf78), label(0x90330)]
+                right = [label(location), label(time_label)]
+                buttons(26, 0, left)
+                red_frame = sheet
+                sheet = bytearray(320*80)
+                buttons(142, 0, right)
+                sheet = bytearray(b or r for b, r in zip(sheet.translate(BLUE_FRAME), red_frame))
+                for i in range(2):
+                    put(26, 12+19*i, light if i == selected else red, left[i])
+                    put(142, 12+19*i, bright if i == selected else blue, right[i])
+                atlas.extend(sheet[8*320:52*320])
+
+    sheet = bytearray(320*120)
+    for x, size in ((52, 15), (94, 45), (166, 102)):
+        joined_buttons(sheet, frame, x, 0, [size]*5)
+    sheet = sheet.translate(BLUE_FRAME)
+    for i in range(5):
+        number = str(i+1).encode()
+        put(59-width(number)//2, 12+19*i, blue, number)
+    atlas.extend(sheet[8*320:108*320])
+
+    choices = [label(0x90544), label(0x9053c)]
+    for selected in range(2):
+        sheet = bytearray(320*200)
+        buttons(109, 58, [label(0x7bcd4)])
+        sheet = sheet.translate(BLUE_FRAME)
+        put(109, 70, bright, label(0x7bcd4))
+        buttons(140, 103, choices)
+        for i, choice in enumerate(choices):
+            put(140, 115+19*i, light if i == selected else red, choice)
+        atlas.extend(sheet[60*320:160*320])
+
+    sheet = bytearray(320*90)
+    for code in range(33, 127):
+        index = code-32
+        if struct.unpack_from("<i", blue, 12+4*index)[0] != -1:
+            put(16*(index%16), 15*(index//16), blue, bytes([code]))
+    return bytes(atlas+sheet)
+
+
 def front_pages(folder, exe):
     """One indexed layer per cursor position, including the German title."""
     menu = folder / "Baltazar/data"
@@ -313,9 +398,6 @@ def results_sheet(folder, exe):
     sizes = [sum(glyph(large, c)[0] for c in label) for label in labels]
     grey = (folder / "Baltazar/data/red_grey.lft").read_bytes()
     blue = (folder / "Baltazar/data/bluelite.lft").read_bytes()
-    # 0x401000 uses these PAN substitutions on the blue frame only.
-    remap = bytes.maketrans(bytes.fromhex("c1 c3 c4 d5 d6 fd c0 c2"),
-                            bytes.fromhex("f5 bd be b4 bb bc bd f4"))
     if max(sizes) > 120 or sizes[3] != 93:
         raise ValueError("Unbekannte Breite im Pausenmenü")
     for style, font in enumerate((dark, large, grey)):
@@ -330,7 +412,7 @@ def results_sheet(folder, exe):
         joined_buttons(sheet, frame, 193, y+57, [width])
         for j in range(y+65, y+89):
             start = j*320+180
-            sheet[start:start+width+29] = sheet[start:start+width+29].translate(remap)
+            sheet[start:start+width+29] = sheet[start:start+width+29].translate(BLUE_FRAME)
         caption(193+width//2, y+69, blue, value)
     # 0x4388c0. The parentheses have no glyph or advance in red_lite.
     for y, start in ((1050, 0x93ab6), (1074, 0x939fe)):

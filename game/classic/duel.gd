@@ -37,6 +37,9 @@ func _ready() -> void:
 		if not game.fleet.rules:
 			push_error("Duell benötigt das konvertierte Projekt")
 			return
+		if i==1:
+			# Both finishes can arrive in one physics step.
+			game.race.config = players[0].race.config
 		players.append(game)
 		game.hud.hide()
 		game.race.hide()
