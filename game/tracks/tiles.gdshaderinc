@@ -2,6 +2,15 @@
 uniform sampler2D tiles : filter_nearest, repeat_disable;
 uniform int frame = -1;
 
+// Rotating boulders already use uniform local units. Only their pivot
+// follows the terrain elevation, so a quarter turn preserves the diameter.
+instance uniform bool rigid_roll = false;
+
+float projected_height(float y, float pivot, vec2 scale_offset) {
+	float base = rigid_roll ? pivot : y;
+	return y + base * (scale_offset.x - 1.0) + scale_offset.y;
+}
+
 // Only open the portion of a roof between the camera and the car.
 // Taper toward the eye so nearby walls beside the driver remain intact.
 bool covers_driver(vec3 rel, vec3 eye) {

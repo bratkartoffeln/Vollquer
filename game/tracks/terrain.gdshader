@@ -12,7 +12,7 @@ uniform float mist;
 varying vec3 world;
 
 void vertex() {
-	VERTEX.y = VERTEX.y * elevation.x + elevation.y;
+	VERTEX.y = projected_height(VERTEX.y, MODEL_MATRIX[3].y, elevation);
 	world = VERTEX;
 	if (UV.x >= 0.0) {
 		UV = frame_uv(UV, textureSize(atlas, 0));

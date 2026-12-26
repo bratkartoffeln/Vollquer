@@ -20,14 +20,20 @@ func replay(drive: Drive, rows: Array) -> void:
 		if course!=drive.index:
 			check(drive.choose(course),"Strecke")
 		var slot := int(row[1])
-		probe.configure(drive.fleet.meshes[slot*5].get_aabb())
+		probe.reset()
+		probe.configure(drive.fleet.meshes[slot*5].get_aabb(),drive.level)
 		var kg: float = drive.fleet.spec(slot).kg
 		var at := Vector3(row[7][0],row[7][1],row[7][2])
 		var heading: float = 1.5*PI-row[3]
 		var incoming := Vector3(row[4],0,row[5])*Impact.TRAVEL
 		var kmh: float = (row[2]-1)*220
 		var rails := drive.level.guardrails
-		var hit := rails.strike(at,heading,probe.corners,kg,incoming,-row[6],kmh)
+		probe.rail_kmh = kmh
+		# Estimate the previous half-step from the recorded approach.
+		var first := probe.guardrail(drive.level,at-incoming*Flight.STEP,
+			heading+row[6]*Flight.STEP,kg,incoming,-row[6],Flight.STEP)
+		check(not first,"Impuls erst beim zweiten Teilschritt")
+		var hit := probe.guardrail(drive.level,at,heading,kg,incoming,-row[6],Flight.STEP)
 		check(hit!=null,"Leitplanke bei "+str(at))
 		if not hit:
 			continue

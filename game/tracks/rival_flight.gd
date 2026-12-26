@@ -11,9 +11,6 @@ var drop := 0.0
 var height := 0.0
 var offset := Vector3.ZERO
 var recovery := 0.0
-var bounce_time := -1.0
-var bounce_rate := 0.0
-var bounce_y := 0.0
 var facing := Basis.IDENTITY
 
 func clear() -> void:
@@ -21,7 +18,6 @@ func clear() -> void:
 	jump = -1
 	hill_sector = -1
 	recovery = 0
-	bounce_time = -1
 	offset = Vector3.ZERO
 
 func run_up(level: Level, index: int, node: Node3D, prior: Vector3, planar: Vector3,
@@ -120,22 +116,14 @@ func rejoin(node: Node3D, pose: Transform3D, yaw_offset := 0.0) -> void:
 	var landed := jump>=0
 	clear()
 	if landed:
-		bounce_rate = rebound(drop+GRAVITY*elapsed/STEP)
-		bounce_time = 0
-		bounce_y = node.position.y
+		touchdown(node.position.y,drop+GRAVITY*elapsed/STEP)
 	offset = node.position-pose.origin
 	facing = node.basis.rotated(Vector3.UP,-yaw_offset)
 	recovery = 1
 
 func settle(node: Node3D, dt: float) -> void:
-	if bounce_time<0:
-		return
-	bounce_time += dt
-	var y := bounce_y-fall(bounce_rate,bounce_time/STEP)
-	if y<=node.position.y:
-		bounce_time = -1
-	else:
-		node.position.y = y
+	if bounce_time>=0:
+		node.position.y = bounce(node.position.y,dt)
 
 func align_to_road(node: Node3D) -> void:
 	if recovery>0:

@@ -102,19 +102,29 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 		check((car.position-landing).dot(direction)>-2,"Gegenseite "+name)
 	# The road beyond the ramp can have a second, unmarked crest.
 	# Require wheel contact before it and again after the short hop.
+	var downhill := drive.index==3 and slot==5 and speed==50 and high
+	var first_y := car.position.y
+	var peak := 0.0
 	var touched := false
 	for tick in 40:
 		await physics_frame
+		peak = maxf(peak,car.position.y-first_y)
 		if drive.jump<0 and car.contacts>=2:
 			touched = true
+	# The bus bounces down the long slope after the Brazilian ramp.
+	# Count the complete second flight while keeping the short crest limit.
+	if downhill:
+		check(drive.jump==Drive.Flight.CREST and peak>0.75 and peak<1.1,"Rückprall am Gefälle "+name)
+		print("Brasilien | Rückprall ",snappedf(peak,0.001)," m")
 	if drive.jump==Drive.Flight.CREST:
 		check(touched,"Bodenkontakt vor der nächsten Kuppe "+name)
-		for tick in 60:
+		for tick in (110 if downhill else 60):
 			await physics_frame
 			if drive.jump<0 and car.contacts>=2:
 				break
 	if coasting:
 		check((car.position-landing).dot(direction)>0,"Landemarke "+name)
+	check(car.systems.landings==before+1,"Nur eine gewertete Landung "+name)
 	check(car.visible and drive.jump<0 and car.systems.explosions==crashes and car.contacts>=2,"Radkontakt "+name)
 	return distance
 

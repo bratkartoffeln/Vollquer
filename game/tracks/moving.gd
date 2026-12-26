@@ -76,6 +76,16 @@ func read(file: FileAccess, vertices: PackedVector3Array, coords: PackedVector2A
 		add_child(node)
 	return start+count
 
+# MSH coordinates have the same unit on all three axes. Restore local
+# height before POS rotation. Keep the unscaled mesh for contact tests.
+func setup_model() -> void:
+	if not (rolling_rock or kind in [303,304,357]) or not get_child_count():
+		return
+	var model := get_child(0) as MeshInstance3D
+	if model:
+		model.scale.y = Grid.XZ/Grid.Y
+		model.set_instance_shader_parameter("rigid_roll",true)
+
 func move(time: float, dt: float) -> void:
 	if not route.is_empty():
 		var phase := fmod(time*frames_per_second,route.size())

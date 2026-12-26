@@ -37,10 +37,21 @@ func run() -> void:
 		return
 	var animated := 0
 	var props := 0
+	var round_models := 0
 	for i in 7:
 		check(drive.choose(i),"Strecke "+str(i))
 		await ticks(6)
 		for a in drive.level.actors:
+			if a.get_child_count():
+				var mesh := a.get_child(0) as MeshInstance3D
+				var round_body := a.kind in [303,304,357] or (i==5 and a.kind==300)
+				if round_body:
+					var size := mesh.mesh.get_aabb().size*mesh.scale
+					check(size[size.max_axis_index()]<1.25*size[size.min_axis_index()],"Proportionen "+str(i))
+					check(mesh.get_instance_shader_parameter("rigid_roll")==true,"Drehung im Modellraum")
+					round_models += 1
+				else:
+					check(mesh.scale.is_equal_approx(Vector3.ONE),"Unverändertes Hindernis")
 			if a.route.size():
 				animated += 1
 				a.move(1.0,0.0)
@@ -49,7 +60,9 @@ func run() -> void:
 			elif a.kind >= 150 and a.kind <= 154:
 				props += 1
 		check(drive.level.surfaces.size()*3 == drive.level.road.size(),"Belag je Dreieck")
-	print("POS ",animated," | Objekte ",props)
+	if drive.level.native() or DisplayServer.get_name()!="headless":
+		check(round_models==25,"Alle Fels- und Schneebrocken")
+	print("POS ",animated," | Objekte ",props," | Brocken ",round_models)
 	var plane := drive.level.actors.filter(func(a): return a.kind == 300)[0] as Moving
 	check(plane.marked.size() == 15,"Kontaktflächen Flugzeug")
 	var hit := (plane.marked[0]+plane.marked[1]+plane.marked[2])/3

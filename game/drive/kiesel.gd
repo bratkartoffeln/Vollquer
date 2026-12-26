@@ -350,6 +350,8 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 	# a free flight. The 72 Hz body probes decide when support ends.
 	var lift := flight.hill_lift()
 	var reach := 0.18+lift
+	if flight.bounce_time>=0:
+		reach += flight.bounce_gap
 	if supported:
 		reach += smoothstep(5,35,absf(speed))*0.48
 	contacts = 0
@@ -391,6 +393,7 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 		road_grip /= contacts
 		surface_mean /= contacts
 	if contacts < 2:
+		flight.bounce_time = -1
 		# The road alignment is a suspension correction, not free spin
 		# to carry through a gap when the last supported axle lifts.
 		if supported:
@@ -402,9 +405,15 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 	# Match road-relative height and pitch without adding horizontal energy.
 	var error := height+lift-(global_position-ground).dot(normal)
 	var climb := -linear_velocity.slide(Vector3.UP).dot(normal)/normal.y
-	var vertical := climb+clampf(error*24,-8,8)
-	var acceleration := clampf((vertical-linear_velocity.y)*48,-220,220)
-	apply_central_force(Vector3.UP*mass*(acceleration-current_gravity.y))
+	if flight.bounce_time>=0:
+		# The ordinary damper would absorb the initial upward impulse.
+		var road_y := global_position.y+error/normal.y+climb*dt
+		var target := flight.bounce(road_y,dt)
+		linear_velocity.y = (target-global_position.y)/dt-current_gravity.y*dt
+	else:
+		var vertical := climb+clampf(error*24,-8,8)
+		var acceleration := clampf((vertical-linear_velocity.y)*48,-220,220)
+		apply_central_force(Vector3.UP*mass*(acceleration-current_gravity.y))
 	var tilt := global_basis.y.cross(normal)*24
 	support_tilt = Vector3(tilt.x,0,tilt.z)
 	angular_velocity = Vector3.UP*angular_velocity.y+support_tilt
@@ -447,6 +456,7 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	# The suspension would cancel the release impulse before the wheels
 	# leave the road. Follow the measured arc until we descend onto ground.
 	if spring_time>=0:
+		flight.bounce_time = -1
 		var next := spring_time+dt
 		if next<Squash.POP_TIME:
 			var rise := Squash.lift(next)-Squash.lift(spring_time)
