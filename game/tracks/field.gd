@@ -42,6 +42,9 @@ var cutoff := 0
 var eliminated := false
 var bomb := -1
 var pace := 1.0
+var axles := PackedVector2Array()
+var decision_phase := 0.0
+var decision_slot := 2
 
 class Reaction:
 	var yaw_offset := 0.0
@@ -98,6 +101,10 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0) -> v
 		motion_scale = Car.Handling.TRAVEL
 	progress[0] = FIRST_ROW
 	models.append(player)
+	for model in fleet.names.size():
+		var base := 5*model
+		axles.append(Vector2(fleet.offsets[base].z-fleet.offsets[base+1].z,
+				fleet.offsets[base+3].z-fleet.offsets[base].z))
 	bodies.append(Contact.Body.new(fleet,player))
 	cars.append(null)
 	if solo:
@@ -355,11 +362,51 @@ func _spring(i: int, dt: float, car: Car) -> void:
 		effect.spring_time = 0
 	pressed.emit(cars[i].position,true)
 
+# The Windows dispatcher visits one grid slot per 36 Hz step, including
+# the player's slot. Eliminations do not renumber the remaining drivers.
+func decisions(dt: float) -> int:
+	decision_phase += dt*Driver.Turbo.RATE
+	var due := 0
+	while decision_phase>=1-1e-8:
+		decision_phase -= 1
+		due |= 1<<decision_slot
+		decision_slot = (decision_slot+1)%cars.size()
+	return due
+
+func _decide(i: int, level: Level, car: Car, difficulty: int, direction: Vector3) -> void:
+	var effect := effects[i]
+	var driver := effect.driver
+	var node := cars[i]
+	var facing := -node.basis.z.slide(Vector3.UP).normalized()
+	var motion := direction*speed[i]*motion_scale+_lane_axes(i).x*lateral[i]
+	var front := node.position+facing*axles[models[i]].x
+	var nearest := INF
+	var delta := Vector2.ZERO
+	var side := 0.0
+	for j in order:
+		if i==j or (j and not cars[j].visible) or (not j and (not car.visible or car.freeze)):
+			continue
+		var other: Node3D = cars[j] if j else car
+		var offset := other.position-node.position
+		if absf(offset.y)>3:
+			continue
+		var gap := Vector2(offset.x,offset.z).length()
+		if gap>=nearest:
+			continue
+		nearest = gap
+		var rear := other.position+other.basis.z.slide(Vector3.UP).normalized()*axles[models[j]].y
+		delta = Vector2(rear.x-front.x,rear.z-front.z)
+		side = effects[j].driver.side if j and effects[j].driver else 0.0
+	driver.bearings(level,line,effect.section,effect.mask)
+	driver.aim(node.position,facing,level,difficulty,speed[i],motion,nearest,delta,side)
+	driver.zone_command(effect.zone,motion.dot(facing)/motion_scale)
+
 func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 		player_flight := Vector3.INF) -> Vector3:
 	if car.visible:
 		track_player(line.project(car.position,progress[0]))
 	var now := level.clock
+	var due := decisions(dt)
 	for i in order:
 		if i == 0:
 			continue
@@ -417,19 +464,14 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 		var corner := clampf(1-f.dot(ahead),0,1)
 		var target := pace*(22+4*difficulty+6*rating(i,2))*(1-0.65*corner*rating(i,3)-ahead.y*rating(i,4))
 		var driver := effect.driver
-		if driver:
-			driver.bearings(level,line,effect.section,effect.mask)
-			driver.aim(node.position,f,level,difficulty,speed[i])
-			# Sight already affects the throttle. A bend far ahead must
-			# not cap the speed of a car still travelling straight.
-			target = pace*(driver.motor.max_speed()+maxf(0,driver.motor.correction*0.4)+2.5)/(1+0.65*corner)
-			if effect.zone==500:
-				driver.throttle = 1
-				target = pace*driver.motor.max_speed()
 		var brake := 0
-		if effect.zone==500:
-			if not driver:
-				target = maxf(target,pace*(22+4*difficulty+6*rating(i,2)))
+		if driver:
+			if due & (1<<i):
+				_decide(i,level,car,difficulty,f)
+			brake = driver.brake
+			target = pace*(driver.motor.max_speed()+maxf(0,driver.motor.correction*0.4)+2.5)
+		elif effect.zone==500:
+			target = maxf(target,pace*(22+4*difficulty+6*rating(i,2)))
 		elif effect.zone>0:
 			target = minf(target,effect.zone/3.6)
 			brake = clampi(int((speed[i]*3.6-effect.zone)*0.5),0,50)
@@ -444,7 +486,8 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 				if delta.length_squared()>196 or absf(delta.y)>3 or delta.dot(f)<-1:
 					continue
 				var other := lane[i]+delta.dot(node.basis.x)
-				offset = -2.6 if other>0 else 2.6
+				if not driver:
+					offset = -2.6 if other>0 else 2.6
 				if absf(other-lane[i]) < 2.1 and gap < 6.5:
 					var lead := speed[j] if j else car.linear_velocity.dot(f)/motion_scale
 					target = minf(target,maxf(0,lead+(gap-4)*rating(i,5)))
@@ -458,7 +501,7 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 			target_side *= -1
 		if driver:
 			var ramp := effect.zone==500 and difficulty==0
-			var fire := driver.request(effect.section,brake>0 or following,effect.flat>0,ramp,level.preferences[models[i]])
+			var fire := (due & (1<<i))!=0 and driver.request(effect.section,brake>0 or following,effect.flat>0,ramp,level.preferences[models[i]])
 			driver.turbo.advance(dt,fire,driver.motor.refill_rate()/Driver.Turbo.RATE)
 			effect.turbo = driver.turbo.active
 			if effect.turbo and not following and brake==0:

@@ -150,8 +150,11 @@ class LevelTests(unittest.TestCase):
         parts = [(k, (p, p), [p], [(0, 0, 0, 0)])
                  for k, p in zip((0, 1, 3, 4, 4, 5, 6), points)]
         parts = [(k, ((p[0], 0, -4), (p[0], 0, 4)), v, f) for k, (p, _), v, f in parts]
+        parts[5] = (5, ((3, 0.021, -4), (3, 0, 4)), [(3, -0.084, 0)], parts[5][3])
         track = {"tri": bytearray(4+500*len(parts))}
         track["tri"][4+5*500] = 23
+        track["tri"][4+2*500+109] = 1
+        track["tri"][4+5*500+109] = 46
         exe = bytearray(0x92500)
         struct.pack_into("<6h", exe, 0x91f60, 1, 3, 5, 6, 8, 10)
         struct.pack_into("<12h", exe, 0x91f70, *(1, 42, 1)*4)
@@ -160,12 +163,15 @@ class LevelTests(unittest.TestCase):
         struct.pack_into("<d", exe, 0x92118, 0.25)
         with patch.object(importer, "sections", return_value=parts):
             data = local_game.navigation(exe, "canada", track)
-            self.assertEqual(struct.unpack_from("<4sII3i", data), (b"VQI2", 6, 1, 2, 64, 1))
+            self.assertEqual(struct.unpack_from("<4sII3i", data), (b"VQI3", 6, 1, 2, 64, 1))
             self.assertEqual(struct.unpack_from("<2i", data, 60), (-4, 97))
             self.assertEqual(struct.unpack_from("<f", data, 124), (0.25,))
-            self.assertEqual(struct.unpack_from("<3I3f", data, 168), (1, 4, 1, 3, 0, 0))
+            self.assertEqual(struct.unpack_from("<3I3f", data, 168)[0:4], (1, 4, 1, 3))
+            self.assertAlmostEqual(struct.unpack_from("<f", data, 184)[0], 0.0105)
             self.assertEqual(struct.unpack_from("<6I", data, 192), (1, 3, 5, 6, 8, 10))
-            x, z, surface = struct.unpack_from("<3f", data, len(data)-12)
+            self.assertEqual(data[192+420+21*2-1], 1)
+            x, z, surface, height, middle, split = struct.unpack_from("<3fiiB", data, len(data)-21)
+            self.assertEqual((height, middle, split), (-7, -7, 0))
             self.assertAlmostEqual(z, 4-18*importer.XZ, places=5)
             self.assertEqual((x, surface), (0, 3))
             with self.assertRaises(ValueError):
