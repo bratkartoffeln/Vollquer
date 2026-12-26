@@ -64,6 +64,8 @@ func prepare(mirrored: bool) -> bool:
 					faces[i].x *= -1
 				collider.shape = shape.duplicate()
 				collider.shape.set_faces(faces)
+			if rails and not collider.disabled:
+				guardrails.configure(node.transform*collider.transform*faces)
 	if mirrored:
 		$Terrain.scale.x *= -1
 		reflect_layout()

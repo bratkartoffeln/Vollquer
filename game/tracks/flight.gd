@@ -1,7 +1,9 @@
 extends RefCounted
 ## Four body probes in map units, sampled at the original 72 Hz.
+const Impact = preload("impact.gd")
 const Level = preload("level.gd")
 const STEP := 1.0/72.0
+const RAIL_STEP := 2*STEP
 const UNIT := 0.021
 const STEP_UP := 35*UNIT
 const GRAVITY := 0.2
@@ -14,6 +16,8 @@ var previous := Vector3.ZERO
 var phase := 0.0
 var ground := NAN
 var rocks := 0
+var rail_phase := 0.0
+var rail_kmh := NAN
 var rail_side := 0 # Same bit order as the two rear probes.
 var landing_step := 0
 var released := false
@@ -36,6 +40,8 @@ func reset() -> void:
 	ramp = -1
 	shortened = false
 	phase = 0
+	rail_phase = 0
+	rail_kmh = NAN
 	ground = NAN
 	bottom = NAN
 	rate = 0
@@ -174,35 +180,38 @@ func hits_rock(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, sp
 	var deep := was_on_rock and ground-at.y>STEP_UP
 	return rear_on_rock() or (((rocks & 3)!=0 or deep) and is_finite(prior) and ground-prior>STEP_UP)
 
+# The Windows tick sizes the hull before updating the velocity. A car
+# sliding sideways has a shorter probe than one driving at the same speed.
+func guardrail(level: Level, road: Vector3, heading: float, mass: float, velocity: Vector3,
+		yaw_rate: float, dt: float) -> Impact:
+	rail_phase += dt
+	if rail_phase<RAIL_STEP-1e-8:
+		return null
+	rail_phase = maxf(0,rail_phase-floorf((rail_phase+1e-8)/RAIL_STEP)*RAIL_STEP)
+	var forward := Vector3.FORWARD.rotated(Vector3.UP,heading)
+	var previous_kmh := rail_kmh
+	rail_kmh = absf(velocity.dot(forward))*3.6/TRAVEL
+	return level.guardrails.strike(road,heading,corners,mass,velocity,yaw_rate,
+			previous_kmh if is_finite(previous_kmh) else rail_kmh)
+
 # At a landing the nose can already have brushed a rail while the
 # centre of the body is clear. The velocity changes before touchdown.
-func rail(space: PhysicsDirectSpaceState3D, road: Vector3, heading: float, velocity: Vector3,
-		elapsed: float) -> Vector3:
-	var base := road+Vector3.UP*(30*UNIT)
-	var ray := PhysicsRayQueryParameters3D.create(base,base,4)
-	var reach := 1+velocity.length()*3.6/220
-	for i in [2,3]:
-		var side: int = 1<<(3-i) # Map the front corner to its rear partner.
-		if rail_side & side:
-			continue
-		ray.to = base+corners[i].rotated(Vector3.UP,heading)*reach
-		var hit := space.intersect_ray(ray)
-		if not hit:
-			continue
-		var normal: Vector3 = hit.normal
-		var speed := -velocity.dot(normal)
-		if speed<=0:
-			continue
-		# Estimated from the three Canadian bus runs. Resolve the
-		# normal component only and keep the heading continuous.
-		var before := velocity
-		velocity += normal*speed*0.92
-		var angle := before.signed_angle_to(velocity,Vector3.UP)
-		var turn := angle*8.0
-		redirect(spin+turn,elapsed)
-		rail_side |= side
-		break
-	return velocity
+func rail(level: Level, prior: Vector3, road: Vector3, velocity: Vector3,
+		elapsed: float, mass: float, dt: float) -> Impact:
+	# The first airborne sample is half a control interval from the next
+	# wall check. Keep its phase even before reaching the landing deck.
+	var sample := STEP+floorf((elapsed-STEP+1e-8)/RAIL_STEP)*RAIL_STEP
+	if sample<=elapsed-dt+1e-8:
+		return null
+	var at := prior.lerp(road,clampf(1-(elapsed-sample)/dt,0,1))
+	at.y = road.y
+	var heading := yaw+spin*sample
+	var hit := guardrail(level,at,heading,mass,velocity*TRAVEL,spin,RAIL_STEP)
+	if hit:
+		var side := hit.normal.dot(Vector3.RIGHT.rotated(Vector3.UP,heading))
+		rail_side |= 2 if side>0 else 1
+		redirect(hit.spin,sample)
+	return hit
 
 func rear_on_rock() -> bool:
 	# After a side impact the trailing corner on that side can still

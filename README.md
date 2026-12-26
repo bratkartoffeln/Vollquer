@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 26.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.42 · [An Leitplanken entlanggleiten](reports/0.0.42/README.md)** – Bei einem schrägen Treffer behält der Wagen sein Tempo entlang der Bande. Triffst du sie mit der Fahrzeugecke, dreht er sich. Der Effekt gilt auch beim Landen und für die Gegner. In Japan folgen die Gegner am Ende der geteilten Straße ihrer jeweiligen Fahrbahn.
+
 **0.0.41 · [Plattgedrückt und wieder aufgesprungen](reports/0.0.41/README.md)** – Felsbrocken in Gold Rush und Lost Ruins können den Wagen plattdrücken. Dasselbe passiert, wenn ein anderer Wagen direkt auf ihm landet. Die Lenkung ist rund 2,76 Sekunden vertauscht. Sobald Platz ist, springt der Wagen wieder auf.
 
 **0.0.40 · [Zusammenstöße im Rennen](reports/0.0.40/README.md)** – Wer ein anderes Auto seitlich am Heck erwischt, bringt beide Wagen ins Drehen. Bei einem harten Treffer fliegen sechs Splitter und du hörst zusätzlich Metall scheppern. Der Stoß allein löst keine Explosion aus.

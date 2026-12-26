@@ -3,11 +3,12 @@ extends RefCounted
 const Squash = preload("squash.gd")
 const Car = preload("../drive/kiesel.gd")
 const Fleet = preload("fleet.gd")
-const UNIT := 0.045/0.04596
-const TRAVEL := preload("handling.gd").TRAVEL
-const INERTIA := 8000.0
-const RESTITUTION := 0.6
-const SEPARATION := 0.25*UNIT
+const Impact = preload("impact.gd")
+const UNIT := Impact.UNIT
+const TRAVEL := Impact.TRAVEL
+const INERTIA := Impact.INERTIA
+const RESTITUTION := Impact.RESTITUTION
+const SEPARATION := Impact.SEPARATION
 
 class Body:
 	var bounds: AABB
@@ -135,22 +136,11 @@ static func resolve(a: Body, b: Body, allow_impulse := true) -> bool:
 		return true
 	var delta := b.pose.origin-a.pose.origin
 	var hits := crossings(a,b,delta)
-	var normal := overlap.normalized()
-	var center := Vector2.ZERO
-	var longest := 0.0
-	for i in hits.size():
-		center += hits[i]
-		for j in i:
-			var chord := hits[i]-hits[j]
-			if chord.length_squared()>longest:
-				longest = chord.length_squared()
-				normal = Vector3(-chord.y,0,chord.x).normalized()
-	var point := delta*0.5
-	if longest>1e-8:
-		center /= hits.size()
-		point = Vector3(center.x,delta.y*0.5,center.y)
-		if normal.dot(point)<0:
-			normal = -normal
+	var frame := Impact.new()
+	var fitted := frame.fit(hits)
+	var normal := frame.normal if fitted else overlap.normalized()
+	var point := frame.point if fitted else delta*0.5
+	point.y = delta.y*0.5
 	var first := point.cross(normal).y/UNIT
 	var second := (point-delta).cross(normal).y/UNIT
 	var closing := (a.velocity-b.velocity).dot(normal)/TRAVEL+first*a.spin-second*b.spin

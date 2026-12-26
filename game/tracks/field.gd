@@ -12,6 +12,7 @@ const Line = preload("racing_line.gd")
 const RivalFlight = preload("rival_flight.gd")
 const Driver = preload("rival_driver.gd")
 const ReturnPath = preload("return_path.gd")
+signal rail_sound(at: Vector3, closing: float)
 signal pressed(at: Vector3, released: bool)
 signal bump(at: Vector3, closing: float, drift: Vector3)
 signal impact(at: Vector3, water: bool)
@@ -22,6 +23,8 @@ var bodies: Array[Contact.Body] = []
 var lateral := PackedFloat32Array([0])
 var motion_scale := 1.0
 var line: Line
+const MERGE_OFFSET := 0.65
+var divided_merges: Array[Line.Road] = []
 var order: Array[int] = [0]
 var models: Array[int] = []
 var cars: Array[Node3D] = []
@@ -81,6 +84,15 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0) -> v
 	course = level
 	return_curve = fleet.return_curve
 	line = Line.new(level.route,level)
+	# At some merges the PLC gate spans both arms. Its centre may be
+	# inside the island between them (Japan), outside the SRF pavement.
+	for road in line.roads:
+		if not road.bit or road.exit>=level.gate_edges.size():
+			continue
+		var gate := road.points[-1]
+		var edge := level.gate_edges[road.exit].slide(Vector3.UP)*MERGE_OFFSET
+		if level.sector_at(gate)<0 and level.sector_at(gate+edge)>=0 and level.sector_at(gate-edge)>=0:
+			divided_merges.append(road)
 	if fleet.physical:
 		fleet.handling.prepare(1 if solo else 6)
 		motion_scale = Car.Handling.TRAVEL
@@ -116,6 +128,8 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0) -> v
 		guard.append(0)
 		var state := Reaction.new()
 		state.flight.configure(fleet.meshes[id*5].get_aabb())
+		state.flight.mass = bodies[i].mass
+		state.flight.rail_sound.connect(rail_sound.emit)
 		if fleet.physical and level.lookahead.size()==6 and level.driving_profiles.size()==99 \
 				and level.preferences.size()==11 and level.gate_edges.size()==level.route.size()+level.side_route.size():
 			state.driver = Driver.new()
@@ -198,6 +212,25 @@ func navigate(i: int, level: Level) -> void:
 					effect.mask &= ~road.bit
 		break
 
+# Keep progress and checkpoint numbering on the shared line. Only the
+# kinematic path needs to pass through the open half of a divided gate.
+func _lane_point(distance: float, mask: int) -> Vector3:
+	var d := fposmod(distance,line.length)
+	var point := line.at(distance,mask)
+	for road in divided_merges:
+		var j := road.exit
+		var incoming := road if mask & road.bit else line.main
+		var before := road.lengths[-2] if mask & road.bit else line.lengths[j-1]
+		var after := line.lengths[j+1]
+		if d<before or d>after:
+			continue
+		var gate := line.points[j]
+		var edge := course.gate_edges[j].slide(Vector3.UP)
+		var side := signf((incoming.at(before)-gate).dot(edge))
+		var weight := inverse_lerp(before,line.lengths[j],d) if d<line.lengths[j] else inverse_lerp(after,line.lengths[j],d)
+		return point+edge*(side*weight*MERGE_OFFSET)
+	return point
+
 func travel(i: int, meters: float) -> void:
 	var effect := effects[i]
 	var d := fposmod(progress[i],line.length)
@@ -210,7 +243,14 @@ func travel(i: int, meters: float) -> void:
 				elif lane[i]*road.side<0:
 					effect.mask &= ~road.bit
 	progress[i] = line.move(progress[i],meters,effect.mask)
-	cars[i].transform = line.pose(progress[i],lane[i],effect.mask)
+	if divided_merges.is_empty():
+		cars[i].transform = line.pose(progress[i],lane[i],effect.mask)
+	else:
+		var at := _lane_point(progress[i],effect.mask)
+		var ahead := _lane_point(line.move(progress[i],4,effect.mask),effect.mask)
+		var prior := _lane_point(line.move(progress[i],-4,effect.mask),effect.mask)
+		var axes := Basis.looking_at(ahead-prior)
+		cars[i].transform = Transform3D(axes,at+axes.x*lane[i])
 	effect.flight.align_to_road(cars[i])
 	cars[i].rotate_y(effect.yaw_offset)
 	if effect.spring_time>=0:
@@ -441,7 +481,7 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 			_run_up(i,level,prior,dt)
 		for j in range(1,5):
 			node.get_child(j).rotate_x(-speed[i]*dt*2.7)
-	player_flight = _collide(car,player_flight)
+	player_flight = _collide(car,player_flight,dt)
 	order.sort_custom(func(a,b): return progress[a]>progress[b])
 	if pursuit and order.size()>1:
 		if progress[order[0]] >= (cutoff+1)*line.length:
@@ -584,7 +624,23 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 		elif effect.turbo and tick%4==0:
 			trails.turbo(node.transform,box)
 
-func _collide(car: Car, player_flight := Vector3.INF) -> Vector3:
+func _project(i: int) -> void:
+	var node := cars[i]
+	var body := bodies[i]
+	var flight := effects[i].flight
+	var axes := _lane_axes(i)
+	var delta := body.pose.origin-node.position
+	lane[i] = clampf(lane[i]+delta.dot(axes.x),-3.5,3.5)
+	var height := node.position.y
+	travel(i,-delta.dot(axes.z))
+	if flight.ramp>=0:
+		node.position.y = height
+	body.pose = node.transform
+	axes = _lane_axes(i)
+	speed[i] = -body.velocity.dot(axes.z)/motion_scale
+	lateral[i] = body.velocity.dot(axes.x)
+
+func _collide(car: Car, player_flight := Vector3.INF, dt := RivalFlight.RAIL_STEP) -> Vector3:
 	if order.size() < 2:
 		return player_flight
 	bodies[0].read_player(car,player_flight*motion_scale)
@@ -601,6 +657,16 @@ func _collide(car: Car, player_flight := Vector3.INF) -> Vector3:
 		else:
 			var axes := _lane_axes(i)
 			body.velocity = -axes.z*speed[i]*motion_scale+axes.x*lateral[i]
+			if body.active and car.handling:
+				var yaw := atan2(node.basis.z.x,node.basis.z.z)
+				var hit := effects[i].flight.guardrail(course,node.position,yaw,
+					body.mass,body.velocity,body.spin,dt)
+				if hit:
+					body.pose.origin -= hit.normal*Contact.SEPARATION
+					body.velocity = hit.velocity
+					body.spin = hit.spin
+					_project(i)
+					rail_sound.emit(node.position,hit.closing)
 	var player_hit := false
 	# Reproject the kinematic cars after each pass. On a bend, advancing a
 	# car along its lane changes the contact axes for the next pair.
@@ -635,17 +701,7 @@ func _collide(car: Car, player_flight := Vector3.INF) -> Vector3:
 				flight.velocity = body.velocity.slide(Vector3.UP)/motion_scale
 				speed[i] = flight.velocity.length()
 				continue
-			var axes := _lane_axes(i)
-			var delta := body.pose.origin-node.position
-			lane[i] = clampf(lane[i]+delta.dot(axes.x),-3.5,3.5)
-			var height := node.position.y
-			travel(i,-delta.dot(axes.z))
-			if flight.ramp>=0:
-				node.position.y = height
-			body.pose = node.transform
-			axes = _lane_axes(i)
-			speed[i] = -body.velocity.dot(axes.z)/motion_scale
-			lateral[i] = body.velocity.dot(axes.x)
+			_project(i)
 	if player_hit:
 		if player_flight.is_finite():
 			car.position = bodies[0].pose.origin+Vector3.UP*car.height

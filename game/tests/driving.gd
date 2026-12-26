@@ -13,7 +13,7 @@ func restart() -> void:
 	drive.restore()
 	await drive_for(100,0,0)
 
-func corner(i: int) -> void:
+func corner(i: int, turn_in := 47, brush := false) -> void:
 	drive.safe = 0
 	drive.spawn(3+i)
 	await drive_for(94,0,0)
@@ -22,10 +22,11 @@ func corner(i: int) -> void:
 	var heading := car.rotation.y
 	var turning := false
 	var straightening := false
-	# Use the same turn-in point and anticipate fast rotation before release.
+	# Anticipate fast rotation before release. Keep the 47 m run as a
+	# second, deliberate brush for Banana and Evac.
 	for tick in 540:
 		var local := start.affine_inverse()*car.position
-		if local.z < -47:
+		if local.z < -turn_in:
 			turning = true
 		var yaw := maxf(0,-car.angular_velocity.y)
 		var remaining := maxf(0,yaw-2.2)*0.20
@@ -40,11 +41,12 @@ func corner(i: int) -> void:
 	var speed := car.classic_speed()*3.6
 	print(title," | km/h ",roundi(speed)," | Kontakte ",car.systems.contacts.size())
 	check(straightening and car.position.distance_to(drive.level.points[9])<8,title+" Kurvenausgang")
-	check(speed>130 and car.systems.contacts.is_empty() and not car.systems.explosions,title+" freie Kurve")
+	check(speed>130 and not car.systems.explosions,title+" Weiterfahrt")
+	check(car.systems.contacts.is_empty()!=brush,title+(" Streifkontakt" if brush else " freie Kurve"))
 
 # Timed steering pulse at the same place in the Canadian time trial as
 # in the Windows reference. No feedback or corrections during the turn.
-func timed_corner(model: int, samples: Array[Vector4]) -> void:
+func timed_corner(model: int, samples: Array[Vector4], turn_in: float) -> void:
 	drive.race.track = 0
 	drive.race.skill = 2
 	drive.race.mode = drive.race.TRIAL
@@ -59,7 +61,8 @@ func timed_corner(model: int, samples: Array[Vector4]) -> void:
 	pedals(1,0,0)
 	for tick in 590:
 		var local := grid.affine_inverse()*car.position
-		if start<0 and -local.z>=64.7:
+		# Align the first steering command to the 36 Hz input grid.
+		if start<0 and -local.z>=turn_in:
 			start = tick
 			pedals(1,0,1)
 		if start<0:
@@ -155,9 +158,11 @@ func run() -> void:
 	check(car.systems.boosting and car.linear_velocity.length()>coast,"Turbo")
 	pedals(0,0,0)
 	for i in 11:
-		await corner(i)
-	await timed_corner(5,[Vector4(82.77,3.06,30.9,168),Vector4(90.69,7.89,57.2,153),Vector4(103.05,29.74,70.0,168)])
-	await timed_corner(6,[Vector4(83.30,2.82,39.6,165),Vector4(91.79,7.02,72.7,128),Vector4(105.04,28.08,93.7,166)])
+		await corner(i,{1:45,2:48}.get(i,47))
+	for i in [1,2]:
+		await corner(i,47,true)
+	await timed_corner(5,[Vector4(82.77,3.06,30.9,168),Vector4(90.69,7.89,57.2,153),Vector4(103.05,29.74,70.0,168)],64.7)
+	await timed_corner(6,[Vector4(83.30,2.82,39.6,165),Vector4(91.79,7.02,72.7,128),Vector4(105.04,28.08,93.7,166)],64.0)
 	await coast_test()
 	print("Klassik-Fahrversuch | Fehler ",failures)
 	quit(1 if failures else 0)

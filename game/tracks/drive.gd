@@ -64,6 +64,10 @@ var free_line: Line
 var free_distance := 0.0
 var seat := 0
 
+func rail_sound(at: Vector3, closing: float) -> void:
+	if fx:
+		fx.rail(at-car.position,closing)
+
 func pressed(at: Vector3, released: bool) -> void:
 	if fx:
 		fx.press_sound(at-car.position,released)
@@ -193,6 +197,11 @@ func spawn(i: int) -> void:
 			fleet.handling.prepare(1)
 			fleet.handling.select_class(2)
 			car.handling = fleet.handling
+			# Keep the Jolt shape for ray queries and the generic cars.
+			# A second physical impulse would cancel the classic response.
+			for node in level.get_children():
+				if node is StaticBody3D and node.is_in_group("Bande"):
+					car.add_collision_exception_with(node)
 			car.flight.configure(fleet.meshes[(model-3)*5].get_aabb())
 			car.systems.classic_turbo = Systems.Turbo.new()
 			car.systems.refill_rate = car.handling.refill_rate()
@@ -487,9 +496,12 @@ func _fly(dt: float) -> void:
 		var deck := space.intersect_ray(PhysicsRayQueryParameters3D.create(
 			bottom+Vector3.UP*0.12,bottom-Vector3.UP*reach,Level.DECK))
 		if deck and deck.collider.get_meta("contact_code")==10:
-			var side := car.flight.rail_side
-			flight_velocity = car.flight.rail(space,deck.position,yaw,flight_velocity,elapsed_time)
-			if side!=car.flight.rail_side:
+			var hit := car.flight.rail(level,previous,deck.position,flight_velocity,elapsed_time,car.mass,dt)
+			if hit:
+				flight_velocity = hit.velocity/TRAVEL
+				flight_path -= hit.normal*hit.SEPARATION
+				car.position -= hit.normal*hit.SEPARATION
+				rail_sound(car.position,hit.closing)
 				flight_hits += 1
 		# Evaluate contact at the last 72 Hz sample within this frame.
 		var tick := floori(steps+1e-8)
@@ -689,6 +701,18 @@ func _release() -> void:
 		car.spring_time = 0
 	pressed(car.position,true)
 
+func _rail(dt: float) -> void:
+	var road := car.position-car.basis.y*car.height
+	var yaw := atan2(car.basis.z.x,car.basis.z.z)
+	var velocity := car.linear_velocity
+	var hit := car.flight.guardrail(level,road,yaw,car.mass,velocity,car.angular_velocity.y,dt)
+	if hit:
+		car.position -= hit.normal*hit.SEPARATION
+		car.linear_velocity = hit.velocity
+		car.angular_velocity.y = hit.spin
+		car.systems.impact(level.get_instance_id(),hit.closing,car.basis.inverse()*-hit.normal)
+		rail_sound(car.position,hit.closing)
+
 func _physics_process(dt: float) -> void:
 	if not car:
 		return
@@ -784,6 +808,8 @@ func _physics_process(dt: float) -> void:
 		_launch(dt)
 		if jump >= 0:
 			return
+	if car.handling and not car.freeze:
+		_rail(dt)
 	var frame := Frame.new(s.tick,0)
 	frame.gas = Input.get_action_strength("accelerate")
 	frame.brake = Input.get_action_strength("brake")
