@@ -114,6 +114,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.66 · Siegerehrung](reports/0.0.66/README.md) ergänzt die zwölf Pokale, den Aufstieg nach Bestätigen des Gesamtstands und die automatische Fahrt während der Siegerehrung. Die Steuerung dieser Fahrt ist angenähert. Die Wirkung des Abschlussvermerks für Gold in der Spiegelklasse bleibt offen.
 
+[0.0.67 · Pausenmenü](reports/0.0.67/README.md) ergänzt die deutschen Schaltflächen, die J/N-Rückfragen und die Reifen der Meisterschaft im Einzelspiel. Bei der Pause bleiben Anzeigen, Kamerablick und Fahrzeugpose erhalten. Die CD-Auswahl hat keine Musikwiedergabe.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

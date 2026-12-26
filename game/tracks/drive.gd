@@ -17,6 +17,8 @@ var signs := CourseSigns.new()
 var camera := preload("classic_camera.gd").new()
 var watched := -1
 var parade_distance := 0.0
+var paused_audio := false
+var frame_ready := false
 var fx: Effects
 var blast := preload("../race/blast.gd").new()
 var data := preload("../scripts/design_data.gd").new()
@@ -169,6 +171,7 @@ func choose(i: int, mirror := false) -> bool:
 	return true
 
 func spawn(i: int) -> void:
+	frame_ready = false
 	signs = CourseSigns.new()
 	trails.clear()
 	var stay := inspect_car
@@ -933,6 +936,23 @@ func _physics_process(dt: float) -> void:
 func _process(dt: float) -> void:
 	if not car:
 		return
+	var paused := race.state==Competition.PAUSED
+	var board := hud.panel.board
+	board.pause_row = race.pause_row if paused and not race.duel else -1
+	board.pause_retries = race.retries if race.mode==Competition.CUP else -1
+	board.confirming = race.confirming
+	board.random_cd = race.random_cd
+	if fx and paused!=paused_audio:
+		paused_audio = paused
+		for voice in fx.get_children():
+			if voice is AudioStreamPlayer or voice is AudioStreamPlayer3D:
+				voice.stream_paused = paused
+	if paused and frame_ready:
+		# Keep the last racing frame including speed, position, signs and camera.
+		hud.panel.queue_redraw()
+		return
+	# The pause key can arrive before the first frame of a new grid.
+	frame_ready = true
 	var fraction := Engine.get_physics_interpolation_fraction() if race.state==Competition.RUNNING or race.focus>0 else 1.0
 	if inspect_car:
 		orbit += dt*0.42
@@ -992,7 +1012,7 @@ func _process(dt: float) -> void:
 		level.paint.set_shader_parameter("heading",Vector2(pose.basis.z.x,pose.basis.z.z).normalized())
 		level.paint.set_shader_parameter("overview",overview)
 		level.update_layers()
-		fx.muted = overview or inspect_car or race.state in [Competition.PAUSED,Competition.RESULTS,Competition.MENU]
+		fx.muted = overview or inspect_car or race.state in [Competition.RESULTS,Competition.MENU]
 		fx.mix_motors(car,race.field,returning!=null)
 		fx.update(car,dt,returning!=null and returning.water,not returning and jump<0 and not flipping and not snow)
 	hud.hazard = ""
@@ -1047,12 +1067,12 @@ func _process(dt: float) -> void:
 		panel.board.replay = race.mode==Competition.SINGLE
 		panel.board.next_course = race.cup_page==Competition.TOTAL and race.track+1<race.cup_length()
 		panel.rank = 0
-		panel.waiting = race.state==Competition.GRID or (race.state==Competition.PAUSED and race.previous==Competition.GRID)
+		panel.waiting = race.state==Competition.GRID or (paused and race.previous==Competition.GRID)
 		panel.arrow_tip = Vector2.INF
 		if race.show_arrow() and not camera.is_position_behind(car.position):
 			panel.arrow_tip = camera.unproject_position(car.position-2*car.basis.z)-Vector2(0,8)
 		panel.warning = -1
-		if race.field and (race.state in [Competition.GRID,Competition.RUNNING] or race.show_finish()):
+		if race.field and (race.state in [Competition.GRID,Competition.RUNNING,Competition.PAUSED] or race.show_finish()):
 			panel.rank = race.field.order.find(0)+1 if race.mode != Competition.TRIAL else 0
 		if race.state in [Competition.RUNNING,Competition.FREE]:
 			if model>=3 and not level.sign_codes.is_empty():

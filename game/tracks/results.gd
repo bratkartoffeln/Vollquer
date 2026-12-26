@@ -19,6 +19,27 @@ var review_age := 0.0
 var scores: Array = []
 var ranking: Array = []
 
+var pause_row := -1
+var pause_retries := -1
+var confirming := false
+var random_cd := false
+
+func has_pause() -> bool:
+	return texture!=null and texture.get_height()>=1098
+
+func draw_pause(canvas: CanvasItem) -> void:
+	if confirming:
+		part(canvas,0,293,Rect2(0,1050 if pause_row==1 else 1074,320,24))
+		return
+	# 0x43883f centres a 320 x 100 strip over the frozen race.
+	for row in 4:
+		var style := 2 if row==1 and pause_retries==0 else int(row==pause_row)
+		var y := 8+row*19
+		part(canvas,0,250+y,Rect2(0,750+100*style+y,180 if row==3 else 200,24 if row==3 else 19))
+	part(canvas,180,315,Rect2(180,915 if random_cd else 815,140,24))
+	for i in maxi(0,pause_retries):
+		part(canvas,207+26*i,277,Rect2(204,0,28,25))
+
 func has_scores() -> bool:
 	return texture!=null and texture.get_height()>=552
 

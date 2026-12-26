@@ -45,6 +45,8 @@ func train_clock() -> void:
 	advance(12)
 	check(train.position==at and is_equal_approx(race.time,319.0/36),"Pause in der Fahrt")
 	race.input_key(KEY_R)
+	check(race.confirming and train.position==at,"Neustart wartet auf Bestätigung")
+	race.input_key(KEY_J)
 	check(traffic()[1].position.is_equal_approx(traffic()[1].rest) and drive.level.clock==0,"Neustart ohne alte Phase")
 
 func vent_clock() -> void:

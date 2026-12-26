@@ -88,10 +88,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and event.pressed and race.state!=Competition.FREE:
 		if event.is_action_pressed("pause") or event.button_index==JOY_BUTTON_B:
 			race.input_key(KEY_ESCAPE)
-		elif race.retry_menu() and event.button_index in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]:
+		elif race.state==Competition.PAUSED and event.button_index in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT]:
+			race.input_key(KEY_LEFT if event.button_index==JOY_BUTTON_DPAD_LEFT else KEY_RIGHT)
+		elif (race.state==Competition.PAUSED or race.retry_menu()) and event.button_index in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]:
 			race.input_key(KEY_UP if event.button_index==JOY_BUTTON_DPAD_UP else KEY_DOWN)
 		elif event.button_index==JOY_BUTTON_A and race.state in [Competition.PAUSED,Competition.RESULTS]:
-			race.input_key(KEY_ENTER)
+			race.input_key(KEY_J if race.state==Competition.PAUSED and race.confirming else KEY_ENTER)
 	else:
 		super(event)
 	if race.state == Competition.MENU:

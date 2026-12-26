@@ -163,10 +163,10 @@ def results_sheet(folder, exe):
     if (len(icons) != 846+256*412 or struct.unpack_from("<HH", icons, 6) != (256, 412)
             or len(frame) != 0x9358 or len(exe) < 0x94c80):
         raise ValueError("Unbekannte Ergebnisgrafik")
-    sheet = bytearray(320*750)
+    sheet = bytearray(320*1098)
 
     def put(x, y, w, h, pixels):
-        if len(pixels) != w*h or not (0 <= x <= 320-w and 0 <= y <= 750-h):
+        if len(pixels) != w*h or not (0 <= x <= 320-w and 0 <= y <= 1098-h):
             raise ValueError("Ungültiger Ergebnisausschnitt")
         for j in range(h):
             pos = (j+y)*320+x
@@ -255,6 +255,65 @@ def results_sheet(folder, exe):
     # 0x41f02a. Preserve the final 16 rows below the regular icon strip.
     for j in range(50):
         put(0, 700+j, 153, 1, icons[0xc14e+256*j:0xc14e+256*j+153])
+
+    # 0x4383f0. Four joined buttons, plus a separate blue value. Keep
+    # one strip per font so game code can select each row independently.
+    def option(offset):
+        value = exe[offset:offset+30].split(b"\0")[0]
+        if not value:
+            raise ValueError("Fehlender Text im Pausenmenü")
+        return value
+
+    labels = [option(p) for p in (0x935c2, 0x935e0, 0x935fe, 0x9361c)]
+    sizes = [sum(glyph(large, c)[0] for c in label) for label in labels]
+    grey = (folder / "Baltazar/data/red_grey.lft").read_bytes()
+    blue = (folder / "Baltazar/data/bluelite.lft").read_bytes()
+    # 0x401000 uses these PAN substitutions on the blue frame only.
+    remap = bytes.maketrans(bytes.fromhex("c1 c3 c4 d5 d6 fd c0 c2"),
+                            bytes.fromhex("f5 bd be b4 bb bc bd f4"))
+    if max(sizes) > 120 or sizes[3] != 93:
+        raise ValueError("Unbekannte Breite im Pausenmenü")
+    for style, font in enumerate((dark, large, grey)):
+        y = 750+100*style
+        for row, size in enumerate(sizes):
+            for j in range(24):
+                put(70, y+8+row*19+j, size, 1, bytes([frame[0x9340+j]])*size)
+        corner(54, y, 0)
+        corner(70+sizes[0], y, 0x130)
+        for row, (prev, size) in enumerate(zip(sizes, sizes[1:]), 1):
+            top = y+19*row
+            corner(38, top, 0x4c0, 32)
+            delta = prev-size
+            if abs(delta) <= 15:
+                joint = 0x44e0 if delta >= 0 else 0x6880
+                corner(70+min(prev, size), top, joint+abs(delta)*32*19, 32)
+            else:
+                corner(70+prev, top, 0x390 if delta > 0 else 0x9210)
+                corner(70+size, top, 0x8fb0 if delta > 0 else 0x130)
+        corner(54, y+76, 0x260)
+        corner(70+sizes[-1], y+76, 0x390)
+        for row, label in enumerate(labels):
+            caption(70+sizes[row]//2, y+12+row*19, font, label)
+        value = option(0x93676 if style == 1 else 0x93658)
+        width = sum(glyph(blue, c)[0] for c in value)
+        if width > 111:
+            raise ValueError("Unbekannte Breite der CD-Auswahl")
+        for j in range(24):
+            put(193, y+65+j, width, 1, bytes([frame[0x9340+j]])*width)
+        corner(177, y+57, 0)
+        corner(193+width, y+57, 0x130)
+        corner(177, y+76, 0x260)
+        corner(193+width, y+76, 0x390)
+        for j in range(y+65, y+89):
+            start = j*320+180
+            sheet[start:start+width+29] = sheet[start:start+width+29].translate(remap)
+        caption(193+width//2, y+69, blue, value)
+    # 0x4388c0. The parentheses have no glyph or advance in red_lite.
+    for y, start in ((1050, 0x93ab6), (1074, 0x939fe)):
+        label = option(start).replace(b"(", b"").replace(b")", b"")
+        width = sum(glyph(large, c)[0] if c != 32 else 5 for c in label)
+        bar(145-width//2, y, width)
+        caption(160, y+4, large, label)
     return bytes(widths+sheet)
 
 
@@ -322,7 +381,7 @@ def instrument_data(folder, exe, tracks):
     if struct.unpack_from("<4i", rectangles, 48) != (0, 72, 157, 130):
         raise ValueError("Unbekannte Instrumentenversion")
     sheet, _ = panel_indices(folder)
-    data = bytearray(b"VQP7"+rectangles+offsets+labels+sheet)
+    data = bytearray(b"VQP8"+rectangles+offsets+labels+sheet)
     files = {(p.stem.lower(), p.suffix.lower()): p for p in (folder / "LEVELS").glob("*/*")}
     for track in tracks:
         colors = files[track, ".col"].read_bytes()[8:]
