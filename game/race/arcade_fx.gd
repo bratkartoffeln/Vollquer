@@ -19,10 +19,17 @@ var rolling: Array[AudioStreamPlayer] = []
 var squeal := AudioStreamPlayer.new()
 var onset_left := 0.0
 var wind := AudioStreamPlayer.new()
-var muted := false
+var muted := false:
+	set(value):
+		if value and not muted:
+			for player in impacts:
+				player.stop()
+		muted = value
 var boost_sample := AudioStreamPlayer.new()
 var crash_sample: AudioStreamWAV
 var splash_sample: AudioStreamWAV
+var hits: Dictionary[String,AudioStreamWAV] = {}
+var impacts: Array[AudioStreamPlayer] = []
 var signal_player := AudioStreamPlayer.new()
 var signals: Array[AudioStreamWAV] = [null,null]
 var launches := 0
@@ -48,6 +55,10 @@ func _ready() -> void:
 	add_child(signal_player)
 	signal_player.volume_db = -6
 	if ResourceLoader.exists("res://classic/rules.tres"):
+		for name in ["bump","metal"]:
+			var file: String = "res://assets/"+name+".wav"
+			if ResourceLoader.exists(file):
+				hits[name] = load(file)
 		for i in 2:
 			var path := "res://assets/"+("00_redye.wav" if i==0 else "01_green.wav")
 			if ResourceLoader.exists(path):
@@ -146,7 +157,7 @@ func mix_motors(car: Car, field: Field, returning: bool) -> void:
 		motors[i].update(driver.motor.engine_load if driver else 0.0,gain)
 
 func import_sounds(folder: String) -> void:
-	for name in ["boost","crash","splash","00_redye","01_green"]:
+	for name in ["boost","crash","splash","00_redye","01_green","bump","metal"]:
 		var path := folder.path_join(name+".wav")
 		if FileAccess.file_exists(path) and FileAccess.get_size(path) < 524288:
 			# The retail WAVs have trailing metadata chunks. Decode the
@@ -167,10 +178,41 @@ func import_sounds(folder: String) -> void:
 				boost_sample.volume_db = -6
 			elif name == "splash":
 				splash_sample = sound
+			elif name in ["bump","metal"]:
+				hits[name] = sound
 			elif name=="crash":
 				crash_sample = sound
 			else:
 				signals[0 if name=="00_redye" else 1] = sound
+
+func bump(delta: Vector3, closing: float, hard: bool) -> void:
+	if muted:
+		return
+	var gain := Voice.distance_gain(delta)
+	if gain<=0:
+		return
+	_hit("bump",int(minf(65536,closing*800)*gain))
+	if hard:
+		_hit("metal",int(minf(65536,closing*30)*gain))
+
+func _hit(sample: String, volume: int) -> void:
+	if volume<=0 or not hits.has(sample):
+		return
+	var voice: AudioStreamPlayer
+	for player in impacts:
+		if not player.playing:
+			voice = player
+			break
+	if not voice:
+		if impacts.size()>=12:
+			return
+		voice = AudioStreamPlayer.new()
+		impacts.append(voice)
+		add_child(voice)
+	voice.stream = hits[sample]
+	voice.pitch_scale = 22000.0/RATE
+	voice.volume_linear = minf(1,volume/65536.0)
+	voice.play()
 
 func signal_light(green: bool) -> void:
 	var sound := signals[int(green)]

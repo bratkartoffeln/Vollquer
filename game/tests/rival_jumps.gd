@@ -136,7 +136,7 @@ func collisions(field: Field) -> void:
 	var flight := field.effects[1].flight
 	node.transform = Transform3D(Basis.IDENTITY,Vector3(10,45,20))
 	flight.launch(1,node,Vector3.FORWARD*35,1,0,0,0)
-	var reach := field.bodies[1].bounds.end.z-field.bodies[0].bounds.position.z
+	var reach := field.bodies[1].hull.end.z-field.bodies[0].hull.position.z
 	car.show()
 	car.transform = Transform3D(Basis.IDENTITY,node.position+Vector3(0,car.height,reach-0.2))
 	var speed := field._collide(car,Vector3.FORWARD*50)

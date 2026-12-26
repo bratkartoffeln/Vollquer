@@ -315,6 +315,8 @@ def game_assets(original, output, moves=None, game=None):
     updates[output / "motors.vqa"] = engine_bank(original)
     updates[output / "tyres.vqa"] = tyre_bank(sounds, exe)
     updates[output / "boost.wav"] = (sounds / "Boost/00_boost.wav").read_bytes()
+    updates[output / "bump.wav"] = effect_sound((sounds / "COLL/03_duns.pat").read_bytes())
+    updates[output / "metal.wav"] = effect_sound((sounds / "COLL/00_me_me.pat").read_bytes())
     updates[output / "splash.wav"] = effect_sound((sounds / "COLL/05_wadea.pat").read_bytes())
     for signal in ("00_redye", "01_green"):
         updates[output / (signal+".wav")] = effect_sound((sounds / "Div" / (signal+".pat")).read_bytes())

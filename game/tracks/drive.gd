@@ -63,6 +63,13 @@ var free_line: Line
 var free_distance := 0.0
 var seat := 0
 
+func bump(at: Vector3, closing: float, drift: Vector3) -> void:
+	var hard := closing>15
+	if hard:
+		trails.debris(at,drift)
+	if fx:
+		fx.bump(at-car.position,closing,hard)
+
 func _ready() -> void:
 	var canvas := CanvasLayer.new()
 	add_child(canvas)

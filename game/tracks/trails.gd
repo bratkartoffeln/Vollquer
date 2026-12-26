@@ -21,6 +21,15 @@ class Star:
 	var recovery := false
 	var time: float
 
+class Chip:
+	var at: Vector3
+	var velocity: Vector3
+	var turn: Vector3
+	var time: float
+
+const CHIP_TICKS := 15
+const CHIP_HZ := 36.0
+var chips: Array[Chip] = []
 var marks: Array[Mark] = []
 var stars: Array[Star] = []
 var last: Dictionary[int,Vector3] = {}
@@ -53,15 +62,30 @@ func clear() -> void:
 	last.clear()
 	edges.clear()
 	marks.clear()
+	chips.clear()
 	stars.clear()
 	batch.clear_surfaces()
 
 func advance(dt: float) -> void:
 	now += dt
+	while chips and (now-chips[0].time)*CHIP_HZ>=CHIP_TICKS:
+		chips.pop_front()
 	while marks and now-marks[0].time>=LIFE:
 		marks.pop_front()
 	while stars and now-stars[0].time>=SPARK:
 		stars.pop_front()
+
+func debris(at: Vector3, drift: Vector3) -> void:
+	for i in 6:
+		var chip := Chip.new()
+		chip.time = now
+		chip.at = at
+		chip.velocity = drift.slide(Vector3.UP)/CHIP_HZ+Vector3(
+			random.randf_range(-3,3)*0.045,random.randf_range(3,6)*0.021,random.randf_range(-3,3)*0.045)
+		chip.turn = Vector3(random.randf_range(-50,50),random.randf_range(-50,50),random.randf_range(-50,50))*PI/180
+		chips.append(chip)
+		if chips.size()>96:
+			chips.pop_front()
 
 func sample(car: Car, input: Frame, box: AABB) -> void:
 	var velocity := car.linear_velocity
@@ -146,10 +170,30 @@ func _process(_dt: float) -> void:
 		return
 	batch.clear_surfaces()
 	_draw_trails(marks,stars,now,camera)
+	_draw_chips(chips,now,camera)
 	if weather and weather.enabled and not weather.vents.is_empty() and gold.albedo_texture:
 		_eruptions(camera)
 	if is_instance_valid(other):
 		_draw_trails(other.marks,other.stars,other.now,camera)
+		_draw_chips(other.chips,other.now,camera)
+
+func _draw_chips(pieces: Array[Chip], time: float, camera: Camera3D) -> void:
+	var drawing := false
+	for chip in pieces:
+		var ticks := (time-chip.time)*CHIP_HZ
+		var point := chip.at+chip.velocity*ticks-Vector3.UP*(0.5*614/1024*0.021*ticks*(ticks+1))
+		if point.distance_squared_to(camera.position)>6400:
+			continue
+		if not drawing:
+			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,rubber)
+			drawing = true
+		var axes := Basis.from_euler(chip.turn*ticks)
+		var sheen := absf(axes.y.dot(camera.basis.z))
+		batch.surface_set_color(Color("423e39").lerp(Color("f0e2c3"),sheen*sheen))
+		for p in [point+axes.z*0.25,point-axes.x*0.14-axes.z*0.13,point+axes.x*0.14-axes.z*0.13]:
+			batch.surface_add_vertex(terrain*p)
+	if drawing:
+		batch.surface_end()
 
 func _draw_trails(lines: Array[Mark], sparks: Array[Star], time: float, camera: Camera3D) -> void:
 	var drawing := false

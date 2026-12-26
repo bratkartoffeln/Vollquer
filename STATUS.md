@@ -60,6 +60,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.39 · Motoren und Drehzahlmesser](reports/0.0.39/README.md) verbindet beide Motorinstrumente je Wagen mit der Drehzahl, dem Gang und dem Schlupf. Die Lautstärke der fünf Gegner folgt dem Abstand zum Spieler. Die Kurven und die 22 Tonaufnahmen bleiben lokal bearbeitbar. Die Gesamtlautstärke und der Schlupf der Gegner sind angenähert.
 
+[0.0.40 · Fahrzeugkontakte](reports/0.0.40/README.md) rekonstruiert den Trefferpunkt und die Änderungen von Geschwindigkeit und Drehung beider Wagen. Die unmittelbare Reaktion stimmt bei 93 gemessenen Kontakten in Kanada bis auf Rundungsfehler mit der Windows-Fassung überein. Das Einordnen der Gegner danach und die Darstellung der Splitter sind angenähert.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

@@ -116,6 +116,8 @@ func _physics_process(dt: float) -> void:
 	first.read_player(a,a.height)
 	second.read_player(b,b.height)
 	if Contact.resolve(first,second):
+		if first.impact>0:
+			players[0].bump(first.point,first.impact,(first.velocity+second.velocity)*0.5)
 		first.write_player(a,a.height)
 		second.write_player(b,b.height)
 	_sync()
