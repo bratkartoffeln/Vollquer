@@ -235,7 +235,9 @@ def game_assets(original, output, moves=None, game=None):
     updates[output / "boost.wav"] = (sounds / "Boost/00_boost.wav").read_bytes()
     updates[output / "splash.wav"] = splash_sound((sounds / "COLL/05_wadea.pat").read_bytes())
     updates[output / "crash.wav"] = (sounds / "COLL/04_EXPLO.wav").read_bytes()
-    for name in levels.TRACKS:
+    cubes = [p.read_bytes() for p in (original / "LEVELS").glob("*conv.tab") if p.stat().st_size == 64**3]
+    intervals = struct.unpack_from("<7i", exe, 0x96c18)
+    for name, interval in zip(levels.TRACKS, intervals):
         files = {p.suffix[1:].lower(): p for p in (original / "LEVELS").glob("*/*")
                  if p.stem.lower() == name and p.suffix[1:].lower() in levels.PARTS | levels.EXTRA}
         track = {part: p.read_bytes() for part, p in files.items()}
@@ -245,7 +247,12 @@ def game_assets(original, output, moves=None, game=None):
                 next(rows)
                 track["pos"] = motions(track, rows)
             updates[game / files["pos"].relative_to(original)] = track["pos"]
-        updates[output / (name+".vqt")] = levels.geometry(track, name)
+        layers = []
+        if "shd" in track and cubes:
+            track["conv"] = levels.match_palette(track["col"], cubes)
+        updates[output / (name+".vqt")] = levels.geometry(track, name, layers=layers, interval=interval)
+        if layers:
+            updates[output / (name+".vqs")] = layers[0]
         updates[output / (name+".vqi")] = navigation(exe, name, track)
     return updates
 

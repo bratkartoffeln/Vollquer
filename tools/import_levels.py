@@ -7,7 +7,9 @@ import tarfile
 import tempfile
 
 TRACKS = ("canada", "usa", "carib", "brazil", "austria", "iceland", "japan")
-EXTRA = {"srf", "pos"}
+# LEVELS-only archives lack the Windows animation clock, in 36 Hz ticks.
+DEFAULT_INTERVALS = (6, 20, 2, 4, 12, 9, 12)
+EXTRA = {"srf", "pos", "shd"}
 PARTS = {"plc", "msh", "tri", "col", "tex"}
 OUTPUT = Path(__file__).resolve().parents[1] / "build" / "strecken"
 PAGE = 256 * 256
@@ -16,9 +18,15 @@ XZ, Y = 0.045, 0.021
 
 def read_levels(path):
     levels = {}
+    conversions = []
     with tarfile.open(path, "r:gz") as archive:
         for member in archive:
             file = Path(member.name)
+            if file.name.lower().endswith("conv.tab") and member.isfile() and member.size == 64**3:
+                if len(conversions) >= 16:
+                    raise ValueError("Zu viele Palettentabellen")
+                conversions.append(archive.extractfile(member).read())
+                continue
             name, part = file.stem.lower(), file.suffix[1:].lower()
             if name not in TRACKS or part not in PARTS | EXTRA or file.parent.name.lower() != name:
                 continue
@@ -34,10 +42,32 @@ def read_levels(path):
         missing = PARTS - files.keys()
         if missing:
             raise ValueError(f"{name} fehlt {sorted(missing)}")
+        if "shd" in files and conversions:
+            files["conv"] = match_palette(files["col"], conversions)
     return levels
 
 
-def atlas(files, pages):
+def match_palette(col, candidates):
+    """Match each anonymous 6-bit RGB cube to its own level by palette round trip."""
+    colors = col[8:]
+    if len(colors) != 768 or not candidates or any(len(c) != 64**3 for c in candidates):
+        raise ValueError("Ungültige Farbtabelle")
+
+    def error(cube):
+        distance = 0
+        for r, g, b in struct.iter_unpack("BBB", colors):
+            r6, g6, b6 = (min(63, (value+2)//4) for value in (r, g, b))
+            i = 3*cube[r6*4096+g6*64+b6]
+            distance += abs(colors[i]-r)+abs(colors[i+1]-g)+abs(colors[i+2]-b)
+        return distance
+
+    best = min(candidates, key=error)
+    if error(best) > 8*256:
+        raise ValueError("Keine passende Palettentabelle")
+    return best
+
+
+def indexed_atlas(files, pages):
     palette, pixels = files["col"][8:], files["tex"]
     if len(palette) != 768 or not (pages - 1) * PAGE + 256 <= len(pixels) <= 17 * PAGE:
         raise ValueError("Ungültige Palette oder Textur")
@@ -46,6 +76,12 @@ def atlas(files, pages):
     pixels = pixels.ljust(rows * 4 * PAGE, b"\0")
     indices = b"".join(pixels[i:i+256] for row in range(rows) for y in range(256)
                        for i in ((row * 4 + col) * PAGE + y * 256 for col in range(4)))
+    return rows, indices
+
+
+def atlas(files, pages):
+    palette = files["col"][8:]
+    rows, indices = indexed_atlas(files, pages)
     rgba = bytearray(len(indices) * 4)
     for channel in range(3):
         rgba[channel::4] = indices.translate(palette[channel::3])
@@ -439,12 +475,59 @@ def contact_edge(a, b, inside, codes, route, faces):
     return not crosses_route(a, b, route) and (bool(codes) or roadside(a, b, inside, faces))
 
 
-def geometry(files, name=None):
+def frame_map(parts, rows):
+    """Section 250 lists ordered 64px tiles. Repetitions hold a frame longer."""
+    clips = []
+    cycle = 1
+    for kind, _, _, faces in parts:
+        if kind != 250:
+            continue
+        tiles = []
+        for flags, _, _, _, u, v, *_, page in faces:
+            if flags & 255 < 17 or flags & 255 == 20:
+                break
+            if u >= 65536 or v >= 65536 or page >= 4*rows:
+                raise ValueError("Ungültiges Animationsbild")
+            tiles.append((page%4*4+(u >> 14), page//4*4+(v >> 14)))
+        if tiles:
+            cycle = math.lcm(cycle, len(tiles))
+            if cycle > 128:
+                raise ValueError("Animationsfolge zu lang")
+            clips.append(tiles)
+    cells = [(x, y) for y in range(rows*4) for x in range(16)]
+    result = bytearray()
+    for frame in range(cycle):
+        mapped = {}
+        for clip in clips:
+            for i, tile in enumerate(clip):
+                mapped.setdefault(tile, clip[(i+frame) % len(clip)])
+        for cell in cells:
+            result.extend(mapped.get(cell, cell))
+    return cycle, result
+
+
+def shading(files, pages, parts, selected, faces, actors, interval):
+    rows, indices = indexed_atlas(files, pages)
+    if (len(files["shd"]), len(files["conv"])) != (65536, 64**3) or not 1 <= interval <= 72:
+        raise ValueError("Ungültige Schattierungsdaten")
+    cycle, frames = frame_map(parts, rows)
+    # Store resulting RGB for every (mask value, background index) pair.
+    palette = files["col"][8:]
+    colors = bytearray(3*65536)
+    for channel in range(3):
+        colors[channel::3] = files["shd"].translate(palette[channel::3])
+    header = struct.pack("<4s6I", b"VQS1", rows, faces, actors, interval, cycle, len(selected))
+    groups = b"".join(struct.pack("<HH", model, triangle) for model, triangle in selected)
+    return header + groups + frames + indices + files["conv"] + colors
+
+
+def geometry(files, name=None, *, layers=None, interval=1):
     positions, texture, road, rails = bytearray(), [], bytearray(), bytearray()
     pages, start, gates = 0, None, []
     sides, borders, entries = set(), {}, []
     pavement, sectors, terrain = {}, [], []
     contacts = []
+    selected = []
     elevated = set()
     parts = [(k, g, v, list(f)) for k, g, v, f in sections(files)]
     refs = surface_refs(files, parts) if "srf" in files else None
@@ -461,9 +544,11 @@ def geometry(files, name=None):
                 continue
             points = [points[0]] * len(points)
         # Some object templates sit in empty space outside the playable map.
+        model = 0
         if section in motion or 150 <= kind <= 154 or kind == 305 or 408 <= kind <= 413:
             moving.append(dynamic_part(files, section, kind, len(positions)//36,
                                        faces, motion.get(section, b"")))
+            model = len(moving)
         elif kind >= 200 and points and not any(math.dist(points[0], p) < 70 for p in centers):
             continue
         triangles = []
@@ -481,6 +566,8 @@ def geometry(files, name=None):
             surface = flags >> 16
             p, q, r = points[i], points[j], points[k]
             triangle = struct.pack("<9f", *p, *q, *r)
+            if flags & 255 in (19, 23):
+                selected.append((model, number if model else len(positions)//36))
             positions.extend(triangle)
             # VQT6 indexes the rendered triangles. Only SRF-referenced faces
             # participate, so decorative meshes don't obstruct a jump.
@@ -537,6 +624,8 @@ def geometry(files, name=None):
     if not start or not road:
         raise ValueError("Start oder Fahrbahn fehlt")
     rows, pixels = atlas(files, pages)
+    if layers is not None and "shd" in files and "conv" in files:
+        layers.append(shading(files, pages, parts, selected, len(positions)//36, len(moving), interval))
     links = {i: j for i, j in table.following.items() if i in elevated} if table else None
     ramps = list(jumps(entries, links))
     header = struct.pack("<4s6I", b"VQT1", rows, len(positions)//36, len(road)//36,
@@ -585,7 +674,10 @@ def convert(path, output=OUTPUT):
     with tempfile.TemporaryDirectory(dir=output) as temp:
         for name, files in levels.items():
             try:
-                data = geometry(files, name)
+                layers = []
+                data = geometry(files, name, layers=layers, interval=DEFAULT_INTERVALS[TRACKS.index(name)])
+                if layers:
+                    (Path(temp) / (name + ".vqs")).write_bytes(layers[0])
             except (struct.error, ValueError) as error:
                 raise ValueError(f"{name} – {error}") from error
             (Path(temp) / (name + ".vqt")).write_bytes(data)

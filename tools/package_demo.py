@@ -35,10 +35,11 @@ def build(engine: Path, tracks: bool = False) -> None:
             from import_levels import TRACKS
             (dest / "strecken").mkdir()
             for name in TRACKS:
-                source = output / "strecken" / (name + ".vqt")
-                if source.is_file():
-                    shutil.copyfile(source, dest / "strecken" / source.name)
-            if not any((dest / "strecken").iterdir()):
+                for suffix in (".vqt", ".vqi", ".vqs"):
+                    source = output / "strecken" / (name + suffix)
+                    if source.is_file():
+                        shutil.copyfile(source, dest / "strecken" / source.name)
+            if not any((dest / "strecken").glob("*.vqt")):
                 raise FileNotFoundError("Bitte zuerst tools/import_levels.py ausführen")
             for filename in ("cars.vqc", "handling.vqh", "panel.vqf", "bolt.vqb", "drivers.vqa", "boost.wav", "crash.wav",
                              "splash.wav", "splash.vqa", "return.vqa"):
