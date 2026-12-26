@@ -69,6 +69,77 @@ def record_data(source, exe):
     return values+messages
 
 
+def showroom(source, out):
+    """Menucar has one textured mesh per slot, independent of the racing models."""
+    menu = source / "Baltazar/data"
+    plc, mesh, tex = [(menu / ("Menucar."+ext)).read_bytes() for ext in ("plc", "msh", "tex")]
+    if len(plc) != 224 or plc[:4] != struct.pack("<I", 11) or len(tex) != 6*65536+64:
+        raise ValueError("Unbekannte Fahrzeugauswahl")
+    indexed(out / "Menucar.png", 256, 1536, tex[:6*65536], (menu / "Menu.col").read_bytes()[8:], False)
+    profile = source / "fun_win.btz"
+    data = profile.read_bytes() if profile.is_file() and profile.stat().st_size == 0x597 else b""
+    mirror = data[:4] == struct.pack("<I", 31) and data[0x587:0x58c] == struct.pack("<IB", 3, 1)
+    result = bytearray([mirror])
+    models = sorted((model, word*4) for word, model, *_ in struct.iter_unpack("<5i", plc[4:]))
+    for slot, (model, pos) in enumerate(models):
+        count, faces = struct.unpack_from("<II", mesh, pos)
+        start = pos+8+12*count
+        end = start+44*faces
+        if slot != model or not faces or end > len(mesh):
+            raise ValueError("Ungültiges Menümodell")
+        result.extend(struct.pack("<I", faces))
+        for op, i, j, k, u, v, a, b, c, d, _, layer in struct.iter_unpack("<10IHH", mesh[start:end]):
+            if op & 65535 != 17 or layer >= 6 or max(i, j, k) >= count:
+                raise ValueError("Ungültige Fläche im Menümodell")
+            for index, s, t in ((i, u, v), (j, a, b), (k, c, d)):
+                x, y, z = struct.unpack_from("<iii", mesh, pos+8+index*12)
+                result.extend(struct.pack("<5f", -x, -y, -z, s/65536, (layer+t/65536)/6))
+    return result
+
+
+def selection_palette(palette, table):
+    """Fit one RGBA per source index to the 256 possible Menu.tab backgrounds."""
+    if len(table) != 65536 or len(palette) != 768:
+        raise ValueError("Unbekannte Menütabelle")
+    channels = [palette[i::3] for i in range(3)]
+    means = [sum(c)/256 for c in channels]
+    centered = [value-means[i] for i, c in enumerate(channels) for value in c]
+    variance = sum(x*x for x in centered)
+    rgba = bytearray(1024)
+    for i in range(1, 256):
+        row = table[i*256:i*256+256]
+        if row.count(row[0]) == 256:
+            rgba[4*i:4*i+4] = palette[3*row[0]:3*row[0]+3]+b"\xff"
+            continue
+        colors = [row.translate(c) for c in channels]
+        covariance = sum(x*y for x, y in zip(centered, b"".join(colors)))
+        background = min(1, max(0, covariance/variance)) if variance else 0
+        alpha = 1-background
+        if round(255*alpha):
+            for k, color in enumerate(colors):
+                value = (sum(color)/256-background*means[k])/alpha
+                rgba[4*i+k] = max(0, min(255, round(value)))
+            rgba[4*i+3] = round(255*alpha)
+    return bytes(rgba)
+
+
+def selection_files(source, out, exe, palette):
+    menu = source / "Baltazar/data"
+    rgba = selection_palette(palette, (menu / "Menu.tab").read_bytes())
+
+    def picture(name, w, h, indices):
+        pixels = bytearray(4*len(indices))
+        for channel in range(4):
+            pixels[channel::4] = indices.translate(rgba[channel::4])
+        png(out / (name+".png"), w, h, pixels)
+
+    picture("courses", 320, 3600, import_overlay.course_pages(source, exe))
+    picture("players", 320, 16, import_overlay.player_labels(source, exe))
+    for src, name, w, h in (("bilar", "ratings", 186, 671), ("Car_sel", "Car_sel", 255, 74),
+                            ("Trk_spr", "course_maps", 115, 693)):
+        picture(name, w, h, (menu / (src+".pic")).read_bytes()[846:])
+
+
 def menu_files(source, out):
     menu = source / "Baltazar/data"
     palette = (menu / "Menu.col").read_bytes()[8:]
@@ -76,6 +147,7 @@ def menu_files(source, out):
     pages = import_overlay.front_pages(source, exe)
     indexed(out / "boards.png", 320, 1622, import_overlay.record_sheet(source, exe), palette, shadows=True)
     indexed(out / "front.png", 320, 11*200, b"".join(pages), palette, shadows=True)
+    selection_files(source, out, exe, palette)
     for name in ("Conspr", "Ign_logo", "bilar"):
         data = (menu / (name+".pic")).read_bytes()
         width, height = struct.unpack_from("<HH", data, 6)
@@ -164,6 +236,7 @@ def assets(source, intermediate, output):
             continue
         path.write_bytes(data)
     menu_files(source, output / "menu")
+    (intermediate / "showroom.bin").write_bytes(showroom(source, output / "menu"))
     (intermediate / "records.bin").write_bytes(record_data(source, (source / "Blei_win.exe").read_bytes()))
     menu_film.write(source, intermediate / "film.bin")
     storm_sounds(source, output)

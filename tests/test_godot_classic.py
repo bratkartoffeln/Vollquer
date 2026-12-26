@@ -36,6 +36,48 @@ class ProjectTests(unittest.TestCase):
             self.assertNotIn(b"!", data)
             self.assertEqual((root / "fun_win.btz").read_bytes(), profile)
 
+    def test_showroom_sorts_models_and_keeps_only_the_final_unlock(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            menu = root / "Baltazar/data"
+            menu.mkdir(parents=True)
+            (menu / "Menu.col").write_bytes(bytes(776))
+            (menu / "Menucar.tex").write_bytes(bytes(6*65536+64))
+            plc = bytearray(struct.pack("<I", 11))
+            meshes = bytearray()
+            for model in reversed(range(11)):
+                plc.extend(struct.pack("<5i", len(meshes)//4, model, 0, 0, 0))
+                meshes.extend(struct.pack("<II9i", 3, 1, model, -2, 1, 0, 0, 0, 1, 0, 0))
+                meshes.extend(struct.pack("<10IHH", 17, 0, 1, 2, 32768, 16384, 0, 0, 0, 0, 0, 5))
+            (menu / "Menucar.plc").write_bytes(plc)
+            (menu / "Menucar.msh").write_bytes(meshes)
+            raw = converter.showroom(root, root)
+            self.assertEqual(len(raw), 1+11*64)
+            self.assertEqual(raw[0], 0)
+            for i in range(11):
+                self.assertEqual(struct.unpack_from("<I5f", raw, 1+i*64), (1, -i, 2, -1, 0.5, 0.875))
+            profile = bytearray(0x597)
+            profile[0] = 31
+            profile[0x587] = 3
+            profile[0x58b] = 1
+            (root / "fun_win.btz").write_bytes(profile)
+            self.assertEqual(converter.showroom(root, root), b"\1"+raw[1:])
+            (menu / "Menucar.msh").write_bytes(meshes[:-1])
+            with self.assertRaises(ValueError):
+                converter.showroom(root, root)
+
+    def test_menu_table_recovers_transparent_shadows_and_opaque_black(self):
+        palette = bytes(i for i in range(256) for _ in range(3))
+        table = bytearray(65536)
+        table[256:512] = bytes(i//2 for i in range(256))
+        table[512:768] = bytes([220])*256
+        colors = converter.selection_palette(palette, bytes(table))
+        self.assertEqual(colors[:4], bytes(4))
+        self.assertIn(colors[7], (127, 128))
+        self.assertEqual(colors[8:16], bytes([220, 220, 220, 255, 0, 0, 0, 255]))
+        with self.assertRaises(ValueError):
+            converter.selection_palette(palette, b"")
+
     def test_texture_keeps_index_zero_transparent(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "sheet.png"

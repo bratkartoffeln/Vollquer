@@ -1,0 +1,97 @@
+extends "res://tests/native.gd"
+## Exercise the same keyboard, mouse and controller routes as a real race.
+const Fleet = preload("../tracks/fleet.gd")
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size():
+		folder = args[0]
+	game = load("res://classic/main.tscn").instantiate()
+	game.race.save_path = "user://showroom-test.cfg"
+	root.add_child(game)
+	var menu := game.front
+	var race := game.race
+	race.unlock = 0
+	race.skill = 0
+	race.config.set_value("cup","mirror_complete",false)
+	keypress(KEY_ENTER)
+	keypress(KEY_DOWN)
+	keypress(KEY_ENTER)
+	var view := menu.preview
+	check(view.available==[0,2,3,4,5,7,8] and view.selected==5,"Siebenerfeld")
+	check(view.cars.size()==11 and view.render_target_update_mode==SubViewport.UPDATE_ALWAYS,"Aktive Vorschau")
+	for i in 6:
+		await process_frame
+	await shot("wagen")
+	click(menu.boxes[2].get_center())
+	check(view.selected==7 and view.previous==5,"Monster übersprungen")
+	joy(JOY_BUTTON_DPAD_LEFT)
+	check(view.selected==5,"Zurück zum Bus")
+	for i in 20:
+		await process_frame
+	check(view.progress==1 and view.angles[5]>0,"Drehung und Wechsel")
+	click(menu.boxes[1].get_center())
+	check(menu.page==Main.Menu.COURSES and menu.count()==5,"Streckenliste")
+	check(view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"Vorschau aus")
+	keypress(KEY_UP)
+	check(menu.row==4,"Gesperrte Strecken übersprungen")
+	await shot("kurse-anfang")
+	check(menu.boxes.size()==5,"Nur fünf anklickbar")
+	joy(JOY_BUTTON_DPAD_DOWN)
+	check(menu.row==0,"Erste Strecke")
+	keypress(KEY_ESCAPE)
+	for level in range(1,4):
+		race.unlock = level
+		menu.choose_car(0)
+		check(view.available.size()==7+level and view.available.has([0,1,6,9][level]),"Freischaltung")
+		keypress(KEY_ENTER)
+		check(menu.count()==mini(7,5+level),"Streckenzahl")
+		keypress(KEY_ESCAPE)
+	race.config.set_value("cup","mirror_complete",true)
+	menu.choose_car(0)
+	check(view.available.size()==11,"Spiegelklasse gewonnen")
+	for i in 11:
+		joy(JOY_BUTTON_DPAD_RIGHT)
+		view.advance(1)
+		check(Fleet.ORDER[race.slot]==(i+6)%11,"Reihenfolge der Modelle")
+		if i==4:
+			await shot("wagen-elf")
+	race.track = 6
+	joy(JOY_BUTTON_A)
+	await shot("kurse")
+	check(menu.row==6 and menu.boxes.size()==7,"Letzter Kurs")
+	click(menu.boxes[1].get_center())
+	check(race.state==Race.GRID and game.index==1 and game.model==8,"Start mit gewähltem Wagen")
+	check(view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"Keine Vorschau im Rennen")
+	game.enter_menu()
+	menu.open_setup(false,true)
+	joy(JOY_BUTTON_DPAD_RIGHT)
+	joy(JOY_BUTTON_A)
+	check(menu.player==1 and Fleet.ORDER[race.slot]==6 and view.selected==0,"Spielerwechsel")
+	await shot("spieler-zwei")
+	joy(JOY_BUTTON_DPAD_LEFT)
+	joy(JOY_BUTTON_A)
+	check(menu.page==Main.Menu.COURSES and Fleet.ORDER[menu.second]==10,"Wagen zwei")
+	joy(JOY_BUTTON_B)
+	check(menu.player==1 and view.selected==10,"Zurück zu Spieler zwei")
+	joy(JOY_BUTTON_B)
+	check(menu.player==0 and view.selected==6,"Zurück zu Spieler eins")
+	joy(JOY_BUTTON_B)
+	joy(JOY_BUTTON_B)
+	race.unlock = 0
+	keypress(KEY_F)
+	keypress(KEY_DOWN)
+	keypress(KEY_RIGHT)
+	check(Fleet.ORDER[race.slot]==7,"Alle Fahrzeuge in der freien Fahrt")
+	keypress(KEY_ESCAPE)
+	keypress(KEY_ENTER)
+	keypress(KEY_ENTER)
+	keypress(KEY_ENTER)
+	check(race.state==Race.GRID and race.mode==Race.CUP and game.index==0,"Meisterschaft ohne Kursmenü")
+	game.queue_free()
+	await process_frame
+	# Allow the audio mixer to release the menu and engine samples.
+	OS.delay_msec(300)
+	await process_frame
+	print("Wagen und Strecken | Fehler ",failures)
+	quit(1 if failures else 0)
