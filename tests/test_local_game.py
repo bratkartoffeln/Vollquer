@@ -15,8 +15,8 @@ class LocalGameTests(unittest.TestCase):
     @patch.object(import_overlay, "panel_indices", return_value=(bytes(1024*512), None))
     def test_instrument_table_preserves_background_and_fill(self, _indices):
         exe = bytearray(0x96cd0+420)
-        views = [struct.pack("<5f", 20000+i, 300, 24000, 0.9, i) for i in range(7)]
-        exe[0x96cd0:] = b"".join(row+bytes(40) for row in views)
+        views = [struct.pack("<5f", 20000+i, 300, 24000, 0.9, i%6) for i in range(21)]
+        exe[0x96cd0:] = b"".join(views)
         exe[0x96110:0x96340] = struct.pack("<4i", 0, 0, 1, 1)*35
         struct.pack_into("<4i", exe, 0x96140, 0, 72, 157, 130)
         with tempfile.TemporaryDirectory() as temp:
@@ -34,11 +34,11 @@ class LocalGameTests(unittest.TestCase):
                 pic[offset] = i+1
                 pic[offset+83*242+88] = i+4
             (Path(temp)/"N_sysg_2.pic").write_bytes(pic)
-            with patch.object(import_overlay, "results_sheet", return_value=bytes(12+320*384)):
+            with patch.object(import_overlay, "results_sheet", return_value=bytes(12+320*552)):
                 data = import_overlay.instrument_data(Path(temp), exe, ["ice"])
-            self.assertEqual(data[:4], b"VQP4")
-            self.assertEqual(data[-140:], b"".join(views))
-            data = data[:-140-12-320*384]
+            self.assertEqual(data[:4], b"VQP5")
+            self.assertEqual(data[-420:], b"".join(views))
+            data = data[:-420-12-320*552]
             badges = data[-267*84:]
             self.assertEqual(badges[:267:89], bytes([1, 2, 3]))
             self.assertEqual(badges[-179::89], bytes([4, 5, 6]))
@@ -88,8 +88,12 @@ class LocalGameTests(unittest.TestCase):
             exe[0x7ae80:0x7aeac] = b"ABC\0"*11
             exe[0x93c26:0x93c29] = b"ABC"
             exe[0x93e5d:0x93e60] = b"ABC"
+            exe[0x93cde:0x93ce1] = b"ABC"
+            exe[0x93d96:0x93d99] = b"ABC"
+            exe[0x9402a:0x9402d] = b"ABC"
+            exe[0x949c4:0x949c8] = b"A\xb4BC"
             data = import_overlay.results_sheet(path, exe)
-            self.assertEqual(len(data), 12+320*384)
+            self.assertEqual(len(data), 12+320*552)
             self.assertEqual(data[:12], bytes([1])*12)
             sheet = data[12:]
             self.assertEqual(sheet[80*320+228], 220)
@@ -97,6 +101,9 @@ class LocalGameTests(unittest.TestCase):
             self.assertEqual(sheet[312*320+16:336*320:320], bytes(range(24)))
             self.assertEqual(sheet[340*320+159], 192)
             self.assertEqual(sheet[360*320+159], 192)
+            for y in (372, 388, 412, 432):
+                self.assertEqual(sheet[y*320+159], 192)
+            self.assertEqual(sheet[448*320], 240)
             (path/"menubkg.dat").write_bytes(background[:-1])
             with self.assertRaisesRegex(ValueError, "Ergebnisgrafik"):
                 import_overlay.results_sheet(path, exe)

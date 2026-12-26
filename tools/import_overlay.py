@@ -149,12 +149,12 @@ def results_sheet(folder, exe):
     large = (folder / "Baltazar/data/red_lite.lft").read_bytes()
     small = (folder / "fonts/small.LFT").read_bytes()
     if (len(icons) != 846+256*412 or struct.unpack_from("<HH", icons, 6) != (256, 412)
-            or len(frame) != 0x9358 or len(exe) < 0x93e90):
+            or len(frame) != 0x9358 or len(exe) < 0x94a28):
         raise ValueError("Unbekannte Ergebnisgrafik")
-    sheet = bytearray(320*384)
+    sheet = bytearray(320*552)
 
     def put(x, y, w, h, pixels):
-        if len(pixels) != w*h or not (0 <= x <= 320-w and 0 <= y <= 384-h):
+        if len(pixels) != w*h or not (0 <= x <= 320-w and 0 <= y <= 552-h):
             raise ValueError("Ungültiger Ergebnisausschnitt")
         for j in range(h):
             pos = (j+y)*320+x
@@ -171,7 +171,7 @@ def results_sheet(folder, exe):
         return width, height, font[offset:offset+width*height]
 
     def caption(x, y, font, text):
-        glyphs = [glyph(font, c) if c != 32 else (4, 0, b"") for c in text]
+        glyphs = [glyph(font, c) if c != 32 else (5 if font is large else 4, 0, b"") for c in text]
         x -= sum(g[0] for g in glyphs)//2
         for w, h, pixels in glyphs:
             put(x, y, w, h, pixels)
@@ -193,6 +193,9 @@ def results_sheet(folder, exe):
         x, y = 72*(i%4), 224+24*(i//4)
         bar(x, y, 40)
         caption(x+37, y+4, large, code)
+        # 0x43a238 centres the same lettering two pixels further left.
+        bar(x, y+256, 40)
+        caption(x+35, y+260, large, code)
     widths = bytearray()
     for i, c in enumerate(b"0123456789:-"):
         w, h, pixels = glyph(large, c)
@@ -202,14 +205,23 @@ def results_sheet(folder, exe):
     bar(32, 336, 225)
     caption(160, 340, large, exe[0x93c26:0x93c44].split(b"\0")[0])
     caption(160, 360, small, exe[0x93e5d:0x93e8a].split(b"\0")[0])
+    # Championship screens use a shorter points window and their own headings.
+    for y, start in ((384, 0x93cde), (408, 0x93d96)):
+        title = exe[start:start+30].split(b"\0")[0]
+        width = sum(glyph(large, c)[0] if c != 32 else 5 for c in title)
+        bar(144-width//2, y, width)
+        caption(160, y+4, large, title)
+    caption(160, 372, small, exe[0x949c4:0x94a28].split(b"\0")[0].replace(b"\xb4", b""))
+    caption(160, 432, small, exe[0x9402a:0x94048].split(b"\0")[0])
+    bar(0, 448, 22)
     return bytes(widths+sheet)
 
 
 def result_cameras(exe):
-    """0x4371ec selects the first of three five-float views per course."""
+    """0x4371ec selects three five-float views per course, one per score page."""
     views = bytearray()
-    for i in range(7):
-        start = 0x96cd0+60*i
+    for i in range(21):
+        start = 0x96cd0+20*i
         row = exe[start:start+20]
         if len(row) != 20:
             raise ValueError("Unvollständige Zielkamera")
@@ -234,7 +246,7 @@ def instrument_data(folder, exe, tracks):
     if struct.unpack_from("<4i", rectangles, 48) != (0, 72, 157, 130):
         raise ValueError("Unbekannte Instrumentenversion")
     sheet, _ = panel_indices(folder)
-    data = bytearray(b"VQP4"+rectangles+offsets+labels+sheet)
+    data = bytearray(b"VQP5"+rectangles+offsets+labels+sheet)
     files = {(p.stem.lower(), p.suffix.lower()): p for p in (folder / "LEVELS").glob("*/*")}
     for track in tracks:
         colors = files[track, ".col"].read_bytes()[8:]

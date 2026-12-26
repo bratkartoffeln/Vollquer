@@ -108,6 +108,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.63 · Zielkamera und Platzierungen](reports/0.0.63/README.md) ergänzt im Einzelrennen und in der Meisterschaft die Frontansicht der noch fahrenden Wagen. Die hohe Kamera blickt nach der letzten Zieldurchfahrt auf die Ziellinie. Für Kanada und Japan verwendet sie die importierte Position, auf fünf Kursen einen angepassten Blickwinkel.
 
+[0.0.64 · Meisterschaft und Punkte](reports/0.0.64/README.md) ergänzt getrennte Ansichten für Zeiten, Streckenpunkte und Gesamtstand, die Qualifikation unter den ersten drei, drei zusätzliche Versuche und die umgekehrte Startreihenfolge. Die Bildschirme für die Wiederholung und den Serienabschluss sind eigene Darstellungen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

@@ -1,0 +1,151 @@
+extends "res://tests/course.gd"
+const Drive = preload("../tracks/drive.gd")
+const Race = preload("../tracks/competition.gd")
+var drive: Drive
+var race: Race
+
+func snap(name: String) -> void:
+	drive._process(0)
+	if not folder.is_empty():
+		await process_frame
+		await process_frame
+		capture(name)
+
+func place(order: Array, times: Array) -> void:
+	var field := race.field
+	field.order.assign(order)
+	for j in 6:
+		field.finish_times[order[j]] = times[j]
+		field.racers[order[j]].finished = j+1
+	race.time = field.finish_times[0]
+	race.finish()
+	race.finish_age = 15
+	check(race.cup_scored and race.cup_page==Race.TIMES,"Zuerst die Zielzeiten")
+
+func enter(page: int) -> void:
+	race.input_key(KEY_ENTER)
+	check(race.cup_page==page,"Seite %d" % page)
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size():
+		folder = args[0]
+	drive = Drive.new()
+	drive.race.save_path = "user://test-championship.cfg"
+	root.add_child(drive)
+	drive.set_physics_process(false)
+	race = drive.race
+	race.mode = Race.CUP
+	race.slot = 0
+	race.track = 0
+	for i in 4:
+		race.skill = i
+		check(race.cup_length()==[5,6,7,7][i],"Länge je Klasse")
+	race.skill = 0
+	race.reset_series()
+	race.start()
+	var board := drive.hud.panel.board
+	# Canada, beginner. The bus finishes fourth, out of the qualifying places.
+	place([3,2,1,0,5,4],[158.732,159.579,162.168,165.712,171.948,177.196])
+	check(not race.qualified and race.points.max()==0,"Kein Übertrag ohne Qualifikation")
+	check(race.heat==[3,5,7,10,1,2],"Punkte der Windows-Fahrt")
+	await snap("zeiten")
+	enter(Race.HEAT)
+	await snap("wertung")
+	check(board.reveal(5)==320 and board.scores[3]==10,"Alle Streckenpunkte sofort sichtbar")
+	enter(Race.REVIEW)
+	await snap("versuch")
+	enter(Race.TIMES)
+	check(race.track==0 and race.retries==2 and race.field.order==[0,1,2,3,4,5],"Erneute Fahrt")
+	place([2,0,3,1,4,5],[90,91,92,93,94,95])
+	enter(Race.HEAT)
+	enter(Race.TOTAL)
+	await snap("gesamt")
+	check(race.totals==[2,0,3,1,4,5] and race.points==[7,3,10,5,2,1],"Erste Wertung")
+	enter(Race.TIMES)
+	var field := race.field
+	check(race.track==1 and field.order==[5,4,1,3,0,2],"Umgekehrte Startreihenfolge")
+	check(field.boxes==PackedInt32Array([4,2,5,3,1,0]),"Feste Fahrzeugnummern")
+	for i in 6:
+		var box := field.boxes[i]
+		var side := -field.SIDE if box%2 else field.SIDE
+		var distance := field.FIRST_ROW-field.ROW_SPACE*floorf(box/2.0)
+		var target := field.grid_pose(drive.level,side,distance)
+		var pos := field.cars[i].position if i else drive.car.position
+		check((pos-target.origin).slide(Vector3.UP).length()<0.01,"Startposition %d" % i)
+	place([0,2,3,1,4,5],[92,93,94,95,96,97])
+	enter(Race.HEAT)
+	enter(Race.TOTAL)
+	check(race.points[0]==17 and race.points[2]==17 and race.totals[0]==0,"Gleichstand nach Fahrernummer")
+	await snap("gleichstand")
+	enter(Race.TIMES)
+	for left in [2,1,0]:
+		place([1,2,3,4,0,5],[94,95,96,97,98,99])
+		enter(Race.HEAT)
+		enter(Race.REVIEW)
+		check(race.retries==left and race.points[0]==17,"Fehlversuch ohne neue Punkte")
+		enter(Race.TIMES if left else Race.REVIEW)
+		if left:
+			check(race.track==2 and race.field.boxes[0]==5,"Startplatz bleibt beim Wiederholen")
+	check(race.state==Race.MENU,"Keine weiteren Versuche")
+	race.input_key(KEY_ENTER)
+	check(race.track==0 and race.retries==3 and race.points.max()==0,"Neue Serie")
+	for i in 3:
+		race.input_key(KEY_ESCAPE)
+		race.input_key(KEY_R)
+		check(race.retries==2-i and race.state==Race.GRID,"Neustart kostet einen Versuch")
+	race.input_key(KEY_ESCAPE)
+	race.input_key(KEY_R)
+	check(race.state==Race.PAUSED,"Kein Neustart mehr")
+	# Monster finished third in the second recorded Canada race.
+	race.reset_series()
+	race.track = 0
+	race.slot = 1
+	race.start()
+	place([1,2,0,5,4,3],[152.956,156.032,168.747,177.394,179.938,180.137])
+	enter(Race.HEAT)
+	await snap("monster")
+	enter(Race.TOTAL)
+	await snap("monster-gesamt")
+	check(board.next_course and race.points==[5,10,7,1,2,3],"Gesamtstand nach Monster-Fahrt")
+	enter(Race.TIMES)
+	check(race.field.order==[3,4,5,0,2,1],"USA-Start wie in der Windows-Fahrt")
+	# Original positions at the start signal. The route-based grid bends
+	# slightly with the road, but must stay in the same 120-unit lane.
+	var start := [Vector2(26189,28402),Vector2(26009,28399),Vector2(26008,28514),
+		Vector2(26368,28525),Vector2(26369,28405),Vector2(26188,28522)]
+	for i in 6:
+		var p := drive.car.position if not i else race.field.cars[i].position
+		var raw := Vector2(p.x,p.z)/0.045+Vector2(25600,25600)
+		check(raw.distance_to(start[i])<60,"USA-Startfeld %d" % i)
+	for skill in 4:
+		race.skill = skill
+		race.unlock = skill
+		race.reset_series()
+		race.track = race.cup_length()-1
+		race.start()
+		place([0,2,1,3,4,5],[90,91,92,93,94,95])
+		enter(Race.HEAT)
+		enter(Race.TOTAL)
+		drive._process(0)
+		check(not board.next_course and race.unlock==mini(3,skill+1),"Klassenaufstieg und Serienende")
+		enter(Race.REVIEW)
+		enter(Race.REVIEW)
+		check(race.state==Race.MENU,"Serienende")
+	if not folder.is_empty():
+		race.skill = 0
+		for j in 7:
+			race.reset_series()
+			race.track = j
+			race.start()
+			place([0,2,1,3,4,5],[90,91,92,93,94,95])
+			enter(Race.HEAT)
+			await snap("kamera-%d-a" % j)
+			enter(Race.TOTAL)
+			await snap("kamera-%d-b" % j)
+	drive.queue_free()
+	await process_frame
+	if not folder.is_empty():
+		OS.delay_msec(300)
+	print("Meisterschaft | Fehler ",failures)
+	quit(1 if failures else 0)

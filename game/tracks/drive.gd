@@ -923,7 +923,8 @@ func _process(dt: float) -> void:
 		camera.ground_y = car.position.y-car.height
 	elif race.results_view():
 		var data := hud.panel.instruments
-		camera.results(race.finish_grid,level,car.position.y-car.height,data.cameras if data else PackedFloat32Array())
+		camera.results(race.finish_grid,level,car.position.y-car.height,
+			data.cameras if data else PackedFloat32Array(),mini(race.cup_page,Competition.TOTAL))
 	elif not overview and model>=3:
 		camera.present(car.get_global_transform_interpolated().origin-Vector3.UP*car.height,
 			not seat and Input.is_action_pressed("look_back"))
@@ -1000,13 +1001,16 @@ func _process(dt: float) -> void:
 		panel.timer = race.time if hud.racing else level.clock
 		panel.lap_time = race.time-race.lap_start if hud.racing else level.clock
 		panel.completed_times = race.lap_times if hud.racing else PackedFloat64Array()
-		panel.show_points = race.results_view() and race.cup_scored
+		panel.show_points = race.results_view() and race.cup_page==Competition.REVIEW
 		panel.finished = race.state==Competition.RESULTS and race.mode!=Competition.PURSUIT
 		panel.award_scale = race.award_scale()
 		panel.board.field = race.field if race.standings() else null
 		panel.board.age = race.finish_age-Competition.FINISH_SECONDS
+		panel.board.scores = race.heat if race.cup_page==Competition.HEAT else (race.points if race.cup_page==Competition.TOTAL else [])
+		panel.board.ranking = race.totals if race.cup_page==Competition.TOTAL else []
 		panel.board.start_time = race.time+Competition.FINISH_SECONDS
 		panel.board.replay = race.mode==Competition.SINGLE
+		panel.board.next_course = race.cup_page==Competition.TOTAL and race.track+1<race.cup_length()
 		panel.rank = 0
 		panel.waiting = race.state==Competition.GRID or (race.state==Competition.PAUSED and race.previous==Competition.GRID)
 		panel.arrow_tip = Vector2.INF

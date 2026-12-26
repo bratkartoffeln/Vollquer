@@ -41,7 +41,7 @@ def build(engine: Path, tracks: bool = False) -> None:
                         shutil.copyfile(source, dest / "strecken" / source.name)
             if not any((dest / "strecken").glob("*.vqt")):
                 raise FileNotFoundError("Bitte zuerst tools/import_levels.py ausführen")
-            for filename in ("cars.vqc", "handling.vqh", "panel.vqf", "instruments.vqa", "maps.vqa", "bolt.vqb", "drivers.vqa", "boost.wav", "crash.wav",
+            for filename in ("cars.vqc", "handling.vqh", "panel.vqf", "instruments.vqa", "maps.vqa", "places.vqa", "bolt.vqb", "drivers.vqa", "boost.wav", "crash.wav",
                              "bump.wav", "metal.wav", "00_redye.wav", "01_green.wav", "05_swosh.wav", "splash.wav", "splash.vqa", "return.vqa",
                              "tyres.vqa", "motors.vqa", "squash.wav", "spring.wav", "soot.vqa", "particles.vqa"):
                 source = output / "strecken" / filename

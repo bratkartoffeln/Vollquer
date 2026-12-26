@@ -351,6 +351,7 @@ def game_assets(original, output, moves=None, game=None):
     updates[output / "steering.vqa"] = physics.steering(exe)
     updates[output / "grip.vqa"] = physics.rival_grip(exe)
     updates[output / "pull.vqa"] = physics.rival_pull(exe)
+    updates[output / "places.vqa"] = physics.place_points(exe)
     updates[output / "order.vqa"] = physics.rival_order(exe)
     updates[output / "rivals.vqa"] = physics.rival_engine(exe)
     updates[output / "return.vqa"] = physics.return_curve(exe)

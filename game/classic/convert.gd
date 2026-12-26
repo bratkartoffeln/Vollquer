@@ -59,6 +59,7 @@ func _initialize() -> void:
 	rules.rival_steering = fleet.handling.rival_steering
 	rules.rival_grip = fleet.handling.rival_grip
 	rules.rival_pull = fleet.handling.rival_pull
+	rules.places = fleet.places
 	rules.rival_order = fleet.rival_order
 	rules.rival_engine = fleet.handling.rival_engine
 	rules.return_curve = fleet.return_curve

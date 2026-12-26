@@ -27,7 +27,7 @@ func run() -> void:
 	race.start()
 	var field := race.field
 	var panel := drive.hud.panel
-	check(panel.instruments.results.get_size()==Vector2i(320,384),"Ergebnisgrafiken")
+	check(panel.instruments.results.get_size()==Vector2i(320,552),"Ergebnisgrafiken")
 	check(panel.instruments.digit_widths.size()==12,"Schriftbreiten")
 	# Replay the finishing times from the six slots of the Canada race.
 	field.models.assign([5,9,6,1,3,4])

@@ -16,14 +16,15 @@ func read_file(path: String) -> bool:
 	if not file:
 		return false
 	var version := file.get_buffer(4).get_string_from_ascii()
+	var height := 552 if version=="VQP5" else 384
 	var size := 4+560+112+32+1024*512+7*(1+256*256*3)
-	if version in ["VQP2","VQP3","VQP4"]:
+	if version in ["VQP2","VQP3","VQP4","VQP5"]:
 		size += 267*84
-	if version in ["VQP3","VQP4"]:
-		size += 12+320*384
-	if version=="VQP4":
-		size += 140
-	if version not in ["VQP1","VQP2","VQP3","VQP4"] or file.get_length()!=size:
+	if version in ["VQP3","VQP4","VQP5"]:
+		size += 12+320*height
+	if version in ["VQP4","VQP5"]:
+		size += 420 if version=="VQP5" else 140
+	if version not in ["VQP1","VQP2","VQP3","VQP4","VQP5"] or file.get_length()!=size:
 		return false
 	windows = file.get_buffer(560).to_int32_array()
 	positions = file.get_buffer(112).to_int32_array()
@@ -35,19 +36,19 @@ func read_file(path: String) -> bool:
 		fills.append(file.get_8())
 		tables.append(Image.create_from_data(256,256,false,Image.FORMAT_RGB8,file.get_buffer(256*256*3)))
 	laurels = null
-	if version in ["VQP2","VQP3","VQP4"]:
+	if version in ["VQP2","VQP3","VQP4","VQP5"]:
 		laurels = Image.create_from_data(267,84,false,Image.FORMAT_R8,file.get_buffer(267*84))
 	results = null
 	digit_widths.clear()
-	if version in ["VQP3","VQP4"]:
+	if version in ["VQP3","VQP4","VQP5"]:
 		digit_widths = file.get_buffer(12)
 		for w in digit_widths:
 			if w<1 or w>16:
 				return false
-		results = Image.create_from_data(320,384,false,Image.FORMAT_R8,file.get_buffer(320*384))
+		results = Image.create_from_data(320,height,false,Image.FORMAT_R8,file.get_buffer(320*height))
 	cameras.clear()
-	if version=="VQP4":
-		cameras = file.get_buffer(140).to_float32_array()
+	if version in ["VQP4","VQP5"]:
+		cameras = file.get_buffer(420 if version=="VQP5" else 140).to_float32_array()
 		for value in cameras:
 			if not is_finite(value):
 				return false

@@ -4,7 +4,7 @@ extends Resource
 @export_range(1,9) var default_laps := 3
 const START_SECONDS := 200.0/36
 @export_range(0.5,8,0.001) var countdown_seconds := START_SECONDS
-@export var places := PackedInt32Array([10,6,4,3,2,1])
+@export var places := PackedInt32Array([10,7,5,3,2,1])
 @export_range(0.4,1.8,0.01) var rival_speed := 1.0
 @export var surface_grip := PackedFloat32Array()
 @export_range(0,3) var selected_class := 0
