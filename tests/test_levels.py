@@ -76,8 +76,9 @@ class LevelTests(unittest.TestCase):
         layers = []
         self.assertEqual(importer.geometry(files, layers=layers, interval=6), importer.geometry(files))
         data, = layers
-        self.assertEqual(struct.unpack_from("<4s6I", data), (b"VQS1", 1, 2, 0, 6, 1, 2))
+        self.assertEqual(struct.unpack_from("<4s6I", data), (b"VQS2", 1, 2, 0, 6, 1, 2))
         self.assertEqual(struct.unpack_from("<4H", data, 28), (0, 0, 0, 1))
+        self.assertEqual(data[-262144:-196608], files["shd"])
         self.assertEqual(data[-196608+3:-196608+6], bytes([20, 40, 60]))
         for bad in (dict(shd=b""), dict(conv=b"")):
             with self.assertRaises(ValueError):
@@ -94,6 +95,27 @@ class LevelTests(unittest.TestCase):
             self.assertEqual(marked, count)
             if count:
                 self.assertEqual(faces[0][0] >> 16, 300)
+
+    def test_smoke_uses_placement_and_follows_moving_actors(self):
+        files = fixture()
+        items = [(353, 2), (351, 2), (358, 1), (359, 1), (351, 1)]
+        plc = bytearray(files["plc"])
+        struct.pack_into("<I", plc, 0, 1+len(items))
+        model = files["msh"]
+        for i, (kind, count) in enumerate(items):
+            plc += struct.pack("<5i", len(files["msh"])//4, kind, i*10, 100, -20)
+            files["msh"] += struct.pack("<II", 4, count)+model[8:56+44*count]
+        files["plc"] = plc
+        files["pos"] = struct.pack("<6iII6i", -1, -1, -1, -1, -1, 1, 1, 0, *([0]*6))
+        data = importer.geometry(files)
+        # The two solid models stay in the terrain. The moving marker
+        # remains a degenerate triangle with a POS route, no static copy.
+        self.assertEqual(struct.unpack_from("<I", data, 8)[0], 7)
+        expected = b"".join(struct.pack("<I3f", kind, i*10*importer.XZ, 100*importer.Y, -20*importer.XZ)
+                            for i, (kind, _) in enumerate(items[:-1]))
+        self.assertIn(struct.pack("<II", 1, 4), data)
+        self.assertIn(expected, data)
+        self.assertNotIn(struct.pack("<I3f", 351, 40*importer.XZ, 100*importer.Y, -20*importer.XZ), data)
 
     def test_geometry_and_palette(self):
         data = importer.geometry(fixture())

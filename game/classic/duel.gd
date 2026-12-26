@@ -53,6 +53,7 @@ func _ready() -> void:
 		players[i].trails.other = players[1-i].trails
 		players[i].race.field.duel_car = players[1-i].car
 		players[i].weather.random.seed = seed_value
+		players[i].weather.mist.random.seed = seed_value
 	if players[1].weather.bolt:
 		players[1].weather.thunder.volume_db = -80
 		players[1].weather.crack.volume_db = -80

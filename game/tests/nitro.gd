@@ -94,12 +94,14 @@ func run() -> void:
 			await physics_frame
 		Input.action_press("boost")
 		var phases := 0
-		for j in 34:
+		for j in (56 if i==3 else 34):
 			await physics_frame
 			if i==3:
-				var bar := car.shell.get_node("Beacons")
+				var bar := car.shell.get_node("Beacons") as MeshInstance3D
 				if bar.visible:
-					phases |= 1 if bar.get_child(0).visible else 2
+					var frame := int(bar.get_instance_shader_parameter("beacon_frame"))
+					check((bar.position.x<0)==(frame<4),"Lichtposition")
+					phases |= 1<<frame
 		Input.action_release("boost")
 		await process_frame
 		if not drive.fx:
@@ -108,7 +110,7 @@ func run() -> void:
 		check(car.systems.boosting and drive.trails.stars.size()>=16,title+" Sternspur")
 		check(drive.trails.clouds.size()>=10 and drive.trails.clouds.size()<=200,title+" Anfahrwolke")
 		if i==3:
-			check(phases==3,"Beide Farben des Blaulichts")
+			check(phases==255,"Vier rote und vier blaue Masken")
 		if i==8:
 			check(car.shell.has_meta("stacks") and drive.trails.puffs.size()>=12,"Zwei Auspuffrohre mit Rauch")
 		print(title," | Sterne ",drive.trails.stars.size()," | Rauch ",drive.trails.puffs.size()," | Wolken ",drive.trails.clouds.size())

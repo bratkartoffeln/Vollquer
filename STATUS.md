@@ -92,6 +92,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.55 · Reifen, Nitro und Streckengrafik](reports/0.0.55/README.md) übernimmt die Lenkbewegung der Räder, getrennte Auslöser für Vorder- und Hinterachse, Reifenrauch und elf Nitrogeräusche. Spuren folgen der Reifenbreite. Schilder, Zugschatten, Instrumentenglas und Sternmasken wurden in Godot geprüft. Die Deckkraft der Effekte bleibt angenähert.
 
+[0.0.56 · Explosionen, Polizeilicht und Nebel](reports/0.0.56/README.md) nutzt die SHD-Indizes der Strecke für überlagerte Feuerbälle und Rauch. 66 Quellen erzeugen lokale Wolken. Der Grafikatlas enthält 68 Bild- und Schriftdateien und 31 Tabellen. Sehr dunkle Farbtöne, die Verdeckung und die Zufallsfolge können noch abweichen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

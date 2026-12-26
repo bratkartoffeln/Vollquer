@@ -556,9 +556,9 @@ def shading(files, pages, parts, selected, faces, actors, interval):
     colors = bytearray(3*65536)
     for channel in range(3):
         colors[channel::3] = files["shd"].translate(palette[channel::3])
-    header = struct.pack("<4s6I", b"VQS1", rows, faces, actors, interval, cycle, len(selected))
+    header = struct.pack("<4s6I", b"VQS2", rows, faces, actors, interval, cycle, len(selected))
     groups = b"".join(struct.pack("<HH", model, triangle) for model, triangle in selected)
-    return header + groups + frames + indices + files["conv"] + colors
+    return header + groups + frames + indices + files["conv"] + files["shd"] + colors
 
 
 def geometry(files, name=None, *, layers=None, interval=1, grid=None):
@@ -576,10 +576,13 @@ def geometry(files, name=None, *, layers=None, interval=1, grid=None):
     sources = []
     centers = [a for kind, gate, _, _ in parts if gate for a in gate]
     for section, (kind, gate, points, faces) in enumerate(parts):
+        # Windows reads the PLC origin even for visible models such as the
+        # Austrian jets. POS-driven sources travel with the actor instead.
+        if kind in (351, 353, 358, 359) and section not in motion:
+            x, y, z = struct.unpack_from("<3i", files["plc"], 12+20*section)
+            sources.append((kind, x*XZ, y*Y, z*XZ))
         # Single triangles at effect and sound origins are invisible markers.
         if len(faces) == 1 and (kind in (351, 358, 359) or 400 <= kind <= 413):
-            if kind in (351, 358, 359):
-                sources.append((kind, *points[0]))
             if section not in motion and not 408 <= kind <= 413:
                 continue
             points = [points[0]] * len(points)

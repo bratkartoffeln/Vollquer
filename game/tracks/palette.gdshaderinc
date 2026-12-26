@@ -3,7 +3,7 @@ uniform sampler2D indices : filter_nearest, repeat_disable;
 uniform sampler2D cube : filter_nearest, repeat_disable;
 uniform sampler2D shades : source_color, filter_nearest, repeat_disable;
 
-vec3 lookup_shade(int mask, vec2 screen_uv) {
+int background_index(vec2 screen_uv) {
 	// The compatibility renderer already supplies display-space RGB.
 	vec3 rgb = textureLod(background, screen_uv, 0.0).rgb;
 	if (!OUTPUT_IS_SRGB) {
@@ -12,6 +12,9 @@ vec3 lookup_shade(int mask, vec2 screen_uv) {
 	}
 	ivec3 cell = min(ivec3(63), (ivec3(round(clamp(rgb,0.0,1.0) * 255.0)) + 2) / 4);
 	int key = (cell.r * 64 + cell.g) * 64 + cell.b;
-	int base = int(round(texelFetch(cube, ivec2(key % 512, key / 512), 0).r * 255.0));
-	return texelFetch(shades, ivec2(base, mask), 0).rgb;
+	return int(round(texelFetch(cube, ivec2(key % 512, key / 512), 0).r * 255.0));
+}
+
+vec3 lookup_shade(int mask, vec2 screen_uv) {
+	return texelFetch(shades, ivec2(background_index(screen_uv), mask), 0).rgb;
 }
