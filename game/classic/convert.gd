@@ -38,6 +38,7 @@ func _initialize() -> void:
 	rules.surface_grip = fleet.handling.surfaces
 	rules.selected_class = fleet.selected_class
 	rules.unlocked_class = fleet.unlocked_class
+	rules.rival_grip = fleet.handling.rival_grip
 	rules.rival_pull = fleet.handling.rival_pull
 	rules.rival_order = fleet.rival_order
 	rules.rival_engine = fleet.handling.rival_engine

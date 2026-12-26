@@ -7,7 +7,8 @@ const RAIL_STEP := 2*STEP
 const UNIT := 0.021
 const STEP_UP := 35*UNIT
 const GRAVITY := 0.2
-const TRAVEL := preload("handling.gd").TRAVEL
+const Handling = preload("handling.gd")
+const TRAVEL := Handling.TRAVEL
 const NOSE_RATE := 0.01
 var corners := PackedVector3Array()
 var grid: Level.SurfaceGrid
@@ -92,6 +93,17 @@ func measure(at: Vector3, heading: float, scale: float) -> bool:
 			break
 		scale *= 0.5
 	return compact
+
+# Grounded cars share the flight probes, including the half-size pass.
+# Keep the approach's deck flag separate from these tyre samples.
+func tyres(motor: Handling, road: Vector3, heading: float, speed: float, dt: float) -> void:
+	if motor.road_phase>=1-1e-8:
+		motor.road_phase = maxf(0,motor.road_phase-floorf(motor.road_phase+1e-8))
+		var deck := upper
+		measure(road+Vector3.UP*(5*UNIT),heading,1+absf(speed)*3.6/220)
+		upper = deck
+		motor.read_road(codes)
+	motor.road_phase += dt/STEP
 
 func _probe(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, kmh: float, landing_y := -INF) -> bool:
 	var heights := PackedFloat64Array([0,0,0,0])

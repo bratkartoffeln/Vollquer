@@ -23,6 +23,7 @@ var origin_height := 0.0
 func setup(source: Handling, model: int, level: Level) -> void:
 	motor.slot = model
 	motor.rows = source.rows
+	motor.rival_grip = source.rival_grip
 	motor.rival_pull = source.rival_pull
 	motor.rival_engine = source.rival_engine
 	motor.curves = source.curves
@@ -118,10 +119,17 @@ func request(section: int, brake: bool, disabled: bool, ramp: bool, preference: 
 		return false
 	return ramp or (sight>3 and curve<1.07+0.13*preference and absf(steering)<3+5*preference)
 
+func traction() -> float:
+	return motor.longitudinal(motor.road_mean)*9.81
+
 func accelerate(dt: float, speed: float, target: float, brake: int, pace: float) -> float:
 	var pull := motor.advance(dt,speed,throttle)
 	if turbo.active:
 		pull += motor.turbo_pull(speed,turbo,true)
+	var grip := traction()
 	if speed>target:
-		return move_toward(speed,target,dt*(18+brake*0.2))
-	return minf(target,speed+dt*(minf(pull,54 if turbo.active else 51)*pace-0.15))
+		return move_toward(speed,target,dt*minf(18+brake*0.2,grip*motor.class_grip))
+	var acceleration := minf(pull*pace,grip)
+	if motor.rival_grip.is_empty():
+		acceleration = minf(pull,54 if turbo.active else 51)*pace
+	return minf(target,speed+dt*(acceleration-0.15))

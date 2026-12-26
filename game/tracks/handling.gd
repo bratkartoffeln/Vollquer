@@ -13,11 +13,15 @@ var speed_scales := PackedFloat32Array()
 var acceleration_scales := PackedFloat32Array()
 
 var rival_engine := PackedFloat32Array()
+var rival_grip := PackedFloat32Array()
 var rival_pull := PackedInt32Array()
 var correction := 0
 var field_size := 1
 var cpu := false
 var curves: Array[PackedInt32Array] = []
+var road_mean := 0.4
+var rear_code := -1
+var road_phase := 1.0
 var class_speed := 1.3
 var class_grip := 1.3
 var steering_rows := PackedVector3Array()
@@ -76,6 +80,23 @@ func select_class(skill: int) -> void:
 	correction = rival_pull[11*skill+slot] if cpu and rival_pull.size()==44 else 0
 	class_speed = 1.3 if rival_engine.is_empty() else rival_engine[17+skill]
 	class_grip = 1.3 if rival_engine.is_empty() else rival_engine[21+skill]
+	if cpu and not rival_grip.is_empty():
+		class_grip = rival_grip[1+11*skill+slot]
+
+# 0x42597b. Only a complete set of road codes refreshes the mean.
+# A barrier under a single corner must not change all four tyres.
+func read_road(codes: PackedInt32Array) -> void:
+	rear_code = codes[0]%10 if codes[0]>=0 and codes[0]<30 else -1
+	var total := 0.0
+	for code in codes:
+		if code<0 or code>=30:
+			return
+		total += surfaces[code%10]
+	road_mean = total*0.25
+
+func longitudinal(surface: float) -> float:
+	var coefficient := rival_grip[0] if cpu and not rival_grip.is_empty() else rows[slot][0]
+	return surface*coefficient
 
 func load_file(path: String) -> bool:
 	if not FileAccess.file_exists(path):
@@ -116,7 +137,10 @@ func reference_row() -> PackedFloat32Array:
 	return rows[5] if bus_reference.is_empty() else bus_reference
 
 func grip(code: int) -> float:
-	return (class_grip/1.3)*surfaces[code]*rows[slot][0]/(surfaces[1]*reference_row()[0])
+	return relative_grip(surfaces[code])
+
+func relative_grip(surface: float) -> float:
+	return (class_grip/1.3)*longitudinal(surface)/(surfaces[1]*reference_row()[0])
 
 # The two interior tangents are secants through the neighbouring knots.
 # Windows stores tangents and polynomial coefficients as single precision,
@@ -244,6 +268,9 @@ var phase := 0.0
 var pull := 0.0
 
 func reset() -> void:
+	road_mean = 0.4
+	rear_code = -1
+	road_phase = 1.0
 	engine_phase = 0
 	engine_load = 0
 	dial = 0

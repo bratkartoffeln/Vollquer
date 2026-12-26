@@ -79,6 +79,19 @@ def rival_pull(data):
     return struct.pack("<44i", *(values[skill*11+rank] for skill in range(4) for rank in ranks))
 
 
+def rival_grip(data):
+    """CPU drivers use slot 11 for acceleration and a ranked lateral factor."""
+    if len(data) < 0x98248+44:
+        raise ValueError("Fehlende Gegnerhaftung")
+    longitudinal, = struct.unpack_from("<d", data, LAYOUTS[0][0]+11*8)
+    ranks = struct.unpack_from("<11i", data, 0x98248)
+    lateral = struct.unpack_from("<44d", data, 0x980e8)
+    if sorted(ranks) != list(range(11)) or not 0.25 <= longitudinal <= 3 \
+            or not all(0.5 <= v <= 2 for v in lateral):
+        raise ValueError("Ungültige Gegnerhaftung")
+    return struct.pack("<45f", longitudinal, *(lateral[skill*11+rank] for skill in range(4) for rank in ranks))
+
+
 def rival_engine(data):
     """The AI branch of the German Windows game selects the twelfth motor."""
     base = LAYOUTS[0][0]
