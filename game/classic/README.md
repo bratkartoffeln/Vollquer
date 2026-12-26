@@ -10,6 +10,8 @@ Bei einem verfehlten Sprung zählt der Abschnitt der Absprungrampe. Bei einem St
 
 ## Spiel anpassen
 
+- Unter geometry liegen die Ressourcen mit der Endung _layers.res. Ticks Per Frame zählt Schritte zu je 1/36 Sekunde pro Texturbild. In der Karibik ergeben zwei Schritte 18 Bilder pro Sekunde. Die Felder Masks, Conversion und Colors enthalten die Originalindizes, die Farbumrechnung und die Schattierungsfarben. Die Zuordnung zu den Flächen hängt von der Reihenfolge der Dreiecke und beweglichen Objekte ab. Nach einem Umbau dieser Reihenfolge die Strecke neu konvertieren.
+
 - Die Gischt verwendet elf Bilder mit je 64 × 64 Pixeln untereinander in assets/splash.png und den Aufprallton assets/splash.wav. Die Form und die Bildfolge stehen in tracks/splash.gd. Die Gischt erscheint bei Flugkontakt mit der Wasserfläche 131. Der Fahrer, die Gegner und beide Ansichten im Duell sehen denselben Ablauf.
 
 - In classic/rules.tres legt Return Curve mit 201 aufsteigenden oder gleichen Werten von 0 bis 199 den horizontalen Verlauf der Rückkehr fest. Ein leeres Feld verwendet eine geglättete Ersatzkurve. Die Abschnitte und die Ausrichtung sind in der jeweiligen Strecke gespeichert.

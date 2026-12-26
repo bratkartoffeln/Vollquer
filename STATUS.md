@@ -52,6 +52,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.35 · Wasserunfälle](reports/0.0.35/README.md) trennt Gischt und Explosion anhand der Kontaktfläche, liest die Bildfolge und den Wasserklang aus den lokalen Daten und prüft beim Absetzen die Kanten mit ganzzahligen Kartenkoordinaten. Die Karibikmessung bestätigt den seitlichen Versatz um 90 cm. Die Darstellung der Wasseroberfläche weicht noch vom Original ab.
 
+[0.0.36 · Streckenfarben und Animationen](reports/0.0.36/README.md) nutzt auf allen sieben Strecken die Schattierungstabellen für 3.594 Dreiecke und liest die Bildfolgen aus den Abschnitten vom Typ 250. Die Karibikprüfung zeigt 16 verschiedene Wellenbilder und die anschließende Wiederholung. Überschneidungen mehrerer durchscheinender Flächen bleiben angenähert.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

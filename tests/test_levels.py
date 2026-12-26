@@ -36,6 +36,44 @@ def archive(path, levels):
 
 
 class LevelTests(unittest.TestCase):
+    def test_shading_palette_roundtrip(self):
+        palette = bytes(8)+bytes(component for n in range(256) for component in ((n//64)*4, (n%64)*4, 0))
+        cube = bytearray(64**3)
+        for i in range(256):
+            cube[i*64] = i
+        self.assertEqual(importer.match_palette(palette, [bytes(64**3), cube]), cube)
+        with self.assertRaises(ValueError):
+            importer.match_palette(palette, [bytes(64**3)])
+        with self.assertRaises(ValueError):
+            importer.match_palette(palette, [cube[:-1]])
+
+    def test_animation_tiles_preserve_phase_and_repetitions(self):
+        def frame(page, u):
+            return (17, 0, 0, 0, u, 0, 0, 0, 0, 0, 0, page)
+        a, b = frame(0, 256), frame(1, 16384+256)
+        cycle, data = importer.frame_map([(250, None, [], [a, a, b, b])], 1)
+        self.assertEqual(cycle, 4)
+        self.assertEqual([data[i*128] for i in range(4)], [0, 0, 5, 5])
+        self.assertEqual([data[i*128+10] for i in range(4)], [5, 5, 0, 0])
+        with self.assertRaises(ValueError):
+            importer.frame_map([(250, None, [], [frame(4, 0)])], 1)
+
+    def test_mask_is_separate_from_surface_and_collision_data(self):
+        files = fixture()
+        mesh = bytearray(files["msh"])
+        struct.pack_into("<I", mesh, 56, 1 << 16 | 19)
+        struct.pack_into("<I", mesh, 100, 1 << 16 | 23)
+        files.update(msh=mesh, shd=bytes(range(256))*256, conv=bytes(64**3))
+        layers = []
+        self.assertEqual(importer.geometry(files, layers=layers, interval=6), importer.geometry(files))
+        data, = layers
+        self.assertEqual(struct.unpack_from("<4s6I", data), (b"VQS1", 1, 2, 0, 6, 1, 2))
+        self.assertEqual(struct.unpack_from("<4H", data, 28), (0, 0, 0, 1))
+        self.assertEqual(data[-196608+3:-196608+6], bytes([20, 40, 60]))
+        for bad in (dict(shd=b""), dict(conv=b"")):
+            with self.assertRaises(ValueError):
+                importer.geometry({**files, **bad}, layers=[])
+
     def test_traffic_contact_flags(self):
         files = fixture()
         for labels, disabled, count in [([79, 80], True, 0), ([300, 300], False, 0),

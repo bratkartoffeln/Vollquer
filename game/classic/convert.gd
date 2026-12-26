@@ -127,6 +127,14 @@ func course(level: Level, title: String) -> void:
 	level.surface_ids = level.surfaces
 	var base := "res://geometry/"+title
 	save(level.paint,base+".tres")
+	var layer_path := Level.source_folder.path_join(title+".vqs")
+	if FileAccess.file_exists(layer_path):
+		var layers := Level.Layers.new()
+		if not layers.read(layer_path):
+			push_error("Ungültige Schattierung "+title)
+			failed = true
+		else:
+			save(layers,base+"_layers.res")
 	var i := 0
 	for child in level.get_children():
 		i += 1

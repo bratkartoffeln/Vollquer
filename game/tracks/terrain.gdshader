@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled;
 
+#include "tiles.gdshaderinc"
 uniform sampler2D atlas : source_color, filter_nearest, repeat_disable;
 uniform vec3 driver;
 uniform vec2 heading;
@@ -10,6 +11,9 @@ varying vec3 world;
 
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	if (UV.x >= 0.0) {
+		UV = frame_uv(UV, textureSize(atlas, 0));
+	}
 }
 
 void fragment() {

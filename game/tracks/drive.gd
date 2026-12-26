@@ -129,6 +129,7 @@ func choose(i: int, mirror := false) -> bool:
 		level.free()
 	level = next
 	level.course_index = i
+	level.setup_layers(i)
 	free_line = Line.new(level.route,level)
 	free_distance = 0
 	add_child(level)
@@ -765,6 +766,7 @@ func _process(dt: float) -> void:
 		level.paint.set_shader_parameter("heading",Vector2(pose.basis.z.x,pose.basis.z.z).normalized())
 		level.paint.set_shader_parameter("overview",overview)
 		level.paint.set_shader_parameter("mist",weather.fog)
+		level.update_layers()
 		fx.muted = overview or inspect_car or race.state in [Competition.PAUSED,Competition.RESULTS,Competition.MENU]
 		fx.update(car,dt,returning!=null and returning.water)
 	hud.hazard = ""

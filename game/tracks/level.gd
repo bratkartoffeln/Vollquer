@@ -9,6 +9,10 @@ const Circuit = preload("../drive/circuit.gd")
 const FILES := ["canada","usa","carib","brazil","austria","iceland","japan"]
 const TITLES := ["Kanada","USA","Karibik","Brasilien","Österreich","Island","Japan"]
 var paint := ShaderMaterial.new()
+const Layers = preload("layers.gd")
+var layers: Layers
+var shade: ShaderMaterial
+var texture_frame := -1
 var points := PackedVector3Array()
 var angles := PackedFloat32Array()
 var lips := PackedVector3Array()
@@ -299,6 +303,45 @@ func build(index: int, mirror := false) -> bool:
 	terrain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(terrain)
 	return true
+
+func setup_layers(index: int) -> void:
+	var models: Array[MeshInstance3D] = []
+	for child in get_children():
+		if child is MeshInstance3D and child.material_override==paint:
+			models.append(child)
+			break
+	if models.is_empty():
+		return
+	if native():
+		var file: String = "res://geometry/"+FILES[index]+"_layers.res"
+		if ResourceLoader.exists(file):
+			layers = load(file) as Layers
+	else:
+		var file := path(index).get_basename()+".vqs"
+		if FileAccess.file_exists(file):
+			layers = Layers.new()
+			if not layers.read(file):
+				layers = null
+	if not layers:
+		return
+	for actor in actors:
+		models.append(actor.get_child(0) as MeshInstance3D if actor.get_child_count() else null)
+	shade = layers.apply(models,paint)
+	if not shade:
+		push_warning("Schattierung passt nicht zur Streckengeometrie")
+		return
+	update_layers()
+
+func update_layers() -> void:
+	if not shade:
+		return
+	for key in ["driver","overview"]:
+		shade.set_shader_parameter(key,paint.get_shader_parameter(key))
+	var frame := layers.frame_at(clock)
+	if frame!=texture_frame and layers.frames.get_height()>1:
+		texture_frame = frame
+		paint.set_shader_parameter("frame",frame)
+		shade.set_shader_parameter("frame",frame)
 
 func flight_shapes(vertices: PackedVector3Array) -> bool:
 	if contact_ids.is_empty():
