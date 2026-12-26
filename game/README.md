@@ -103,7 +103,7 @@ Optional im Projektordner ausführen. Gib den Pfad zur deutschen Windows- oder 3
 python3 tools/import_physics.py /pfad/zur/Blei_win.exe
 ```
 
-Die Datei `build/strecken/handling.vqh` ergänzt die importierten Fahrzeuge um Fahrwerte und Belaghaftung. Ohne diese Datei bleiben die Profile aus 0.0.12 aktiv. `--tracks` nimmt auch die Fahrwerte ins lokale Paket auf. [Messwerte und Annahmen](../reports/0.0.13/README.md)
+Die Datei `build/strecken/handling.vqh` ergänzt die importierten Fahrzeuge um Fahrwerte und Belaghaftung. Ohne diese Datei bleiben die Profile aus 0.0.12 aktiv. `--tracks` nimmt auch die Fahrwerte ins lokale Paket auf. Ein erneuter Import ergänzt ab 0.0.16 die Rückwärtskennlinien und die individuelle Turboaufladung. [Messwerte und Annahmen](../reports/0.0.16/README.md)
 
 ## Linux-Demo
 

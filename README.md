@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 26.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.16 · [Klassik-Fahrphysik](reports/0.0.16/README.md)** – Die elf Wagen nutzen ihre eigenen Kennlinien für beide Vorwärtsgänge und den Rückwärtsgang. Der neue Fahrtest prüft die erste Rechtskurve in Kanada, Bremsen, Ausrollen und Turbo.
+
 **0.0.15 · [Eigenständiges Godot-Projekt](reports/0.0.15/README.md)** – Öffne nach der Konvertierung `build/Klassik-Godot/project.godot` in Godot 4.8. F5 öffnet das Spiel. F6 startet die geöffnete Strecke oder das gewählte Auto direkt. Die [Anleitung zum Anpassen](game/classic/README.md) beschreibt Regeln, Fahrzeuge und Strecken.
 
 **0.0.14 · [Klassik und Rennserie](reports/0.0.14/README.md)** – Für die vollständige Windows-Fassung aus dem eigenen Archiv einmal `python3 tools/local_game.py ~/Downloads/BLEIFUSS.FUN.tar.gz` ausführen und danach `build/ignition/Bleifuss-Fun` starten. Die separate Godot-Fassung öffnet mit `godot --path game -- --import --serie` das Rennmenü mit vier Einzelspielermodi. [Einrichtung und Steuerung](game/README.md#klassik-und-rennserie).

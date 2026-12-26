@@ -8,6 +8,8 @@ extends Node3D
 @export_range(0.25,2.5,0.01) var speed_scale := 1.0
 @export var idle: AudioStreamWAV
 @export var revs: AudioStreamWAV
+@export_range(0.01,5,0.01) var turbo_charge := 0.4
+@export var reverse_gear := PackedVector2Array()
 @export var low_gear := PackedVector2Array()
 @export var high_gear := PackedVector2Array()
 
@@ -19,7 +21,10 @@ func _ready() -> void:
 
 func driving_row() -> PackedFloat32Array:
 	var row := PackedFloat32Array([grip,mass_kg,turbo])
-	for curve: PackedVector2Array in [low_gear,high_gear]:
+	var gears := [low_gear,high_gear]
+	if not reverse_gear.is_empty():
+		gears.append(reverse_gear)
+	for curve: PackedVector2Array in gears:
 		if curve.size()!=4 or curve[0].x != 0:
 			return PackedFloat32Array()
 		for i in curve.size():
@@ -27,4 +32,6 @@ func driving_row() -> PackedFloat32Array:
 				return PackedFloat32Array()
 			row.append(curve[i].x)
 			row.append(curve[i].y)
+	if not reverse_gear.is_empty():
+		row.append(turbo_charge)
 	return row

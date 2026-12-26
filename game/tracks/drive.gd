@@ -144,6 +144,7 @@ func spawn(i: int) -> void:
 		if fleet.physical:
 			fleet.handling.slot = model-3
 			car.handling = fleet.handling
+			car.systems.refill_rate = car.handling.refill_rate()
 		fleet.body(car,model-3)
 	else:
 		art.body(car)
@@ -461,7 +462,7 @@ func _process(dt: float) -> void:
 			panel.rank = race.field.order.find(0)+1 if race.mode != Competition.TRIAL else 0
 			panel.warning = race.field.line.sign_at(race.field.progress[0],car.linear_velocity,level.lips)
 		panel.reverse = car.reversing
-		panel.high = hud.speed >= 100
+		panel.high = car.gear == 2 if car.handling else hud.speed >= 100
 		panel.rpm = clampf(car.rpm/7500.0,0,1)
 		panel.effects(camera,car.systems.crash_position,-1 if car.visible else car.systems.tick-car.systems.exploded_at,weather.spray)
 	hud.queue_redraw()

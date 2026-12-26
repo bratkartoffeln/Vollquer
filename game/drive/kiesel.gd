@@ -197,20 +197,24 @@ func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 
 func drive_input(dt: float, gas: float, brake: float, steer: float, handbrake: bool) -> void:
 	var forward := -linear_velocity.dot(global_basis.z)
+	if handling and gas > 0 and reversing:
+		reversing = false
+		reverse_time = 0.0
 	if reversing:
 		if gas == 0 and brake == 0:
 			reversing = false
 			reverse_time = 0.0
 	elif brake > 0.1 and gas == 0 and absf(forward) < 2.0 / 3.6:
 		reverse_time += dt
-		if reverse_time >= 0.35:
+		if reverse_time >= (0.12 if handling else 0.35):
 			reversing = true
 			gear = 1
 			shift_left = 0
 	else:
 		reverse_time = 0.0
 	if reversing:
-		step(dt, -0.5 * brake if forward > -9 else 0.0, gas, steer, handbrake)
+		var reverse_gas := -brake if handling else (-0.5*brake if forward > -9 else 0.0)
+		step(dt,reverse_gas,gas,steer,handbrake)
 	else:
 		step(dt, gas, brake, steer, handbrake)
 
@@ -219,6 +223,10 @@ func step(dt: float, gas: float, brake: float, steer: float, handbrake: bool = f
 	delta_time += dt
 	var centering := steering * (steer - steering) < 0
 	var arcade := systems != null and systems.arcade
+	if handling and arcade and model == EASY:
+		steering = move_toward(steering,steer,dt/(0.10 if centering else 0.21))
+		_classic(dt,gas,brake,handbrake)
+		return
 	var response := 0.075 if centering else 0.115
 	steering = move_toward(steering, steer, dt / (response*0.68 if arcade else response))
 	var speed := -linear_velocity.dot(global_basis.z)
@@ -257,7 +265,6 @@ func step(dt: float, gas: float, brake: float, steer: float, handbrake: bool = f
 	shift_left = maxi(0, shift_left - 1)
 	contacts = 0
 	var rolling := 0.0
-	var sum_grip := 0.0
 	for i in 4:
 		var w := wheels[i]
 		var front := i < 2
@@ -291,10 +298,6 @@ func step(dt: float, gas: float, brake: float, steer: float, handbrake: bool = f
 			rolling += 0.029 if loose else 0.012
 			var profile := 1.12 if systems and loose and systems.tick < systems.grip_until else 1.0
 			var grip := systems.lateral() if systems else 1.0
-			if handling:
-				var coef := handling.grip(w.get_collider().get_meta("surface_code",0))
-				sum_grip += coef
-				grip *= coef
 			if profile != 1.0 or grip != 1.0:
 				var tire: Vector2 = w.force_vector if w is Easy else Vector2(w.force_vec.x,w.force_vec.y)
 				var correction_force := w.global_basis.x*tire.x*(profile*grip-1)+w.global_basis.z*tire.y*(profile-1)
@@ -303,12 +306,92 @@ func step(dt: float, gas: float, brake: float, steer: float, handbrake: bool = f
 				_corner(w,loose,speed,profile,grip)
 		elif (w.force_vector if w is Easy else w.force_vec).length_squared() > 0.000001:
 			airborne_force = true
-	if handling and contacts:
-		road_grip = sum_grip/contacts
 	if arcade and contacts >= 2 and speed >= -0.5:
 		_arcade(dt,gas,brake,handbrake,speed,rolling)
 	apply_central_force(-linear_velocity * linear_velocity.length() * 0.5 * 1.225 * drag_area * (0.7 if systems and systems.tick < systems.wind_until else 1.0))
 	apply_central_force(-global_basis.z * clampf(speed, -1, 1) * mass * 9.8 * rolling / 4)
+
+# Imported cars keep the ray suspension and Jolt collisions. Only one model
+# supplies the tyre forces. Mixing the five-speed drivetrain into these curves
+# changed both the turn radius and the speed after releasing the throttle.
+func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
+	before_velocity = linear_velocity
+	before_spin = angular_velocity
+	before_position = global_position
+	var forward := -global_basis.z.slide(Vector3.UP).normalized()
+	var velocity := linear_velocity.slide(Vector3.UP)
+	var speed := velocity.dot(forward)
+	var pace := velocity.length()
+	contacts = 0
+	road_grip = 0
+	for i in 4:
+		var wheel := wheels[i] as Easy
+		wheel.steer(-steering if i < 2 else 0.0,deg_to_rad(28))
+		wheel.force_raycast_update()
+		wheel.last_collider = wheel.get_collider()
+		if wheel.is_colliding():
+			wheel.last_collision_point = wheel.get_collision_point()
+			wheel.last_collision_normal = wheel.get_collision_normal()
+			road_grip += handling.grip(wheel.last_collider.get_meta("surface_code",0))
+			contacts += 1
+			wheel.spin = 0.0 if handbrake and i >= 2 else speed/radius
+		wheel.process_suspension(0,dt)
+		if wheel.is_colliding() and wheel.spring_force > 0:
+			apply_force(wheel.last_collision_normal*wheel.spring_force,wheel.last_collision_point-global_position)
+	if contacts:
+		road_grip /= contacts
+	if contacts < 2:
+		return
+	var grip := road_grip*systems.lateral()*contacts/4.0
+	if systems.tick < systems.grip_until:
+		grip *= 1.12
+	# Stay in low through the first plateau. Downshift below it, with hysteresis.
+	var threshold := handling.low_speed()
+	if speed < threshold*0.75 or reversing:
+		gear = 1
+		shift_left = 0
+	elif gear == 1 and speed > threshold*0.91:
+		shift_left += 1
+		if shift_left >= roundi(0.57*HZ) or speed > threshold*1.04:
+			gear = 2
+			shift_left = 0
+	else:
+		shift_left = 0
+	rpm = lerpf(950,6800,clampf(absf(speed)/(threshold if gear == 1 else handling.max_speed()),0,1))
+	var pull := handling.acceleration(absf(speed),gear == 2,reversing)
+	var drive := gas*pull*systems.factor(0)
+	if brake > 0:
+		drive = 0.0
+	if systems.boosting and brake == 0 and not reversing:
+		drive += handling.boost()*(1-smoothstep(handling.max_speed(),handling.max_speed()+14,speed))
+	var braking := brake*51.0*systems.factor(2)
+	if handbrake:
+		braking += 22.0
+		drive = 0.0
+	var drag := 0.15 if gas != 0 or systems.boosting else 5.0+pace*0.20
+	if speed > handling.max_speed() and not systems.boosting:
+		drag += (speed-handling.max_speed())*2.0
+	if systems.tick < systems.wind_until:
+		drag *= 0.7
+	var pivot := handbrake and pace > 8 and absf(steering) > 0.18
+	slide = move_toward(slide,1.0 if pivot else 0.0,dt*(7 if pivot else 3.5))
+	var turn := steering*minf(2.45,94.0/maxf(1,pace))*smoothstep(0,6,absf(speed))
+	# Extra grip mainly arrests sideslip, with diminishing returns on steering lock.
+	var response := sqrt(grip) if grip < 1 else pow(grip,0.2)
+	var yaw := -turn*signf(speed)*response*(1+0.35*slide)
+	apply_torque(Vector3.UP*inertia.y*(yaw-angular_velocity.y)*16.0)
+	# Rotate the horizontal velocity towards the nose, conserving its magnitude.
+	# Let the rear step out under the handbrake or on a slippery surface.
+	var nose := forward if speed >= 0 else -forward
+	var slip := velocity.signed_angle_to(nose,Vector3.UP)
+	var follow := lerpf(15.0,3.8,slide)*grip
+	var limit := lerpf(112.0,48.0,slide)*grip/maxf(1,pace)
+	var rotation_step := clampf(slip*follow,-limit,limit)*dt
+	var scrub := absf(steering)*smoothstep(20,46,pace)*10.0+absf(slip)*5.0
+	var deceleration := drag+(scrub+braking)*minf(grip,1.15)
+	var target := velocity.rotated(Vector3.UP,rotation_step).move_toward(Vector3.ZERO,dt*deceleration)
+	target += forward*drive*dt*minf(1.0,grip)
+	apply_central_force((target-velocity)*mass/dt)
 
 # Add a ground-limited turning force at the centre of mass. Wheel forces,
 # suspension and collisions still run on every tick. No route or position input.
@@ -328,7 +411,7 @@ func _arcade(dt: float, gas: float, brake: float, handbrake: bool, speed: float,
 	var radius_factor := 1.06 if stock_id == "V01" else (0.95 if stock_id == "V03" else 1.0)
 	var lateral_limit := 29.0
 	if ratings != Vector4.ZERO:
-		grip *= road_grip if handling else 0.72+0.04*ratings.w
+		grip *= 0.72+0.04*ratings.w
 		lateral_limit = 54.0
 		radius_factor = 1.10
 	var turn := steering*minf(2.0,lateral_limit/maxf(1,speed))*radius_factor
@@ -356,17 +439,11 @@ func _arcade(dt: float, gas: float, brake: float, handbrake: bool, speed: float,
 		thrust *= 1.0-0.86*smoothstep(27,32,speed)+0.34*smoothstep(34,37,speed)
 		drive = gas*thrust*(0.6+0.05*ratings.x)*(1-smoothstep(top-5,top,speed))
 		var surge := 11+ratings.y*1.6
-		if handling:
-			top = handling.max_speed()
-			drive = gas*handling.acceleration(speed)
-			surge = handling.boost()
 		if systems.boosting and brake < 0.1:
 			drive += surge*(1-smoothstep(top,top+14,speed))
 		elif speed > top:
 			drive -= minf(14,(speed-top)*3)
-		if handling:
-			drive *= minf(1,road_grip)
-		stop += 28.0*brake*amount*(minf(1,road_grip) if handling else 1.0)
+		stop += 28.0*brake*amount
 		scrub *= 1.6
 	apply_central_force(forward*mass*contacts/4.0*(drive*systems.factor(0)*surface-scrub-stop))
 
