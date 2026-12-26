@@ -16,3 +16,5 @@
 # Private editable Godot conversion
 /build/Klassik-Godot*/
 /build/Klassik-Godot*.zip
+
+/build/Grafikatlas*/

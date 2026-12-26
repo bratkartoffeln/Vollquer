@@ -34,8 +34,7 @@ class Plume:
 		return (width+growth*age)*0.045/1024
 
 var plumes: Array[Plume] = []
-var spray := PackedVector3Array()
-var fog := 0.0
+var mist := preload("mist.gd").new()
 var enabled := true
 var struck := 0
 var storm := PackedVector3Array()
@@ -73,13 +72,10 @@ static func bolt_model() -> ArrayMesh:
 	return model
 
 func setup(level: Level, index: int) -> void:
+	mist.setup(level)
 	for i in level.sources.size():
-		var kind := level.source_types[i]
-		var point := level.sources[i]
-		if kind == 358 or (index == 5 and kind in [351,359]) or (index == 3 and kind == 359):
-			spray.append(point)
-		elif kind == 301 and index == 0:
-			storm.append(point)
+		if level.source_types[i]==301 and index==0:
+			storm.append(level.sources[i])
 	if index == 5:
 		for actor in level.actors:
 			if actor.kind == 305:
@@ -177,19 +173,16 @@ func hit(pose: Transform3D, box: AABB) -> bool:
 			return true
 	return false
 
-func advance(car: Car, clock: float, dt: float, drivers: PackedVector3Array) -> void:
-	var density := 0.0
-	for p in spray:
-		var rel := car.position-p
-		rel.y *= 0.6
-		density = maxf(density,1-smoothstep(6,23,rel.length()))
-	fog = move_toward(fog,density,dt*1.6)
+func advance(car: Car, clock: float, _dt: float, drivers: PackedVector3Array) -> void:
 	var next := floori(clock*Moving.FPS+0.00001)
-	if next == frame or (not bolt and vents.is_empty()):
+	if next==frame:
 		return
+	mist.advance(frame,next,car.position,enabled)
 	if not vents.is_empty():
 		_smoke(next)
 	frame = next
+	if not bolt and vents.is_empty():
+		return
 	if not enabled:
 		remaining = 0
 		if bolt:

@@ -12,6 +12,7 @@ const SPARK := 26.0/36.0
 const Nitro = preload("nitro.gd")
 var sparks_map: Texture2D
 var spark_shader: ShaderMaterial
+var beacon_shader: ShaderMaterial
 var dust_shader: ShaderMaterial
 const LIMIT := 700
 const Explosion = preload("explosion.gd")
@@ -93,14 +94,19 @@ static func particle_masks() -> Image:
 		return null
 	return Image.create_from_data(256,896,false,Image.FORMAT_R8,FileAccess.get_file_as_bytes(file))
 
-func bind_palette(shade: ShaderMaterial) -> void:
+func bind_palette(shade: ShaderMaterial, remap: Image) -> void:
+	beacon_shader = null
 	flashes = null
 	smoke_shader = null
 	spark_shader = null
 	if not shade or not masks:
 		return
 	flashes = ShaderMaterial.new()
-	flashes.shader = preload("fire.gdshader")
+	if remap:
+		flashes.shader = preload("fire.gdshader")
+		flashes.set_shader_parameter("remap",ImageTexture.create_from_image(remap))
+	else:
+		flashes.shader = preload("spark.gdshader")
 	flashes.render_priority = 1
 	smoke_shader = ShaderMaterial.new()
 	smoke_shader.shader = preload("shade.gdshader")
@@ -114,7 +120,12 @@ func bind_palette(shade: ShaderMaterial) -> void:
 		spark_shader = ShaderMaterial.new()
 		spark_shader.shader = preload("spark.gdshader")
 		spark_shader.set_shader_parameter("indices",sparks_map)
+		for key in ["cube","shades"]:
+			spark_shader.set_shader_parameter(key,shade.get_shader_parameter(key))
 		spark_shader.render_priority = 1
+		beacon_shader = spark_shader.duplicate()
+		beacon_shader.set_shader_parameter("beacon",true)
+		beacon_shader.render_priority = 2
 
 func setup(sheet: Texture2D) -> void:
 	var atlas := spark_masks()
@@ -247,7 +258,7 @@ func sample(car: Car, input: Frame, box: AABB) -> void:
 			car.flight.landing_dust,input.tick==car.systems.kicked_at)
 		car.flight.landing_dust = false
 	if car.shell:
-		Nitro.lights(car.shell,car.systems.boosting,input.tick)
+		Nitro.lights(car.shell,car.systems.boosting,car.systems.energy,beacon_shader)
 	if car.systems.boosting:
 		turbo(car.transform.translated_local(Vector3.DOWN*car.height),box,input.tick,car.shell,velocity)
 
@@ -406,6 +417,8 @@ func _process(_dt: float) -> void:
 	if not camera:
 		return
 	batch.clear_surfaces()
+	if weather and smoke_shader:
+		_draw_mist(camera)
 	_draw_clouds(clouds,now,camera)
 	_draw_trails(marks,stars,now,camera)
 	_draw_chips(chips,now,camera)
@@ -419,6 +432,62 @@ func _process(_dt: float) -> void:
 		_draw_chips(other.chips,other.now,camera)
 		_draw_soot(other.puffs,other.now,camera)
 		_draw_bursts(other.explosions,camera)
+
+	if flashes and flashes.shader==preload("fire.gdshader"):
+		_composite(camera)
+
+# A screen texture in Godot captures only the opaque scene. Composite the
+# visible explosion layers in a single pass so each sees its predecessor.
+func _collect(pool: Explosion, camera: Camera3D, layers: Array, screen: Rect2) -> void:
+	for puff in pool.sprites:
+		var age := pool.clock-puff.born
+		var point := terrain*puff.point(age)
+		var depth := -camera.global_basis.z.dot(point-camera.global_position)
+		if depth<=camera.near or point.distance_squared_to(camera.global_position)>6400:
+			continue
+		var width := (puff.width+puff.growth*age)*Explosion.SCALE.x*0.25
+		var center := camera.unproject_position(point)
+		var pixels := camera.unproject_position(point+camera.global_basis.x*width).x-center.x
+		var size := Vector2(1,1.2)*pixels
+		var rect := Rect2(center-size*0.5,size)
+		if not rect.intersects(screen):
+			continue
+		var tile := puff.tile(age)
+		if puff.kind==Explosion.EMBER:
+			tile += 16
+		elif puff.kind==Explosion.DARK:
+			tile += 48
+		layers.append([depth,rect,tile])
+
+func _composite(camera: Camera3D) -> void:
+	if explosions.sprites.is_empty() and (not is_instance_valid(other) or other.explosions.sprites.is_empty()):
+		return
+	var screen := get_viewport().get_visible_rect()
+	var layers := []
+	_collect(explosions,camera,layers,screen)
+	if is_instance_valid(other):
+		_collect(other.explosions,camera,layers,screen)
+	if layers.is_empty():
+		return
+	layers.sort_custom(func(a,b): return a[0]>b[0])
+	var count := mini(layers.size(),Explosion.CAPACITY)
+	var data := PackedVector4Array()
+	data.resize(Explosion.CAPACITY)
+	var bounds: Rect2 = layers[-1][1]
+	for i in count:
+		var entry: Array = layers[layers.size()-count+i]
+		var rect: Rect2 = entry[1]
+		bounds = bounds.merge(rect)
+		data[i] = Vector4(rect.position.x,rect.position.y/1.2,1.0/rect.size.x,entry[2])
+	flashes.set_shader_parameter("sprites",data)
+	flashes.set_shader_parameter("count",count)
+	bounds = bounds.intersection(screen)
+	batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,flashes)
+	for uv: Vector2 in UV:
+		var pixel := bounds.position+bounds.size*uv
+		batch.surface_set_uv(pixel/Vector2(1,1.2))
+		batch.surface_add_vertex(camera.project_position(pixel,camera.near+1.0))
+	batch.surface_end()
 
 func _draw_bursts(pool: Explosion, camera: Camera3D) -> void:
 	if pool.count()==0 or not gold.albedo_texture:
@@ -438,6 +507,8 @@ func _draw_bursts(pool: Explosion, camera: Camera3D) -> void:
 			batch.surface_add_vertex(point+axes*vertex*Explosion.SCALE.x)
 	if drawing:
 		batch.surface_end()
+	if flashes and flashes.shader==preload("fire.gdshader"):
+		return
 	for smoke in [true,false]:
 		if smoke and not smoke_shader and not dark.albedo_texture:
 			continue
@@ -474,6 +545,7 @@ func _draw_bursts(pool: Explosion, camera: Camera3D) -> void:
 func _draw_clouds(items: Array[Cloud], time: float, camera: Camera3D) -> void:
 	if not dust_shader:
 		return
+	var material := smoke_shader if smoke_shader else dust_shader
 	var drawing := false
 	for cloud in items:
 		var age := (time-cloud.time)*36
@@ -481,7 +553,7 @@ func _draw_clouds(items: Array[Cloud], time: float, camera: Camera3D) -> void:
 		if (terrain*point).distance_squared_to(camera.position)>6400:
 			continue
 		if not drawing:
-			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,dust_shader)
+			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,material)
 			drawing = true
 		var tile := cloud.base+((int(age)*cloud.rate)>>10)
 		var origin := Vector2(tile%4,tile>>2)*64+Vector2(0.5,512.5)
@@ -556,7 +628,6 @@ func _draw_trails(lines: Array[Mark], sparks: Array[Star], time: float, camera: 
 			# different 33x33 masks, each with a transparent index zero.
 			var xy := Vector2(33,84) if star.recovery else Vector2(0,148)
 			var size := (150+age*36)*0.045*0.25
-			batch.surface_set_color(Color(1,1,1,1-smoothstep(0.65,1,age/SPARK)))
 			for uv: Vector2 in UV:
 				var offset := (uv-Vector2(0.5,0.5)).rotated(star.turn*age)*size
 				batch.surface_set_uv((xy+Vector2(0.5,0.5)+uv*32)/256)
@@ -574,6 +645,25 @@ func _sprite(camera: Camera3D, p: Vector3, origin: Vector2, width: float, size: 
 	for uv: Vector2 in UV:
 		batch.surface_set_uv((origin+uv*width)/atlas)
 		batch.surface_add_vertex(p+camera.basis*Vector3(uv.x-0.5,0.5-uv.y,0)*size)
+
+# SMOKE and DARKSMOK contain indices into the current track's SHD table.
+# Draw in world space with the same depth and elevation as the scenery.
+func _draw_mist(camera: Camera3D) -> void:
+	var drawing := false
+	for puff in weather.mist.clouds:
+		var point := puff.point()
+		var at := terrain*point
+		if at.distance_squared_to(camera.position)>6400 or camera.is_position_behind(at):
+			continue
+		if not drawing:
+			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,smoke_shader)
+			batch.surface_set_color(Color.WHITE)
+			drawing = true
+		var tile := puff.tile()
+		var corner := Vector2(tile%4*64,puff.page+(tile>>2)*64)+Vector2(0.5,0.5)
+		_sprite(camera,point,corner,63,puff.size(),MASK_SIZE)
+	if drawing:
+		batch.surface_end()
 
 func _eruptions(camera: Camera3D) -> void:
 	var drawing := false

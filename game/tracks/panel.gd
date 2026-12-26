@@ -10,7 +10,6 @@ var speed := 0
 var energy := 100
 var tick := 0
 var warning := -1
-var clouds: Array[Vector3] = []
 var rpm := 0.0
 var reverse := false
 var high := false
@@ -31,20 +30,6 @@ func _ready() -> void:
 		lights = rgba[4*(416*1024+560)+3]>0
 		sheet = ImageTexture.create_from_image(Image.create_from_data(1024,512,false,
 			Image.FORMAT_RGBA8,rgba))
-
-const Chase = preload("classic_camera.gd")
-
-func effects(camera: Chase, spray: PackedVector3Array) -> void:
-	clouds.clear()
-	for i in spray.size():
-		var p := camera.terrain*spray[i]
-		if camera.position.distance_squared_to(p) > 3600 or camera.is_position_behind(p):
-			continue
-		for j in 3:
-			var t := fmod(tick/260.0+j/3.0+i*0.17,1.0)
-			var pos := camera.unproject_position(p+Vector3(sin(i+j)*3+t*4,1+6*t,cos(i+j)*3))
-			clouds.append(Vector3(pos.x,pos.y,t))
-	queue_redraw()
 
 func start_lights(canvas: CanvasItem, state: int, center: Vector2, factor: float) -> void:
 	if state<0:
@@ -73,12 +58,6 @@ func clock_at(y: int, seconds: float) -> void:
 func _draw() -> void:
 	if not sheet:
 		return
-	for p in clouds:
-		var frame := mini(7,int(p.z*8))
-		var size := 92.0+205*p.z
-		var fade := sin(p.z*PI)*0.54*smoothstep(30,170,Vector2(p.x,p.y).distance_to(Vector2(640,436)))
-		draw_texture_rect_region(sheet,Rect2(p.x-size/2,p.y-size/2,size,size),
-			Rect2(frame%4*64,256+(frame>>2)*64,64,64),Color(1,1,1,fade))
 	region(16,12,0,0,161,24,1.35)
 	clock_at(47,timer)
 	region(16,85,0,24,130,24,1.35)

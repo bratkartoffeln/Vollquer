@@ -38,26 +38,22 @@ static func attach(shell: MeshInstance3D, slot: int) -> void:
 			part(shell,pipe(0.098,0.018),top,Color("141318"))
 		shell.set_meta("stacks",mouths)
 	elif slot==3:
-		# The original light bar spans X -13..11 and Z 0..4.
-		var bar := Node3D.new()
-		bar.name = "Beacons"
-		shell.add_child(bar)
-		for side in [-1,1]:
-			var cover := BoxMesh.new()
-			cover.size = Vector3(10,4,5)*UNIT
-			var color := Color("ff2520") if side<0 else Color("2874ff")
-			var lamp := part(bar,cover,Vector3(7*side-1,13,2)*UNIT,color)
-			var core := BoxMesh.new()
-			core.size = Vector3(4,4.2,5.2)*UNIT
-			part(lamp,core,Vector3.ZERO,Color("fff4df") if side<0 else Color("dcfaff"))
-		bar.hide()
+		var lamp := MeshInstance3D.new()
+		lamp.name = "Beacons"
+		lamp.mesh = QuadMesh.new()
+		lamp.mesh.size = Vector2(1,1.2)*300*UNIT*0.25
+		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		shell.add_child(lamp)
+		lamp.hide()
 
-static func lights(shell: Node3D, active: bool, tick: int) -> void:
-	var bar := shell.get_node_or_null("Beacons")
-	if not bar:
+static func lights(shell: Node3D, active: bool, charge: float, material: ShaderMaterial) -> void:
+	var lamp := shell.get_node_or_null("Beacons") as MeshInstance3D
+	if not lamp:
 		return
-	bar.visible = active
+	lamp.visible = active
 	if active:
-		var left := tick%24<12
-		bar.get_child(0).visible = left
-		bar.get_child(1).visible = not left
+		# 0x443b38 selects one of eight rectangles using the 36 Hz boost clock.
+		var frame := (roundi((100-charge)/2.5)>>1)&7
+		lamp.position = Vector3(-12 if frame<4 else 12,13,2)*UNIT
+		lamp.material_override = material
+		lamp.set_instance_shader_parameter("beacon_frame",float(frame))

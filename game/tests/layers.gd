@@ -9,12 +9,20 @@ const POINTS := [Vector3(-36,-3,172),Vector3.ZERO,Vector3(-229,-38,76),Vector3(4
 var drive: Drive
 
 func verify(index: int, layers: Level.Layers) -> void:
+	check(layers.remap!=null and layers.remap.get_data().size()==65536,"Alle SHD-Indizes")
 	var count := 0
 	for ids in layers.groups.values():
 		count += ids.size()
 	check(count==COUNTS[index],"Schattierte Dreiecke %d" % index)
 	check(layers.frames.get_height()==CYCLES[index],"Bildfolge %d" % index)
 	check(layers.frame_at(CYCLES[index]*layers.ticks_per_frame/36.0)==0,"Wiederholung")
+	if layers.remap:
+		var table := layers.remap.get_data()
+		check(table[213*256]==215 and table[213*256+255]==215,"Gelber Kern")
+		for mask in [219,220,221]:
+			check(table[256*mask]!=table[256*mask+251],"Durchscheinende Randstufe %d" % mask)
+		if index==0:
+			check(table[220*256+215]==117,"Rand über Gelb")
 	if index==0:
 		check(layers.colors.get_pixel(0,213).is_equal_approx(Color8(255,224,0)),"Feuer statt roter Systemfarbe")
 		check(layers.colors.get_pixel(255,213).is_equal_approx(Color8(255,224,0)),"Deckender Feuerkern")
@@ -62,6 +70,40 @@ func picture(index: int) -> void:
 			images[id] = i
 	if index==2:
 		check(images.size()==16,"16 unterschiedliche Renderbilder, gesehen %d" % images.size())
+
+func composite(index: int) -> void:
+	# Two uniform test tiles use real remap rows. The front layer must see
+	# the yellow rear layer, even though it was submitted first.
+	var trails := drive.trails
+	var material := trails.flashes
+	var original: Texture2D = material.get_shader_parameter("indices")
+	# Mark just the expected address. Pure magenta survives the renderer's
+	# colour conversion even on devices that round dark values differently.
+	var palette: Texture2D = material.get_shader_parameter("shades")
+	var marked := drive.level.layers.colors.duplicate() as Image
+	marked.set_pixel(215,220,Color.MAGENTA)
+	material.set_shader_parameter("shades",ImageTexture.create_from_image(marked))
+	var image := Image.create_empty(256,896,false,Image.FORMAT_R8)
+	image.fill_rect(Rect2i(0,0,64,64),Color8(213,0,0))
+	image.fill_rect(Rect2i(64,0,64,64),Color8(220,0,0))
+	material.set_shader_parameter("indices",ImageTexture.create_from_image(image))
+	var pool := trails.explosions
+	var camera := drive.camera
+	for depth: int in [10,12]:
+		var center := camera.position-camera.basis.z*depth
+		pool._sprite(0,trails.terrain.affine_inverse()*center,Vector3.ZERO,300,0,0,10)
+	pool.sprites[0].rate = 1024
+	pool.advance(1.0/36)
+	await process_frame
+	await process_frame
+	RenderingServer.force_draw()
+	var result := root.get_texture().get_image()
+	var pixel := result.get_pixelv(result.get_size()/2)
+	print(index," | SHD 220 über 215 ",pixel.to_html(false))
+	check(pixel.to_html(false)=="ff00ff","Überlagerte Feuerbälle")
+	pool.clear()
+	material.set_shader_parameter("indices",original)
+	material.set_shader_parameter("shades",palette)
 
 func boards(index: int, mirror: bool) -> void:
 	var model: MeshInstance3D
@@ -136,6 +178,7 @@ func run() -> void:
 			verify(i,layers)
 			if not folder.is_empty() and not mirror:
 				await picture(i)
+				await composite(i)
 	drive.queue_free()
 	await process_frame
 	if DisplayServer.get_name()!="headless":

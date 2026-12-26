@@ -148,7 +148,7 @@ func choose(i: int, mirror := false) -> bool:
 	for actor in level.actors:
 		actor.rolling_rock = i==5 and actor.kind==300
 		actor.setup_model()
-	trails.bind_palette(level.shade)
+	trails.bind_palette(level.shade,level.layers.remap if level.layers else null)
 	camera.bind_course(level)
 	free_line = Line.new(level.route,level)
 	free_distance = 0
@@ -728,10 +728,10 @@ func _advance_course(dt: float, grid: bool) -> void:
 		drivers.clear()
 		if car.visible:
 			drivers.append(car.position)
-	weather.advance(car,level.clock,dt,drivers)
 	var motion := race.motion_time()
 	for actor in level.actors:
 		actor.move(motion,dt)
+	weather.advance(car,level.clock,dt,drivers)
 
 func _physics_process(dt: float) -> void:
 	if not car:
@@ -901,13 +901,12 @@ func _process(dt: float) -> void:
 		level.paint.set_shader_parameter("driver",pose.origin)
 		level.paint.set_shader_parameter("heading",Vector2(pose.basis.z.x,pose.basis.z.z).normalized())
 		level.paint.set_shader_parameter("overview",overview)
-		level.paint.set_shader_parameter("mist",weather.fog)
 		level.update_layers()
 		fx.muted = overview or inspect_car or race.state in [Competition.PAUSED,Competition.RESULTS,Competition.MENU]
 		fx.mix_motors(car,race.field,returning!=null)
 		fx.update(car,dt,returning!=null and returning.water,not returning and jump<0 and not flipping and not snow)
 	hud.hazard = ""
-	if weather.fog > 0.65:
+	if weather.mist.obscured(car.position):
 		hud.hazard = "Nebel   ·   Sicht eingeschränkt"
 	hud.expanded = overview
 	hud.inspect_car = inspect_car
@@ -940,5 +939,5 @@ func _process(dt: float) -> void:
 		panel.reverse = car.reversing
 		panel.high = car.gear == 2 if car.handling else hud.speed >= 100
 		panel.rpm = car.handling.dial/270 if car.handling else clampf(car.rpm/7500.0,0,1)
-		panel.effects(camera,weather.spray)
+		panel.queue_redraw()
 	hud.queue_redraw()

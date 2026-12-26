@@ -5,6 +5,7 @@ const Moving = preload("moving.gd")
 @export var masks: Image
 @export var conversion: Image
 @export var colors: Image
+@export var remap: Image
 @export var frames: Image
 @export_storage var groups: Dictionary = {}
 @export_storage var faces := 0
@@ -12,7 +13,10 @@ const Moving = preload("moving.gd")
 
 func read(path: String) -> bool:
 	var file := FileAccess.open(path,FileAccess.READ)
-	if not file or file.get_length()<28 or file.get_buffer(4).get_string_from_ascii()!="VQS1":
+	if not file or file.get_length()<28:
+		return false
+	var version := file.get_buffer(4).get_string_from_ascii()
+	if version not in ["VQS1","VQS2"]:
 		return false
 	var rows := file.get_32()
 	faces = file.get_32()
@@ -25,7 +29,8 @@ func read(path: String) -> bool:
 		return false
 	var pixels := 1024*256*rows
 	var cells := 16*4*rows
-	if file.get_length()!=28+4*count+2*cells*cycle+pixels+262144+196608:
+	var extra := 65536 if version=="VQS2" else 0
+	if file.get_length()!=28+4*count+2*cells*cycle+pixels+262144+196608+extra:
 		return false
 	groups.clear()
 	for i in count:
@@ -42,6 +47,7 @@ func read(path: String) -> bool:
 	frames = Image.create_from_data(cells,cycle,false,Image.FORMAT_RG8,file.get_buffer(cells*cycle*2))
 	masks = Image.create_from_data(1024,256*rows,false,Image.FORMAT_R8,file.get_buffer(pixels))
 	conversion = Image.create_from_data(512,512,false,Image.FORMAT_R8,file.get_buffer(262144))
+	remap = Image.create_from_data(256,256,false,Image.FORMAT_R8,file.get_buffer(extra)) if extra else null
 	colors = Image.create_from_data(256,256,false,Image.FORMAT_RGB8,file.get_buffer(196608))
 	return true
 

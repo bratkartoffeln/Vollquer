@@ -1,17 +1,24 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled, depth_draw_never, depth_test_disabled;
-uniform sampler2D indices : filter_nearest, repeat_disable;
+#include "palette.gdshaderinc"
 
-// DIVSPR stores brightness levels, not RGB colours. Let overlapping stars
-// build up on top of the car and road instead of sampling an earlier frame.
+uniform bool beacon = false;
+instance uniform float beacon_frame = 0.0;
+
+void vertex() {
+	if (beacon) {
+		MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1],
+			INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+		vec2 tile = vec2(mod(beacon_frame, 4.0), floor(beacon_frame / 4.0));
+		UV = (tile * 42.0 + 0.5 + UV * 41.0) / 256.0;
+	}
+}
+
 void fragment() {
-	float mask = round(texture(indices, UV).r * 255.0);
-	if (mask == 0.0) {
+	int mask = int(round(texture(indices, UV).r * 255.0));
+	if (mask == 0) {
 		discard;
 	}
-	bool blue = UV.y < 0.5;
-	float energy = blue ? (mask >= 158.0 ? 1.0 : (mask - 70.0) / 8.0) : pow(mask / 31.0, 0.70);
-	vec3 tint = blue ? vec3(0.14, 0.65, 1.0) : vec3(1.0, 0.69, 0.18);
-	ALBEDO = mix(tint, vec3(1.0), smoothstep(0.60, 1.0, energy));
-	ALPHA = clamp(energy, 0.0, 1.0) * COLOR.a * (blue ? 1.0 : 0.64);
+	ALBEDO = lookup_shade(mask, SCREEN_UV);
+	ALPHA = 1.0;
 }

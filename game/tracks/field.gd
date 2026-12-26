@@ -813,7 +813,9 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 		var fired := effect.turbo and not effect.trailing
 		effect.trailing = effect.turbo
 		if models[i]==3:
-			Trails.Nitro.lights(node.get_child(0),effect.turbo and effect.returning==null and effect.flat<=0,tick)
+			var turbo := effect.driver.turbo if effect.driver else effect.spare_turbo
+			var active := effect.turbo and effect.returning==null and effect.flat<=0
+			Trails.Nitro.lights(node.get_child(0),active,turbo.charge if turbo else 100.0,trails.beacon_shader)
 		if effect.returning:
 			trails.interrupt(i)
 			if tick%4==0 and effect.returning.sparkling():
