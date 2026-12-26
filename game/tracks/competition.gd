@@ -7,7 +7,14 @@ const Fleet = preload("fleet.gd")
 const MODES := ["Einzelrennen","Meisterschaft","Zeitrennen","Verfolgermodus"]
 const SKILL := ["Einsteiger","Amateur","Profi","Spiegel"]
 enum {TIMES, HEAT, TOTAL, REVIEW}
-const CUP_LENGTH := [5,6,7,7]
+# 0x419286 looks up the course by class and round in the table at
+# 0x498438. Omit the unused padding at the ends of the first two rows.
+const CUP_TRACKS := [
+	[0,1,2,3,4],
+	[3,2,0,4,1,5],
+	[4,3,5,1,0,2,6],
+	[5,0,4,6,2,1,3],
+]
 const RETRIES := 3
 const LABELS := ["Modus","Strecke","Wagen","Runden","Klasse","Hindernisse"]
 enum {FREE, MENU, GRID, RUNNING, PAUSED, RESULTS}
@@ -17,6 +24,7 @@ var mode := SINGLE
 var previous := FREE
 var cursor := 0
 var track := 0
+var cup_round := 0
 var slot := 0
 var laps := 3
 var skill := 0
@@ -121,19 +129,16 @@ func can_restart() -> bool:
 	return mode!=CUP or retries>0
 
 # 0x42156e skips the restart row when no reserve tyres remain.
-func _pause_key(code: Key) -> void:
+# The two seats share this selection but apply the decision together.
+func pause_action(code: Key) -> int:
 	if confirming:
 		if code in [KEY_ESCAPE,KEY_N,KEY_P]:
 			confirming = false
 		elif code==KEY_J:
 			confirming = false
-			if pause_row==LEAVE:
-				menu()
-			elif pause_row==RESTART and can_restart():
-				if mode==CUP:
-					retries -= 1
-				start()
-		return
+			if pause_row==LEAVE or (pause_row==RESTART and can_restart()):
+				return pause_row
+		return -1
 	if code in [KEY_UP,KEY_DOWN]:
 		var delta := 1 if code==KEY_DOWN else -1
 		pause_row = posmod(pause_row+delta,4)
@@ -143,15 +148,19 @@ func _pause_key(code: Key) -> void:
 		# No audio CD mounted. The Windows menu still accepts -1 and 0.
 		random_cd = code==KEY_LEFT
 	elif code in [KEY_ESCAPE,KEY_P] or (code==KEY_ENTER and pause_row==RESUME):
-		state = previous
-		host.car.freeze = frozen
-		host.car.linear_velocity = held_velocity
-		host.car.angular_velocity = held_spin
+		return RESUME
 	elif code==KEY_8 or (code==KEY_R and can_restart()):
 		pause_row = LEAVE if code==KEY_8 else RESTART
 		confirming = true
 	elif code==KEY_ENTER and pause_row in [RESTART,LEAVE]:
 		confirming = true
+	return -1
+
+func resume_race() -> void:
+	state = previous
+	host.car.freeze = frozen
+	host.car.linear_velocity = held_velocity
+	host.car.angular_velocity = held_spin
 
 func input_key(code: Key) -> bool:
 	if close_age>=0:
@@ -169,8 +178,6 @@ func input_key(code: Key) -> bool:
 			host.choose(host.index)
 		elif code == KEY_ENTER:
 			reset_series()
-			if mode == CUP:
-				track = 0
 			start()
 		elif code in [KEY_UP,KEY_DOWN]:
 			cursor = posmod(cursor+(1 if code == KEY_DOWN else -1),6)
@@ -188,7 +195,13 @@ func input_key(code: Key) -> bool:
 		elif back or code == KEY_ENTER:
 			menu()
 	elif state == PAUSED:
-		_pause_key(code)
+		match pause_action(code):
+			RESUME: resume_race()
+			LEAVE: menu()
+			RESTART:
+				if mode==CUP:
+					retries -= 1
+				start()
 	elif back:
 		suspend()
 	queue_redraw()
@@ -209,14 +222,23 @@ func record_key() -> String:
 	return "%d-%d-%d" % [track,int(skill==3),int(obstacles)]
 
 func cup_length() -> int:
-	return CUP_LENGTH[skill]
+	return CUP_TRACKS[skill].size()
+
+func cup_track(round_index: int) -> int:
+	return CUP_TRACKS[skill][round_index]
+
+func has_next_course() -> bool:
+	return cup_round+1<cup_length()
 
 func reset_series() -> void:
+	cup_round = 0
 	points.fill(0)
 	retries = RETRIES
 	cup_boxes = PackedInt32Array([0,1,2,3,4,5])
 
 func start() -> void:
+	if mode==CUP:
+		track = cup_track(cup_round)
 	focus = -1
 	cup_scored = false
 	cup_page = TIMES
@@ -534,7 +556,7 @@ func _advance_cup() -> void:
 		HEAT:
 			cup_page = TOTAL if qualified else REVIEW
 		TOTAL:
-			if track+1>=cup_length():
+			if not has_next_course():
 				_complete_series()
 				host.begin_parade()
 				cup_page = REVIEW
@@ -542,7 +564,7 @@ func _advance_cup() -> void:
 			# 0x422519. The winner starts in box five, the last car in zero.
 			for i in field.order.size():
 				cup_boxes[field.order[i]] = field.order.size()-1-i
-			track += 1
+			cup_round += 1
 			start()
 		REVIEW:
 			# 0x420d83 delays a retry before closing the picture.
@@ -694,7 +716,7 @@ func _cup_table() -> void:
 		label(x+26,404,"Enter   Neuer Versuch       Esc   Menü" if retries and not quit_selected else "Enter   Rennmenü",20,mint)
 		return
 	box(x,126,564,458)
-	label(x+26,174,"MEISTERSCHAFT    /    %d VON %d" % [track+1,cup_length()],23,mint)
+	label(x+26,174,"MEISTERSCHAFT    /    %d VON %d" % [cup_round+1,cup_length()],23,mint)
 	label(x+26,211,result if cup_page==REVIEW else ("Streckenergebnis" if cup_page==HEAT else "Punkte gesamt"),21,gold)
 	for j in rows.size():
 		var i: int = rows[j]

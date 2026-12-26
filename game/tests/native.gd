@@ -229,6 +229,12 @@ func duel_key(pair: Duel, key: Key) -> void:
 	event.pressed = true
 	pair._unhandled_input(event)
 
+func duel_button(pair: Duel, button: JoyButton) -> void:
+	var event := InputEventJoypadButton.new()
+	event.button_index = button
+	event.pressed = true
+	pair._unhandled_input(event)
+
 func split_ticks(count: int) -> void:
 	for tick in count:
 		await physics_frame
@@ -258,7 +264,7 @@ func split_modes() -> bool:
 		var pair := current_scene as Duel
 		if not pair or pair.players.size()!=2:
 			return false
-		check(pair.mode==mode and pair.players[0].race.track==0,"Menü startet "+Race.MODES[mode])
+		check(pair.mode==mode and pair.players[0].race.track==(4 if mode==Race.CUP else 0),"Menü startet "+Race.MODES[mode])
 		var field := pair.field
 		for i in 2:
 			var race := pair.players[i].race
@@ -315,6 +321,26 @@ func split_modes() -> bool:
 			await split_ticks(8)
 			check(pair.field.dropped==[0,1] and pair.winner==1,"Beide Spieler ausgeschieden")
 		else:
+			var menu_race := pair.players[0].race
+			var stamp := field.race_clock
+			duel_button(pair,JOY_BUTTON_START)
+			await shot("duell-pause")
+			check(pair.pause_layer.visible and pair.board.has_pause() and not pair.results.visible,"Gemeinsames Pausenmenü")
+			duel_button(pair,JOY_BUTTON_DPAD_DOWN)
+			duel_button(pair,JOY_BUTTON_A)
+			await shot("duell-neustart")
+			check(menu_race.confirming and menu_race.pause_row==Race.RESTART,"Neustart bestätigen")
+			duel_button(pair,JOY_BUTTON_B)
+			check(pair.paused and not menu_race.confirming and pair.retries==3,"Abbruch ohne Verbrauch")
+			duel_key(pair,KEY_UP)
+			duel_button(pair,JOY_BUTTON_DPAD_UP)
+			duel_button(pair,JOY_BUTTON_DPAD_LEFT)
+			check(pair.random_cd and menu_race.pause_row==Race.CD,"CD-Auswahl")
+			check(field.race_clock==stamp and pair.field==field,"Rennzeit und Gegner pausiert")
+			for player in pair.players:
+				check(player.race.state==Race.PAUSED and player.car.transform==player.race.held_pose,"Beide Wagen angehalten")
+			duel_key(pair,KEY_P)
+			check(not pair.paused and not pair.pause_layer.visible,"Weiter mit P")
 			for id in [2,3,1,4,0,5]:
 				cross_line(pair,id)
 				await split_ticks(3)
@@ -328,7 +354,7 @@ func split_modes() -> bool:
 			duel_key(pair,KEY_ENTER)
 			await split_ticks(4)
 			check(pair.boxes==PackedInt32Array([1,3,5,4,2,0]) and pair.field.order==[5,0,4,1,3,2],"Umgekehrte Startreihenfolge")
-			check(pair.players[0].race.track==1 and pair.players[1].race.field.progress[0]==pair.field.progress[1],"Zweiter Kurs und Startreihe")
+			check(pair.players[0].race.track==3 and pair.players[1].race.field.progress[0]==pair.field.progress[1],"Zweiter Kurs und Startreihe")
 			await shot("duell-zweiter-kurs")
 			for player in pair.players:
 				player.race.countdown = 0
@@ -343,8 +369,25 @@ func split_modes() -> bool:
 			await shot("duell-wiederholen")
 			duel_key(pair,KEY_ENTER)
 			check(pair.retries==2 and pair.points==[2,5,10,7,3,1] and pair.field.order==[5,0,4,1,3,2],"Wiederholung erhält Punkte und Startplätze")
+			for left in [1,0]:
+				duel_key(pair,KEY_P)
+				duel_key(pair,KEY_R)
+				check(pair.retries==left+1 and pair.players[0].race.confirming,"Rückfrage ohne Verbrauch")
+				duel_button(pair,JOY_BUTTON_A)
+				await split_ticks(4)
+				check(pair.retries==left and pair.cup_round==1 and not pair.paused,"Ein gemeinsamer Versuch")
+				for player in pair.players:
+					check(player.race.random_cd and player.race.track==3 and player.race.state==Race.GRID,"Neustart auf derselben Strecke")
+			duel_key(pair,KEY_ESCAPE)
+			duel_key(pair,KEY_R)
+			duel_key(pair,KEY_DOWN)
+			check(pair.players[0].race.pause_row==Race.LEAVE and not pair.players[0].race.confirming,"Gesperrten Neustart überspringen")
+			await shot("duell-keine-reifen")
+			duel_key(pair,KEY_ESCAPE)
 		duel_key(pair,KEY_ESCAPE)
 		duel_key(pair,KEY_8)
+		check(pair.paused and pair.players[0].race.confirming,"Beenden bestätigen")
+		duel_key(pair,KEY_J)
 		await scene_changed
 		check(current_scene is Main,"Zurück ins Hauptmenü")
 	unload_current_scene()

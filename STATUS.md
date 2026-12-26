@@ -162,6 +162,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.90](reports/0.0.90/README.md) ergänzt alle vier lokalen Rennmodi im Splitscreen. In Kanada haben beide Wagen eine Runde mit automatisierten Fahrereingaben beendet. Alle 25 Meisterschaftsläufe wurden mit vorgegebenen Zieleinläufen geprüft. Das Netzwerkspiel und der vollständige Vergleich der Mehrspieler-Zielsequenzen mit der Windows-Fassung stehen aus.
 
+[0.0.91](reports/0.0.91/README.md) übernimmt die Streckenfolgen der vier Klassen für Einzelspieler und Splitscreen. Die Windows-Vergleichsläufe beginnen in Kanada, Brasilien, Österreich und auf der gespiegelten Strecke in Island. Die gemeinsame Pause zeigt die verbleibenden Versuche und fragt vor Neustart und Abbruch nach. Beide Minikarten bleiben sichtbar.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
