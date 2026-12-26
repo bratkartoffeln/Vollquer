@@ -162,11 +162,11 @@ func choose(i: int, mirror := false) -> bool:
 		preferences.graphics(get_viewport(),level.paint,trails)
 	for actor in level.actors:
 		actor.rolling_rock = i==5 and actor.kind==300
-		actor.setup_model()
 		if actor.kind in [150,152,153,154]:
 			actor.grid = level.surface_grid
 			if fx:
 				actor.clatter.connect(_clatter)
+		actor.setup_model()
 	trails.bind_palette(level.shade,level.layers.remap if level.layers else null)
 	hud.panel.bind(i,level.shade)
 	camera.bind_course(level)

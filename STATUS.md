@@ -136,6 +136,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.77 · Schnee, Regen und Streckenobjekte](reports/0.0.77/README.md) ergänzt Niederschlag nach Streckenabschnitt, Spritzwasser pro Rad und das Abprallen von 148 beweglichen Gegenständen. Die sieben Strecken erhalten zusammen 338 zusätzliche Dreiecke an schmalen Geländenähten. Alle 14 Klippentests bestehen. [115 von 130 Tondateien](reports/0.0.77/tondateien.csv) sind einem Abspielweg zugeordnet.
 
+[0.0.78 · USA-Steine](reports/0.0.78/README.md) prüft alle elf verschiebbaren Steine vor dem Anstoß und nach dem Ausrollen. Alle 22 Anstöße einschließlich Spiegelrichtung bestehen die Prüfung auf Gegenimpuls, Abprallen und Bodenauflage.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
