@@ -93,8 +93,12 @@ func _advance_flight(level: Level, node: Node3D, dt: float) -> int:
 		var code: int = face.collider.get_meta("contact_code")
 		var wall := code==110 and absf(face.normal.y)<0.70
 		var clear_lip := rising and jump!=CREST and velocity.length()*elapsed<absf(corners[0].z)
-		var bank := code==110 and not crossing_point.is_finite()
-		if (wall and not clear_lip) or (not rising and (code==131 or bank)):
+		if wall and jump!=CREST and node.position.y<prior.y and node.get_child_count()>=5:
+			var axle := node.get_child(1) as Node3D
+			clear_lip = clears_lip(level,node.position,node.basis,axle.position.z,velocity.length()*3.6)
+		var bank := code==110 and not wall and not crossing_point.is_finite()
+		var defer_rock := code==110 and ground_before_wall(drop,elapsed)
+		if not defer_rock and ((wall and not clear_lip) or (not rising and (code==131 or bank))):
 			node.position = face.position
 			return WATER if code==131 else MISSED
 	if jump!=CREST:

@@ -430,6 +430,28 @@ func _sample_crossing(at: Vector3, prior: Vector3, down: float) -> bool:
 	crossing_point = point
 	return true
 
+# A descending car may reach the sampled ground and sweep into the
+# opposite rock face in the same 72 Hz step. Windows settles the height
+# first (0x423ac2), then tests the rear code (0x423b90). Preserve that
+# decision across shorter Godot frames until missed_landing resolves it.
+func ground_before_wall(drop: float, elapsed: float) -> bool:
+	var point := crossing_point if crossing_point.is_finite() else exit_point
+	if not point.is_finite():
+		return false
+	var down := drop+GRAVITY*ceilf(elapsed/STEP-1e-8)
+	if down<=0 or landing_origin_y-down*UNIT>=point.y:
+		return false
+	crossing_point = point
+	return true
+
+# A descending car can already reach the upper deck with its front
+# axle while the centre of the body intersects the steep face below.
+static func clears_lip(level: Level, at: Vector3, basis: Basis, axle_z: float, kmh: float) -> bool:
+	var front := at-basis.z.slide(Vector3.UP).normalized()*absf(axle_z)
+	var ray := PhysicsRayQueryParameters3D.create(front+Vector3.UP*height_range(kmh),front-Vector3.UP*STEP_UP,1)
+	var edge := level.get_world_3d().direct_space_state.intersect_ray(ray)
+	return not edge.is_empty() and edge.normal.y>0.45 and level.deck_at(edge.position)==10
+
 func awaiting_landing(y: float, elapsed: float) -> bool:
 	return is_finite(landing_mean) and (absf(elapsed/STEP-roundf(elapsed/STEP))>1e-8 or y>=landing_mean)
 

@@ -2,6 +2,7 @@ extends "res://tests/course.gd"
 ## Windows telemetry at throttle release and at the first airborne tick.
 const Drive = preload("../tracks/drive.gd")
 const RivalFlight = preload("../tracks/rival_flight.gd")
+const Field = preload("../tracks/field.gd")
 # Track, x, z, m/s, yaw, model, airborne m/s, x, z, outcome, first impact x, z.
 # Additional columns for Canada, USA and Brazil start a second trial in midair.
 # Bottom y, fall rate, pitch, roll, vx, vz, optional vx, vz and yaw rate after rail contact.
@@ -56,7 +57,19 @@ const IMPACTS := {
 	44.4822: Vector2(74,18.085721),
 	46.2685: Vector2(67,21.24306),
 	43.8681: Vector2(56,2.923355),
+	42.6949: Vector2(67,0.514373),
 	38.518: Vector2(76,-3.30686)
+}
+# Step, sampled ground, rebound rate, ticks from contact to the next
+# recorded state. Windows time trials expose only every other tick.
+const LANDINGS := {
+	42.3262: Vector4(61,3.11851,-1.94632,0),
+	46.5927: Vector4(68,21.86756,-1.77964,1),
+	45.703: Vector4(60,3.11759,-1.75232,1),
+	45.1155: Vector4(61,21.84253,-1.91724,0),
+	45.489: Vector4(56,3.12376,-1.72507,1),
+	44.4933: Vector4(55,3.12025,-1.71598,1),
+	48.1434: Vector4(67,21.87618,-1.95479,0)
 }
 var drive: Drive
 var max_speed_error := 0.0
@@ -134,12 +147,8 @@ func trial(row: Array, mirror: bool, airborne := false) -> void:
 	var impact_error := Vector2(car.position.x,car.position.z).distance_to(Vector2(sign_x*row[10],row[11]))
 	if airborne:
 		max_air_error = maxf(max_air_error,impact_error)
-		if not mirror and IMPACTS.has(row[3]):
-			var contact: Vector2 = IMPACTS[row[3]]
-			var expected := Vector3(row[10],contact.y,row[11])
-			var bottom := car.position-Vector3.UP*car.height
-			check(absf(drive.elapsed_time/Drive.STEP-contact.x)<0.001,"Aufprallzeit "+name)
-			check(bottom.distance_to(expected)<0.001,"Aufprall in drei Achsen "+name)
+		if not mirror and row[0] in [0,1]:
+			measured_contact(row,ramp,name)
 	else:
 		max_impact_error = maxf(max_impact_error,impact_error)
 	if row[0]==3 and not airborne:
@@ -150,6 +159,43 @@ func trial(row: Array, mirror: bool, airborne := false) -> void:
 
 	if row[0]==3 and row[9]=="":
 		await downhill(sign_x,airborne)
+
+# The player resumes Jolt motion immediately on landing. Read the
+# horizontal endpoint of the flight before that extra ground movement.
+func measured_contact(row: Array, ramp: int, label: String) -> void:
+	var car := drive.car
+	var landed: bool = row[9]==""
+	var contact := Vector2.ZERO
+	var end := car.position-Vector3.UP*car.height
+	if landed:
+		var sample: Vector4 = LANDINGS[row[3]]
+		contact = Vector2(sample.x,sample.y)
+		end = drive.takeoff+drive.flight_path
+		end.y = car.flight.landing_mean
+		check(absf(car.flight.bounce_rate+sample.w*Drive.GRAVITY-sample.z)<0.0001,"Rückprall "+label)
+	else:
+		contact = IMPACTS[row[3]]
+	check(absf(drive.elapsed_time/Drive.STEP-contact.x)<0.001,"Aufprallzeit "+label)
+	check(absf(end.y-contact.y)<0.001,"Bodenhöhe "+label)
+	if not landed or LANDINGS[row[3]].w==0:
+		check(end.distance_to(Vector3(row[10],contact.y,row[11]))<0.001,"Aufprall in drei Achsen "+label)
+
+	# Give the rival the same measured flight and the real axle mounts.
+	var node := Field.vehicle(drive.fleet,row[5])
+	var rival := RivalFlight.new()
+	rival.configure(drive.fleet.meshes[row[5]*5].get_aabb(),drive.level)
+	rival.mass = car.mass
+	node.position = Vector3(row[7],row[12],row[8])
+	rival.launch(ramp,node,Vector3(row[16],0,row[17]),row[13],row[4],row[14],row[15])
+	var result := RivalFlight.FLYING
+	for tick in int(contact.x):
+		result = rival.fly(drive.level,node,Drive.STEP)
+		if result!=RivalFlight.FLYING:
+			break
+	check(result==(RivalFlight.LANDED if landed else RivalFlight.MISSED),"Ausgang beim Gegner "+label)
+	check(absf(rival.elapsed/Drive.STEP-contact.x)<0.001,"Zeit beim Gegner "+label)
+	check(node.position.distance_to(end)<0.001,"Gleicher Aufprall bei 72 und 120 Hz "+label)
+	node.free()
 
 # The Coop lands, bounces down the slope, then makes brief contact again.
 # Windows samples 151..189 contain the two contacts and the peak between.
