@@ -140,6 +140,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.79 · Warnlichter und Verkehr](reports/0.0.79/README.md) ergänzt die Lichtmasken der Hütchen, die Kontakte mit Traktor und Lokfront, Geländenähte und belagabhängige Geräusche. Die [Tonliste](reports/0.0.79/tondateien.csv) kennzeichnet die eigenen Zuordnungen.
 
+[0.0.80](reports/0.0.80/README.md) prüft die Fahrzeugkanten an zwölf Verkehrshindernissen. Die Mittelpunktprüfung bleibt zum Vergleich verfügbar. Die Holzstreben in Gold Rush sind korrigiert. Die Karibikdaten enthalten keine eigene Drehbewegung für die Heckgebläse.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

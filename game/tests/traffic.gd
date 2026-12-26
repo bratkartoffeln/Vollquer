@@ -75,15 +75,25 @@ func vent_clock() -> void:
 		advance(1)
 	check(emitted==7,"Sieben Rauchwolken je Ausbruch")
 	check(rock.touches(rock.transform,drive.footprint),"Vulkanstein am Fahrzeug")
+	rock.original_centres = true
 	for axis in [Vector3.RIGHT,Vector3.UP,Vector3.BACK]:
 		var limit := 30*0.045 if axis!=Vector3.UP else 25*0.021
 		check(rock.touches(rock.transform.translated(axis*(limit-0.01)),drive.footprint),"Stein knapp innerhalb")
 		check(not rock.touches(rock.transform.translated(axis*(limit+0.01)),drive.footprint),"Stein knapp außerhalb")
+	rock.original_centres = false
+	var box := drive.fleet.footprint(5)
+	var at_rock := Transform3D(Basis.IDENTITY,rock.position+Vector3.BACK*(30*0.045-box.position.z-0.03))
+	check(rock.touches(at_rock,box) and not rock.touches(at_rock.translated(Vector3.BACK*0.06),box),"Stein an der Busfront")
+	w.frame += (42-w.phase(0)+55)%55
+	var at_vent := Transform3D(Basis.IDENTITY,w.vents[0].position+Vector3.RIGHT*(w.EXTENT-box.position.x-0.03))
+	check(w.hit(at_vent,box) and not w.hit(at_vent.translated(Vector3.RIGHT*0.06),box),"Krater an der Busseite")
 	check(not drive.car.systems.wrecked and drive.car.systems.explosions==0,"Startfeld bleibt frei")
 
 func train_contacts(mirror: bool) -> void:
 	start(0,mirror)
 	var actors := traffic()
+	for actor in actors:
+		actor.original_centres = true
 	# Last approach and first overlapping sample for three different cars.
 	var cases := [
 		[364,21764.84091,-176.18607,22183.84204,-1],
@@ -105,6 +115,36 @@ func train_contacts(mirror: bool) -> void:
 		if detected>=0:
 			check(not actors[detected].touches(Transform3D(Basis.IDENTITY,point+Vector3.UP*6),drive.footprint),"Andere Höhe")
 	print("Zug | Spiegel ",mirror," | Messpunkte ",cases.size())
+
+func boundaries(mirror: bool) -> void:
+	var total := 0
+	for track in [0,1,2,6]:
+		start(track,mirror)
+		for actor in traffic():
+			actor.move(319.0/36,0)
+			check(not actor.body_faces.is_empty(),"Verkehr ohne Kontaktflächen")
+			for model in 11:
+				var box := drive.fleet.footprint(model)
+				var axes := Basis(Vector3.UP,0.27*model)
+				for edge: Vector3 in [Vector3.RIGHT,Vector3.LEFT,Vector3.BACK,Vector3.FORWARD]:
+					var normal := axes*edge
+					var tip := Vector3.ZERO
+					var reach := -INF
+					for vertex in actor.body_faces:
+						var p := actor.basis*vertex
+						if p.dot(normal)>reach:
+							reach = p.dot(normal)
+							tip = p
+					# Centre the tested edge on the most exposed point.
+					var offset := tip-axes*(box.get_center()-edge*box.size*0.5)
+					offset.y = 0
+					var pose := Transform3D(axes,actor.position+offset)
+					var label := "%d/%d/%s/%s" % [track,model,edge,mirror]
+					check(not actor.touches(pose.translated(normal*0.03),box),"3 cm frei "+label)
+					check(actor.touches(pose.translated(-normal*0.03),box),"3 cm Kontakt "+label)
+					total += 1
+	check(total==12*11*4,"Alle Verkehrshindernisse")
+	print("Geprüfte Fahrzeugkanten ",total," | Spiegel ",mirror)
 
 func collisions(mirror: bool) -> void:
 	for i in [0,1]:
@@ -146,6 +186,7 @@ func run() -> void:
 	for mirror in [false,true]:
 		train_contacts(mirror)
 		collisions(mirror)
+		boundaries(mirror)
 		await process_frame
 	drive.queue_free()
 	await process_frame

@@ -351,11 +351,7 @@ func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, 
 		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 		for j in range(0,points.size(),3):
-			if uv[j]!=uv[j+1] or uv[j]!=uv[j+2]:
-				continue
-			var a := points[j+1]-points[j]
-			var b := points[j+2]-points[j]
-			if maxf(absf(a.y),absf(b.y))>0.022 or absf(a.cross(b).y)<1.0:
+			if not Moving.shadow_face(points,uv,j):
 				continue
 			for i in 3:
 				uv[j+i] = Vector2(0,-1)
@@ -393,7 +389,8 @@ func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, 
 	node.material_override = null
 	node.mesh = split
 
-func apply(models: Array[MeshInstance3D], paint: ShaderMaterial, mirrored := false) -> ShaderMaterial:
+func apply(models: Array[MeshInstance3D], paint: ShaderMaterial, mirrored := false,
+		course := -1) -> ShaderMaterial:
 	if models.size()!=actors+1 or not models[0] or models[0].mesh.surface_get_array_len(0)!=3*faces:
 		return null
 	for id in groups:
@@ -413,7 +410,18 @@ func apply(models: Array[MeshInstance3D], paint: ShaderMaterial, mirrored := fal
 			mat.set_shader_parameter("tiles",tiles)
 			mat.set_shader_parameter("frame",0)
 	for id in groups:
-		_split(models[id],groups[id],paint,shade,false,id==0,mirrored)
+		var ids: PackedInt32Array = groups[id]
+		if course==1 and id==0:
+			# USA.TEX page 8, tile (0,2) is cutout timber. Index zero is
+			# empty space. The brown beams must write colour and depth.
+			var uv: PackedVector2Array = models[id].mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+			var overlays := PackedInt32Array()
+			for face in ids:
+				var pixel := uv[3*face]*Vector2(masks.get_size())
+				if not Rect2(0,640,64,64).has_point(pixel):
+					overlays.append(face)
+			ids = overlays
+		_split(models[id],ids,paint,shade,false,id==0,mirrored)
 	for i in range(1,models.size()):
 		var node := models[i]
 		if not node or groups.has(i) or not node.mesh or node.mesh.get_surface_count()!=1:

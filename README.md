@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 26.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.80 · [Fahrzeugkanten und Wasserturm](reports/0.0.80/README.md)** – Zug, Traktor und weitere Hindernisse reagieren auf die Fahrzeugkanten. Die Holzstreben in Gold Rush verdecken den Hintergrund nur dort, wo Holz zu sehen ist.
+
 **0.0.79 · [Reifen, Warnlichter und Verkehr](reports/0.0.79/README.md)** – Die Hütchen blinken versetzt. Traktor und Lokfront lösen bei Kontakt die Explosion aus. Die Lücken an der kanadischen Gabelung und an den Feldern sind geschlossen. Sechs neue Rollgeräusche unterscheiden die Beläge.
 
 **0.0.78 · [Steine auf der USA-Strecke](reports/0.0.78/README.md)** – Die elf verschiebbaren Steine liegen auch nach einem Treffer mit ihrer tatsächlichen Form auf der Straße auf.

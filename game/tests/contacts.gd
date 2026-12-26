@@ -47,6 +47,19 @@ func impulses(drive: Drive) -> void:
 	b.active = false
 	check(not Contact.resolve(a,b),"Unsichtbarer Wagen")
 
+func edges(drive: Drive) -> void:
+	for model in 11:
+		var a := Contact.Body.new(drive.fleet,model)
+		var b := Contact.Body.new(drive.fleet,model)
+		a.pose = Transform3D(Basis(Vector3.UP,0.79),Vector3.ZERO)
+		b.pose = Transform3D(a.pose.basis*Basis(Vector3.UP,PI),Vector3.ZERO)
+		for axis: Vector3 in [Vector3.RIGHT,Vector3.LEFT,Vector3.FORWARD,Vector3.BACK]:
+			var span := 2*axis.dot(a.hull.get_center())+axis.abs().dot(a.hull.size)
+			b.pose.origin = a.pose.basis*axis*(span+0.03)
+			check(Contact.penetration(a,b)==Vector3.ZERO,"Abstand Modell %d" % model)
+			b.pose.origin = a.pose.basis*axis*(span-0.03)
+			check(is_equal_approx(Contact.penetration(a,b).length(),0.03),"Karosseriekante Modell %d" % model)
+
 func grid(drive: Drive) -> void:
 	var field := Field.new()
 	field.setup(drive.level,drive.fleet,5,false)
@@ -163,6 +176,7 @@ func run() -> void:
 		return
 	await ticks(100)
 	impulses(drive)
+	edges(drive)
 	grid(drive)
 	await recovery(drive)
 	await starts(drive)
@@ -170,5 +184,9 @@ func run() -> void:
 	await process_frame
 	if Level.native():
 		await duel()
+	if DisplayServer.get_name()!="headless":
+		# Let the audio thread release the two duel views before shutdown.
+		OS.delay_msec(500)
+		await process_frame
 	print("Fahrzeugkontakte | Fehler ",failures)
 	quit(1 if failures else 0)

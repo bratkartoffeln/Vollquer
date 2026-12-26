@@ -5,7 +5,8 @@ const FPS := 36.0
 const Grid = preload("surface_grid.gd")
 var rolling_rock := false
 var tractor := false
-var contact_plate := PackedVector3Array()
+var original_centres := false
+var body_faces := PackedVector3Array()
 var footprint := PackedVector2Array()
 @export var kind := 0
 @export var contact_enabled := true
@@ -28,10 +29,11 @@ var yaw_impulse := 0.0
 var rock_vertices := PackedVector3Array()
 var rock_offset := 0.0
 var hits := 0
+var lifted := {}
 var mirror := false
 
 func read(file: FileAccess, vertices: PackedVector3Array, coords: PackedVector2Array,
-		paint: ShaderMaterial, minimum: int) -> int:
+		paint: ShaderMaterial, minimum: int, uv: PackedFloat32Array) -> int:
 	if file.get_position()+32 > file.get_length():
 		return -1
 	var flags := file.get_32()
@@ -73,6 +75,12 @@ func read(file: FileAccess, vertices: PackedVector3Array, coords: PackedVector2A
 		for i in route.size():
 			route[i] = rest+(route[i]-origin)
 	position = rest
+	if kind==300 and contact_enabled and marked.is_empty():
+		# The data-only loader also needs UVs to distinguish shadows.
+		var local_uv := PackedVector2Array()
+		for j in range(start,start+count):
+			local_uv.append(Vector2(uv[2*j],uv[2*j+1]))
+		_body(local_uv)
 	if not coords.is_empty():
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
@@ -87,25 +95,41 @@ func read(file: FileAccess, vertices: PackedVector3Array, coords: PackedVector2A
 		add_child(node)
 	return start+count
 
-# The Canadian tractor has a flat type-80 rectangle instead of type-300
-# faces. Use those two triangles for the same traffic test as the train.
-func canadian_traffic() -> void:
+# One UV and a broad, flat footprint identify the painted shadows on
+# trains and road traffic. Rendering and collisions use the same test.
+static func shadow_face(points: PackedVector3Array, uv: PackedVector2Array, j: int) -> bool:
+	if uv.is_empty() or uv[j]!=uv[j+1] or uv[j]!=uv[j+2]:
+		return false
+	var a := points[j+1]-points[j]
+	var b := points[j+2]-points[j]
+	return maxf(absf(a.y),absf(b.y))<=0.022 and absf(a.cross(b).y)>=1.0
+
+func _body(uv: PackedVector2Array) -> void:
+	for j in range(0,triangles.size(),3):
+		if not shadow_face(triangles,uv,j):
+			body_faces.append_array(triangles.slice(j,j+3))
+
+# Prepare before the renderer separates the model into draw lists.
+func prepare_contacts(course: int, centres: bool) -> void:
+	original_centres = centres
 	if kind!=300:
 		return
-	var faces := triangles
-	if faces.is_empty() and get_child_count():
-		faces = (get_child(0) as MeshInstance3D).mesh.get_faces()
-	# The locomotive's flat shadow starts 42 map units behind its nose.
-	# Project the actual front triangles for bumper contact before the
-	# centre reaches the ordinary traffic footprint.
-	if faces.size()==99*3 and contact_enabled:
-		for i in range(0,faces.size(),3):
-			if minf(faces[i].x,minf(faces[i+1].x,faces[i+2].x))<bounds.position.x+41*Grid.XZ:
-				contact_plate.append_array(faces.slice(i,i+3))
+	rolling_rock = course==5
+	if rolling_rock:
 		return
-	if faces.size()!=118*3 or contact_enabled:
+	if not marked.is_empty():
+		body_faces = marked
 		return
-	var plate := faces.slice(58*3,60*3)
+	if triangles.is_empty() and has_node("Model"):
+		var arrays := $Model.mesh.surface_get_arrays(0) as Array
+		triangles = arrays[Mesh.ARRAY_VERTEX]
+		if contact_enabled:
+			_body(arrays[Mesh.ARRAY_TEX_UV])
+	if course!=0 or triangles.size()!=118*3 or contact_enabled:
+		return
+	# The Canadian tractor has a type-80 plate instead of type-300
+	# faces. Retain it for the centre comparison only.
+	var plate := triangles.slice(58*3,60*3)
 	var area := 0.0
 	for p in plate:
 		if absf(p.y-plate[0].y)>0.001:
@@ -115,11 +139,9 @@ func canadian_traffic() -> void:
 	if area<30 or area>31:
 		return
 	tractor = true
-	contact_plate = plate
+	body_faces = triangles.slice(0,58*3)
+	body_faces.append_array(triangles.slice(60*3))
 	marked = plate
-	bounds = AABB(plate[0],Vector3.ZERO)
-	for p in plate:
-		bounds = bounds.expand(p)
 	contact_enabled = true
 
 # MSH coordinates have the same unit on all three axes. Restore local
@@ -210,6 +232,26 @@ func _fly() -> void:
 	position.y = sample.y+15*Grid.Y
 	tumble = speed*5
 
+# Overlap against an axis-aligned square in the road plane. Loose
+# objects also need the shallowest penetration axis for the impulse.
+static func square_normal(axes: Basis, box: AABB, delta: Vector3, extent: float) -> Vector3:
+	var offset := delta-axes*box.get_center()
+	var normal := Vector3.ZERO
+	var depth := INF
+	for axis: Vector3 in [axes.x,axes.z,Vector3.RIGHT,Vector3.BACK]:
+		var radius := (axis*axes).abs().dot(box.size)*0.5+extent*(absf(axis.x)+absf(axis.z))
+		var distance := axis.dot(offset)
+		var overlap := radius-absf(distance)
+		if overlap<=0:
+			return Vector3.ZERO
+		if overlap<depth:
+			depth = overlap
+			normal = -axis if distance<0 else axis
+	return normal
+
+static func planar(pose: Transform3D) -> Basis:
+	return Basis(Vector3.UP,atan2(pose.basis.z.x,pose.basis.z.z))
+
 # Windows 0x41bc52, 0x429230. The car always has mass 10 in this solver.
 # Intersect the car outline with the 60-unit square at the PLC pivot.
 func scatter(pose: Transform3D, box: AABB, velocity: Vector3, spin: float) -> bool:
@@ -218,19 +260,11 @@ func scatter(pose: Transform3D, box: AABB, velocity: Vector3, spin: float) -> bo
 	var delta := position-pose.origin
 	if absf(delta.y)>=50*Grid.Y or maxf(absf(delta.x),absf(delta.z))>=150*Grid.XZ:
 		return false
-	var axes := Basis(Vector3.UP,pose.basis.get_euler().y)
+	var axes := planar(pose)
+	var normal := square_normal(axes,box,delta,30*Grid.XZ)
+	if normal==Vector3.ZERO:
+		return false
 	var local := axes.inverse()*delta-box.get_center()
-	var normal := Vector3.ZERO
-	var depth := INF
-	for axis: Vector3 in [axes.x,axes.z,Vector3.RIGHT,Vector3.BACK]:
-		var radius := (axis*axes).abs().dot(box.size)*0.5+30*Grid.XZ*(absf(axis.x)+absf(axis.z))
-		var distance := axis.dot(axes*local)
-		var overlap := radius-absf(distance)
-		if overlap<=0:
-			return false
-		if overlap<depth:
-			depth = overlap
-			normal = -axis if distance<0 else axis
 	# Use the common chord like 0x429550. Fall back to the minimum
 	# penetration axis when one outline lies entirely inside the other.
 	var nearest := axes*(box.get_center()+local.clamp(-box.size*0.5,box.size*0.5))
@@ -290,23 +324,36 @@ static func _triangle(a: Vector3, b: Vector3, c: Vector3, half: Vector3) -> bool
 				return false
 	return true
 
-# The tornado uses the car centre in the X/Z footprint, not a 3D
-# intersection with the horizontal triangles above the pavement.
-func _funnel(point: Vector3) -> bool:
-	if absf(point.y+5*0.021-position.y)>=190*0.021:
+# Test the whole rotated vehicle in X/Z, keeping the original height
+# gate. The projected triangle and box have at most five separating axes.
+func _projected(pose: Transform3D, box: AABB, faces: PackedVector3Array) -> bool:
+	if absi(int(pose.origin.y/Grid.Y+5)-roundi(position.y/Grid.Y))>=190:
 		return false
-	var local := transform.affine_inverse()*point
-	if local.x<bounds.position.x or local.x>bounds.end.x or local.z<bounds.position.z or local.z>bounds.end.z:
+	var local := Transform3D(planar(pose),pose.origin).inverse()*transform
+	var span := local*bounds
+	if span.end.x<box.position.x or span.position.x>box.end.x \
+			or span.end.z<box.position.z or span.position.z>box.end.z:
 		return false
-	var inside := false
-	for i in range(0,marked.size(),3):
-		var a := marked[i]
-		var b := marked[i+1]
-		var c := marked[i+2]
-		if Geometry2D.point_is_inside_triangle(Vector2(local.x,local.z),Vector2(a.x,a.z),Vector2(b.x,b.z),Vector2(c.x,c.z)):
-			inside = true
-			break
-	if not inside:
+	local.origin -= box.get_center()
+	var half := box.size*0.5
+	for i in range(0,faces.size(),3):
+		var a := local*faces[i]
+		var b := local*faces[i+1]
+		var c := local*faces[i+2]
+		if _separated(Vector3.RIGHT,a,b,c,half) or _separated(Vector3.BACK,a,b,c,half):
+			continue
+		if not (_separated(Vector3.UP.cross(b-a),a,b,c,half) \
+				or _separated(Vector3.UP.cross(c-b),a,b,c,half) \
+				or _separated(Vector3.UP.cross(a-c),a,b,c,half)):
+			return true
+	return false
+
+func _funnel(pose: Transform3D, box: AABB) -> bool:
+	var point := pose.origin
+	if original_centres:
+		if not _traffic(point,marked):
+			return false
+	elif not _projected(pose,box,marked):
 		return false
 	# 0x4262a4 also requires a body within 50 height units of the road.
 	var body := point+Vector3.UP*(5*0.021)
@@ -345,31 +392,23 @@ func _traffic(point: Vector3, faces: PackedVector3Array) -> bool:
 			return true
 	return false
 
-func _bumper(pose: Transform3D, box: AABB) -> bool:
-	if contact_plate.is_empty() or absf(pose.origin.y+5*Grid.Y-position.y)>=190*Grid.Y:
-		return false
-	var local := pose.affine_inverse()*transform
-	var half := box.size*0.5
-	var center := box.get_center()
-	var flat := Vector3(1,0,1)
-	for i in range(0,contact_plate.size(),3):
-		if _triangle((local*contact_plate[i]-center)*flat,(local*contact_plate[i+1]-center)*flat,
-				(local*contact_plate[i+2]-center)*flat,half):
-			return true
-	return false
-
 func touches(pose: Transform3D, box: AABB) -> bool:
 	if not contact_enabled or not visible or thrown:
 		return false
 	if kind==302 and not marked.is_empty():
-		return _funnel(pose.origin)
+		return _funnel(pose,box)
 	# Packed scenes already carry the model. The data-only loader retains
 	# its vertices even when running without a renderer.
 	if marked.is_empty() and triangles.is_empty() and has_node("Model"):
 		triangles = $Model.mesh.get_faces()
 	var faces := triangles if marked.is_empty() else marked
 	if kind==300:
-		return _traffic(pose.origin,faces) or _bumper(pose,box)
+		if original_centres:
+			return _traffic(pose.origin,faces)
+		if rolling_rock:
+			return absf((pose.origin.y-position.y)/Grid.Y+5)<30 \
+				and square_normal(planar(pose),box,position-pose.origin,30*Grid.XZ)!=Vector3.ZERO
+		return _projected(pose,box,body_faces)
 	var local := pose.affine_inverse()*transform
 	if not box.intersects(local*bounds):
 		return false
@@ -379,8 +418,23 @@ func touches(pose: Transform3D, box: AABB) -> bool:
 			return true
 	return false
 
+# A landing can leave one corner inside the funnel. Only lift each
+# driver once until the vehicle has cleared the moving footprint.
+func vehicle_contact(node: Node3D, pose: Transform3D, box: AABB) -> bool:
+	var hit := touches(pose,box)
+	if kind!=302:
+		return hit
+	var id := node.get_instance_id()
+	if not hit:
+		lifted.erase(id)
+		return false
+	if lifted.has(id):
+		return false
+	lifted[id] = true
+	return true
+
 func contact(car: Car, box: AABB) -> bool:
-	if thrown or position.distance_squared_to(car.position) > 1600:
+	if thrown or (kind!=302 and position.distance_squared_to(car.position)>1600):
 		return false
 	var loose := kind >= 150 and kind <= 154
 	if loose:
@@ -391,7 +445,7 @@ func contact(car: Car, box: AABB) -> bool:
 		return true
 	if kind not in [300,302,303,304,357]:
 		return false
-	if not touches(car.transform.translated_local(Vector3.DOWN*car.height),box):
+	if not vehicle_contact(car,car.transform.translated_local(Vector3.DOWN*car.height),box):
 		return false
 	if kind == 302:
 		# The moving funnel lifts the car. Drive controls its return.

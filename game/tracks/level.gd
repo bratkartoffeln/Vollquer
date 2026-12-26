@@ -231,7 +231,7 @@ func build(index: int, mirror := false) -> bool:
 		var cursor := 0
 		for i in count:
 			var actor := Moving.new()
-			cursor = actor.read(file,vertices,coords,paint,cursor)
+			cursor = actor.read(file,vertices,coords,paint,cursor,uv)
 			if cursor < 0:
 				actor.free()
 				return false
@@ -372,7 +372,7 @@ func setup_layers(index: int) -> void:
 		return
 	for actor in actors:
 		models.append(actor.get_child(0) as MeshInstance3D if actor.get_child_count() else null)
-	shade = layers.apply(models,paint,reflected)
+	shade = layers.apply(models,paint,reflected,index)
 	if not shade:
 		push_warning("Schattierung passt nicht zur Streckengeometrie")
 		return
