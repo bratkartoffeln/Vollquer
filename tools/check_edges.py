@@ -38,11 +38,12 @@ def road_data(files):
             triangles.append([round(x, 2) for p in tri for x in (p[0], p[2])])
         for i in range(3):
             neighbors[edge_key(tri[i-1], tri[i])].append((code, section))
-    gates = levels.race_line(parts)
-    candidates = {}
-    for j, (section, _) in enumerate(gates):
-        target = gates[j+2 if j+2<len(gates) else 0][0]
-        candidates[section] = dict(section=target, at=levels.restart_center(*parts[target][2:]))
+    table = levels.RoadTable(parts)
+    gates = table.route
+    targets = table.targets or {section: gates[j+2 if j+2<len(gates) else 0][0]
+                                for j, (section, _) in enumerate(gates)}
+    candidates = {section: dict(section=target, at=levels.restart_center(*parts[target][2:]))
+                  for section, target in targets.items()}
     return triangles, neighbors, gates, candidates
 
 

@@ -24,6 +24,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.21 · Streckenränder und Rückkehr](reports/0.0.21/README.md) ergänzt 241 Begrenzungen, die Rückkehr zwei Abschnitte weiter auf der Hauptroute und die Rundenprüfung nach Abschnittsvierteln. Die Originaldaten bleiben lokal. Für die vollständige Rekonstruktion sind unter anderem Nebenwege und die Behandlung mehrerer Fahrbahnebenen offen.
 
+[0.0.22 · Nebenwege](reports/0.0.22/README.md) rekonstruiert die Streckentabelle der Windows-Version mit 1.353 Haupt- und 166 Nebenwegabschnitten. Die Rückkehr prüft den Platz für die Karosserie. Die Sprünge über weitere Fahrbahnlücken, die KI-Wegwahl und die Ebenenlogik sind noch zu untersuchen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

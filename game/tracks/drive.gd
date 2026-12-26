@@ -197,7 +197,7 @@ func restore(after_crash := false) -> void:
 	var point := level.points[safe]
 	var yaw := level.angles[safe]
 	if after_crash:
-		var pose = level.recovery(level.sector_at(last_contact))
+		var pose = level.recovery(level.sector_at(last_contact),car.chassis,car.height)
 		if pose != null:
 			point = pose.origin
 			yaw = pose.basis.get_euler().y
