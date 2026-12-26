@@ -146,6 +146,7 @@ func choose(i: int, mirror := false) -> bool:
 		level.free()
 	level = next
 	level.course_index = i
+	level.setup_surfaces(i)
 	level.setup_layers(i)
 	camera.bind_course(level)
 	free_line = Line.new(level.route,level)
@@ -202,7 +203,7 @@ func spawn(i: int) -> void:
 			for node in level.get_children():
 				if node is StaticBody3D and node.is_in_group("Bande"):
 					car.add_collision_exception_with(node)
-			car.flight.configure(fleet.meshes[(model-3)*5].get_aabb())
+			car.flight.configure(fleet.meshes[(model-3)*5].get_aabb(),level)
 			car.systems.classic_turbo = Systems.Turbo.new()
 			car.systems.refill_rate = car.handling.refill_rate()
 		fleet.body(car,model-3)
@@ -353,12 +354,14 @@ func _launch(dt: float) -> void:
 				if car.contacts<2 or offset.dot(across)>1:
 					continue
 				upper_deck = false
-			if not upper_deck and not level.contact_ids.is_empty():
+			if not sensor.grid and not upper_deck and not level.contact_ids.is_empty():
 				var ray := PhysicsRayQueryParameters3D.create(floor_point+Vector3.UP,floor_point-Vector3.UP,Level.DECK)
 				var deck := space.intersect_ray(ray)
 				upper_deck = deck and deck.collider.get_meta("contact_code")==10
 			if not sensor.approach(space,i,floor_point,car.before_position-Vector3.UP*car.height,car.rotation.y,planar.length(),dt):
 				return
+			if sensor.grid:
+				upper_deck = sensor.upper
 			if absf(offset.dot(across))>7 or not upper_deck and not level.contact_ids.is_empty():
 				sensor.reset()
 				return

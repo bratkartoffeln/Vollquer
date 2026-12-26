@@ -340,10 +340,12 @@ def game_assets(original, output, moves=None, game=None):
                 next(rows)
                 track["pos"] = motions(track, rows)
             updates[game / files["pos"].relative_to(original)] = track["pos"]
-        layers = []
+        layers, grid = [], []
         if "shd" in track and cubes:
             track["conv"] = levels.match_palette(track["col"], cubes)
-        updates[output / (name+".vqt")] = levels.geometry(track, name, layers=layers, interval=interval)
+        updates[output / (name+".vqt")] = levels.geometry(track, name, layers=layers, interval=interval, grid=grid)
+        if grid:
+            updates[output / (name+".vqh")] = grid[0]
         if layers:
             updates[output / (name+".vqs")] = layers[0]
         updates[output / (name+".vqi")] = navigation(exe, name, track)

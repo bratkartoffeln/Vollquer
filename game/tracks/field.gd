@@ -127,7 +127,7 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0) -> v
 		lane.append(-SIDE if i%2 else SIDE)
 		guard.append(0)
 		var state := Reaction.new()
-		state.flight.configure(fleet.meshes[id*5].get_aabb())
+		state.flight.configure(fleet.meshes[id*5].get_aabb(),level)
 		state.flight.mass = bodies[i].mass
 		state.flight.rail_sound.connect(rail_sound.emit)
 		if fleet.physical and level.lookahead.size()==6 and level.driving_profiles.size()==99 \

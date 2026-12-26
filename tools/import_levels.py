@@ -183,26 +183,66 @@ def jumps(entries, links=None):
                 yield (*exit_point, *destination)
 
 
-def surface_refs(files, parts):
+def surface_refs(files, parts, grid=None):
     """SRF uses 42-word section indices, omitting scenery, and MSH word offsets."""
     data = files["srf"]
-    _, _, _, _, nx, nz, count, left, right = struct.unpack_from("<9I", data)
+    _, _, width, depth, nx, nz, count, left, right = struct.unpack_from("<9I", data)
+    if (width, depth, nx, nz) != (512, 512, 101, 101):
+        raise ValueError("Unbekannte SRF-Rastergröße")
     start = 36 + nx*nz*12
     end = start + count*24
     if end + (left+right)*4 != len(data) or not count:
         raise ValueError("Ungültiges SRF-Raster")
     terrain = [i for i, part in enumerate(parts) if part[0] <= 50]
     refs = set()
-    for _, _, _, _, face, section in struct.iter_unpack("<6I", data[start:end]):
+    strips = bytearray()
+    for x, z, lo, hi, span, face, section in struct.iter_unpack("<4ihHI", data[start:end]):
         idx, rest = divmod(section, 42)
         if rest or idx >= len(terrain):
             raise ValueError("Ungültige SRF-Sektion")
         group = terrain[idx]
         _, _, points, faces = parts[group]
-        number, rest = divmod((face >> 16) - 2 - len(points)*3, 11)
+        number, rest = divmod(face - 2 - len(points)*3, 11)
         if rest or not 0 <= number < len(faces):
             raise ValueError("Ungültige SRF-Fläche")
         refs.add((group, number))
+        if grid is None:
+            continue
+        flags, a, b, c, *_ = faces[number]
+        if max(a, b, c) >= len(points):
+            raise ValueError("Ungültiges SRF-Dreieck")
+        # Selection uses the integer mean relative to the PLC origin.
+        # Evaluate the chosen plane at the unrounded probe afterwards.
+        py, = struct.unpack_from("<i", files["plc"], 16+20*group)
+        vertices = [(round(px/XZ)+25600, round(height/Y), round(pz/XZ)+25600)
+                    for px, height, pz in (points[a], points[b], points[c])]
+        avg = py + math.trunc(sum(v[1]-py for v in vertices)/3)
+        p, q, r = vertices
+        ax, ay, az = (t-u for t, u in zip(q, p))
+        bx, by, bz = (t-u for t, u in zip(r, p))
+        slopes = ay*bz-az*by, ax*by-ay*bx, ax*bz-az*bx
+        strips.extend(struct.pack("<13i", x, z, lo, hi, span, flags >> 16, avg, *p, *slopes))
+    if grid is not None:
+        # Cells store the two lists in reverse order to the file trailer.
+        # Within each list keep the original order, including ties on seams.
+        ids = struct.unpack_from(f"<{left+right}I", data, end)
+        if any(v % 24 or v >= count*24 for v in ids):
+            raise ValueError("Ungültiger SRF-Verweis")
+        offsets, entries = [0], []
+        for pos, neg, down, up in struct.iter_unpack("<IIHH", data[36:start]):
+            for offset, size, base, total in ((pos, up, left, right), (neg, down, 0, left)):
+                if not size:
+                    continue
+                if offset % 4 or offset//4+size > total or len(entries)+size > left+right:
+                    raise ValueError("Ungültige SRF-Zelle")
+                first = base+offset//4
+                entries.extend(v//24 for v in ids[first:first+size])
+            offsets.append(len(entries))
+        if len(entries) != left+right:
+            raise ValueError("Unvollständige SRF-Zellen")
+        grid.append(struct.pack("<4sII", b"VQH1", count, len(entries))
+                    + struct.pack(f"<{len(offsets)}I", *offsets)
+                    + struct.pack(f"<{len(entries)}I", *entries) + strips)
     return refs
 
 
@@ -521,7 +561,7 @@ def shading(files, pages, parts, selected, faces, actors, interval):
     return header + groups + frames + indices + files["conv"] + colors
 
 
-def geometry(files, name=None, *, layers=None, interval=1):
+def geometry(files, name=None, *, layers=None, interval=1, grid=None):
     positions, texture, road, rails = bytearray(), [], bytearray(), bytearray()
     pages, start, gates = 0, None, []
     sides, borders, entries = set(), {}, []
@@ -530,7 +570,7 @@ def geometry(files, name=None, *, layers=None, interval=1):
     selected = []
     elevated = set()
     parts = [(k, g, v, list(f)) for k, g, v, f in sections(files)]
-    refs = surface_refs(files, parts) if "srf" in files else None
+    refs = surface_refs(files, parts, grid) if "srf" in files else None
     motion = paths(files, len(parts)) if "pos" in files else {}
     moving, materials = [], bytearray()
     sources = []
@@ -684,8 +724,10 @@ def convert(path, output=OUTPUT):
     with tempfile.TemporaryDirectory(dir=output) as temp:
         for name, files in levels.items():
             try:
-                layers = []
-                data = geometry(files, name, layers=layers, interval=DEFAULT_INTERVALS[TRACKS.index(name)])
+                layers, grid = [], []
+                data = geometry(files, name, layers=layers, grid=grid, interval=DEFAULT_INTERVALS[TRACKS.index(name)])
+                if grid:
+                    (Path(temp) / (name + ".vqh")).write_bytes(grid[0])
                 if layers:
                     (Path(temp) / (name + ".vqs")).write_bytes(layers[0])
             except (struct.error, ValueError) as error:

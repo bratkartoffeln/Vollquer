@@ -136,6 +136,14 @@ func course(level: Level, title: String) -> void:
 	level.surface_ids = level.surfaces
 	var base := "res://geometry/"+title
 	save(level.paint,base+".tres")
+	var grid_path := Level.source_folder.path_join(title+".vqh")
+	if FileAccess.file_exists(grid_path):
+		var grid := Level.SurfaceGrid.new()
+		if not grid.read(grid_path):
+			push_error("Ungültiges Fahrbahnraster "+title)
+			failed = true
+		else:
+			save(grid,base+"_surface.res")
 	var layer_path := Level.source_folder.path_join(title+".vqs")
 	if FileAccess.file_exists(layer_path):
 		var layers := Level.Layers.new()
