@@ -16,6 +16,7 @@ const CourseSigns = preload("course_signs.gd")
 var signs := CourseSigns.new()
 var camera := preload("classic_camera.gd").new()
 var watched := -1
+var parade_distance := 0.0
 var fx: Effects
 var blast := preload("../race/blast.gd").new()
 var data := preload("../scripts/design_data.gd").new()
@@ -111,7 +112,7 @@ func _ready() -> void:
 	imported = fleet.load_file()
 	if imported:
 		race.unlock = maxi(race.unlock,clampi(fleet.unlocked_class,0,3))
-		race.skill = clampi(fleet.selected_class,0,race.unlock)
+		race.skill = clampi(int(race.config.get_value("cup","selected",fleet.selected_class)),0,race.unlock)
 		model = 3+Fleet.ORDER[0]
 		hud.fleet = true
 	if fleet.rules and imported:
@@ -651,7 +652,7 @@ func _fell(dt: float) -> bool:
 	return air >= 1.4 and car.linear_velocity.y <= 0
 
 func _camera_step(dt: float) -> void:
-	if model<3 or inspect_car or overview or (race.state not in [Competition.FREE,Competition.GRID,Competition.RUNNING] and not race.rolling()):
+	if model<3 or inspect_car or overview or (race.state not in [Competition.FREE,Competition.GRID,Competition.RUNNING] and not race.rolling() and not race.celebration()):
 		return
 	var contact := last_contact
 	var nose := car.flight.pitch
@@ -773,6 +774,29 @@ func _run_out(dt: float) -> void:
 	frame.apply(car,dt)
 	trails.sample(car,frame,footprint)
 
+# 0x439ac9 hands the winner back to automatic control. Follow the
+# imported route with the player's own car, separate from timed progress.
+func begin_parade() -> void:
+	parade_distance = race.field.line.project(car.position,race.field.progress[0])
+	camera.reset(car.rotation.y)
+	camera.ground_y = car.position.y-car.height
+	if car.visible and jump<0 and not returning and not snow:
+		car.freeze = false
+
+func _parade_input(frame: Frame) -> void:
+	var line := race.field.line
+	if frame.tick%4==0:
+		parade_distance = line.project(car.position,parade_distance)
+	var speed := maxf(0,car.classic_speed())
+	var ahead := line.move(parade_distance,clampf(speed*0.55,9,24),line.player_mask)
+	var offset := line.at(ahead,line.player_mask)-car.position
+	var angle := atan2(offset.dot(car.basis.x),offset.dot(-car.basis.z))
+	var target := lerpf(36,12,clampf(absf(angle),0,1))
+	frame.steer = clampf(angle*2.7+car.angular_velocity.y*0.4,-1,1)
+	frame.gas = float(speed<target)
+	frame.brake = float(speed>target+4)
+	frame.handbrake = false
+
 func _physics_process(dt: float) -> void:
 	if not car:
 		return
@@ -787,14 +811,14 @@ func _physics_process(dt: float) -> void:
 		elif race.results_view():
 			_finish_course(dt)
 		return
-	if race.state==Competition.RESULTS:
+	if race.state==Competition.RESULTS and not race.celebration():
 		_run_out(dt)
 		return
 	if race.eliminated_time >= 0 and race.state == Competition.RUNNING and not car.visible:
 		car.systems.tick += 1
 		trails.advance(dt)
 		return
-	var reset := Input.is_action_just_pressed("reset_vehicle")
+	var reset := not race.celebration() and Input.is_action_just_pressed("reset_vehicle")
 	if seat:
 		reset = has_meta("reset_requested")
 		if reset:
@@ -890,7 +914,10 @@ func _physics_process(dt: float) -> void:
 	frame.steer = Input.get_axis("steer_left","steer_right")
 	frame.handbrake = Input.is_action_pressed("handbrake")
 	var boost := Input.is_action_pressed("boost")
-	if seat:
+	if race.celebration():
+		_parade_input(frame)
+		boost = false
+	elif seat:
 		var first := seat==1
 		frame.gas = float(Input.is_physical_key_pressed(KEY_W if first else KEY_UP))
 		frame.brake = float(Input.is_physical_key_pressed(KEY_S if first else KEY_DOWN))
@@ -923,13 +950,13 @@ func _process(dt: float) -> void:
 		camera.ground_y = car.position.y-car.height
 	elif race.retry_menu():
 		camera.retry(race.finish_grid)
-	elif race.results_view():
+	elif race.results_view() and not race.celebration():
 		var data := hud.panel.instruments
 		camera.results(race.finish_grid,level,car.position.y-car.height,
 			data.cameras if data else PackedFloat32Array(),mini(race.cup_page,Competition.TOTAL))
 	elif not overview and model>=3:
 		camera.present(car.get_global_transform_interpolated().origin-Vector3.UP*car.height,
-			not seat and Input.is_action_pressed("look_back"))
+			not seat and not race.celebration() and Input.is_action_pressed("look_back"))
 	elif not overview:
 		camera.surge = 1.0 if car.systems.boosting else 0.0
 		var velocity := flight_velocity if jump>=0 else car.linear_velocity
@@ -1006,7 +1033,10 @@ func _process(dt: float) -> void:
 		panel.show_points = race.close_age>=0 or (race.results_view() and race.cup_page==Competition.REVIEW and not race.show_table())
 		panel.finished = race.state==Competition.RESULTS and race.mode!=Competition.PURSUIT
 		panel.award_scale = race.award_scale()
-		panel.board.field = race.field if race.standings() or race.retry_menu() else null
+		panel.board.field = race.field if race.standings() or race.retry_menu() or race.celebration() else null
+		panel.board.celebration = race.celebration()
+		if panel.board.celebration:
+			panel.board.ceremony.prepare(race.skill,race.totals.find(0)+1,race.points[0])
 		panel.board.retries = race.retries if race.retry_menu() else -1
 		panel.board.quit_selected = race.quit_selected
 		panel.board.review_age = race.review_age

@@ -6,6 +6,9 @@ extends Resource
 @export var masks: Image
 @export var laurels: Image
 @export var results: Image
+@export var ceremony: Image
+@export var ceremony_text: PackedStringArray
+@export var ceremony_widths: PackedByteArray
 @export var cameras := PackedFloat32Array()
 @export var digit_widths: PackedByteArray
 @export var tables: Array[Image] = []
@@ -15,7 +18,7 @@ func read_file(path: String) -> bool:
 	var file := FileAccess.open(path,FileAccess.READ)
 	if not file:
 		return false
-	var version := ["","VQP1","VQP2","VQP3","VQP4","VQP5","VQP6"].find(file.get_buffer(4).get_string_from_ascii())
+	var version := ["","VQP1","VQP2","VQP3","VQP4","VQP5","VQP6","VQP7"].find(file.get_buffer(4).get_string_from_ascii())
 	if version<1:
 		return false
 	var height := 750 if version>=6 else (552 if version==5 else 384)
@@ -26,6 +29,8 @@ func read_file(path: String) -> bool:
 		size += 12+320*height
 	if version>=4:
 		size += 420 if version>=5 else 140
+	if version>=7:
+		size += 256*512+96+16*100
 	if file.get_length()!=size:
 		return false
 	windows = file.get_buffer(560).to_int32_array()
@@ -54,6 +59,20 @@ func read_file(path: String) -> bool:
 		for value in cameras:
 			if not is_finite(value):
 				return false
+	ceremony = null
+	ceremony_widths.clear()
+	ceremony_text.clear()
+	if version>=7:
+		ceremony = Image.create_from_data(256,512,false,Image.FORMAT_R8,file.get_buffer(256*512))
+		ceremony_widths = file.get_buffer(96)
+		for w in ceremony_widths:
+			if w>16:
+				return false
+		for i in 16:
+			var line := file.get_buffer(100).get_string_from_ascii()
+			if line.is_empty():
+				return false
+			ceremony_text.append(line)
 	return true
 
 func rect(slot: int) -> Rect2:
