@@ -19,6 +19,11 @@ func _initialize() -> void:
 	for width in FileAccess.get_file_as_string("res://assets/menu/widths.txt").split(","):
 		rules.widths.append(width.to_int())
 	rules.drivers = FileAccess.get_file_as_bytes(args[0].path_join("drivers.vqa")).to_float32_array()
+	var bolt := preload("../tracks/weather.gd").bolt_model()
+	if not bolt:
+		quit(1)
+		return
+	save(bolt,"res://geometry/bolt.res")
 	var fleet := Fleet.new()
 	if not fleet.load_file() or not fleet.physical or rules.drivers.size()!=42:
 		quit(1)
@@ -117,7 +122,7 @@ func course(level: Level, title: String) -> void:
 		var file := base+"_%03d.res" % i
 		if child is Moving:
 			var kind: String = {150:"Cone",151:"Cone",152:"Prop",153:"Prop",154:"Cone",300:"Traffic",
-				303:"Rock",304:"Snow",357:"Snow",305:"Lava"}.get(child.kind,"Object")
+				302:"Tornado",303:"Rock",304:"Snow",357:"Snow",305:"Lava"}.get(child.kind,"Object")
 			child.name = "%s_%03d" % [kind,i]
 			var model := child.get_child(0) as MeshInstance3D
 			model.name = "Model"
@@ -144,7 +149,13 @@ func course(level: Level, title: String) -> void:
 	var mist := Node3D.new()
 	mist.name = "Mist"
 	level.add_child(mist)
+	var storm := PackedVector3Array()
 	for j in level.sources.size():
+		if level.source_types[j] == 301:
+			storm.append(level.sources[j])
+			continue
 		var source := marker(mist,"Source_%02d" % j,level.sources[j])
 		source.set_meta("kind",level.source_types[j])
+	if not storm.is_empty():
+		curve(level,"Storm",storm)
 	pack(level,"res://levels/"+title+".tscn")

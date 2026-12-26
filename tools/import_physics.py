@@ -9,6 +9,26 @@ OUTPUT = Path(__file__).resolve().parents[1] / "build" / "strecken"
 LAYOUTS = ((592624, 612968), (532872, 552288))
 
 
+def lightning(data):
+    """The German Windows build stores a small untextured mesh with two hit faces."""
+    offset = 0x92488
+    if len(data) < offset+8+17*12+22*20 or struct.unpack_from("<II", data, offset) != (17, 22):
+        raise ValueError("Unbekanntes Blitzmodell")
+    points = []
+    for i in range(17):
+        x, y, z = struct.unpack_from("<3i", data, offset+8+i*12)
+        if max(abs(x), abs(y), abs(z)) > 2048:
+            raise ValueError("Ungültiger Blitzpunkt")
+        points.append(struct.pack("<3f", x*0.045, -y*0.021, z*0.045))
+    out = bytearray()
+    for i in range(22):
+        kind, a, b, c, color = struct.unpack_from("<5I", data, offset+8+17*12+i*20)
+        if max(a, b, c) >= 17 or (kind, color) != ((15, 251) if i < 20 else (20, 0)):
+            raise ValueError("Ungültige Blitzfläche")
+        out.extend(points[a]+points[b]+points[c])
+    return bytes(out)
+
+
 def parameters(data, editable=False):
     for base, ground in LAYOUTS:
         if len(data) < ground+240:

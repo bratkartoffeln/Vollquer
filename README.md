@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 26.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.19 · [Gewitter, Hindernisse und Fahrspuren](reports/0.0.19/README.md)** – Die Klassik-Fassung zeigt Bremsspuren und goldene Turbosterne. In Kanada entstehen Blitze entlang der Strecke. Island hat fünf zeitversetzt aktive Krater. Der Wirbelsturm in den USA hebt Autos an.
+
 **0.0.18 · [Bodenkontakt an Kuppen](reports/0.0.18/README.md)** – Die Klassik-Wagen folgen der Fahrbahnneigung über Hügel und Gefälle. Die zwei Sprünge in Kanada bleiben erhalten. Bei einer Explosion erscheint die Ursache im Spiel.
 
 **0.0.17 · [Strecke und Fahrzeugkontakte](reports/0.0.17/README.md)** – Die Klassik-Fassung prüft die Fahrbahn unter einem gekippten Auto und die Trefferflächen beweglicher Hindernisse. Im Rennen und Duell hängen Zusammenstöße von Fahrzeugmaßen, Fahrtrichtung und Masse ab.

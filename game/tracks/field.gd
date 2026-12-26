@@ -1,5 +1,8 @@
 extends RefCounted
 ## Six places on the grid, with kinematic rivals using the imported AI ratings.
+const Moving = preload("moving.gd")
+const Weather = preload("weather.gd")
+const Trails = preload("trails.gd")
 const Contact = preload("contact.gd")
 const Car = preload("../drive/kiesel.gd")
 const Fleet = preload("fleet.gd")
@@ -22,6 +25,17 @@ var cutoff := 0
 var eliminated := false
 var bomb := -1
 var pace := 1.0
+
+class Reaction:
+	var flat := 0.0
+	var airtime := 0.0
+	var spin := false
+	var snow: Moving
+	var last := Vector3.ZERO
+	var turbo := false
+	var braking := false
+
+var effects: Array[Reaction] = [null]
 
 static func vehicle(fleet: Fleet, slot: int, ghost := false) -> Node3D:
 	var node := Node3D.new()
@@ -66,13 +80,14 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool) -> void:
 		lane.append(-2.2 if i%2 else 2.2)
 		delay.append(0)
 		guard.append(0)
+		effects.append(Reaction.new())
 		rival.transform = line.pose(progress[i],lane[i])
 		bodies[i].pose = rival.transform
 
 func rating(i: int, key: int) -> float:
 	return 0.65 if profiles.is_empty() else profiles[(i-1)*6+key]
 
-func advance(dt: float, level: Level, car: Car, difficulty: int, obstacles: bool, pursuit: bool) -> void:
+func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool) -> void:
 	progress[0] = line.project(car.position,progress[0])
 	var now := level.clock
 	for i in order:
@@ -84,12 +99,34 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, obstacles: bool
 		if delay[i] > 0:
 			continue
 		node.show()
+		var effect := effects[i]
+		if effect.snow:
+			var delta := effect.snow.position-effect.last
+			effect.last = effect.snow.position
+			effect.airtime -= dt
+			if delta.length()>3 or effect.airtime<=0:
+				effect.snow = null
+				_crash(i)
+			else:
+				node.position += delta
+				node.rotate_y(dt*3)
+			continue
+		if effect.airtime>0:
+			effect.airtime = maxf(0,effect.airtime-dt)
+			var t := 1-effect.airtime/0.84
+			progress[i] += speed[i]*dt
+			node.transform = line.pose(progress[i],lane[i])
+			node.position.y += (28 if effect.spin else 15)*t*(1-t)
+			node.rotate_object_local(Vector3.UP if effect.spin else Vector3.RIGHT,TAU*t*(2 if effect.spin else -1))
+			continue
+		effect.flat = maxf(0,effect.flat-dt)
 		var d := progress[i]
 		var f := line.direction(d)
 		var ahead := line.direction(d+25)
 		var corner := clampf(1-f.dot(ahead),0,1)
 		var target := pace*(22+4*difficulty+6*rating(i,2))*(1-0.65*corner*rating(i,3)-ahead.y*rating(i,4))
-		if fmod(now+i*1.87,6.7)<1.1 and corner<0.15:
+		effect.turbo = fmod(now+i*1.87,6.7)<1.1 and corner<0.15 and effect.flat<=0
+		if effect.turbo:
 			target += 8
 		var offset := 2.3*sin(now*0.68+i*4.0)
 		for j in order:
@@ -102,6 +139,9 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, obstacles: bool
 				if absf(other-lane[i]) < 2.1 and gap < 6.5:
 					target *= 1-0.72*rating(i,5)
 		var target_side := clampf((offset-lane[i])*4,-2-3*rating(i,1),2+3*rating(i,1))
+		if effect.flat>0:
+			target_side *= -1
+		effect.braking = target<speed[i]-2 and speed[i]>3
 		lateral[i] = move_toward(lateral[i],target_side,dt*22)
 		lane[i] = clampf(lane[i]+dt*lateral[i],-3.5,3.5)
 		speed[i] = move_toward(speed[i],target,dt*(10+14*rating(i,0)))
@@ -109,19 +149,6 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, obstacles: bool
 		node.transform = line.pose(progress[i],lane[i])
 		for j in range(1,5):
 			node.get_child(j).rotate_x(-speed[i]*dt*2.7)
-		if guard[i]>0:
-			continue
-		if obstacles:
-			for actor in level.actors:
-				if actor.kind not in [300,302,303,304,357] or actor.position.distance_squared_to(node.position)>1600:
-					continue
-				if actor.touches(node.transform,bodies[i].bounds):
-					node.hide()
-					delay[i] = 1.25
-					guard[i] = 3.2
-					speed[i] = 0
-					lateral[i] = 0
-					break
 	_collide(car)
 	order.sort_custom(func(a,b): return progress[a]>progress[b])
 	if pursuit and order.size()>1:
@@ -134,6 +161,57 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, obstacles: bool
 				eliminated = true
 		bomb = order.back() if order.size()>1 else -1
 
+func _crash(i: int) -> void:
+	cars[i].hide()
+	delay[i] = 1.25
+	guard[i] = 3.2
+	speed[i] = 0
+	lateral[i] = 0
+
+func react(i: int, kind: int, actor: Moving = null) -> void:
+	var effect := effects[i]
+	guard[i] = 1.5
+	match kind:
+		301,302,305:
+			effect.airtime = 0.84
+			effect.spin = kind==302
+			speed[i] = minf(10,speed[i]*0.55)
+		303:
+			effect.flat = 1.2
+			speed[i] *= 0.72
+		304,357:
+			effect.snow = actor
+			effect.last = actor.position
+			effect.airtime = 0.85
+		300:
+			_crash(i)
+
+func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
+	for i in order:
+		if not i:
+			continue
+		var node := cars[i]
+		var effect := effects[i]
+		var box := bodies[i].bounds
+		if weather.enabled and guard[i]<=0 and node.visible:
+			if weather.hit(node.transform,box):
+				react(i,301 if weather.bolt else 305)
+			else:
+				for actor in level.actors:
+					if actor.kind not in [300,302,303,304,357] or actor.position.distance_squared_to(node.position)>1600:
+						continue
+					if actor.touches(node.transform,box):
+						react(i,actor.kind,actor)
+						break
+		if tick%4==0:
+			trails.rival(i,node.transform,box,node.visible and effect.airtime<=0 and effect.braking)
+		if not node.visible or effect.airtime>0:
+			continue
+		if effect.flat>0:
+			node.scale = Vector3(1.38,0.2,1.1)
+		elif effect.turbo and tick%4==0:
+			trails.turbo(node.transform,box)
+
 func _collide(car: Car) -> void:
 	if order.size() < 2:
 		return
@@ -141,7 +219,7 @@ func _collide(car: Car) -> void:
 	for i in range(1,cars.size()):
 		var body := bodies[i]
 		var node := cars[i]
-		body.active = node.visible and delay[i] <= 0
+		body.active = node.visible and delay[i] <= 0 and effects[i].airtime<=0
 		body.pose = node.transform
 		body.velocity = -node.basis.z*speed[i]+node.basis.x*lateral[i]
 	var player_hit := false

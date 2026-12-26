@@ -84,6 +84,22 @@ def sound(path, data):
         dest.writeframes(pcm)
 
 
+def storm_sounds(source, output):
+    for stem, name in (("01_thund", "thunder"), ("02_light", "lightning")):
+        path = source / "LEVELS/Canada/Sound" / (stem+".pat")
+        if not path.is_file():
+            continue
+        data = path.read_bytes()
+        if not data.startswith(b"GF1PATCH110") or len(data) <= 335 or data[294]&7 != 2:
+            raise ValueError(f"Unbekannter Gewittersound {path}")
+        size, start, end, rate = struct.unpack_from("<3IH", data, 247)
+        if (size, start, end, rate) != (len(data)-335, 0, 0, 11025):
+            raise ValueError(f"Ungültige Gewitterdaten {path}")
+        with wave.open(str(output / (name+".wav")), "wb") as stream:
+            stream.setparams((1, 1, rate, size, "NONE", ""))
+            stream.writeframes(data[335:] + b"\x80"*(size % 2))
+
+
 def engines(source, output):
     # Folder order in the German retail build. 00 is idle, 01 is the rev loop.
     order = ("COOPER", "PORSCHE", "JEEP", "Cop", "Mustang", "School",
@@ -126,6 +142,7 @@ def assets(source, intermediate, output):
         path.write_bytes(data)
     menu_files(source, output / "menu")
     engines(source, output)
+    storm_sounds(source, output)
 
 
 def build(engine, source, output, bundle=False):

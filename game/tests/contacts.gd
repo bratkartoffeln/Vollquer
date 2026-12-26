@@ -129,6 +129,18 @@ func duel() -> void:
 	print("Duell | m/s ",a.linear_velocity.length()," und ",b.linear_velocity.length())
 	check(a.linear_velocity.length()<28 and b.linear_velocity.length()>12,"Duell über getrennte Welten")
 	check(a.systems.explosions+b.systems.explosions==0,"Kein Explodieren beim Auffahren")
+	var first := pair.players[0]
+	var second := pair.players[1]
+	check(first.trails.other==second.trails and second.trails.other==first.trails,"Spuren im Duell")
+	for player in pair.players:
+		player.weather.random.seed = 35
+		player.car.reset_at(player.weather.road[66]+Vector3.UP*player.car.height,0)
+		player.car.systems.shield_until = 9999
+	for i in 2000:
+		await physics_frame
+		if first.weather.remaining:
+			break
+	check(first.weather.remaining==6 and second.weather.remaining==6 and first.weather.target.is_equal_approx(second.weather.target),"Gleicher Blitz in beiden Ansichten")
 	pair.queue_free()
 	await process_frame
 

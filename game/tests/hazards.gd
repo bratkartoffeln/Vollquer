@@ -1,4 +1,5 @@
 extends "res://tests/course.gd"
+const Field = preload("../tracks/field.gd")
 const Drive = preload("../tracks/drive.gd")
 const Moving = preload("../tracks/moving.gd")
 var drive: Drive
@@ -61,6 +62,8 @@ func run() -> void:
 	await snow()
 	await markers()
 	await weather()
+	await effects()
+	await rivals()
 	drive.queue_free()
 	await process_frame
 	# With --fixed-fps, simulated time can elapse before the audio mixer
@@ -153,30 +156,54 @@ func markers() -> void:
 func weather() -> void:
 	drive.choose(0)
 	var w := drive.weather
-	check(w.zones.size() == 7,"Blitzzonen")
-	park(w.zones[1])
-	await ticks(90)
-	await process_frame
-	capture("blitzwarnung")
-	await ticks(95)
+	check(w.storm.size()==177 and w.bolt.marked.size()==6,"PLC-Ursprünge und Trefferflächen")
+	check(w.sector(w.road[46])==46 and w.sector(w.road[119])==119,"Gewitterabschnitt")
+	var at := w.road[66]
+	park(at)
+	w.random.seed = 123
+	await ticks(66)
+	w.strike(drive.car.position-Vector3.UP*drive.car.height)
+	await ticks(4)
 	await process_frame
 	capture("blitz")
-	print("Blitz | Treffer ",w.struck)
 	check(w.struck == 1 and drive.flipping,"Blitz startet Salto")
 	await ticks(42)
-	check(drive.car.basis.y.y < -0.85 and drive.car.position.y > w.target.y+3,"Salto über Kopf")
+	check(drive.car.basis.y.y < -0.75 and drive.car.position.y > w.target.y+3,"Salto über Kopf")
+	check(not w.bolt.visible and w.struck==1,"Blitz nach sechs Bildern vorbei")
 	await process_frame
 	capture("salto")
 	await ticks(112)
 	check(not drive.flipping and drive.car.contacts >= 2 and drive.car.systems.explosions == 0,"Salto landet")
+	w.enabled = false
+	w.strike(drive.car.position)
+	await ticks(10)
+	check(w.struck==1 and not w.bolt.visible,"Hindernisse aus")
+	drive.choose(0,true)
+	w = drive.weather
+	check(w.road[66].is_equal_approx(at*Vector3(-1,1,1)),"Gewitter gespiegelt")
+	w.random.seed = 35
+	for i in range(1,1001):
+		w.advance(drive.car,i/30.0,1.0/30,PackedVector3Array([w.road[45],w.road[120]]))
+	check(w.remaining==0 and w.target==Vector3.ZERO,"Kein Blitz außerhalb des Gewitters")
+	for i in range(1001,3001):
+		w.advance(drive.car,i/30.0,1.0/30,PackedVector3Array([w.road[66]]))
+		if w.remaining:
+			break
+	check(w.remaining==6 and w.sector(w.target) in range(65,71),"Blitz aus Streckenverlauf")
+	check(not w.hit(drive.car.transform,drive.footprint),"Vorbeifahrt ohne Treffer")
 	drive.choose(5)
-	check(drive.weather.zones.size() == 5,"Vulkane")
-	park(drive.weather.zones[2])
-	await ticks(189)
-	check(drive.weather.struck == 1 and drive.car.systems.explosions == 1,"Lava")
-	check(drive.hud.info == "Lavatreffer","Ursache Lava")
+	w = drive.weather
+	check(w.vents.size()==5 and w.phase(4)==32,"Fünf versetzte Krater")
+	park(w.vents[2].rest)
+	await ticks(76)
+	check(w.struck==0,"Krater ruht noch")
+	await ticks(28)
 	await process_frame
 	capture("lava")
+	check(w.struck==1 and drive.flipping and drive.car.systems.explosions==0,"Lava schleudert hoch")
+	check(drive.hud.info == "Lavatreffer!","Ursache Lava")
+	await ticks(120)
+	check(not drive.flipping and drive.car.contacts>=2 and w.struck==1,"Landung nach Lava")
 	drive.choose(3)
 	check(drive.weather.spray.size() == 22,"Sprühnebel aus Markierungen")
 	park(nearest(drive.weather.spray[6]))
@@ -194,3 +221,71 @@ func weather() -> void:
 	await ticks(90)
 	await process_frame
 	capture("dampf")
+
+func effects() -> void:
+	drive.choose(0)
+	var trails := drive.trails
+	await ticks(60)
+	pedals(1,0,0)
+	await ticks(80)
+	check(trails.marks.is_empty(),"Keine Bremsspur beim Rollen")
+	Input.action_press("boost")
+	await ticks(38)
+	Input.action_release("boost")
+	await process_frame
+	capture("turbo")
+	check(trails.stars.size()>=12 and trails.stars.size()<=26,"Turbo mit Sternen")
+	await ticks(121)
+	check(trails.stars.is_empty(),"Sterne abgelaufen")
+	pedals(0,1,0)
+	await ticks(34)
+	await process_frame
+	capture("bremsen")
+	check(trails.marks.size()>12 and trails.last.size()==2,"Beide Hinterräder bremsen")
+	var n := trails.marks.size()
+	pedals(0,0,0)
+	await ticks(4)
+	check(trails.last.is_empty(),"Spur endet beim Loslassen")
+	Input.action_press("handbrake")
+	pedals(0,0,0.6)
+	await ticks(20)
+	await process_frame
+	capture("drift")
+	check(trails.marks.size()>n,"Handbremse zeichnet")
+	Input.action_release("handbrake")
+	pedals(0,0,0)
+	drive.restore()
+	await ticks(10)
+	for m in trails.marks:
+		check(m.a.distance_to(m.d)<2,"Keine Spur über Reset hinweg")
+	print("Bremsen | ",trails.marks.size()," Segmente")
+	trails.advance(9)
+	check(trails.marks.is_empty(),"Gummi verblasst")
+
+func rivals() -> void:
+	drive.choose(0)
+	var field := Field.new()
+	field.setup(drive.level,drive.fleet,5,false)
+	var node := field.cars[1]
+	drive.weather.strike(node.position)
+	field.hazards(drive.level,drive.weather,drive.trails,1)
+	check(field.effects[1].airtime>0,"Blitz trifft Gegner")
+	for i in 50:
+		field.advance(1.0/120,drive.level,drive.car,0,false)
+	check(node.basis.y.y< -0.85 and not field.bodies[1].active,"Gegner im Salto ohne Kontakt")
+	for i in 65:
+		field.advance(1.0/120,drive.level,drive.car,0,false)
+	check(field.bodies[1].active and node.visible,"Gegner landet")
+	field.react(1,303)
+	field.hazards(drive.level,drive.weather,drive.trails,2)
+	check(node.visible and node.scale.y<0.25,"Fels plättet Gegner")
+	drive.choose(1)
+	var funnel := drive.level.actors.filter(func(a): return a.kind==302)[0] as Moving
+	var p := (funnel.marked[0]+funnel.marked[1]+funnel.marked[2])/3
+	park(funnel.transform*p)
+	drive.car.systems.shield_until = 0
+	drive.car.position.y -= 0.3
+	await ticks(3)
+	check(drive.tornado==funnel and drive.car.systems.explosions==0,"Wirbelsturm hebt an")
+	await ticks(110)
+	check(not drive.tornado and not drive.flipping,"Wirbelsturm lässt los")

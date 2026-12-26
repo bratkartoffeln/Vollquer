@@ -236,7 +236,7 @@ func step(dt: float) -> bool:
 			finish()
 			return false
 		return true
-	field.advance(dt,host.level,host.car,skill,host.weather.enabled,mode==PURSUIT)
+	field.advance(dt,host.level,host.car,skill,mode==PURSUIT)
 	if mode == TRIAL:
 		ghost_step()
 	if field.eliminated:

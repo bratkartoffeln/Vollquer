@@ -18,6 +18,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.18 · Bodenkontakt an Kuppen](reports/0.0.18/README.md) korrigiert das Abheben auf normalen Fahrbahnabschnitten. Alle elf Klassik-Wagen bestehen den kanadischen Kuppentest. Der Schulbus schafft die ganze Runde mit beiden Sprüngen.
 
+[0.0.19 · Gewitter und Fahrspuren](reports/0.0.19/README.md) ergänzt das Blitzmodell, die Gewitterzone und den Vulkantakt aus der deutschen Windows-Fassung. Im lokalen Duell sehen beide Fahrer dieselben Blitze, Bremsspuren und Turbosterne.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

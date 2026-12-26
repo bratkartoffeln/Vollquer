@@ -1,0 +1,194 @@
+extends MeshInstance3D
+## Bounded world-space effects, independent of engine sounds and HUD visibility.
+const Car = preload("../drive/kiesel.gd")
+const Frame = preload("../race/input_frame.gd")
+const LIFE := 8.0
+const SPARK := 0.38
+const LIMIT := 480
+const Weather = preload("weather.gd")
+const UV := [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]
+
+class Mark:
+	var a: Vector3
+	var b: Vector3
+	var c: Vector3
+	var d: Vector3
+	var time: float
+
+class Star:
+	var at: Vector3
+	var drift: Vector3
+	var time: float
+
+var marks: Array[Mark] = []
+var stars: Array[Star] = []
+var last: Dictionary[int,Vector3] = {}
+var edges: Dictionary[int,Vector3] = {}
+var now := 0.0
+var batch := ImmediateMesh.new()
+var rubber := StandardMaterial3D.new()
+var gold := StandardMaterial3D.new()
+var random := RandomNumberGenerator.new()
+var other
+var weather: Weather
+
+func setup(sheet: Texture2D) -> void:
+	mesh = batch
+	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for material in [rubber,gold]:
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		material.vertex_color_use_as_albedo = true
+	gold.albedo_texture = sheet
+	gold.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+
+func interrupt() -> void:
+	last.erase(2)
+	last.erase(3)
+
+func clear() -> void:
+	last.clear()
+	edges.clear()
+	marks.clear()
+	stars.clear()
+	batch.clear_surfaces()
+
+func advance(dt: float) -> void:
+	now += dt
+	while marks and now-marks[0].time>=LIFE:
+		marks.pop_front()
+	while stars and now-stars[0].time>=SPARK:
+		stars.pop_front()
+
+func sample(car: Car, input: Frame, box: AABB) -> void:
+	var velocity := car.linear_velocity
+	var forward := -velocity.dot(car.basis.z)
+	var locking := (input.brake>0.1 and forward>1.5) or (input.gas>0.1 and forward< -1.5)
+	var skid := locking or input.handbrake or absf(velocity.dot(car.basis.x))>3.5
+	for i in [2,3]:
+		var wheel := car.wheels[i]
+		if not skid or velocity.length_squared()<2.25 or not wheel.is_colliding() or wheel.get_collision_normal().y<0.45:
+			last.erase(i)
+			continue
+		var normal := wheel.get_collision_normal()
+		var p := wheel.get_collision_point()+normal*0.045
+		track(i,p,car.basis.x.slide(normal).normalized()*0.16)
+	if car.systems.boosting and input.tick%4==0:
+		turbo(car.transform.translated_local(Vector3.DOWN*car.height),box)
+
+func track(id: int, p: Vector3, side: Vector3) -> void:
+	if last.has(id):
+		var length := last[id].distance_to(p)
+		if length<0.28:
+			return
+		if length<1.6:
+			var mark := Mark.new()
+			mark.a = last[id]-edges[id]
+			mark.b = last[id]+edges[id]
+			mark.c = p+side
+			mark.d = p-side
+			mark.time = now
+			marks.append(mark)
+			if marks.size()>LIMIT:
+				marks.pop_front()
+	last[id] = p
+	edges[id] = side
+
+func turbo(pose: Transform3D, box: AABB) -> void:
+	if not gold.albedo_texture:
+		return
+	for side in [-1,1]:
+		var star := Star.new()
+		star.at = pose*Vector3(side*box.size.x*0.29,0.55,box.end.z+0.18)
+		star.drift = pose.basis*Vector3(random.randf_range(-3,3),random.randf_range(0.6,4.0),random.randf_range(2,7))
+		star.time = now
+		stars.append(star)
+		if stars.size()>160:
+			stars.pop_front()
+
+func rival(id: int, pose: Transform3D, box: AABB, braking: bool) -> void:
+	# Kinematic rivals have no RayCast wheels. Sample the pavement beneath
+	# their rear axle only while braking, once every four physics ticks.
+	for i in 2:
+		var key := id*2+i+2
+		if braking:
+			var p := pose*Vector3((i*2-1)*box.size.x*0.39,0,box.end.z*0.64)
+			var ray := PhysicsRayQueryParameters3D.create(p+Vector3.UP*1.5,p-Vector3.UP*1.5,1)
+			var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+			if hit and hit.normal.y>0.45:
+				track(key,hit.position+hit.normal*0.045,pose.basis.x.slide(hit.normal).normalized()*0.16)
+				continue
+		last.erase(key)
+
+func _process(_dt: float) -> void:
+	if DisplayServer.get_name()=="headless":
+		return
+	var camera := get_viewport().get_camera_3d()
+	if not camera:
+		return
+	batch.clear_surfaces()
+	_draw_trails(marks,stars,now,camera)
+	if weather and weather.enabled and not weather.vents.is_empty() and gold.albedo_texture:
+		_eruptions(camera)
+	if is_instance_valid(other):
+		_draw_trails(other.marks,other.stars,other.now,camera)
+
+func _draw_trails(lines: Array[Mark], sparks: Array[Star], time: float, camera: Camera3D) -> void:
+	var drawing := false
+	for m in lines:
+		if m.a.distance_squared_to(camera.position)>10000:
+			continue
+		if not drawing:
+			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,rubber)
+			drawing = true
+		batch.surface_set_color(Color(0.075,0.046,0.03,0.72*(1-smoothstep(5,LIFE,time-m.time))))
+		for v in [m.a,m.b,m.c,m.a,m.c,m.d]:
+			batch.surface_add_vertex(v)
+	if drawing:
+		batch.surface_end()
+	drawing = false
+	for star in sparks:
+		var age := time-star.time
+		var p := star.at+star.drift*age
+		if p.distance_squared_to(camera.position)>6400:
+			continue
+		if not drawing:
+			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,gold)
+			drawing = true
+		var frame := clampi(int(age/SPARK*5),0,4)
+		var origin := Vector2(544+33*frame,320)
+		batch.surface_set_color(Color(1,1,1,1-smoothstep(0.28,SPARK,age)))
+		_sprite(camera,p,origin,33,1.14)
+	if drawing:
+		batch.surface_end()
+
+func _sprite(camera: Camera3D, p: Vector3, origin: Vector2, width: float, size: float) -> void:
+	for uv: Vector2 in UV:
+		batch.surface_set_uv((origin+uv*width)/Vector2(1024,512))
+		batch.surface_add_vertex(p+camera.basis*Vector3(uv.x-0.5,0.5-uv.y,0)*size)
+
+func _eruptions(camera: Camera3D) -> void:
+	var drawing := false
+	for i in weather.vents.size():
+		var vent := weather.vents[i]
+		if not vent.visible or vent.position.distance_squared_to(camera.position)>6400:
+			continue
+		var age := weather.phase(i)-Weather.REST
+		if age<0:
+			age += Weather.PERIOD
+		# Alternate frames of the active phase emit the lower SMOKE strip.
+		for spawn in range(1,15,2):
+			var t := (age-spawn)/14.0
+			if t<0 or t>=1:
+				continue
+			if not drawing:
+				batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,gold)
+				drawing = true
+			var tile := int(t*8)
+			var dir := Vector3.RIGHT.rotated(Vector3.UP,spawn*2.15+i)
+			var p := vent.position+dir*(1.2+t)+Vector3.UP*(0.6+6*t)
+			batch.surface_set_color(Color(1,0.93,0.78,1-t*t))
+			_sprite(camera,p,Vector2(tile%4*64,384+(tile>>2)*64),64,4.2+t*2)
+	if drawing:
+		batch.surface_end()

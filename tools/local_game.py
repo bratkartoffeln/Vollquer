@@ -134,6 +134,7 @@ def game_assets(original, output, moves=None, game=None):
     cars["col"] = (original / "sys.col").read_bytes()
     updates[output / "cars.vqc"] = import_cars.geometry(cars)
     updates[output / "panel.vqf"] = overlay(original)
+    updates[output / "bolt.vqb"] = physics.lightning((original / "Blei_win.exe").read_bytes())
     profiles = []
     for line in (original / "CARS/TEST.AIS").read_text().splitlines():
         if line.strip():
@@ -160,7 +161,7 @@ def game_assets(original, output, moves=None, game=None):
                 next(rows)
                 track["pos"] = motions(track, rows)
             updates[game / files["pos"].relative_to(original)] = track["pos"]
-        updates[output / (name+".vqt")] = levels.geometry(track)
+        updates[output / (name+".vqt")] = levels.geometry(track, name)
     return updates
 
 
