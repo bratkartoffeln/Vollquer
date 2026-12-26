@@ -96,6 +96,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.57 · Instrumentenglas und Turboanzeige](reports/0.0.57/README.md) übernimmt die PAN-Tabellen der sieben Strecken und die Schaltbilder der Windows-Fassung. Im Vergleich mit der Tabellenrechnung stimmten alle 104.895 geprüften Pixel der Turboanzeige überein. Die Minimap bleibt sichtbar.
 
+[0.0.58 · Streckenkarten und überlagerte Effekte](reports/0.0.58/README.md) verbindet die sieben Menükarten mit den Fahrzeugpositionen im Spiel. Die Zuordnung von Yodel Peaks und Cape Thor wurde korrigiert. Der gemeinsame Zeichenlauf für Partikel berücksichtigt Überlagerungen. Sehr dunkle Farbtöne weichen bei der 3D-Ausgabe noch ab.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

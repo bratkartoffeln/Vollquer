@@ -1,0 +1,60 @@
+extends "res://tests/course.gd"
+const Drive = preload("../tracks/drive.gd")
+const Minimap = preload("../tracks/minimap.gd")
+const STARTS := [Vector2(78,47),Vector2(77,78),Vector2(36,71),Vector2(77,50),
+	Vector2(46,29),Vector2(68,64),Vector2(63,69)]
+
+func distance_to_road(img: Image, p: Vector2, start: Vector2) -> float:
+	var best := INF
+	for y in range(maxi(0,int(p.y)-5),mini(99,int(p.y)+6)):
+		for x in range(maxi(0,int(p.x)-5),mini(115,int(p.x)+6)):
+			var color := img.get_pixel(x,y)
+			var yellow := color.r8>210 and color.g8>160 and color.b8<50
+			var symbol := yellow and start.distance_to(Vector2(x+0.5,y+0.5))<6
+			if symbol or (color.r8>115 and color.g8<36 and color.b8<32):
+				best = minf(best,p.distance_to(Vector2(x+0.5,y+0.5)))
+	return best
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size():
+		folder = args[0]
+	var drive := Drive.new()
+	root.add_child(drive)
+	drive.set_physics_process(false)
+	var frame := Rect2(Vector2.ZERO,Minimap.SIZE)
+	for i in 7:
+		var positions := PackedVector2Array()
+		for mirrored in [false,true]:
+			check(drive.choose(i,mirrored),"Strecke")
+			var hud := drive.hud
+			var map := hud.minimap
+			check(map.track==i and map.mirror==mirrored,"Streckenzuordnung")
+			if map.track<0:
+				continue
+			var img := map.sheet.get_image().get_region(Rect2i(Minimap.region(i)))
+			var route := drive.level.route.duplicate()
+			route.append_array(drive.level.side_route)
+			var largest := 0.0
+			for j in route.size():
+				var p := map.project(route[j],frame)
+				check(frame.has_point(p) and hud.project(route[j])==map.project(route[j]),"HUD-Projektion")
+				if mirrored:
+					p.x = 115-p.x
+					check(p.distance_to(positions[j])<0.01,"Gespiegelter Punkt")
+				else:
+					positions.append(p)
+				largest = maxf(largest,distance_to_road(img,p,STARTS[i]))
+			print(i," | Spiegel ",mirrored," Punkte ",route.size()," Abstand ",largest," Start ",positions[0])
+			check(positions[0].distance_to(STARTS[i])<1.0,"Start an der gelben Markierung")
+			check(largest<=3,"Fahrzeugmarkierung berührt den Kurs oder das Startsymbol")
+			if not folder.is_empty():
+				await process_frame
+				await process_frame
+				capture("karte-%d-%d" % [i,int(mirrored)])
+	drive.queue_free()
+	await process_frame
+	if not folder.is_empty():
+		OS.delay_msec(300)
+	print("Minikarten | Fehler ",failures)
+	quit(1 if failures else 0)

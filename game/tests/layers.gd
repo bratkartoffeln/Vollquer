@@ -105,6 +105,77 @@ func composite(index: int) -> void:
 	material.set_shader_parameter("indices",original)
 	material.set_shader_parameter("shades",palette)
 
+func mixed(index: int) -> void:
+	var trails := drive.trails
+	trails.set_process(false)
+	var material := trails.flashes
+	var original: Texture2D = material.get_shader_parameter("indices")
+	var sparks: Texture2D = material.get_shader_parameter("sparks")
+	var image := Image.create_empty(256,896,false,Image.FORMAT_R8)
+	image.fill_rect(Rect2i(0,0,64,64),Color8(213,0,0))
+	image.fill_rect(Rect2i(0,512,64,64),Color8(46,0,0))
+	image.fill_rect(Rect2i(0,768,64,64),Color8(43,0,0))
+	var lights := Image.create_empty(256,256,false,Image.FORMAT_R8)
+	lights.fill_rect(Rect2i(0,0,42,42),Color8(70,0,0))
+	lights.fill_rect(Rect2i(0,148,33,33),Color8(31,0,0))
+	material.set_shader_parameter("indices",ImageTexture.create_from_image(image))
+	material.set_shader_parameter("sparks",ImageTexture.create_from_image(lights))
+	var camera := drive.camera
+	camera.position = Vector3(0,2000,0)
+	camera.rotation = Vector3.ZERO
+	camera.reset_physics_interpolation()
+	var scene := trails.composite
+	var remap := drive.level.layers.remap.get_data()
+	var palette: Texture2D = material.get_shader_parameter("shades")
+	# Mark the two target addresses so display-space rounding of low RGB
+	# values cannot hide an incorrect index or cause device-specific failures.
+	var marked := Image.create_empty(256,256,false,Image.FORMAT_RGB8)
+	var base := remap[213*256]
+	marked.set_pixel(base,70,Color.CYAN)
+	for m in [70,31,46]:
+		base = remap[m*256+base]
+	marked.set_pixel(base,43,Color.MAGENTA)
+	material.set_shader_parameter("shades",ImageTexture.create_from_image(marked))
+	# Different order of submission, five real SHD lookups and enough
+	# empty masks to cross both a reference group and a data texture row.
+	for blocked in [false,true]:
+		var wall := MeshInstance3D.new()
+		wall.mesh = BoxMesh.new()
+		wall.scale = Vector3(6,6,0.1)
+		wall.position = camera.position+Vector3.FORWARD*5
+		wall.visible = blocked
+		drive.add_child(wall)
+		trails.batch.clear_surfaces()
+		scene.begin(camera)
+		for tile: int in [48,0,32,58,56]:
+			var depth := 12-[0,58,56,32,48].find(tile)
+			scene.add(camera.position+Vector3.FORWARD*depth,4,tile,tile in [48,32,56])
+		for j in 128:
+			scene.add(camera.position+Vector3.FORWARD*10,1,1)
+		scene.add(camera.position+Vector3.BACK,1,1)
+		scene.add(camera.position+Vector3.RIGHT*100+Vector3.FORWARD*10,1,1)
+		scene.draw(trails.batch,material)
+		check(scene.layers.size()==133 and scene.references>133,"Sichtbare Ebenen und Zellen")
+		await process_frame
+		await process_frame
+		RenderingServer.force_draw()
+		var result := root.get_texture().get_image()
+		var expected := Color.CYAN if blocked else Color.MAGENTA
+		var bad := 0
+		for y in range(-32,32):
+			for x in range(-32,32):
+				var color := result.get_pixelv(result.get_size()/2+Vector2i(x,y))
+				if color.to_html(false)!=expected.to_html(false):
+					bad += 1
+		print(index," | Mischtest mit Wand ",blocked," Abweichungen ",bad," von 4096 ",expected.to_html(false)," ",result.get_pixelv(result.get_size()/2).to_html(false))
+		check(bad==0,"Feuer, Licht, Stern und zwei Rauchmasken")
+		wall.free()
+	trails.batch.clear_surfaces()
+	material.set_shader_parameter("indices",original)
+	material.set_shader_parameter("sparks",sparks)
+	material.set_shader_parameter("shades",palette)
+	trails.set_process(true)
+
 func boards(index: int, mirror: bool) -> void:
 	var model: MeshInstance3D
 	for child in drive.level.get_children():
@@ -179,6 +250,7 @@ func run() -> void:
 			if not folder.is_empty() and not mirror:
 				await picture(i)
 				await composite(i)
+				await mixed(i)
 	drive.queue_free()
 	await process_frame
 	if DisplayServer.get_name()!="headless":

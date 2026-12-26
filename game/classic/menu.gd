@@ -4,7 +4,7 @@ const Race = preload("../tracks/competition.gd")
 const Fleet = preload("../tracks/fleet.gd")
 const Level = preload("../tracks/level.gd")
 enum {HOME, SETUP, OPTIONS, RECORDS}
-const MAP := [1,2,3,6,0,4,5]
+const Minimap = preload("../tracks/minimap.gd")
 const HOME_ROWS := ["Einzelspieler","Duell","Freie Fahrt","Optionen","Rekorde","Beenden"]
 const GOLD := Color("ffce32")
 var page := HOME
@@ -251,7 +251,7 @@ func _draw() -> void:
 	var track := 0 if race.mode==Race.CUP else race.track
 	if page==RECORDS:
 		track = row
-	draw_texture_rect_region(images.Trk_spr,Rect2(1045,36,207,178),Rect2(0,99*MAP[track],115,99))
+	draw_texture_rect_region(images.Trk_spr,Minimap.FRAME,Minimap.region(track))
 	draw_texture_rect_region(images.bilar,Rect2(842,513,391,128),Rect2(0,61*Fleet.ORDER[second if duel and page==SETUP and row==2 else race.slot],186,61))
 	draw_rect(Rect2(0,658,1280,62),Color("09131fed"))
 	text_at(Vector2(48,696),"↑ ↓    Auswahl       ← →    Ändern       Enter    Bestätigen       Esc    Zurück",20)

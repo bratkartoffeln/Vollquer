@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 26.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.58 · [Streckenkarten und überlagerte Effekte](reports/0.0.58/README.md)** – Die Karte aus der Streckenauswahl zeigt im Rennen, in der freien Fahrt und im Duell die Fahrzeugpositionen. Die Nitrosterne starten am Heck des jeweiligen Wagens. Licht, Feuer, Nebel und Rauch berücksichtigen die Farben der darunterliegenden Teilchen.
+
 **0.0.57 · [Instrumentenglas und Turboanzeige](reports/0.0.57/README.md)** – Tacho und Turboanzeige verwenden die Farbtabelle der jeweiligen Strecke. Im lokalen Grafikatlas kannst du die Füllung unter dem Glas verändern und die Explosion auf verschiedenen Hintergründen prüfen.
 
 **0.0.56 · [Explosionen, Polizeilicht und Nebel](reports/0.0.56/README.md)** – Die Ränder der Feuerbälle reagieren auf die Farbe darunter, auch wenn sie sich überlagern. Der Enforcer wechselt zwischen acht Lichtbildern. Im lokalen Grafikatlas kannst du die Effekte auf allen sieben Strecken vergleichen.

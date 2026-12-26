@@ -57,6 +57,7 @@ func _ready() -> void:
 	if players[1].weather.bolt:
 		players[1].weather.thunder.volume_db = -80
 		players[1].weather.crack.volume_db = -80
+	overlay.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(overlay)
 	overlay.mouse_filter = MOUSE_FILTER_IGNORE
 	overlay.draw.connect(_display)
@@ -76,6 +77,7 @@ func _sync() -> void:
 		copy.transform = car.transform
 		copy.position = players[i].camera.terrain*(copy.position-Vector3.UP*car.height)+car.basis.y*car.radius
 		Squash.model(copy,car.flattened())
+		players[i].trails.lights(copy.get_child(0),car.systems.boosting,car.systems.energy)
 		for wheel in 4:
 			copy.get_child(wheel+1).rotation.x = car.rims[wheel].rotation.x
 
@@ -164,16 +166,14 @@ func _display() -> void:
 		_label(26,y+67,"Runde %d/%d      %03d km/h" % [mini(race.laps,race.field.completed+1),race.laps,game.hud.speed],18)
 		overlay.draw_rect(Rect2(26,y+79,250,8),Color("354753"))
 		overlay.draw_rect(Rect2(26,y+79,2.5*game.hud.charge,8),COLORS[i])
-		overlay.draw_rect(Rect2(1124,y+12,144,144),INK)
-		var path := PackedVector2Array()
-		var origin := Vector2(1196,y+84)
-		var scale_by := game.hud.zoom*0.77
-		for p in race.field.line.points:
-			path.append(origin+(Vector2(p.x,p.z)-game.hud.center)*scale_by)
-		overlay.draw_polyline(path,Color("d8e9ee"),3,true)
-		for j in 2:
-			var p := players[j].car.position
-			overlay.draw_circle(origin+(Vector2(p.x,p.z)-game.hud.center)*scale_by,5,COLORS[j])
+		var frame := Rect2(1107,y+12,161,139)
+		var minimap := game.hud.minimap
+		if minimap.track>=0:
+			minimap.draw(overlay,frame)
+			for j: int in [1-i,i]:
+				var pos := minimap.project(players[j].car.position,frame)
+				overlay.draw_circle(pos,6,INK)
+				overlay.draw_circle(pos,4,COLORS[j])
 		var msg := game.hud.info if game.hud.info else game.hud.hazard
 		game.hud.panel.start_lights(overlay,race.light,Vector2(640,y+46),1.0)
 		if msg:

@@ -43,7 +43,7 @@ def indexed(dest, width, height, indices, palette, transparent=True):
 def menu_files(source, out):
     menu = source / "Baltazar/data"
     palette = (menu / "Menu.col").read_bytes()[8:]
-    for name in ("Conspr", "Ign_logo", "Trk_spr", "bilar"):
+    for name in ("Conspr", "Ign_logo", "bilar"):
         data = (menu / (name+".pic")).read_bytes()
         width, height = struct.unpack_from("<HH", data, 6)
         indexed(out / (name+".png"), width, height, data[846:], palette)
@@ -122,6 +122,9 @@ def assets(source, intermediate, output):
             rgba = bytearray(b"\xff"*(len(data)*4))
             rgba[3::4] = data
             png(output / "splash.png", 64, 704, bytes(rgba))
+            continue
+        if path.name == "maps.vqa":
+            png(output / "menu/Trk_spr.png", 115, 693, data)
             continue
         if path.name == "panel.vqf":
             png(output / "panel.png", 1024, 512, data[4:])
