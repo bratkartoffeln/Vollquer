@@ -12,6 +12,25 @@ from tools import import_overlay, local_game
 
 
 class LocalGameTests(unittest.TestCase):
+    def test_course_audio_reuses_pcm_and_skips_empty_slots(self):
+        plc = struct.pack("<I", 3)+b"".join(struct.pack("<5i", 0, code, -100, 8, 200)
+                                              for code in (400, 400, 407))
+        track = {"plc": plc, "pos": struct.pack("<3i", -1, -1, -1)}
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            file = folder / "00_test.wav"
+            with wave.open(str(file), "wb") as w:
+                w.setparams((1, 1, 11025, 4, "NONE", ""))
+                w.writeframes(bytes([128, 255, 0, 127]))
+            raw = local_game.course_sounds(track, folder)
+            self.assertEqual(struct.unpack_from("<4sII", raw), (b"VQA1", 2, 1))
+            self.assertEqual(struct.unpack_from("<3I2f", raw, 12), (0, 400, 0, -4.5, 9.0))
+            self.assertEqual(raw[12:32], raw[32:52])
+            self.assertEqual(raw[52:], struct.pack("<4I4B", 0, 4, 4, 1, 0, 127, 128, 255))
+            file.write_bytes(b"bad")
+            with self.assertRaises(ValueError):
+                local_game.course_sounds(track, folder)
+
     @patch.object(import_overlay, "pursuit_data", return_value=bytes(256*160+96+13*32))
     @patch.object(import_overlay, "ceremony_data", return_value=bytes(256*512+96+1600))
     @patch.object(import_overlay, "panel_indices", return_value=(bytes(1024*512), None))

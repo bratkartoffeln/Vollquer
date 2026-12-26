@@ -238,6 +238,8 @@ func start() -> void:
 	field.pressed.connect(host.pressed)
 	if host.fx:
 		field.impact.connect(host.fx.rival_impact)
+		field.landing_sound.connect(host.fx.landing)
+		field.restart_sound.connect(host.fx.restart_sound)
 	field.setup(host.level,host.fleet,Fleet.ORDER[slot],mode==TRIAL or duel,skill)
 	if host.fx:
 		host.fx.rivals(host.fleet,field)

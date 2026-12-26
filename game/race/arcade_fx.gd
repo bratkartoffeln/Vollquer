@@ -27,8 +27,13 @@ var muted := false:
 			for player in specials:
 				player.stop()
 			boost_sample.stop()
+			gauge.stop()
+			ghost_voice.stop()
 		muted = value
+const HIT_NAMES := ["bump","metal","squash","spring","gear","ready","click","landing","restart","tiny","ghost"]
+var ghost_voice := AudioStreamPlayer.new()
 var boost_sample := AudioStreamPlayer.new()
+var gauge := AudioStreamPlayer.new()
 var nitro: Array[AudioStreamWAV] = []
 var specials: Array[AudioStreamPlayer] = []
 var active_nitro := {}
@@ -60,6 +65,8 @@ func _ready() -> void:
 	_loop(wind,2)
 	add_child(bang)
 	add_child(boost_sample)
+	add_child(gauge)
+	add_child(ghost_voice)
 	for i in 11:
 		var file := "nitro_%02d.wav" % i
 		var path := "res://assets/"+file
@@ -74,7 +81,7 @@ func _ready() -> void:
 	add_child(signal_player)
 	signal_player.volume_db = -6
 	if ResourceLoader.exists("res://classic/rules.tres"):
-		for name in ["bump","metal","squash","spring","gear"]:
+		for name in HIT_NAMES:
 			var file: String = "res://assets/"+name+".wav"
 			if ResourceLoader.exists(file):
 				hits[name] = load(file)
@@ -147,6 +154,7 @@ func motor(fleet: Voice.Fleet, slot: int) -> void:
 	for channel in specials:
 		channel.stop()
 	boost_sample.stop()
+	gauge.stop()
 	launches = 0
 	for old in motors:
 		old.clear()
@@ -198,7 +206,7 @@ func mix_motors(car: Car, field: Field, returning: bool) -> void:
 		motors[i].update(driver.motor.engine_load if driver else 0.0,gain)
 
 func import_sounds(folder: String) -> void:
-	for name in ["boost","crash","splash","bump","metal","squash","spring","gear"]+SIGNAL_NAMES:
+	for name in ["boost","crash","splash"]+HIT_NAMES+SIGNAL_NAMES:
 		var path := folder.path_join(name+".wav")
 		if FileAccess.file_exists(path) and FileAccess.get_size(path) < 524288:
 			# The retail WAVs have trailing metadata chunks. Decode the
@@ -219,7 +227,7 @@ func import_sounds(folder: String) -> void:
 				boost_sample.volume_db = -6
 			elif name == "splash":
 				splash_sample = sound
-			elif name in ["bump","metal","squash","spring","gear"]:
+			elif name in HIT_NAMES:
 				hits[name] = sound
 			elif name=="crash":
 				crash_sample = sound
@@ -243,6 +251,44 @@ func rail(delta: Vector3, closing: float) -> void:
 func press_sound(delta: Vector3, released: bool) -> void:
 	if not muted:
 		_hit("spring" if released else "squash",int(65536*Voice.distance_gain(delta)))
+
+# The local driver owns one gauge channel (Windows +0x544).
+func turbo_signal(full: bool) -> void:
+	var sound := "ready" if full else "click"
+	if muted or not hits.has(sound):
+		return
+	gauge.stream = hits[sound]
+	gauge.pitch_scale = 22000.0/gauge.stream.mix_rate
+	gauge.volume_linear = 1.0 if full else 0x5000/65536.0
+	gauge.play()
+
+func landing(delta: Vector3, rebound: float) -> void:
+	if not muted:
+		var volume := minf(65536,4096+absf(rebound)*8192)
+		_hit("landing",int(volume*Voice.distance_gain(delta)))
+
+func restart_sound(delta: Vector3) -> void:
+	if not muted:
+		_hit("restart",int(0xe000*Voice.distance_gain(delta)))
+
+func ghost_sound(delta: Vector3, visible: bool) -> void:
+	var gain := maxf(0,1.0-delta.slide(Vector3.UP).length()/67.5)
+	if not visible or muted or gain<=0 or not hits.has("ghost"):
+		ghost_voice.stop()
+		return
+	if not ghost_voice.stream:
+		var audio := hits["ghost"].duplicate() as AudioStreamWAV
+		audio.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		audio.loop_end = roundi(audio.get_length()*audio.mix_rate)
+		ghost_voice.stream = audio
+		ghost_voice.pitch_scale = 22000.0/RATE
+	ghost_voice.volume_linear = gain*35000/65536.0
+	if not ghost_voice.playing:
+		ghost_voice.play()
+
+func tiny_sound(delta: Vector3) -> void:
+	if not muted:
+		_hit("tiny",int(0x4000*Voice.distance_gain(delta)))
 
 func gear_change() -> void:
 	if not muted:
@@ -375,7 +421,10 @@ func update(car: Car, dt: float, water := false, on_road := true) -> void:
 		squashes = s.squashes
 	if launches != s.launches:
 		if not muted and launches < s.launches:
+			gauge.stop()
 			if boost_sample.stream:
+				boost_sample.volume_linear = 0xa000/65536.0
+				boost_sample.pitch_scale = 22000.0/RATE
 				boost_sample.play()
 			play_nitro(0,vehicle,1.0)
 		launches = s.launches

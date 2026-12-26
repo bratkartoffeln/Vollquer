@@ -130,6 +130,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.74 · Landekurve](reports/0.0.74/README.md) korrigiert Bandentreffer bei weiten Sprüngen und die zusätzliche Drehung beim Aufsetzen. Im Kanada-Test schied der Bus nach 52,13 s aus. Die Streuung der Gegnerzeiten bleibt größer als in der Windows-Fassung.
 
+[0.0.75 · Tonprüfung](reports/0.0.75/README.md) ordnet 112 von 130 Dateien einem aktiven Abspielweg zu. 15 Zuordnungen sind offen. Die Liste trennt diese von zwei stummen Reifenklängen und der doppelten Sirenenaufnahme.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

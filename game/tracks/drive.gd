@@ -22,6 +22,7 @@ var parade_distance := 0.0
 var paused_audio := false
 var frame_ready := false
 var fx: Effects
+var ambience := preload("course_audio.gd").Mixer.new()
 var blast := preload("../race/blast.gd").new()
 var data := preload("../scripts/design_data.gd").new()
 var art := preload("../drive/visuals.gd").new()
@@ -112,6 +113,7 @@ func _ready() -> void:
 		else:
 			fx.import_sounds(Level.path(0).get_base_dir())
 		fx.road_sounds(Level.path(0).get_base_dir())
+		trails.explosions.tiny.connect(_tiny_sound)
 	add_child(blast)
 	imported = fleet.load_file()
 	if imported:
@@ -172,6 +174,8 @@ func choose(i: int, mirror := false) -> bool:
 	weather.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	level.add_child(weather)
 	weather.setup(level,index)
+	if fx and seat!=2:
+		ambience.bind(fx,level)
 	trails.weather = weather
 	safe = 0
 	spawn(model)
@@ -222,6 +226,9 @@ func spawn(i: int) -> void:
 					car.add_collision_exception_with(node)
 			car.flight.configure(fleet.meshes[(model-3)*5].get_aabb(),level)
 			car.systems.classic_turbo = Systems.Turbo.new()
+			if fx:
+				car.systems.classic_turbo.charged.connect(fx.turbo_signal.bind(true))
+				car.systems.classic_turbo.premature.connect(fx.turbo_signal.bind(false))
 			car.systems.refill_rate = car.handling.refill_rate()
 		fleet.body(car,model-3)
 	else:
@@ -237,6 +244,9 @@ func spawn(i: int) -> void:
 	restore()
 	if stay:
 		_inspect()
+
+func _tiny_sound(at: Vector3) -> void:
+	fx.tiny_sound(at-car.position)
 
 func _inspect() -> void:
 	inspect_car = not inspect_car
@@ -266,6 +276,8 @@ func _return_step(dt: float) -> void:
 	returning.advance(dt,held)
 	car.transform = returning.pose().translated(Vector3.UP*car.height)
 	camera.ground_y = car.position.y-car.height
+	if fx and returning.elapsed>=40.0/36 and returning.elapsed-dt<40.0/36:
+		fx.restart_sound(Vector3.ZERO)
 	if returning.sparkling() and car.systems.tick%4==0:
 		trails.recovery(returning.pose(),footprint)
 	if returning.released:
@@ -574,6 +586,8 @@ func _advance_flight(dt: float) -> void:
 		car.reset_wheels(flight_velocity.length())
 		if jump!=Flight.CREST:
 			car.systems.landings += 1
+		if fx and car.handling:
+			fx.landing(Vector3.ZERO,car.flight.bounce_rate)
 		crash_sector = -1
 		last_contact = road.position
 		jump = -1
@@ -1053,6 +1067,14 @@ func _process(dt: float) -> void:
 		level.paint.set_shader_parameter("overview",overview)
 		level.update_layers()
 		fx.muted = overview or inspect_car or race.state in [Competition.RESULTS,Competition.MENU]
+		if seat!=2 and not paused:
+			var listeners := drivers
+			if not seat:
+				var at := race.field.cars[race.focus].position if race.field and race.focus>0 else car.position
+				listeners = PackedVector3Array([at])
+			ambience.mix(listeners,fx.muted,weather.enabled,level.clock)
+		var ghost_visible := is_instance_valid(race.ghost) and race.ghost.visible
+		fx.ghost_sound(race.ghost.position-car.position if ghost_visible else Vector3.ZERO,ghost_visible)
 		fx.mix_motors(car,race.field,returning!=null)
 		fx.update(car,dt,returning!=null and returning.water,not returning and jump<0 and not flipping and not snow)
 	hud.hazard = ""

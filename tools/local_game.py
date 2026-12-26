@@ -292,6 +292,56 @@ def tyre_bank(sounds, exe):
     return bytes(tables)
 
 
+def course_sounds(track, folder):
+    """0x41be55 uses PLC type minus 400, plus the first avalanche source."""
+    plc = track["plc"]
+    count, = struct.unpack_from("<I", plc)
+    if not 0 < count <= 2048 or len(plc) != 4+20*count:
+        raise ValueError("Ungültige Geräuschpositionen")
+    motion = levels.paths(track, count)
+    files = {int(p.name[:2]): p for p in folder.iterdir()
+             if p.suffix.lower() in (".pat", ".wav") and p.name[:2].isdigit()}
+    sources = []
+    samples = {}
+    avalanche = False
+    for i, (_, flags, x, _, z) in enumerate(struct.iter_unpack("<5i", plc[4:])):
+        kind = flags & 4095
+        if kind == 357 and not avalanche:
+            avalanche = True
+            slot = 0
+        elif 400 <= kind < 499:
+            slot = kind-400
+        else:
+            continue
+        if slot not in files:
+            continue
+        sources.append((slot, kind, i in motion, x*levels.XZ, z*levels.XZ))
+        if slot in samples:
+            continue
+        data = files[slot].read_bytes()
+        if data.startswith(b"RIFF"):
+            with wave.open(io.BytesIO(data), "rb") as src:
+                if src.getparams()[:3] != (1, 1, 11025):
+                    raise ValueError("Unbekanntes Streckengeräusch")
+                size = end = src.getnframes()
+                pcm = src.readframes(size)
+                mode = 1
+        elif data.startswith(b"GF1PATCH110") and len(data)>335 and data[294] in (98, 110):
+            size, start, end, rate = struct.unpack_from("<3IH", data, 247)
+            if start or end not in (0, size-1) or rate != 11025:
+                raise ValueError("Ungültige Geräuschschleife")
+            mode = 2 if data[294] & 8 else 1
+            end = end or size
+            pcm = data[335:]
+        else:
+            raise ValueError("Ungültiges Streckengeräusch")
+        if not 1 < size <= 524288 or size != len(pcm):
+            raise ValueError("Unvollständiges Streckengeräusch")
+        samples[slot] = struct.pack("<4I", slot, size, end, mode)+bytes(v ^ 128 for v in pcm)
+    return (struct.pack("<4sII", b"VQA1", len(sources), len(samples))
+            + b"".join(struct.pack("<3I2f", *s) for s in sources) + b"".join(samples.values()))
+
+
 def nitro_sounds(folder):
     """Windows 0x443422 selects sample 4 + car ID, played at 22000 Hz."""
     for slot, title in enumerate(("honk", "cool", "jeep", "cop", "cruis", "schoo",
@@ -372,6 +422,10 @@ def game_assets(original, output, moves=None, game=None):
     updates[output / "motors.vqa"] = engine_bank(original)
     updates[output / "tyres.vqa"] = tyre_bank(sounds, exe)
     updates[output / "boost.wav"] = (sounds / "Boost/00_boost.wav").read_bytes()
+    for target, name in (("ready", "Boost/02_ok"), ("click", "Boost/01_klick"),
+                         ("landing", "COLL/09_landa"), ("restart", "Div/03_Start"),
+                         ("tiny", "COLL/08_tinye"), ("ghost", "Div/04_ghost")):
+        updates[output / (target+".wav")] = (sounds / (name+".wav")).read_bytes()
     for name, data in nitro_sounds(sounds / "Boost"):
         updates[output / name] = data
     updates[output / "sparks.vqa"] = (original / "GENERAL/DIVSPR.TEX").read_bytes()
@@ -402,6 +456,8 @@ def game_assets(original, output, moves=None, game=None):
                 next(rows)
                 track["pos"] = motions(track, rows)
             updates[game / files["pos"].relative_to(original)] = track["pos"]
+        folder = next(p for p in files["plc"].parent.iterdir() if p.name.lower()=="sound")
+        updates[output / (name+".vqa")] = course_sounds(track, folder)
         layers, grid = [], []
         if "shd" in track and cubes:
             track["conv"] = levels.match_palette(track["col"], cubes)
