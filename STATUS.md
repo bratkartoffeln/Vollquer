@@ -84,6 +84,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.51 · Salto und Bewegungsbahnen](reports/0.0.51/README.md) korrigiert die Bezugspunkte und den Takt der 73 beweglichen Objekte. Blitz, Lava und Wirbelsturm lösen physikalische Flüge aus. Zwei Abschnitte einer im Original aufgezeichneten Drehung wurden mit den gemessenen Startwerten nachgerechnet. Der Netzwerkmodus und der vollständige Vergleich aller Spielabläufe mit dem Original bleiben offen.
 
+[0.0.52 · Zugkreuzung und Vulkane](reports/0.0.52/README.md) trennt die Zeit der beweglichen Objekte von den Vulkanausbrüchen. Bei der Wiedergabe einer kanadischen Originalfahrt wurden dieselben drei von sechs Wagen vom Zug getroffen. Die Abweichung betrug höchstens einen Schritt bei 36 Hz.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

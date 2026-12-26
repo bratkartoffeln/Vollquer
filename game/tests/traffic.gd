@@ -1,0 +1,117 @@
+extends "res://tests/course.gd"
+## Compare moving contacts and start timing to the German Windows build.
+const Drive = preload("../tracks/drive.gd")
+const Moving = preload("../tracks/moving.gd")
+const Race = preload("../tracks/competition.gd")
+var drive: Drive
+
+func advance(ticks: int) -> void:
+	for i in ticks:
+		drive._physics_process(1.0/36)
+
+func start(track: int, mirror := false) -> void:
+	drive.race.track = track
+	drive.race.skill = 3 if mirror else 0
+	drive.race.mode = Race.TRIAL
+	drive.race.start()
+
+func traffic() -> Array[Moving]:
+	return drive.level.actors.filter(func(actor): return actor.kind==300)
+
+func train_clock() -> void:
+	start(0)
+	var train := traffic()[1]
+	var race := drive.race
+	advance(131)
+	check(train.position.distance_to(Vector3(-306*0.045,-125*0.021,-3355*0.045))<0.001,"Zug bei Rot")
+	check(race.light==1 and race.time==0 and drive.car.freeze,"Keine Rennzeit vor Grün")
+	race.input_key(KEY_ESCAPE)
+	var at := train.position
+	advance(12)
+	check(train.position==at and race.state==Race.PAUSED,"Pause vor der Startfreigabe")
+	race.input_key(KEY_ESCAPE)
+	advance(69)
+	check(race.state==Race.RUNNING and race.light==3 and race.time==0,"Start bei 200")
+	at = train.position
+	check(at.distance_to(Vector3(-1579*0.045,-125*0.021,-3355*0.045))<0.001,"Zug bei Grün")
+	advance(199)
+	check(train.position==at and is_equal_approx(race.time,199.0/36),"Zug wartet auf die Rennuhr")
+	advance(1)
+	check(train.position.distance_to(Vector3(-1597*0.045,-125*0.021,-3355*0.045))<0.001,"Zug fährt weiter")
+	advance(119)
+	check(train.position.distance_to(Vector3(-3824*0.045,-125*0.021,-3355*0.045))<0.001,"Bahnübergang")
+	race.input_key(KEY_ESCAPE)
+	at = train.position
+	advance(12)
+	check(train.position==at and is_equal_approx(race.time,319.0/36),"Pause in der Fahrt")
+	race.input_key(KEY_R)
+	check(traffic()[1].position.is_equal_approx(traffic()[1].rest) and drive.level.clock==0,"Neustart ohne alte Phase")
+
+func vent_clock() -> void:
+	start(5)
+	var w := drive.weather
+	var rock := traffic()[0]
+	advance(199)
+	check(w.phase(0)==34 and rock.position.is_equal_approx(rock.route[56]),"Island vor Grün")
+	advance(1)
+	for i in 5:
+		check(w.phase(i)==[35,43,51,4,12][i],"Krater bei Grün")
+	var at := rock.position
+	var pose := Transform3D(Basis.IDENTITY,w.vents[0].position)
+	var emitted := 0
+	for tick in 55:
+		var phase := (35+tick)%55
+		check(w.phase(0)==phase and rock.position==at,"Getrennte Uhren für Felsen und Lava")
+		for cloud in w.plumes:
+			var age := w.frame-cloud.born
+			check(age>=0 and age<20 and cloud.tile(age)==[0,0,0,1,1,1,2,2,3,3,3,4,4,5,5,5,6,6,7,7][age],"Rauchbild")
+			if cloud.vent==w.vents[0] and age==0:
+				emitted += 1
+				check(phase==40+2*emitted and is_equal_approx(cloud.drift.y,0.21),"Ausstoß und Aufstieg")
+				check(cloud.size_at(0)>=4.5 and cloud.size_at(0)<11.25 and cloud.size_at(19)>cloud.size_at(0),"Rauchgröße")
+		check(w.hit(pose,drive.footprint)==(phase>40),"Kontakt in Phase %d" % phase)
+		advance(1)
+	check(emitted==7,"Sieben Rauchwolken je Ausbruch")
+	check(rock.touches(rock.transform,drive.footprint),"Vulkanstein am Fahrzeug")
+	for axis in [Vector3.RIGHT,Vector3.UP,Vector3.BACK]:
+		var limit := 30*0.045 if axis!=Vector3.UP else 25*0.021
+		check(rock.touches(rock.transform.translated(axis*(limit-0.01)),drive.footprint),"Stein knapp innerhalb")
+		check(not rock.touches(rock.transform.translated(axis*(limit+0.01)),drive.footprint),"Stein knapp außerhalb")
+	check(not drive.car.systems.wrecked and drive.car.systems.explosions==0,"Startfeld bleibt frei")
+
+func train_contacts(mirror: bool) -> void:
+	start(0,mirror)
+	var actors := traffic()
+	# Last approach and first overlapping sample for three different cars.
+	var cases := [
+		[364,21764.84091,-176.18607,22183.84204,-1],
+		[365,21752.89817,-175.49463,22192.62748,3],
+		[382,21673.20267,-173.50250,22177.62404,-1],
+		[383,21670.65756,-173.07472,22188.69988,3],
+		[352,21691.67642,-174.93679,22164.58433,-1],
+		[353,21672.22980,-174.17608,22187.92658,2]]
+	for row in cases:
+		var point := Vector3((row[1]-25600)*0.045,(row[2]-5)*0.021,(row[3]-25600)*0.045)
+		if mirror:
+			point.x = -point.x
+		var detected := -1
+		for i in actors.size():
+			actors[i].move(row[0]/36.0,0)
+			if actors[i].touches(Transform3D(Basis.IDENTITY,point),drive.footprint):
+				detected = i
+		check(detected==row[4],"Wagen am Zug bei %d, Spiegel %s" % [row[0],mirror])
+		if detected>=0:
+			check(not actors[detected].touches(Transform3D(Basis.IDENTITY,point+Vector3.UP*6),drive.footprint),"Andere Höhe")
+	print("Zug | Spiegel ",mirror," | Messpunkte ",cases.size())
+
+func run() -> void:
+	drive = Drive.new()
+	root.add_child(drive)
+	drive.set_physics_process(false)
+	train_clock()
+	vent_clock()
+	for mirror in [false,true]:
+		train_contacts(mirror)
+		await process_frame
+	print("Streckenereignisse | Fehler ",failures)
+	quit(0 if failures==0 else 1)

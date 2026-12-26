@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 26.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.52 · [Zugkreuzung und Vulkane](reports/0.0.52/README.md)** – In Kanada kannst du mit der Stoßstange dicht am Zug vorbeifahren. Für einen Treffer zählt die Wagenmitte. Auf Island steigt nach jedem Ausbruch noch Rauch auf, wenn die Lava bereits ungefährlich ist.
+
 **0.0.51 · [Salto, Wirbelsturm und bewegliche Hindernisse](reports/0.0.51/README.md)** – Wer bei voller Fahrt vom Blitz getroffen wird, kann im Salto andere Autos treffen und über die Fahrbahn hinausfliegen. Auf Gold Rush kreuzt der Wirbelsturm jetzt auf Fahrbahnhöhe den Weg. Seine Böen drehen und heben jeden Wagen unterschiedlich stark.
 
 **0.0.50 · [Gegner und Fahrzeugkontakte](reports/0.0.50/README.md)** – Die Gegner bewegen sich mit 72 Schritten pro Sekunde. Beim Überholen behalten sie ihre ursprüngliche Reihenfolge in der Physikberechnung. Dadurch bleiben die Kontakte im Startfeld auch bei unregelmäßigen Zeitschritten gleich.

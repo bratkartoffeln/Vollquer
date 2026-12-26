@@ -7,8 +7,33 @@ const FIRST := 46
 const LAST := 119
 const BOLT_FRAMES := 6
 const PERIOD := 55
-const REST := 40
+# 0x42b955 skips phase 40. The eruption counter resets after 54.
+const FIRST_HOT := 41
 const EXTENT := 80*0.045
+class Plume:
+	const LIFE := 20
+	var vent: Moving
+	var born: int
+	var origin: Vector3
+	var drift: Vector3
+	var width: int
+	var growth: int
+
+	func _init(source: Moving, tick: int, rng: RandomNumberGenerator) -> void:
+		vent = source
+		born = tick
+		origin = source.position+Vector3(rng.randi_range(-25,24),0,rng.randi_range(-25,24))*0.045
+		drift = Vector3(rng.randi_range(-1023,1023)*0.045,10240*0.021,rng.randi_range(-1023,1023)*0.045)/1024
+		width = rng.randi_range(100*1024,250*1024-1)
+		growth = rng.randi_range(3*1024,6*1024-1)
+
+	func tile(age: int) -> int:
+		return (age*399)>>10
+
+	func size_at(age: int) -> float:
+		return (width+growth*age)*0.045/1024
+
+var plumes: Array[Plume] = []
 var spray := PackedVector3Array()
 var fog := 0.0
 var enabled := true
@@ -120,6 +145,20 @@ func strike(at: Vector3) -> void:
 func phase(i: int) -> int:
 	return (frame+i*8)%PERIOD
 
+# 0x42b9c5 emits every other active step. Existing clouds keep rising
+# across the phase wrap even when the vent can no longer hit a car.
+func _smoke(next: int) -> void:
+	if next<frame or not enabled:
+		plumes.clear()
+		return
+	while not plumes.is_empty() and next-plumes[0].born>=Plume.LIFE:
+		plumes.pop_front()
+	for tick in range(maxi(frame+1,next-Plume.LIFE+1),next+1):
+		for i in vents.size():
+			var step := (tick+i*8)%PERIOD
+			if vents[i].visible and step>=FIRST_HOT and step%2==0:
+				plumes.append(Plume.new(vents[i],tick,random))
+
 func hit(pose: Transform3D, box: AABB) -> bool:
 	if not enabled:
 		return false
@@ -131,7 +170,7 @@ func hit(pose: Transform3D, box: AABB) -> bool:
 		return bolt.touches(pose,box.grow(0.15))
 	for i in vents.size():
 		var vent := vents[i]
-		if phase(i)<REST or not vent.contact_enabled or not vent.visible:
+		if phase(i)<FIRST_HOT or not vent.contact_enabled or not vent.visible:
 			continue
 		var d := (pose.origin-vent.position).abs()
 		if d.x<EXTENT and d.z<EXTENT and d.y<2.0:
@@ -148,6 +187,8 @@ func advance(car: Car, clock: float, dt: float, drivers: PackedVector3Array) -> 
 	var next := floori(clock*Moving.FPS+0.00001)
 	if next == frame or (not bolt and vents.is_empty()):
 		return
+	if not vents.is_empty():
+		_smoke(next)
 	frame = next
 	if not enabled:
 		remaining = 0
@@ -196,13 +237,13 @@ func _draw_strike() -> void:
 			_quad(p-w,p+w,p+w+dir,p-w+dir,Color("fff699"))
 	for i in vents.size():
 		var age := phase(i)
-		if not vents[i].visible or age<REST-7:
+		if not vents[i].visible or age<FIRST_HOT-7:
 			continue
 		if not drawing:
 			mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,paint)
 			drawing = true
 		var center := vents[i].position+Vector3.UP*0.14
-		var heat := clampf((age-REST+7)/8.0,0,1)
+		var heat := clampf((age-FIRST_HOT+7)/8.0,0,1)
 		for j in 18:
 			var dir := Vector3.RIGHT.rotated(Vector3.UP,j*TAU/18)
 			var side := dir.cross(Vector3.UP)

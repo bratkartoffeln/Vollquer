@@ -26,6 +26,7 @@ var lap_start := 0.0
 var best := INF
 var countdown := 0.0
 var duration := Fleet.Rules.START_SECONDS
+var grid_motion := 0.0
 var light := -1
 var unlock := 0
 var config := ConfigFile.new()
@@ -160,6 +161,8 @@ func start() -> void:
 			actor.visible = host.weather.enabled
 	duration = maxf(0.5,host.fleet.rules.countdown_seconds) if host.fleet.rules else Fleet.Rules.START_SECONDS
 	countdown = duration
+	# The start clock resets before the last grid frame's POS update.
+	grid_motion = (ceili(duration*Level.Moving.FPS-1e-5)-1)/Level.Moving.FPS
 	light = -1
 	time = 0
 	lap_start = 0
@@ -237,6 +240,15 @@ func finish() -> void:
 				config.save(save_path)
 				result += "   ·   "+SKILL[unlock]+" frei"
 	queue_redraw()
+
+# Windows 0x4177f6 compares the reset race clock with the previous
+# sample. POS advances again only when the race catches up (0x420cf6).
+func motion_time() -> float:
+	if state==FREE:
+		return host.level.clock
+	if state==GRID:
+		return minf(grid_motion,host.level.clock)
+	return maxf(grid_motion,time)
 
 func step(dt: float) -> bool:
 	if state == FREE:

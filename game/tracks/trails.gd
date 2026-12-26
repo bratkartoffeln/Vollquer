@@ -282,25 +282,15 @@ func _sprite(camera: Camera3D, p: Vector3, origin: Vector2, width: float, size: 
 
 func _eruptions(camera: Camera3D) -> void:
 	var drawing := false
-	for i in weather.vents.size():
-		var vent := weather.vents[i]
-		if not vent.visible or vent.position.distance_squared_to(camera.position)>6400:
+	for plume in weather.plumes:
+		if not plume.vent.visible or plume.origin.distance_squared_to(camera.position)>6400:
 			continue
-		var age := weather.phase(i)-Weather.REST
-		if age<0:
-			age += Weather.PERIOD
-		# Alternate frames of the active phase emit the lower SMOKE strip.
-		for spawn in range(1,15,2):
-			var t := (age-spawn)/14.0
-			if t<0 or t>=1:
-				continue
-			if not drawing:
-				batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,gold)
-				drawing = true
-			var tile := int(t*8)
-			var dir := Vector3.RIGHT.rotated(Vector3.UP,spawn*2.15+i)
-			var p := vent.position+dir*(1.2+t)+Vector3.UP*(0.6+6*t)
-			batch.surface_set_color(Color(1,0.93,0.78,1-t*t))
-			_sprite(camera,p,Vector2(tile%4*64,384+(tile>>2)*64),64,4.2+t*2)
+		if not drawing:
+			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,gold)
+			drawing = true
+		var age := weather.frame-plume.born
+		var tile := plume.tile(age)
+		batch.surface_set_color(Color.WHITE)
+		_sprite(camera,plume.origin+plume.drift*age,Vector2(tile%4*64,384+(tile>>2)*64),64,plume.size_at(age))
 	if drawing:
 		batch.surface_end()

@@ -6,6 +6,8 @@ Halte zum Bremsen die Pfeiltaste nach unten oder S. In einer Kurve rutscht der W
 
 Im lokalen Duell fährt Spieler 1 mit WASD, E für Turbo, Leertaste für Drift und R für Reset. Spieler 2 nimmt die Pfeiltasten, Shift, Punkt und K. Esc pausiert beide Ansichten. Beide Ansichten teilen Zeit, Fahrzeugpositionen, Bremsspuren, Turbosterne und Blitze. Bewegliche Kleinteile werden pro Ansicht berechnet.
 
+Während der Startampel fahren Zug und andere bewegliche Streckenteile an. Bei Grün bleiben sie kurz stehen, bis die Rennuhr ihren Vorsprung eingeholt hat. Für einen Zugtreffer muss die Wagenmitte in die Kontaktfläche geraten. Auf Island laufen die fünf Krater unabhängig davon weiter. Der aufsteigende Rauch ist auch noch zu sehen, wenn der Krater schon wieder ungefährlich ist.
+
 Beim Bremsen und Driften zeichnen die Hinterräder Spuren auf die Fahrbahn. In Kanada schlägt der Blitz im Gewitterabschnitt ohne gelben Warnkreis ein. Blitze und aktive Vulkane lösen einen Salto aus. Der Wagen nimmt beim Abheben seine Geschwindigkeit mit und kann im Flug andere Fahrzeuge und Leitplanken treffen. Der Wirbelsturm in den USA hebt den Wagen an und dreht ihn. Unter Hindernisse lassen sich diese Gefahren abschalten.
 
 Bei einem verfehlten Sprung zählt der Abschnitt der Absprungrampe. Bei einem Sturz ins Wasser spritzt Gischt auf. Am Felsen kann der Wagen explodieren. In beiden Fällen bewegt sich die Kamera zum Rückkehrpunkt. Der Wagen fällt dort mit blauen Sternen auf die Fahrbahn. Ist der Platz in der Luft besetzt, wartet der nächste Fahrer.
