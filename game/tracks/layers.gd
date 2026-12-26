@@ -326,6 +326,143 @@ static func _barn(points: PackedVector3Array, coords: PackedVector2Array, solid:
 			coords.append(Vector2(843+u*1.6,436-p.y*2)/1024.0)
 	return 24
 
+# Clipping adjacent faces can join two loops at one vertex or leave
+# a zero-width spur. Split those loops before triangulating the water.
+static func _water_parts(poly: PackedVector2Array, parts: Array) -> void:
+	if poly.size()<3:
+		return
+	for i in poly.size():
+		for j in range(i+1,poly.size()):
+			if poly[i].distance_squared_to(poly[j])<1e-8:
+				_water_parts(poly.slice(i,j),parts)
+				_water_parts(poly.slice(0,i)+poly.slice(j),parts)
+				return
+	parts.append(poly)
+
+# The Caribbean sea ends in steps within the widescreen view. Extend
+# only cells near real sea triangles. Subtract the original faces first
+# so the new pieces meet their edges without a second coplanar surface.
+static func _ocean(points: PackedVector3Array, coords: PackedVector2Array,
+		solid: PackedInt32Array, atlas_size: Vector2) -> int:
+	const STEP := 24.0
+	var sea := INF
+	for p in points:
+		sea = minf(sea,p.y)
+	var cells := {}
+	var existing := {}
+	for index in range(0,solid.size(),3):
+		var j := solid[index]
+		var a := points[j]
+		var b := points[j+1]
+		var c := points[j+2]
+		if a.y!=sea or b.y!=sea or c.y!=sea:
+			continue
+		var face := PackedVector2Array([Vector2(a.x,a.z),Vector2(b.x,b.z),Vector2(c.x,c.z)])
+		if absf((face[1]-face[0]).cross(face[2]-face[0]))<0.001:
+			continue
+		var tile := Vector2i((coords[j]+coords[j+1]+coords[j+2])*atlas_size/192)
+		var water := Rect2i(8,4,4,4).has_point(tile)
+		var lo := Vector2i((face[0].min(face[1]).min(face[2])/STEP).floor())
+		var hi := Vector2i((face[0].max(face[1]).max(face[2])/STEP).floor())
+		for x in range(lo.x,hi.x+1):
+			for z in range(lo.y,hi.y+1):
+				var cell := Vector2i(x,z)
+				if not existing.has(cell):
+					existing[cell] = []
+				existing[cell].append(face)
+				if water:
+					for dx in range(-2,3):
+						for dz in range(-2,3):
+							cells[cell+Vector2i(dx,dz)] = true
+	var added := 0
+	for cell: Vector2i in cells:
+		var origin := Vector2(cell)*STEP
+		var parts := [PackedVector2Array([origin,origin+Vector2.RIGHT*STEP,
+				origin+Vector2.ONE*STEP,origin+Vector2.DOWN*STEP])]
+		for face: PackedVector2Array in existing.get(cell,[]):
+			var rest := []
+			for part: PackedVector2Array in parts:
+				var pieces := Geometry2D.clip_polygons(part,face)
+				# A face enclosed in a cell yields a hole, which triangulate_polygon
+				# would refill. Split through the face before cutting both halves.
+				if pieces.any(Geometry2D.is_polygon_clockwise):
+					var mid := (face[0].x+face[1].x+face[2].x)/3
+					var left := PackedVector2Array([origin,Vector2(mid,origin.y),
+							Vector2(mid,origin.y+STEP),origin+Vector2.DOWN*STEP])
+					var halves := Geometry2D.intersect_polygons(part,left)
+					halves.append_array(Geometry2D.clip_polygons(part,left))
+					for half in halves:
+						rest.append_array(Geometry2D.clip_polygons(half,face))
+				else:
+					rest.append_array(pieces)
+			parts = rest
+		# Only the middle two rows contain uninterrupted open water.
+		# Reflect this 4 x 2 region at its edges to avoid hard repeats.
+		var u := posmod(-cell.y,8)
+		var v := posmod(cell.x,4)
+		var tile := Vector2(8+mini(u,7-u),5+mini(v,3-v))
+		var clean := []
+		for part: PackedVector2Array in parts:
+			_water_parts(part,clean)
+		for part: PackedVector2Array in clean:
+			var triangles := Geometry2D.triangulate_polygon(part)
+			for j in range(0,triangles.size(),3):
+				var a := part[triangles[j]]
+				var b := part[triangles[j+1]]
+				var c := part[triangles[j+2]]
+				if absf((b-a).cross(c-a))<0.00002:
+					continue
+				for p: Vector2 in [a,b,c]:
+					var uv := (p-origin)/STEP
+					solid.append(points.size())
+					points.append(Vector3(p.x,sea,p.y))
+					coords.append((tile*64+Vector2.ONE*2+Vector2(1-uv.y if u<4 else uv.y,uv.x if v<2 else 1-uv.x)*60)/atlas_size)
+				added += 1
+	return added
+
+# A tile may contain a strip of grass next to an unrelated cutout.
+# Restrict the opacity test to the texels actually used by this triangle.
+func _opaque(coords: PackedVector2Array, first: int, cache: Dictionary) -> bool:
+	var size := Vector2(masks.get_size())
+	var a := coords[first]*size
+	var b := coords[first+1]*size
+	var c := coords[first+2]*size
+	var lo := Vector2i(a.min(b).min(c).floor())
+	var hi := Vector2i(a.max(b).max(c).floor())
+	if lo.x<0 or lo.y<0 or hi.x>=size.x or hi.y>=size.y or lo/64!=hi/64:
+		return false
+	var area := Rect2i(lo,hi-lo+Vector2i.ONE)
+	if not cache.has(area):
+		cache[area] = not masks.get_region(area).get_data().has(0)
+	return cache[area]
+
+# A sign normal has unit length. Reserve a longer UV2 vector for solid
+# artwork using palette zero as black. In Japan only the low tunnel
+# floor, end wall and portals use black. Higher cutouts stay transparent.
+const SOLID_BLACK := Vector2(2,0)
+
+func _solid_black(arrays: Array, course: int) -> void:
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var coords: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var sides: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var scale := Vector2(masks.get_size())/64
+	for j in range(0,points.size(),3):
+		var tile := Vector2i((coords[j]+coords[j+1]+coords[j+2])*scale/3)
+		if course==5:
+			if tile!=Vector2i(2,12) and tile!=Vector2i(2,14):
+				continue
+		elif tile==Vector2i(12,13):
+			if minf(points[j].y,minf(points[j+1].y,points[j+2].y))> -11:
+				continue
+		elif tile==Vector2i(15,5):
+			if maxf(points[j].y,maxf(points[j+1].y,points[j+2].y))> -11:
+				continue
+		elif tile!=Vector2i(4,0):
+			continue
+		for k in 3:
+			sides[j+k] = SOLID_BLACK
+	arrays[Mesh.ARRAY_TEX_UV2] = sides
+
 # Join three unmatched edges only when the missing face is a narrow seam.
 # Reuse the longest edge's UVs. No changes to SRF, jumps or road barriers.
 func seal(arrays: Array, solid: PackedInt32Array, course := -1) -> int:
@@ -362,13 +499,7 @@ func seal(arrays: Array, solid: PackedInt32Array, course := -1) -> int:
 		if candidate>=solid.size() or solid[candidate]!=id:
 			continue
 		# Never stitch across cutout artwork such as the US timber tower.
-		var first := id-id%3
-		var uv := (coords[first]+coords[first+1]+coords[first+2])/3
-		var tile := Vector2i(uv*Vector2(masks.get_size())/64)
-		if not opaque.has(tile):
-			var cell := masks.get_region(Rect2i(tile*64,Vector2i(64,64)))
-			opaque[tile] = not cell.get_data().has(0)
-		if opaque[tile]:
+		if _opaque(coords,id-id%3,opaque):
 			open_edges[key] = id
 		if not links.has(key.x):
 			links[key.x] = []
@@ -421,6 +552,8 @@ func seal(arrays: Array, solid: PackedInt32Array, course := -1) -> int:
 	added += _stitch(open_edges,used,points,coords,solid)
 	if course==0:
 		added += _barn(points,coords,solid)
+	elif course==2:
+		added += _ocean(points,coords,solid,Vector2(masks.get_size()))
 	sides.resize(points.size())
 	arrays[Mesh.ARRAY_TEX_UV2] = sides
 	arrays[Mesh.ARRAY_VERTEX] = points
@@ -503,6 +636,8 @@ func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, 
 		dest.append(3*i+2)
 	if terrain:
 		node.set_meta("seams",seal(arrays,solid,course))
+		if course in [5,6]:
+			_solid_black(arrays,course)
 	if actor and actor.kind==300 and count==74 and ids.size()==20 and _skirt(arrays[Mesh.ARRAY_VERTEX],solid):
 		node.set_instance_shader_parameter("opaque_skirt",true)
 	var split := ArrayMesh.new()
@@ -603,10 +738,6 @@ func apply(models: Array[MeshInstance3D], paint: ShaderMaterial, mirrored := fal
 		for mat in [paint,shade]:
 			mat.set_shader_parameter("tiles",tiles)
 			mat.set_shader_parameter("frame",0)
-	if course in [5,6]:
-		# Iceland page 12 (2,2) and Japan page 1 (0,0) use zero as
-		# black in the lava rock and on the broken bridge respectively.
-		models[0].set_instance_shader_parameter("opaque_tile",Vector2(2,14) if course==5 else Vector2(4,0))
 	for id in groups:
 		var ids: PackedInt32Array = groups[id]
 		if course==1 and id==0:

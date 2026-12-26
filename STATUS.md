@@ -184,6 +184,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.101](reports/0.0.101/README.md) berücksichtigt Neigung und Messabstand beim Ausrollen vor Rampen. Der Test übernimmt zusätzlich den Anfahrtszustand aus den Aufzeichnungen. In den 25 ungespiegelten Fahrten auf sieben Strecken beträgt der größte Tempofehler beim Abheben 0,30 m/s. Die Anfahrt mit gehaltenem Gas und Nitro ist noch nicht entsprechend vermessen.
 
+[0.0.102](reports/0.0.102/README.md) korrigiert die Ergebnisanzeige nach dem Laden eines eigenen Spielerkürzels. Alle sechs Zeiten und beide Punktetafeln wurden im Meisterschaftstest geprüft. In 6.378 Kameraansichten der sieben Strecken einschließlich Spiegelung blieb die Testfarbe verdeckt. Einige Öffnungen außerhalb der Fahrbahn benötigen weiterhin den Geländeabschluss.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
