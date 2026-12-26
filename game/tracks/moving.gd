@@ -2,6 +2,9 @@ extends Node3D
 ## A placed mesh, either animated from POS samples or displaced on contact.
 const Car = preload("../drive/kiesel.gd")
 const FPS := 36.0
+const Grid = preload("surface_grid.gd")
+var rolling_rock := false
+var footprint := PackedVector2Array()
 @export var kind := 0
 @export var contact_enabled := true
 var triangles := PackedVector3Array()
@@ -146,19 +149,52 @@ func _funnel(point: Vector3) -> bool:
 	var ray := PhysicsRayQueryParameters3D.create(body+reach,body-reach,1)
 	return not get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
+# Windows 0x4288b5..0x4289d8 tests the centre against the X/Z
+# projection. Use the same half-open Z range and truncated intersection.
+func _traffic(point: Vector3, faces: PackedVector3Array) -> bool:
+	var height := point.y/Grid.Y+5
+	if rolling_rock:
+		# Cape Thor has a separate three-axis check at 0x424795.
+		var delta := (point-position).abs()
+		return delta.x<30*Grid.XZ and delta.z<30*Grid.XZ and absf(height-position.y/Grid.Y)<30
+	if absi(int(height)-roundi(position.y/Grid.Y))>=190:
+		return false
+	var local := transform.affine_inverse()*point
+	if local.x<bounds.position.x-Grid.XZ or local.x>bounds.end.x+Grid.XZ \
+			or local.z<bounds.position.z-Grid.XZ or local.z>bounds.end.z+Grid.XZ:
+		return false
+	if footprint.is_empty():
+		for v in faces:
+			footprint.append(Vector2(roundf(v.x/Grid.XZ),roundf(v.z/Grid.XZ)))
+	var x := floori(local.x/Grid.XZ+0.0001)
+	var z := floori(local.z/Grid.XZ+0.0001)
+	for i in range(0,footprint.size(),3):
+		var inside := false
+		var b := footprint[i+2]
+		for j in 3:
+			var a := footprint[i+j]
+			if (a.y>z)!=(b.y>z) and a.x+int((b.x-a.x)*(z-a.y)/(b.y-a.y))>x:
+				inside = not inside
+			b = a
+		if inside:
+			return true
+	return false
+
 func touches(pose: Transform3D, box: AABB) -> bool:
 	if not contact_enabled or not visible or thrown > 0:
 		return false
 	if kind==302 and not marked.is_empty():
 		return _funnel(pose.origin)
-	var local := pose.affine_inverse()*transform
-	if not box.intersects(local*bounds):
-		return false
 	# Packed scenes already carry the model. The data-only loader retains
 	# its vertices even when running without a renderer.
 	if marked.is_empty() and triangles.is_empty() and has_node("Model"):
 		triangles = $Model.mesh.get_faces()
 	var faces := triangles if marked.is_empty() else marked
+	if kind==300:
+		return _traffic(pose.origin,faces)
+	var local := pose.affine_inverse()*transform
+	if not box.intersects(local*bounds):
+		return false
 	local.origin -= box.get_center()
 	for i in range(0,faces.size(),3):
 		if _triangle(local*faces[i],local*faces[i+1],local*faces[i+2],box.size*0.5):

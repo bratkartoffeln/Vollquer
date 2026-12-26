@@ -143,6 +143,9 @@ func choose(i: int, mirror := false) -> bool:
 		level.free()
 	level = next
 	level.course_index = i
+	if i==5:
+		for actor in level.actors:
+			actor.rolling_rock = actor.kind==300
 	level.setup_surfaces(i)
 	level.setup_layers(i)
 	camera.bind_course(level)
@@ -712,12 +715,31 @@ func _rail(dt: float) -> void:
 		car.systems.impact(level.get_instance_id(),hit.closing,car.basis.inverse()*-hit.normal)
 		rail_sound(car.position,hit.closing)
 
+# Weather and the animated textures keep their elapsed time at green.
+# The separate POS clock controls only the motion of the placed meshes.
+func _advance_course(dt: float, grid: bool) -> void:
+	if grid:
+		level.clock = race.duration-maxf(race.countdown,0)
+	else:
+		level.clock += dt
+	if not seat:
+		drivers.clear()
+		if car.visible:
+			drivers.append(car.position)
+	weather.advance(car,level.clock,dt,drivers)
+	var motion := race.motion_time()
+	for actor in level.actors:
+		actor.move(motion,dt)
+
 func _physics_process(dt: float) -> void:
 	if not car:
 		return
 	_camera_step(dt)
 	_rev(dt)
+	var grid := race.state==Competition.GRID
 	if not race.step(dt):
+		if grid:
+			_advance_course(dt,true)
 		return
 	if race.eliminated_time >= 0 and race.state == Competition.RUNNING and not car.visible:
 		car.systems.tick += 1
@@ -735,19 +757,13 @@ func _physics_process(dt: float) -> void:
 	var s := car.systems
 	s.tick += 1
 	_release()
-	level.clock += dt
+	_advance_course(dt,false)
 	var vulnerable := car.visible and not returning and jump < 0 and not flipping and not snow and s.tick >= s.shield_until
 	trails.advance(dt)
-	if not seat:
-		drivers.clear()
-		if car.visible:
-			drivers.append(car.position)
-	weather.advance(car,level.clock,dt,drivers)
 	if vulnerable and weather.hit(car.transform.translated_local(Vector3.DOWN*car.height),footprint):
 		weather.struck += 1
 		_strike()
 	for actor in level.actors:
-		actor.move(level.clock,dt)
 		if (weather.enabled or actor.kind < 200) and vulnerable and not flipping and not snow and not s.wrecked and s.tick >= s.shield_until:
 			if actor.contact(car,footprint):
 				if actor.kind == 302:
