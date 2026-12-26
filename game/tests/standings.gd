@@ -99,6 +99,47 @@ func replay(path: String) -> void:
 	print("Windows | identisch ",matches," | vorherige Reihenfolge ",lag," | gesamt ",data[2].size())
 	check(matches+lag==data[2].size() and matches>0.99*data[2].size(),"Platzierungen")
 
+func catch_up(drive: Drive) -> void:
+	var race := drive.race
+	race.save_path = "user://test-standing.cfg"
+	race.mode = race.CUP
+	race.cup_boxes = PackedInt32Array([5,4,3,2,1,0])
+	race.start()
+	var motor := drive.car.handling
+	check(motor.place_bonus==1.0 and motor.sampled_at==0,"Anfangswert vor Ampel")
+	for tick in ceili(race.duration*120):
+		race.step(1.0/120)
+	check(race.state==race.RUNNING and motor.place_bonus==7.5,"Letzte Startbox in der Meisterschaft")
+	var sampled := motor.sampled_at
+	check(sampled>182 and sampled<183,"Erste Messung während Rot-Gelb")
+	for i in range(1,6):
+		var cpu := race.field.effects[i].driver.motor
+		cpu.sample_place(365,6)
+		check(cpu.place_bonus==0,"Kein Platzbonus für die KI")
+	race.input_key(KEY_ESCAPE)
+	for tick in 610:
+		race.step(1.0/120)
+	check(motor.sampled_at==sampled and race.time==0,"Aufholhilfe pausiert")
+	race.input_key(KEY_ESCAPE)
+	race.field.order.assign([0,5,4,3,2,1])
+	race.time = (sampled+182)/36-race.duration-1.0/120
+	race.step(1.0/120)
+	check(motor.place_bonus==7.5,"Zuschlag bis zum Ablauf")
+	race.step(1.0/120)
+	check(motor.place_bonus==0,"Zuschlag nach Wechsel an die Spitze")
+	race.mode = race.PURSUIT
+	race.start()
+	check(motor.sampled_at==0 and motor.place_bonus==1,"Neustart ohne vorherigen Zuschlag")
+	for tick in ceili(race.duration*120):
+		race.step(1.0/120)
+	race.field.order.assign([1,2,0,3,4,5])
+	race.time = 4.7
+	race.step(1.0/120)
+	check(motor.place_bonus==3,"Dritter im Verfolgermodus")
+	race.mode = race.TRIAL
+	race.start()
+	check(motor.place_bonus==0 and motor.sampled_at==0,"Wechsel zum Zeitfahren")
+
 func drive_lap(drive: Drive) -> void:
 	var race := drive.race
 	race.save_path = "user://test-standing.cfg"
@@ -164,6 +205,7 @@ func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size():
 		replay(args[0])
+	catch_up(drive)
 	await drive_lap(drive)
 	drive.queue_free()
 	await process_frame

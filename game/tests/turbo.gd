@@ -209,6 +209,50 @@ func force_samples() -> void:
 	motor.prepare(1)
 	motor.reset()
 
+func place_samples() -> void:
+	var motor := drive.fleet.handling
+	motor.slot = 5
+	motor.select_class(2)
+	# Window clock, including the lights. A pass between samples
+	# cannot grant or remove the bonus early.
+	motor.prepare(6)
+	motor.sample_place(182.232,1)
+	motor.sample_place(364.232,6)
+	check(motor.place_bonus==0,"Grenze bei genau 182 Schritten")
+	motor.sample_place(364.752,3)
+	motor.sample_place(388.0,1)
+	check(motor.place_bonus==3,"Zuschlag nach Überholen beibehalten")
+	motor.reset()
+	check(motor.place_bonus==3 and motor.sampled_at==364.752,"Zuschlag nach Rückkehr")
+	motor.sample_place(547.0,1)
+	check(motor.place_bonus==0,"Vorsprung bei nächster Abfrage")
+	# Bus after a side impact. Windows map axes projected onto XZ.
+	motor.rearward(Vector3.ZERO,Vector3.FORWARD,0)
+	var heading := Vector3(cos(4.072),0,sin(4.072))
+	var rear := Vector3(4.272,0,-3.098)*0.045
+	check(motor.rearward(rear,heading,12.324437),"Hinterachse rutscht trotz positiver Längsgeschwindigkeit zurück")
+	check(not motor.rearward(2*rear,heading,2.0/3.6),"Grenze bei 2 km/h")
+	check(not motor.rearward(rear,heading,-5),"Bewegung der Hinterachse nach vorn")
+	# Place, speed, prior force, gear, slip past 90 degrees, new force.
+	for r in [
+		[3,44.251497,23281.78667,2,false,22625.42934],
+		[3,-16.583142,31885.63398,2,true,32108.50718],
+		[6,12.324437,63111.37144,2,true,57989.09715],
+		[5,4.367559,76147.52213,1,false,77718.01771],
+		[6,1.77181,-899.00142,1,false,15580.79887],
+		[6,3.2710075,-1658.94475,1,false,15372.84420],
+	]:
+		motor.prepare(6)
+		motor.reset()
+		motor.sample_place(365,r[0])
+		motor.pull = r[2]/1000.0
+		motor.gear = r[3]
+		var force := motor.advance(1.0/36,r[1],1,true,null,r[4])*1000
+		check(absf(force-r[5])<0.01,"Windows Motorkraft auf Platz %d bei %s m/s" % [r[0],r[1]])
+	motor.prepare(1)
+	motor.reset()
+	check(motor.place_bonus==0 and motor.sampled_at==0,"Freie Fahrt ohne Zuschlag")
+
 func launch(delay: int) -> void:
 	# At 120 Hz, tick 29 is processed at exactly 0.25 s.
 	drive.race.mode = drive.race.TRIAL
@@ -223,6 +267,7 @@ func launch(delay: int) -> void:
 		await physics_frame
 	var car := drive.car
 	var gauge := car.systems.classic_turbo
+	check(car.handling.place_bonus==0 and car.handling.sampled_at==0,"Zeitrennen ohne Aufholhilfe")
 	check((gauge.click_wait>0)==(delay<0),"Klicken bei gehaltener Taste vor Grün")
 	var total := 0.0
 	var pulses := 0
@@ -264,6 +309,7 @@ func run() -> void:
 	root.add_child(drive)
 	automatic()
 	force_samples()
+	place_samples()
 	await bus(false)
 	await bus(true)
 	await grid()

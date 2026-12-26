@@ -10,6 +10,8 @@ Die Optionen verwenden die Werte des konvertierten Profils. Mit ← und → änd
 
 Die Grafikoptionen skalieren die 3D-Auflösung im Breitbildfenster. Die Menü- und HUD-Schrift bleibt gleich groß. Die Soundoptionen merken sich die CD-Auswahl, eine CD wird nicht abgespielt. Das Zurücksetzen der Einstellungen erhält die freigeschalteten Klassen und Rekorde. „Geisterwagen-Reset“ entfernt die lokalen Zeitfahrgeister und die zugehörigen Trainingsbestzeiten nach Bestätigung.
 
+Im Rennen prüft das Spiel etwa alle fünf Sekunden deine Platzierung. Für jeden Wagen vor dir bekommst du beim Gasgeben etwas mehr Antriebskraft. Der Wert bleibt bis zur nächsten Prüfung erhalten. Zeitrennen und freie Fahrt bleiben davon ausgenommen.
+
 Im Verfolgermodus zeigt die Leiste links den Fortschritt aller aktiven Wagen. Wenn alle außer einem die nächste Runde erreicht haben, explodiert der zurückgebliebene Wagen und scheidet aus. Dein Platz steht unten links. Nach dem eigenen Ausscheiden folgt die Kamera dem letzten aktiven Verfolger. Die Platzierungen füllen sich von unten. J startet das Rennen neu, N führt zurück zur Auswahl.
 
 Unter „Rekorde“ wählst du mit ↑ und ↓ zwischen Strecke und Zeit. Mit ← und → wechselst du den Kurs oder schaltest zwischen Gesamtzeit und Rundenzeit um. Esc führt zurück. Jede Liste zeigt fünf Plätze. Das Spiel übernimmt die Zeiten aus dem lokalen Profil beim Konvertieren. Neue Zeiten speichert es nach drei vollständigen Runden in `user://serie.cfg`. Ausscheidungsrennen und andere Rundenzahlen bleiben außerhalb der Rekordtafeln. Deine Zeitfahrgeister bleiben getrennt gespeichert.

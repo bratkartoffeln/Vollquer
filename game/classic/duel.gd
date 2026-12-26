@@ -67,6 +67,17 @@ func _ready() -> void:
 	_sync()
 
 func _sync() -> void:
+	# Both views must see the same order before either motor samples.
+	var first := players[0].race
+	var second := players[1].race
+	var trailing := false
+	if first.time>=50.0/36 and second.time>=50.0/36:
+		if not first.field.racers.is_empty() and not second.field.racers.is_empty():
+			trailing = first.field.racers[0].score()<second.field.racers[0].score()
+		else:
+			trailing = first.field.progress[0]<second.field.progress[0]
+	first.duel_place = 2 if trailing else 1
+	second.duel_place = 3-first.duel_place
 	var drivers := PackedVector3Array()
 	for player in players:
 		if player.car.visible:

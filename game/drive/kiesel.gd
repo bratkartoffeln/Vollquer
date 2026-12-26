@@ -480,6 +480,7 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	var forward := -global_basis.z.slide(Vector3.UP).normalized()
 	var velocity := linear_velocity.slide(Vector3.UP)/Handling.TRAVEL
 	var speed := velocity.dot(forward)
+	var backward_slide := handling.rearward(global_position-forward*wheels[2].position.z,forward,speed)
 	var last_surface := surface_mean
 	# The suspension would cancel the release impulse before the wheels
 	# leave the road. Follow the measured arc until we descend onto ground.
@@ -517,13 +518,13 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	# motion() ignores drive while locked, preserving pull for release.
 	var throttle := 0.0 if handbrake else gas
 	var turbo := systems.classic_turbo if systems.boosting else null
-	var drive := handling.advance(dt,speed,throttle,global_basis.y.y>0,turbo)*systems.factor(0)
+	var drive := handling.advance(dt,speed,throttle,global_basis.y.y>0,turbo,backward_slide)*systems.factor(0)
 	gear = handling.gear
 	shift_left = handling.requests
 	var threshold := handling.low_speed() if gear==1 else handling.max_speed()
 	rpm = lerpf(950,6800,clampf(absf(speed)/threshold,0,1))
 	update_skid(dt,speed,velocity.dot(forward.cross(Vector3.UP)),not locked and drive>=traction and drive>0,
-			(locked and speed>2) or (gas>0 and speed*3.6< -2) or (handbrake and speed< -2))
+			(locked and speed>2) or (gas>0 and backward_slide) or (handbrake and speed< -2))
 	if throttle==0 and not systems.boosting:
 		drive = handling.pull*(0.7 if systems.tick<systems.wind_until else 1.0)
 	var launched := velocity+forward*handling.launch_kick

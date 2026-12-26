@@ -16,6 +16,9 @@ var rival_engine := PackedFloat32Array()
 var rival_grip := PackedFloat32Array()
 var rival_pull := PackedInt32Array()
 var correction := 0
+# Race state survives a vehicle reset, but never a new grid or free drive.
+var place_bonus := 0.0
+var sampled_at := 0.0
 var field_size := 1
 var cpu := false
 var curves: Array[PackedInt32Array] = []
@@ -197,6 +200,8 @@ static func sample(row: PackedFloat32Array, k: int) -> PackedInt32Array:
 
 func prepare(count: int) -> void:
 	field_size = count
+	place_bonus = 0
+	sampled_at = 0
 	if not curves.is_empty():
 		return
 	for row in rows:
@@ -249,6 +254,15 @@ func lookup(speed: float, high: bool, reverse: bool) -> int:
 			index += 1
 	return curves[index][curve_index(speed*3.6)]
 
+# 0x442919..0x4429ff. The clock includes the start lights. The
+# rank is held for just over 182 ticks, even when overtaken.
+func sample_place(clock: float, place: int) -> void:
+	if cpu or place<1:
+		place_bonus = 0
+	elif clock>sampled_at+182.0+1e-8:
+		place_bonus = (place-1)*1.5
+		sampled_at = clock
+
 func acceleration(speed: float, high := false, reverse := false, update := false) -> float:
 	var row := rows[slot]
 	if reverse and row.size()==19:
@@ -262,7 +276,7 @@ func acceleration(speed: float, high := false, reverse := false, update := false
 				weak_steps = 0
 		else:
 			extra >>= 1
-	var result := (value+correction+extra)*1000.0/row[1]
+	var result := (value+correction+extra+place_bonus)*1000.0/row[1]
 	if not acceleration_scales.is_empty():
 		result *= acceleration_scales[slot]
 	return result
@@ -304,6 +318,7 @@ var requests := 0
 var phase := 0.0
 var pull := 0.0
 var launch_kick := 0.0
+var previous_rear := Vector3.INF
 
 func reset() -> void:
 	road_mean = 0.4
@@ -324,6 +339,7 @@ func reset() -> void:
 	phase = 0
 	pull = 0
 	launch_kick = 0
+	previous_rear = Vector3.INF
 
 func shift(direction: int) -> void:
 	var next := clampi((0 if manual_reverse else gear)+direction,0,2)
@@ -331,7 +347,17 @@ func shift(direction: int) -> void:
 	gear = maxi(1,next)
 	requests = 0
 
-func advance(dt: float, speed: float, gas: float, upright := true, turbo: Turbo = null) -> float:
+# 0x4231be..0x42334c uses the displacement of the rear axle.
+# After a side impact this can oppose the longitudinal velocity.
+func rearward(rear: Vector3, forward: Vector3, speed: float) -> bool:
+	var backwards := speed<0
+	if previous_rear.is_finite():
+		backwards = (rear-previous_rear).dot(forward)<0
+	previous_rear = rear
+	return backwards and absf(speed)*3.6>2
+
+func advance(dt: float, speed: float, gas: float, upright := true, turbo: Turbo = null,
+		backward_slide := false) -> float:
 	launch_kick = 0
 	phase += dt*Turbo.RATE
 	while phase>=1-1e-8:
@@ -354,7 +380,10 @@ func advance(dt: float, speed: float, gas: float, upright := true, turbo: Turbo 
 			# 0x442a50. Reverse selected while still rolling forward.
 			pull = lerpf(pull,-25000.0/rows[slot][1],0.2)
 		else:
-			pull = lerpf(pull,gas*acceleration(speed,high,gas<0,true),0.2)
+			# 0x44281f. When sliding backwards under power use the
+			# first knot of the selected curve, not the current speed.
+			var lookup_speed := 0.0 if backward_slide and gas>0 else speed
+			pull = lerpf(pull,gas*acceleration(lookup_speed,high,gas<0,true),0.2)
 		# The original stores BOTH forces in body +0xd8. Retain the
 		# combined value for the next motor sample, even after expiry.
 		if turbo and turbo.active:
