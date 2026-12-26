@@ -38,7 +38,8 @@ var splash_sample: AudioStreamWAV
 var hits: Dictionary[String,AudioStreamWAV] = {}
 var impacts: Array[AudioStreamPlayer] = []
 var signal_player := AudioStreamPlayer.new()
-var signals: Array[AudioStreamWAV] = [null,null]
+const SIGNAL_NAMES := ["00_redye","01_green","05_swosh"]
+var signals: Array[AudioStreamWAV] = [null,null,null]
 var launches := 0
 var bang := AudioStreamPlayer.new()
 var explosions := 0
@@ -77,8 +78,8 @@ func _ready() -> void:
 			var file: String = "res://assets/"+name+".wav"
 			if ResourceLoader.exists(file):
 				hits[name] = load(file)
-		for i in 2:
-			var path := "res://assets/"+("00_redye.wav" if i==0 else "01_green.wav")
+		for i in SIGNAL_NAMES.size():
+			var path: String = "res://assets/"+SIGNAL_NAMES[i]+".wav"
 			if ResourceLoader.exists(path):
 				signals[i] = load(path)
 
@@ -197,7 +198,7 @@ func mix_motors(car: Car, field: Field, returning: bool) -> void:
 		motors[i].update(driver.motor.engine_load if driver else 0.0,gain)
 
 func import_sounds(folder: String) -> void:
-	for name in ["boost","crash","splash","00_redye","01_green","bump","metal","squash","spring"]:
+	for name in ["boost","crash","splash","bump","metal","squash","spring"]+SIGNAL_NAMES:
 		var path := folder.path_join(name+".wav")
 		if FileAccess.file_exists(path) and FileAccess.get_size(path) < 524288:
 			# The retail WAVs have trailing metadata chunks. Decode the
@@ -223,7 +224,7 @@ func import_sounds(folder: String) -> void:
 			elif name=="crash":
 				crash_sample = sound
 			else:
-				signals[0 if name=="00_redye" else 1] = sound
+				signals[SIGNAL_NAMES.find(name)] = sound
 
 func bump(delta: Vector3, closing: float, hard: bool) -> void:
 	if muted:
@@ -263,7 +264,10 @@ func _hit(sample: String, volume: int) -> void:
 	voice.play()
 
 func signal_light(green: bool) -> void:
-	var sound := signals[int(green)]
+	play_signal(int(green))
+
+func play_signal(index: int) -> void:
+	var sound := signals[index]
 	if sound:
 		signal_player.stream = sound
 		signal_player.play()

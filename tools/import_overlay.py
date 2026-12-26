@@ -127,8 +127,19 @@ def panel_indices(folder):
             width, = struct.unpack_from("<H", font, 1676+2*slot)
             if not 0 < width <= step:
                 raise ValueError("Unbekannte Zeichenbreite")
-            put(256+j*step+(step-width)//2, y, width, height, font[offset:offset+width*height])
+            # Windows centres the glyph on the cell midpoint. Odd widths
+            # (1, 4 and 7 in YELLOW_H) leave the extra pixel on the left.
+            left = step//2-width//2
+            put(256+j*step+left, y, width, height, font[offset:offset+width*height])
     return sheet, stars
+
+
+def laurels(pic):
+    """Three 89 x 84 finish badges, in rank order (Windows 0x41f0b4)."""
+    if len(pic) != 846+242*172 or struct.unpack_from("<HH", pic, 6) != (242, 172):
+        raise ValueError("Unbekannte Zielgrafik")
+    return b"".join(pic[origin+242*y:origin+242*y+89] for y in range(84)
+                    for origin in (0x3e7, 0x567e, 0x56d7))
 
 
 def instrument_data(folder, exe, tracks):
@@ -144,7 +155,7 @@ def instrument_data(folder, exe, tracks):
     if struct.unpack_from("<4i", rectangles, 48) != (0, 72, 157, 130):
         raise ValueError("Unbekannte Instrumentenversion")
     sheet, _ = panel_indices(folder)
-    data = bytearray(b"VQP1"+rectangles+offsets+labels+sheet)
+    data = bytearray(b"VQP2"+rectangles+offsets+labels+sheet)
     files = {(p.stem.lower(), p.suffix.lower()): p for p in (folder / "LEVELS").glob("*/*")}
     for track in tracks:
         colors = files[track, ".col"].read_bytes()[8:]
@@ -159,6 +170,7 @@ def instrument_data(folder, exe, tracks):
         for channel in range(3):
             pixels[channel::3] = pan.translate(colors[channel::3])
         data.extend(pixels)
+    data.extend(laurels((folder / "N_sysg_2.pic").read_bytes()))
     return bytes(data)
 
 

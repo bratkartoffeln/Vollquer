@@ -944,13 +944,16 @@ func _process(dt: float) -> void:
 			panel.energy = maxi(hud.charge,roundi(99.0*car.systems.burst/Systems.BURST))
 		panel.timer = race.time if hud.racing else level.clock
 		panel.lap_time = race.time-race.lap_start if hud.racing else level.clock
+		panel.completed_times = race.lap_times if hud.racing else PackedFloat64Array()
+		panel.finished = race.state==Competition.RESULTS and race.mode!=Competition.PURSUIT
+		panel.award_scale = race.award_scale()
 		panel.rank = 0
 		panel.waiting = race.state==Competition.GRID or (race.state==Competition.PAUSED and race.previous==Competition.GRID)
 		panel.arrow_tip = Vector2.INF
 		if race.show_arrow() and not camera.is_position_behind(car.position):
 			panel.arrow_tip = camera.unproject_position(car.position-2*car.basis.z)-Vector2(0,8)
 		panel.warning = -1
-		if race.field and race.state in [Competition.GRID,Competition.RUNNING]:
+		if race.field and (race.state in [Competition.GRID,Competition.RUNNING] or race.show_finish()):
 			panel.rank = race.field.order.find(0)+1 if race.mode != Competition.TRIAL else 0
 		if race.state in [Competition.RUNNING,Competition.FREE]:
 			if model>=3 and not level.sign_codes.is_empty():

@@ -2,6 +2,8 @@
 
 Öffne project.godot in Godot 4.8 und starte mit F5. Die Startszene ist classic/main.tscn. Steuere das Menü mit den Pfeiltasten und Enter. Im Rennen lenkst du mit den Pfeiltasten oder WASD. Shift zündet den Turbo. Antippen genügt. Die Anzeige sinkt während des Schubs und füllt sich danach je nach Fahrzeug unterschiedlich schnell. Für den nächsten Impuls Shift loslassen und bei voller Anzeige erneut drücken. Die Leertaste zieht die Handbremse. R setzt den Wagen zurück, Esc pausiert und 8 führt aus der Pause ins Menü.
 
+Unter „Lap Time“ stehen bis zu drei Rundenzeiten. Nach dem Zieleinlauf zeigt ein Kranz die ersten drei Plätze an. Im Einzelrennen startet J dieselbe Strecke erneut. N oder Enter führt zurück zur Auswahl. In der Meisterschaft öffnet Enter die nächste Strecke.
+
 Halte zum Bremsen die Pfeiltaste nach unten oder S. In einer Kurve rutscht der Wagen bei blockierten Rädern in seiner bisherigen Bewegungsrichtung weiter und kann sich dabei drehen. Lässt du die Bremse los, greift die Lenkung wieder. Hältst du die Taste bis zum Stillstand gedrückt, fährt der Wagen anschließend rückwärts.
 
 Im lokalen Duell fährt Spieler 1 mit WASD, E für Turbo, Leertaste für Drift und R für Reset. Spieler 2 nimmt die Pfeiltasten, Shift, Punkt und K. Esc pausiert beide Ansichten. Beide Ansichten teilen Zeit, Fahrzeugpositionen, Bremsspuren, Turbosterne, Explosionen und Blitze. Bewegliche Kleinteile werden pro Ansicht berechnet.

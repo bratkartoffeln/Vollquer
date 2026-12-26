@@ -386,6 +386,7 @@ def game_assets(original, output, moves=None, game=None):
     updates[output / "splash.wav"] = effect_sound((sounds / "COLL/05_wadea.pat").read_bytes())
     for signal in ("00_redye", "01_green"):
         updates[output / (signal+".wav")] = effect_sound((sounds / "Div" / (signal+".pat")).read_bytes())
+    updates[output / "05_swosh.wav"] = (sounds / "Div/05_swosh.wav").read_bytes()
     updates[output / "crash.wav"] = (sounds / "COLL/04_EXPLO.wav").read_bytes()
     cubes = [p.read_bytes() for p in (original / "LEVELS").glob("*conv.tab") if p.stat().st_size == 64**3]
     intervals = struct.unpack_from("<7i", exe, 0x96c18)
