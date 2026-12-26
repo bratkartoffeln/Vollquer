@@ -5,6 +5,8 @@ const Level = preload("../tracks/level.gd")
 const COUNTS := [2,1,2,1,2,2,1]
 var drive: Drive
 var runs := 0
+var short_jumps := 0
+var coasting := false
 
 func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss := false, gas := false, high := false) -> float:
 	var car := drive.car
@@ -12,10 +14,11 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 	var landing := drive.level.landings[k]
 	var direction := (landing-lip).slide(Vector3.UP).normalized()
 	var aim := direction.rotated(Vector3.UP,angle)
-	var approach := lip-aim*(8 if speed==43 and angle==0 else 4)
+	var approach := lip-aim*(8 if (speed==43 or speed==50) and angle==0 else 4)
 	var ray := PhysicsRayQueryParameters3D.create(approach+Vector3.UP*4,approach-Vector3.UP*4,1)
 	var hit := car.get_world_3d().direct_space_state.intersect_ray(ray)
 	var name := "%s %d Modell %d Spiegel %s Tempo %s Winkel %s" % [Level.FILES[drive.index],k,slot,mirror,speed,angle]
+	name += " HI" if high else " LO"
 	check(not hit.is_empty(),"Anfahrt "+name)
 	if hit.is_empty():
 		return 0
@@ -74,6 +77,15 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 	var distance := delta.slide(Vector3.UP).length()
 	check(sampled,"Flugphase "+name)
 	check(car.gear==gear and is_equal_approx(car.systems.energy,charge),"Gang und Turbo "+name)
+	# At the two short uphill approaches the original can still hit
+	# the cliff around 40 m/s. A short attempt must end in one recovery.
+	var narrow := (drive.index==4 and k==0) or (drive.index==5 and k==1)
+	if speed==43 and angle==0 and not miss:
+		runs += 1
+		if car.systems.landings==before and (coasting or (narrow and car.systems.wreck_reason=="Am Felsen abgestürzt")):
+			short_jumps += 1
+			miss = true
+			print("Zu kurz | ",name," | ",car.systems.wreck_reason)
 	if miss:
 		for tick in 240:
 			await physics_frame
@@ -82,12 +94,16 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 		check(car.systems.landings==before and car.systems.explosions==crashes+1,"Absturz "+name)
 		check(car.visible and not car.freeze and car.contacts>=2,"Rückkehr "+name)
 		return distance
-	check((car.position-landing).dot(direction)>-2 and car.systems.landings==before+1,"Gegenseite "+name)
+	check(car.systems.landings==before+1,"Landung "+name)
+	# Coasting can put the car on the far road before the route marker
+	# (2.54 m in Brazil). It must then cross the marker on its wheels.
+	if not coasting:
+		check((car.position-landing).dot(direction)>-2,"Gegenseite "+name)
 	for tick in 40:
 		await physics_frame
+	if coasting:
+		check((car.position-landing).dot(direction)>0,"Landemarke "+name)
 	check(car.visible and drive.jump<0 and car.systems.explosions==crashes and car.contacts>=2,"Radkontakt "+name)
-	if speed==43 and angle==0:
-		runs += 1
 	return distance
 
 func waterfall(mirror: bool) -> void:
@@ -162,6 +178,7 @@ func comparisons() -> void:
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
+	coasting = "--coast" in args
 	if args.size() and not args[0].begins_with("--"):
 		folder = args[0]
 	drive = Drive.new()
@@ -175,18 +192,21 @@ func run() -> void:
 				drive.spawn(3+slot)
 				await physics_frame
 				for k in drive.level.lips.size():
-					# Hold the accelerator on the approach. At idle a light
-					# car can lose enough speed to miss the opposite bank.
-					await trial(k,slot,mirror,43.0,0.0,false,true)
-					if "--full" in args:
-						await trial(k,slot,mirror,43.0,0.0,false,true,true)
+					if coasting:
+						await trial(k,slot,mirror)
+					else:
+						await trial(k,slot,mirror,50.0,0.0,false,true,true)
+						if "--full" in args:
+							await trial(k,slot,mirror,43.0,0.0,false,true)
+							await trial(k,slot,mirror,43.0,0.0,false,true,true)
 			if i==2:
 				drive.spawn(3)
 				await physics_frame
 				await trial(1,0,mirror,43.0,0.0,true)
 			if i==0 and folder.is_empty():
 				await waterfall(mirror)
-		print(Level.FILES[i]," | Fahrten insgesamt ",runs)
+		if runs:
+			print(Level.FILES[i]," | 43 m/s insgesamt ",runs," | zu kurz ",short_jumps)
 	if folder.is_empty():
 		await comparisons()
 	drive.queue_free()

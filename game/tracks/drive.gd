@@ -170,6 +170,7 @@ func spawn(i: int) -> void:
 			fleet.handling.prepare(1)
 			fleet.handling.select_class(2)
 			car.handling = fleet.handling
+			car.flight.configure(fleet.meshes[(model-3)*5].get_aabb())
 			car.systems.classic_turbo = Systems.Turbo.new()
 			car.systems.refill_rate = car.handling.refill_rate()
 		fleet.body(car,model-3)
@@ -271,51 +272,67 @@ const GRAVITY := Flight.GRAVITY
 const EDGE_HEIGHT := 30*UNIT
 const STEP_UP := EDGE_HEIGHT+5*UNIT
 
-func _launch() -> void:
+func _launch(dt: float) -> void:
+	var space := get_world_3d().direct_space_state
+	var sensor := car.flight
 	for i in level.lips.size():
 		var offset := car.position-level.lips[i]
-		if offset.length_squared() > 100 or absf(offset.y-car.height)>2:
+		var planar := car.linear_velocity.slide(Vector3.UP)
+		if offset.length_squared()>196 or absf(offset.y-car.height)>4:
 			continue
 		var across := (level.landings[i]-level.lips[i]).slide(Vector3.UP).normalized()
-		var planar := car.linear_velocity.slide(Vector3.UP)
+		if planar.dot(across)<=0:
+			continue
+		var floor_point := car.position-Vector3.UP*car.height
 		if car.handling:
 			planar /= TRAVEL
-		if absf(offset.dot(across))>3 or planar.dot(across)<=0:
-			continue
-		# Confirm both the gap below the centre and the slope just
-		# behind it, even when the lip marker is several metres away.
-		var floor_point := car.position-Vector3.UP*car.height
-		var ray := PhysicsRayQueryParameters3D.create(floor_point+Vector3.UP*0.5,floor_point-Vector3.UP*0.5,1)
-		var space := get_world_3d().direct_space_state
-		if space.intersect_ray(ray):
-			continue
-		var behind := planar.normalized()*1.25
-		ray.from -= behind
-		ray.to -= behind
-		var ramp := space.intersect_ray(ray)
-		if ramp.is_empty() or ramp.normal.y<0.45:
-			continue
-		var normal: Vector3 = ramp.normal
-		var slope := planar.dot(normal)/normal.y*STEP*TRAVEL/UNIT
-		var reach := absf(car.wheels[0].position.z)+car.track_width*0.5+planar.length()*STEP
-		drop = car.flight.launch(planar.length(),slope,reach)
+			if sensor.ramp!=i:
+				if car.contacts<2 or offset.dot(across)>1:
+					continue
+				upper_deck = false
+			if not upper_deck and not level.contact_ids.is_empty():
+				var ray := PhysicsRayQueryParameters3D.create(floor_point+Vector3.UP,floor_point-Vector3.UP,Level.DECK)
+				var deck := space.intersect_ray(ray)
+				upper_deck = deck and deck.collider.get_meta("contact_code")==10
+			if not sensor.approach(space,i,floor_point,car.before_position-Vector3.UP*car.height,car.rotation.y,planar.length(),dt):
+				return
+			if absf(offset.dot(across))>7 or not upper_deck and not level.contact_ids.is_empty():
+				sensor.reset()
+				return
+			drop = sensor.rate
+			takeoff = car.position
+			takeoff.y = sensor.bottom+car.height
+			sensor.start(car.rotation.y,car.angular_velocity.y,sensor.pitch,sensor.bank)
+		else:
+			if absf(offset.dot(across))>3:
+				continue
+			var ray := PhysicsRayQueryParameters3D.create(floor_point+Vector3.UP*0.5,floor_point-Vector3.UP*0.5,1)
+			if space.intersect_ray(ray):
+				continue
+			var behind := planar.normalized()*1.25
+			ray.from -= behind
+			ray.to -= behind
+			var ramp := space.intersect_ray(ray)
+			if ramp.is_empty() or ramp.normal.y<0.45:
+				continue
+			var normal: Vector3 = ramp.normal
+			drop = Flight.limit(planar.dot(normal)/normal.y*STEP*TRAVEL/UNIT,planar.length()*3.6)
+			upper_deck = level.deck_at(ramp.position)==10
+			takeoff = car.position
+			sensor.start(car.rotation.y,0,0,0)
 		jump = i
-		takeoff = car.position
-		# The front wheels have left the ramp and the nose levels out.
-		var rear_time := absf(car.wheels[2].position.z)/maxf(0.01,planar.length()*TRAVEL)
-		var nose := maxf(0,0.1-Flight.NOSE_RATE*rear_time/STEP)
-		car.flight.start(car.rotation.y,car.angular_velocity.y,nose,-car.rotation.z)
 		crash_sector = -1
 		flight_velocity = planar
 		flight_path = Vector3.ZERO
 		flight_hits = 0
-		upper_deck = level.deck_at(ramp.position)==10
 		elapsed_time = 0
 		car.freeze = true
 		car.contacts = 0
 		car.systems.jumps += 1
 		hud.info = "Sprung!"
 		return
+	if sensor.ramp>=0:
+		sensor.reset()
 
 # Sweep along the path as well as downwards. A vertical probe alone
 # misses a steep cliff when the car has already crossed its face.
@@ -359,23 +376,6 @@ func _flight_contact(start: Vector3, end: Vector3) -> void:
 		flight_hits += 1
 	elif upper_deck and code in [110,131] and end.y<start.y:
 		_missed("Ins Wasser gefallen" if code==131 else "Am Felsen abgestürzt")
-
-# A car can touch the road with its nose while both rear wheels
-# strike the upper edge of the rock face. Ignore deeper terrain.
-func _rear_impact(road: Vector3, yaw: float) -> bool:
-	var ray := PhysicsRayQueryParameters3D.create(Vector3.ZERO,Vector3.ZERO,1|Level.CROSSING)
-	var space := get_world_3d().direct_space_state
-	var contact: Dictionary
-	for i in [2,3]:
-		var wheel: Vector3 = car.wheels[i].position.slide(Vector3.UP)
-		var point := road+wheel.rotated(Vector3.UP,yaw)
-		ray.from = point+Vector3.UP*STEP_UP
-		ray.to = point-Vector3.UP*EDGE_HEIGHT
-		contact = space.intersect_ray(ray)
-		if not contact or contact.collider.get_meta("contact_code",0)!=110:
-			return false
-	crash_sector = level.crossing_at(contact.position,contact.normal)
-	return true
 
 # At a side edge the chassis centre can graze a road while both
 # wheels on one side are over empty space. Keep the current flight.
@@ -424,6 +424,15 @@ func _fly(dt: float) -> void:
 	if jump<0:
 		return
 	var bottom := car.position-Vector3.UP*car.height
+	if car.handling and upper_deck and vertical<=0:
+		var fresh := car.flight.descend(get_world_3d().direct_space_state,bottom,yaw,flight_velocity.length(),steps,drop+GRAVITY*steps)
+		# Both rear probes can strike the face before the centre reaches
+		# the upper road. A deeper valley below the car is still clear.
+		# Never compare the new position with a previous probe height.
+		if fresh and car.flight.rocks==3 and bottom.y<=car.flight.ground:
+			crash_sector = level.crossing_at(car.flight.rear_point,car.flight.rear_normal)
+			_missed("Am Felsen abgestürzt")
+			return
 	var ray := PhysicsRayQueryParameters3D.create(
 		Vector3(bottom.x,previous.y+STEP_UP,bottom.z),bottom,1)
 	var road := get_world_3d().direct_space_state.intersect_ray(ray)
@@ -435,8 +444,7 @@ func _fly(dt: float) -> void:
 			crash_sector = level.sector_at(road.position)
 			_missed("Sprung verfehlt")
 			return
-		if upper_deck and car.handling and _rear_impact(road.position,yaw):
-			_missed("Am Felsen abgestürzt")
+		if upper_deck and car.handling and car.flight.rocks==3 and is_finite(car.flight.ground):
 			return
 		var normal: Vector3 = road.normal
 		var forward := Vector3.FORWARD.rotated(Vector3.UP,yaw)
@@ -459,6 +467,13 @@ func _fly(dt: float) -> void:
 		hud.info = ""
 		air = 0
 	elif elapsed_time>=1.4 and vertical<0:
+		# The road can descend beyond the far marker. Finish the arc
+		# over that road instead of handing it to the suspension midair.
+		if car.handling:
+			ray.from = bottom
+			ray.to = bottom-Vector3.UP*40
+			if get_world_3d().direct_space_state.intersect_ray(ray):
+				return
 		# Continue as an ordinary fall, including the road probes in _fell.
 		car.freeze = false
 		car.linear_velocity = flight_velocity*(TRAVEL if car.handling else 1.0)+Vector3.UP*vertical
@@ -641,8 +656,8 @@ func _physics_process(dt: float) -> void:
 		if elapsed >= Systems.CRASH:
 			restore(true)
 		return
-	if grounded:
-		_launch()
+	if grounded or car.flight.ramp>=0:
+		_launch(dt)
 		if jump >= 0:
 			return
 	var frame := Frame.new(s.tick,0)
