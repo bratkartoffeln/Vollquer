@@ -1,0 +1,131 @@
+extends "res://tests/competition.gd"
+const Trial = preload("../tracks/time_trial.gd")
+const PROFILE := "user://test-trial.cfg"
+
+func codec() -> void:
+	var track := 4
+	var tape := Trial.new()
+	tape.begin(PROFILE,track,3,false)
+	var at := Vector3(2470.365*0.045,-183.78*0.021,-734.919*0.045)
+	var angles := Vector3(-0.004,-PI/2-3.4765,0.003)
+	for i in range(1,121):
+		tape.record(i/120.0,at,angles,true,40)
+	check(tape.count==72,"72 Messungen in einer Sekunde")
+	check(tape.recording.decode_s16(10)==2470,"X relativ zum Kartenmittelpunkt")
+	check(tape.recording.decode_s16(12)==-178 and tape.recording.decode_s16(14)==-734,"Höhe und Z aus Windows-Start")
+	check(tape.recording.decode_s16(16)==4 and tape.recording.decode_s16(18)==3559 and tape.recording.decode_s16(20)==6430,"Winkel im Bogenmaß")
+	tape.record(73.0/72,at,angles,false,41)
+	check(tape.recording.decode_s16(12+72*14)==4821,"Unsichtbarer Wagen")
+	check(tape.finish(1.019,8,"VQT")==OK,"Speichern")
+	var replay := Trial.new()
+	replay.begin(PROFILE,track,3,false)
+	check(replay.saved.size()==302412 and replay.model==8 and replay.initials=="VQT" and is_equal_approx(replay.best,1.01),"Dateikopf")
+	check(replay.saved.slice(10+72*14,24+72*14)==replay.saved.slice(-16,-2),"Letztes Bild wiederholt")
+	check(replay.place(0,39)==2 and replay.place(0,40)==1,"Direkter Vergleich und Gleichstand")
+	check(replay.pose(0).origin.distance_to(at)<0.06 and replay.pose(0).basis.z.distance_to(Basis.from_euler(angles).z)<0.002,"Lage des Geisterwagens")
+	check(Trial.read_file(replay.path,1).is_empty(),"Falsche Strecke")
+	replay.record(1,at,angles,true,0)
+	replay.finish(1.02,0,"XYZ")
+	check(Trial.read_file(replay.path,track)==replay.saved,"Langsamere Fahrt verworfen")
+	var mirror := Trial.new()
+	mirror.begin(PROFILE,track,3,true)
+	var reflected := mirror.pose(0)
+	check(reflected.origin.is_equal_approx(replay.pose(0).origin*Vector3(-1,1,1)) and reflected.basis.z.is_equal_approx(replay.pose(0).basis.z*Vector3(-1,1,1)),"Spiegelung")
+	mirror.record(0.02,at*Vector3(-1,1,1),angles*Vector3(1,-1,-1),true,40)
+	check(mirror.recording.slice(10,24)==replay.saved.slice(10,24),"Spiegel-Aufzeichnung")
+	mirror.finish(0.02,5,"ABC")
+	check(Trial.read_file(replay.path,track).decode_s16(0)==5,"Schnellere Fahrt übernommen")
+	var long_run := Trial.new()
+	long_run.begin(PROFILE,track,9,false)
+	long_run.record(300,at,angles,true,0)
+	long_run.finish(300,5,"ABC")
+	check(long_run.count==21600 and not FileAccess.file_exists(long_run.path),"Zeitgrenze")
+	DirAccess.make_dir_recursive_absolute(long_run.path.get_base_dir())
+	for size in [4,302412]:
+		var broken := FileAccess.open(long_run.path+".invalid",FileAccess.WRITE)
+		var data := replay.saved.slice(0,size)
+		data.encode_s16(0,11)
+		broken.store_buffer(data)
+		broken.close()
+		check(Trial.read_file(long_run.path+".invalid",track).is_empty(),"Ungültiger Geisterwagen")
+		DirAccess.remove_absolute(long_run.path+".invalid")
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size():
+		folder = args[0]
+	Trial.clear(PROFILE)
+	codec()
+	drive = Drive.new()
+	drive.race.save_path = PROFILE
+	root.add_child(drive)
+	race = drive.race
+	race.config.clear()
+	race.track = 0
+	race.mode = Race.TRIAL
+	race.laps = 3
+	race.slot = 0
+	race.skill = 2
+	race.obstacles = false
+	race.show_ghost = true
+	race.start()
+	check(not race.ghost and race.trial.rank==0,"Erste Fahrt ohne Gegner")
+	var car := drive.car
+	var seen := 0
+	for tick in 36000:
+		if race.state==Race.RESULTS:
+			break
+		if race.state==Race.RUNNING and tick%4==0:
+			seen |= 1<<race.field.completed
+			var speed := car.linear_velocity.slide(Vector3.UP).length()
+			var ahead := race.field.progress[0]+clampf(speed*0.48,8,24)
+			var target := (race.field.line.at(ahead)-car.position).slide(Vector3.UP)
+			var error := (-car.basis.z.slide(Vector3.UP)).signed_angle_to(target,Vector3.UP)
+			pedals(1,0,clampf(-error*3.1+car.angular_velocity.y*0.17,-1,1))
+		await physics_frame
+		if tick%2400==0:
+			print("Runden ",race.field.completed," | Meter ",race.field.progress[0]," | Sekunden ",race.time)
+			check(not FileAccess.file_exists(race.trial.path),"Keine Zwischenzeit als Geist")
+	pedals(0,0,0)
+	check(seen==7 and race.field.completed==3,"Drei Runden mit Fahrereingaben")
+	var seconds := race.time
+	var path := race.trial.path
+	check(race.state==Race.RESULTS and race.trial.count==floori(seconds*72+1e-6),"Gesamtes Rennen aufgezeichnet")
+	print("GST ",ProjectSettings.globalize_path(path)," | ",seconds," s | ",race.trial.count," Schritte")
+	race.slot = 4
+	race.start()
+	check(race.ghost and race.trial.model==5 and race.trial.best>seconds-0.011,"Geisterbus bei Fahrzeugwechsel")
+	if not race.ghost:
+		quit(1)
+		return
+	race.countdown = 0
+	await ticks(93)
+	await snap("geist")
+	var pose := race.ghost.transform
+	var count := race.trial.count
+	race.input_key(KEY_ESCAPE)
+	await ticks(40)
+	check(race.trial.count==count and race.ghost.transform==pose,"Geist in Pause")
+	race.input_key(KEY_ESCAPE)
+	await ticks(2000)
+	drive._process(0)
+	check(race.trial.rank==2 and drive.hud.panel.rank==2,"Platz zwei gegen den Geist")
+	var first := race.trial.saved
+	race.time = seconds+1
+	race.finish()
+	check(Trial.read_file(path,0)==first,"Schlechtere Gesamtzeit verworfen")
+	race.show_ghost = false
+	race.start()
+	check(not race.ghost and race.trial.rank==0 and race.trial.best<INF,"Geist ausgeschaltet, Bestzeit bleibt")
+	race.laps = 1
+	race.start()
+	check(race.trial.path!=path and race.trial.best==INF,"Andere Rundenzahl")
+	if "--keep" not in args:
+		Trial.clear(PROFILE)
+		check(not FileAccess.file_exists(path) and not FileAccess.file_exists(Trial.filename(PROFILE,4,3)),"Geister zurückgesetzt")
+	drive.queue_free()
+	await process_frame
+	if DisplayServer.get_name()!="headless":
+		OS.delay_msec(300)
+	print("Zeitfahren | Fehler ",failures)
+	quit(1 if failures else 0)

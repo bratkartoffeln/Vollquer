@@ -34,7 +34,8 @@ var field: Field
 var points := [0,0,0,0,0,0]
 var time := 0.0
 var lap_start := 0.0
-var best := INF
+const Trial = preload("time_trial.gd")
+var trial: Trial
 const Records = preload("../classic/records.gd")
 var records: Records
 var fastest_lap := INF
@@ -53,8 +54,6 @@ var duel_overview := false
 var second_model := -1
 var show_ghost := true
 var ghost: Node3D
-var samples := PackedVector4Array()
-var recording := PackedVector4Array()
 var last_lap := 0.0
 var lap_times := PackedFloat64Array()
 var finish_age := 0.0
@@ -218,9 +217,6 @@ func suspend() -> void:
 	held_spin = host.car.angular_velocity
 	host.car.freeze = true
 
-func record_key() -> String:
-	return "%d-%d-%d" % [track,int(skill==3),int(obstacles)]
-
 func cup_length() -> int:
 	return CUP_TRACKS[skill].size()
 
@@ -314,36 +310,30 @@ func start() -> void:
 	finish_age = 0
 	focus_delay = 0
 	ghost = null
-	samples = PackedVector4Array()
-	recording.clear()
-	best = float(config.get_value(record_key(),"best",INF))
-	if mode == TRIAL and not duel:
-		var stored = config.get_value(record_key(),"ghost",PackedVector4Array())
-		if stored is PackedVector4Array and stored.size()<=18000:
-			samples = stored
-		var id := clampi(int(config.get_value(record_key(),"model",Fleet.ORDER[slot])),0,10)
-		ghost = Field.vehicle(host.fleet,id,true)
-		host.level.add_child(ghost)
-		ghost.hide()
+	trial = null
+	if mode==TRIAL and not duel:
+		trial = Trial.new()
+		trial.begin(save_path,track,laps,skill==3)
+		if show_ghost and trial.model>=0:
+			ghost = Field.vehicle(host.fleet,trial.model,true)
+			host.level.add_child(ghost)
+			trial.dress(ghost,host.level.shade,host.level.layers.remap if host.level.layers else null)
+			trial.play(ghost,0,0)
 	state = GRID
 	if host.car.handling and mode!=TRIAL:
 		host.car.handling.place_bonus = 1.0
 	queue_redraw()
 
 func ghost_step() -> void:
-	var age := time-lap_start
-	if recording.size()<18000 and recording.size()<=int(age*20):
-		var p: Vector3 = host.car.position-Vector3.UP*host.car.height
-		recording.append(Vector4(p.x,p.y,p.z,host.car.rotation.y))
-	var i := int(age*20)
-	ghost.visible = show_ghost and i+1<samples.size() and samples[i].is_finite() and samples[i+1].is_finite()
-	if ghost.visible:
-		var a := samples[i]
-		var b := samples[i+1]
-		var t := age*20-i
-		var p := a.lerp(b,t)
-		ghost.position = Vector3(p.x,p.y,p.z)
-		ghost.rotation.y = lerp_angle(a.w,b.w,t)
+	var progress := 0
+	var score := 0
+	if not field.racers.is_empty():
+		progress = field.racers[0].section_progress()
+		score = field.racers[0].score()
+	var point: Vector3 = host.car.position-Vector3.UP*host.car.height
+	trial.record(time,point,host.car.rotation,host.car.visible,progress)
+	if ghost:
+		trial.play(ghost,time,score)
 
 func update_records() -> void:
 	# The original tables cover completed three-lap races, not elimination
@@ -376,20 +366,6 @@ func complete_lap() -> void:
 	last_lap = time-lap_start
 	lap_times.append(last_lap)
 	update_records()
-	if mode == TRIAL and not duel and last_lap < best and recording.size() < 18000:
-		best = last_lap
-		samples = recording.duplicate()
-		config.set_value(record_key(),"best",best)
-		config.set_value(record_key(),"ghost",samples)
-		config.set_value(record_key(),"model",Fleet.ORDER[slot])
-		config.save(save_path)
-		for j in 5:
-			var part: MeshInstance3D = ghost.get_child(j)
-			var n: int = Fleet.ORDER[slot]*5+j
-			part.mesh = host.fleet.meshes[n]
-			part.position = host.fleet.offsets[n]+Vector3.UP*host.car.radius
-			part.set_meta("mount",part.position)
-	recording.clear()
 	lap_start = time
 	field.completed += 1
 	if mode != PURSUIT and field.completed >= laps:
@@ -504,7 +480,12 @@ func finish() -> void:
 	if mode == PURSUIT:
 		result = "Ausgeschieden   ·   Platz %d" % field.pursuit_place(0) if field.eliminated else "Überlebt!   ·   Platz 1"
 	elif mode == TRIAL:
-		result = "Bestzeit    %.2f s" % best
+		if ghost:
+			ghost.hide()
+		var name: String = host.preferences.names[0] if host.preferences else "PL1"
+		if trial.finish(time,Fleet.ORDER[slot],name)!=OK:
+			push_warning("Geisterwagen konnte nicht gespeichert werden")
+		result = "Bestzeit    %.2f s" % trial.best if trial.best<INF else "Zeitrennen"
 	elif mode == CUP and next_racer()<0:
 		_score_cup()
 	queue_redraw()
@@ -793,10 +774,10 @@ func _draw() -> void:
 	var detail := "Runde   %d / %d" % [mini(field.completed+1,laps),laps]
 	if mode==PURSUIT:
 		detail = "Sie sind Letzter!" if field.last_driver==0 else "%d übrig" % field.order.size()
-	elif mode==TRIAL and best < INF:
-		detail += "     Bestzeit   %.2f" % best
+	elif mode==TRIAL and ghost:
+		detail += "     Bestzeit   %.2f" % trial.best
 	if not host.hud.panel.paint or (mode==PURSUIT and not host.hud.panel.pursuit.texture) \
-			or (mode!=PURSUIT and (laps!=3 or (mode==TRIAL and best<INF))):
+			or (mode!=PURSUIT and laps!=3):
 		box(16,222,346,56)
 		label(32,259,detail,20,gold)
 	# Windows reveals eight pixels per tick across a 1000-pixel diagonal.

@@ -37,8 +37,11 @@ func observe(probes: PackedInt32Array, tick: bool) -> void:
 
 # 0x440d5b. Time in a section breaks ties, but can never outweigh a
 # section. Returning across the line cannot put a fresh lap in the lead.
-func score() -> int:
+func section_progress() -> int:
 	var slot := absi(section)
 	if slot==Grid.NO_SLOT or (quarters==0 and slot>=(count>>2)):
 		slot = 0
-	return 30*((count+10)*laps+slot)+age
+	return (count+10)*laps+slot
+
+func score() -> int:
+	return 30*section_progress()+age

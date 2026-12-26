@@ -116,7 +116,7 @@ func run() -> void:
 	check(not drive.weather.enabled,"Hindernisse aus")
 	await ticks(ceili(race.countdown*120)+10)
 	await lap()
-	check(race.state==Race.RESULTS and race.best<INF and race.samples.size()>10,"Geist gespeichert")
+	check(race.state==Race.RESULTS and race.trial.best<INF and race.trial.count>10,"Geist gespeichert")
 	race.start()
 	await ticks(ceili(race.countdown*120)+10)
 	check(race.ghost.visible,"Geist geladen")

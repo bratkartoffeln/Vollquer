@@ -164,6 +164,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.91](reports/0.0.91/README.md) übernimmt die Streckenfolgen der vier Klassen für Einzelspieler und Splitscreen. Die Windows-Vergleichsläufe beginnen in Kanada, Brasilien, Österreich und auf der gespiegelten Strecke in Island. Die gemeinsame Pause zeigt die verbleibenden Versuche und fragt vor Neustart und Abbruch nach. Beide Minikarten bleiben sichtbar.
 
+[0.0.92](reports/0.0.92/README.md) ergänzt im Einzelzeitrennen den Geisterwagen über die gesamte Distanz. Die Windows-Fassung las die in Godot aufgezeichnete Fahrt und zeigte an sechs geprüften Zeitpunkten die gespeicherten Positionen und Winkel. Die Prüfung deckt den Start in Kanada ab. Weitere Strecken und die komplette Zielwertung im Zeitrennen stehen für den direkten Windows-Vergleich aus.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
