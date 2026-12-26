@@ -10,6 +10,9 @@ const GRAVITY := 0.2
 const Handling = preload("handling.gd")
 const TRAVEL := Handling.TRAVEL
 const NOSE_RATE := 0.01
+const FLIP_RATE := 0.078
+const FLIP_STEPS := 80
+var somersault := false
 var corners := PackedVector3Array()
 var grid: Level.SurfaceGrid
 var reflected := false
@@ -109,6 +112,7 @@ func configure(box: AABB, level: Level = null) -> void:
 		Vector3(box.end.x,0,box.position.z)*1.1,Vector3(box.position.x,0,box.position.z)*1.1])
 
 func reset() -> void:
+	somersault = false
 	reset_hill()
 	upper = false
 	rail_contact = false
@@ -335,6 +339,25 @@ func start(heading: float, rotation_rate: float, nose: float, roll: float, hill 
 	pitch = nose
 	bank = roll
 
+# Types 301 and 305 share the impulse at 0x4260c2. The existing
+# downward rate survives, including the gain from climbing a slope.
+func strike(heading: float, angular: float, grade: Vector2, whirlwind := false) -> void:
+	var inherited := rate if ramp>=0 else hill_rate
+	if whirlwind:
+		var impulse := gust(randi(),randi())
+		# Type 302 sets the air flag after the first pitch update.
+		start(heading,angular+impulse.y,grade.x-NOSE_RATE,grade.y,true)
+		rate = maxf(-10,inherited-impulse.x)
+	else:
+		start(heading,angular,grade.x,grade.y,true)
+		somersault = true
+		rate = maxf(-10,inherited-8)
+
+# 0x4262c0 draws twice via 0x446220. The original yaw axis has
+# the opposite sign, so subtracting from spin there adds to it here.
+static func gust(lift: int, turn: int) -> Vector2:
+	return Vector2(4.5+3*(lift & 0x3fff)/16384.0,2.5+1.5*(turn & 0x3fff)/16384.0)
+
 func hits_rock(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, speed: float,
 		tick: int, down: float, landing_y: float) -> bool:
 	if tick<=landing_step:
@@ -381,6 +404,8 @@ func guardrail(level: Level, road: Vector3, heading: float, mass: float, velocit
 # changes of slope instead of accepting an unrelated crossing below.
 func hill_rail(level: Level, prior: Vector3, at: Vector3, velocity: Vector3,
 		elapsed: float, mass: float, dt: float) -> Impact:
+	if not grid:
+		return null
 	var point := grid.probe(at+Vector3.UP*(5*UNIT),reflected)
 	if point.x>=0 and point.x<30 and (not is_finite(ground) or absf(point.y-ground)<height_range(velocity.length()*3.6)):
 		ground = point.y
@@ -418,6 +443,18 @@ static func fall(drop: float, steps: float) -> float:
 	return (drop+GRAVITY*(steps+1)*0.5)*steps*UNIT
 
 func nose_at(steps: float) -> float:
+	# The hit sets counter 1 after the pitch update. The next update
+	# uses counter 2. At 81 the original clears the rotation (0x425e62).
+	if somersault:
+		if steps<=1:
+			return pitch
+		if steps<2:
+			return lerpf(pitch,2*FLIP_RATE,steps-1)
+		if steps<=FLIP_STEPS:
+			return steps*FLIP_RATE
+		if steps<FLIP_STEPS+1:
+			return lerpf(FLIP_STEPS*FLIP_RATE,TAU,steps-FLIP_STEPS)
+		return NOSE_RATE*minf(steps-FLIP_STEPS-1,ceilf(PI/4/NOSE_RATE))
 	# Test the previous angle before adding the last increment.
 	return pitch+NOSE_RATE*minf(steps,maxf(0,ceilf((PI/4-pitch)/NOSE_RATE)))
 

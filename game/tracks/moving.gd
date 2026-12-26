@@ -1,7 +1,7 @@
 extends Node3D
 ## A placed mesh, either animated from POS samples or displaced on contact.
 const Car = preload("../drive/kiesel.gd")
-const FPS := 30.0
+const FPS := 36.0
 @export var kind := 0
 @export var contact_enabled := true
 var triangles := PackedVector3Array()
@@ -52,7 +52,13 @@ func read(file: FileAccess, vertices: PackedVector3Array, coords: PackedVector2A
 			return -1
 		route.append(at)
 		angles.append(Vector3(frame[3],-frame[4],frame[5])*(PI/1800.0))
-	position = rest if route.is_empty() else route[0]
+	# 0x435650 turns POS coordinates into successive differences.
+	# Starting from the PLC placement telescopes to rest + POS[i] - POS[0].
+	if not route.is_empty():
+		var origin := route[0]
+		for i in route.size():
+			route[i] = rest+(route[i]-origin)
+	position = rest
 	if not coords.is_empty():
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
@@ -73,8 +79,9 @@ func move(time: float, dt: float) -> void:
 		var i := int(phase)
 		var j := mini(i+1,route.size()-1)
 		position = route[i].lerp(route[j],phase-i)
-		var a := angles[i]
-		var b := angles[j]
+		# 0x435710 advances the position but uses the departing angle.
+		var a := angles[i-1]
+		var b := angles[i]
 		basis = Basis.from_euler(Vector3(lerp_angle(a.x,b.x,phase-i),lerp_angle(a.y,b.y,phase-i),
 			lerp_angle(a.z,b.z,phase-i)))
 		if mirror:
@@ -115,9 +122,35 @@ static func _triangle(a: Vector3, b: Vector3, c: Vector3, half: Vector3) -> bool
 				return false
 	return true
 
+# The tornado uses the car centre in the X/Z footprint, not a 3D
+# intersection with the horizontal triangles above the pavement.
+func _funnel(point: Vector3) -> bool:
+	if absf(point.y+5*0.021-position.y)>=190*0.021:
+		return false
+	var local := transform.affine_inverse()*point
+	if local.x<bounds.position.x or local.x>bounds.end.x or local.z<bounds.position.z or local.z>bounds.end.z:
+		return false
+	var inside := false
+	for i in range(0,marked.size(),3):
+		var a := marked[i]
+		var b := marked[i+1]
+		var c := marked[i+2]
+		if Geometry2D.point_is_inside_triangle(Vector2(local.x,local.z),Vector2(a.x,a.z),Vector2(b.x,b.z),Vector2(c.x,c.z)):
+			inside = true
+			break
+	if not inside:
+		return false
+	# 0x4262a4 also requires a body within 50 height units of the road.
+	var body := point+Vector3.UP*(5*0.021)
+	var reach := Vector3.UP*(50*0.021)
+	var ray := PhysicsRayQueryParameters3D.create(body+reach,body-reach,1)
+	return not get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
 func touches(pose: Transform3D, box: AABB) -> bool:
 	if not contact_enabled or not visible or thrown > 0:
 		return false
+	if kind==302 and not marked.is_empty():
+		return _funnel(pose.origin)
 	var local := pose.affine_inverse()*transform
 	if not box.intersects(local*bounds):
 		return false

@@ -30,11 +30,14 @@ class Body:
 		# parts in bounds for traffic, the recovery checks and the effects.
 		hull = AABB(shell.position*1.1,shell.size*1.1)
 
-	func read_player(car: Car, airborne := Vector3.INF) -> void:
+	func read_player(car: Car, airborne := Vector3.INF, elapsed := 0.0) -> void:
 		active = car.visible and not car.flattened()
 		if airborne.is_finite():
 			# During a jump Drive moves the frozen car around a world-up pivot.
 			pose = car.transform.translated(Vector3.DOWN*car.height)
+			# A flip must not reverse the horizontal contact hull.
+			if car.flight.somersault:
+				pose.basis = Basis(Vector3.UP,car.flight.yaw+car.flight.spin*elapsed)
 			velocity = airborne
 			spin = car.flight.spin
 			down = car.flight.rate*car.flight.UNIT/car.flight.STEP

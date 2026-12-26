@@ -53,10 +53,7 @@ const Squash = preload("squash.gd")
 const Moving = preload("moving.gd")
 var snow: Moving
 var stunt_time := 0.0
-var stunt_start := Vector3.ZERO
-var stunt_end := Vector3.ZERO
 var stunt_yaw := 0.0
-var stunt_speed := 0.0
 var flipping := false
 var last_snow := Vector3.ZERO
 const Line = preload("racing_line.gd")
@@ -415,7 +412,7 @@ func _depart(index_at_lip: int, planar: Vector3) -> void:
 	car.contacts = 0
 	# Keep the last supported section. The race counts marked ramps only.
 	if jump==Flight.CREST:
-		crash_sector = level.sector_at(last_contact)
+		crash_sector = level.sector_at(last_contact if last_contact.is_finite() else takeoff)
 	else:
 		crash_sector = free_line.ramp_sector(jump)
 		car.systems.jumps += 1
@@ -472,6 +469,13 @@ func _missed(reason: String) -> void:
 	jump = -1
 
 func _fly(dt: float) -> void:
+	_advance_flight(dt)
+	if jump<0 and flipping:
+		flipping = false
+		tornado = null
+		car.flight.somersault = false
+
+func _advance_flight(dt: float) -> void:
 	var previous := car.position-Vector3.UP*car.height
 	var start_time := elapsed_time
 	elapsed_time += dt
@@ -480,7 +484,7 @@ func _fly(dt: float) -> void:
 	var vertical := -(drop+GRAVITY*steps)*UNIT/STEP
 	car.flight.rate = drop+GRAVITY*steps
 	var yaw := car.flight.yaw
-	if car.handling:
+	if car.handling or flipping:
 		flight_path += car.flight.travel(flight_velocity,start_time,elapsed_time)
 		yaw += car.flight.spin*elapsed_time
 		car.rotation = Vector3(-car.flight.nose_at(steps),yaw,-car.flight.bank)
@@ -574,22 +578,23 @@ func _fly(dt: float) -> void:
 		jump = -1
 		hud.info = ""
 
-func _stunt(actor: Moving, cause := "Blitztreffer!") -> void:
+func _strike(funnel: Moving = null) -> void:
+	tornado = funnel
+	var grade := car.handling.grade if car.handling else Vector2(-car.rotation.x,-car.rotation.z)
+	car.flight.strike(car.rotation.y,car.angular_velocity.y,grade,tornado!=null)
+	drop = car.flight.rate
+	takeoff = car.position
+	upper_deck = false
+	flipping = true
+	hud.info = "Wirbelsturm!" if tornado else ("Blitztreffer!" if weather.bolt else "Lavatreffer!")
+	_depart(Flight.CREST,car.linear_velocity.slide(Vector3.UP)/(TRAVEL if car.handling else 1.0))
+
+func _avalanche(actor: Moving) -> void:
 	snow = actor
-	flipping = actor == null
-	stunt_start = car.position
+	last_snow = actor.position
 	stunt_yaw = car.rotation.y
 	stunt_time = 0
-	stunt_speed = minf(18,car.linear_velocity.length()*0.55/(TRAVEL if car.handling else 1.0))
-	if snow:
-		last_snow = snow.position
-		hud.info = "Lawine!"
-	else:
-		var end := stunt_start + car.linear_velocity.slide(Vector3.UP).limit_length(10)*0.65
-		var ray := PhysicsRayQueryParameters3D.create(end+Vector3.UP*3,end-Vector3.UP*4,1)
-		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
-		stunt_end = hit.position+Vector3.UP*(car.height+0.12) if hit else stunt_start
-		hud.info = cause
+	hud.info = "Lawine!"
 	car.systems.interrupt_boost()
 	car.linear_velocity = Vector3.ZERO
 	car.angular_velocity = Vector3.ZERO
@@ -609,28 +614,6 @@ func _carry(dt: float) -> void:
 	if delta.length() >= 3 or stunt_time > 1.65 or (stunt_time > 0.38 and not get_world_3d().direct_space_state.intersect_ray(ray)):
 		snow = null
 		car.systems.wreck("Von der Lawine erfasst")
-
-func _flip(dt: float) -> void:
-	stunt_time += dt
-	var t := minf(1,stunt_time/0.84)
-	car.position = stunt_start.lerp(stunt_end,t)+Vector3.UP*(15*t*(1-t))
-	if tornado:
-		var delta := tornado.position-last_snow
-		last_snow = tornado.position
-		if delta.length()<3:
-			stunt_start += delta
-		car.position = stunt_start.lerp(stunt_end,t*t)+Vector3.UP*(28*t*(1-t))
-		car.basis = Basis(Vector3.UP,stunt_yaw+TAU*2*t)*Basis(Vector3.FORWARD,sin(t*PI)*0.7)
-	else:
-		car.basis = Basis(Vector3.UP,stunt_yaw)*Basis(Vector3.RIGHT,-TAU*t)
-	if t >= 1:
-		flipping = false
-		tornado = null
-		car.freeze = false
-		car.reset_at(stunt_end,stunt_speed,stunt_yaw)
-		car.systems.shield_until = car.systems.tick+72
-		air = 0
-		hud.info = ""
 
 # Wheel rays can point sideways after hitting a rail. Check the actual SRF
 # collision surfaces below the chassis before treating lost contact as a fall.
@@ -666,13 +649,14 @@ func _camera_step(dt: float) -> void:
 	var yaw := car.rotation.y
 	if jump>=0:
 		kmh = flight_velocity.length()*3.6/Car.Handling.TRAVEL
-		nose = -car.rotation.x
+		nose = 0.0 if car.flight.somersault else -car.rotation.x
+		yaw = car.flight.yaw+car.flight.spin*elapsed_time
 	elif returning:
 		kmh = 0
 		nose = 0
 		if returning.released:
 			contact = returning.road.origin
-	elif flipping or snow:
+	elif snow:
 		yaw = stunt_yaw
 		nose = 0
 	if not contact.is_finite():
@@ -761,17 +745,15 @@ func _physics_process(dt: float) -> void:
 	weather.advance(car,level.clock,dt,drivers)
 	if vulnerable and weather.hit(car.transform.translated_local(Vector3.DOWN*car.height),footprint):
 		weather.struck += 1
-		_stunt(null,"Blitztreffer!" if weather.bolt else "Lavatreffer!")
+		_strike()
 	for actor in level.actors:
 		actor.move(level.clock,dt)
 		if (weather.enabled or actor.kind < 200) and vulnerable and not flipping and not snow and not s.wrecked and s.tick >= s.shield_until:
 			if actor.contact(car,footprint):
 				if actor.kind == 302:
-					_stunt(null,"Wirbelsturm!")
-					tornado = actor
-					last_snow = actor.position
+					_strike(actor)
 				elif actor.kind in [304,357] and actor.route.size() > 1:
-					_stunt(actor)
+					_avalanche(actor)
 	if race.field and race.state==Competition.RUNNING:
 		race.field.hazards(level,weather,trails,s.tick)
 	if returning:
@@ -781,9 +763,6 @@ func _physics_process(dt: float) -> void:
 		return
 	if flipping or snow or jump>=0 or s.wrecked or not car.visible:
 		trails.interrupt()
-	if flipping:
-		_flip(dt)
-		return
 	if snow:
 		_carry(dt)
 		if snow:
@@ -915,7 +894,7 @@ func _process(dt: float) -> void:
 		hud.speed = roundi((flight_velocity if jump>=0 else car.linear_velocity).length()*3.6)
 	hud.charge = roundi(car.systems.energy)
 	hud.marker = hud.project(car.position)
-	hud.yaw = car.rotation.y
+	hud.yaw = car.flight.yaw+car.flight.spin*elapsed_time if jump>=0 else car.rotation.y
 	var panel := hud.panel
 	if panel.sheet:
 		panel.speed = hud.speed

@@ -1,5 +1,5 @@
 extends Node3D
-## Weather and hazards run on the 30 Hz clock of the imported motion samples.
+## Weather and hazards run on the 36 Hz clock of the imported motion samples.
 const Level = preload("level.gd")
 const Moving = preload("moving.gd")
 const Car = preload("../drive/kiesel.gd")
