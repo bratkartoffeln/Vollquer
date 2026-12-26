@@ -22,6 +22,8 @@ var surface_mean := 0.0
 var rear_surface := -1
 var skid_ticks := 0.0
 var skidding := false
+const Squash = preload("../tracks/squash.gd")
+var spring_time := -1.0
 var flight := preload("../tracks/flight.gd").new()
 var support_tilt := Vector3.ZERO
 var ratings := Vector4.ZERO
@@ -157,6 +159,7 @@ func setup(candidate: String, stock: Dictionary) -> void:
 
 func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 	global_transform = Transform3D(Basis(Vector3.UP, yaw), at)
+	spring_time = -1
 	if systems:
 		slide = 0.0
 		systems.contacts.clear()
@@ -347,7 +350,7 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 	var ground := Vector3.ZERO
 	for i in 4:
 		var wheel := wheels[i] as Easy
-		wheel.steer(-handling.wheel_display if i < 2 else 0.0,deg_to_rad(40))
+		wheel.steer(-handling.wheel_display if i < 2 and not flattened() else 0.0,deg_to_rad(40))
 		wheel.target_position = Vector3.DOWN*(travel+radius+reach)
 		wheel.force_raycast_update()
 		wheel.last_collider = wheel.get_collider()
@@ -404,6 +407,17 @@ func update_skid(dt: float, speed: float, side: float, spinning: bool, braking: 
 	var drift := absf(speed)*3.6>8 and absf(side)>absf(speed)*tan(PI/8)
 	skidding = rear_surface>=0 and rear_surface not in [6,8] and (drift or skid_ticks>0.00001)
 
+func _spring_ground() -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(position,position-Vector3.UP*(height+0.05),1)
+	return not get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+func flattened() -> bool:
+	return systems.flattened_until>systems.tick
+
+func squash() -> void:
+	if not flattened():
+		systems.squash(Squash.TICKS)
+
 func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	before_velocity = linear_velocity
 	before_spin = angular_velocity
@@ -412,6 +426,20 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	var velocity := linear_velocity.slide(Vector3.UP)/Handling.TRAVEL
 	var speed := velocity.dot(forward)
 	var last_surface := surface_mean
+	# The suspension would cancel the release impulse before the wheels
+	# leave the road. Follow the measured arc until we descend onto ground.
+	if spring_time>=0:
+		var next := spring_time+dt
+		if next<Squash.POP_TIME:
+			var rise := Squash.lift(next)-Squash.lift(spring_time)
+			if rise>0 or not _spring_ground():
+				linear_velocity.y = rise/dt-current_gravity.y*dt
+				spring_time = next
+				skidding = false
+				contacts = 0
+				return
+		spring_time = -1
+		linear_velocity.y = 0
 	_classic_support(dt,speed,handbrake)
 	var rear_support := flight.shortened and flight.ramp>=0 and not flight.released
 	if contacts < 2 and rear_support:

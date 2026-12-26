@@ -49,6 +49,7 @@ var flight_hits := 0
 var upper_deck := false
 var shell_scale := Vector3.ONE
 var shell_y := 0.0
+const Squash = preload("squash.gd")
 const Moving = preload("moving.gd")
 var snow: Moving
 var stunt_time := 0.0
@@ -62,6 +63,10 @@ const Line = preload("racing_line.gd")
 var free_line: Line
 var free_distance := 0.0
 var seat := 0
+
+func pressed(at: Vector3, released: bool) -> void:
+	if fx:
+		fx.press_sound(at-car.position,released)
 
 func bump(at: Vector3, closing: float, drift: Vector3) -> void:
 	var hard := closing>15
@@ -166,6 +171,7 @@ func spawn(i: int) -> void:
 	if fx:
 		fx.motor(fleet,model-3)
 		fx.explosions = 0
+		fx.squashes = 0
 		fx.launches = 0
 		fx.stamps.clear()
 		fx.poses.clear()
@@ -265,6 +271,7 @@ func restore(after_crash := false) -> void:
 	car.freeze = false
 	car.show()
 	car.reset_at(point+Vector3.UP*(car.height+0.16),0,yaw)
+	_flat_model()
 	car.reset_physics_interpolation()
 	car.systems.shield_until = car.systems.tick+120
 	sparkle_until = car.systems.shield_until if after_crash else 0
@@ -459,6 +466,7 @@ func _fly(dt: float) -> void:
 	var steps := elapsed_time/STEP
 	var fall := Flight.fall(drop,steps)
 	var vertical := -(drop+GRAVITY*steps)*UNIT/STEP
+	car.flight.rate = drop+GRAVITY*steps
 	var yaw := car.flight.yaw
 	if car.handling:
 		flight_path += car.flight.travel(flight_velocity,start_time,elapsed_time)
@@ -656,6 +664,31 @@ func _rev(dt: float) -> void:
 	var free := race.state==Competition.GRID or jump>=0 or flipping
 	car.handling.rev(dt,speed,gas,free,car.skidding and not free,car.reversing)
 
+func _flat_model() -> void:
+	var flat := car.flattened()
+	var radius := car.radius-car.height
+	car.shell.scale = shell_scale*Squash.SCALE if flat else shell_scale
+	car.shell.position.y = radius+(shell_y-radius)*Squash.SCALE.y if flat else shell_y
+	for i in car.rims.size():
+		car.rims[i].position.x = car.wheels[i].position.x*0.5 if flat else 0.0
+	if flat:
+		trails.soot(car.position-Vector3.UP*car.height,car.systems.tick)
+		hud.info = "Platt!   ·   Lenkung vertauscht"
+	elif hud.info.begins_with("Platt!"):
+		hud.info = ""
+
+func _release() -> void:
+	var s := car.systems
+	if s.flattened_until<=0 or s.tick<s.flattened_until:
+		return
+	if race.field and race.field.covered(0,car):
+		s.flattened_until = s.tick+1
+		return
+	s.flattened_until = 0
+	if car.handling and car.contacts>=2 and not car.freeze:
+		car.spring_time = 0
+	pressed(car.position,true)
+
 func _physics_process(dt: float) -> void:
 	if not car:
 		return
@@ -678,6 +711,7 @@ func _physics_process(dt: float) -> void:
 		return
 	var s := car.systems
 	s.tick += 1
+	_release()
 	level.clock += dt
 	var vulnerable := car.visible and not returning and jump < 0 and not flipping and not snow and s.tick >= s.shield_until
 	trails.advance(dt)
@@ -715,15 +749,7 @@ func _physics_process(dt: float) -> void:
 		_carry(dt)
 		if snow:
 			return
-	var flat := clampf((s.flattened_until-s.tick)/12.0,0,1)
-	car.shell.scale = shell_scale*Vector3(1+0.38*flat,1-0.8*flat,1+0.10*flat)
-	car.shell.position.y = lerpf(shell_y,-car.height*0.62,flat)
-	for rim in car.rims:
-		rim.scale = Vector3(1+flat,1-0.72*flat,1-0.72*flat)
-	if flat > 0:
-		hud.info = "Platt!   ·   Lenkung vertauscht"
-	elif hud.info.begins_with("Platt!"):
-		hud.info = ""
+	_flat_model()
 	if jump >= 0:
 		_fly(dt)
 		return
@@ -754,7 +780,7 @@ func _physics_process(dt: float) -> void:
 		return
 	if not car.visible:
 		return
-	if grounded or car.flight.ramp>=0:
+	if car.spring_time<0 and (grounded or car.flight.ramp>=0):
 		_launch(dt)
 		if jump >= 0:
 			return

@@ -57,8 +57,8 @@ var collected := 0
 var used := 0
 var hits := 0
 
-func squash() -> void:
-	flattened_until = tick+FLAT
+func squash(duration := FLAT) -> void:
+	flattened_until = tick+duration
 	squashes += 1
 	note("Platt!   ·   Lenkung vertauscht")
 	message_until = flattened_until

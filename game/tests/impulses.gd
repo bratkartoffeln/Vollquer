@@ -65,7 +65,7 @@ func race_contact(drive: Drive) -> void:
 	check(drive.trails.chips.size()==6,"Sechs Splitter nach hartem Stoß")
 	if drive.fx:
 		var fx := drive.fx
-		check(fx.hits.size()==2 and fx.impacts.size()==2,"Aufprall und Metall")
+		check(fx.hits.has("bump") and fx.hits.has("metal") and fx.impacts.size()==2,"Aufprall und Metall")
 		if fx.impacts.size()==2:
 			check(fx.impacts[0].playing and fx.impacts[1].playing,"Beide Geräusche laufen")
 			check(is_equal_approx(fx.impacts[0].pitch_scale,22000.0/fx.RATE),"Wiedergabefrequenz")

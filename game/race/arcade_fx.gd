@@ -55,7 +55,7 @@ func _ready() -> void:
 	add_child(signal_player)
 	signal_player.volume_db = -6
 	if ResourceLoader.exists("res://classic/rules.tres"):
-		for name in ["bump","metal"]:
+		for name in ["bump","metal","squash","spring"]:
 			var file: String = "res://assets/"+name+".wav"
 			if ResourceLoader.exists(file):
 				hits[name] = load(file)
@@ -157,7 +157,7 @@ func mix_motors(car: Car, field: Field, returning: bool) -> void:
 		motors[i].update(driver.motor.engine_load if driver else 0.0,gain)
 
 func import_sounds(folder: String) -> void:
-	for name in ["boost","crash","splash","00_redye","01_green","bump","metal"]:
+	for name in ["boost","crash","splash","00_redye","01_green","bump","metal","squash","spring"]:
 		var path := folder.path_join(name+".wav")
 		if FileAccess.file_exists(path) and FileAccess.get_size(path) < 524288:
 			# The retail WAVs have trailing metadata chunks. Decode the
@@ -178,7 +178,7 @@ func import_sounds(folder: String) -> void:
 				boost_sample.volume_db = -6
 			elif name == "splash":
 				splash_sample = sound
-			elif name in ["bump","metal"]:
+			elif name in ["bump","metal","squash","spring"]:
 				hits[name] = sound
 			elif name=="crash":
 				crash_sample = sound
@@ -194,6 +194,10 @@ func bump(delta: Vector3, closing: float, hard: bool) -> void:
 	_hit("bump",int(minf(65536,closing*800)*gain))
 	if hard:
 		_hit("metal",int(minf(65536,closing*30)*gain))
+
+func press_sound(delta: Vector3, released: bool) -> void:
+	if not muted:
+		_hit("spring" if released else "squash",int(65536*Voice.distance_gain(delta)))
 
 func _hit(sample: String, volume: int) -> void:
 	if volume<=0 or not hits.has(sample):
@@ -301,6 +305,8 @@ func update(car: Car, dt: float, water := false, on_road := true) -> void:
 				bang.stream = crash_sample
 				bang.volume_db = -5
 				bang.play()
+			elif s.squashes>squashes and hits.has("squash"):
+				press_sound(Vector3.ZERO,false)
 			elif s.explosions > explosions or s.squashes > squashes:
 				_impact(s.squashes != squashes)
 		explosions = s.explosions

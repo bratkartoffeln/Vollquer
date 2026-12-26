@@ -279,6 +279,10 @@ func rivals() -> void:
 	var field := Field.new()
 	field.setup(drive.level,drive.fleet,5,false)
 	var node := field.cars[1]
+	# Keep the landing spot clear for the separate lightning and rock checks.
+	# tests/squash.gd covers landing on top of a rival.
+	for i in range(2,6):
+		field.cars[i].hide()
 	drive.weather.strike(node.position)
 	field.hazards(drive.level,drive.weather,drive.trails,1)
 	check(field.effects[1].airtime>0,"Blitz trifft Gegner")
@@ -290,7 +294,7 @@ func rivals() -> void:
 	check(field.bodies[1].active and node.visible,"Gegner landet")
 	field.react(1,303)
 	field.hazards(drive.level,drive.weather,drive.trails,2)
-	check(node.visible and node.scale.y<0.25,"Fels plättet Gegner")
+	check(node.visible and node.get_child(0).scale.y<0.25 and node.scale.is_equal_approx(Vector3.ONE),"Fels plättet Gegner")
 	drive.choose(1)
 	var funnel := drive.level.actors.filter(func(a): return a.kind==302)[0] as Moving
 	var p := (funnel.marked[0]+funnel.marked[1]+funnel.marked[2])/3

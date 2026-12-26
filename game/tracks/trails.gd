@@ -30,6 +30,9 @@ class Chip:
 const CHIP_TICKS := 15
 const CHIP_HZ := 36.0
 var chips: Array[Chip] = []
+var puffs: Array[Star] = []
+var dark := StandardMaterial3D.new()
+const SMOKE_LIFE := 50.0/72
 var marks: Array[Mark] = []
 var stars: Array[Star] = []
 var last: Dictionary[int,Vector3] = {}
@@ -46,11 +49,22 @@ var terrain := Transform3D.IDENTITY
 func setup(sheet: Texture2D) -> void:
 	mesh = batch
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for material in [rubber,gold]:
+	for material in [rubber,gold,dark]:
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		material.vertex_color_use_as_albedo = true
+	if ResourceLoader.exists("res://assets/soot.png"):
+		dark.albedo_texture = load("res://assets/soot.png")
+	else:
+		var file := preload("level.gd").path(0).get_base_dir().path_join("soot.vqa")
+		if FileAccess.file_exists(file) and FileAccess.get_size(file)==256*128:
+			var alpha := FileAccess.get_file_as_bytes(file)
+			var pixels := PackedByteArray()
+			pixels.resize(4*alpha.size())
+			for i in alpha.size():
+				pixels[i*4+3] = alpha[i]
+			dark.albedo_texture = ImageTexture.create_from_image(Image.create_from_data(256,128,false,Image.FORMAT_RGBA8,pixels))
 	gold.albedo_texture = sheet
 	gold.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 
@@ -63,17 +77,31 @@ func clear() -> void:
 	edges.clear()
 	marks.clear()
 	chips.clear()
+	puffs.clear()
 	stars.clear()
 	batch.clear_surfaces()
 
 func advance(dt: float) -> void:
 	now += dt
+	while puffs and now-puffs[0].time>=SMOKE_LIFE:
+		puffs.pop_front()
 	while chips and (now-chips[0].time)*CHIP_HZ>=CHIP_TICKS:
 		chips.pop_front()
 	while marks and now-marks[0].time>=LIFE:
 		marks.pop_front()
 	while stars and now-stars[0].time>=SPARK:
 		stars.pop_front()
+
+func soot(at: Vector3, tick: int) -> void:
+	if not dark.albedo_texture or (tick*3)%5>=3 or random.randi_range(0,5)!=0:
+		return
+	var puff := Star.new()
+	puff.at = at+Vector3(random.randf_range(-1.125,1.125),0.21,random.randf_range(-1.125,1.125))
+	puff.drift = 72*Vector3(random.randf_range(-0.0225,0.0225),random.randf_range(0.021,0.042),random.randf_range(-0.0225,0.0225))
+	puff.time = now
+	puffs.append(puff)
+	if puffs.size()>96:
+		puffs.pop_front()
 
 func debris(at: Vector3, drift: Vector3) -> void:
 	for i in 6:
@@ -171,11 +199,33 @@ func _process(_dt: float) -> void:
 	batch.clear_surfaces()
 	_draw_trails(marks,stars,now,camera)
 	_draw_chips(chips,now,camera)
+	_draw_soot(puffs,now,camera)
 	if weather and weather.enabled and not weather.vents.is_empty() and gold.albedo_texture:
 		_eruptions(camera)
 	if is_instance_valid(other):
 		_draw_trails(other.marks,other.stars,other.now,camera)
 		_draw_chips(other.chips,other.now,camera)
+		_draw_soot(other.puffs,other.now,camera)
+
+func _draw_soot(smoke: Array[Star], time: float, camera: Camera3D) -> void:
+	var drawing := false
+	for puff in smoke:
+		var age := time-puff.time
+		var point := terrain*(puff.at+puff.drift*age)
+		if point.distance_squared_to(camera.position)>6400:
+			continue
+		if not drawing:
+			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,dark)
+			drawing = true
+		var t := age/SMOKE_LIFE
+		var tile := clampi(int(t*8),0,7)
+		var origin := Vector2(tile%4,tile>>2)
+		batch.surface_set_color(Color(1,1,1,1-smoothstep(0.6,1,t)))
+		for uv: Vector2 in UV:
+			batch.surface_set_uv((origin*64+Vector2(0.5,0.5)+uv*63)/Vector2(256,128))
+			batch.surface_add_vertex(point+camera.basis*Vector3(uv.x-0.5,0.5-uv.y,0)*(2+3*t))
+	if drawing:
+		batch.surface_end()
 
 func _draw_chips(pieces: Array[Chip], time: float, camera: Camera3D) -> void:
 	var drawing := false

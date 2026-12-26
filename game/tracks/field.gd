@@ -3,6 +3,7 @@ extends RefCounted
 const Moving = preload("moving.gd")
 const Weather = preload("weather.gd")
 const Trails = preload("trails.gd")
+const Squash = preload("squash.gd")
 const Contact = preload("contact.gd")
 const Car = preload("../drive/kiesel.gd")
 const Fleet = preload("fleet.gd")
@@ -11,6 +12,7 @@ const Line = preload("racing_line.gd")
 const RivalFlight = preload("rival_flight.gd")
 const Driver = preload("rival_driver.gd")
 const ReturnPath = preload("return_path.gd")
+signal pressed(at: Vector3, released: bool)
 signal bump(at: Vector3, closing: float, drift: Vector3)
 signal impact(at: Vector3, water: bool)
 const FIRST_ROW := -330*0.045
@@ -41,6 +43,7 @@ var pace := 1.0
 class Reaction:
 	var yaw_offset := 0.0
 	var flat := 0.0
+	var spring_time := -1.0
 	var airtime := 0.0
 	var spin := false
 	var snow: Moving
@@ -62,10 +65,12 @@ var effects: Array[Reaction] = [null]
 static func vehicle(fleet: Fleet, slot: int, ghost := false) -> Node3D:
 	var node := Node3D.new()
 	var radius: float = fleet.spec(slot).radius
+	node.set_meta("wheel_radius",radius)
 	for j in 5:
 		var part := fleet.part(slot*5+j)
 		part.position = fleet.offsets[slot*5+j]+Vector3.UP*radius
 		part.set_meta("mount",part.position)
+		part.set_meta("base_mount",part.position)
 		part.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		if ghost:
 			part.transparency = 0.58
@@ -208,6 +213,8 @@ func travel(i: int, meters: float) -> void:
 	cars[i].transform = line.pose(progress[i],lane[i],effect.mask)
 	effect.flight.align_to_road(cars[i])
 	cars[i].rotate_y(effect.yaw_offset)
+	if effect.spring_time>=0:
+		cars[i].position.y += Squash.lift(effect.spring_time)
 
 # Rivals follow the racing line. Let tyre grip arrest the angular impulse
 # before easing the shell back onto the heading of that line.
@@ -269,6 +276,46 @@ func _air_step(i: int, level: Level, dt: float) -> void:
 	bodies[i].spin = 0
 	lateral[i] = 0
 
+func covered(i: int, car: Car) -> bool:
+	var at := cars[i].position if i else car.position
+	if is_instance_valid(duel_car) and duel_car.visible and Squash.near(at,duel_car.position):
+		return true
+	for j in order:
+		if i==j:
+			continue
+		var other: Node3D = cars[j] if j else car
+		if other.visible and Squash.near(at,other.position):
+			return true
+	return false
+
+func _flatten(i: int) -> void:
+	var effect := effects[i]
+	if effect.flat>0:
+		return
+	effect.flat = Squash.DURATION
+	Squash.model(cars[i],true)
+	pressed.emit(cars[i].position,false)
+
+func _spring(i: int, dt: float, car: Car) -> void:
+	var effect := effects[i]
+	if effect.spring_time>=0:
+		effect.spring_time += dt
+		if effect.spring_time>=Squash.POP_TIME:
+			effect.spring_time = -1
+	if effect.flat<=0:
+		return
+	effect.flat -= dt
+	if effect.flat>0:
+		return
+	if covered(i,car):
+		effect.flat = dt
+		return
+	effect.flat = 0
+	Squash.model(cars[i],false)
+	if effect.flight.jump<0 and effect.airtime<=0:
+		effect.spring_time = 0
+	pressed.emit(cars[i].position,true)
+
 func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 		player_flight := Vector3.INF) -> Vector3:
 	if car.visible:
@@ -293,6 +340,7 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 		if effect.returning:
 			_return_step(i,car,dt)
 			continue
+		_spring(i,dt,car)
 		if effect.snow:
 			var delta := effect.snow.position-effect.last
 			effect.last = effect.snow.position
@@ -313,11 +361,12 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 		if effect.airtime>0:
 			effect.airtime = maxf(0,effect.airtime-dt)
 			var t := 1-effect.airtime/0.84
+			var height := node.position.y
 			travel(i,speed[i]*dt*motion_scale)
 			node.position.y += (28 if effect.spin else 15)*t*(1-t)
+			bodies[i].down = (height-node.position.y)/dt
 			node.rotate_object_local(Vector3.UP if effect.spin else Vector3.RIGHT,TAU*t*(2 if effect.spin else -1))
 			continue
-		effect.flat = maxf(0,effect.flat-dt)
 		var d := progress[i]
 		var f := line.direction(d,effect.mask)
 		var ahead := line.direction(line.move(d,25,effect.mask),effect.mask)
@@ -361,7 +410,7 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 			if road.bit and to_fork>0 and to_fork<32:
 				offset = road.side*(2.3 if effect.mask & road.bit else -2.3)
 		var target_side := clampf((offset-lane[i])*4,-2-3*rating(i,1),2+3*rating(i,1))
-		if effect.flat>0:
+		if Squash.reversed_ai(effect.flat,difficulty):
 			target_side *= -1
 		if driver:
 			var ramp := effect.zone==500 and difficulty==0
@@ -387,7 +436,9 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 		var prior := node.position
 		_recover_heading(i,dt)
 		travel(i,speed[i]*dt*motion_scale)
-		_run_up(i,level,prior,dt)
+		bodies[i].down = (prior.y-node.position.y)/dt
+		if effect.spring_time<0:
+			_run_up(i,level,prior,dt)
 		for j in range(1,5):
 			node.get_child(j).rotate_x(-speed[i]*dt*2.7)
 	player_flight = _collide(car,player_flight)
@@ -467,6 +518,8 @@ func _crash(i: int, water := false) -> void:
 	bodies[i].spin = 0
 	effect.airtime = 0
 	effect.flat = 0
+	effect.spring_time = -1
+	Squash.model(cars[i],false)
 	effect.braking = false
 	effect.slip_time = 0
 	effect.snow = null
@@ -490,8 +543,7 @@ func react(i: int, kind: int, actor: Moving = null) -> void:
 			effect.spin = kind==302
 			speed[i] = minf(10,speed[i]*0.55)
 		303:
-			effect.flat = 1.2
-			speed[i] *= 0.72
+			_flatten(i)
 		304,357:
 			effect.snow = actor
 			effect.last = actor.position
@@ -528,29 +580,24 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 		if not on_road:
 			continue
 		if effect.flat>0:
-			node.scale = Vector3(1.38,0.2,1.1)
+			trails.soot(node.position,tick)
 		elif effect.turbo and tick%4==0:
 			trails.turbo(node.transform,box)
 
 func _collide(car: Car, player_flight := Vector3.INF) -> Vector3:
 	if order.size() < 2:
 		return player_flight
-	if player_flight.is_finite():
-		# During a jump Drive moves the frozen player around a world-up pivot.
-		bodies[0].active = car.visible
-		bodies[0].pose = car.transform.translated(Vector3.DOWN*car.height)
-		bodies[0].velocity = player_flight*motion_scale
-		bodies[0].spin = car.flight.spin
-	else:
-		bodies[0].read_player(car,car.height)
+	bodies[0].read_player(car,player_flight*motion_scale)
 	for i in range(1,cars.size()):
 		var body := bodies[i]
 		var node := cars[i]
-		body.active = node.visible and not effects[i].returning and effects[i].airtime<=0
+		body.active = node.visible and not effects[i].returning and effects[i].airtime<=0 and effects[i].flat<=0
 		body.pose = node.transform
 		if effects[i].flight.jump>=0:
 			body.velocity = effects[i].flight.velocity*motion_scale
 			body.spin = effects[i].flight.spin
+			var flight := effects[i].flight
+			body.down = (flight.drop+flight.GRAVITY*flight.elapsed/flight.STEP)*flight.UNIT/flight.STEP
 		else:
 			var axes := _lane_axes(i)
 			body.velocity = -axes.z*speed[i]*motion_scale+axes.x*lateral[i]
@@ -561,10 +608,17 @@ func _collide(car: Car, player_flight := Vector3.INF) -> Vector3:
 		var changed := 0
 		for i in bodies.size():
 			for j in range(i+1,bodies.size()):
+				var pinned := Contact.pinned(bodies[i],bodies[j]) if iteration==0 else null
 				if Contact.resolve(bodies[i],bodies[j],iteration==0):
 					if bodies[i].impact>0:
 						bump.emit(bodies[i].point,bodies[i].impact,(bodies[i].velocity+bodies[j].velocity)*0.5)
 					changed |= (1<<i)|(1<<j)
+				if pinned:
+					pinned.active = false
+					if pinned==bodies[0]:
+						car.squash()
+					else:
+						_flatten(i if pinned==bodies[i] else j)
 		if not changed:
 			break
 		if changed & 1:
