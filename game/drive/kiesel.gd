@@ -169,6 +169,8 @@ func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 	delta_time = 0.0
 	gear = 1
 	shift_left = 0
+	if handling:
+		handling.reset()
 	rpm = 950.0
 	steering = 0.0
 	contacts = 0
@@ -376,32 +378,20 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	var grip := road_grip*systems.lateral()*contacts/4.0
 	if systems.tick < systems.grip_until:
 		grip *= 1.12
-	# Stay in low through the first plateau. Downshift below it, with hysteresis.
-	var threshold := handling.low_speed()
-	if speed < threshold*0.75 or reversing:
-		gear = 1
-		shift_left = 0
-	elif gear == 1 and speed > threshold*0.91:
-		shift_left += 1
-		if shift_left >= roundi(0.57*HZ) or speed > threshold*1.04:
-			gear = 2
-			shift_left = 0
-	else:
-		shift_left = 0
-	rpm = lerpf(950,6800,clampf(absf(speed)/(threshold if gear == 1 else handling.max_speed()),0,1))
-	var pull := handling.acceleration(absf(speed),gear == 2,reversing)
-	var drive := gas*pull*systems.factor(0)
-	if brake > 0:
-		drive = 0.0
+	var throttle := 0.0 if brake>0 or handbrake else gas
+	var drive := handling.advance(dt,speed,throttle,global_basis.y.y>0)*systems.factor(0)
+	gear = handling.gear
+	shift_left = handling.requests
+	var threshold := handling.low_speed() if gear==1 else handling.max_speed()
+	rpm = lerpf(950,6800,clampf(absf(speed)/threshold,0,1))
 	if systems.boosting and brake == 0 and not reversing:
 		drive += handling.turbo_pull(speed,systems.classic_turbo,gas>0)
+	drive = clampf(drive,-47.06,54 if systems.boosting else 47.06)
 	var braking := brake*51.0*systems.factor(2)
 	if handbrake:
 		braking += 22.0
 		drive = 0.0
 	var drag := 0.15 if gas != 0 or systems.boosting else 5.0+pace*0.20
-	if speed > handling.max_speed() and not systems.boosting:
-		drag += (speed-handling.max_speed())*2.0
 	if systems.tick < systems.wind_until:
 		drag *= 0.7
 	var pivot := handbrake and pace > 8 and absf(steering) > 0.18

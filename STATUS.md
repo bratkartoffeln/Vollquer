@@ -36,6 +36,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.27 · Turbo und Gegnerantrieb](reports/0.0.27/README.md) ergänzt die sechs Sichtweiten, Fahrerprofile, den separaten KI-Antrieb sowie die klassenabhängigen Tempo- und Haftwerte aus der Windows-Fassung. Im Vergleich auf der kanadischen Startgeraden erreicht der Schulbus mit Turbo ähnliche Spitzenwerte. Das Feld sortiert sich beim Start noch anders. Schaltzeitpunkte, seitliche Ausweichbewegungen und Sprünge der Gegner bleiben angenähert.
 
+[0.0.28 · Automatik und Rennstart](reports/0.0.28/README.md) korrigiert die Zuordnung der Motoren und den Klassenfaktor anhand direkter Vergleichsfahrten. Die neu berechneten Kennlinien stimmen mit den geprüften Windows-Tabellen überein. Im kanadischen Zeitrennen lagen die fünf Messwerte des Busses höchstens 3 km/h auseinander. Beim Überholen und beim Auffahren im Sechserfeld weichen Abstände und Geschwindigkeiten noch ab.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

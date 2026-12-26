@@ -87,6 +87,8 @@ func _ready() -> void:
 	add_child(blast)
 	imported = fleet.load_file()
 	if imported:
+		race.unlock = maxi(race.unlock,clampi(fleet.unlocked_class,0,3))
+		race.skill = clampi(fleet.selected_class,0,race.unlock)
 		model = 3+Fleet.ORDER[0]
 		hud.fleet = true
 	if fleet.rules and imported:
@@ -165,7 +167,8 @@ func spawn(i: int) -> void:
 	if model >= 3:
 		if fleet.physical:
 			fleet.handling.slot = model-3
-			fleet.handling.select_class(0)
+			fleet.handling.prepare(1)
+			fleet.handling.select_class(2)
 			car.handling = fleet.handling
 			car.systems.classic_turbo = Systems.Turbo.new()
 			car.systems.refill_rate = car.handling.refill_rate()

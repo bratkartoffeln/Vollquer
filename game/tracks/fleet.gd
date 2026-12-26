@@ -10,6 +10,9 @@ const RATINGS := [
 	Vector4(10,4,5,12),Vector4(9,8,9,8),Vector4(10,10,10,9)]
 const ORDER := [5,6,7,8,0,1,2,3,4,9,10]
 var handling := preload("handling.gd").new()
+var selected_class := 0
+var unlocked_class := 0
+var rival_order := PackedByteArray()
 var physical := false
 var meshes: Array[ArrayMesh] = []
 var offsets := PackedVector3Array()
@@ -21,12 +24,46 @@ var names := PackedStringArray(NAMES)
 var paints: Array[Material] = []
 var sounds: Array[AudioStreamWAV] = []
 
+func set_pull(values: PackedInt32Array) -> bool:
+	if values.size()!=44:
+		return false
+	for value in values:
+		if value< -100 or value>100:
+			return false
+	handling.rival_pull = values
+	return true
+
+func set_order(entries: PackedByteArray) -> bool:
+	if entries.size()!=40:
+		return false
+	for i in range(0,40,10):
+		var row := entries.slice(i,i+10)
+		row.sort()
+		for j in 10:
+			if row[j]!=j:
+				return false
+	rival_order = entries
+	return true
+
+func opponent(player: int, skill: int, position: int) -> int:
+	if rival_order.is_empty():
+		return ORDER[(ORDER.find(player)+position)%ORDER.size()]
+	var index := 10*skill
+	var id := rival_order[index+position-1]
+	return rival_order[index+5] if id==player else id
+
 func native_fleet() -> bool:
 	rules = load("res://classic/rules.tres")
 	if not rules or rules.car_scenes.size()!=11 or rules.surface_grip.size()!=10 or rules.track_names.size()!=7:
 		return false
+	if not rules.rival_pull.is_empty() and not set_pull(rules.rival_pull):
+		return false
+	if not rules.rival_order.is_empty() and not set_order(rules.rival_order):
+		return false
 	if not rules.rival_engine.is_empty() and not handling.set_rivals(rules.rival_engine):
 		return false
+	selected_class = rules.selected_class
+	unlocked_class = rules.unlocked_class
 	handling.bus_reference = rules.bus_reference
 	handling.surfaces = rules.surface_grip
 	if handling.surfaces[1]<=0:
@@ -74,6 +111,20 @@ func load_file() -> bool:
 	if not file or file.get_length() < 8 or file.get_buffer(4).get_string_from_ascii() != "VQC1" or file.get_32() != 2:
 		return false
 	physical = handling.load_file(path.get_base_dir().path_join("handling.vqh"))
+	var pull := path.get_base_dir().path_join("pull.vqa")
+	if FileAccess.file_exists(pull):
+		if FileAccess.get_size(pull)!=176 or not set_pull(FileAccess.get_file_as_bytes(pull).to_int32_array()):
+			return false
+	var classes := path.get_base_dir().path_join("class.vqa")
+	if FileAccess.file_exists(classes) and FileAccess.get_size(classes)==2:
+		var settings := FileAccess.get_file_as_bytes(classes)
+		if settings.size()==2 and settings[0]<=settings[1] and settings[1]<=3:
+			selected_class = settings[0]
+			unlocked_class = settings[1]
+	var grid := path.get_base_dir().path_join("order.vqa")
+	if FileAccess.file_exists(grid):
+		if FileAccess.get_size(grid)!=40 or not set_order(FileAccess.get_file_as_bytes(grid)):
+			return false
 	var engine := path.get_base_dir().path_join("rivals.vqa")
 	if physical and FileAccess.file_exists(engine):
 		if FileAccess.get_size(engine)!=100 or not handling.set_rivals(FileAccess.get_file_as_bytes(engine).to_float32_array()):

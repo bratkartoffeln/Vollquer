@@ -37,6 +37,8 @@ func run() -> void:
 	root.add_child(drive)
 	race = drive.race
 	race.config.clear()
+	check(race.unlock>=drive.fleet.unlocked_class and race.skill==drive.fleet.selected_class,"Klasse aus Profil")
+	race.skill = 0
 	race.unlock = 0
 	check(race.available(),"Serienimport")
 	if not race.available():

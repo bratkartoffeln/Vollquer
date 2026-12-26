@@ -132,13 +132,18 @@ func start() -> void:
 		host.car.handling.select_class(skill)
 	host.car.freeze = true
 	field = Field.new()
-	field.setup(host.level,host.fleet,Fleet.ORDER[slot],mode==TRIAL or duel)
+	field.setup(host.level,host.fleet,Fleet.ORDER[slot],mode==TRIAL or duel,skill)
 	if field.line.length < 50:
 		menu()
 		return
-	if mode != TRIAL:
-		host.car.position += host.car.basis.x*(-2.15 if host.seat==2 else 2.15)
-		host.car.reset_physics_interpolation()
+	var side := 0.0 if mode==TRIAL else (-Field.SIDE if host.seat==2 else Field.SIDE)
+	var grid := field.grid_pose(host.level,side)
+	var yaw := grid.basis.get_euler().y
+	host.car.reset_at(grid.origin+Vector3.UP*(host.car.height+0.16),0,yaw)
+	host.car.reset_physics_interpolation()
+	host.camera.reset(yaw)
+	host.camera.ground_y = grid.origin.y
+	host.restored_at = grid.origin
 	host.weather.enabled = obstacles or mode==CUP
 	for actor in host.level.actors:
 		if actor.kind in [300,302,303,304,305,357]:

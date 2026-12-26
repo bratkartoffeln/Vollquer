@@ -6,6 +6,10 @@ extends Resource
 @export var places := PackedInt32Array([10,6,4,3,2,1])
 @export_range(0.4,1.8,0.01) var rival_speed := 1.0
 @export var surface_grip := PackedFloat32Array()
+@export_range(0,3) var selected_class := 0
+@export_range(0,3) var unlocked_class := 0
+@export var rival_pull := PackedInt32Array()
+@export var rival_order := PackedByteArray()
 @export var rival_engine := PackedFloat32Array()
 @export var drivers := PackedFloat32Array()
 @export var track_names := PackedStringArray(["Moosejaw Falls","Gold Rush","Snake Island","Lost Ruins","Yodel Peaks","Cape Thor","Tokyo Bullet"])

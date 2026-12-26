@@ -22,6 +22,18 @@ class LocalGameTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     local_game.unpack(path, Path(temp) / "staging")
 
+    def test_import_only_race_classes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "fun_win.btz"
+            self.assertEqual(local_game.race_classes(path), bytes(2))
+            data = bytearray(0x597)
+            struct.pack_into("<I", data, 0, 31)
+            for skill, unlock, expected in [(1, 3, bytes((1, 3))), (3, 2, bytes(2)), (4, 4, bytes(2))]:
+                struct.pack_into("<I", data, 12, skill)
+                struct.pack_into("<I", data, 0x587, unlock)
+                path.write_bytes(data)
+                self.assertEqual(local_game.race_classes(path), expected)
+
     def test_classic_profile_is_independent(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

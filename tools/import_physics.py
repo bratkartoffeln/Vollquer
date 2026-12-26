@@ -29,6 +29,29 @@ def lightning(data):
     return bytes(out)
 
 
+def rival_order(data):
+    """Four ten-car permutations, including the substitutes for the player."""
+    offset = 0x97F98
+    if len(data) < offset+160:
+        raise ValueError("Fehlende Startaufstellungen")
+    entries = struct.unpack_from("<40i", data, offset)
+    for i in range(0, 40, 10):
+        if sorted(entries[i:i+10]) != list(range(10)):
+            raise ValueError("Ungültige Startaufstellung")
+    return bytes(entries)
+
+
+def rival_pull(data):
+    """The class corrections are indexed by rank, not car model."""
+    if len(data) < 0x98248+44:
+        raise ValueError("Fehlende Motorkorrekturen")
+    ranks = struct.unpack_from("<11i", data, 0x98248)
+    values = struct.unpack_from("<44i", data, 0x98038)
+    if sorted(ranks) != list(range(11)) or any(abs(v) > 100 for v in values):
+        raise ValueError("Ungültige Motorkorrekturen")
+    return struct.pack("<44i", *(values[skill*11+rank] for skill in range(4) for rank in ranks))
+
+
 def rival_engine(data):
     """The AI branch of the German Windows game selects the twelfth motor."""
     base = LAYOUTS[0][0]

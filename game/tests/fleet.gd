@@ -37,6 +37,13 @@ func run() -> void:
 		capture("model"+str(idx))
 		press(drive,KEY_G)
 		await physics_frame
+		# Use the centre of the first row as in the Windows time trial.
+		var field := preload("../tracks/field.gd").new()
+		field.setup(drive.level,drive.fleet,idx,true)
+		var grid := field.grid_pose(drive.level,0.0)
+		car.reset_at(grid.origin+Vector3.UP*car.height,0,grid.basis.get_euler().y)
+		for j in 60:
+			await physics_frame
 		var speeds := []
 		pedals(1,0,0)
 		for j in 5:
@@ -48,7 +55,7 @@ func run() -> void:
 		if idx == 8:
 			check(car.rims[2].get_child_count() == 2 and car.rims[2].rotation.is_zero_approx(),"Doppelachse")
 		if idx == 5:
-			var reference := [26,112,125,166,171]
+			var reference := [80,127,149,172,172]
 			for point in reference.size():
 				check(absi(speeds[point]-reference[point]) <= 8,"Schulbus Messpunkt "+str(point))
 		check(car.visible and speeds[1] > 45 and speeds[4] > 90,title+" Anfahren")
