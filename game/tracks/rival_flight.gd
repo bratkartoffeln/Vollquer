@@ -85,16 +85,12 @@ func fly(level: Level, node: Node3D, dt: float) -> int:
 		node.position = face.position
 		return WATER if face.collider.get_meta("contact_code")==131 else MISSED
 	if jump!=CREST:
-		var reach := height_range(velocity.length()*3.6)
-		var deck := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-			node.position+Vector3.UP*0.12,node.position-Vector3.UP*reach,Level.DECK))
-		if deck and deck.collider.get_meta("contact_code")==10:
-			var hit := rail(level,prior,deck.position,velocity,elapsed,mass,dt)
-			if hit:
-				velocity = hit.velocity/TRAVEL
-				heading = yaw+spin*elapsed
-				node.position -= hit.normal*hit.SEPARATION
-				rail_sound.emit(node.position,hit.closing)
+		var hit := landing_rail(level,jump,prior,node.position,velocity,elapsed,mass,dt)
+		if hit:
+			velocity = hit.velocity/TRAVEL
+			heading = yaw+spin*elapsed
+			node.position -= hit.normal*hit.SEPARATION
+			rail_sound.emit(node.position,hit.closing)
 		var tick := floori(steps+1e-8)
 		var at := prior.lerp(node.position,clampf((tick*STEP-time)/dt,0,1))
 		if hits_rock(space,at,heading,velocity.length(),tick,drop+GRAVITY*tick,level.landings[jump].y):

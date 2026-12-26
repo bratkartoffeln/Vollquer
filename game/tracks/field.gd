@@ -537,6 +537,11 @@ func _drive(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int)
 	pose.origin.z = goal.z
 	node.transform = pose
 	_align(i)
+	# The landing blend may keep pitch and roll, but the road's change
+	# of heading is already included in yaw_offset on each driven step.
+	if effect.flight.recovery>0:
+		var actual := -node.basis.z.slide(Vector3.UP).normalized()
+		node.rotate_y(actual.signed_angle_to(facing,Vector3.UP)+body.spin*dt)
 	effect.flight.settle(node,dt)
 	if effect.spring_time<0:
 		_run_up(i,level,prior,dt)

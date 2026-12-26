@@ -75,6 +75,85 @@ func turning_landing(field: Field, mirror: bool) -> void:
 	check(absf(node.position.y-at.y-0.11238)<0.005,"Nachfedern nach zwei Schritten")
 	check((node.position-at-velocity*field.motion_scale*2*Flight.STEP).slide(Vector3.UP).length()<0.08,
 			"Keine seitliche Korrektur nach der Landung")
+	# Continue through the bend during the full landing blend.
+	var error := 0.0
+	for tick in 22:
+		flight.recovery = maxf(0,flight.recovery-3*Flight.STEP)
+		var before := node.rotation.y
+		field._drive(4,Flight.STEP,false,drive.level,drive.car,2)
+		var turn := angle_difference(before,node.rotation.y)
+		error = maxf(error,absf(turn-field.bodies[4].spin*Flight.STEP))
+	print("Größte zusätzliche Drehung beim Aufsetzen ",error)
+	check(error<0.00001,"Fahrbahnkurve dreht den Wagen nicht zusätzlich")
+
+func player_jump(model: int, from: Vector3, flight: Flight, landing: Vector3) -> void:
+	var previous := drive.model
+	# Replay the same jump with the player controller at its actual 120 Hz.
+	drive.spawn(3+model)
+	drive.restore()
+	var car := drive.car
+	drive.takeoff = from+Vector3.UP*car.height
+	car.reset_at(drive.takeoff)
+	car.freeze = true
+	drive.jump = 0
+	drive.upper_deck = true
+	drive.elapsed_time = 0
+	drive.flight_hits = 0
+	drive.flight_path = Vector3.ZERO
+	drive.drop = flight.drop
+	drive.flight_velocity = flight.velocity
+	car.flight.start(flight.yaw,flight.spin,flight.pitch,flight.bank)
+	for tick in 240:
+		drive._fly(1.0/120)
+		if drive.jump<0:
+			break
+	var delta := (car.position-Vector3.UP*car.height).distance_to(landing)
+	print("Spielersprung Modell ",model," | ",drive.flight_hits," Kontakte | Abstand ",delta)
+	check(delta<2,"Landepunkt mit 120 Hz")
+	check(drive.flight_hits>0 and car.systems.landings==1 and car.systems.wreck_reason.is_empty(),"Spieler landet nach Flugkontakt")
+	drive.spawn(previous)
+	drive.car.hide()
+	drive.car.freeze = true
+
+# Moosejaw Falls, first ramp. Reconstruct the initial velocities and
+# tilt from the unobstructed part of each Windows flight. Check against
+# later samples, including the rail hits high above the ordinary road.
+func long_jump(field: Field, slot: int, mirror: bool) -> void:
+	var axis := -1.0 if mirror else 1.0
+	var node := field.cars[slot]
+	var flight := field.effects[slot].flight
+	var landing: Vector3
+	var samples := {}
+	if slot==4:
+		node.position = Vector3(-34.267314*axis,6.471389,162.643846)
+		flight.launch(0,node,Vector3(-63.298731*axis,0,67.374025),-0.047879,
+				2.37898038*axis,0.108932,-0.09651*axis,-0.60427459*axis)
+		samples[43] = [Vector3(-69.141488,2.541423,200.412071),2.018094,-5.32709]
+		samples[49] = [Vector3(-74.146220,1.375656,201.847484),1.574170,-3.44507]
+		landing = Vector3(-96.19663*axis,-4.950433,200.651741)
+	else:
+		node.position = Vector3(-34.06714*axis,6.476229,162.133199)
+		flight.launch(0,node,Vector3(-57.449116*axis,0,60.863425),-0.210848,
+				2.39067588*axis,0.112764,-0.082924*axis,0.4053142*axis)
+		samples[48] = [Vector3(-70.304740,1.749564,198.413604),2.589939,-4.70283]
+		landing = Vector3(-88.238979*axis,-4.413013,201.826177)
+	player_jump(field.models[slot],node.position,flight,landing)
+	var outcome := Flight.FLYING
+	for tick in range(1,100):
+		outcome = flight.fly(drive.level,node,Flight.STEP)
+		if tick in samples and not mirror:
+			var sample: Array = samples[tick]
+			var delta := node.position.distance_to(sample[0])
+			print("Flugkontakt ",slot," / ",tick," | Abstand ",delta," | Drehung ",flight.spin)
+			check(delta<0.001 and absf(node.rotation.y-sample[1])<0.001,"Position am Bandentreffer")
+			check(absf(flight.spin-sample[2])<0.001,"Drehrate nach dem Bandentreffer")
+		if outcome!=Flight.FLYING:
+			break
+	print("Weitsprung ",slot," | Spiegel ",mirror," | Abstand ",node.position.distance_to(landing))
+	check(outcome==Flight.LANDED and flight.rail_side!=0,"Hinter dem Sprung an der Bande abgleiten")
+	if not mirror:
+		check(node.position.distance_to(landing)<1,"Erster gemessener Bodenpunkt nach dem Bandentreffer")
+	flight.clear()
 
 # Give the car a sideways impulse and a distinct body angle on the ramp.
 func drifting_launch(field: Field, road: Line.Road, j: int, start: float) -> void:
@@ -295,6 +374,8 @@ func run() -> void:
 			if track==0:
 				collisions(field)
 				turning_landing(field,mirror)
+				long_jump(field,2,mirror)
+				long_jump(field,4,mirror)
 				replay_hill(field,2,mirror)
 				replay_hill(field,3,mirror)
 			if track<2:
@@ -305,5 +386,9 @@ func run() -> void:
 						await attempt(field,road,j,50.0,dt)
 						await attempt(field,road,j,22.0,dt)
 	check(count==88,"Elf Sprünge, beide Richtungen, zwei Tempi und zwei Taktraten")
+	drive.queue_free()
+	await process_frame
+	if DisplayServer.get_name()!="headless":
+		OS.delay_msec(300)
 	print("KI-Sprünge ",count," | Fehler ",failures)
 	quit(0 if failures==0 else 1)

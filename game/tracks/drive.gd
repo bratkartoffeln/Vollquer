@@ -529,18 +529,14 @@ func _advance_flight(dt: float) -> void:
 			flight_hits += 1
 	elif car.handling and upper_deck and vertical<=0:
 		var space := get_world_3d().direct_space_state
-		var reach := Flight.height_range(flight_velocity.length()*3.6)
-		var deck := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-			bottom+Vector3.UP*0.12,bottom-Vector3.UP*reach,Level.DECK))
-		if deck and deck.collider.get_meta("contact_code")==10:
-			var hit := car.flight.rail(level,previous,deck.position,flight_velocity,elapsed_time,car.mass,dt)
-			if hit:
-				flight_velocity = hit.velocity/TRAVEL
-				yaw = car.flight.yaw+car.flight.spin*elapsed_time
-				flight_path -= hit.normal*hit.SEPARATION
-				car.position -= hit.normal*hit.SEPARATION
-				rail_sound(car.position,hit.closing)
-				flight_hits += 1
+		var hit := car.flight.landing_rail(level,jump,previous,bottom,flight_velocity,elapsed_time,car.mass,dt)
+		if hit:
+			flight_velocity = hit.velocity/TRAVEL
+			yaw = car.flight.yaw+car.flight.spin*elapsed_time
+			flight_path -= hit.normal*hit.SEPARATION
+			car.position -= hit.normal*hit.SEPARATION
+			rail_sound(car.position,hit.closing)
+			flight_hits += 1
 		# Evaluate contact at the last 72 Hz sample within this frame.
 		var tick := floori(steps+1e-8)
 		var at := previous.lerp(bottom,clampf((tick*STEP-start_time)/dt,0,1))
