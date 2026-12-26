@@ -19,6 +19,9 @@ const Handling = preload("../tracks/handling.gd")
 var handling: Handling
 var road_grip := 1.0
 var surface_mean := 0.0
+var rear_surface := -1
+var skid_ticks := 0.0
+var skidding := false
 var flight := preload("../tracks/flight.gd").new()
 var support_tilt := Vector3.ZERO
 var ratings := Vector4.ZERO
@@ -175,6 +178,9 @@ func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 	gear = 1
 	shift_left = 0
 	if handling:
+		rear_surface = -1
+		skid_ticks = 0
+		skidding = false
 		handling.reset()
 		flight.reset()
 	rpm = 950.0
@@ -335,6 +341,8 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 	contacts = 0
 	road_grip = 0
 	surface_mean = 0
+	rear_surface = -1
+	skidding = false
 	var normal := Vector3.ZERO
 	var ground := Vector3.ZERO
 	for i in 4:
@@ -350,6 +358,8 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 			normal += wheel.last_collision_normal
 			ground += wheel.last_collision_point
 			var code: int = wheel.last_collider.get_meta("surface_code",0)
+			if i==2:
+				rear_surface = code
 			road_grip += handling.grip(code)
 			surface_mean += handling.surfaces[code]
 			contacts += 1
@@ -383,6 +393,17 @@ func classic_speed() -> float:
 	var forwards := -global_basis.z.slide(Vector3.UP).normalized()
 	return linear_velocity.dot(forwards)/Handling.TRAVEL
 
+# The rear-left probe, slip angle and wheelspin counter drive both the
+# tyre sound and the two tracks. The source counter runs at 72 Hz.
+func update_skid(dt: float, speed: float, side: float, spinning: bool, braking: bool) -> void:
+	skid_ticks = maxf(0,skid_ticks-dt*72)
+	if spinning:
+		skid_ticks = 30
+	if braking:
+		skid_ticks = 10
+	var drift := absf(speed)*3.6>8 and absf(side)>absf(speed)*tan(PI/8)
+	skidding = rear_surface>=0 and rear_surface not in [6,8] and (drift or skid_ticks>0.00001)
+
 func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	before_velocity = linear_velocity
 	before_spin = angular_velocity
@@ -396,6 +417,7 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	if contacts < 2 and rear_support:
 		surface_mean = last_surface
 	if contacts < 2 and not rear_support:
+		skid_ticks = 0
 		return
 	handling.steer(dt,steering,speed,surface_mean)
 	var support := systems.lateral()*(1.0 if rear_support else contacts/4.0)
@@ -412,6 +434,8 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	rpm = lerpf(950,6800,clampf(absf(speed)/threshold,0,1))
 	if systems.boosting and not locked and brake == 0 and not reversing:
 		drive += handling.turbo_pull(speed,systems.classic_turbo,gas>0)
+	update_skid(dt,speed,velocity.dot(forward.cross(Vector3.UP)),drive>=traction and drive>0,
+			(locked and speed>2) or (gas>0 and speed*3.6< -2) or (handbrake and speed< -2))
 	drive = minf(drive,traction)
 	# Coasting on a ramp, from 0x4227e4 and 0x40e75f. The original
 	# angles use map heights before conversion to Godot units.

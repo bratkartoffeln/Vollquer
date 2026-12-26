@@ -2,6 +2,7 @@
 import argparse
 import csv
 import io
+from itertools import accumulate
 import json
 from pathlib import Path
 import shutil
@@ -202,6 +203,47 @@ def effect_sound(data):
     return out.getvalue()
 
 
+def tyre_sample(data):
+    """Single signed 8-bit loop from a retail XI or GF1 instrument."""
+    if len(data) > 65536:
+        raise ValueError("Zu großes Reifeninstrument")
+    if len(data) > 338 and data.startswith(b"Extended Instrument: "):
+        count, size, start, length, _, _, mode = struct.unpack_from("<HIII3B", data, 296)
+        if count != 1 or mode not in (1, 2):
+            raise ValueError("Unbekanntes XI-Instrument")
+        pcm = bytes(v % 256 for v in accumulate(data[338:]))
+        end = start+length
+    elif len(data) > 335 and data.startswith(b"GF1PATCH110") and data[294] in (102, 110):
+        size, start, end, rate = struct.unpack_from("<3IH", data, 247)
+        if rate != 22050:
+            raise ValueError("Unbekannte GF1-Abtastrate")
+        mode = 2 if data[294] & 8 else 1
+        pcm = bytes(v ^ 128 for v in data[335:])
+    else:
+        raise ValueError("Unbekanntes Reifeninstrument")
+    if size != len(pcm) or not 0 <= start < end <= size:
+        raise ValueError("Ungültige Reifenschleife")
+    return struct.pack("<4I", size, start, end, mode)+pcm
+
+
+def tyre_bank(sounds, exe):
+    """Rolling channels, skid instruments and the Windows surface tables."""
+    tables = bytearray(b"VQR1")
+    for address in (0x497468, 0x4973F0, 0x497418):
+        offset = address-0x401800
+        if len(exe) < offset+40:
+            raise ValueError("Fehlende Reifentabelle")
+        values = struct.unpack_from("<10I", exe, offset)
+        if not values[0] or max(values) > (65536 if address == 0x497418 else 44100):
+            raise ValueError("Unbekannte Reifentabelle")
+        tables.extend(exe[offset:offset+40])
+    for group, count in (("ROLL", 2), ("SKID", 5)):
+        for slot in range(count):
+            path, = (sounds / group).glob(f"{slot:02d}_*")
+            tables.extend(tyre_sample(path.read_bytes()))
+    return bytes(tables)
+
+
 def game_assets(original, output, moves=None, game=None):
     """Read game data without launching or writing the Windows application."""
     updates = {}
@@ -232,6 +274,7 @@ def game_assets(original, output, moves=None, game=None):
         raise ValueError("Unbekannte KI-Profile")
     updates[output / "drivers.vqa"] = struct.pack("<42f", *values)
     sounds = original / "GENERAL" / "SOUND"
+    updates[output / "tyres.vqa"] = tyre_bank(sounds, exe)
     updates[output / "boost.wav"] = (sounds / "Boost/00_boost.wav").read_bytes()
     updates[output / "splash.wav"] = effect_sound((sounds / "COLL/05_wadea.pat").read_bytes())
     for signal in ("00_redye", "01_green"):

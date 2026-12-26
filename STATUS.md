@@ -56,6 +56,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.37 · Kamera und Rennstart](reports/0.0.37/README.md) liest die Kameravorgaben für 1.519 Abschnitte aus den PLC-Dateien. Die Klassikansicht verwendet die Bewegungsregeln der Windows-Fassung und gibt das Rennen nach 200 Takten mit Originalgrafik und Ton frei. Die Sicht unter Brücken und die Übergänge an Gabelungen sind noch angenähert.
 
+[0.0.38 · Reifengeräusche und Spuren](reports/0.0.38/README.md) nutzt zwei Rollkanäle und fünf Rutschgeräusche aus dem Archiv. Der Belag unter dem linken Hinterrad, die Geschwindigkeit und der Schlupf steuern die Wiedergabe. Die Tonhöhen wurden in Kanada und Japan mit der Windows-Fassung verglichen. Die räumliche Mischung der Gegner bleibt offen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

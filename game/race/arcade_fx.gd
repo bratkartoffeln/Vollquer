@@ -10,6 +10,11 @@ var engine := AudioStreamPlayer.new()
 var idle := AudioStreamPlayer.new()
 var synthesized: AudioStream
 var tyres := AudioStreamPlayer.new()
+const TyreBank = preload("../tracks/tyre_bank.gd")
+var bank: TyreBank
+var rolling: Array[AudioStreamPlayer] = []
+var squeal := AudioStreamPlayer.new()
+var onset_left := 0.0
 var wind := AudioStreamPlayer.new()
 var muted := false
 var boost_sample := AudioStreamPlayer.new()
@@ -32,6 +37,7 @@ func _ready() -> void:
 	_loop(engine,0)
 	synthesized = engine.stream
 	add_child(idle)
+	add_child(squeal)
 	_loop(tyres,1)
 	_loop(wind,2)
 	add_child(bang)
@@ -43,6 +49,52 @@ func _ready() -> void:
 			var path := "res://assets/"+("00_redye.wav" if i==0 else "01_green.wav")
 			if ResourceLoader.exists(path):
 				signals[i] = load(path)
+
+func road_sounds(folder: String) -> void:
+	if ResourceLoader.exists("res://assets/tyres.res"):
+		bank = load("res://assets/tyres.res")
+	else:
+		var local := TyreBank.new()
+		if not local.read_file(folder.path_join("tyres.vqa")):
+			return
+		bank = local
+	if not bank or bank.samples.size()!=7 or bank.samples.has(null) or bank.rolling_hz.size()!=10 \
+			or bank.skid_hz.size()!=10 or bank.skid_volume.size()!=10:
+		bank = null
+		return
+	for i in 2:
+		var voice := AudioStreamPlayer.new()
+		voice.stream = bank.samples[i]
+		voice.volume_db = -80
+		add_child(voice)
+		rolling.append(voice)
+		voice.play()
+
+func road_contact(surface: int, kmh: float, slipping: bool, dt := 1.0/36) -> void:
+	if not bank:
+		return
+	var code := 4 if surface==9 else surface
+	if muted or kmh<=0 or code<0 or code>=10:
+		code = -1
+	var base := bank.rolling_hz[code] if code>=0 else 0
+	var hz := int(base+kmh*100) if code>=0 else 1000
+	for i in 2:
+		rolling[i].pitch_scale = maxf(1,hz)/RATE
+		rolling[i].volume_linear = minf(1,int(base*kmh*0.01)/65536.0) if code==i else 0.0
+	if not slipping or code<0 or code>=5 or bank.skid_volume[code]==0:
+		squeal.stop()
+		return
+	# Onset uses the full speed component, sustained slip a quarter of it.
+	var onset := not squeal.playing or squeal.stream!=bank.samples[2+code]
+	onset_left = 1.0/36 if onset else onset_left-dt
+	if not onset and onset_left>0:
+		return
+	var frequency := bank.skid_hz[code]+kmh*(100 if onset else 25)
+	squeal.pitch_scale = maxf(1,int(frequency))/RATE
+	if onset:
+		squeal.stream = bank.samples[2+code]
+		squeal.volume_linear = bank.skid_volume[code]/65536.0
+		squeal.play()
 
 func motor(sounds: Array[AudioStreamWAV], slot: int) -> void:
 	idle.stop()
@@ -160,7 +212,7 @@ func rival_impact(at: Vector3, water: bool) -> void:
 	voice.finished.connect(voice.queue_free)
 	voice.play()
 
-func update(car: Car, dt: float, water := false) -> void:
+func update(car: Car, dt: float, water := false, on_road := true) -> void:
 	var s := car.systems
 	if s.explosions != explosions or s.squashes != squashes:
 		if not muted:
@@ -183,6 +235,11 @@ func update(car: Car, dt: float, water := false) -> void:
 		launches = s.launches
 	var speed := car.linear_velocity.length()
 	var drift := car.slide if car.contacts >= 2 and speed > 6 else 0.0
+	if bank:
+		var grounded := car.handling and on_road and car.visible and not car.freeze and car.contacts>=2
+		road_contact(car.rear_surface if grounded else -1,absf(car.classic_speed())*3.6,car.skidding,dt)
+		if car.handling:
+			drift = 0
 	var blend := 1-exp(-12*dt)
 	var level := 0.0 if muted else 1.0
 	engine.pitch_scale = lerpf(engine.pitch_scale,clampf(car.rpm/3000,0.35,2.25),blend)
