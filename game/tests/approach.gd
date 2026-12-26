@@ -49,6 +49,15 @@ const RIGHT_SIDE := {
 	45.489: Vector3(-16.68683,-36.35243,1.30771),
 	44.4933: Vector3(-15.74821,-34.29069,1.23437)
 }
+# Measured step and underside height for the unmirrored airborne runs.
+const IMPACTS := {
+	41.4902: Vector2(69,20.734773),
+	45.844: Vector2(68,20.80425),
+	44.4822: Vector2(74,18.085721),
+	46.2685: Vector2(67,21.24306),
+	43.8681: Vector2(56,2.923355),
+	38.518: Vector2(76,-3.30686)
+}
 var drive: Drive
 var max_speed_error := 0.0
 var max_distance_error := 0.0
@@ -125,6 +134,12 @@ func trial(row: Array, mirror: bool, airborne := false) -> void:
 	var impact_error := Vector2(car.position.x,car.position.z).distance_to(Vector2(sign_x*row[10],row[11]))
 	if airborne:
 		max_air_error = maxf(max_air_error,impact_error)
+		if not mirror and IMPACTS.has(row[3]):
+			var contact: Vector2 = IMPACTS[row[3]]
+			var expected := Vector3(row[10],contact.y,row[11])
+			var bottom := car.position-Vector3.UP*car.height
+			check(absf(drive.elapsed_time/Drive.STEP-contact.x)<0.001,"Aufprallzeit "+name)
+			check(bottom.distance_to(expected)<0.001,"Aufprall in drei Achsen "+name)
 	else:
 		max_impact_error = maxf(max_impact_error,impact_error)
 	if row[0]==3 and not airborne:
@@ -183,21 +198,18 @@ func bus_jump(label: String, ramp: int, point: Vector3, velocity: Vector3,
 	check(car.systems.landings-prior_landings==int(reason=="") and car.systems.wreck_reason==reason,
 		"Ausgang "+label)
 
-# Windows time trials at 42.9, 52.1, 55.7, 67.0 and 76.8 km/h.
+# Windows time trials from 42.9 to 139.8 km/h.
 # Each replay starts at the first airborne sample. Tick counts follow
 # from the vertical rates at launch and at the recorded explosion.
 func crossing(label: String, point: Vector3, velocity: Vector3, heading: float, spin: float,
-		pitch: float, bank: float, drop: float, impact: Vector3, steps: int, rock_mask := 0) -> void:
-	var reason := "Am Felsen abgestürzt" if rock_mask&1 else "Sprung verfehlt"
+		pitch: float, bank: float, drop: float, impact: Vector3, steps: int, contacts: Array = [21,21,21,21]) -> void:
+	var reason := "Am Felsen abgestürzt" if contacts[0]==110 else "Sprung verfehlt"
 	bus_jump(label,1,point,velocity,heading,spin,pitch,bank,drop,Vector2(impact.x,impact.z),reason)
 	var car := drive.car
 	var bottom := car.position-Vector3.UP*car.height
 	check(bottom.distance_to(impact)<0.001 and absf(drive.elapsed_time/Drive.STEP-steps)<0.001,
 		"Ort und Zeitpunkt beim Spieler "+label)
-	var codes := PackedInt32Array([21,21,21,21])
-	for i in 4:
-		if rock_mask&(1<<i):
-			codes[i] = 110
+	var codes := PackedInt32Array(contacts)
 	check(car.flight.codes==codes,"Messpunkte beim Spieler "+label)
 
 	# Apply the same measured flight to an opponent at 72 Hz.
@@ -230,11 +242,18 @@ func beginner_bus() -> void:
 	crossing("Untere Straße",Vector3(-98.580101,7.744106,21.006427),Vector3(3.844192,0,-14.987441),
 		-0.251081,-0.000074,0.102604,-0.049235,-1.113516,Vector3(-94.432095,-4.361520,6.849326),82)
 	crossing("Straße und Böschung",Vector3(-100.045678,7.741489,20.680044),Vector3(2.282442,0,-18.899354),
-		-0.120185,0.000131,0.088352,0.003430,-1.977642,Vector3(-97.383999,-4.674580,1.822072),87,12)
+		-0.120185,0.000131,0.088352,0.003430,-1.977642,Vector3(-97.383999,-4.674580,1.822072),87,[21,21,110,110])
 	crossing("Schräg zum Fels",Vector3(-95.928931,7.753906,21.496081),Vector3(9.047598,0,-19.166375),
-		-0.441042,0.056717,0.088911,-0.074710,-2.038041,Vector3(-86.621688,-1.971412,3.576536),80,15)
-	bus_jump("Kreuzung ohne Nitro",1,Vector3(-98.293500,7.748660,19.477447),Vector3(8.272183,0,-35.773610),
-		-0.234198,-0.500909,0.144466,-0.046984,-0.647977,Vector2(-92.837831,-2.942417),"Am Felsen abgestürzt")
+		-0.441042,0.056717,0.088911,-0.074710,-2.038041,Vector3(-86.621688,-1.971412,3.576536),80,[110,110,110,110])
+	crossing("Kreuzung ohne Nitro",Vector3(-98.293500,7.748660,19.477447),Vector3(8.272183,0,-35.773610),
+		-0.234198,-0.500909,0.144466,-0.046984,-0.647977,Vector3(-92.837831,2.882462,-2.942417),51,[110,110,10,10])
+	crossing("Spätes Nitro",Vector3(-98.474695,7.733274,20.22243),Vector3(9.708932,0,-38.275276),
+		-0.248419,-0.070204,0.130938,-0.061788,-1.050775,Vector3(-91.724118,2.922334,-4.486221),53,[110,110,10,10])
+	bus_jump("Knappe Landung mit Nitro",1,Vector3(-98.392804,7.708676,19.617241),Vector3(10.566330,0,-41.973165),
+		-0.246614,-0.211545,0.137679,-0.062128,-0.849884,Vector2(-91.077494,-7.504355))
+	# Windows sampled the rebound one step after contact. It retains the previous ground height.
+	check(absf(drive.elapsed_time/Drive.STEP-51)<0.001 and absf(drive.car.flight.landing_mean-148.611289*Drive.Flight.UNIT)<0.001,
+		"Zeit und Bodenhöhe der knappen Landung")
 	bus_jump("Kreuzung mit Nitro",1,Vector3(-98.054968,7.953722,18.141794),Vector3(12.186152,0,-58.882678),
 		-0.207450,-0.243119,0.134550,-0.045566,-2.832502,Vector2(-87.890241,-26.760730))
 	bus_jump("Wasserfall ohne Nitro",0,Vector3(-33.153536,6.461383,161.543475),Vector3(-26.950553,0,25.316555),
