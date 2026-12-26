@@ -360,6 +360,34 @@ func recovery_target(sector: int) -> int:
 func recovery(sector: int, body: CollisionShape3D = null, height := 0.0) -> Variant:
 	return placement(recovery_target(sector),body,height)
 
+# The Windows road probe uses integer edge intersections. A point on a
+# shared diagonal can fall outside both triangles after truncation. Test
+# in unmirrored map coordinates so rounding is the same in both directions.
+func _inside_section(target: int, offset: int) -> bool:
+	var x_unit := 0.045 if retry_x<0 else -0.045
+	var x := roundi(centers[target].x/x_unit)+offset
+	var z := roundi(centers[target].z/0.045)
+	for i in sectors.size():
+		if sectors[i]!=target:
+			continue
+		var inside := false
+		var b := road[i*3+2]
+		for j in 3:
+			var a := road[i*3+j]
+			var az := roundi(a.z/0.045)
+			var bz := roundi(b.z/0.045)
+			if (az>z)!=(bz>z):
+				var ax := roundi(a.x/x_unit)
+				var bx := roundi(b.x/x_unit)
+				@warning_ignore("integer_division")
+				var edge := ax+(bx-ax)*(z-az)/(bz-az)
+				if edge>x:
+					inside = not inside
+			b = a
+		if inside:
+			return true
+	return false
+
 func placement(target: int, body: CollisionShape3D = null, height := 0.0, bounds := AABB()) -> Variant:
 	if target<0 or target>=centers.size():
 		return null
@@ -373,6 +401,8 @@ func placement(target: int, body: CollisionShape3D = null, height := 0.0, bounds
 		basis = Basis.looking_at(forward)
 	var space := get_world_3d().direct_space_state
 	var offsets := [Vector3.ZERO,Vector3.RIGHT*retry_x]
+	if sectors.size()*3==road.size() and not _inside_section(target,0) and _inside_section(target,-20):
+		offsets.reverse()
 	var clearance := PhysicsShapeQueryParameters3D.new()
 	clearance.collision_mask = 4
 	var local := Transform3D.IDENTITY

@@ -49,6 +49,14 @@ func duel() -> void:
 	for i in 310:
 		await physics_frame
 	check(first.car.visible and first.car.contacts>=2 and not first.returning,"Duell fortgesetzt")
+	pair.players[1].car.systems.wreck("Wassertest",true)
+	for i in 28:
+		await physics_frame
+	await shot("duell-gischt")
+	for player in pair.players:
+		check(player.splashes.active==1,"Gischt in beiden Ansichten")
+	for i in 340:
+		await physics_frame
 	pair.players[1].race.finish()
 	for i in 3:
 		await physics_frame

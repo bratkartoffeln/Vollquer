@@ -28,6 +28,24 @@ def effect_pixels(sheet, rgba, left, top, height, layers):
             rgba[pos*4:pos*4+4] = bytes((r, g, b, alpha*(neighbors+1)//5))
 
 
+def splash_frames(data, exe):
+    """Read the water impact strip in the order used by the Windows renderer."""
+    offset = 0x966E0
+    if len(data) != 256*256 or len(exe) < offset+11*16:
+        raise ValueError("Fehlende Gischtgrafik")
+    frames = bytearray()
+    for i in range(11):
+        x, y, right, bottom = struct.unpack_from("<4I", exe, offset+i*16)
+        if x%64 or y%64 or (right, bottom) != (x+64, y+64) or right > 256 or bottom > 256:
+            raise ValueError("Ungültiges Gischtbild")
+        for row in range(y, bottom):
+            for value in data[row*256+x:row*256+right]:
+                if value and not 46 <= value <= 63:
+                    raise ValueError("Unbekannte Gischtfarbe")
+                frames.append((value-45)*255//18 if value else 0)
+    return bytes(frames)
+
+
 def turbo_frames(data):
     """Five 33-pixel stars between the ring sprites and the arrow row."""
     if len(data) != 256*256:

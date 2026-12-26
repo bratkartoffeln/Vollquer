@@ -5,11 +5,13 @@ const DURATION := 80.0/36
 const RISE := 245*Flight.UNIT # 250 map units above the centre minus the body datum.
 const CLEAR_XZ := 120*0.045
 const CLEAR_Y := 120*Flight.UNIT
+var water := false
 var elapsed := 0.0
 var released := false
 var origin: Transform3D
 var road: Transform3D
 var top: Vector3
+var approach: Vector3
 var target: int
 var samples: PackedByteArray
 
@@ -18,6 +20,7 @@ func _init(from: Transform3D, pose: Transform3D, index: int, center_y: float, cu
 	road = pose
 	target = index
 	top = Vector3(pose.origin.x,center_y+RISE,pose.origin.z)
+	approach = top
 	samples = curve
 
 func sparkling() -> bool:
@@ -40,7 +43,7 @@ func pose() -> Transform3D:
 		p.y = maxf(road.origin.y,top.y-Flight.fall(0,(elapsed-DURATION)/Flight.STEP))
 		return Transform3D(road.basis,p)
 	var t := clampf(elapsed*36/40-1,0,1)
-	var point := origin.origin.lerp(top,fraction(t))
+	var point := origin.origin.lerp(approach,fraction(t))
 	point.y = lerpf(origin.origin.y,top.y,t)
 	return Transform3D(origin.basis.orthonormalized().slerp(road.basis,t),point)
 

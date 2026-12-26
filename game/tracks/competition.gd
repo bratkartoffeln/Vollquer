@@ -132,6 +132,8 @@ func start() -> void:
 		host.car.handling.select_class(skill)
 	host.car.freeze = true
 	field = Field.new()
+	if host.fx:
+		field.impact.connect(host.fx.rival_impact)
 	field.setup(host.level,host.fleet,Fleet.ORDER[slot],mode==TRIAL or duel,skill)
 	if field.line.length < 50:
 		menu()
@@ -314,7 +316,7 @@ func _draw() -> void:
 		if i:
 			var point := field.cars[i].position
 			var path := field.effects[i].returning
-			if path and host.hud.panel.sheet:
+			if path and not path.water and host.hud.panel.sheet:
 				var age := roundi(path.elapsed*120)
 				var impact := path.origin.origin
 				if age<host.hud.panel.BLAST_TICKS and host.camera.is_position_in_frustum(impact):

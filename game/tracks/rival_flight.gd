@@ -1,6 +1,6 @@
 extends "flight.gd"
 ## Keep the road index for scoring, but move the body freely across the gap.
-enum {FLYING, LANDED, MISSED}
+enum {FLYING, LANDED, MISSED, WATER}
 var jump := -1
 var velocity := Vector3.ZERO
 var elapsed := 0.0
@@ -82,7 +82,7 @@ func fly(level: Level, node: Node3D, dt: float) -> int:
 	var face := space.intersect_ray(PhysicsRayQueryParameters3D.create(prior,node.position,Level.ROCK|Level.CROSSING))
 	if face and face.collider.get_meta("contact_code") in [110,131]:
 		node.position = face.position
-		return MISSED
+		return WATER if face.collider.get_meta("contact_code")==131 else MISSED
 	var reach := height_range(velocity.length()*3.6)
 	var deck := space.intersect_ray(PhysicsRayQueryParameters3D.create(
 		node.position+Vector3.UP*0.12,node.position-Vector3.UP*reach,Level.DECK))

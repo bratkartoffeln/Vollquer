@@ -162,6 +162,7 @@ func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 		systems.reward = false
 		systems.wrecked = false
 		systems.wreck_reason = ""
+		systems.wreck_water = false
 		systems.flattened_until = 0
 		systems.last_road = at
 	linear_velocity = -global_basis.z * speed * (Handling.TRAVEL if handling else 1.0)

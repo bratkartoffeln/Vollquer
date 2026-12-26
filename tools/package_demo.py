@@ -40,7 +40,8 @@ def build(engine: Path, tracks: bool = False) -> None:
                     shutil.copyfile(source, dest / "strecken" / source.name)
             if not any((dest / "strecken").iterdir()):
                 raise FileNotFoundError("Bitte zuerst tools/import_levels.py ausführen")
-            for filename in ("cars.vqc", "handling.vqh", "panel.vqf", "bolt.vqb", "drivers.vqa", "boost.wav", "crash.wav"):
+            for filename in ("cars.vqc", "handling.vqh", "panel.vqf", "bolt.vqb", "drivers.vqa", "boost.wav", "crash.wav",
+                             "splash.wav", "splash.vqa", "return.vqa"):
                 source = output / "strecken" / filename
                 if source.is_file():
                     shutil.copyfile(source, dest / "strecken" / filename)

@@ -28,6 +28,8 @@ var safe := 0
 var last_contact := Vector3.INF
 const ReturnPath = preload("return_path.gd")
 var returning: ReturnPath
+var other_return: ReturnPath
+var splashes := preload("splash.gd").new()
 var crash_sector := -1
 var restored_at := Vector3.ZERO
 var sparkle_until := 0
@@ -65,6 +67,7 @@ func _ready() -> void:
 	var canvas := CanvasLayer.new()
 	add_child(canvas)
 	canvas.add_child(hud)
+	add_child(splashes)
 	add_child(trails)
 	trails.setup(hud.panel.sheet)
 	race.host = self
@@ -83,6 +86,8 @@ func _ready() -> void:
 			fx.boost_sample.stream = load("res://assets/boost.wav")
 			fx.boost_sample.volume_db = -6
 			fx.crash_sample = load("res://assets/crash.wav")
+			if ResourceLoader.exists("res://assets/splash.wav"):
+				fx.splash_sample = load("res://assets/splash.wav")
 		else:
 			fx.import_sounds(Level.path(0).get_base_dir())
 	add_child(blast)
@@ -207,7 +212,10 @@ func _return_path() -> ReturnPath:
 		pose = Transform3D(Basis(Vector3.UP,level.angles[safe]),level.points[safe])
 	var center_y: float = level.centers[target].y if target>=0 else pose.origin.y
 	var from := car.transform.translated(Vector3.DOWN*car.height)
-	return ReturnPath.new(from,pose,target,center_y,fleet.return_curve)
+	var path := ReturnPath.new(from,pose,target,center_y,fleet.return_curve)
+	if target>=0:
+		path.approach = level.centers[target]+Vector3.UP*ReturnPath.RISE
+	return path
 
 func _return_step(dt: float) -> void:
 	var held := not returning.released and returning.elapsed+dt>=ReturnPath.DURATION-1e-8 \
@@ -403,7 +411,12 @@ func _flight_contact(start: Vector3, end: Vector3) -> void:
 		flight_path += correction
 		flight_hits += 1
 	elif upper_deck and code in [110,131] and end.y<start.y:
-		_missed("Ins Wasser gefallen" if code==131 else "Am Felsen abgestürzt")
+		if code==131:
+			car.position = hit.position+Vector3.UP*car.height
+			car.systems.wreck("Ins Wasser gefallen",true)
+			jump = -1
+		else:
+			_missed("Am Felsen abgestürzt")
 
 # At a side edge the chassis centre can graze a road while both
 # wheels on one side are over empty space. Keep the current flight.
@@ -643,7 +656,7 @@ func _physics_process(dt: float) -> void:
 	if race.field and race.state==Competition.RUNNING:
 		race.field.hazards(level,weather,trails,s.tick)
 	if returning:
-		if not hud.panel.sheet:
+		if not returning.water and not hud.panel.sheet:
 			blast.show_at(0,s.tick-s.exploded_at,s.crash_position,camera.ground_y)
 		_return_step(dt)
 		return
@@ -685,10 +698,12 @@ func _physics_process(dt: float) -> void:
 				safe = i
 	if car.visible and (s.wrecked or _fell(dt)):
 		hud.info = s.wreck_reason if s.wrecked else "Von der Strecke abgekommen"
+		var water := s.wreck_water
 		s.explode(car.position)
 		car.hide()
 		car.freeze = true
 		returning = _return_path()
+		returning.water = water
 		trails.interrupt()
 		return
 	if not car.visible:
@@ -741,6 +756,7 @@ func _process(dt: float) -> void:
 				camera.heading = lerp_angle(camera.heading,returning.road.basis.get_euler().y,1-exp(-4*dt))
 		camera.follow(dt,car.get_global_transform_interpolated().origin-Vector3.UP*car.height,
 			velocity,car.reversing,null,car.contacts >= 2 and not flipping and not snow,not seat and Input.is_action_pressed("look_back"))
+	splashes.sync(returning,other_return,race.field)
 	hud.racing = race.state != Competition.FREE
 	hud.has_races = race.available()
 	if fx:
@@ -750,7 +766,7 @@ func _process(dt: float) -> void:
 		level.paint.set_shader_parameter("overview",overview)
 		level.paint.set_shader_parameter("mist",weather.fog)
 		fx.muted = overview or inspect_car or race.state in [Competition.PAUSED,Competition.RESULTS,Competition.MENU]
-		fx.update(car,dt)
+		fx.update(car,dt,returning!=null and returning.water)
 	hud.hazard = ""
 	if weather.fog > 0.65:
 		hud.hazard = "Nebel   ·   Sicht eingeschränkt"
@@ -783,5 +799,5 @@ func _process(dt: float) -> void:
 		panel.reverse = car.reversing
 		panel.high = car.gear == 2 if car.handling else hud.speed >= 100
 		panel.rpm = clampf(car.rpm/7500.0,0,1)
-		panel.effects(camera,car.systems.crash_position,-1 if car.visible else car.systems.tick-car.systems.exploded_at,weather.spray)
+		panel.effects(camera,car.systems.crash_position,-1 if car.visible or (returning and returning.water) else car.systems.tick-car.systems.exploded_at,weather.spray)
 	hud.queue_redraw()

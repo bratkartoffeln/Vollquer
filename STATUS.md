@@ -50,6 +50,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.34 · Rückkehr nach einem Unfall](reports/0.0.34/README.md) korrigiert die in 0.0.25 angenommene Rückkehr auf die untere Straße. Die Originaldaten liefern die Rückkehrkurve. Im unveränderten Kanada-Rennen wurden sechs Unfälle auf zwei Nebenwegen erfasst. Die Messungen am zweiten Sprung zeigen, dass der Abschnitt der oberen Rampe im Flug erhalten bleibt. Die Flugbahnen einzelner Explosionsteilchen und die Federung beim Absetzen bleiben angenähert.
 
+[0.0.35 · Wasserunfälle](reports/0.0.35/README.md) trennt Gischt und Explosion anhand der Kontaktfläche, liest die Bildfolge und den Wasserklang aus den lokalen Daten und prüft beim Absetzen die Kanten mit ganzzahligen Kartenkoordinaten. Die Karibikmessung bestätigt den seitlichen Versatz um 90 cm. Die Darstellung der Wasseroberfläche weicht noch vom Original ab.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
