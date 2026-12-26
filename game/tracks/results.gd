@@ -11,11 +11,17 @@ var age := 0.0
 var start_time := 0.0
 var replay := true
 var next_course := false
+var retries := -1
+var quit_selected := false
+var review_age := 0.0
 var scores: Array = []
 var ranking: Array = []
 
 func has_scores() -> bool:
 	return texture!=null and texture.get_height()>=552
+
+func has_retry() -> bool:
+	return texture!=null and texture.get_height()>=750
 
 func setup(data: Instruments) -> void:
 	if data.results and not texture:
@@ -49,7 +55,24 @@ func part(canvas: CanvasItem, x: int, y: int, src: Rect2, limit := 320) -> void:
 	var pos := Vector2(640,0)+Vector2(x-160,y)*SCALE
 	canvas.draw_texture_rect_region(texture,Rect2(pos,src.size*SCALE),src)
 
+# 0x435609 increases the angle by 0.1 for each of the first 16 ticks.
+func game_over_y() -> int:
+	var tick := mini(16,floori(review_age*36+1e-6))
+	return roundi(sin(0.1*tick)*360-51)
+
+func draw_retry(canvas: CanvasItem) -> void:
+	if not retries:
+		part(canvas,84,game_over_y(),Rect2(0,700,153,50))
+		return
+	part(canvas,0,240,Rect2(0,552,320,27))
+	part(canvas,0,280,Rect2(0,642 if quit_selected else 584,320,58))
+	for i in retries:
+		part(canvas,186+25*i,288,Rect2(204,0,28,25))
+
 func draw(canvas: CanvasItem) -> void:
+	if retries>=0 and has_retry():
+		draw_retry(canvas)
+		return
 	var scored := not scores.is_empty()
 	var title := 336 if not scored else (384 if ranking.is_empty() else 408)
 	part(canvas,0,1,Rect2(0,title,320,24))

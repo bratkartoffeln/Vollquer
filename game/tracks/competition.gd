@@ -46,6 +46,13 @@ var change_age := 0.0
 var cup_scored := false
 var cup_page := TIMES
 var retries := RETRIES
+var quit_selected := false
+var review_age := 0.0
+# 0x41fe9c and 0x438260. Radius 800 at 800x600, closing in about
+# 50 simulation ticks in the captured race. Stretch to the viewport.
+const CLOSE_TICKS := 50
+const RETRY_DELAY := 20
+var close_age := -1.0
 var cup_boxes := PackedInt32Array([0,1,2,3,4,5])
 var heat := [0,0,0,0,0,0]
 var totals: Array[int] = []
@@ -94,6 +101,8 @@ func select(delta: int) -> void:
 		5: obstacles = not obstacles
 
 func input_key(code: Key) -> bool:
+	if close_age>=0:
+		return true
 	if state == FREE:
 		if code == KEY_ENTER and available():
 			menu()
@@ -115,7 +124,9 @@ func input_key(code: Key) -> bool:
 		elif code in [KEY_LEFT,KEY_RIGHT]:
 			select(1 if code == KEY_RIGHT else -1)
 	elif state == RESULTS:
-		if mode==CUP and code==KEY_ENTER:
+		if retry_menu() and retries>0 and code in [KEY_UP,KEY_DOWN]:
+			quit_selected = not quit_selected
+		elif mode==CUP and code==KEY_ENTER:
 			_advance_cup()
 		elif mode==SINGLE and code==KEY_J:
 			start()
@@ -161,6 +172,9 @@ func start() -> void:
 	change_age = 0
 	cup_scored = false
 	cup_page = TIMES
+	quit_selected = false
+	review_age = 0
+	close_age = -1
 	qualified = false
 	if host.fx:
 		host.fx.signal_player.stop()
@@ -279,10 +293,15 @@ func rolling() -> bool:
 func results_view() -> bool:
 	return state==RESULTS and mode in [SINGLE,CUP] and not duel and not show_finish()
 
+func retry_menu() -> bool:
+	return state==RESULTS and mode==CUP and cup_page==REVIEW and not qualified
+
 func standings() -> bool:
 	return results_view() and (mode==SINGLE or cup_page!=REVIEW)
 
 func show_table() -> bool:
+	if retry_menu():
+		return host.hud.panel.paint!=null and host.hud.panel.board.has_retry()
 	if not standings() or not host.hud.panel.paint or not host.hud.panel.board.texture:
 		return false
 	return cup_page==TIMES or host.hud.panel.board.has_scores()
@@ -394,11 +413,37 @@ func _advance_cup() -> void:
 			track += 1
 			start()
 		REVIEW:
-			if not qualified and retries>0:
-				retries -= 1
-				start()
-			else:
+			if qualified:
 				menu()
+			else:
+				# 0x420d83 delays a retry before closing the picture.
+				quit_selected = quit_selected or retries==0
+				close_age = 0
+
+func close_tick() -> int:
+	if close_age<0:
+		return -1
+	return maxi(0,floori(close_age*36+1e-6)-(0 if quit_selected else RETRY_DELAY))
+
+func _close_picture() -> void:
+	var tick := close_tick()
+	if tick<=0:
+		return
+	var radius := 16.0*(CLOSE_TICKS-tick)
+	if radius<=0:
+		draw_rect(Rect2(0,0,1280,720),Color.BLACK)
+		return
+	# Match the 4:3 mask in normalized screen coordinates. Two strips
+	# cover the regions outside the aperture, including top and bottom.
+	for side in [-1,1]:
+		var edge := PackedVector2Array()
+		for y in range(0,721,6):
+			var dy := (y-360)/1.2
+			var width := sqrt(maxf(0,radius*radius-dy*dy))*1.6
+			edge.append(Vector2(640+side*width,y))
+		edge.append(Vector2(640+side*1281,720))
+		edge.append(Vector2(640+side*1281,0))
+		draw_colored_polygon(edge,Color.BLACK)
 
 # Windows 0x4177f6 compares the reset race clock with the previous
 # sample. POS advances again only when the race catches up (0x420cf6).
@@ -425,7 +470,19 @@ func step(dt: float) -> bool:
 			host.car.freeze = false
 		return false
 	if state == RESULTS:
+		if close_age>=0:
+			close_age += dt
+			if close_tick()>CLOSE_TICKS:
+				close_age = -1
+				if quit_selected:
+					menu()
+				else:
+					retries -= 1
+					start()
+			return false
 		finish_age += dt
+		if cup_page==REVIEW:
+			review_age += dt
 		if not rolling():
 			host.car.freeze = true
 		# A rival can cross after the player's clock has stopped. Keep the
@@ -490,7 +547,7 @@ func _cup_table() -> void:
 		box(x,220,564,248)
 		label(x+26,271,"PLATZ %d    /    TOP 3 ERFORDERLICH" % (field.order.find(0)+1),23,gold)
 		label(x+26,330,"Verbleibende Versuche    %d" % retries,22)
-		label(x+26,404,"Enter   Neuer Versuch       Esc   Menü" if retries else "Enter   Rennmenü",20,mint)
+		label(x+26,404,"Enter   Neuer Versuch       Esc   Menü" if retries and not quit_selected else "Enter   Rennmenü",20,mint)
 		return
 	box(x,126,564,458)
 	label(x+26,174,"MEISTERSCHAFT    /    %d VON %d" % [track+1,cup_length()],23,mint)
@@ -533,6 +590,9 @@ func _draw() -> void:
 		label(350,394,"Enter   Weiter     "+restart+"     8   Auswahl",19)
 		return
 	if state == RESULTS:
+		if close_age>=0:
+			_close_picture()
+			return
 		if show_finish() or show_table():
 			return
 		if mode==CUP and cup_page!=TIMES:

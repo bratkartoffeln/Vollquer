@@ -26,6 +26,24 @@ func enter(page: int) -> void:
 	race.input_key(KEY_ENTER)
 	check(race.cup_page==page,"Seite %d" % page)
 
+func close_review(restart: bool) -> void:
+	var before := race.retries
+	race.input_key(KEY_ENTER)
+	race.input_key(KEY_ENTER)
+	race.input_key(KEY_DOWN)
+	check(race.close_tick()==0 and race.quit_selected!=restart,"Nur eine bestätigte Auswahl")
+	if restart:
+		race.step(20.0/36)
+		check(race.close_tick()==0,"Verzögerung vor Neubeginn")
+	race.step(32.0/36)
+	check(race.close_tick()==32 and race.state==Race.RESULTS,"Kreisblende")
+	if before==3 and restart:
+		await snap("blende")
+	race.step(18.0/36)
+	check(race.close_tick()==50 and race.retries==before,"Vollständig geschlossen")
+	race.step(1.0/36)
+	check(race.close_tick()==-1 and race.state==(Race.GRID if restart else Race.MENU),"Übergang beendet")
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size():
@@ -55,7 +73,13 @@ func run() -> void:
 	check(board.reveal(5)==320 and board.scores[3]==10,"Alle Streckenpunkte sofort sichtbar")
 	enter(Race.REVIEW)
 	await snap("versuch")
-	enter(Race.TIMES)
+	check(race.retry_menu() and race.show_table() and board.retries==3 and not board.quit_selected,"Drei Reifen, Nochmal aktiv")
+	race.input_key(KEY_DOWN)
+	await snap("beenden")
+	check(board.quit_selected and race.retries==3,"Beenden aktiv ohne Verbrauch")
+	race.input_key(KEY_UP)
+	check(not race.quit_selected,"Zurück zu Nochmal")
+	await close_review(true)
 	check(race.track==0 and race.retries==2 and race.field.order==[0,1,2,3,4,5],"Erneute Fahrt")
 	place([2,0,3,1,4,5],[90,91,92,93,94,95])
 	enter(Race.HEAT)
@@ -84,7 +108,18 @@ func run() -> void:
 		enter(Race.HEAT)
 		enter(Race.REVIEW)
 		check(race.retries==left and race.points[0]==17,"Fehlversuch ohne neue Punkte")
-		enter(Race.TIMES if left else Race.REVIEW)
+		if left:
+			await snap("versuch-%d" % left)
+			check(board.retries==left,"Reifenanzeige")
+		else:
+			race.input_key(KEY_DOWN)
+			race.step(8.0/36)
+			await snap("aus-8")
+			check(not race.quit_selected and board.retries==0 and board.game_over_y()==207,"Game Over im Anflug")
+			race.step(1)
+			await snap("aus")
+			check(board.game_over_y()==309,"Game Over bleibt stehen")
+		await close_review(left>0)
 		if left:
 			check(race.track==2 and race.field.boxes[0]==5,"Startplatz bleibt beim Wiederholen")
 	check(race.state==Race.MENU,"Keine weiteren Versuche")
@@ -97,6 +132,15 @@ func run() -> void:
 	race.input_key(KEY_ESCAPE)
 	race.input_key(KEY_R)
 	check(race.state==Race.PAUSED,"Kein Neustart mehr")
+	race.reset_series()
+	race.track = 0
+	race.start()
+	place([1,2,3,4,0,5],[94,95,96,97,98,99])
+	enter(Race.HEAT)
+	enter(Race.REVIEW)
+	race.input_key(KEY_DOWN)
+	await close_review(false)
+	check(race.state==Race.MENU and race.retries==3,"Serie beenden ohne Neustart")
 	# Monster finished third in the second recorded Canada race.
 	race.reset_series()
 	race.track = 0
@@ -107,7 +151,7 @@ func run() -> void:
 	await snap("monster")
 	enter(Race.TOTAL)
 	await snap("monster-gesamt")
-	check(board.next_course and race.points==[5,10,7,1,2,3],"Gesamtstand nach Monster-Fahrt")
+	check(board.retries<0 and board.next_course and race.points==[5,10,7,1,2,3],"Gesamtstand nach Monster-Fahrt")
 	enter(Race.TIMES)
 	check(race.field.order==[3,4,5,0,2,1],"USA-Start wie in der Windows-Fahrt")
 	# Original positions at the start signal. The route-based grid bends
@@ -143,6 +187,11 @@ func run() -> void:
 			await snap("kamera-%d-a" % j)
 			enter(Race.TOTAL)
 			await snap("kamera-%d-b" % j)
+			race.start()
+			place([1,2,3,0,4,5],[90,91,92,93,94,95])
+			enter(Race.HEAT)
+			enter(Race.REVIEW)
+			await snap("wiederholung-%d" % j)
 	drive.queue_free()
 	await process_frame
 	if not folder.is_empty():

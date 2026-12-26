@@ -150,6 +150,15 @@ func advance(dt: float, level: Level, contact: Vector3, yaw: float, y: float,
 		var code := level.camera_codes[sector] if sector>=0 and sector<level.camera_codes.size() else 0
 		step(yaw,y,nose,kmh,road,code,starting,crash)
 
+func retry(grid_pose: Transform3D) -> void:
+	# State 7 leaves the fixed points views. Frame the gate from behind.
+	ground_y = grid_pose.origin.y
+	scenery(true)
+	var yaw := grid_pose.basis.get_euler().y
+	position = terrain*grid_pose.origin+Vector3(0,400,480).rotated(Vector3.UP,yaw)*UNIT
+	rotation = Vector3(-deg_to_rad(54),yaw,0)
+	fov = FOV
+
 func results(grid_pose: Transform3D, level: Level, ground: float, data: PackedFloat32Array, page := 0) -> void:
 	ground_y = ground
 	fov = FOV

@@ -34,11 +34,11 @@ class LocalGameTests(unittest.TestCase):
                 pic[offset] = i+1
                 pic[offset+83*242+88] = i+4
             (Path(temp)/"N_sysg_2.pic").write_bytes(pic)
-            with patch.object(import_overlay, "results_sheet", return_value=bytes(12+320*552)):
+            with patch.object(import_overlay, "results_sheet", return_value=bytes(12+320*750)):
                 data = import_overlay.instrument_data(Path(temp), exe, ["ice"])
-            self.assertEqual(data[:4], b"VQP5")
+            self.assertEqual(data[:4], b"VQP6")
             self.assertEqual(data[-420:], b"".join(views))
-            data = data[:-420-12-320*552]
+            data = data[:-420-12-320*750]
             badges = data[-267*84:]
             self.assertEqual(badges[:267:89], bytes([1, 2, 3]))
             self.assertEqual(badges[-179::89], bytes([4, 5, 6]))
@@ -76,6 +76,7 @@ class LocalGameTests(unittest.TestCase):
             (path/"fonts").mkdir()
             (path/"Baltazar/data/red_lite.lft").write_bytes(letters(15))
             (path/"fonts/small.LFT").write_bytes(letters(12))
+            (path/"Baltazar/data/red_dark.lft").write_bytes(letters(15).replace(b"\xc0"*15, b"\x80"*15))
             icons = bytearray(846+256*412)
             struct.pack_into("<HH", icons, 6, 256, 412)
             icons[846+80*256+228] = 220
@@ -92,8 +93,11 @@ class LocalGameTests(unittest.TestCase):
             exe[0x93d96:0x93d99] = b"ABC"
             exe[0x9402a:0x9402d] = b"ABC"
             exe[0x949c4:0x949c8] = b"A\xb4BC"
+            exe[0x94c1c:0x94c1f] = b"ABC"
+            exe[0x9363a:0x9363d] = b"ABC"
+            exe[0x935fe:0x93601] = b"ABC"
             data = import_overlay.results_sheet(path, exe)
-            self.assertEqual(len(data), 12+320*552)
+            self.assertEqual(len(data), 12+320*750)
             self.assertEqual(data[:12], bytes([1])*12)
             sheet = data[12:]
             self.assertEqual(sheet[80*320+228], 220)
@@ -104,6 +108,10 @@ class LocalGameTests(unittest.TestCase):
             for y in (372, 388, 412, 432):
                 self.assertEqual(sheet[y*320+159], 192)
             self.assertEqual(sheet[448*320], 240)
+            self.assertEqual(sheet[552*320+159], 192)
+            for y, first, second in [(584, 192, 128), (642, 128, 192)]:
+                self.assertEqual(sheet[(y+12)*320+64], first)
+                self.assertEqual(sheet[(y+31)*320+64], second)
             (path/"menubkg.dat").write_bytes(background[:-1])
             with self.assertRaisesRegex(ValueError, "Ergebnisgrafik"):
                 import_overlay.results_sheet(path, exe)
