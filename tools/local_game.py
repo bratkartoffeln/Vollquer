@@ -127,6 +127,35 @@ def apply(root=ROOT, output=levels.OUTPUT):
     print("Arbeitskopie und Vollquer-Import aktualisiert")
 
 
+def navigation(exe, name, track):
+    """AI junction preferences, signed speed sectors and the second road column."""
+    parts = [(k, g, v, list(f)) for k, g, v, f in levels.sections(track)]
+    table = levels.RoadTable(parts)
+    course = levels.TRACKS.index(name)
+    slot = (1, 2, 3, 6, 4, 0, 5)[course]
+    if not table.forks or len(exe) < 0x92118+10*72+8:
+        raise ValueError("Keine KI-Streckendaten")
+    choices = list(struct.unpack_from("<12h", exe, 0x91f70+24*slot))
+    # The flag at 0x41354b is read with the game index, unlike the weights.
+    choices[2::3] = struct.unpack_from("<12h", exe, 0x91f70+24*course)[2::3]
+    limits = struct.unpack_from("<16h", exe, 0x92018+32*slot)
+    drivers = [struct.unpack_from("<d", exe, 0x92118+i*72)[0] for i in range(11)]
+    if not (all(0 <= v <= 1 for v in drivers)
+            and all(0 <= s < len(table.route) and 0 <= w <= 100 and flag in (0, 1)
+                    for s, w, flag in zip(choices[::3], choices[1::3], choices[2::3]))
+            and all((s, v) == (-999, 0) or (abs(s) < len(table.route) and 0 < v <= 500)
+                    for s, v in zip(limits[::2], limits[1::2]))):
+        raise ValueError("Unbekannte KI-Fahrwerte")
+    data = bytearray(struct.pack("<4sII12i16i11f", b"VQI1", len(table.route), len(table.forks),
+                                 *choices, *limits, *drivers))
+    for start, end, branch in table.forks:
+        data.extend(struct.pack("<3I", start, end, len(branch)))
+        for i in branch:
+            a, b = parts[i][1]
+            data.extend(struct.pack("<3f", *((x+y)/2 for x, y in zip(a, b))))
+    return bytes(data)
+
+
 def game_assets(original, output, moves=None, game=None):
     """Read game data without launching or writing the Windows application."""
     updates = {}
@@ -134,7 +163,8 @@ def game_assets(original, output, moves=None, game=None):
     cars["col"] = (original / "sys.col").read_bytes()
     updates[output / "cars.vqc"] = import_cars.geometry(cars)
     updates[output / "panel.vqf"] = overlay(original)
-    updates[output / "bolt.vqb"] = physics.lightning((original / "Blei_win.exe").read_bytes())
+    exe = (original / "Blei_win.exe").read_bytes()
+    updates[output / "bolt.vqb"] = physics.lightning(exe)
     profiles = []
     for line in (original / "CARS/TEST.AIS").read_text().splitlines():
         if line.strip():
@@ -162,6 +192,7 @@ def game_assets(original, output, moves=None, game=None):
                 track["pos"] = motions(track, rows)
             updates[game / files["pos"].relative_to(original)] = track["pos"]
         updates[output / (name+".vqt")] = levels.geometry(track, name)
+        updates[output / (name+".vqi")] = navigation(exe, name, track)
     return updates
 
 

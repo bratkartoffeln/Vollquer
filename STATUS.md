@@ -32,6 +32,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.25 · Felsen und Unterführungen](reports/0.0.25/README.md) ergänzt im Flug die Abfrage der markierten Flächen auf allen sieben Strecken. Fehlversuche an der kanadischen Holzrampe führen zur Rückkehr auf dem unteren Weg. Die seitliche Ablenkung, die Darstellung der blauen Sterne und die Unterscheidung der Absturzarten sind angenähert. Der Ebenenzustand außerhalb der Sprünge und die Wegwahl der KI bleiben offen.
 
+[0.0.26 · Gegner auf Nebenwegen](reports/0.0.26/README.md) ergänzt alle 15 Abzweigungen und 27 Tempovorgaben aus den lokalen Spieldateien. In 14 Testläufen erreichten alle 70 Gegner das Ziel. Die KI fährt noch auf vorgegebenen Linien. Startbeschleunigung, Turbowahl und Sprünge der Gegner bleiben offen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

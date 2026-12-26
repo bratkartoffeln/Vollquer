@@ -280,6 +280,7 @@ class RoadTable:
                         for kind, _, v, f in parts]
         table = road_order([p[0] for p in parts], self.centers)
         self.targets, self.yaws, self.following = {}, {}, {}
+        self.forks = []
         if table is None or any(parts[i][1] is None for i in table[0]):
             # Keep partial imports and tracks without the original type pairs usable.
             self.route = race_line(parts)
@@ -293,6 +294,8 @@ class RoadTable:
             self.following[i] = main[(j+1) % len(main)]
             self.yaws[i] = self.heading(i, self.following[i])
         for branch, merge in forks:
+            fork = next(j for j in reversed(range(merge)) if parts[main[j]][0] == 3)
+            self.forks.append((fork-1, merge-1, branch))
             self.sections.extend(branch)
             for j, i in enumerate(branch):
                 following = branch[j+1] if j+1 < len(branch) else main[merge]

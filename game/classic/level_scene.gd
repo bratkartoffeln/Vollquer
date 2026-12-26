@@ -13,6 +13,7 @@ func prepare(mirrored: bool) -> bool:
 	points = _points($ResetPoints)
 	angles = reset_angles.duplicate()
 	route = _points($RacingLine)
+	side_route = side_route.duplicate()
 	if has_node("Recovery"):
 		centers = _points($Recovery)
 		if has_node("SideRecovery"):

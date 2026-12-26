@@ -35,6 +35,10 @@ class Reaction:
 	var last := Vector3.ZERO
 	var turbo := false
 	var braking := false
+	var section := -999
+	var mask := 0
+	var zone := 0
+	var lock_choice := false
 
 var effects: Array[Reaction] = [null]
 
@@ -50,7 +54,7 @@ static func vehicle(fleet: Fleet, slot: int, ghost := false) -> Node3D:
 	return node
 
 func setup(level: Level, fleet: Fleet, player: int, solo: bool) -> void:
-	line = Line.new(level.route)
+	line = Line.new(level.route,level)
 	models.append(player)
 	bodies.append(Contact.Body.new(fleet.footprint(player),fleet.spec(player).kg))
 	cars.append(null)
@@ -108,6 +112,52 @@ func track_player(distance: float) -> void:
 			quarters += 1
 	progress[0] = distance
 
+static func take_side(weight: int, preference: float, draw: int) -> bool:
+	if weight==0 or weight==100:
+		return weight==100
+	return weight*(0.7*preference+0.3)*(draw/32768.0)*0.01>0.125
+
+func navigate(i: int, level: Level) -> void:
+	var effect := effects[i]
+	var section := line.section(progress[i],effect.mask)
+	if section==effect.section:
+		return
+	effect.section = section
+	effect.zone = 0
+	for k in range(0,level.speed_zones.size()-1,2):
+		if level.speed_zones[k]==(section & ~1):
+			effect.zone = level.speed_zones[k+1]
+			break
+	if models[i]>=level.preferences.size():
+		return
+	for k in range(0,level.decisions.size()-2,3):
+		if level.decisions[k]!=absi(section):
+			continue
+		effect.lock_choice = level.decisions[k+2]!=0
+		var side := take_side(level.decisions[k+1],level.preferences[models[i]],randi_range(0,32767))
+		# A decision inside a fork applies only to upcoming junctions.
+		for road in line.roads:
+			if road.bit and road.first+1>absi(section):
+				if side:
+					effect.mask |= road.bit
+				else:
+					effect.mask &= ~road.bit
+		break
+
+func travel(i: int, meters: float) -> void:
+	var effect := effects[i]
+	var d := fposmod(progress[i],line.length)
+	if meters>0 and not effect.lock_choice:
+		for road in line.roads:
+			if road.bit and d<road.lengths[0] and d+meters>=road.lengths[0]:
+				# A shove can still change sides at the shared gate.
+				if lane[i]*road.side>0:
+					effect.mask |= road.bit
+				elif lane[i]*road.side<0:
+					effect.mask &= ~road.bit
+	progress[i] = line.move(progress[i],meters,effect.mask)
+	cars[i].transform = line.pose(progress[i],lane[i],effect.mask)
+
 func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool) -> void:
 	if car.visible:
 		track_player(line.project(car.position,progress[0]))
@@ -133,42 +183,55 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool) 
 				node.position += delta
 				node.rotate_y(dt*3)
 			continue
+		navigate(i,level)
 		if effect.airtime>0:
 			effect.airtime = maxf(0,effect.airtime-dt)
 			var t := 1-effect.airtime/0.84
-			progress[i] += speed[i]*dt
-			node.transform = line.pose(progress[i],lane[i])
+			travel(i,speed[i]*dt)
 			node.position.y += (28 if effect.spin else 15)*t*(1-t)
 			node.rotate_object_local(Vector3.UP if effect.spin else Vector3.RIGHT,TAU*t*(2 if effect.spin else -1))
 			continue
 		effect.flat = maxf(0,effect.flat-dt)
 		var d := progress[i]
-		var f := line.direction(d)
-		var ahead := line.direction(d+25)
+		var f := line.direction(d,effect.mask)
+		var ahead := line.direction(line.move(d,25,effect.mask),effect.mask)
 		var corner := clampf(1-f.dot(ahead),0,1)
 		var target := pace*(22+4*difficulty+6*rating(i,2))*(1-0.65*corner*rating(i,3)-ahead.y*rating(i,4))
 		effect.turbo = fmod(now+i*1.87,6.7)<1.1 and corner<0.15 and effect.flat<=0
 		if effect.turbo:
 			target += 8
+		var brake := 0
+		if effect.zone==500:
+			# Full throttle on the approach to a gap.
+			target = maxf(target,pace*(22+4*difficulty+6*rating(i,2)))
+		elif effect.zone>0:
+			target = minf(target,effect.zone/3.6)
+			brake = clampi(int((speed[i]*3.6-effect.zone)*0.5),0,50)
 		var offset := 2.3*sin(now*0.68+i*4.0)
 		for j in order:
 			if j == i or (j and not cars[j].visible) or (not j and (not car.visible or car.freeze)):
 				continue
 			var gap := fposmod(progress[j]-d,line.length)
 			if gap < 12:
-				var other := lane[j] if j else (car.position-line.at(d)).dot(node.basis.x)
+				var delta := (cars[j].position if j else car.position)-node.position
+				if delta.length_squared()>196 or absf(delta.y)>3 or delta.dot(f)<-1:
+					continue
+				var other := lane[i]+delta.dot(node.basis.x)
 				offset = -2.6 if other>0 else 2.6
 				if absf(other-lane[i]) < 2.1 and gap < 6.5:
 					target *= 1-0.72*rating(i,5)
+		for road in line.roads:
+			var to_fork := road.lengths[0]-fposmod(d,line.length)
+			if road.bit and to_fork>0 and to_fork<32:
+				offset = road.side*(2.3 if effect.mask & road.bit else -2.3)
 		var target_side := clampf((offset-lane[i])*4,-2-3*rating(i,1),2+3*rating(i,1))
 		if effect.flat>0:
 			target_side *= -1
-		effect.braking = target<speed[i]-2 and speed[i]>3
+		effect.braking = (brake>0 or target<speed[i]-2) and speed[i]>3
 		lateral[i] = move_toward(lateral[i],target_side,dt*22)
 		lane[i] = clampf(lane[i]+dt*lateral[i],-3.5,3.5)
-		speed[i] = move_toward(speed[i],target,dt*(10+14*rating(i,0)))
-		progress[i] += speed[i]*dt
-		node.transform = line.pose(progress[i],lane[i])
+		speed[i] = move_toward(speed[i],target,dt*(10+14*rating(i,0)+brake*0.2))
+		travel(i,speed[i]*dt)
 		for j in range(1,5):
 			node.get_child(j).rotate_x(-speed[i]*dt*2.7)
 	_collide(car)
@@ -263,9 +326,8 @@ func _collide(car: Car) -> void:
 			var node := cars[i]
 			var body := bodies[i]
 			var delta := body.pose.origin-node.position
-			progress[i] -= delta.dot(node.basis.z)
 			lane[i] = clampf(lane[i]+delta.dot(node.basis.x),-3.5,3.5)
-			node.transform = line.pose(progress[i],lane[i])
+			travel(i,-delta.dot(node.basis.z))
 			body.pose = node.transform
 			speed[i] = -body.velocity.dot(node.basis.z)
 			lateral[i] = body.velocity.dot(node.basis.x)
