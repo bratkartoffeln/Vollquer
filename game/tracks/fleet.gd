@@ -76,6 +76,9 @@ func native_fleet() -> bool:
 		if row.size() not in [19,28]:
 			template.free()
 			return false
+		if not handling.add_steering(Vector3(template.steering_knee_kmh,template.steering_span_kmh,template.steering_delay)):
+			template.free()
+			return false
 		handling.rows.append(row)
 		handling.acceleration_scales.append(template.acceleration_scale)
 		handling.speed_scales.append(template.speed_scale)
@@ -111,6 +114,16 @@ func load_file() -> bool:
 	if not file or file.get_length() < 8 or file.get_buffer(4).get_string_from_ascii() != "VQC1" or file.get_32() != 2:
 		return false
 	physical = handling.load_file(path.get_base_dir().path_join("handling.vqh"))
+	var steering := path.get_base_dir().path_join("steering.vqa")
+	if physical and FileAccess.file_exists(steering):
+		if FileAccess.get_size(steering)!=132:
+			return false
+		var params := FileAccess.get_file_as_bytes(steering).to_float32_array()
+		if params.size()!=33:
+			return false
+		for i in range(0,33,3):
+			if not handling.add_steering(Vector3(params[i],params[i+1],params[i+2])):
+				return false
 	var pull := path.get_base_dir().path_join("pull.vqa")
 	if FileAccess.file_exists(pull):
 		if FileAccess.get_size(pull)!=176 or not set_pull(FileAccess.get_file_as_bytes(pull).to_int32_array()):
@@ -174,6 +187,14 @@ func footprint(i: int) -> AABB:
 		box = box.merge(wheel)
 	box.position.y += spec(i).radius
 	return box
+
+# The two lever arms use the longitudinal wheel positions relative to
+# the *body*, before the mesh origin is moved to the axle centre.
+func steering_length(i: int) -> float:
+	var n := i*5
+	var front := absf(offsets[n+1].z-offsets[n].z)
+	var rear := absf(offsets[n+3].z-offsets[n].z)
+	return maxf(0.1,(1.5*front+2.0*rear)*(0.04596/0.045))
 
 func spec(i: int) -> Dictionary:
 	var n := i*5

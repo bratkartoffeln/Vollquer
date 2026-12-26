@@ -20,6 +20,23 @@ class PhysicsTests(unittest.TestCase):
             struct.pack_into("<16i", data, base+560+i*96, *curve, *curve)
         return data
 
+    def test_steering_keeps_model_order(self):
+        base, ground = import_physics.LAYOUTS[0]
+        data = self.tables((base, ground))
+        struct.pack_into("<12d", data, base+192, *range(30, 42))
+        struct.pack_into("<12d", data, base+288, *range(90, 102))
+        struct.pack_into("<12i", data, base+384, *range(3, 15))
+        rows = list(struct.iter_unpack("<3f", import_physics.steering(data)))
+        self.assertEqual(len(rows), 11)
+        self.assertEqual(rows[7], (37, 97, 10))
+        with self.assertRaises(ValueError):
+            import_physics.steering(data[:base+430])
+        for offset, fmt, value in [(192, "d", float("nan")), (288, "d", 0), (384, "i", 1)]:
+            broken = data.copy()
+            struct.pack_into("<"+fmt, broken, base+offset, value)
+            with self.assertRaises(ValueError):
+                import_physics.steering(broken)
+
     def test_rival_lists_and_substitutes(self):
         rows = [n for i in range(4) for n in range(10)]
         data = bytearray(0x97F98) + struct.pack("<40i", *rows)

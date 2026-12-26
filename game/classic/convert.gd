@@ -80,6 +80,11 @@ func vehicle(fleet: Fleet, i: int) -> void:
 	car.idle = load("res://assets/engine_%02d_0.wav" % i)
 	car.revs = load("res://assets/engine_%02d_1.wav" % i)
 	car.grip = row[0]
+	if not fleet.handling.steering_rows.is_empty():
+		var steering := fleet.handling.steering_rows[i]
+		car.steering_knee_kmh = steering.x
+		car.steering_span_kmh = steering.y
+		car.steering_delay = int(steering.z)
 	car.mass_kg = roundi(row[1])
 	car.turbo = roundi(row[2])
 	if row.size() == 28:

@@ -6,6 +6,9 @@ extends Node3D
 @export_range(1,1000) var turbo := 100
 @export_range(0.25,2.5,0.01) var acceleration_scale := 1.0
 @export_range(0.25,2.5,0.01) var speed_scale := 1.0
+@export_range(1,200,1) var steering_knee_kmh := 40.0
+@export_range(1,500,1) var steering_span_kmh := 90.0
+@export_range(2,100,1) var steering_delay := 10
 @export var idle: AudioStreamWAV
 @export var revs: AudioStreamWAV
 @export_range(0.01,5,0.01) var turbo_charge := 0.4

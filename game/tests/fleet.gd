@@ -49,7 +49,7 @@ func run() -> void:
 		for j in 5:
 			for k in 60:
 				await physics_frame
-			speeds.append(roundi(car.linear_velocity.length()*3.6))
+			speeds.append(roundi(absf(car.classic_speed())*3.6))
 		pedals(0,0,0)
 		print(title," | km/h ",speeds," | Räder ",car.contacts," | Crash ",car.systems.explosions)
 		if idx == 8:

@@ -167,6 +167,7 @@ func spawn(i: int) -> void:
 	if model >= 3:
 		if fleet.physical:
 			fleet.handling.slot = model-3
+			fleet.handling.steering_length = fleet.steering_length(model-3)
 			fleet.handling.prepare(1)
 			fleet.handling.select_class(2)
 			car.handling = fleet.handling
@@ -264,7 +265,7 @@ func _unhandled_input(event: InputEvent) -> void:
 # German Windows version, 0x423a10. Positive drop points down. One
 # horizontal step is 1/72 s, scaled by the imported track coordinates.
 const STEP := 1.0/72.0
-const TRAVEL := 21.76*0.045
+const TRAVEL := Car.Handling.TRAVEL
 const UNIT := 0.021
 const GRAVITY := 0.2
 const STEP_UP := 35*UNIT
@@ -276,6 +277,8 @@ func _launch() -> void:
 			continue
 		var across := (level.landings[i]-level.lips[i]).slide(Vector3.UP).normalized()
 		var planar := car.linear_velocity.slide(Vector3.UP)
+		if car.handling:
+			planar /= TRAVEL
 		if absf(offset.dot(across))>3 or planar.dot(across)<=0:
 			continue
 		# Confirm both the gap below the centre and the slope just
@@ -376,7 +379,7 @@ func _fly(dt: float) -> void:
 		car.global_basis = Basis.looking_at(forward.slide(normal),normal)
 		car.position.y += car.height/normal.y
 		car.freeze = false
-		car.linear_velocity = flight_velocity
+		car.linear_velocity = flight_velocity*(TRAVEL if car.handling else 1.0)
 		if car.handling:
 			car.linear_velocity.y = minf(-vertical*0.2,15*UNIT/STEP) if -vertical>8*UNIT/STEP else vertical*0.5
 		else:
@@ -393,7 +396,7 @@ func _fly(dt: float) -> void:
 	elif elapsed_time>=1.4 and vertical<0:
 		# Continue as an ordinary fall, including the road probes in _fell.
 		car.freeze = false
-		car.linear_velocity = flight_velocity+Vector3.UP*vertical
+		car.linear_velocity = flight_velocity*(TRAVEL if car.handling else 1.0)+Vector3.UP*vertical
 		car.angular_velocity = Vector3.ZERO
 		air = elapsed_time
 		jump = -1
@@ -405,7 +408,7 @@ func _stunt(actor: Moving, cause := "Blitztreffer!") -> void:
 	stunt_start = car.position
 	stunt_yaw = car.rotation.y
 	stunt_time = 0
-	stunt_speed = minf(18,car.linear_velocity.length()*0.55)
+	stunt_speed = minf(18,car.linear_velocity.length()*0.55/(TRAVEL if car.handling else 1.0))
 	if snow:
 		last_snow = snow.position
 		hud.info = "Lawine!"
@@ -631,7 +634,10 @@ func _process(dt: float) -> void:
 		hud.hazard = "Nebel   ·   Sicht eingeschränkt"
 	hud.expanded = overview
 	hud.inspect_car = inspect_car
-	hud.speed = roundi((flight_velocity if jump>=0 else car.linear_velocity).length()*3.6)
+	if car.handling and jump<0:
+		hud.speed = roundi(absf(car.classic_speed())*3.6)
+	else:
+		hud.speed = roundi((flight_velocity if jump>=0 else car.linear_velocity).length()*3.6)
 	hud.charge = roundi(car.systems.energy)
 	hud.marker = hud.project(car.position)
 	hud.yaw = car.rotation.y
