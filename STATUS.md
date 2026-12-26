@@ -26,6 +26,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.22 · Nebenwege](reports/0.0.22/README.md) rekonstruiert die Streckentabelle der Windows-Version mit 1.353 Haupt- und 166 Nebenwegabschnitten. Die Rückkehr prüft den Platz für die Karosserie. Die Sprünge über weitere Fahrbahnlücken, die KI-Wegwahl und die Ebenenlogik sind noch zu untersuchen.
 
+[0.0.23 · Sprünge auf Abzweigungen](reports/0.0.23/README.md) ergänzt sechs Rampenpaare auf drei Kursen. Die Sprungziele stammen aus der rekonstruierten Streckentabelle. Die Flugbahn und die Reaktion auf einen schrägen Absprung sind weiterhin angenähert.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
