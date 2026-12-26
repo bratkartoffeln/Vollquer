@@ -105,6 +105,59 @@ func drifting_launch(field: Field, road: Line.Road, j: int, start: float) -> voi
 			return
 	check(false,"Absprung im Drift")
 
+# Two consecutive SRF heights per Windows update from the approach
+# under the overpass in Canada. Rates are positive down, in map units.
+func measured_crest() -> void:
+	var sensor := Flight.new()
+	check(not sensor.hill_step(0,190),"Erster Bodenkontakt")
+	check(not sensor.hill_step(-2,190),"Kein Absprung beim Ebenenwechsel")
+	check(not sensor.hill_step(NAN,190) and not sensor.hill_step(0,190),"Keine Höhe aus einer Lücke")
+	sensor.reset_hill()
+	var heights := [-229.6161,-228.164,-225.6562,-223.0553,-220.4847,-217.944,-215.097,-211.3926,
+			-207.724,-203.8659,-200.0307,-196.2072,-192.3949,-188.9243,-185.4453,-181.9536,
+			-178.4507,-176.9282,-176.2106,-175.8854,-175.4489,-174.9935,-174.5352,-176.4587,
+			-178.8445,-181.2284]
+	for tick in heights.size():
+		var airborne := sensor.hill_step(heights[tick]*Flight.UNIT,193)
+		check(airborne==(tick==heights.size()-1),"Abhebezeit unter der Brücke")
+	print("Kuppe unter der Brücke | Höhe ",sensor.hill_y," | Fallrate ",sensor.hill_rate)
+	check(absf(sensor.hill_rate+1.7028281)<0.001 and absf(sensor.hill_y+3.2744308)<0.001,"Zustand am Absprung")
+
+func replay_hill(field: Field, slot: int, mirror: bool) -> void:
+	var node := field.cars[slot]
+	var flight := field.effects[slot].flight
+	var axis := -1.0 if mirror else 1.0
+	var last: Vector3
+	var first: Vector3
+	var ticks: int
+	if slot==2:
+		node.position = Vector3(-114.878024*axis,-3.274431,8.541909)
+		flight.launch(Flight.CREST,node,Vector3(51.515071*axis,0,14.733463),-1.702828,
+			-1.849361*axis,0.145023,0.026682*axis,0.259391*axis)
+		ticks = 31
+		last = Vector3(-94.235368*axis,-4.24909,14.726709)
+		first = Vector3(-92.948246*axis,-4.291024,15.111284)
+	else:
+		node.position = Vector3(-105.893362*axis,6.25946,99.637669)
+		flight.launch(Flight.CREST,node,Vector3(-2.072056*axis,0,-52.402063),-2.239084,
+			0.039523*axis,-0.022649,-0.002706*axis)
+		ticks = 36
+		last = Vector3(-106.907824*axis,5.155007,74.454275)
+		first = Vector3(-106.964222*axis,5.149321,73.092058)
+	var outcome := Flight.FLYING
+	for step in ticks:
+		outcome = flight.fly(drive.level,node,Flight.STEP)
+		if outcome!=Flight.FLYING:
+			break
+	print("Kuppe ",slot," | Ende Flug ",flight.elapsed/Flight.STEP," | Abstand ",node.position.distance_to(last))
+	check(outcome==Flight.FLYING and node.position.distance_to(last)<0.01,"Letzte Flugmessung")
+	for step in 2:
+		if outcome==Flight.FLYING:
+			outcome = flight.fly(drive.level,node,Flight.STEP)
+	print("Kuppe ",slot," | Boden ",flight.elapsed/Flight.STEP," | Abstand ",node.position.distance_to(first))
+	check(outcome==Flight.LANDED and node.position.distance_to(first)<0.8,"Bodenkontakt an der Kuppe")
+	flight.clear()
+
 func attempt(field: Field, road: Line.Road, j: int, speed: float, dt: float) -> void:
 	var level := drive.level
 	var node := field.cars[1]
@@ -221,6 +274,7 @@ func collisions(field: Field) -> void:
 	flight.clear()
 
 func run() -> void:
+	measured_crest()
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty():
 		folder = args[0]
@@ -241,6 +295,8 @@ func run() -> void:
 			if track==0:
 				collisions(field)
 				turning_landing(field,mirror)
+				replay_hill(field,2,mirror)
+				replay_hill(field,3,mirror)
 			if track<2:
 				replay(field,track,mirror)
 			for road in field.line.roads:

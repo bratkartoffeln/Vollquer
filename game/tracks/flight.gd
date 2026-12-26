@@ -35,6 +35,69 @@ var spin := 0.0
 var pitch := 0.0
 var bank := 0.0
 
+# Windows 0x42288f compares body Y against mean road height plus 30.
+# Resting body Y already includes five map units (0x423ac2).
+const CREST := 32 # A course has at most 32 numbered ramps (0..31).
+const CLEARANCE := (30-5)*UNIT
+var hill_phase := 0.0
+var hill_ground := NAN
+var hill_y := NAN
+var hill_rate := 0.0
+var hill_compact := false
+
+func reset_hill() -> void:
+	hill_ground = NAN
+	hill_y = NAN
+	hill_rate = 0
+	hill_phase = 0
+
+# Only continuous driving surfaces can launch a car over a crest. The
+# numbered ramps and the separate open-edge check own gaps in the grid.
+func hill_sample(at: Vector3, heading: float, kmh: float) -> float:
+	var deck := upper
+	hill_compact = measure(at+Vector3.UP*(5*UNIT),heading,1+kmh/220)
+	upper = deck
+	var total := 0.0
+	for i in 4:
+		if codes[i]<0 or codes[i]>=30 or (codes[i]>=10 and codes[i]<20):
+			return NAN
+		total += elevations[i]
+	return total*0.25
+
+func hill_lift() -> float:
+	return maxf(0,hill_y-hill_ground) if is_finite(hill_y) else 0.0
+
+func hill_step(y: float, kmh: float) -> bool:
+	if not is_finite(y) or not is_finite(hill_ground) or absf(hill_ground-y)>STEP_UP:
+		hill_rate = 0
+		hill_ground = y
+		hill_y = y
+		return false
+	hill_rate += GRAVITY
+	hill_y -= hill_rate*UNIT
+	if hill_y<y:
+		hill_y = y
+		hill_rate = limit((hill_ground-y)/UNIT,kmh)
+	hill_ground = y
+	return hill_y>y+CLEARANCE
+
+func crest(prior: Vector3, at: Vector3, old_heading: float, heading: float, kmh: float, dt: float) -> bool:
+	# Ignore teleports and remote repositioning between samples.
+	if not grid or (prior-at).slide(Vector3.UP).length()>110*dt+0.6:
+		reset_hill()
+		return false
+	hill_phase += dt
+	while hill_phase>=STEP-1e-8:
+		hill_phase -= STEP
+		var t := 1-hill_phase/dt
+		var compact := hill_compact
+		var y := hill_sample(prior.lerp(at,t),lerp_angle(old_heading,heading,t),kmh)
+		if compact!=hill_compact:
+			hill_ground = NAN
+		if hill_step(y,kmh):
+			return true
+	return false
+
 func configure(box: AABB, level: Level = null) -> void:
 	if level:
 		grid = level.surface_grid
@@ -46,6 +109,7 @@ func configure(box: AABB, level: Level = null) -> void:
 		Vector3(box.end.x,0,box.position.z)*1.1,Vector3(box.position.x,0,box.position.z)*1.1])
 
 func reset() -> void:
+	reset_hill()
 	upper = false
 	rail_contact = false
 	released = false
@@ -255,10 +319,13 @@ func redirect(rate_after: float, elapsed: float) -> void:
 	yaw += (spin-rate_after)*elapsed
 	spin = rate_after
 
-func start(heading: float, rotation_rate: float, nose: float, roll: float) -> void:
+func start(heading: float, rotation_rate: float, nose: float, roll: float, hill := false) -> void:
+	var road_y := hill_ground
 	reset()
 	landing_step = 0
-	upper = true
+	upper = not hill
+	if hill:
+		ground = road_y
 	rail_side = 0
 	rocks = 0
 	yaw = heading
@@ -307,10 +374,23 @@ func guardrail(level: Level, road: Vector3, heading: float, mass: float, velocit
 			return null
 	return level.guardrails.strike(road,heading,corners,mass,velocity,yaw_rate,kmh)
 
+# Ordinary crests keep the barriers of the underlying road even when
+# the car is several metres above them. Track the same deck through
+# changes of slope instead of accepting an unrelated crossing below.
+func hill_rail(level: Level, prior: Vector3, at: Vector3, velocity: Vector3,
+		elapsed: float, mass: float, dt: float) -> Impact:
+	var point := grid.probe(at+Vector3.UP*(5*UNIT),reflected)
+	if point.x>=0 and point.x<30 and (not is_finite(ground) or absf(point.y-ground)<height_range(velocity.length()*3.6)):
+		ground = point.y
+	if not is_finite(ground):
+		return null
+	at.y = ground
+	return rail(level,prior,at,velocity,elapsed,mass,dt,true)
+
 # At a landing the nose can already have brushed a rail while the
 # centre of the body is clear. The velocity changes before touchdown.
 func rail(level: Level, prior: Vector3, road: Vector3, velocity: Vector3,
-		elapsed: float, mass: float, dt: float) -> Impact:
+		elapsed: float, mass: float, dt: float, hill := false) -> Impact:
 	# The first airborne sample is half a control interval from the next
 	# wall check. Keep its phase even before reaching the landing deck.
 	var sample := STEP+floorf((elapsed-STEP+1e-8)/RAIL_STEP)*RAIL_STEP
@@ -319,7 +399,7 @@ func rail(level: Level, prior: Vector3, road: Vector3, velocity: Vector3,
 	var at := prior.lerp(road,clampf(1-(elapsed-sample)/dt,0,1))
 	at.y = road.y
 	var heading := yaw+spin*sample
-	var hit := guardrail(level,at,heading,mass,velocity*TRAVEL,spin,RAIL_STEP,true)
+	var hit := guardrail(level,at,heading,mass,velocity*TRAVEL,spin,RAIL_STEP,not hill)
 	if hit:
 		var side := hit.normal.dot(Vector3.RIGHT.rotated(Vector3.UP,heading))
 		rail_side |= 2 if side>0 else 1

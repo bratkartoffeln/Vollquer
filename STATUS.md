@@ -78,6 +78,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.48 · Sprünge im Drift](reports/0.0.48/README.md) erhält die tatsächliche Bewegung der Gegner beim Abheben und die Drehung aller Wagen beim Aufsetzen. Beim Nachspielen eines gemessenen kanadischen Flugs lag der erste Bodenkontakt 1,9 cm vom Windows-Messpunkt entfernt. Die Anfahrt und die Fahrbahnhöhe nach dem Landen bleiben Annäherungen.
 
+[0.0.49 · Kuppen und Leitplanken](reports/0.0.49/README.md) ergänzt freie Flüge für Spieler und Gegner ab 25 Höheneinheiten über der Ruhelage. In Kanada schafften alle elf Wagen die ersten 235 Meter ohne Explosion. Bei zwei nachgespielten Flügen lag der erste Bodenkontakt rund 69 cm vom ersten aufgezeichneten Bodenpunkt entfernt.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
