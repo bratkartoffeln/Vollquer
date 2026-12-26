@@ -64,7 +64,9 @@ func finish_between_steps() -> void:
 	var car := drive.car
 	car.show()
 	car.freeze = true
-	field.quarters = 3
+	field.racers[0].quarters = 3
+	field.racers[0].last_probe = field.racers[0].count-1
+	car.flight.road_slots = PackedInt32Array([178,178,0,0])
 	field.progress[0] = field.line.length-1
 	car.position = field.line.at(1)
 	field.advance(Field.STEP*0.5,drive.level,car,2,true)

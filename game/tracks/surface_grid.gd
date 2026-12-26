@@ -7,17 +7,24 @@ const XZ := 0.045
 const Y := 0.021
 const ORIGIN := 25600.0
 const EMPTY := -1
+const NO_SLOT := 10000
+@export_storage var slot_count := 0
+@export_storage var slots := PackedInt32Array()
 @export_storage var offsets := PackedInt32Array()
 @export_storage var entries := PackedInt32Array()
 @export_storage var strips := PackedInt32Array()
 
 func read(path: String) -> bool:
 	var file := FileAccess.open(path,FileAccess.READ)
-	if not file or file.get_length()<12 or file.get_buffer(4).get_string_from_ascii()!="VQH1":
+	if not file or file.get_length()<12:
+		return false
+	var version := file.get_buffer(4).get_string_from_ascii()
+	if version not in ["VQH1","VQR1"]:
 		return false
 	var count := file.get_32()
 	var size := file.get_32()
-	if count<1 or count>100000 or size<1 or size>500000 or file.get_length()!=12+4*(CELLS+1+size+STRIDE*count):
+	var extra := count+1 if version=="VQR1" else 0
+	if count<1 or count>100000 or size<1 or size>500000 or file.get_length()!=12+4*(CELLS+1+size+STRIDE*count+extra):
 		return false
 	var cells := file.get_buffer((CELLS+1)*4).to_int32_array()
 	var ids := file.get_buffer(size*4).to_int32_array()
@@ -30,6 +37,16 @@ func read(path: String) -> bool:
 	for id in ids:
 		if id<0 or id>=count:
 			return false
+	slot_count = 0
+	slots.clear()
+	if extra:
+		slot_count = file.get_32()
+		if slot_count<4 or slot_count>2048:
+			return false
+		slots = file.get_buffer(count*4).to_int32_array()
+		for slot in slots:
+			if slot!=NO_SLOT and absi(slot)>=slot_count:
+				return false
 	offsets = cells
 	entries = ids
 	strips = data
@@ -71,12 +88,16 @@ func select(x: int, y: int, z: int) -> int:
 # X and Z come from the unrounded body corner, Y from the car centre.
 # Flip X before truncating to preserve the same seam on mirrored courses.
 func probe(point: Vector3, mirrored: bool) -> Vector2:
+	var sample := contact(point,mirrored)
+	return Vector2(sample.x,sample.y)
+
+func contact(point: Vector3, mirrored: bool) -> Vector3:
 	var x := ORIGIN+(-point.x if mirrored else point.x)/XZ
 	var z := ORIGIN+point.z/XZ
 	var i := select(int(x),int(point.y/Y+50),int(z))
 	if i==EMPTY:
-		return Vector2(EMPTY,NAN)
+		return Vector3(EMPTY,NAN,NO_SLOT)
 	var numerator := (x-strips[i+7])*strips[i+10]+(z-strips[i+9])*strips[i+11]
 	var divisor := strips[i+12]
 	var height := strips[i+8]+(numerator/divisor if divisor else numerator)
-	return Vector2(strips[i+5],height*Y)
+	return Vector3(strips[i+5],height*Y,slots[i/STRIDE] if slot_count else NO_SLOT)

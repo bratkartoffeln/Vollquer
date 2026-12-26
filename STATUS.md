@@ -100,6 +100,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.59 · Rennstart und Streckenhinweise](reports/0.0.59/README.md) ergänzt die Kreisblende, den Startpfeil und die Warnzeichen aus 789 Streckenabschnitten. Bei einer Kanada-Fahrt stimmten alle 546 anhand der aufgezeichneten Fahrzeugpositionen geprüften Abschnitte und Hinweiscodes. Der absolute Startpunkt weicht noch um knapp eine Karteneinheit ab.
 
+[0.0.60 · Rundenzählung und Platzierung](reports/0.0.60/README.md) wertet die originalen Fahrbahnabschnitte aus. Bei 2.595 von 2.599 Messungen in Kanada stimmten alle sechs Plätze direkt mit der Windows-Fassung überein. Vier Messungen zeigten dort noch die vorherige Reihenfolge. Die fünf Gegner schlossen auf jedem Kurs und seiner Spiegelvariante eine gültige Runde ab.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

@@ -11,6 +11,10 @@ const Level = preload("level.gd")
 const Line = preload("racing_line.gd")
 const RivalFlight = preload("rival_flight.gd")
 const Driver = preload("rival_driver.gd")
+const Standing = preload("standing.gd")
+var racers: Array[Standing] = []
+var lap_limit := 3
+var placed := 0
 const ReturnPath = preload("return_path.gd")
 signal rail_sound(at: Vector3, closing: float)
 signal pressed(at: Vector3, released: bool)
@@ -108,6 +112,9 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0) -> v
 	if fleet.physical:
 		fleet.handling.prepare(1 if solo else 6)
 		motion_scale = Car.Handling.TRAVEL
+	if level.surface_grid and level.surface_grid.slot_count and fleet.physical:
+		for i in (1 if solo else 6):
+			racers.append(Standing.new(level.surface_grid.slot_count))
 	progress[0] = FIRST_ROW
 	models.append(player)
 	for model in fleet.names.size():
@@ -181,8 +188,7 @@ func grid_pose(level: Level, side: float, distance := FIRST_ROW) -> Transform3D:
 func rating(i: int, key: int) -> float:
 	return 0.65 if profiles.is_empty() else profiles[(i-1)*6+key]
 
-# The original uses integer quarters of the section count. In particular,
-# the last few sections of an uneven route do not start a new quarter.
+# Earlier imports lack the signed SRF slots. Use projected gates only there.
 func track_player(distance: float) -> void:
 	var start := completed*line.length
 	var finish := start+line.length
@@ -528,11 +534,20 @@ func _drive(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int)
 
 func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 		player_flight := Vector3.INF, player_elapsed := 0.0) -> Vector3:
-	if car.visible:
-		track_player(line.project(car.position,progress[0]))
-	if cars.size()==1:
-		return player_flight
 	time_left += dt
+	if car.visible:
+		var distance := line.project(car.position,progress[0])
+		if racers.is_empty():
+			track_player(distance)
+		else:
+			progress[0] = distance
+			if not player_flight.is_finite() and time_left<STEP-1e-9:
+				_observe(0,car.flight.road_slots,false,pursuit)
+	if cars.size()==1:
+		if not racers.is_empty() and car.visible and not player_flight.is_finite() and time_left>=STEP-1e-9:
+			_observe(0,car.flight.road_slots,true,pursuit)
+		time_left = fposmod(time_left,STEP)
+		return player_flight
 	# A player can cross the finish line between two rival updates.
 	if time_left<STEP-1e-9 and car.visible:
 		_rank(pursuit)
@@ -570,6 +585,8 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 	var dt := STEP
 	var now := physics_ticks*STEP
 	var due := decisions(dt)
+	if not racers.is_empty() and car.visible and not player_flight.is_finite():
+		_observe(0,car.flight.road_slots,true,pursuit)
 	# Racing position changes during overtaking. Body updates still
 	# visit the original grid slots in order (0x42262f..0x4228f4).
 	for i in range(1,cars.size()):
@@ -591,6 +608,8 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 			if not flying and effect.flight.grid:
 				var heading := atan2(node.basis.z.x,node.basis.z.z)
 				effect.flight.tyres(driver.motor,node.position,heading,forward,dt)
+				if not racers.is_empty():
+					_observe(i,effect.flight.road_slots,true,pursuit)
 			elif not effect.flight.grid:
 				driver.motor.road_mean = driver.motor.surfaces[driver.surface]
 			var traction := driver.traction()
@@ -680,10 +699,35 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 	_rank(pursuit)
 	return player_flight
 
+func _observe(i: int, probes: PackedInt32Array, tick: bool, pursuit: bool) -> void:
+	var racer := racers[i]
+	racer.observe(probes,tick)
+	if not pursuit and not racer.finished and racer.laps>=lap_limit:
+		placed += 1
+		racer.finished = placed
+
+func lap_complete() -> bool:
+	if racers.is_empty():
+		return progress[0]>=line.length*(completed+1)
+	return racers[0].laps>completed
+
+func _ahead(a: int, b: int) -> bool:
+	var first := racers[a]
+	var second := racers[b]
+	if first.finished!=second.finished:
+		return first.finished>0 and (second.finished==0 or first.finished<second.finished)
+	var gap := first.score()-second.score()
+	return a<b if gap==0 else gap>0
+
 func _rank(pursuit: bool) -> void:
-	order.sort_custom(func(a,b): return progress[a]>progress[b])
+	if racers.is_empty():
+		order.sort_custom(func(a,b): return progress[a]>progress[b])
+	elif physics_ticks>=Standing.GRID_TICKS or placed:
+		order.sort_custom(_ahead)
 	if pursuit and order.size()>1:
-		if progress[order[0]] >= (cutoff+1)*line.length:
+		var leader := order[0]
+		var crossed := progress[leader]>=(cutoff+1)*line.length if racers.is_empty() else racers[leader].laps>cutoff
+		if crossed:
 			cutoff += 1
 			var loser: int = order.pop_back()
 			if loser:

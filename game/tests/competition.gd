@@ -123,6 +123,8 @@ func run() -> void:
 	await ticks(3)
 	for i in range(1,6):
 		race.field.progress[i] = race.field.line.length+12*i
+		race.field.racers[i].laps = 1
+	race.field.physics_ticks = 120
 	await ticks(98)
 	check(race.state==Race.RESULTS and race.field.eliminated and drive.car.systems.explosions==1,"Bombe")
 	check(drive.trails.explosions.clock>=25,"Bombenexplosion läuft bis zum Ergebnis")
@@ -141,10 +143,15 @@ func lap() -> void:
 	# the live clock, order, lap and elimination logic.
 	var line := race.field.line
 	drive.car.freeze = true
-	for i in range(1,122):
+	for i in range(1,402):
 		if race.state!=Race.RUNNING:
 			break
-		drive.car.position = line.at(line.length*i/120.0)+Vector3.UP*drive.car.height
+		var distance := line.length*i/400.0
+		var pose := line.pose(distance,0)
+		drive.car.position = pose.origin+Vector3.UP*drive.car.height
+		# A frozen body has no tyre update. Sample the same SRF corners
+		# the moving car would use, including the last and first sections.
+		drive.car.flight.measure(pose.origin+Vector3.UP*0.105,pose.basis.get_euler().y,1.0,true)
 		drive.air = 0
 		drive.car.systems.shield_until = drive.car.systems.tick+150
 		await physics_frame

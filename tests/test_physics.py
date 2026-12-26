@@ -155,6 +155,24 @@ class PhysicsTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 import_levels.paths({"pos": malformed}, 2)
 
+    def test_surface_strips_keep_signed_race_slots(self):
+        points = [(0, 0, 0), (0.045, 0, 0), (0, 0, 0.045)]
+        parts = [(kind, None, points, [(1 << 16, 0, 1, 2)]) for kind in (0, 1, 5)]
+        header = struct.pack("<9I", 200, 200, 512, 512, 101, 101, 2, 1, 1)
+        cells = struct.pack("<IIHH", 0, 0, 1, 1)+bytes(12*(101*101-1))
+        strips = b"".join(struct.pack("<4ihHI", 0, 0, 0, 0, 1, 11, 42*i)
+                          for i in (2, 0))
+        data = {"srf": header+cells+strips+struct.pack("<II", 0, 24), "plc": bytes(64)}
+        old, new = [], []
+        from types import SimpleNamespace
+        table = SimpleNamespace(slots={0: 0, 1: 1, 2: -3}, slot_count=6)
+        import_levels.surface_refs(data, parts, old)
+        import_levels.surface_refs(data, parts, new, table)
+        self.assertEqual(old[0][:4], b"VQH1")
+        self.assertEqual(new[0][:4], b"VQR1")
+        self.assertEqual(old[0][4:], new[0][4:-12])
+        self.assertEqual(struct.unpack_from("<Iii", new[0], len(new[0])-12), (6, -3, 0))
+
     def test_surface_offsets_skip_scenery(self):
         parts = [(200, None, [], []), (1, None, [0]*4, [0]*2)]
         header = struct.pack("<9I", 200, 200, 512, 512, 1, 1, 1, 0, 0)
