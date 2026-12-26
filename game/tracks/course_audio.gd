@@ -3,6 +3,7 @@ extends Resource
 const Level = preload("level.gd")
 @export_storage var origins := PackedVector2Array()
 @export_storage var kinds := PackedInt32Array()
+@export_storage var markers := PackedInt32Array()
 @export_storage var clips: Array[AudioStreamWAV] = []
 
 func read_file(path: String) -> bool:
@@ -40,6 +41,7 @@ func read_file(path: String) -> bool:
 		return false
 	origins.clear()
 	kinds.clear()
+	markers.clear()
 	clips.clear()
 	for i in count:
 		var j := 12+i*20
@@ -50,11 +52,47 @@ func read_file(path: String) -> bool:
 		if not samples.has(id) or not pos.is_finite() or moving>1 or (kind!=400+id and kind!=357):
 			return false
 		origins.append(pos)
+		markers.append(kind)
 		kinds.append(kind if moving or kind==357 else 0)
 		clips.append(samples[id])
 	return true
 
+class Accent:
+	var player := AudioStreamPlayer.new()
+	var locations := PackedVector2Array()
+	var level: float
+	var radius: float
+	var inside := false
+	var next := -INF
+	var loop: bool
+
+	func mix(listeners: PackedVector3Array, muted: bool, clock: float) -> void:
+		var distance := radius
+		for at in listeners:
+			for point in locations:
+				distance = minf(distance,point.distance_to(Vector2(at.x,at.z)))
+		var near := distance<radius
+		if muted or not near:
+			player.stop()
+		else:
+			var gain := 1.0-distance/radius
+			player.volume_linear = level*smoothstep(0,1,gain)
+			if not player.playing and (loop or (not inside and clock>=next)):
+				player.play()
+				next = clock+25.0
+		inside = near and not muted
+
 class Mixer:
+	# Optional local additions. Older conversions still have their original sound bank.
+	static func extra(name: String) -> AudioStreamWAV:
+		var file := name+".wav"
+		if Level.native():
+			return load("res://assets/"+file) if ResourceLoader.exists("res://assets/"+file) else null
+		var path := Level.path(0).get_base_dir().path_join(file)
+		if FileAccess.file_exists(path) and FileAccess.get_size(path)<524288:
+			return AudioStreamWAV.load_from_file(path)
+		return null
+
 	# 0x42aac0..0x42abf4. Horizontal distance in whole map units.
 	static func gain(offset: Vector2) -> float:
 		var units := Vector2i(offset.abs()/0.045)
@@ -64,8 +102,31 @@ class Mixer:
 	var actors: Array[Level.Moving] = []
 	var voices: Array[AudioStreamPlayer] = []
 	var scale := PackedFloat32Array()
+	var accents: Dictionary[String,Accent] = {}
+
+	func accent(parent: Node, name: String, point: Vector2, gain: float, radius: float, loop: bool) -> void:
+		if not accents.has(name):
+			var clip := extra(name)
+			if not clip:
+				return
+			var source := Accent.new()
+			source.level = gain
+			source.radius = radius
+			source.loop = loop
+			if loop:
+				clip = clip.duplicate()
+				clip.loop_mode = AudioStreamWAV.LOOP_PINGPONG if name=="snowjet" else AudioStreamWAV.LOOP_FORWARD
+				clip.loop_end = mini(roundi(clip.get_length()*clip.mix_rate),5570 if name=="snowjet" else 35839)
+			source.player.stream = clip
+			parent.add_child(source.player)
+			accents[name] = source
+		accents[name].locations.append(point)
 
 	func bind(parent: Node, level: Level) -> void:
+		for source in accents.values():
+			source.player.stop()
+			source.player.queue_free()
+		accents.clear()
 		for voice in voices:
 			voice.stop()
 			voice.queue_free()
@@ -103,8 +164,23 @@ class Mixer:
 			actors.append(actor)
 			points.append(point)
 			scale.append(1.0 if level.course_index==4 and i<2 else 0.75)
+			# Additional sound design at existing lift, wind, forge and traffic markers.
+			var id: int = bank.markers[i] if i<bank.markers.size() else 0
+			if level.course_index==4 and id==404:
+				accent(parent,"bells",point,0.19,42,false)
+			elif level.course_index==4 and id==402 and not accents.has("yodel"):
+				accent(parent,"yodel",point,0.18,68,false)
+			elif (level.course_index==1 and id==405) or (level.course_index==6 and id==400):
+				accent(parent,"city",point,0.15,65,true)
+		if level.course_index==4:
+			for i in level.sources.size():
+				if level.source_types[i]==353:
+					var at := level.sources[i]
+					accent(parent,"snowjet",Vector2(at.x,at.z),0.26,36,true)
 
 	func mix(listeners: PackedVector3Array, muted: bool, obstacles: bool, clock: float) -> void:
+		for source in accents.values():
+			source.mix(listeners,muted,clock)
 		for i in voices.size():
 			var point := points[i]
 			var actor := actors[i]

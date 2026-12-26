@@ -106,6 +106,37 @@ func train_contacts(mirror: bool) -> void:
 			check(not actors[detected].touches(Transform3D(Basis.IDENTITY,point+Vector3.UP*6),drive.footprint),"Andere Höhe")
 	print("Zug | Spiegel ",mirror," | Messpunkte ",cases.size())
 
+func collisions(mirror: bool) -> void:
+	for i in [0,1]:
+		start(0,mirror)
+		var actor := traffic()[i]
+		actor.move(319.0/36,0)
+		var at := actor.bounds.get_center()
+		if i==1:
+			at.x = actor.bounds.position.x-drive.footprint.end.x+0.12
+			at.z = 0
+		var pose := Transform3D(Basis.IDENTITY,actor.transform*at)
+		if i==1:
+			check(not actor._traffic(pose.origin,actor.triangles),"Wagenmitte liegt noch vor der Lok")
+			var behind := pose.translated(actor.basis.x*-0.4)
+			check(not actor.touches(behind,drive.footprint),"Abstand zur Lok")
+		elif actor.get_child_count():
+			check(actor.get_child(0).mesh.surface_get_array_index_len(0)==116*3,"Traktor ohne Kontaktplatte")
+		check(actor.touches(pose,drive.footprint),"Fahrzeugkontakt %d" % i)
+		check(not actor.touches(pose.translated(Vector3.UP*7),drive.footprint),"Andere Ebene")
+		var car := drive.car
+		car.transform = pose.translated(Vector3.UP*car.height)
+		car.systems.shield_until = 0
+		drive.race.state = Race.FREE
+		drive.level.clock = 318.0/36
+		advance(1)
+		check(actor.hits==1 and car.systems.explosions==1 and drive.returning!=null,"Explosion bei Kontakt %d" % i)
+		var field := preload("../tracks/field.gd").new()
+		field.setup(drive.level,drive.fleet,0,false,2)
+		field.cars[1].position = actor.transform*actor.bounds.get_center()
+		field.hazards(drive.level,drive.weather,drive.trails,1)
+		check(field.effects[1].returning!=null,"Gegner nach Treffer %d" % i)
+
 func run() -> void:
 	drive = Drive.new()
 	root.add_child(drive)
@@ -114,6 +145,12 @@ func run() -> void:
 	vent_clock()
 	for mirror in [false,true]:
 		train_contacts(mirror)
+		collisions(mirror)
+		await process_frame
+	drive.queue_free()
+	await process_frame
+	if DisplayServer.get_name()!="headless":
+		OS.delay_msec(350)
 		await process_frame
 	print("Streckenereignisse | Fehler ",failures)
 	quit(0 if failures==0 else 1)

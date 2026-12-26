@@ -37,11 +37,25 @@ func voices(fx: Effects) -> void:
 	fx.road_contact(1,100,true)
 	check(fx.squeal.stream==fx.bank.samples[3] and is_equal_approx(fx.squeal.volume_linear,0.5),"Schotter")
 	check(fx.rolling[0].volume_linear<0.001 and is_equal_approx(fx.rolling[1].volume_linear,0.375),"Rollkanal")
-	for code in [2,3,6,7,8]:
+	var unique := {}
+	for code in [2,3,4,5,6,9]:
+		fx.road_contact(code,100,false)
+		check(fx.terrain.playing and fx.terrain.volume_linear>0,"Rollgeräusch %d" % code)
+		check(fx.rolling[1].volume_linear<0.001,"Kein Schotter auf %d" % code)
+		var clip := fx.terrain.stream as AudioStreamWAV
+		if clip:
+			unique[hash(clip.data)] = true
+			check(clip.loop_end==66150 and clip.loop_mode==AudioStreamWAV.LOOP_FORWARD,"Nahtlose Schleife")
+		fx.road_contact(code,120,true)
+		check(fx.squeal.playing==(code!=6),"Rutschgeräusch %d" % code)
+	check(unique.size()==6,"Sechs verschiedene Rollgeräusche")
+	fx.road_contact(7,100,true)
+	check(fx.squeal.stream==fx.bank.samples[2] and fx.rolling[0].volume_linear>0,"Fester Untergrund")
+	for code in [6,8]:
 		fx.road_contact(code,120,true)
 		check(not fx.squeal.playing,"Stummer Belag %d" % code)
 	fx.road_contact(9,80,true)
-	check(fx.squeal.playing and fx.squeal.stream==fx.bank.samples[6],"Schnee")
+	check(fx.squeal.playing and fx.squeal.stream==fx.textures[9],"Eis")
 	fx.muted = true
 	fx.road_contact(1,100,true)
 	check(not fx.squeal.playing and fx.rolling[1].volume_linear<0.001,"Pause")
@@ -49,6 +63,30 @@ func voices(fx: Effects) -> void:
 	fx.road_contact(0,100,true)
 	fx.road_contact(-1,100,true)
 	check(not fx.squeal.playing and fx.rolling[0].volume_linear<0.001,"Flug")
+
+func rivals(fx: Effects) -> void:
+	var field := Effects.Field.new()
+	field.setup(drive.level,drive.fleet,0,false,2)
+	fx.motor(drive.fleet,0)
+	fx.rivals(drive.fleet,field)
+	for i in range(1,6):
+		field.cars[i].position = drive.car.position+Vector3.RIGHT*[0,0,42.1875,85,5,10][i]
+		field.bodies[i].velocity = Vector3.FORWARD*20
+		field.effects[i].flight.codes[0] = 12
+		field.effects[i].slip_time = 0.1
+	field.effects[4].airtime = 1
+	field.effects[5].flat = 1
+	fx.mix_motors(drive.car,field,false)
+	check(fx.skids[1].playing and fx.skids[2].playing,"Zwei rutschende Gegner")
+	check(is_equal_approx(fx.skids[1].volume_linear*0.5,fx.skids[2].volume_linear),"Entfernung")
+	check(not fx.skids[3].playing and not fx.skids[4].playing and not fx.skids[5].playing,"Ferne, Flug und platt")
+	fx.mix_motors(drive.car,field,false,1.0/36,3)
+	check(fx.skids[3].playing and not fx.skids[1].playing and fx.terrain.stream==fx.textures[2],"Zielkamera")
+	fx.muted = true
+	check(not fx.skids[3].playing and not fx.terrain.playing,"Alle Reifen stumm")
+	fx.muted = false
+	fx.motor(drive.fleet,0)
+	check(fx.skids.size()==1,"Zeitrennen")
 
 func slip() -> void:
 	var car := drive.car
@@ -73,9 +111,11 @@ func mixer(fx: Effects) -> void:
 	var capture_pcm := AudioEffectCapture.new()
 	AudioServer.add_bus_effect(index,capture_pcm)
 	AudioServer.set_bus_mute(index,true)
-	for voice in [fx.rolling[1],fx.squeal]:
+	for id in [0,1,2,3,4,5,6,9]:
+		var code := maxi(id,1)
+		var voice := fx.terrain if id>1 else (fx.squeal if id else fx.rolling[1])
 		voice.bus = "TyreTest"
-		fx.road_contact(1,100,true)
+		fx.road_contact(code,100,true)
 		OS.delay_msec(150)
 		var frames := capture_pcm.get_buffer(capture_pcm.get_frames_available())
 		var peak := 0.0
@@ -106,6 +146,7 @@ func run() -> void:
 	if drive.fx:
 		mixer(fx)
 	slip()
+	rivals(fx)
 	for track in [0,6]:
 		drive.choose(track)
 		drive.spawn(3+6)

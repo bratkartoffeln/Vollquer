@@ -49,6 +49,12 @@ func gauge(drive: Drive) -> void:
 		fx.muted = true
 		check(not fx.gauge.playing,"Stumm")
 		fx.muted = false
+	fx.scrape_rail(20)
+	check(fx.scrape.playing,"Streifkontakt")
+	for kind in [302,304]:
+		fx.hazard_sound(Vector3.ZERO,kind)
+		check(fx.impacts.back().stream==fx.hits.get("funnel" if kind==302 else "rumble"),"Hindernis")
+		check(fx.impacts.back().stream.mix_rate==11025 and fx.impacts.back().pitch_scale==1,"Originaltempo")
 	fx.landing(Vector3.ZERO,-3)
 	check(fx.impacts.back().stream==fx.hits.get("landing"),"Landung")
 	fx.restart_sound(Vector3.ZERO)
@@ -78,6 +84,19 @@ func run() -> void:
 			drive.choose(i,mirror)
 			mixer.bind(drive,drive.level)
 			check(mixer.voices.size()==[14,8,16,33,6,14,14][i],"Anzahl Tonquellen")
+			check(mixer.accents.size()==[0,1,0,0,3,0,1][i],"Zusätzliche Tonquellen")
+			for name in mixer.accents:
+				var source := mixer.accents[name]
+				var p := source.locations[0]
+				var listeners := PackedVector3Array([Vector3(p.x,0,p.y)])
+				source.mix(listeners,false,0)
+				check(source.player.playing and source.player.volume_linear>0,"Zusatzton "+name)
+				if not source.loop:
+					source.player.stop()
+					source.mix(listeners,false,1)
+					check(not source.player.playing,"Kein Dauerton "+name)
+				source.mix(listeners,true,2)
+				check(not source.player.playing,"Stumm "+name)
 			var moving := 0
 			for j in mixer.voices.size():
 				var player := mixer.voices[j]

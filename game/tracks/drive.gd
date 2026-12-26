@@ -73,6 +73,14 @@ var seat := 0
 func rail_sound(at: Vector3, closing: float) -> void:
 	if fx:
 		fx.rail(at-car.position,closing)
+		if at==car.position:
+			var speed := car.linear_velocity.slide(Vector3.UP).length()
+			fx.scrape_rail(sqrt(maxf(0,speed*speed-closing*closing)))
+
+func hazard_sound(at: Vector3, kind: int) -> void:
+	if fx:
+		var listener := race.field.cars[race.focus].position if race.field and race.focus>0 else car.position
+		fx.hazard_sound(at-listener,kind)
 
 func pressed(at: Vector3, released: bool) -> void:
 	if fx:
@@ -157,10 +165,16 @@ func choose(i: int, mirror := false) -> bool:
 	level = next
 	level.course_index = i
 	level.setup_surfaces(i)
+	if i==0:
+		for actor in level.actors:
+			actor.canadian_traffic()
 	level.setup_layers(i)
 	if preferences:
 		preferences.graphics(get_viewport(),level.paint,trails)
+	trails.cones.clear()
 	for actor in level.actors:
+		if actor.kind==154:
+			trails.cones.append(actor)
 		actor.rolling_rock = i==5 and actor.kind==300
 		if actor.kind in [150,152,153,154]:
 			actor.grid = level.surface_grid
@@ -624,6 +638,8 @@ func _advance_flight(dt: float) -> void:
 
 func _strike(funnel: Moving = null) -> void:
 	tornado = funnel
+	if fx and funnel:
+		fx.hazard_sound(Vector3.ZERO,302)
 	var grade := car.handling.grade if car.handling else Vector2(-car.rotation.x,-car.rotation.z)
 	car.flight.strike(car.rotation.y,car.angular_velocity.y,grade,tornado!=null)
 	drop = car.flight.rate
@@ -635,6 +651,8 @@ func _strike(funnel: Moving = null) -> void:
 
 func _avalanche(actor: Moving) -> void:
 	snow = actor
+	if fx:
+		fx.hazard_sound(Vector3.ZERO,actor.kind)
 	last_snow = actor.position
 	stunt_yaw = car.rotation.y
 	stunt_time = 0
@@ -1116,7 +1134,7 @@ func _process(dt: float) -> void:
 			ambience.mix(listeners,fx.muted,weather.enabled,level.clock)
 		var ghost_visible := is_instance_valid(race.ghost) and race.ghost.visible
 		fx.ghost_sound(race.ghost.position-car.position if ghost_visible else Vector3.ZERO,ghost_visible)
-		fx.mix_motors(car,race.field,returning!=null)
+		fx.mix_motors(car,race.field,returning!=null,dt,race.focus)
 		fx.update(car,dt,returning!=null and returning.water,not returning and jump<0 and not flipping and not snow)
 	hud.hazard = ""
 	if weather.mist.obscured(car.position):

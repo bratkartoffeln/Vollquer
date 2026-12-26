@@ -66,6 +66,12 @@ func _initialize() -> void:
 		quit(1)
 		return
 	save(sparks,"res://assets/sparks.res")
+	var warnings := preload("../tracks/trails.gd").cone_masks()
+	if not warnings:
+		printerr("Warnlampen fehlen")
+		quit(1)
+		return
+	save(warnings,"res://assets/cones.res")
 	var tyres := preload("../tracks/tyre_bank.gd").new()
 	if not tyres.read_file(args[0].path_join("tyres.vqa")):
 		printerr("Reifengeräusche fehlen oder sind ungültig")

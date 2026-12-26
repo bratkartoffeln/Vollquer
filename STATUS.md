@@ -138,6 +138,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.78 · USA-Steine](reports/0.0.78/README.md) prüft alle elf verschiebbaren Steine vor dem Anstoß und nach dem Ausrollen. Alle 22 Anstöße einschließlich Spiegelrichtung bestehen die Prüfung auf Gegenimpuls, Abprallen und Bodenauflage.
 
+[0.0.79 · Warnlichter und Verkehr](reports/0.0.79/README.md) ergänzt die Lichtmasken der Hütchen, die Kontakte mit Traktor und Lokfront, Geländenähte und belagabhängige Geräusche. Die [Tonliste](reports/0.0.79/tondateien.csv) kennzeichnet die eigenen Zuordnungen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

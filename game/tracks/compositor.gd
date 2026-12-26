@@ -7,6 +7,7 @@ const ASPECT := 1.2
 const STAR := 56
 const RECOVERY := 57
 const LAMP := 58
+const WARNING := 66
 const UV := [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]
 
 class Layer:
