@@ -23,6 +23,7 @@ var center := Vector2.ZERO
 var zoom := 1.0
 var rivals := PackedVector2Array()
 var bomb := -1
+var focused := -1
 var marker := Vector2.ZERO
 var yaw := 0.0
 
@@ -78,6 +79,8 @@ func _draw() -> void:
 		draw_rect(Rect2(268,68,150,13),Color("354753"))
 		draw_rect(Rect2(268,68,1.5*charge,13),GOLD)
 	for i in rivals.size():
+		if i==focused:
+			draw_circle(rivals[i],7.5,GOLD)
 		draw_circle(rivals[i],5.5,INK)
 		draw_circle(rivals[i],4,Color("ff5137") if bomb==i else MINT)
 	var heading := Vector2.UP.rotated(-yaw)

@@ -8,6 +8,8 @@ const Field = preload("field.gd")
 const Instruments = preload("instruments.gd")
 var field: Field
 var age := 0.0
+var start_time := 0.0
+var replay := true
 
 func setup(data: Instruments) -> void:
 	if data.results and not texture:
@@ -21,7 +23,16 @@ static func clock(seconds: float) -> String:
 
 func reveal(row: int) -> int:
 	# The Windows renderer uncovers a 320-pixel strip from the left.
-	return clampi((floori(age*36+1e-6)-33*row)*10,0,320)
+	var tick := floori(age*36+1e-6)
+	var start := 0
+	for j in row+1:
+		var arrival := field.finish_times[field.order[j]]
+		if arrival<0 and not field.racers.is_empty():
+			return 0
+		start = maxi(start,ceili((arrival-start_time)*36-1e-6))
+		if j<row:
+			start += 33
+	return clampi((tick-start)*10,0,320)
 
 func part(canvas: CanvasItem, x: int, y: int, src: Rect2, limit := 320) -> void:
 	if x>=limit:
@@ -32,7 +43,8 @@ func part(canvas: CanvasItem, x: int, y: int, src: Rect2, limit := 320) -> void:
 
 func draw(canvas: CanvasItem) -> void:
 	part(canvas,0,1,Rect2(0,336,320,24))
-	part(canvas,0,584,Rect2(0,360,320,12))
+	if replay:
+		part(canvas,0,584,Rect2(0,360,320,12))
 	for row in field.order.size():
 		var limit := reveal(row)
 		if not limit:

@@ -6,6 +6,7 @@ extends Resource
 @export var masks: Image
 @export var laurels: Image
 @export var results: Image
+@export var cameras := PackedFloat32Array()
 @export var digit_widths: PackedByteArray
 @export var tables: Array[Image] = []
 @export var fills: PackedByteArray
@@ -16,11 +17,13 @@ func read_file(path: String) -> bool:
 		return false
 	var version := file.get_buffer(4).get_string_from_ascii()
 	var size := 4+560+112+32+1024*512+7*(1+256*256*3)
-	if version in ["VQP2","VQP3"]:
+	if version in ["VQP2","VQP3","VQP4"]:
 		size += 267*84
-	if version=="VQP3":
+	if version in ["VQP3","VQP4"]:
 		size += 12+320*384
-	if version not in ["VQP1","VQP2","VQP3"] or file.get_length()!=size:
+	if version=="VQP4":
+		size += 140
+	if version not in ["VQP1","VQP2","VQP3","VQP4"] or file.get_length()!=size:
 		return false
 	windows = file.get_buffer(560).to_int32_array()
 	positions = file.get_buffer(112).to_int32_array()
@@ -32,16 +35,22 @@ func read_file(path: String) -> bool:
 		fills.append(file.get_8())
 		tables.append(Image.create_from_data(256,256,false,Image.FORMAT_RGB8,file.get_buffer(256*256*3)))
 	laurels = null
-	if version in ["VQP2","VQP3"]:
+	if version in ["VQP2","VQP3","VQP4"]:
 		laurels = Image.create_from_data(267,84,false,Image.FORMAT_R8,file.get_buffer(267*84))
 	results = null
 	digit_widths.clear()
-	if version=="VQP3":
+	if version in ["VQP3","VQP4"]:
 		digit_widths = file.get_buffer(12)
 		for w in digit_widths:
 			if w<1 or w>16:
 				return false
 		results = Image.create_from_data(320,384,false,Image.FORMAT_R8,file.get_buffer(320*384))
+	cameras.clear()
+	if version=="VQP4":
+		cameras = file.get_buffer(140).to_float32_array()
+		for value in cameras:
+			if not is_finite(value):
+				return false
 	return true
 
 func rect(slot: int) -> Rect2:

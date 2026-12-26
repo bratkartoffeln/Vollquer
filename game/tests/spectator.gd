@@ -1,0 +1,110 @@
+extends "res://tests/course.gd"
+const Drive = preload("../tracks/drive.gd")
+const Race = preload("../tracks/competition.gd")
+var drive: Drive
+var race: Race
+
+func snap(name: String) -> void:
+	if not folder.is_empty():
+		await process_frame
+		await process_frame
+		capture(name)
+
+func place(i: int, seconds: float) -> void:
+	var field := race.field
+	var racer := field.racers[i]
+	racer.laps = race.laps-1
+	racer.last_probe = racer.count-1
+	racer.quarters = 3
+	field.race_clock = seconds
+	field.time_left = 0
+	field._observe(i,PackedInt32Array([0,0,racer.last_probe,racer.last_probe]),true,false)
+	field._rank(false)
+	if i==0:
+		race.time = seconds
+		race.finish()
+
+func advance(seconds: float) -> void:
+	race.finish_age = seconds-race.time
+	race.field.race_clock = seconds
+	drive._physics_process(1.0/120)
+	drive._process(0)
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size():
+		folder = args[0]
+	drive = Drive.new()
+	root.add_child(drive)
+	drive.set_physics_process(false)
+	race = drive.race
+	race.skill = 0
+	race.track = 0
+	race.slot = 0
+	race.start()
+	var field := race.field
+	var board := drive.hud.panel.board
+	check(drive.hud.panel.instruments.cameras.size()==35,"Sieben Kamerapositionen und Blickwinkel")
+	for pair in [[2,160.194],[1,160.478],[3,161.47],[5,162.457],[0,164.81]]:
+		place(pair[0],pair[1])
+	advance(168.10)
+	check(race.focus<0 and race.show_finish(),"Erst der eigene Zieleinlauf")
+	advance(168.15)
+	check(race.focus==4 and drive.watched==4 and drive.hud.focused==4,"Frontansicht und Kartenmarkierung")
+	var rival := field.cars[4]
+	check((drive.camera.position-rival.position).dot(-rival.basis.z)>0,"Kamera vor dem Wagen")
+	check(drive.camera.basis.z.dot(-rival.basis.z)>0.5,"Blick gegen die Fahrtrichtung")
+	# Let the AI actually drive while the player's clock stays stopped.
+	var before := rival.position
+	for tick in 720:
+		drive._physics_process(1.0/120)
+	drive._process(0)
+	check(rival.position.distance_to(before)>10 and race.time==164.81,"Weiterfahrt im Hintergrund")
+	check(board.reveal(4)==320 and board.reveal(5)==0,"Fünf gewertete Zeiten")
+	await snap("front")
+	place(4,175.862)
+	advance(175.862)
+	check(race.focus<0 and board.reveal(5)==0,"Hohe Kamera beim letzten Zieleinlauf")
+	advance(176.27)
+	check(board.reveal(5)>0 and board.reveal(5)<320,"Verspätete Zeile läuft ein")
+	await snap("einlauf")
+	advance(177)
+	check(board.reveal(5)==320 and field.order==[2,1,3,5,0,4],"Vollständige Wertung")
+	race.input_key(KEY_J)
+	check(race.focus<0 and race.state==Race.GRID,"Neustart")
+	race.mode = Race.CUP
+	race.start()
+	place(0,120)
+	advance(124)
+	check(race.focus==1 and not race.cup_scored and race.points[0]==0,"Noch keine Punkte")
+	race.field.order.assign([0,3,1,2,4,5])
+	race._update_focus(20.0/36)
+	check(race.focus==1,"Kurzer Platzwechsel")
+	race._update_focus(1.0/36)
+	check(race.focus==3,"Dauerhafter Platzwechsel")
+	place(3,125)
+	advance(125)
+	check(race.focus==1,"Direkter Wechsel nach Zieldurchfahrt")
+	place(1,126)
+	place(2,126)
+	place(5,126)
+	advance(126)
+	check(race.focus==4 and board.reveal(5)==0,"Drei Wagen im gleichen Schritt")
+	place(4,130)
+	advance(130)
+	advance(132)
+	check(race.focus<0 and race.cup_scored and race.points==[10,4,3,6,1,2],"Einmalige Punkte nach Reihenfolge")
+	check(not board.field,"Punktestand statt Zwischenstand")
+	await snap("punkte")
+	race.mode = Race.SINGLE
+	race.start()
+	for i in [3,4,1,2,5,0]:
+		place(i,140)
+	advance(144)
+	check(race.focus<0 and race.results_view(),"Letzter Spieler direkt zur Zielkamera")
+	drive.queue_free()
+	await process_frame
+	if not folder.is_empty():
+		OS.delay_msec(300)
+	print("Zielkameras | Fehler ",failures)
+	quit(1 if failures else 0)

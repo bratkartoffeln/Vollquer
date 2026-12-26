@@ -879,7 +879,7 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 			if tick%4==0 and effect.returning.sparkling():
 				trails.recovery(node.transform,box)
 			continue
-		if weather.enabled and guard[i]<=0 and node.visible and effect.airtime<=0 and effect.flight.jump<0:
+		if finish_times[i]<0 and weather.enabled and guard[i]<=0 and node.visible and effect.airtime<=0 and effect.flight.jump<0:
 			if weather.hit(node.transform,box):
 				react(i,301 if weather.bolt else 305)
 			else:

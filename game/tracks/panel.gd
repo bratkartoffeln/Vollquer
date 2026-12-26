@@ -31,6 +31,7 @@ var blink := 0
 var phase := 0.0
 var charged := true
 var free_drive := false
+var show_points := false
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -142,7 +143,7 @@ func lap_seconds(row: int) -> float:
 	return completed_times[i] if i<completed_times.size() else lap_time
 
 func _indexed() -> void:
-	if board.field:
+	if board.field and board.texture:
 		board.draw(self)
 		return
 	var data := instruments
@@ -182,7 +183,7 @@ func _indexed() -> void:
 		draw_texture_rect_region(laurels,dest,Rect2((rank-1)*89,0,89,84))
 
 func _draw() -> void:
-	if not sheet:
+	if not sheet or show_points:
 		return
 	if paint:
 		_indexed()

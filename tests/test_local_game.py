@@ -14,7 +14,9 @@ from tools import import_overlay, local_game
 class LocalGameTests(unittest.TestCase):
     @patch.object(import_overlay, "panel_indices", return_value=(bytes(1024*512), None))
     def test_instrument_table_preserves_background_and_fill(self, _indices):
-        exe = bytearray(0x96510)
+        exe = bytearray(0x96cd0+420)
+        views = [struct.pack("<5f", 20000+i, 300, 24000, 0.9, i) for i in range(7)]
+        exe[0x96cd0:] = b"".join(row+bytes(40) for row in views)
         exe[0x96110:0x96340] = struct.pack("<4i", 0, 0, 1, 1)*35
         struct.pack_into("<4i", exe, 0x96140, 0, 72, 157, 130)
         with tempfile.TemporaryDirectory() as temp:
@@ -34,8 +36,9 @@ class LocalGameTests(unittest.TestCase):
             (Path(temp)/"N_sysg_2.pic").write_bytes(pic)
             with patch.object(import_overlay, "results_sheet", return_value=bytes(12+320*384)):
                 data = import_overlay.instrument_data(Path(temp), exe, ["ice"])
-            self.assertEqual(data[:4], b"VQP3")
-            data = data[:-12-320*384]
+            self.assertEqual(data[:4], b"VQP4")
+            self.assertEqual(data[-140:], b"".join(views))
+            data = data[:-140-12-320*384]
             badges = data[-267*84:]
             self.assertEqual(badges[:267:89], bytes([1, 2, 3]))
             self.assertEqual(badges[-179::89], bytes([4, 5, 6]))
@@ -50,6 +53,12 @@ class LocalGameTests(unittest.TestCase):
             (path/"Ice.pan").write_bytes(pan)
             with self.assertRaisesRegex(ValueError, "Turbofarbe"):
                 import_overlay.instrument_data(Path(temp), exe, ["ice"])
+
+    def test_result_cameras_reject_missing_and_invalid_records(self):
+        with self.assertRaisesRegex(ValueError, "Unvollständige Zielkamera"):
+            import_overlay.result_cameras(b"")
+        with self.assertRaisesRegex(ValueError, "Ungültige Zielkamera"):
+            import_overlay.result_cameras(bytes(0x96cd0+420))
 
     def test_result_strips_keep_indices_and_read_bottom_up_corners(self):
         def letters(height):
