@@ -157,8 +157,7 @@ func spawn(i: int) -> void:
 	else:
 		stock = data.lookup("cars","V0%d" % (model+1)).value
 	if fx:
-		if fleet.rules:
-			fx.motor(fleet.sounds,model-3)
+		fx.motor(fleet,model-3)
 		fx.explosions = 0
 		fx.launches = 0
 		fx.stamps.clear()
@@ -638,10 +637,23 @@ func _camera_step(dt: float) -> void:
 		contact = restored_at
 	camera.advance(dt,level,contact,yaw,car.position.y-car.height,nose,kmh,race.state==Competition.GRID,returning!=null)
 
+func _rev(dt: float) -> void:
+	if not car.handling or returning or overview or inspect_car or not car.visible:
+		return
+	if race.state not in [Competition.GRID,Competition.RUNNING,Competition.FREE]:
+		return
+	var gas := Input.get_action_strength("accelerate")
+	if seat:
+		gas = float(Input.is_physical_key_pressed(KEY_W if seat==1 else KEY_UP))
+	var speed := flight_velocity.length() if jump>=0 else car.classic_speed()
+	var free := race.state==Competition.GRID or jump>=0 or flipping
+	car.handling.rev(dt,speed,gas,free,car.skidding and not free,car.reversing)
+
 func _physics_process(dt: float) -> void:
 	if not car:
 		return
 	_camera_step(dt)
+	_rev(dt)
 	if not race.step(dt):
 		return
 	if race.eliminated_time >= 0 and race.state == Competition.RUNNING and not car.visible:
@@ -811,6 +823,7 @@ func _process(dt: float) -> void:
 		level.paint.set_shader_parameter("mist",weather.fog)
 		level.update_layers()
 		fx.muted = overview or inspect_car or race.state in [Competition.PAUSED,Competition.RESULTS,Competition.MENU]
+		fx.mix_motors(car,race.field,returning!=null)
 		fx.update(car,dt,returning!=null and returning.water,not returning and jump<0 and not flipping and not snow)
 	hud.hazard = ""
 	if weather.fog > 0.65:
@@ -820,7 +833,7 @@ func _process(dt: float) -> void:
 	if returning and returning.released:
 		hud.speed = 0
 	elif car.handling and jump<0:
-		hud.speed = roundi(absf(car.classic_speed())*3.6)
+		hud.speed = int(absf(car.classic_speed())*3.6)
 	else:
 		hud.speed = roundi((flight_velocity if jump>=0 else car.linear_velocity).length()*3.6)
 	hud.charge = roundi(car.systems.energy)
@@ -845,6 +858,6 @@ func _process(dt: float) -> void:
 			panel.warning = -1
 		panel.reverse = car.reversing
 		panel.high = car.gear == 2 if car.handling else hud.speed >= 100
-		panel.rpm = clampf(car.rpm/7500.0,0,1)
+		panel.rpm = car.handling.dial/270 if car.handling else clampf(car.rpm/7500.0,0,1)
 		panel.effects(camera,car.systems.crash_position,-1 if car.visible or (returning and returning.water) else car.systems.tick-car.systems.exploded_at,weather.spray)
 	hud.queue_redraw()

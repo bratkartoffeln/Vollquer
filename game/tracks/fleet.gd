@@ -23,6 +23,51 @@ var rules: Rules
 var names := PackedStringArray(NAMES)
 var paints: Array[Material] = []
 var sounds: Array[AudioStreamWAV] = []
+var engine_curves: Array[PackedByteArray] = []
+
+static func valid_curve(curve: PackedByteArray) -> bool:
+	if curve.size()!=800:
+		return false
+	for value in curve:
+		if value>100:
+			return false
+	return true
+
+func decode_motors(raw: PackedByteArray) -> bool:
+	if raw.size()<4 or raw.slice(0,4).get_string_from_ascii()!="VQM1":
+		return false
+	var offset := 4
+	var profiles: Array[PackedByteArray] = []
+	var samples: Array[AudioStreamWAV] = []
+	for i in 11:
+		if offset+800>raw.size():
+			return false
+		var curve := raw.slice(offset,offset+800)
+		if not valid_curve(curve):
+			return false
+		profiles.append(curve)
+		offset += 800
+		for mode in 2:
+			if offset+8>raw.size():
+				return false
+			var size := raw.decode_u32(offset)
+			var end := raw.decode_u32(offset+4)
+			offset += 8
+			if size<2 or size>65536 or end not in [size,size-1] or offset+size>raw.size():
+				return false
+			var sample := AudioStreamWAV.new()
+			sample.format = AudioStreamWAV.FORMAT_8_BITS
+			sample.mix_rate = 22050
+			sample.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			sample.loop_end = end
+			sample.data = raw.slice(offset,offset+size)
+			samples.append(sample)
+			offset += size
+	if offset!=raw.size():
+		return false
+	engine_curves = profiles
+	sounds = samples
+	return true
 
 var return_curve := PackedByteArray()
 
@@ -96,6 +141,7 @@ func native_fleet() -> bool:
 		handling.acceleration_scales.append(template.acceleration_scale)
 		handling.speed_scales.append(template.speed_scale)
 		names[i] = template.display_name
+		engine_curves.append(template.engine_curve if valid_curve(template.engine_curve) else PackedByteArray())
 		sounds.append(template.idle)
 		sounds.append(template.revs)
 		for title in ["Body","FrontLeft","FrontRight","RearLeft","RearRight"]:
@@ -127,6 +173,9 @@ func load_file() -> bool:
 	if not file or file.get_length() < 8 or file.get_buffer(4).get_string_from_ascii() != "VQC1" or file.get_32() != 2:
 		return false
 	physical = handling.load_file(path.get_base_dir().path_join("handling.vqh"))
+	var motors := path.get_base_dir().path_join("motors.vqa")
+	if FileAccess.file_exists(motors) and FileAccess.get_size(motors)<=1500000:
+		decode_motors(FileAccess.get_file_as_bytes(motors))
 	var steering := path.get_base_dir().path_join("steering.vqa")
 	if physical and FileAccess.file_exists(steering):
 		if FileAccess.get_size(steering)!=132:

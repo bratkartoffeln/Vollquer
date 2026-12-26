@@ -203,6 +203,44 @@ def effect_sound(data):
     return out.getvalue()
 
 
+ENGINE_FOLDERS = ("COOPER", "PORSCHE", "JEEP", "Cop", "Mustang", "School",
+                  "Van", "VW", "Truck", "Dodge", "Nascar")
+
+
+def engine_sample(data):
+    """Signed 8-bit PCM. The Windows loader treats the two loop ends differently."""
+    if data.startswith(b"RIFF"):
+        with wave.open(io.BytesIO(data), "rb") as src:
+            if (src.getnchannels(), src.getsampwidth(), src.getframerate()) != (1, 1, 22050):
+                raise ValueError("Unbekanntes Motorformat")
+            size = end = src.getnframes()
+            pcm = src.readframes(size)
+    elif data.startswith(b"GF1PATCH110") and len(data)>335 and data[294]&7 == 6:
+        size, start, end, rate = struct.unpack_from("<3IH", data, 247)
+        if (start, end, rate) != (0, size-1, 22050):
+            raise ValueError("Unbekannte Motorschleife")
+        pcm = data[335:]
+    else:
+        raise ValueError("Unbekanntes Motorinstrument")
+    if len(pcm) != size or not 1 < size <= 65536:
+        raise ValueError("Ungültige Motorlänge")
+    return struct.pack("<II", size, end)+bytes(x ^ 128 for x in pcm)
+
+
+def engine_bank(original):
+    out = bytearray(b"VQM1")
+    for folder in ENGINE_FOLDERS:
+        source = original / "CARS" / folder / "SOUND"
+        profile = (source / "ENGINE.INF").read_bytes()
+        if len(profile) != 800 or max(profile) > 100:
+            raise ValueError(f"Unbekannte Motorkurve {folder}")
+        out.extend(profile)
+        for mode in range(2):
+            path, = source.glob(f"0{mode}_a.*")
+            out.extend(engine_sample(path.read_bytes()))
+    return bytes(out)
+
+
 def tyre_sample(data):
     """Single signed 8-bit loop from a retail XI or GF1 instrument."""
     if len(data) > 65536:
@@ -274,6 +312,7 @@ def game_assets(original, output, moves=None, game=None):
         raise ValueError("Unbekannte KI-Profile")
     updates[output / "drivers.vqa"] = struct.pack("<42f", *values)
     sounds = original / "GENERAL" / "SOUND"
+    updates[output / "motors.vqa"] = engine_bank(original)
     updates[output / "tyres.vqa"] = tyre_bank(sounds, exe)
     updates[output / "boost.wav"] = (sounds / "Boost/00_boost.wav").read_bytes()
     updates[output / "splash.wav"] = effect_sound((sounds / "COLL/05_wadea.pat").read_bytes())

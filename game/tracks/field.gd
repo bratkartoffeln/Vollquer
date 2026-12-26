@@ -49,6 +49,7 @@ class Reaction:
 	var driver: Driver
 	var spare_turbo: Driver.Turbo
 	var braking := false
+	var slip_time := 0.0
 	var section := -999
 	var mask := 0
 	var zone := 0
@@ -251,6 +252,16 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 		var node := cars[i]
 		guard[i] -= dt
 		var effect := effects[i]
+		if effect.driver and not effect.returning:
+			var driver := effect.driver
+			var flying := effect.flight.jump>=0 or effect.airtime>0
+			var traction := driver.motor.surfaces[driver.surface]*driver.motor.rows[driver.motor.slot][0]*9.81
+			effect.slip_time = maxf(0,effect.slip_time-dt)
+			if not flying and driver.motor.pull>=traction:
+				effect.slip_time = 30.0/72
+			if effect.braking:
+				effect.slip_time = 10.0/72
+			driver.motor.rev(dt,speed[i],driver.throttle,flying,effect.slip_time>0 and not flying)
 		if effect.returning:
 			_return_step(i,car,dt)
 			continue
@@ -426,6 +437,7 @@ func _crash(i: int, water := false) -> void:
 	effect.airtime = 0
 	effect.flat = 0
 	effect.braking = false
+	effect.slip_time = 0
 	effect.snow = null
 	if effect.driver:
 		effect.driver.turbo.interrupt()

@@ -58,6 +58,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.38 · Reifengeräusche und Spuren](reports/0.0.38/README.md) nutzt zwei Rollkanäle und fünf Rutschgeräusche aus dem Archiv. Der Belag unter dem linken Hinterrad, die Geschwindigkeit und der Schlupf steuern die Wiedergabe. Die Tonhöhen wurden in Kanada und Japan mit der Windows-Fassung verglichen. Die räumliche Mischung der Gegner bleibt offen.
 
+[0.0.39 · Motoren und Drehzahlmesser](reports/0.0.39/README.md) verbindet beide Motorinstrumente je Wagen mit der Drehzahl, dem Gang und dem Schlupf. Die Lautstärke der fünf Gegner folgt dem Abstand zum Spieler. Die Kurven und die 22 Tonaufnahmen bleiben lokal bearbeitbar. Die Gesamtlautstärke und der Schlupf der Gegner sind angenähert.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

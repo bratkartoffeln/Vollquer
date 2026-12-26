@@ -31,7 +31,7 @@ func _initialize() -> void:
 		return
 	save(tyres,"res://assets/tyres.res")
 	var fleet := Fleet.new()
-	if not fleet.load_file() or not fleet.physical or rules.drivers.size()!=42:
+	if not fleet.load_file() or not fleet.physical or rules.drivers.size()!=42 or fleet.sounds.size()!=22:
 		quit(1)
 		return
 	rules.bus_reference = fleet.handling.rows[5].duplicate()
@@ -84,8 +84,11 @@ func vehicle(fleet: Fleet, i: int) -> void:
 	car.display_name = Fleet.NAMES[i]
 	car.name = car.display_name.replace(" ","")
 	var row := fleet.handling.rows[i]
-	car.idle = load("res://assets/engine_%02d_0.wav" % i)
-	car.revs = load("res://assets/engine_%02d_1.wav" % i)
+	car.engine_curve = fleet.engine_curves[i]
+	car.idle = fleet.sounds[i*2]
+	car.revs = fleet.sounds[i*2+1]
+	save(car.idle,"res://assets/engine_%02d_0.res" % i)
+	save(car.revs,"res://assets/engine_%02d_1.res" % i)
 	car.grip = row[0]
 	if not fleet.handling.steering_rows.is_empty():
 		var steering := fleet.handling.steering_rows[i]
