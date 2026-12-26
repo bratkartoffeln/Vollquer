@@ -25,7 +25,7 @@ func corner(i: int) -> void:
 	# All cars get the same turn-in point and release angle. Only send inputs.
 	for tick in 540:
 		var local := start.affine_inverse()*car.position
-		if local.z < -47:
+		if local.z < -49:
 			turning = true
 		if turning and rad_to_deg(angle_difference(car.rotation.y,heading)) > 58:
 			straightening = true
@@ -54,14 +54,14 @@ func run() -> void:
 		var row := handling.rows[i]
 		check(row.size() == 28,"Drei Kennlinien für Fahrzeug %d" % i)
 		if row.size() == 28:
-			var reverse_top := row[23]*handling.LOW_UNIT*handling.scale()
+			var reverse_top := ceilf(row[23]*handling.scale())/3.6
 			check(absf(handling.acceleration(reverse_top,false,true))<0.001,"Rückwärtsgrenze")
 			check(is_equal_approx(handling.refill_rate(),row[27]*36),"Turboladung")
-		check(absf(handling.acceleration(handling.max_speed(),true))<0.001,"Höchsttempo")
+		check(absf(handling.acceleration(ceilf(handling.max_speed()*3.6)/3.6,true))<0.001,"Höchsttempo")
 	handling.slot = 5
 	await restart()
 	var start := car.rotation.y
-	await drive_for(228,1,0)
+	await drive_for(203,1,0)
 	await drive_for(78,1,0,1)
 	await drive_for(54,1,0)
 	var angle := rad_to_deg(angle_difference(car.rotation.y,start))

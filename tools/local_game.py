@@ -174,6 +174,18 @@ def navigation(exe, name, track):
     return bytes(data)
 
 
+def race_classes(profile):
+    """Only import the selected class and the highest class available."""
+    if profile.is_file() and profile.stat().st_size == 0x597:
+        data = profile.read_bytes()
+        if len(data) == 0x597 and struct.unpack_from("<I", data)[0] == 31:
+            selected, = struct.unpack_from("<I", data, 12)
+            unlocked, = struct.unpack_from("<I", data, 0x587)
+            if selected <= unlocked <= 3:
+                return bytes((selected, unlocked))
+    return bytes(2)
+
+
 def game_assets(original, output, moves=None, game=None):
     """Read game data without launching or writing the Windows application."""
     updates = {}
@@ -183,6 +195,9 @@ def game_assets(original, output, moves=None, game=None):
     updates[output / "panel.vqf"] = overlay(original)
     exe = (original / "Blei_win.exe").read_bytes()
     updates[output / "bolt.vqb"] = physics.lightning(exe)
+    updates[output / "class.vqa"] = race_classes(original / "fun_win.btz")
+    updates[output / "pull.vqa"] = physics.rival_pull(exe)
+    updates[output / "order.vqa"] = physics.rival_order(exe)
     updates[output / "rivals.vqa"] = physics.rival_engine(exe)
     profiles = []
     for line in (original / "CARS/TEST.AIS").read_text().splitlines():

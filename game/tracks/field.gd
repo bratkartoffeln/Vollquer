@@ -9,6 +9,9 @@ const Fleet = preload("fleet.gd")
 const Level = preload("level.gd")
 const Line = preload("racing_line.gd")
 const Driver = preload("rival_driver.gd")
+const FIRST_ROW := -330*0.045
+const ROW_SPACE := 180*0.045
+const SIDE := 60*0.045
 var bodies: Array[Contact.Body] = []
 var lateral := PackedFloat32Array([0])
 var line: Line
@@ -56,8 +59,11 @@ static func vehicle(fleet: Fleet, slot: int, ghost := false) -> Node3D:
 		node.add_child(part)
 	return node
 
-func setup(level: Level, fleet: Fleet, player: int, solo: bool) -> void:
+func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0) -> void:
 	line = Line.new(level.route,level)
+	if fleet.physical:
+		fleet.handling.prepare(1 if solo else 6)
+	progress[0] = FIRST_ROW
 	models.append(player)
 	bodies.append(Contact.Body.new(fleet.footprint(player),fleet.spec(player).kg))
 	cars.append(null)
@@ -75,7 +81,7 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool) -> void:
 			profiles.clear()
 			break
 	for i in range(1,6):
-		var id: int = Fleet.ORDER[(Fleet.ORDER.find(player)+i)%Fleet.ORDER.size()]
+		var id: int = fleet.opponent(player,skill,i)
 		var rival := vehicle(fleet,id)
 		level.add_child(rival)
 		cars.append(rival)
@@ -83,9 +89,9 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool) -> void:
 		bodies.append(Contact.Body.new(fleet.footprint(id),fleet.spec(id).kg))
 		lateral.append(0)
 		order.append(i)
-		progress.append(-1.0-8.5*floorf(i/2.0))
+		progress.append(FIRST_ROW-ROW_SPACE*floorf(i/2.0))
 		speed.append(0)
-		lane.append(-2.2 if i%2 else 2.2)
+		lane.append(-SIDE if i%2 else SIDE)
 		delay.append(0)
 		guard.append(0)
 		var state := Reaction.new()
@@ -93,11 +99,28 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool) -> void:
 				and level.preferences.size()==11 and level.gate_edges.size()==level.route.size()+level.side_route.size():
 			state.driver = Driver.new()
 			state.driver.setup(fleet.handling,id,level)
+			state.driver.motor.select_class(skill)
 		else:
 			state.spare_turbo = Driver.Turbo.new()
 		effects.append(state)
 		rival.transform = line.pose(progress[i],lane[i])
 		bodies[i].pose = rival.transform
+
+func grid_pose(level: Level, side: float) -> Transform3D:
+	var last := level.route.size()-1
+	var pose := line.pose(FIRST_ROW,side)
+	if last>=0 and last<level.recovery_angles.size():
+		var basis := Basis(Vector3.UP,level.recovery_angles[last])
+		var target := level.route[0]-basis.z*FIRST_ROW+basis.x*side
+		# Follow the racing line on starts that are already curved.
+		if (target-pose.origin).slide(Vector3.UP).length()<0.75:
+			pose = Transform3D(basis,Vector3(target.x,pose.origin.y,target.z))
+	var ray := PhysicsRayQueryParameters3D.create(pose.origin+Vector3.UP*3,pose.origin-Vector3.UP*3,1)
+	var hit := level.get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit and hit.normal.y>0.45:
+		pose.origin = hit.position
+		return pose
+	return Transform3D(Basis(Vector3.UP,level.angles[0]),level.points[0]+Basis(Vector3.UP,level.angles[0]).x*side)
 
 func rating(i: int, key: int) -> float:
 	return 0.65 if profiles.is_empty() else profiles[(i-1)*6+key]
@@ -211,7 +234,9 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool) 
 		if driver:
 			driver.bearings(level,line,effect.section,effect.mask)
 			driver.aim(node.position,f,level,difficulty,speed[i])
-			target = pace*driver.motor.max_speed()/(1+0.4*(driver.curve-1))
+			# Sight already affects the throttle. A bend far ahead must
+			# not cap the speed of a car still travelling straight.
+			target = pace*(driver.motor.max_speed()+maxf(0,driver.motor.correction*0.4)+2.5)/(1+0.65*corner)
 			if effect.zone==500:
 				driver.throttle = 1
 				target = pace*driver.motor.max_speed()
@@ -235,7 +260,8 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool) 
 				var other := lane[i]+delta.dot(node.basis.x)
 				offset = -2.6 if other>0 else 2.6
 				if absf(other-lane[i]) < 2.1 and gap < 6.5:
-					target *= 1-0.72*rating(i,5)
+					var lead := speed[j] if j else car.linear_velocity.dot(f)
+					target = minf(target,maxf(0,lead+(gap-4)*rating(i,5)))
 					following = true
 		for road in line.roads:
 			var to_fork := road.lengths[0]-fposmod(d,line.length)
@@ -283,6 +309,7 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool) 
 func _crash(i: int) -> void:
 	if effects[i].driver:
 		effects[i].driver.turbo.interrupt()
+		effects[i].driver.motor.reset()
 	else:
 		effects[i].spare_turbo.interrupt()
 	effects[i].turbo = false

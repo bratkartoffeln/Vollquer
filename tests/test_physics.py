@@ -20,6 +20,28 @@ class PhysicsTests(unittest.TestCase):
             struct.pack_into("<16i", data, base+560+i*96, *curve, *curve)
         return data
 
+    def test_rival_lists_and_substitutes(self):
+        rows = [n for i in range(4) for n in range(10)]
+        data = bytearray(0x97F98) + struct.pack("<40i", *rows)
+        self.assertEqual(import_physics.rival_order(data), bytes(rows))
+        with self.assertRaises(ValueError):
+            import_physics.rival_order(data[:-1])
+        for invalid in (0, 10, -1):
+            struct.pack_into("<i", data, len(data)-4, invalid)
+            with self.assertRaises(ValueError):
+                import_physics.rival_order(data)
+
+    def test_rival_pull_in_model_order(self):
+        data = bytearray(0x98248+44)
+        struct.pack_into("<11i", data, 0x98248, *reversed(range(11)))
+        struct.pack_into("<44i", data, 0x98038, *range(-11, 33))
+        pull = struct.unpack("<44i", import_physics.rival_pull(data))
+        self.assertEqual(pull[::11], (-1, 10, 21, 32))
+        self.assertEqual(pull[10::11], (-11, 0, 11, 22))
+        struct.pack_into("<i", data, 0x98248, 0)
+        with self.assertRaises(ValueError):
+            import_physics.rival_pull(data)
+
     def test_ai_motor_and_class_multipliers(self):
         layout = import_physics.LAYOUTS[0]
         data = self.tables(layout)

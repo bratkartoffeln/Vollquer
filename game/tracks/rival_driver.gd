@@ -7,8 +7,6 @@ const Turbo = preload("turbo.gd")
 var motor := Handling.new()
 var turbo := Turbo.new()
 var profile := PackedFloat32Array()
-var high := false
-var shifting := 0.0
 var sight := 0
 var curve := 1.0
 var steering := 0.0
@@ -24,13 +22,12 @@ var origin_height := 0.0
 
 func setup(source: Handling, model: int, level: Level) -> void:
 	motor.slot = model
-	motor.rows = source.rows.duplicate()
-	if not source.rival_engine.is_empty():
-		motor.rival_engine = source.rival_engine
-		var row := source.rows[model].duplicate()
-		for j in 17:
-			row[j+2] = source.rival_engine[j]
-		motor.rows[model] = row
+	motor.rows = source.rows
+	motor.rival_pull = source.rival_pull
+	motor.rival_engine = source.rival_engine
+	motor.curves = source.curves
+	motor.field_size = source.field_size
+	motor.cpu = true
 	motor.surfaces = source.surfaces
 	motor.speed_scales = source.speed_scales
 	motor.acceleration_scales = source.acceleration_scales
@@ -122,18 +119,9 @@ func request(section: int, brake: bool, disabled: bool, ramp: bool, preference: 
 	return ramp or (sight>3 and curve<1.07+0.13*preference and absf(steering)<3+5*preference)
 
 func accelerate(dt: float, speed: float, target: float, brake: int, pace: float) -> float:
-	var threshold := motor.low_speed()
-	if speed<threshold*0.75:
-		high = false
-		shifting = 0
-	elif not high and speed>threshold*0.91:
-		shifting += dt
-		high = shifting>=0.57 or speed>threshold*1.04
-	else:
-		shifting = 0
-	var pull := motor.acceleration(absf(speed),high)*throttle
+	var pull := motor.advance(dt,speed,throttle)
 	if turbo.active:
 		pull += motor.turbo_pull(speed,turbo,true)
 	if speed>target:
 		return move_toward(speed,target,dt*(18+brake*0.2))
-	return minf(target,speed+dt*(pull*pace-0.15))
+	return minf(target,speed+dt*(minf(pull,54 if turbo.active else 51)*pace-0.15))

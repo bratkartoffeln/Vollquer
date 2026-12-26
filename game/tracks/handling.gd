@@ -10,7 +10,12 @@ var speed_scales := PackedFloat32Array()
 var acceleration_scales := PackedFloat32Array()
 
 var rival_engine := PackedFloat32Array()
-var class_speed := 1.0
+var rival_pull := PackedInt32Array()
+var correction := 0
+var field_size := 1
+var cpu := false
+var curves: Array[PackedInt32Array] = []
+var class_speed := 1.3
 var class_grip := 1.0
 
 func set_rivals(values: PackedFloat32Array) -> bool:
@@ -32,8 +37,9 @@ func set_rivals(values: PackedFloat32Array) -> bool:
 	return true
 
 func select_class(skill: int) -> void:
-	class_speed = 1 if rival_engine.is_empty() else rival_engine[17+skill]
-	class_grip = 1 if rival_engine.is_empty() else rival_engine[21+skill]
+	correction = rival_pull[11*skill+slot] if cpu and rival_pull.size()==44 else 0
+	class_speed = 1.3 if rival_engine.is_empty() else rival_engine[17+skill]
+	class_grip = 1 if rival_engine.is_empty() else rival_engine[21+skill]/1.3
 
 func load_file(path: String) -> bool:
 	if not FileAccess.file_exists(path):
@@ -76,45 +82,127 @@ func reference_row() -> PackedFloat32Array:
 func grip(code: int) -> float:
 	return class_grip*surfaces[code]*rows[slot][0]/(surfaces[1]*reference_row()[0])
 
-# Metres per second per table unit, calibrated at the two speed plateaus.
-const LOW_UNIT := 0.38
-const HIGH_UNIT := 0.37
+# The two interior tangents are secants through the neighbouring knots.
+# Windows stores tangents and polynomial coefficients as single precision,
+# then truncates the result of the polynomial to a signed integer.
+static func sample(row: PackedFloat32Array, k: int) -> PackedInt32Array:
+	var slopes := PackedFloat32Array([1.2,
+		(row[k+5]-row[k+1])/(row[k+4]-row[k]),
+		(row[k+7]-row[k+3])/(row[k+6]-row[k+2]),0])
+	var result := PackedInt32Array()
+	for i in 3:
+		var width := row[k+2]-row[k]
+		var rise := row[k+3]-row[k+1]
+		var u := slopes[i]
+		var v := slopes[i+1]
+		var coeff := PackedFloat32Array([((u+v)*width-2*rise)/(width*width*width),
+			(3*rise-(2*u+v)*width)/(width*width)])
+		while result.size()<200 and result.size()<row[k+2]:
+			var t := result.size()-row[k]
+			result.append(int(((coeff[0]*t+coeff[1])*t+u)*t+row[k+1]))
+		k += 2
+	while result.size()<200:
+		result.append(int(row[k+1]))
+	return result
+
+func prepare(count: int) -> void:
+	field_size = count
+	if not curves.is_empty():
+		return
+	for row in rows:
+		curves.append(sample(row,3))
+		curves.append(sample(row,11))
+		curves.append(sample(row,19) if row.size()==28 else PackedInt32Array())
+	if not rival_engine.is_empty():
+		curves.append(sample(rival_engine,1))
+		curves.append(sample(rival_engine,9))
+
+# Table construction checks the driver at the table index. During a race
+# the lookup uses the model index, even when the player is driving it.
+func shared_curve() -> bool:
+	return slot>0 and slot<field_size and not rival_engine.is_empty()
 
 func scale() -> float:
 	return class_speed*(1.0 if speed_scales.is_empty() else speed_scales[slot])
 
 func low_speed() -> float:
-	return scale()*rows[slot][7]*LOW_UNIT
+	return scale()*(rival_engine[5] if shared_curve() else rows[slot][7])/3.6
 
 func max_speed() -> float:
-	return scale()*rows[slot][15]*HIGH_UNIT
+	return scale()*(rival_engine[13] if shared_curve() else rows[slot][15])/3.6
 
 func boost() -> float:
 	return 90.0*rows[slot][2]/rows[slot][1]
 
 func turbo_pull(speed: float, turbo: Turbo, gas: bool) -> float:
 	var row := rows[slot]
-	return turbo.pull(speed,gas,row[2],row[1])
+	var pulse := rival_engine[0] if cpu and not rival_engine.is_empty() else row[2]
+	return turbo.pull(speed,gas,pulse,row[1])
 
 func refill_rate() -> float:
 	return Turbo.RATE*rows[slot][27] if rows[slot].size() == 28 else 20.0
 
-func acceleration(speed: float, high := false, reverse := false) -> float:
+func lookup(speed: float, high: bool, reverse: bool) -> int:
+	var index := 3*slot
+	if reverse:
+		index += 2
+	else:
+		if shared_curve():
+			index = 3*rows.size()
+		if high:
+			index += 1
+	var x := clampi(int(int(absf(speed)*3.6)/scale()),0,199)
+	return curves[index][x]
+
+func acceleration(speed: float, high := false, reverse := false, update := false) -> float:
 	var row := rows[slot]
-	if reverse and row.size() == 19:
+	if reverse and row.size()==19:
 		return clampf((9.0-speed)*3,-15,12)
-	var k := 19 if reverse else (11 if high else 3)
-	var unit := HIGH_UNIT if high else LOW_UNIT
-	var x := clampf(speed/(unit*scale()),0,row[k+6])
-	if x > row[k+4]:
-		k += 4
-	elif x > row[k+2]:
-		k += 2
-	var pull := remap(x,row[k],row[k+2],row[k+1],row[k+3])
-	var force := pull*1000.0/row[1]
-	# Limit wheelspin at launch without normalising every engine to the bus.
-	var launch := 30.0 if reverse else 12.0+78.0*smoothstep(4,10,speed)
-	var result := minf(launch,force)
+	var value := lookup(speed,high,reverse)
+	if update:
+		if value<=3:
+			weak_steps += 1
+			if weak_steps>=15+extra*8:
+				extra += 1
+				weak_steps = 0
+		else:
+			extra >>= 1
+	var result := (value+correction+extra)*1000.0/row[1]
 	if not acceleration_scales.is_empty():
 		result *= acceleration_scales[slot]
 	return result
+
+var weak_steps := 0
+var extra := 0
+var gear := 1
+var requests := 0
+var phase := 0.0
+var pull := 0.0
+
+func reset() -> void:
+	weak_steps = 0
+	extra = 0
+	gear = 1
+	requests = 0
+	phase = 0
+	pull = 0
+
+func advance(dt: float, speed: float, gas: float, upright := true) -> float:
+	phase += dt*Turbo.RATE
+	while phase>=1-1e-8:
+		phase -= 1
+		if gas<0:
+			gear = 1
+			requests = 0
+		else:
+			# The automatic compares the first pair without a class factor.
+			var kmh := mini(199,int(absf(speed)*3.6))
+			var desired := 2 if upright and curves[0][kmh]<=curves[1][kmh] else 1
+			requests = requests+1 if desired!=gear else 0
+			if requests>30:
+				gear = desired
+		if gas==0:
+			pull = 0
+		else:
+			pull = lerpf(pull,gas*acceleration(speed,gear==2,gas<0,true),0.2)
+	return pull if gas!=0 else 0
