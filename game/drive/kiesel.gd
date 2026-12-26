@@ -346,7 +346,10 @@ func step(dt: float, gas: float, brake: float, steer: float, handbrake: bool = f
 # can extend at racing speed. A ramp or an open edge must still release us.
 func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 	var supported := contacts >= 2
-	var reach := 0.18
+	# Keep the tyre rays long enough during the small rise that precedes
+	# a free flight. The 72 Hz body probes decide when support ends.
+	var lift := flight.hill_lift()
+	var reach := 0.18+lift
 	if supported:
 		reach += smoothstep(5,35,absf(speed))*0.48
 	contacts = 0
@@ -397,7 +400,7 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 	normal = normal.normalized()
 	ground /= contacts
 	# Match road-relative height and pitch without adding horizontal energy.
-	var error := height-(global_position-ground).dot(normal)
+	var error := height+lift-(global_position-ground).dot(normal)
 	var climb := -linear_velocity.slide(Vector3.UP).dot(normal)/normal.y
 	var vertical := climb+clampf(error*24,-8,8)
 	var acceleration := clampf((vertical-linear_velocity.y)*48,-220,220)

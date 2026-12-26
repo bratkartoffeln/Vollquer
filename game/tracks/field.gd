@@ -302,13 +302,26 @@ func _run_up(i: int, level: Level, prior: Vector3, dt: float) -> void:
 	var mask := effects[i].mask
 	var flight := effects[i].flight
 	var road := line.road_at(local,mask)
-	if road.ramps.is_empty() and flight.ramp<0:
-		return
 	var node := cars[i]
 	var axes := _lane_axes(i)
 	var along := -axes.z.slide(Vector3.UP).normalized()
 	var planar := along*speed[i]+axes.x*lateral[i]/motion_scale
-	flight.run_up(level,road.ramps.get(road.segment(local),-1),node,prior,planar,bodies[i].spin,dt)
+	var index: int = road.ramps.get(road.segment(local),-1)
+	var driver := effects[i].driver
+	if index>=0 or flight.ramp>=0:
+		flight.reset_hill()
+		flight.run_up(level,index,node,prior,planar,bodies[i].spin,dt)
+	elif driver:
+		var heading := atan2(node.basis.z.x,node.basis.z.z)
+		var spin := bodies[i].spin
+		var kmh := absf(planar.dot(-node.basis.z.slide(Vector3.UP).normalized()))*3.6
+		if flight.crest(prior,node.position,heading-spin*dt,heading,kmh,dt):
+			node.position.y = flight.hill_y
+			var grade := driver.motor.grade
+			flight.launch(flight.CREST,node,planar,flight.hill_rate,heading,grade.x,grade.y,spin)
+			flight.hill_sector = road.sector(road.segment(local))
+		elif flight.bounce_time<0:
+			node.position.y += flight.hill_lift()
 	if flight.jump>=0:
 		effects[i].yaw_offset = 0
 
@@ -493,9 +506,9 @@ func _drive(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int)
 	node.transform = pose
 	_align(i)
 	effect.flight.settle(node,dt)
-	body.down = (prior.y-node.position.y)/dt
 	if effect.spring_time<0:
 		_run_up(i,level,prior,dt)
+	body.down = (prior.y-node.position.y)/dt
 	effect.wheel_angle = wrapf(effect.wheel_angle-velocity.dot(facing)*dt/node.get_meta("wheel_radius"),-PI,PI)
 	var roll := Basis(Vector3.RIGHT,effect.wheel_angle)
 	var turn := Basis(Vector3.UP,-driver.motor.wheel_display*deg_to_rad(40))
@@ -679,7 +692,11 @@ func _crash(i: int, water := false) -> void:
 	var local := fposmod(progress[i],line.length)
 	var road := line.road_at(local,effect.mask)
 	var j := road.segment(local)
-	var source := line.ramp_sector(effect.flight.jump) if effect.flight.jump>=0 else road.sector(j)
+	var source := road.sector(j)
+	if effect.flight.hill_sector>=0:
+		source = effect.flight.hill_sector
+	elif effect.flight.jump>=0 and effect.flight.jump!=RivalFlight.CREST:
+		source = line.ramp_sector(effect.flight.jump)
 	var target := course.recovery_target(source)
 	# At the shared entrance the signed section can already select the
 	# second gate on the side road, before its first exclusive sector.
@@ -717,6 +734,7 @@ func _crash(i: int, water := false) -> void:
 
 func react(i: int, kind: int, actor: Moving = null) -> void:
 	var effect := effects[i]
+	effect.flight.reset_hill()
 	guard[i] = 1.5
 	match kind:
 		301,302,305:

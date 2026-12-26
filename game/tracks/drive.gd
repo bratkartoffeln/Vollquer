@@ -386,20 +386,40 @@ func _launch(dt: float) -> void:
 			upper_deck = level.deck_at(ramp.position)==10
 			takeoff = car.position
 			sensor.start(car.rotation.y,0,0,0)
-		jump = i
-		# The original keeps the last supported section throughout flight.
-		crash_sector = free_line.ramp_sector(i)
-		flight_velocity = planar
-		flight_path = Vector3.ZERO
-		flight_hits = 0
-		elapsed_time = 0
-		car.freeze = true
-		car.contacts = 0
-		car.systems.jumps += 1
-		hud.info = "Sprung!"
+		_depart(i,planar)
 		return
 	if sensor.ramp>=0:
 		sensor.reset()
+	if not car.handling or car.contacts<2:
+		return
+	var heading := car.rotation.y
+	var spin := car.angular_velocity.y
+	var offset := Vector3.UP*car.height
+	if sensor.crest(car.before_position-offset,car.position-offset,heading-spin*dt,heading,absf(car.classic_speed())*3.6,dt):
+		upper_deck = false
+		drop = sensor.hill_rate
+		takeoff = car.position
+		takeoff.y = sensor.hill_y+car.height
+		var grade := car.handling.grade
+		sensor.start(heading,spin,grade.x,grade.y,true)
+		car.position = takeoff
+		_depart(Flight.CREST,car.linear_velocity.slide(Vector3.UP)/TRAVEL)
+
+func _depart(index_at_lip: int, planar: Vector3) -> void:
+	jump = index_at_lip
+	flight_velocity = planar
+	flight_path = Vector3.ZERO
+	flight_hits = 0
+	elapsed_time = 0
+	car.freeze = true
+	car.contacts = 0
+	# Keep the last supported section. The race counts marked ramps only.
+	if jump==Flight.CREST:
+		crash_sector = level.sector_at(last_contact)
+	else:
+		crash_sector = free_line.ramp_sector(jump)
+		car.systems.jumps += 1
+		hud.info = "Sprung!"
 
 # Sweep along the path as well as downwards. A vertical probe alone
 # misses a steep cliff when the car has already crossed its face.
@@ -473,7 +493,17 @@ func _fly(dt: float) -> void:
 	if jump<0:
 		return
 	var bottom := car.position-Vector3.UP*car.height
-	if car.handling and upper_deck and vertical<=0:
+	if jump==Flight.CREST:
+		var hit := car.flight.hill_rail(level,previous,bottom,flight_velocity,elapsed_time,car.mass,dt)
+		if hit:
+			flight_velocity = hit.velocity/TRAVEL
+			yaw = car.flight.yaw+car.flight.spin*elapsed_time
+			flight_path -= hit.normal*hit.SEPARATION
+			car.position -= hit.normal*hit.SEPARATION
+			bottom = car.position-Vector3.UP*car.height
+			rail_sound(car.position,hit.closing)
+			flight_hits += 1
+	elif car.handling and upper_deck and vertical<=0:
 		var space := get_world_3d().direct_space_state
 		var reach := Flight.height_range(flight_velocity.length()*3.6)
 		var deck := space.intersect_ray(PhysicsRayQueryParameters3D.create(
@@ -521,7 +551,8 @@ func _fly(dt: float) -> void:
 			car.linear_velocity.y = -flight_velocity.dot(normal)/normal.y
 		car.angular_velocity = Vector3.UP*car.flight.spin
 		car.reset_wheels(flight_velocity.length())
-		car.systems.landings += 1
+		if jump!=Flight.CREST:
+			car.systems.landings += 1
 		crash_sector = -1
 		last_contact = road.position
 		jump = -1
@@ -792,6 +823,8 @@ func _physics_process(dt: float) -> void:
 		_launch(dt)
 		if jump >= 0:
 			return
+	elif car.handling:
+		car.flight.reset_hill()
 	if car.handling and not car.freeze:
 		_rail(dt)
 	var frame := Frame.new(s.tick,0)

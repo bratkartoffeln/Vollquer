@@ -1,7 +1,7 @@
 extends "res://tests/course.gd"
 ## Follow the imported racing line using the normal controls, never changing
 ## the car's pose after the start. The first Canadian hill used to launch
-## the bus well before either of the two actual ramps.
+## the bus through a wall. Real crest flights must keep road barriers.
 const Drive = preload("../tracks/drive.gd")
 const Fleet = preload("../tracks/fleet.gd")
 var drive: Drive
@@ -19,6 +19,10 @@ func trial(slot: int, distance: float, turbo: bool) -> void:
 	var unsupported := 0
 	var elapsed := 0
 	var summit_speed := 0.0
+	var hills := 0
+	var hill_hits := 0
+	var flying := false
+	var returned := false
 	for tick in 9600:
 		elapsed = tick
 		if car.systems.explosions:
@@ -38,18 +42,31 @@ func trial(slot: int, distance: float, turbo: bool) -> void:
 			else:
 				Input.action_release("boost")
 		await physics_frame
+		if drive.jump==Drive.Flight.CREST:
+			if not flying:
+				hills += 1
+			flying = true
+			hill_hits = maxi(hill_hits,drive.flight_hits)
+			check(car.freeze and car.contacts==0 and not drive.upper_deck,"Kuppenflug "+name)
+		elif flying:
+			flying = false
+			if drive.jump<0 and car.visible and not car.freeze and not car.systems.wrecked:
+				returned = true
 		unsupported = unsupported+1 if drive.jump < 0 and car.contacts<2 else 0
 		longest = maxi(longest,unsupported)
 	pedals(0,0,0)
 	Input.action_release("boost")
 	print(name," | m ",roundi(progress)," | s ",snappedf(elapsed/120.0,0.01),
 		" | Kuppe km/h ",roundi(summit_speed*3.6)," | ohne Halt (Ticks) ",longest,
-		" | Explosionen ",car.systems.explosions," | Sprünge ",car.systems.jumps)
+		" | Explosionen ",car.systems.explosions," | Rampen ",car.systems.jumps," | Kuppen ",hills," | Bande im Flug ",hill_hits)
 	check(progress>=distance and car.systems.explosions==0,name+" Strecke")
 	check(summit_speed>35 and longest<=10,name+" Bodenkontakt")
 	if turbo:
 		check(car.systems.launches==1,name+" Turbo")
+		check(hills>0 and hill_hits>0 and returned,"Mit Turbo an der Bande abprallen und landen")
+		check(car.systems.jumps==0 and car.systems.landings==0,"Kuppen zählen nicht als Rampen")
 	if distance>=line.length:
+		check(hills>0 and returned,"Kuppen auf der Runde")
 		check(car.systems.jumps==2 and car.systems.landings==2,"Beide Rampen")
 
 func run() -> void:

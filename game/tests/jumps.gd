@@ -100,8 +100,19 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 	# (2.54 m in Brazil). It must then cross the marker on its wheels.
 	if not coasting:
 		check((car.position-landing).dot(direction)>-2,"Gegenseite "+name)
+	# The road beyond the ramp can have a second, unmarked crest.
+	# Require wheel contact before it and again after the short hop.
+	var touched := false
 	for tick in 40:
 		await physics_frame
+		if drive.jump<0 and car.contacts>=2:
+			touched = true
+	if drive.jump==Drive.Flight.CREST:
+		check(touched,"Bodenkontakt vor der nächsten Kuppe "+name)
+		for tick in 60:
+			await physics_frame
+			if drive.jump<0 and car.contacts>=2:
+				break
 	if coasting:
 		check((car.position-landing).dot(direction)>0,"Landemarke "+name)
 	check(car.visible and drive.jump<0 and car.systems.explosions==crashes and car.contacts>=2,"Radkontakt "+name)
