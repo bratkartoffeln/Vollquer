@@ -221,6 +221,35 @@ func approach(space: PhysicsDirectSpaceState3D, index: int, point: Vector3, prio
 	previous = point
 	return false
 
+# Resolve tilt without rotating the horizontal heading towards the slope.
+static func landing_basis(heading: float, normal: Vector3) -> Basis:
+	var forward := Vector3.FORWARD.rotated(Vector3.UP,heading)
+	forward.y = -forward.dot(normal)/normal.y
+	return Basis.looking_at(forward,normal)
+
+# At a side edge the chassis centre can graze a road while both
+# wheels on one side are over empty space. Keep the current flight.
+static func supported(space: PhysicsDirectSpaceState3D, road: Vector3, heading: float, wheels: Array) -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(Vector3.ZERO,Vector3.ZERO,1)
+	for side in 2:
+		var grounded := false
+		for i in [side,side+2]:
+			var wheel: Vector3 = wheels[i].position.slide(Vector3.UP)
+			var point := road+wheel.rotated(Vector3.UP,heading)
+			ray.from = point+Vector3.UP*STEP_UP
+			ray.to = point-Vector3.UP*STEP_UP
+			var hit := space.intersect_ray(ray)
+			if hit and hit.normal.y>0.45:
+				grounded = true
+				break
+		if not grounded:
+			return false
+	return true
+
+# Windows 0x423b1c. Vertical rates are in map units per 72 Hz step.
+static func rebound(down: float) -> float:
+	return maxf(-15,-0.2*down if down>8 else 0.5*down)
+
 func redirect(rate_after: float, elapsed: float) -> void:
 	# Continue rotating from the current heading, even in mid-air.
 	yaw += (spin-rate_after)*elapsed

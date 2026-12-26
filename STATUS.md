@@ -76,6 +76,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.47 · Kurvenfahrt der Gegner](reports/0.0.47/README.md) verbindet die Fahrbefehle mit der Reifenphysik und der Rückwärtsautomatik. In Kanada stimmten 2.725 von 2.757 gemessenen Lenkwinkeln bis auf 0,02 Radiant überein. Die zusätzliche Begrenzung am Fahrbahnrand und die Richtungskorrekturen bei Sprüngen bleiben Annäherungen.
 
+[0.0.48 · Sprünge im Drift](reports/0.0.48/README.md) erhält die tatsächliche Bewegung der Gegner beim Abheben und die Drehung aller Wagen beim Aufsetzen. Beim Nachspielen eines gemessenen kanadischen Flugs lag der erste Bodenkontakt 1,9 cm vom Windows-Messpunkt entfernt. Die Anfahrt und die Fahrbahnhöhe nach dem Landen bleiben Annäherungen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
