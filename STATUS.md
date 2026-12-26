@@ -176,6 +176,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.97](reports/0.0.97/README.md) vergleicht fünf kurze und schräge Sprünge des Schulbusses in Kanada ab dem ersten gemessenen Flugzustand. Beim Übergang zwischen der unteren Fahrbahn und der Böschung berücksichtigt Godot die vier Höhenmessungen vor der horizontalen Bewegung. Die Aufprallpunkte dieser fünf Flugbahnen liegen bei Spieler und Gegner unter einem Millimeter vom Windows-Wert entfernt. Die Messung gilt für den Flug ab den vorgegebenen Startwerten. Die Abweichung der Anfahrt und die rund 42 cm beim schnelleren Felsaufprall aus 0.0.96 bleiben offen.
 
+[0.0.98](reports/0.0.98/README.md) berücksichtigt den Übergang von Fels zur oberen Straße. Damit sinkt beim Schulbus der bisherige Fehler von 42 cm am Gegenhang in Kanada auf unter einen Millimeter ab dem gemessenen Flugzustand. Zwei weitere Windows-Fahrten zeigen einen Aufprall bei 139,8 km/h und eine knappe Landung bei 153,4 km/h. Die Geschwindigkeiten beziehen sich auf die ersten Messpunkte im Flug. Die Anfahrt bleibt eine Näherung.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

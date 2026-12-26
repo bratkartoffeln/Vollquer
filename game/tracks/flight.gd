@@ -36,7 +36,9 @@ var rail_kmh := NAN
 var rail_side := 0 # Same bit order as the two rear probes.
 var landing_step := 0
 var landing_mean := NAN
+var landing_origin_y := NAN
 var crossing_point := Vector3.INF
+var exit_point := Vector3.INF
 var landing_gap := 0.0
 var prior_kmh := NAN
 var landing_rail_contact := false
@@ -134,6 +136,7 @@ func reset() -> void:
 	somersault = false
 	landing_dust = false
 	crossing_point = Vector3.INF
+	exit_point = Vector3.INF
 	landing_gap = 0.0
 	bounce_time = -1
 	reset_hill()
@@ -362,9 +365,11 @@ func sample_landing(at: Vector3, velocity: Vector3, elapsed: float, drop: float)
 	landing_kmh = prior_kmh if is_finite(prior_kmh) else kmh
 	var scale := 1+landing_kmh/220
 	prior_kmh = kmh
-	var prior := crossing_point
+	var prior := exit_point if exit_point.is_finite() else crossing_point
 	crossing_point = Vector3.INF
+	exit_point = Vector3.INF
 	landing_mean = NAN
+	landing_origin_y = at.y
 	if corners.size()!=4:
 		return
 	var deck := upper
@@ -385,32 +390,53 @@ func sample_landing(at: Vector3, velocity: Vector3, elapsed: float, drop: float)
 # may already be on the rock bank. Extrapolate only the unsupported
 # corners. Once all four reach rock the raw heights apply again.
 func _sample_crossing(at: Vector3, prior: Vector3, down: float) -> bool:
-	var lower := false
+	# At the exit the front may already be on the upper road while the
+	# first rear probe still reports rock (Windows 0x423b90). Keep the
+	# previous mean through this transition, not across the takeoff lip.
+	var exiting := false
 	var total := 0.0
 	var valid := 0.0
 	var count := 0
 	var reach := 100+landing_kmh*0.5
 	for i in 4:
-		if codes[i]>=20 and codes[i]<30:
-			lower = true
+		if codes[i]>=10 and codes[i]<30:
+			if codes[i]<20:
+				if not prior.is_finite():
+					return false
+				exiting = true
 			if not prior.is_finite() or int(absf(elevations[i]-prior.y)/UNIT)<=reach:
 				valid += elevations[i]
 				count += 1
 		elif codes[i]!=110:
 			return false
 		total += elevations[i]
-	if not lower and not prior.is_finite():
+	if count==0 and not prior.is_finite():
 		return false
 	if count>0 and count<4 and prior.is_finite():
 		total = valid+(4-count)*(prior.y-down*UNIT)
-	crossing_point = Vector3(at.x,total*0.25,at.z)
+	# When the first rear probe reaches the upper road the original
+	# still rejects a rise over 35 units (0x423bc0). Switching from
+	# the shortened footprint to the full one clears it (0x425de4).
+	var point := Vector3(at.x,total*0.25,at.z)
+	if exiting:
+		if not codes.has(110):
+			return false
+		var rise := point.y-prior.y>STEP_UP and landing_kmh>=50
+		if codes[0]==110 and (codes[1]==110 or not rise):
+			exit_point = point
+			return false
+		if not rise:
+			return false
+	crossing_point = point
 	return true
 
 func awaiting_landing(y: float, elapsed: float) -> bool:
 	return is_finite(landing_mean) and (absf(elapsed/STEP-roundf(elapsed/STEP))>1e-8 or y>=landing_mean)
 
 func landing_road(space: PhysicsDirectSpaceState3D, prior: Vector3, at: Vector3, elapsed: float) -> Dictionary:
-	if crossing_point.is_finite():
+	# Wait for the next grid sample when a rear corner still lies
+	# below the lip. The centre ray alone can already hit the road.
+	if crossing_point.is_finite() or (exit_point.is_finite() and (rocks & 3)!=0):
 		return {}
 	var top := Vector3(at.x,prior.y+STEP_UP,at.z)
 	var bottom := at
@@ -418,7 +444,7 @@ func landing_road(space: PhysicsDirectSpaceState3D, prior: Vector3, at: Vector3,
 		# The chassis may cross the sampled height between two 72 Hz ticks.
 		# Keep the entire support band in reach until that tick finishes,
 		# even when the centre of a banked mesh is higher than the mean.
-		if prior.y < landing_mean and landing_mean-prior.y <= STEP_UP:
+		if prior.y < landing_mean and landing_mean-maxf(prior.y,landing_origin_y) <= STEP_UP:
 			top.y = landing_mean+STEP_UP
 		bottom.y -= STEP_UP
 	var road := space.intersect_ray(PhysicsRayQueryParameters3D.create(top,bottom,1))
@@ -502,6 +528,7 @@ func start(heading: float, rotation_rate: float, nose: float, roll: float, hill 
 	reset()
 	landing_step = 0
 	landing_mean = NAN
+	landing_origin_y = NAN
 	prior_kmh = NAN
 	landing_rail_contact = false
 	upper = not hill
@@ -558,7 +585,13 @@ func missed_landing(space: PhysicsDirectSpaceState3D, at: Vector3, heading: floa
 		# face first if it crossed the mean height in this same step.
 		return false
 	var deep := was_on_rock and ground-at.y>(20*UNIT if grid else STEP_UP)
-	return rear_on_rock() or (((rocks & 3)!=0 or deep) and is_finite(prior) and ground-prior>STEP_UP)
+	var hit := rear_on_rock() or (((rocks & 3)!=0 or deep) and is_finite(prior) and ground-prior>STEP_UP)
+	if hit and exit_point.is_finite():
+		if at.y<exit_point.y:
+			crossing_point = exit_point
+		elif (rocks & 3)!=0:
+			return false
+	return hit
 
 # The Windows tick sizes the hull before updating the velocity. A car
 # sliding sideways has a shorter probe than one driving at the same speed.

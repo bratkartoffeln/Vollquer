@@ -618,7 +618,8 @@ func _advance_flight(dt: float) -> void:
 			var crossing := car.flight.crossing_point
 			if crossing.is_finite():
 				car.position = crossing+Vector3.UP*car.height
-			_missed("Sprung verfehlt" if crossing.is_finite() and car.flight.codes[0]!=110 else "Am Felsen abgestürzt")
+			var lower := crossing.is_finite() and car.flight.codes[0]>=20 and car.flight.codes[0]<30
+			_missed("Sprung verfehlt" if lower else "Am Felsen abgestürzt")
 			return
 	var road := car.flight.landing_road(get_world_3d().direct_space_state,previous,bottom,elapsed_time)
 	if vertical<=0 and road and (
