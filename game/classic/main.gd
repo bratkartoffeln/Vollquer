@@ -39,7 +39,7 @@ func enter_menu() -> void:
 
 func preview() -> void:
 	inspect_car = false
-	if not choose(0 if race.mode==Competition.CUP else race.track):
+	if not choose(race.cup_track(0) if race.mode==Competition.CUP else race.track):
 		return
 	spawn(3+Fleet.ORDER[race.slot])
 	_inspect()
@@ -64,8 +64,6 @@ func go(free: bool) -> void:
 			if actor.kind in [300,302,303,304,305,357]:
 				actor.visible = weather.enabled
 	else:
-		if race.mode==Competition.CUP:
-			race.track = 0
 		race.start()
 
 func _unhandled_input(event: InputEvent) -> void:

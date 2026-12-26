@@ -60,9 +60,21 @@ func run() -> void:
 	race.mode = Race.CUP
 	race.slot = 0
 	race.track = 0
+	var routes := ["01234","320415","4351026","5046213"]
 	for i in 4:
 		race.skill = i
-		check(race.cup_length()==[5,6,7,7][i],"Länge je Klasse")
+		race.reset_series()
+		check(race.cup_length()==routes[i].length(),"Länge je Klasse")
+		for stage in race.cup_length():
+			var course := int(routes[i][stage])
+			race.start()
+			check(race.cup_round==stage and race.track==course and drive.level.course_index==course,"Klasse %d, Etappe %d" % [i,stage])
+			check(drive.level.reflected==(i==3),"Spiegelung")
+			place([0,1,2,3,4,5],[90,91,92,93,94,95])
+			enter(Race.HEAT)
+			enter(Race.TOTAL)
+			if stage+1<routes[i].length():
+				enter(Race.TIMES)
 	race.skill = 0
 	race.reset_series()
 	race.start()
@@ -196,7 +208,7 @@ func run() -> void:
 			race.config.clear()
 			race.reset_series()
 			race.points.assign(prior[rank])
-			race.track = race.cup_length()-1
+			race.cup_round = race.cup_length()-1
 			race.start()
 			place([0,1,2,3,4,5],[90,91,92,93,94,95])
 			enter(Race.HEAT)
@@ -226,10 +238,10 @@ func run() -> void:
 				var saved := ConfigFile.new()
 				check(saved.load(race.save_path)==OK and saved.get_value("cup","selected")==next,"Auswahl gespeichert")
 	if not folder.is_empty():
-		race.skill = 0
+		race.skill = 2
 		for j in 7:
 			race.reset_series()
-			race.track = j
+			race.cup_round = Race.CUP_TRACKS[race.skill].find(j)
 			race.start()
 			place([0,2,1,3,4,5],[90,91,92,93,94,95])
 			enter(Race.HEAT)

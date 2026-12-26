@@ -255,7 +255,7 @@ func activate() -> void:
 		if duel and player==0:
 			choose_car(1)
 		elif race.mode==Race.CUP:
-			race.track = 0
+			race.track = race.cup_track(0)
 			start_race()
 		else:
 			page = COURSES
@@ -426,7 +426,7 @@ func _draw() -> void:
 		line(0,"Strecke",rules.track_names[race.track])
 		line(1,"Wagen",host.fleet.names[Fleet.ORDER[race.slot]])
 		line(2,"Los!")
-	var track := 0 if race.mode==Race.CUP else race.track
+	var track := race.cup_track(0) if race.mode==Race.CUP else race.track
 	draw_texture_rect_region(images.Trk_spr,Minimap.FRAME,Minimap.region(track))
 	draw_texture_rect_region(images.bilar,Rect2(842,513,391,128),Rect2(0,61*Fleet.ORDER[race.slot],186,61))
 	draw_rect(Rect2(0,658,1280,62),Color("09131fed"))

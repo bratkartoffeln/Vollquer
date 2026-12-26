@@ -1231,7 +1231,7 @@ func _process(dt: float) -> void:
 		if panel.board.pursuit and (race.state in [Competition.GRID,Competition.RUNNING,Competition.PAUSED] or race.show_finish() or race.duel):
 			panel.pursuit.field = race.field.duel_field if race.field.duel_field else race.field
 			panel.pursuit.age = panel.pursuit.field.race_clock
-		panel.board.next_course = race.cup_page==Competition.TOTAL and race.track+1<race.cup_length()
+		panel.board.next_course = race.cup_page==Competition.TOTAL and race.has_next_course()
 		panel.rank = 0
 		panel.waiting = race.state==Competition.GRID or (paused and race.previous==Competition.GRID)
 		panel.arrow_tip = Vector2.INF

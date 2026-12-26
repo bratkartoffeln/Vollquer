@@ -14,6 +14,9 @@ var field: Field
 var overlay := Control.new()
 const Results = preload("../tracks/results.gd")
 var results := Control.new()
+var pause_layer := Control.new()
+var cup_round := 0
+var random_cd := false
 var board := Results.new()
 var mode := Race.SINGLE
 var boxes := PackedInt32Array([0,1,2,3,4,5])
@@ -32,12 +35,13 @@ func _ready() -> void:
 	process_priority = 1 # Apply the second camera after both views have followed their cars.
 	if options.size()>6:
 		mode = options[6]
-	for layer in [overlay,results]:
+	for layer in [overlay,results,pause_layer]:
 		layer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		layer.mouse_filter = MOUSE_FILTER_IGNORE
 		add_child(layer)
 	overlay.draw.connect(_display)
 	results.draw.connect(_draw_results)
+	pause_layer.draw.connect(_draw_pause)
 	_start_round()
 
 func _start_round() -> void:
@@ -53,6 +57,7 @@ func _start_round() -> void:
 	winner = -1
 	page = Race.TIMES
 	results.hide()
+	pause_layer.hide()
 	for i in 2:
 		var frame := SubViewportContainer.new()
 		# The Windows split puts the first driver's instruments on the right.
@@ -86,6 +91,8 @@ func _start_round() -> void:
 		game.race.hide()
 		game.race.mode = mode
 		game.race.track = options[0]
+		game.race.cup_round = cup_round
+		game.race.random_cd = random_cd
 		game.race.cup_boxes = boxes.duplicate()
 		game.race.points = points.duplicate()
 		game.race.retries = retries
@@ -135,6 +142,7 @@ func _start_round() -> void:
 	board.replay = mode!=Race.CUP
 	board.pursuit = mode==Race.PURSUIT
 	results.material = panel.paint
+	pause_layer.material = panel.paint
 	_sync()
 	overlay.queue_redraw()
 
@@ -242,7 +250,7 @@ func _advance_cup() -> void:
 				page = Race.TOTAL
 				board.scores = race.points
 				board.ranking = race.totals
-				board.next_course = race.track+1<race.cup_length()
+				board.next_course = race.has_next_course()
 			else:
 				page = Race.REVIEW
 				board.retries = retries
@@ -254,7 +262,7 @@ func _advance_cup() -> void:
 			points = race.points.duplicate()
 			for i in field.order.size():
 				boxes[field.order[i]] = field.order.size()-1-i
-			options[0] = race.track+1
+			cup_round += 1
 			_start_round()
 		Race.REVIEW:
 			if board.quit_selected or retries==0:
@@ -310,10 +318,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		key = event.keycode
 	elif event is InputEventJoypadButton:
-		if event.button_index==JOY_BUTTON_START or (event.button_index==JOY_BUTTON_B and results.visible):
+		if event.button_index==JOY_BUTTON_START or (event.button_index==JOY_BUTTON_B and (paused or results.visible)):
 			key = KEY_ESCAPE
 		elif paused or results.visible:
-			key = {JOY_BUTTON_A:KEY_ENTER,JOY_BUTTON_DPAD_UP:KEY_UP,JOY_BUTTON_DPAD_DOWN:KEY_DOWN}.get(event.button_index,KEY_NONE)
+			key = {
+				JOY_BUTTON_A:KEY_J if paused and players[0].race.confirming else KEY_ENTER,
+				JOY_BUTTON_DPAD_UP:KEY_UP,JOY_BUTTON_DPAD_DOWN:KEY_DOWN,
+				JOY_BUTTON_DPAD_LEFT:KEY_LEFT,JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT,
+			}.get(event.button_index,KEY_NONE)
 	if results.visible:
 		if key in [KEY_ESCAPE,KEY_8] or (key==KEY_N and mode!=Race.CUP):
 			_leave()
@@ -325,22 +337,33 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif key in [KEY_J,KEY_ENTER,KEY_R]:
 			_start_round()
 		return
-	if paused and key==KEY_8:
-		_leave()
-	elif paused and key==KEY_R:
-		if mode!=Race.CUP or retries>0:
-			if mode==Race.CUP:
-				retries -= 1
-			_start_round()
-	elif key==KEY_ESCAPE or (paused and key==KEY_ENTER):
-		paused = not paused
-		for game in players:
-			if paused:
-				game.race.suspend()
-			else:
-				game.race.input_key(KEY_ESCAPE)
-		overlay.queue_redraw()
-	elif not paused and key in [KEY_R,KEY_K]:
+	if paused:
+		var menu := players[0].race
+		var action := menu.pause_action(key)
+		random_cd = menu.random_cd
+		match action:
+			Race.RESUME:
+				paused = false
+				pause_layer.hide()
+				for i in 2:
+					players[i].race.resume_race()
+					views[i].render_target_update_mode = SubViewport.UPDATE_ALWAYS
+			Race.LEAVE:
+				_leave()
+			Race.RESTART:
+				if mode==Race.CUP:
+					retries -= 1
+				_start_round()
+			_:
+				pause_layer.queue_redraw()
+	elif key in [KEY_ESCAPE,KEY_P,KEY_8]:
+		paused = true
+		for i in 2:
+			players[i].race.suspend()
+			views[i].render_target_update_mode = SubViewport.UPDATE_DISABLED if players[i].frame_ready else SubViewport.UPDATE_ONCE
+		pause_layer.show()
+		pause_layer.queue_redraw()
+	elif key in [KEY_R,KEY_K]:
 		var player := players[0 if key==KEY_R else 1]
 		if player.race.state==Race.RUNNING:
 			player.set_meta("reset_requested",true)
@@ -373,7 +396,7 @@ func _display() -> void:
 				overlay.draw_circle(pos,4,COLORS[j])
 		if results.visible:
 			continue
-		if race.state==Race.RESULTS and winner<0:
+		if (race.previous if paused else race.state)==Race.RESULTS and winner<0:
 			var status := "Ausgeschieden" if i in field.dropped else "Im Ziel"
 			overlay.draw_rect(Rect2(x+176,140,288,46),INK)
 			_label(x+192,171,status+"   ·   Platz %d"%race.duel_place,22,COLORS[i])
@@ -381,13 +404,11 @@ func _display() -> void:
 		game.hud.panel.start_lights(overlay,race.light,Vector2(x+320,72),0.9)
 		if msg:
 			_label(x+194,112,msg,18,COLORS[i])
-	if paused:
-		overlay.draw_rect(Rect2(350,289,580,142),INK)
-		var title := "Pause"
-		var restart := "R   Neustart      "
-		if mode==Race.CUP:
-			title += "   ·   Versuche %d" % retries
-			if not retries:
-				restart = ""
-		_label(385,349,title,32,COLORS[0])
-		_label(385,398,"Enter   Weiter      "+restart+"8   Menü",21)
+
+func _draw_pause() -> void:
+	var menu := players[0].race
+	board.pause_row = menu.pause_row
+	board.pause_retries = retries if mode==Race.CUP else -1
+	board.confirming = menu.confirming
+	board.random_cd = menu.random_cd
+	board.draw_pause(pause_layer)
