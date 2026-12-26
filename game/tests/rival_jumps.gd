@@ -53,7 +53,7 @@ func attempt(field: Field, road: Line.Road, j: int, speed: float, dt: float) -> 
 	flight.clear()
 	field.progress[1] = field.line.move(start,-15,road.bit)
 	field.speed[1] = speed
-	field.delay[1] = 0
+	effect.returning = null
 	field.lane[1] = 0
 	effect.mask = road.bit
 	node.show()
@@ -84,21 +84,25 @@ func attempt(field: Field, road: Line.Road, j: int, speed: float, dt: float) -> 
 		field.travel(1,0)
 		check(node.position.distance_to(at)<0.001,"Stetige Rückkehr "+name)
 	else:
-		check(not node.visible and field.delay[1]>0,"Zu kurz "+name)
+		check(not node.visible and effect.returning!=null,"Zu kurz "+name)
 		if not folder.is_empty() and drive.index==0 and k==1 and dt<0.01:
 			await picture(field,"gegner-explosion")
-		check(field.progress[1]>road.lengths[j+1] and effect.mask==road.bit,"Rückkehr auf eigenem Weg "+name)
-		for tick in ceili(1.3/dt):
+		var target := level.recovery_ids[road.sector(j)]
+		check(effect.returning!=null and effect.returning.target==target,"Ziel ab Absprung "+name)
+		for tick in ceili(3.2/dt):
 			field.advance(dt,level,drive.car,2,false)
+			if not effect.returning:
+				break
 		check(node.visible and flight.jump<0 and field.guard[1]>0,"Wieder im Rennen "+name)
-		check(node.position.distance_to(level.landings[k])<9,"Sichere Position "+name)
+		check(field.progress[1]>road.lengths[j+1] and effect.mask==road.bit,"Rückkehr auf eigenem Weg "+name)
+		check(node.position.distance_to(level.centers[target])<3,"Sichere Position "+name)
 	count += 1
 
 func picture(field: Field, label: String) -> void:
 	var node := field.cars[1]
-	var delay := field.delay[1]
-	if not node.visible:
-		field.delay[1] -= 0.25
+	var path := field.effects[1].returning
+	if path:
+		path.elapsed = 0.25
 	drive.race.field = field
 	drive.race.state = drive.race.RUNNING
 	drive.race.time = 10
@@ -121,7 +125,8 @@ func picture(field: Field, label: String) -> void:
 	capture(label)
 	drive.set_process(true)
 	drive.set_physics_process(true)
-	field.delay[1] = delay
+	if path:
+		path.elapsed = 0
 	drive.race.field = null
 	drive.race.state = drive.race.FREE
 

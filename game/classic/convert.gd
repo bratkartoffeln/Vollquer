@@ -35,6 +35,7 @@ func _initialize() -> void:
 	rules.rival_pull = fleet.handling.rival_pull
 	rules.rival_order = fleet.rival_order
 	rules.rival_engine = fleet.handling.rival_engine
+	rules.return_curve = fleet.return_curve
 	fleet.material.albedo_texture = load("res://assets/cars.png")
 	save(fleet.material,"res://cars/paint.tres")
 	for i in 11:

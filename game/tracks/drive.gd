@@ -26,6 +26,8 @@ var fleet := Fleet.new()
 var imported := false
 var safe := 0
 var last_contact := Vector3.INF
+const ReturnPath = preload("return_path.gd")
+var returning: ReturnPath
 var crash_sector := -1
 var restored_at := Vector3.ZERO
 var sparkle_until := 0
@@ -196,6 +198,32 @@ func _inspect() -> void:
 		camera.reset(car.rotation.y)
 		camera.ground_y = car.position.y-car.height
 
+func _return_path() -> ReturnPath:
+	var sector := crash_sector if crash_sector>=0 else level.sector_at(last_contact)
+	var target := level.recovery_target(sector)
+	var pose = level.placement(target,car.chassis,car.height)
+	if pose==null:
+		target = -1
+		pose = Transform3D(Basis(Vector3.UP,level.angles[safe]),level.points[safe])
+	var center_y: float = level.centers[target].y if target>=0 else pose.origin.y
+	var from := car.transform.translated(Vector3.DOWN*car.height)
+	return ReturnPath.new(from,pose,target,center_y,fleet.return_curve)
+
+func _return_step(dt: float) -> void:
+	var held := not returning.released and returning.elapsed+dt>=ReturnPath.DURATION-1e-8 \
+			and race.field and race.field.occupied(0,returning,car)
+	returning.advance(dt,held)
+	car.transform = returning.pose().translated(Vector3.UP*car.height)
+	camera.ground_y = car.position.y-car.height
+	if returning.sparkling() and car.systems.tick%4==0:
+		trails.recovery(returning.pose(),footprint)
+	if returning.released:
+		if not car.visible:
+			car.show()
+			car.reset_physics_interpolation()
+		if returning.landed():
+			restore(true)
+
 func restore(after_crash := false) -> void:
 	tipped = 0
 	snow = null
@@ -209,11 +237,10 @@ func restore(after_crash := false) -> void:
 	var point := level.points[safe]
 	var yaw := level.angles[safe]
 	if after_crash:
-		var sector := crash_sector if crash_sector>=0 else level.sector_at(last_contact)
-		var pose = level.recovery(sector,car.chassis,car.height)
-		if pose != null:
-			point = pose.origin
-			yaw = pose.basis.get_euler().y
+		var path := returning if returning else _return_path()
+		point = path.road.origin
+		yaw = path.road.basis.get_euler().y
+	returning = null
 	last_contact = Vector3.INF
 	crash_sector = -1
 	restored_at = point
@@ -225,7 +252,10 @@ func restore(after_crash := false) -> void:
 	sparkle_until = car.systems.shield_until if after_crash else 0
 	car.systems.exploded_at = -1000
 	blast.show_at(0,-1,point,point.y)
-	camera.reset(yaw)
+	if not after_crash:
+		camera.reset(yaw)
+	else:
+		camera.heading = yaw
 	camera.ground_y = point.y
 	hud.info = ""
 	air = 0
@@ -320,7 +350,8 @@ func _launch(dt: float) -> void:
 			takeoff = car.position
 			sensor.start(car.rotation.y,0,0,0)
 		jump = i
-		crash_sector = -1
+		# The original keeps the last supported section throughout flight.
+		crash_sector = free_line.ramp_sector(i)
 		flight_velocity = planar
 		flight_path = Vector3.ZERO
 		flight_hits = 0
@@ -348,8 +379,6 @@ func _flight_contact(start: Vector3, end: Vector3) -> void:
 	# The top of the takeoff face can protrude through the road mesh.
 	if car.handling and upper_deck and code==110 and end.y>start.y and flight_path.length()<absf(car.wheels[2].position.z):
 		return
-	if upper_deck and code in [110,131]:
-		crash_sector = level.crossing_at(hit.position,normal)
 	if absf(normal.y)<0.70 and code!=131:
 		# A front axle within the road step can clear a lip even when
 		# the centre sweep hits the steep face immediately below it.
@@ -396,11 +425,6 @@ func _supported(road: Vector3, yaw: float) -> bool:
 			return false
 	return true
 
-
-func _hit_rock() -> void:
-	crash_sector = level.crossing_at(car.flight.rear_point,car.flight.rear_normal)
-	_missed("Am Felsen abgestürzt")
-
 func _missed(reason: String) -> void:
 	car.systems.wreck(reason)
 	jump = -1
@@ -440,7 +464,7 @@ func _fly(dt: float) -> void:
 		var tick := floori(steps+1e-8)
 		var at := previous.lerp(bottom,clampf((tick*STEP-start_time)/dt,0,1))
 		if car.flight.hits_rock(space,at,yaw,flight_velocity.length(),tick,drop+GRAVITY*tick,level.landings[jump].y):
-			_hit_rock()
+			_missed("Am Felsen abgestürzt")
 			return
 	var ray := PhysicsRayQueryParameters3D.create(
 		Vector3(bottom.x,previous.y+STEP_UP,bottom.z),bottom,1)
@@ -450,12 +474,11 @@ func _fly(dt: float) -> void:
 		# A lower road (20..29) is drivable from below. Falling onto it
 		# from the upper ramp triggers the original landing check.
 		if upper_deck and level.deck_at(road.position)==20:
-			crash_sector = level.sector_at(road.position)
 			_missed("Sprung verfehlt")
 			return
 		if upper_deck and car.handling and car.flight.rear_on_rock() and is_finite(car.flight.ground):
 			if road.position.y-bottom.y>STEP_UP:
-				_hit_rock()
+				_missed("Am Felsen abgestürzt")
 			return
 		var normal: Vector3 = road.normal
 		var forward := Vector3.FORWARD.rotated(Vector3.UP,yaw)
@@ -597,7 +620,7 @@ func _physics_process(dt: float) -> void:
 	var s := car.systems
 	s.tick += 1
 	level.clock += dt
-	var vulnerable := car.visible and jump < 0 and not flipping and not snow and s.tick >= s.shield_until
+	var vulnerable := car.visible and not returning and jump < 0 and not flipping and not snow and s.tick >= s.shield_until
 	trails.advance(dt)
 	if not seat:
 		drivers.clear()
@@ -619,6 +642,11 @@ func _physics_process(dt: float) -> void:
 					_stunt(actor)
 	if race.field and race.state==Competition.RUNNING:
 		race.field.hazards(level,weather,trails,s.tick)
+	if returning:
+		if not hud.panel.sheet:
+			blast.show_at(0,s.tick-s.exploded_at,s.crash_position,camera.ground_y)
+		_return_step(dt)
+		return
 	if flipping or snow or jump>=0 or s.wrecked or not car.visible:
 		trails.interrupt()
 	if flipping:
@@ -660,12 +688,10 @@ func _physics_process(dt: float) -> void:
 		s.explode(car.position)
 		car.hide()
 		car.freeze = true
+		returning = _return_path()
+		trails.interrupt()
+		return
 	if not car.visible:
-		var elapsed := s.tick-s.exploded_at
-		if not hud.panel.sheet:
-			blast.show_at(0,elapsed,s.crash_position,camera.ground_y)
-		if elapsed >= Systems.CRASH:
-			restore(true)
 		return
 	if grounded or car.flight.ramp>=0:
 		_launch(dt)
@@ -708,8 +734,13 @@ func _process(dt: float) -> void:
 		camera.fov = 43
 	elif not overview:
 		camera.surge = 1.0 if car.systems.boosting else 0.0
+		var velocity := flight_velocity if jump>=0 else car.linear_velocity
+		if returning:
+			velocity = Vector3.ZERO
+			if returning.elapsed>ReturnPath.DURATION*0.5:
+				camera.heading = lerp_angle(camera.heading,returning.road.basis.get_euler().y,1-exp(-4*dt))
 		camera.follow(dt,car.get_global_transform_interpolated().origin-Vector3.UP*car.height,
-			flight_velocity if jump>=0 else car.linear_velocity,car.reversing,null,car.contacts >= 2 and not flipping and not snow,not seat and Input.is_action_pressed("look_back"))
+			velocity,car.reversing,null,car.contacts >= 2 and not flipping and not snow,not seat and Input.is_action_pressed("look_back"))
 	hud.racing = race.state != Competition.FREE
 	hud.has_races = race.available()
 	if fx:
@@ -725,7 +756,9 @@ func _process(dt: float) -> void:
 		hud.hazard = "Nebel   ·   Sicht eingeschränkt"
 	hud.expanded = overview
 	hud.inspect_car = inspect_car
-	if car.handling and jump<0:
+	if returning and returning.released:
+		hud.speed = 0
+	elif car.handling and jump<0:
 		hud.speed = roundi(absf(car.classic_speed())*3.6)
 	else:
 		hud.speed = roundi((flight_velocity if jump>=0 else car.linear_velocity).length()*3.6)

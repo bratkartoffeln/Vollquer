@@ -50,7 +50,7 @@ func run() -> void:
 			check(source==0 or source==n-1,"Startsektor %d auf Strecke %d" % [source,i])
 			var before := drive.car.systems.explosions
 			drive.car.systems.wreck("Test")
-			for tick in 150:
+			for tick in 400:
 				await physics_frame
 			check(drive.car.visible and drive.car.contacts>=2 and drive.car.systems.explosions==before+1,"Radkontakt")
 			var expected := 2 if source==0 else 1

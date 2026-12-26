@@ -24,6 +24,17 @@ var names := PackedStringArray(NAMES)
 var paints: Array[Material] = []
 var sounds: Array[AudioStreamWAV] = []
 
+var return_curve := PackedByteArray()
+
+func set_return_curve(samples: PackedByteArray) -> bool:
+	if samples.size()!=201 or samples[0]!=0 or samples[200]!=199:
+		return false
+	for i in range(1,201):
+		if samples[i]<samples[i-1]:
+			return false
+	return_curve = samples
+	return true
+
 func set_pull(values: PackedInt32Array) -> bool:
 	if values.size()!=44:
 		return false
@@ -55,6 +66,8 @@ func opponent(player: int, skill: int, position: int) -> int:
 func native_fleet() -> bool:
 	rules = load("res://classic/rules.tres")
 	if not rules or rules.car_scenes.size()!=11 or rules.surface_grip.size()!=10 or rules.track_names.size()!=7:
+		return false
+	if not rules.return_curve.is_empty() and not set_return_curve(rules.return_curve):
 		return false
 	if not rules.rival_pull.is_empty() and not set_pull(rules.rival_pull):
 		return false
@@ -124,6 +137,10 @@ func load_file() -> bool:
 		for i in range(0,33,3):
 			if not handling.add_steering(Vector3(params[i],params[i+1],params[i+2])):
 				return false
+	var curve := path.get_base_dir().path_join("return.vqa")
+	if FileAccess.file_exists(curve):
+		if FileAccess.get_size(curve)!=201 or not set_return_curve(FileAccess.get_file_as_bytes(curve)):
+			return false
 	var pull := path.get_base_dir().path_join("pull.vqa")
 	if FileAccess.file_exists(pull):
 		if FileAccess.get_size(pull)!=176 or not set_pull(FileAccess.get_file_as_bytes(pull).to_int32_array()):

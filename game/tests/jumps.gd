@@ -88,7 +88,7 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 			miss = true
 			print("Zu kurz | ",name," | ",car.systems.wreck_reason)
 	if miss:
-		for tick in 240:
+		for tick in 450:
 			await physics_frame
 			if car.systems.explosions>crashes and car.visible and car.contacts>=2:
 				break

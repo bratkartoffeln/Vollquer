@@ -39,6 +39,16 @@ func duel() -> void:
 		await physics_frame
 	check(pair.players[1].race.time==at and pair.players[0].car.freeze,"Duellpause")
 	pair._unhandled_input(pause)
+	var first := pair.players[0]
+	check(first.race.field.duel_car==pair.players[1].car,"Duell belegt das Rückkehrziel")
+	first.car.systems.wreck("Duelltest")
+	for i in 84:
+		await physics_frame
+	await shot("duell-unfall")
+	check(first.returning!=null and not first.car.visible,"Rückkehr im Duell")
+	for i in 310:
+		await physics_frame
+	check(first.car.visible and first.car.contacts>=2 and not first.returning,"Duell fortgesetzt")
 	pair.players[1].race.finish()
 	for i in 3:
 		await physics_frame

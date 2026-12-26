@@ -6,7 +6,11 @@ Im lokalen Duell fährt Spieler 1 mit WASD, E für Turbo, Leertaste für Drift u
 
 Beim Bremsen und Driften zeichnen die Hinterräder Spuren auf die Fahrbahn. In Kanada schlägt der Blitz im Gewitterabschnitt ohne gelben Warnkreis ein. Blitze und aktive Vulkane lösen einen Salto aus. Der Wirbelsturm in den USA hebt den Wagen an und dreht ihn. Unter Hindernisse lassen sich diese Gefahren abschalten.
 
+Bei einem verfehlten Sprung zählt der Abschnitt der Absprungrampe. Nach einer Explosion bewegt sich die Kamera zum Rückkehrpunkt. Der Wagen fällt dort mit blauen Sternen auf die Fahrbahn. Ist der Platz in der Luft besetzt, wartet der nächste Fahrer.
+
 ## Spiel anpassen
+
+- In classic/rules.tres legt Return Curve mit 201 aufsteigenden oder gleichen Werten von 0 bis 199 den horizontalen Verlauf der Rückkehr fest. Ein leeres Feld verwendet eine geglättete Ersatzkurve. Die Abschnitte und die Ausrichtung sind in der jeweiligen Strecke gespeichert.
 
 - Eine Strecke unter levels oder einen Wagen unter cars öffnen und mit F6 direkt probefahren.
 - In classic/main.tscn am Wurzelknoten Open Menu ausschalten, Starting Track und Starting Car wählen und F5 drücken. Damit startet die freie Fahrt direkt.

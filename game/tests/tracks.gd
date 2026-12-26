@@ -60,7 +60,7 @@ func run() -> void:
 		press(drive,KEY_M)
 		# Drop below the course and exercise the real automatic recovery.
 		car.reset_at(car.position-Vector3.UP*15)
-		for j in 350:
+		for j in 600:
 			await physics_frame
 		check(car.systems.explosions == 1 and car.visible and car.contacts >= 2,track+" Rückkehr")
 		if i == 0:

@@ -15,8 +15,6 @@ var phase := 0.0
 var ground := NAN
 var rocks := 0
 var rail_side := 0 # Same bit order as the two rear probes.
-var rear_point := Vector3.ZERO
-var rear_normal := Vector3.ZERO
 var landing_step := 0
 var released := false
 var bottom := NAN
@@ -76,9 +74,6 @@ func _probe(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, kmh: 
 				invalid |= 1<<i
 			if hit and hit.collider.get_meta("contact_code",0)==110:
 				rocks |= 1<<i
-				if i==0 or (i==1 and rocks==2):
-					rear_point = hit.position
-					rear_normal = hit.normal
 			heights[i] = y
 		if invalid==0 or pass_index==1:
 			break

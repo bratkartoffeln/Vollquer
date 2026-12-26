@@ -10,6 +10,7 @@ extends Resource
 @export_range(0,3) var unlocked_class := 0
 @export var rival_pull := PackedInt32Array()
 @export var rival_order := PackedByteArray()
+@export var return_curve := PackedByteArray()
 @export var rival_engine := PackedFloat32Array()
 @export var drivers := PackedFloat32Array()
 @export var track_names := PackedStringArray(["Moosejaw Falls","Gold Rush","Snake Island","Lost Ruins","Yodel Peaks","Cape Thor","Tokyo Bullet"])

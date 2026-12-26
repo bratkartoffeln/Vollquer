@@ -29,6 +29,17 @@ def lightning(data):
     return bytes(out)
 
 
+def return_curve(data):
+    """Horizontal crash recovery, indexed by fractions of 1/200."""
+    offset = 0x92C78
+    if len(data) < offset+201*4:
+        raise ValueError("Fehlende Rückkehrkurve")
+    values = struct.unpack_from("<201i", data, offset)
+    if values[0] != 0 or values[-1] != 199 or any(a > b for a, b in zip(values, values[1:])):
+        raise ValueError("Ungültige Rückkehrkurve")
+    return bytes(values)
+
+
 def steering(data):
     """Speed knee, low-speed denominator and steering delay per car."""
     base = LAYOUTS[0][0]

@@ -25,8 +25,6 @@ var retry_x := -0.9
 const DECK := 8
 const ROCK := 16
 const CROSSING := 32
-var crossings := PackedVector3Array()
-var crossing_ids := PackedInt32Array()
 @export_storage var contact_ids := PackedInt32Array()
 @export_storage var recovery_ids := PackedInt32Array()
 @export_storage var recovery_angles := PackedFloat32Array()
@@ -313,9 +311,6 @@ func flight_shapes(vertices: PackedVector3Array) -> bool:
 		var section := (contact_ids[i]>>8)-1
 		if section < -1 or section>=centers.size():
 			return false
-		if section>=0:
-			crossings.append_array(vertices.slice(i*3,i*3+3))
-			crossing_ids.append(section)
 		if code==0:
 			continue
 		if code>=10 and code<30:
@@ -340,14 +335,6 @@ func deck_at(point: Vector3) -> int:
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 	return hit.collider.get_meta("contact_code") if hit else 0
 
-func crossing_at(point: Vector3, normal: Vector3) -> int:
-	for i in crossing_ids.size():
-		var j := 3*i
-		if Geometry3D.segment_intersects_triangle(point+normal*0.1,point-normal*0.1,
-				crossings[j],crossings[j+1],crossings[j+2]) != null:
-			return crossing_ids[i]
-	return -1
-
 # Resolve only on a crash. A wheel contact identifies the last road triangle
 # even where two decks overlap or a shortcut runs beside the main route.
 func sector_at(contact: Vector3) -> int:
@@ -361,20 +348,25 @@ func sector_at(contact: Vector3) -> int:
 			return sectors[i]
 	return -1
 
-func recovery(sector: int, body: CollisionShape3D = null, height := 0.0) -> Variant:
+func recovery_target(sector: int) -> int:
 	if sector < 0 or sector >= centers.size():
-		return null
-	var target: int
-	var basis: Basis
+		return -1
 	if recovery_ids.size()==centers.size() and recovery_angles.size()==centers.size():
-		target = recovery_ids[sector]
-		if target<0 or target>=centers.size():
-			return null
+		return recovery_ids[sector]
+	if centers.size()!=route.size():
+		return -1
+	return sector+2 if sector+2 < route.size() else 0
+
+func recovery(sector: int, body: CollisionShape3D = null, height := 0.0) -> Variant:
+	return placement(recovery_target(sector),body,height)
+
+func placement(target: int, body: CollisionShape3D = null, height := 0.0, bounds := AABB()) -> Variant:
+	if target<0 or target>=centers.size():
+		return null
+	var basis: Basis
+	if recovery_angles.size()==centers.size():
 		basis = Basis(Vector3.UP,recovery_angles[target])
 	else:
-		if centers.size()!=route.size():
-			return null
-		target = sector+2 if sector+2 < route.size() else 0
 		var forward := (route[(target+1)%route.size()]-route[target]).slide(Vector3.UP)
 		if forward.is_zero_approx():
 			return null
@@ -382,19 +374,26 @@ func recovery(sector: int, body: CollisionShape3D = null, height := 0.0) -> Vari
 	var space := get_world_3d().direct_space_state
 	var offsets := [Vector3.ZERO,Vector3.RIGHT*retry_x]
 	var clearance := PhysicsShapeQueryParameters3D.new()
+	clearance.collision_mask = 4
+	var local := Transform3D.IDENTITY
 	if body:
 		clearance.shape = body.shape
-		clearance.collision_mask = 4
+		local = body.transform.translated(Vector3.UP*height)
+	elif bounds.has_volume():
+		var box := BoxShape3D.new()
+		box.size = bounds.size
+		clearance.shape = box
+		local.origin = bounds.get_center()
 	# A merge can have a central divider behind the target. Only try a
 	# short forward adjustment if the original point intersects geometry.
 	var blocked := false
-	if body:
+	if clearance.shape:
 		for step in range(1,6):
 			offsets.append(-basis.z*step)
 	# On banked sections the mean can be over the shoulder. Try the
 	# midpoint of this section's two gates before using the last safe point.
 	var gate_index := offsets.size()
-	if body and target<route.size():
+	if clearance.shape and target<route.size():
 		var midpoint := route[target].lerp(route[(target+1)%route.size()],0.5)
 		if midpoint.distance_to(centers[target])<10:
 			offsets.append(midpoint-centers[target])
@@ -408,8 +407,8 @@ func recovery(sector: int, body: CollisionShape3D = null, height := 0.0) -> Vari
 			if i==gate_index and sector_at(hit.position)!=target:
 				continue
 			var pose := Transform3D(basis,hit.position)
-			if body:
-				clearance.transform = pose.translated(Vector3.UP*height)*body.transform
+			if clearance.shape:
+				clearance.transform = pose*local
 				if not space.intersect_shape(clearance,1).is_empty():
 					blocked = true
 					continue

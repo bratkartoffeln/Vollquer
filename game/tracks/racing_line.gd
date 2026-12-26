@@ -20,6 +20,11 @@ class Road:
 		var j := segment(d)
 		return points[j].lerp(points[j+1],inverse_lerp(lengths[j],lengths[j+1],d))
 
+	func sector(j: int) -> int:
+		if not bit:
+			return j
+		return first if j==0 else offset+j-1
+
 	func mark_jumps(level: Level) -> void:
 		for j in range(1,points.size()):
 			if points[j-1].distance_to(points[j])<24:
@@ -87,6 +92,30 @@ func road_at(d: float, mask: int) -> Road:
 			if road.bit & mask and d>=road.lengths[0] and d<road.lengths[-1]:
 				return road
 	return main
+
+func ramp_sector(index: int) -> int:
+	for road in roads:
+		for j in road.ramps:
+			if road.ramps[j]==index:
+				return road.sector(j)
+	return -1
+
+func road_for_sector(index: int) -> Road:
+	for road in roads:
+		if road.bit and index>=road.offset and index<road.offset+road.points.size()-2:
+			return road
+	return main
+
+# Project only onto the target segment. A nearest-point search over all
+# roads can switch decks or jump across the other arm of a fork.
+func distance_at(index: int, point: Vector3, previous: float) -> float:
+	var road := road_for_sector(index)
+	var j := index-road.offset+1 if road.bit else index
+	if j<0 or j+1>=road.points.size():
+		return previous
+	var p := Geometry3D.get_closest_point_to_segment(point,road.points[j],road.points[j+1])
+	var d := road.lengths[j]+p.distance_to(road.points[j])*road.scale
+	return d+roundf((previous-d)/length)*length
 
 func section(distance: float, mask: int) -> int:
 	var d := fposmod(distance,length)

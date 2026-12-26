@@ -1,0 +1,93 @@
+extends "res://tests/course.gd"
+## Windows race on unmodified Moosejaw Falls and a time trial at its second jump.
+const Drive = preload("../tracks/drive.gd")
+const Field = preload("../tracks/field.gd")
+const ReturnPath = preload("../tracks/return_path.gd")
+const STEP := 1.0/120
+var drive: Drive
+
+func measured_path(path: ReturnPath, points: Array[Vector3], sign_x: float) -> void:
+	var moved := Vector3(sign_x,1,1)
+	var before := path.elapsed
+	for j in points.size():
+		path.elapsed = float([40,50,60,70,79][j])/36
+		var distance := path.pose().origin.distance_to(points[j]*moved)
+		check(distance<0.002,"Rückkehrkurve %d / %d | %.4f m" % [path.target,j,distance])
+	path.elapsed = before
+
+func opponent(field: Field, id: int, road_id: int, segment: int, point: Vector3, sign_x: float) -> ReturnPath:
+	var road := field.line.roads[road_id]
+	field.progress[id] = field.line.length+road.lengths[segment]+0.5
+	field.effects[id].mask = road.bit
+	field.cars[id].position = point*Vector3(sign_x,1,1)
+	field.react(id,300)
+	return field.effects[id].returning
+
+func race(sign_x: float) -> void:
+	var field := Field.new()
+	field.setup(drive.level,drive.fleet,5,false,2)
+	var car := drive.car
+	var first := opponent(field,5,1,1,Vector3(-176.7347,-3.7392,-153.329),sign_x)
+	check(first.target==179,"Von Abschnitt -35 nach -37")
+	measured_path(first,[Vector3(-176.7347,-3.7392,-153.329),Vector3(-176.9671,-2.5314,-151.1427),
+		Vector3(-177.9985,-1.3236,-141.4409),Vector3(-179.3059,-0.1158,-129.1428),
+		Vector3(-179.6255,0.9712,-126.1366)],sign_x)
+	var second := opponent(field,3,1,1,Vector3(-176.7368,-3.7352,-153.5911),sign_x)
+	var fork := opponent(field,1,2,0,Vector3(205.6337,-3.8385,-82.6158),sign_x)
+	check(fork.target==187,"Geteilte Einfahrt -156 nach -158")
+	measured_path(fork,[Vector3(205.6337,-3.8385,-82.6158),Vector3(204.8718,-2.5534,-80.3805),
+		Vector3(201.4909,-1.2683,-70.4615)],sign_x)
+	var released := -1
+	var retry := -1
+	for tick in range(1,481):
+		for id in [5,3,1]:
+			if id==3 and tick<=26:
+				continue
+			if field.effects[id].returning:
+				field._return_step(id,car,STEP)
+		if first.released and released<0:
+			released = tick
+			check(field.cars[5].position.distance_to(Vector3(-179.64*sign_x,1.092,-126))<0.01,"Erstes Absetzen")
+			check(field.cars[1].position.distance_to(Vector3(196.11*sign_x,1.302,-54.675))<0.01,"Zweites Absetzen")
+		if second.released and retry<0:
+			retry = tick
+			check(field.cars[5].position.y< -1.42,"Abstand zum ersten Wagen")
+		if tick==307:
+			check(not field.cars[3].visible and field.cars[5].visible,"Besetztes Ziel")
+		if tick==351:
+			check(not field.effects[5].returning,"Landung des ersten Wagens")
+	check(released==267 and retry>=324 and retry<=338,"Wartezeit im Pulk %d / %d" % [released,retry])
+	for id in [5,3,1]:
+		var expected := -158 if id==1 else -37
+		check(field.progress[id]>field.line.length,"Rundenzähler behalten")
+		check(field.line.section(field.progress[id],field.effects[id].mask)==expected,"Rennfortschritt %d" % id)
+		check(field.cars[id].visible and not field.effects[id].returning,"Wieder auf der Straße %d" % id)
+	print("Freigabe bei Tick ",released," | zweiter Wagen ",retry)
+
+func time_trial(sign_x: float) -> void:
+	var car := drive.car
+	car.reset_at(Vector3(-99.725*sign_x,-5.1107+car.height,3.1765))
+	drive.crash_sector = 103
+	var path := drive._return_path()
+	check(path.target==105,"Abschnitt der oberen Fahrbahn")
+	measured_path(path,[Vector3(-99.725,-5.1107,3.1765),Vector3(-98.6698,-1.7488,1.4319),
+		Vector3(-93.9874,1.6131,-6.3094),Vector3(-88.0519,4.9751,-16.1223),
+		Vector3(-86.601,8.0008,-18.521)],sign_x)
+	check(path.top.distance_to(Vector3(-86.535*sign_x,8.337,-18.63))<0.002,"Oberer Absetzpunkt")
+	check(path.near(path.top+Vector3(5.39,2.51,5.39)),"Abstandsprüfung in Kartenkoordinaten")
+	check(not path.near(path.top+Vector3.UP*2.53),"Untere Ebene ist frei")
+
+func run() -> void:
+	drive = Drive.new()
+	root.add_child(drive)
+	drive.spawn(8)
+	check(drive.fleet.return_curve.size()==201,"Lokale Rückkehrkurve")
+	for mirror in [false,true]:
+		drive.choose(0,mirror)
+		await physics_frame
+		await physics_frame
+		var sign_x := -1.0 if mirror else 1.0
+		race(sign_x)
+		time_trial(sign_x)
+	print("Rückkehr nach Windows-Messung | Fehler ",failures)
+	quit(0 if failures==0 else 1)

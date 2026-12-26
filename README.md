@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 26.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.34 · [Rückkehr nach einem Unfall](reports/0.0.34/README.md)** – Nach der Explosion folgt die Kamera dem Weg zum Rücksetzpunkt. Blaue Sterne kündigen den Wagen an, der auf die Straße fällt. Wer die kanadische Holzrampe verfehlt, kommt wieder auf die obere Strecke. Die Gegner warten, wenn ein anderer Wagen gerade am selben Punkt erscheint.
+
 **0.0.33 · [Gegner an Sprungschanzen](reports/0.0.33/README.md)** – Auch die fünf Gegner können einen Sprung zu kurz nehmen, in der Luft einen anderen Wagen streifen oder mit Turbo weit über die Landekante hinausfliegen. Verfehlt ein Gegner die Fahrbahn, siehst du die Explosion. Er startet hinter der Lücke wieder auf seinem Streckenarm. Die Minikarte bleibt sichtbar.
 
 **0.0.32 · [Leitplanken und Landungen](reports/0.0.32/README.md)** – Der Schulbus kann in Kanada schon vor dem Aufsetzen mit der Front an der Leitplanke entlanggleiten. Bei kurzen Sprüngen in den USA erkennt das Spiel den Felsen auch dann, wenn die Fahrbahn bereits über dem Fahrzeugboden liegt. Die Minikarte bleibt sichtbar.
