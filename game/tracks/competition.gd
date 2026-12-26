@@ -42,7 +42,6 @@ var last_lap := 0.0
 var lap_times := PackedFloat64Array()
 var finish_age := 0.0
 var focus := -1
-var change_age := 0.0
 var cup_scored := false
 var cup_page := TIMES
 var retries := RETRIES
@@ -205,7 +204,6 @@ func reset_series() -> void:
 
 func start() -> void:
 	focus = -1
-	change_age = 0
 	cup_scored = false
 	cup_page = TIMES
 	quit_selected = false
@@ -360,24 +358,17 @@ func next_racer() -> int:
 				return i
 	return -1
 
-func _update_focus(dt: float) -> void:
+func _update_focus() -> void:
 	var target := next_racer()
 	if mode==CUP and target<0:
 		_score_cup()
 	if not results_view() or cup_scored:
 		focus = -1
 		return
-	# 0x438060 filters placed cars and debounces changes of leader.
-	# Cut directly on arrival, including several finishes in the same step.
-	if focus==target:
-		change_age = 0
-		return
-	if focus>=0 and field.finish_times[focus]<0:
-		change_age += dt
-		if change_age*36<21-1e-6:
-			return
-	focus = target
-	change_age = 0
+	# Stay with this driver through overtakes. The board independently
+	# reveals every arrival, including several finishes in the same step.
+	if focus<0 or field.finish_times[focus]>=0:
+		focus = target
 
 func awarded() -> bool:
 	var place := field.order.find(0)+1
@@ -547,7 +538,7 @@ func step(dt: float) -> bool:
 		if moving_rivals():
 			field.advance(dt,host.level,host.car,skill,false)
 		if mode in [SINGLE,CUP] and not duel:
-			_update_focus(dt)
+			_update_focus()
 		return rolling()
 	if state != RUNNING:
 		return false

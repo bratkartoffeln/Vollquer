@@ -153,6 +153,69 @@ def result_glyph(font, code, height):
     return width, height, font[offset:offset+width*height]
 
 
+def joined_buttons(sheet, frame, x, y, sizes):
+    """0x4011c0. Connect adjacent rows with a joint for their width difference."""
+    def corner(x, y, offset, width=16):
+        # 0x401730 blits 19 lines in reverse order, skipping transparent pixels.
+        for j in range(19):
+            start = offset+(18-j)*width
+            for i, pixel in enumerate(frame[start:start+width]):
+                if pixel:
+                    sheet[(y+j)*320+x+i] = pixel
+
+    for row, size in enumerate(sizes):
+        for j in range(24):
+            start = (y+8+row*19+j)*320+x
+            sheet[start:start+size] = bytes([frame[0x9340+j]])*size
+    corner(x-16, y, 0)
+    corner(x+sizes[0], y, 0x130)
+    for row, (prev, size) in enumerate(zip(sizes, sizes[1:]), 1):
+        top = y+19*row
+        corner(x-32, top, 0x4c0, 32)
+        delta = prev-size
+        if abs(delta) <= 15:
+            joint = 0x44e0 if delta >= 0 else 0x6880
+            corner(x+min(prev, size), top, joint+abs(delta)*32*19, 32)
+        else:
+            corner(x+prev, top, 0x390 if delta > 0 else 0x9210)
+            corner(x+size, top, 0x8fb0 if delta > 0 else 0x130)
+    corner(x-16, y+19*len(sizes), 0x260)
+    corner(x+sizes[-1], y+19*len(sizes), 0x390)
+
+
+def front_pages(folder, exe):
+    """One indexed layer per cursor position, including the German title."""
+    menu = folder / "Baltazar/data"
+    fonts = [(menu / name).read_bytes() for name in ("red_dark.lft", "red_lite.lft")]
+    icons = (folder / "N_sysgfx.pic").read_bytes()
+    frame = (folder / "menubkg.dat").read_bytes()
+    pages = ((83, (0x9028c, 0x90280, 0x90274, 0x9026c, 0x90264)),
+             (86, (0x90374, 0x90364, 0x90358, 0x90348)),
+             (84, (0x90338, 0x7bf80)))
+    if len(icons) != 846+256*412 or len(frame) != 0x9358:
+        raise ValueError("Unbekannte Menügrafik")
+    for x, offsets in pages:
+        labels = [exe[p:p+30].split(b"\0")[0] for p in offsets]
+        sizes = [sum(result_glyph(fonts[1], c, 15)[0] for c in label) for label in labels]
+        if min(sizes) < 1 or max(sizes)+x+32 > 320:
+            raise ValueError("Unbekannte Breite im Hauptmenü")
+        sheet = bytearray(320*200)
+        for j in range(58):
+            pos = (j+2)*320+54
+            sheet[pos:pos+215] = icons[0x874e+256*j:0x874e+256*j+215]
+        joined_buttons(sheet, frame, x, 60, sizes)
+        for selected in range(len(labels)):
+            for row, label in enumerate(labels):
+                pos = (72+19*row)*320+x
+                for c in label:
+                    width, _, glyph = result_glyph(fonts[row == selected], c, 15)
+                    for j in range(15):
+                        start = pos+j*320
+                        sheet[start:start+width] = glyph[j*width:(j+1)*width]
+                    pos += width
+            yield bytes(sheet)
+
+
 def results_sheet(folder, exe):
     """Assemble native 320-wide result strips. Keep the track PAN indices."""
     icons = (folder / "N_sysgfx.pic").read_bytes()
@@ -229,26 +292,8 @@ def results_sheet(folder, exe):
     if abs(delta) > 14 or max(lengths) > 150:
         raise ValueError("Unbekannte Breite der Wiederholungsoptionen")
 
-    def corner(x, y, offset, width=16):
-        # 0x401730 blits 19 lines in reverse order, skipping transparent pixels.
-        for j in range(19):
-            start = offset+(18-j)*width
-            for i, pixel in enumerate(frame[start:start+width]):
-                if pixel:
-                    sheet[(y+j)*320+x+i] = pixel
-
     for selected, y in enumerate((584, 642)):
-        for row, length in enumerate(lengths):
-            for j in range(24):
-                put(63, y+8+row*19+j, length, 1, bytes([frame[0x9340+j]])*length)
-        # 0x4011c0. Connect the two rows with the tile for their width difference.
-        corner(47, y, 0)
-        corner(63+lengths[0], y, 0x130)
-        corner(31, y+19, 0x4c0, 32)
-        joint = 0x44e0 if delta >= 0 else 0x6880
-        corner(63+min(lengths), y+19, joint+abs(delta)*32*19, 32)
-        corner(47, y+38, 0x260)
-        corner(63+lengths[1], y+38, 0x390)
+        joined_buttons(sheet, frame, 63, y, lengths)
         for row, text in enumerate(options):
             font = large if row == selected else dark
             caption(64+lengths[row]//2, y+12+row*19, font, text)
@@ -275,35 +320,14 @@ def results_sheet(folder, exe):
         raise ValueError("Unbekannte Breite im Pausenmenü")
     for style, font in enumerate((dark, large, grey)):
         y = 750+100*style
-        for row, size in enumerate(sizes):
-            for j in range(24):
-                put(70, y+8+row*19+j, size, 1, bytes([frame[0x9340+j]])*size)
-        corner(54, y, 0)
-        corner(70+sizes[0], y, 0x130)
-        for row, (prev, size) in enumerate(zip(sizes, sizes[1:]), 1):
-            top = y+19*row
-            corner(38, top, 0x4c0, 32)
-            delta = prev-size
-            if abs(delta) <= 15:
-                joint = 0x44e0 if delta >= 0 else 0x6880
-                corner(70+min(prev, size), top, joint+abs(delta)*32*19, 32)
-            else:
-                corner(70+prev, top, 0x390 if delta > 0 else 0x9210)
-                corner(70+size, top, 0x8fb0 if delta > 0 else 0x130)
-        corner(54, y+76, 0x260)
-        corner(70+sizes[-1], y+76, 0x390)
+        joined_buttons(sheet, frame, 70, y, sizes)
         for row, label in enumerate(labels):
             caption(70+sizes[row]//2, y+12+row*19, font, label)
         value = option(0x93676 if style == 1 else 0x93658)
         width = sum(glyph(blue, c)[0] for c in value)
         if width > 111:
             raise ValueError("Unbekannte Breite der CD-Auswahl")
-        for j in range(24):
-            put(193, y+65+j, width, 1, bytes([frame[0x9340+j]])*width)
-        corner(177, y+57, 0)
-        corner(193+width, y+57, 0x130)
-        corner(177, y+76, 0x260)
-        corner(193+width, y+76, 0x390)
+        joined_buttons(sheet, frame, 193, y+57, [width])
         for j in range(y+65, y+89):
             start = j*320+180
             sheet[start:start+width+29] = sheet[start:start+width+29].translate(remap)
