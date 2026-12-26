@@ -86,6 +86,8 @@ func reset(race) -> void:
 	save(race)
 
 func clear_ghosts(race) -> void:
+	preload("../tracks/time_trial.gd").clear(race.save_path)
+	# Remove legacy per-lap entries from earlier projects, too.
 	for section in race.config.get_sections():
 		if section.length()==5 and section[0] in "0123456" and section.substr(1) in ["-0-0","-0-1","-1-0","-1-1"]:
 			race.config.erase_section(section)

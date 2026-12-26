@@ -1239,7 +1239,7 @@ func _process(dt: float) -> void:
 			panel.arrow_tip = camera.unproject_position(car.position-2*car.basis.z)-Vector2(0,8)
 		panel.warning = -1
 		if race.field and (race.state in [Competition.GRID,Competition.RUNNING,Competition.PAUSED] or race.show_finish()):
-			panel.rank = race.duel_place if race.duel else (race.field.pursuit_place(0) if race.mode != Competition.TRIAL else 0)
+			panel.rank = race.trial.rank if race.trial else (race.duel_place if race.duel else race.field.pursuit_place(0))
 		if race.state in [Competition.RUNNING,Competition.FREE]:
 			if model>=3 and not level.sign_codes.is_empty():
 				panel.warning = signs.tile
