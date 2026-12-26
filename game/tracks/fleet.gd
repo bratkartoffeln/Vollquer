@@ -289,6 +289,17 @@ func load_file() -> bool:
 # the road. Use the displayed map scale here, not the physics Y scale.
 const HUB_HEIGHT := 5*0.045
 
+# Artwork only, in 45 mm model units. The bus arches are 13 and 12
+# units above the sill, while the five-sided tyres reach 14 units.
+# Keep the original hub, collision volume and flattened pose.
+const BODY_LIFT := [2,2,4,4,2,4,2,3,3,5,2]
+
+func visual_mount(index: int) -> Vector3:
+	var point := mount(index)
+	if physical and index%5==0:
+		point.y += BODY_LIFT[index/5]*0.045
+	return point
+
 func mount(index: int) -> Vector3:
 	var base := index-index%5
 	if not physical:
@@ -423,7 +434,7 @@ func body(car: Car, i: int) -> void:
 	var n := i*5
 	car.shell = part(n)
 	car.add_child(car.shell)
-	car.shell.position = mount(n)-Vector3.UP*car.height
+	car.shell.position = visual_mount(n)-Vector3.UP*car.height
 	for j in 4:
 		var wheel := car.wheels[j]
 		var rim := tandem(n+j+1) if i == 8 and j >= 2 else part(n+j+1)

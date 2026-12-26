@@ -102,7 +102,9 @@ static func vehicle(fleet: Fleet, slot: int, ghost := false) -> Node3D:
 	node.set_meta("hub_height",Fleet.HUB_HEIGHT if fleet.physical else fleet.spec(slot).radius)
 	for j in 5:
 		var part := fleet.part(slot*5+j)
-		part.position = fleet.mount(slot*5+j)
+		part.position = fleet.visual_mount(slot*5+j)
+		if j==0:
+			part.set_meta("flat_base",fleet.mount(slot*5))
 		if j>0:
 			part.set_meta("tread",fleet.tread(slot*5+j))
 		part.set_meta("mount",part.position)

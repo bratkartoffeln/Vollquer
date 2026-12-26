@@ -286,9 +286,15 @@ func _inspect() -> void:
 func _inspection_height(active: bool) -> void:
 	var lift := maxf(0,-footprint.position.y) if active else 0.0
 	var hub := Fleet.HUB_HEIGHT-car.height
-	car.shell.position.y = hub+(shell_y-hub)*(Squash.SCALE.y if car.flattened() else 1.0)+lift
+	car.shell.position.y = _shell_height(hub,car.flattened())+lift
 	for i in car.rims.size():
 		car.rims[i].position.y = hub-car.wheels[i].position.y+lift
+
+func _shell_height(hub: float, flat: bool) -> float:
+	if not flat:
+		return shell_y
+	var bottom := fleet.mount((model-3)*5).y-car.height if car.handling else shell_y
+	return hub+(bottom-hub)*Squash.SCALE.y
 
 func _return_path() -> ReturnPath:
 	var sector := crash_sector if crash_sector>=0 else level.sector_at(last_contact)
@@ -822,7 +828,7 @@ func _flat_model() -> void:
 	var flat := car.flattened()
 	var hub := (Fleet.HUB_HEIGHT if car.handling else car.radius)-car.height
 	car.shell.scale = shell_scale*Squash.SCALE if flat else shell_scale
-	car.shell.position.y = hub+(shell_y-hub)*Squash.SCALE.y if flat else shell_y
+	car.shell.position.y = _shell_height(hub,flat)
 	for i in car.rims.size():
 		car.rims[i].position.x = car.wheels[i].position.x*0.5 if flat else 0.0
 	if flat:
