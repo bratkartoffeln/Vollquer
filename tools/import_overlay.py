@@ -142,6 +142,69 @@ def laurels(pic):
                     for origin in (0x3e7, 0x567e, 0x56d7))
 
 
+def results_sheet(folder, exe):
+    """Assemble native 320-wide result strips. Keep the track PAN indices."""
+    icons = (folder / "N_sysgfx.pic").read_bytes()
+    frame = (folder / "menubkg.dat").read_bytes()
+    large = (folder / "Baltazar/data/red_lite.lft").read_bytes()
+    small = (folder / "fonts/small.LFT").read_bytes()
+    if (len(icons) != 846+256*412 or struct.unpack_from("<HH", icons, 6) != (256, 412)
+            or len(frame) != 0x9358 or len(exe) < 0x93e90):
+        raise ValueError("Unbekannte Ergebnisgrafik")
+    sheet = bytearray(320*384)
+
+    def put(x, y, w, h, pixels):
+        if len(pixels) != w*h or not (0 <= x <= 320-w and 0 <= y <= 384-h):
+            raise ValueError("Ungültiger Ergebnisausschnitt")
+        for j in range(h):
+            pos = (j+y)*320+x
+            sheet[pos:pos+w] = pixels[j*w:(j+1)*w]
+
+    def glyph(font, code):
+        if len(font) < 2124 or font[:4] != b"LFT\0" or not 33 <= code < 128:
+            raise ValueError("Unbekannte Ergebnisschrift")
+        offset = 2124+struct.unpack_from("<i", font, 12+(code-32)*4)[0]
+        width = struct.unpack_from("<H", font, 1676+(code-32)*2)[0]
+        height = 15 if font is large else 12
+        if not 0 < width <= 16 or font[10] != height or offset < 2124:
+            raise ValueError("Unbekanntes Ergebniszeichen")
+        return width, height, font[offset:offset+width*height]
+
+    def caption(x, y, font, text):
+        glyphs = [glyph(font, c) if c != 32 else (4, 0, b"") for c in text]
+        x -= sum(g[0] for g in glyphs)//2
+        for w, h, pixels in glyphs:
+            put(x, y, w, h, pixels)
+            x += w
+
+    def bar(x, y, length):
+        # 0x4011c0. The corner tiles are stored bottom-up in pairs.
+        for j in range(24):
+            row = (10-j if j < 11 else 67-j)*16
+            put(x, y+j, 16, 1, frame[row:row+16])
+            put(x+16, y+j, length, 1, frame[0x9340+j:0x9341+j]*length)
+            put(x+16+length, y+j, 16, 1, frame[row+304:row+320])
+
+    put(0, 0, 256, 224, icons[846:846+256*224])
+    for i in range(12):
+        # The eleven three-letter driver codes are stored in reverse model order.
+        start = 0x7aea8-i*4
+        code = exe[start:start+3] if i < 11 else b"PL1"
+        x, y = 72*(i%4), 224+24*(i//4)
+        bar(x, y, 40)
+        caption(x+37, y+4, large, code)
+    widths = bytearray()
+    for i, c in enumerate(b"0123456789:-"):
+        w, h, pixels = glyph(large, c)
+        widths.append(w)
+        put(i*16, 296, w, h, pixels)
+    bar(0, 312, 95)
+    bar(32, 336, 225)
+    caption(160, 340, large, exe[0x93c26:0x93c44].split(b"\0")[0])
+    caption(160, 360, small, exe[0x93e5d:0x93e8a].split(b"\0")[0])
+    return bytes(widths+sheet)
+
+
 def instrument_data(folder, exe, tracks):
     """High-resolution windows, offsets, masks and track-specific PAN colours."""
     rectangles = exe[0x96110:0x96340]  # 0x497910, 35 rectangles
@@ -155,7 +218,7 @@ def instrument_data(folder, exe, tracks):
     if struct.unpack_from("<4i", rectangles, 48) != (0, 72, 157, 130):
         raise ValueError("Unbekannte Instrumentenversion")
     sheet, _ = panel_indices(folder)
-    data = bytearray(b"VQP2"+rectangles+offsets+labels+sheet)
+    data = bytearray(b"VQP3"+rectangles+offsets+labels+sheet)
     files = {(p.stem.lower(), p.suffix.lower()): p for p in (folder / "LEVELS").glob("*/*")}
     for track in tracks:
         colors = files[track, ".col"].read_bytes()[8:]
@@ -171,6 +234,7 @@ def instrument_data(folder, exe, tracks):
             pixels[channel::3] = pan.translate(colors[channel::3])
         data.extend(pixels)
     data.extend(laurels((folder / "N_sysg_2.pic").read_bytes()))
+    data.extend(results_sheet(folder, exe))
     return bytes(data)
 
 

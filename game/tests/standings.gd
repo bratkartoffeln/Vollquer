@@ -131,6 +131,20 @@ func drive_lap(drive: Drive) -> void:
 	check(seen==15 and race.state==race.RESULTS and race.field.completed==1,"Kanada mit Fahrereingaben")
 	check(race.field.progress[0]<line.length and race.field.progress[0]>line.length-30,"Zielkontakt vor Tor 1")
 
+	var finish := car.position
+	var duration := race.time
+	var initial := car.classic_speed()
+	var stopped := -1.0
+	for tick in 408:
+		await physics_frame
+		if tick%24==0 and tick<=192:
+			print("Ausrollen ",tick," | Tempo ",car.classic_speed()," | Weg ",finish.distance_to(car.position))
+		if stopped<0 and absf(car.classic_speed())<0.25:
+			stopped = race.finish_age
+	check(race.time==duration and race.field.finish_times[0]==duration,"Spielerzeit eingefroren")
+	check(stopped>0.4 and stopped<3 and car.freeze,"Gebremst und angehalten")
+	check(initial>1 and finish.distance_to(car.position)>5,"Ausrollen statt Sofortstopp")
+
 func run() -> void:
 	checkpoints()
 	var drive := Drive.new()

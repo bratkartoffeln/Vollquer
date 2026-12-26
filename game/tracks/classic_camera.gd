@@ -150,6 +150,18 @@ func advance(dt: float, level: Level, contact: Vector3, yaw: float, y: float,
 		var code := level.camera_codes[sector] if sector>=0 and sector<level.camera_codes.size() else 0
 		step(yaw,y,nose,kmh,road,code,starting,crash)
 
+# Approximate the high, oblique view of the finish in the Canadian results.
+func results(grid_pose: Transform3D, level: Level, ground: float) -> void:
+	var side := -1.0 if level.reflected else 1.0
+	# Keep the edge of the course mesh outside the widescreen view.
+	var narrow := level.course_index in [1,3,4]
+	var offset := Vector3(-5*side,26,13) if narrow else Vector3(-16*side,40,21)
+	var arm_yaw := grid_pose.basis.get_euler().y+side*0.18
+	position = grid_pose.origin+offset.rotated(Vector3.UP,arm_yaw)
+	rotation = Vector3(-deg_to_rad(63),arm_yaw,0)
+	ground_y = ground
+	fov = FOV
+
 func present(center: Vector3, rear: bool) -> void:
 	var t := clampf(timer,0,1)
 	var values := previous.lerp(Vector3(pivot,behind,angle),t)

@@ -15,6 +15,9 @@ const Standing = preload("standing.gd")
 var racers: Array[Standing] = []
 var lap_limit := 3
 var placed := 0
+var race_clock := 0.0
+var finish_times := PackedFloat64Array([-1,-1,-1,-1,-1,-1])
+const RUN_OUT := 16.0/36
 const ReturnPath = preload("return_path.gd")
 signal rail_sound(at: Vector3, closing: float)
 signal pressed(at: Vector3, released: bool)
@@ -471,7 +474,12 @@ func _drive(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int)
 	var facing := -node.basis.z.slide(Vector3.UP).normalized()
 	var velocity := along*speed[i]+axes.x*lateral[i]/motion_scale
 	var fire := false
-	if decide:
+	if finish_times[i]>=0:
+		driver.backing = false
+		driver.steering = 0
+		driver.brake = 100 if race_clock-time_left-finish_times[i]>=RUN_OUT else 0
+		driver.throttle = 0.0 if driver.brake else 1.0
+	elif decide:
 		_decide(i,level,car,skill,along)
 		fire = driver.request(effect.section,driver.brake>0,effect.flat>0,effect.zone==500 and skill==0,
 				level.preferences[models[i]])
@@ -534,6 +542,7 @@ func _drive(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int)
 
 func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 		player_flight := Vector3.INF, player_elapsed := 0.0) -> Vector3:
+	race_clock += dt
 	time_left += dt
 	if car.visible:
 		var distance := line.project(car.position,progress[0])
@@ -705,6 +714,7 @@ func _observe(i: int, probes: PackedInt32Array, tick: bool, pursuit: bool) -> vo
 	if not pursuit and not racer.finished and racer.laps>=lap_limit:
 		placed += 1
 		racer.finished = placed
+		finish_times[i] = race_clock if i==0 else race_clock-time_left
 
 func lap_complete() -> bool:
 	if racers.is_empty():

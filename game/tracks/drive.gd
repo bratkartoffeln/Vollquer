@@ -650,7 +650,7 @@ func _fell(dt: float) -> bool:
 	return air >= 1.4 and car.linear_velocity.y <= 0
 
 func _camera_step(dt: float) -> void:
-	if model<3 or inspect_car or overview or race.state not in [Competition.FREE,Competition.GRID,Competition.RUNNING]:
+	if model<3 or inspect_car or overview or (race.state not in [Competition.FREE,Competition.GRID,Competition.RUNNING] and not race.rolling()):
 		return
 	var contact := last_contact
 	var nose := car.flight.pitch
@@ -741,6 +741,23 @@ func _advance_course(dt: float, grid: bool) -> void:
 	var gear := 0 if car.reversing else (car.gear if car.handling else (2 if hud.speed>=100 else 1))
 	hud.panel.advance(dt,gear,car.systems.energy,car.systems.boosting)
 
+func _run_out(dt: float) -> void:
+	var s := car.systems
+	s.tick += 1
+	_advance_course(dt,false)
+	trails.advance(dt)
+	if car.contacts>=2:
+		last_contact = car.position-car.basis.y*car.height
+	if car.handling:
+		_rail(dt)
+	var frame := Frame.new(s.tick,0)
+	# Lock the wheels without engaging automatic reverse at low speed.
+	frame.handbrake = race.finish_age>=Competition.Field.RUN_OUT
+	frame.gas = 0.0 if frame.handbrake else 1.0
+	s.power(false,car.contacts>=2,car.linear_velocity.length()*3.6)
+	frame.apply(car,dt)
+	trails.sample(car,frame,footprint)
+
 func _physics_process(dt: float) -> void:
 	if not car:
 		return
@@ -750,6 +767,12 @@ func _physics_process(dt: float) -> void:
 	if not race.step(dt):
 		if grid:
 			_advance_course(dt,true)
+		elif race.show_table():
+			_advance_course(dt,false)
+			trails.advance(dt)
+		return
+	if race.state==Competition.RESULTS:
+		_run_out(dt)
 		return
 	if race.eliminated_time >= 0 and race.state == Competition.RUNNING and not car.visible:
 		car.systems.tick += 1
@@ -874,6 +897,8 @@ func _process(dt: float) -> void:
 		camera.position = target+Vector3(0,0.56,-1).rotated(Vector3.UP,car.rotation.y+orbit)*distance
 		camera.look_at(target)
 		camera.fov = 43
+	elif race.show_table():
+		camera.results(race.finish_grid,level,car.position.y-car.height)
 	elif not overview and model>=3:
 		camera.present(car.get_global_transform_interpolated().origin-Vector3.UP*car.height,
 			not seat and Input.is_action_pressed("look_back"))
@@ -927,7 +952,7 @@ func _process(dt: float) -> void:
 	hud.charge = roundi(car.systems.energy)
 	hud.rivals.clear()
 	hud.bomb = -1
-	if race.field and race.state in [Competition.GRID,Competition.RUNNING,Competition.PAUSED]:
+	if race.field and (race.state in [Competition.GRID,Competition.RUNNING,Competition.PAUSED] or race.show_finish() or race.show_table()):
 		for i in race.field.order:
 			if i:
 				if race.field.bomb==i:
@@ -947,6 +972,8 @@ func _process(dt: float) -> void:
 		panel.completed_times = race.lap_times if hud.racing else PackedFloat64Array()
 		panel.finished = race.state==Competition.RESULTS and race.mode!=Competition.PURSUIT
 		panel.award_scale = race.award_scale()
+		panel.board.field = race.field if race.show_table() else null
+		panel.board.age = race.finish_age-Competition.FINISH_SECONDS
 		panel.rank = 0
 		panel.waiting = race.state==Competition.GRID or (race.state==Competition.PAUSED and race.previous==Competition.GRID)
 		panel.arrow_tip = Vector2.INF

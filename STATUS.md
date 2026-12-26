@@ -104,6 +104,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.61 · Rundenzeiten und Zieleinlauf](reports/0.0.61/README.md) ergänzt drei Zeitzeilen, die Siegerkränze und den Neustart mit J. Beim Vergleich mit einer Kanada-Aufnahme stimmten alle 7.820 geprüften deckenden Pixel der Zeitangaben überein. Ausrollen und Ergebnistabelle weichen noch ab.
 
+[0.0.62 · Ausrollen und Streckenergebnisse](reports/0.0.62/README.md) trennt die Zielzeiten aller Fahrer und baut im Einzelrennen die Tabelle zeilenweise auf. Für die gemessene Platzierung aus Kanada stimmten 42.621 geprüfte deckende Bildpunkte der Tabelle überein. Die erhöhte Kamera und das Abbremsen sind angenähert.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

@@ -39,6 +39,7 @@ var recording := PackedVector4Array()
 var last_lap := 0.0
 var lap_times := PackedFloat64Array()
 var finish_age := 0.0
+var finish_grid := Transform3D.IDENTITY
 const FINISH_SECONDS := 120.0/36
 var result := ""
 var held_velocity := Vector3.ZERO
@@ -161,6 +162,7 @@ func start() -> void:
 		return
 	var side := 0.0 if mode==TRIAL else (-Field.SIDE if host.seat==2 else Field.SIDE)
 	var grid := field.grid_pose(host.level,side)
+	finish_grid = field.grid_pose(host.level,0,0)
 	var yaw := grid.basis.get_euler().y
 	host.car.reset_at(grid.origin+Vector3.UP*(host.car.height+0.16),0,yaw)
 	host.car.reset_physics_interpolation()
@@ -241,6 +243,13 @@ func show_finish() -> bool:
 	var data = host.hud.panel.instruments
 	return data!=null and data.laurels!=null
 
+func rolling() -> bool:
+	return show_finish() and mode in [SINGLE,CUP,TRIAL] and not host.car.freeze
+
+func show_table() -> bool:
+	return state==RESULTS and mode==SINGLE and not duel and not show_finish() \
+		and host.hud.panel.paint!=null and host.hud.panel.board.texture!=null
+
 func awarded() -> bool:
 	var place := field.order.find(0)+1
 	return mode!=TRIAL and place>=1 and place<=(1 if mode==PURSUIT else 3)
@@ -255,7 +264,10 @@ func finish() -> void:
 	finish_age = 0
 	if show_finish() and awarded() and host.fx and not host.fx.muted:
 		host.fx.play_signal(2)
-	host.car.freeze = true
+	if not rolling():
+		host.car.freeze = true
+	if mode!=PURSUIT:
+		field.finish_times[0] = time
 	var place := field.order.find(0)+1
 	result = "Platz %d    ·    %.2f s" % [place,time]
 	if mode == PURSUIT:
@@ -282,7 +294,7 @@ func motion_time() -> float:
 		return host.level.clock
 	if state==GRID:
 		return minf(grid_motion,host.level.clock)
-	return maxf(grid_motion,time)
+	return maxf(grid_motion,time+finish_age)
 
 func step(dt: float) -> bool:
 	if state == FREE:
@@ -301,7 +313,15 @@ func step(dt: float) -> bool:
 		return false
 	if state == RESULTS:
 		finish_age += dt
-		return false
+		if not rolling():
+			host.car.freeze = true
+		# A rival can cross after the player's clock has stopped. Keep the
+		# original finish order and record real times, including late arrivals.
+		if mode in [SINGLE,CUP] and not duel and not field.racers.is_empty():
+			var last_time := field.finish_times[field.order.back()]
+			if last_time<0 or field.race_clock-last_time<FINISH_SECONDS:
+				field.advance(dt,host.level,host.car,skill,false)
+		return rolling()
 	if state != RUNNING:
 		return false
 	time += dt
@@ -373,7 +393,7 @@ func _draw() -> void:
 		label(362,394,"Enter   Weiter      R   Neustart      8   Auswahl",21)
 		return
 	if state == RESULTS:
-		if show_finish():
+		if show_finish() or show_table():
 			return
 		box(300,130,680,440)
 		label(333,190,result,26,gold)

@@ -32,8 +32,10 @@ class LocalGameTests(unittest.TestCase):
                 pic[offset] = i+1
                 pic[offset+83*242+88] = i+4
             (Path(temp)/"N_sysg_2.pic").write_bytes(pic)
-            data = import_overlay.instrument_data(Path(temp), exe, ["ice"])
-            self.assertEqual(data[:4], b"VQP2")
+            with patch.object(import_overlay, "results_sheet", return_value=bytes(12+320*384)):
+                data = import_overlay.instrument_data(Path(temp), exe, ["ice"])
+            self.assertEqual(data[:4], b"VQP3")
+            data = data[:-12-320*384]
             badges = data[-267*84:]
             self.assertEqual(badges[:267:89], bytes([1, 2, 3]))
             self.assertEqual(badges[-179::89], bytes([4, 5, 6]))
@@ -48,6 +50,47 @@ class LocalGameTests(unittest.TestCase):
             (path/"Ice.pan").write_bytes(pan)
             with self.assertRaisesRegex(ValueError, "Turbofarbe"):
                 import_overlay.instrument_data(Path(temp), exe, ["ice"])
+
+    def test_result_strips_keep_indices_and_read_bottom_up_corners(self):
+        def letters(height):
+            data = bytearray(2124+height)
+            data[:4] = b"LFT\0"
+            data[10] = height
+            for i in range(224):
+                struct.pack_into("<H", data, 1676+i*2, 1)
+            data[2124:] = bytes([192])*height
+            return data
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            (path/"Baltazar/data").mkdir(parents=True)
+            (path/"fonts").mkdir()
+            (path/"Baltazar/data/red_lite.lft").write_bytes(letters(15))
+            (path/"fonts/small.LFT").write_bytes(letters(12))
+            icons = bytearray(846+256*412)
+            struct.pack_into("<HH", icons, 6, 256, 412)
+            icons[846+80*256+228] = 220
+            (path/"N_sysgfx.pic").write_bytes(icons)
+            background = bytearray(0x9358)
+            background[10*16] = 240
+            background[-24:] = bytes(range(24))
+            (path/"menubkg.dat").write_bytes(background)
+            exe = bytearray(0x96510)
+            exe[0x7ae80:0x7aeac] = b"ABC\0"*11
+            exe[0x93c26:0x93c29] = b"ABC"
+            exe[0x93e5d:0x93e60] = b"ABC"
+            data = import_overlay.results_sheet(path, exe)
+            self.assertEqual(len(data), 12+320*384)
+            self.assertEqual(data[:12], bytes([1])*12)
+            sheet = data[12:]
+            self.assertEqual(sheet[80*320+228], 220)
+            self.assertEqual(sheet[224*320], 240)
+            self.assertEqual(sheet[312*320+16:336*320:320], bytes(range(24)))
+            self.assertEqual(sheet[340*320+159], 192)
+            self.assertEqual(sheet[360*320+159], 192)
+            (path/"menubkg.dat").write_bytes(background[:-1])
+            with self.assertRaisesRegex(ValueError, "Ergebnisgrafik"):
+                import_overlay.results_sheet(path, exe)
 
     def test_track_maps_keep_transparency_and_menu_colours(self):
         with tempfile.TemporaryDirectory() as temp:
