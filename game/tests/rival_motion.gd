@@ -1,0 +1,149 @@
+extends "res://tests/course.gd"
+## Recorded front-wheel angles and short free runs in Moosejaw Falls.
+const Drive = preload("../tracks/drive.gd")
+const Driver = preload("../tracks/rival_driver.gd")
+const Field = preload("../tracks/field.gd")
+
+func compare(driver: Driver, path: String) -> void:
+	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var exact := 0
+	var close := 0
+	var reverse := 0
+	var matching := 0
+	for r: Array in rows:
+		driver.backing = r[0]>43.2 and r[0]<97.2
+		driver.steering = r[1]
+		driver.motor.road_mean = r[3]
+		driver.steer(r[2])
+		var error := absf(driver.motor.lock_angle-r[4])
+		exact += int(error<0.000001)
+		close += int(error<0.02)
+		if driver.backing:
+			reverse += 1
+			matching += int(error<0.02)
+	print("Lenkwinkel ",exact," / ",rows.size()," | unter 0,02 rad ",close," | Rangieren ",matching," / ",reverse)
+	check(close>=0.95*rows.size() and reverse>0 and matching>=0.9*reverse,"Messfahrt")
+
+func timer(driver: Driver) -> void:
+	driver.reset()
+	driver.heading_error = 0
+	for decision in range(1,27):
+		driver.steering = -31
+		driver.throttle = 1
+		driver.reverse_pressure = 100
+		driver.manoeuvre(22,0,6)
+		check(driver.stuck==decision*6%156,"Zähler %d" % decision)
+		check(driver.backing==(decision>=8 and decision<=16),"Rangierfenster %d" % decision)
+		var expected := 0 if decision in [8,17] else (-70 if driver.backing else -31)
+		check(driver.steering==expected,"Gegenlenken %d" % decision)
+		if driver.backing:
+			check(driver.throttle==0 and driver.brake==100,"Bremse zum Rückwärtsfahren")
+	driver.manoeuvre(22,7,6)
+	check(driver.stuck==0,"Freie Fahrt")
+	driver.heading_error = -1.41
+	driver.manoeuvre(22,14,6)
+	check(driver.stuck==6,"Wagen quer zur Straße")
+	driver.heading_error = 0
+	driver.manoeuvre(22,0,6,true)
+	check(driver.stuck==0 and driver.steering==0,"Flug")
+	driver.side = -1.25
+	for pair: Vector2i in [Vector2i(1,86),Vector2i(4,64),Vector2i(5,148)]:
+		driver.track = pair.x
+		driver.stuck = 48
+		driver.manoeuvre(pair.y,10,6)
+		check(driver.backing and driver.steering== -100,"Sonderstelle %d" % pair.x)
+		driver.manoeuvre(pair.y+12,10,6)
+		check(driver.stuck==0,"Sonderstelle verlassen")
+	driver.track = 0
+	driver.reset()
+	driver.motor.road_mean = 4
+	driver.stuck = 42
+	driver.reverse_pressure = 100
+	driver.manoeuvre(10,4,6)
+	var v := Vector3.RIGHT*4
+	for step in 12:
+		v = driver.integrate(1.0/72,v,Vector3.RIGHT,0,1)
+		if step==0:
+			check(driver.locked and not driver.reverse_gear,"Erst bremsen")
+	check(driver.reverse_gear and v.x<0,"Aus dem Stand zurücksetzen")
+	driver.manoeuvre(10,8,6)
+	driver.zone_command(500,8)
+	driver.integrate(1.0/36,v,Vector3.RIGHT,0,1)
+	check(not driver.backing and not driver.reverse_gear,"Wieder vorwärts")
+
+func trajectory(driver: Driver, reverse: bool) -> void:
+	driver.reset()
+	var motor := driver.motor
+	motor.gear = 1 if reverse else 2
+	motor.road_mean = 4.5 if reverse else 4.0
+	motor.pull = -26.28606 if reverse else 1.90475
+	driver.throttle = 0.0 if reverse else 0.66
+	driver.backing = reverse
+	driver.reverse_gear = reverse
+	driver.brake = 100 if reverse else 0
+	driver.steering = -70 if reverse else 17.8414877
+	var yaw := 3.5851398 if reverse else 3.4321375
+	var spin := 1.4318178 if reverse else -0.050668
+	var velocity := Vector3(21.8335013,0,10.3736011) if reverse else Vector3(-50.0477686,0,-14.9646891)
+	var grade := Vector2(0.0026585,0.0006916) if reverse else Vector2(0.0023414,0.0000496)
+	var end := Vector2(0.0007556,0.0038599) if reverse else Vector2(0.0054621,0.0033706)
+	var steps := 16 if reverse else 10
+	var position := Vector3.ZERO
+	driver.steer(velocity.dot(Vector3(cos(yaw),0,sin(yaw))))
+	for j in steps:
+		motor.grade = grade.lerp(end,float(j)/steps)
+		velocity = driver.integrate(1.0/72,velocity,Vector3(cos(yaw),0,sin(yaw)),spin,1)
+		spin = velocity.y
+		velocity.y = 0
+		yaw -= spin/72
+		position += velocity*driver.Handling.TRAVEL/72
+	var target := Vector3(5.50809,0,1.456671) if reverse else Vector3(-6.719568,0,-2.335042)
+	var final_velocity := Vector3(27.442129,0,2.607524) if reverse else Vector3(-48.535163,0,-19.68879)
+	var angle := 3.2363256 if reverse else 3.5269674
+	print("Modell ",motor.slot," | Position ",position.distance_to(target)," | Winkel ",absf(angle-yaw),
+			" | Geschwindigkeit ",velocity.distance_to(final_velocity))
+	check(position.distance_to(target)<0.12 and absf(angle-yaw)<0.01 and velocity.distance_to(final_velocity)<0.8,"Bahnkurve")
+
+func release(drive: Drive) -> void:
+	var field := Field.new()
+	field.setup(drive.level,drive.fleet,5,false,2)
+	field.order.assign([1])
+	var driver := field.effects[1].driver
+	var start := field.progress[1]
+	var deepest := 0.0
+	var reverse := false
+	var forward := false
+	# Hold one car until it asks to back up, then remove the obstruction.
+	# Keep all six time slots but exclude the other cars from contacts.
+	for tick in 960:
+		if not reverse:
+			field.progress[1] = start
+			field.speed[1] = 0
+			field.lateral[1] = 0
+			field.travel(1,0)
+		field.advance(1.0/120,drive.level,drive.car,2,false)
+		reverse = reverse or driver.backing
+		deepest = minf(deepest,field.progress[1]-start)
+		if reverse and not driver.backing and field.speed[1]>5:
+			forward = true
+			break
+	print("Freigefahren | Rückweg ",-deepest," | vorwärts ",forward)
+	check(deepest< -1.0 and forward,"Nach dem Freifahren wieder beschleunigen")
+
+func run() -> void:
+	var drive := Drive.new()
+	root.add_child(drive)
+	drive.race.track = 0
+	drive.race.skill = 2
+	drive.race.start()
+	var field := drive.race.field
+	var cpu := field.effects[1].driver
+	check(cpu.motor.rival_steering==Vector2(40,90),"Gemeinsame KI-Lenkung")
+	for path in OS.get_cmdline_user_args():
+		compare(cpu,path)
+	timer(cpu)
+	trajectory(field.effects[3].driver,false)
+	trajectory(field.effects[5].driver,true)
+	release(drive)
+	print("Gegnerbewegung | Fehler ",failures)
+	quit(0 if failures==0 else 1)

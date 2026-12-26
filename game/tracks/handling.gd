@@ -27,9 +27,16 @@ var class_speed := 1.3
 var class_grip := 1.3
 var steering_rows := PackedVector3Array()
 var steering_length := 1.0
+var rival_steering := Vector2(40,90)
 var lock_angle := 0.0
 var pending_angle := 0.0
 var wheel_display := 0.0
+
+func set_rival_steering(row: Vector2) -> bool:
+	if not row.is_finite() or row.x<=0 or row.x>200 or row.y<=0 or row.y>500:
+		return false
+	rival_steering = row
+	return true
 
 func add_steering(row: Vector3) -> bool:
 	if not row.is_finite() or row.x<=0 or row.x>200 or row.y<=0 or row.y>500 \

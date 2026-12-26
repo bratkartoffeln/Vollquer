@@ -105,13 +105,12 @@ func tyres(motor: Handling, road: Vector3, heading: float, speed: float, dt: flo
 		var compact := measure(road+Vector3.UP*(5*UNIT),heading,scale)
 		upper = deck
 		motor.read_road(codes)
-		if not motor.cpu:
-			# A barrier or a road on another level must not tilt the car.
-			var heights := elevations.duplicate()
-			for i in 4:
-				if codes[i]<0 or codes[i]>=80 or absf(heights[i]-road.y)>height_range(kmh):
-					heights[i] = road.y
-			motor.grade = angles(heights,scale*0.5 if compact else scale,compact,motor.grade)
+		# A barrier or a road on another level must not tilt the car.
+		var heights := elevations.duplicate()
+		for i in 4:
+			if codes[i]<0 or codes[i]>=80 or absf(heights[i]-road.y)>height_range(kmh):
+				heights[i] = road.y
+		motor.grade = angles(heights,scale*0.5 if compact else scale,compact,motor.grade)
 	motor.road_phase += dt/STEP
 
 func angles(heights: PackedFloat64Array, scale: float, compact: bool, prior: Vector2) -> Vector2:

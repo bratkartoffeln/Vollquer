@@ -19,6 +19,12 @@ var right := PackedVector2Array()
 var heights := PackedFloat32Array()
 var side := 0.0
 var brake := 0
+var heading_error := 0.0
+var stuck := 0
+var backing := false
+var reverse_gear := false
+var reverse_pressure := 0
+var locked := false
 var avoiding := false
 var origin := Vector2.ZERO
 var boundaries := PackedVector2Array()
@@ -32,6 +38,7 @@ func setup(source: Handling, model: int, level: Level) -> void:
 	motor.slot = model
 	motor.rows = source.rows
 	motor.rival_grip = source.rival_grip
+	motor.rival_steering = source.rival_steering
 	motor.rival_pull = source.rival_pull
 	motor.rival_engine = source.rival_engine
 	motor.curves = source.curves
@@ -151,11 +158,14 @@ func aim(position: Vector3, forward: Vector3, level: Level, skill: int, speed: f
 	var setting: float = profile[0]*[1.0,0.7,0.4,0.4][skill]
 	var power := (0.8+0.5*setting)*uphill/(1+profile[2]*6/(k*3+6))/(1+0.4*(curve-1))
 	var deficit := maxf(0,1-speed*3.6/(120+profile[3]*60))*profile[3]*1.5
-	throttle = clampi(int((power*(1+deficit)+0.25*deficit)*100),0,100)*0.01
+	var percent := clampf((power*(1+deficit)+0.25*deficit)*100,0,100)
+	throttle = int(percent)*0.01
+	reverse_pressure = mini(100,int(percent*1.5))
 	var facing := Vector2(forward.x,forward.z)
 	var slip := facing.angle_to(Vector2(motion.x,motion.z))
 	if absf(slip)<=PI/4:
 		facing = facing.rotated(slip*0.15)
+	heading_error = facing.angle_to(gates[0]-origin)
 	steering = facing.angle_to(ray)*75*(1+0.25*(curve-1))
 	if motor.slot in [5,8]:
 		steering *= 1.2
@@ -180,13 +190,52 @@ func zone_command(zone: int, speed: float) -> void:
 	brake = 0
 	if zone==500:
 		throttle = 1
-	elif zone>0:
+		reverse_pressure = 100
+	if zone>0 and zone!=500:
 		brake = clampi(int((speed*3.6-zone)*0.5),0,50)
 		if brake:
 			throttle = 0
 
+# The counter at +0x60 advances once per decision in units of 36 Hz
+# steps. Three local trouble spots keep a manoeuvre going after release.
+func manoeuvre(section: int, forward: float, slots: int, flying := false, mirrored := false) -> void:
+	var gate := absi(section)
+	var special := (track==1 and gate>=85 and gate<=94 and (side>0 if mirrored else side<0)) \
+			or (track==4 and section>=62 and section<=64) or (track==5 and gate>=146 and gate<=148)
+	if absf(heading_error)>1.4 or (forward<25.0/3.6 and not flying) or (stuck>43.2 and special):
+		stuck += slots
+		if stuck>=151.2:
+			stuck = 0
+	else:
+		stuck = 0
+	backing = stuck>43.2 and stuck<97.2
+	if backing:
+		throttle = 0
+		brake = reverse_pressure
+		if stuck<54:
+			steering = 0
+		elif special:
+			steering = 100 if mirrored else -100
+		else:
+			steering = minf(-70,steering) if steering<0 else maxf(70,steering)
+	elif (stuck>97.2 and stuck<108) or flying:
+		steering = 0
+
+func reset() -> void:
+	stuck = 0
+	heading_error = 0
+	backing = false
+	reverse_gear = false
+	locked = false
+	reverse_pressure = 0
+	throttle = 0
+	brake = 0
+	steering = 0
+	turbo.interrupt()
+	motor.reset()
+
 func request(section: int, brake: bool, disabled: bool, ramp: bool, preference: float) -> bool:
-	if brake or disabled or turbo.charge<100 or turbo.active:
+	if backing or brake or disabled or turbo.charge<100 or turbo.active:
 		return false
 	if track==4 and absi(section)>40 and absi(section)<54:
 		return false
@@ -195,18 +244,32 @@ func request(section: int, brake: bool, disabled: bool, ramp: bool, preference: 
 	return ramp or (sight>3 and curve<1.07+0.13*preference and absf(steering)<3+5*preference)
 
 func traction() -> float:
-	return motor.longitudinal(motor.road_mean)*9.81
+	return motor.traction(motor.road_mean)
 
-func accelerate(dt: float, speed: float, target: float, brake: int, pace: float) -> float:
-	var pull := motor.advance(dt,speed,throttle)
-	if throttle==0:
-		pull = motor.pull
-	if turbo.active:
-		pull += motor.turbo_pull(speed,turbo,throttle>0)
-	var grip := traction()
-	if speed>target:
-		return move_toward(speed,target,dt*minf(18+brake*0.2,grip*motor.class_grip))
-	var acceleration := minf(pull*pace,grip)
-	if motor.rival_grip.is_empty():
-		acceleration = minf(pull,54 if turbo.active else 51)*pace
-	return clampf(speed+dt*(acceleration-0.15),0,target)
+# 0x444d91 and 0x444e6c. All computer drivers use the twelfth steering
+# row and write the angle directly. Only the visible wheels ease in.
+func steer(speed: float) -> void:
+	var input := int(steering)*(-0.01 if backing else 0.01)
+	var row := motor.rival_steering
+	var gain := 0.3+maxf(0,row.x-absf(speed)*3.6)/row.y
+	motor.lock_angle = input*gain*5/maxf(0.01,motor.road_mean)
+	motor.wheel_display = lerpf(motor.wheel_display,input,0.1)
+
+# XZ carry velocity in m/s. Y returns spin, with the same sign as Godot yaw.
+func integrate(dt: float, velocity: Vector3, facing: Vector3, spin: float, pace: float) -> Vector3:
+	var speed := velocity.dot(facing)
+	var sample := motor.phase+dt*Turbo.RATE>=1-1e-8
+	if sample:
+		steer(speed)
+	if not backing:
+		reverse_gear = false
+	locked = brake>50 and not reverse_gear
+	var pedal := -brake*0.01 if reverse_gear else throttle
+	var drive := motor.advance(dt,speed,pedal)
+	if pedal==0:
+		drive = motor.pull
+	if turbo.active and not brake and not backing:
+		drive += motor.turbo_pull(speed,turbo,throttle>0)
+	if sample and backing and brake>5 and speed<=2:
+		reverse_gear = true
+	return motor.motion(dt,velocity,facing,spin,drive*pace,traction(),locked,motor.road_mean)

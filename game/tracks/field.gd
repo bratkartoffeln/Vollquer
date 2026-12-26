@@ -1,5 +1,5 @@
 extends RefCounted
-## Six places on the grid, with kinematic rivals using the imported AI ratings.
+## Six grid positions with driven rivals and a fallback for early imports.
 const Moving = preload("moving.gd")
 const Weather = preload("weather.gd")
 const Trails = preload("trails.gd")
@@ -56,6 +56,7 @@ class Reaction:
 	var last := Vector3.ZERO
 	var turbo := false
 	var flight := RivalFlight.new()
+	var wheel_angle := 0.0
 	var returning: ReturnPath
 	var driver: Driver
 	var spare_turbo: Driver.Turbo
@@ -141,6 +142,7 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0) -> v
 				and level.preferences.size()==11 and level.gate_edges.size()==level.route.size()+level.side_route.size():
 			state.driver = Driver.new()
 			state.driver.setup(fleet.handling,id,level)
+			state.driver.motor.steering_length = fleet.steering_length(id)
 			state.driver.motor.select_class(skill)
 		else:
 			state.spare_turbo = Driver.Turbo.new()
@@ -238,7 +240,7 @@ func _lane_point(distance: float, mask: int) -> Vector3:
 		return point+edge*(side*weight*MERGE_OFFSET)
 	return point
 
-func travel(i: int, meters: float) -> void:
+func _move_progress(i: int, meters: float) -> void:
 	var effect := effects[i]
 	var d := fposmod(progress[i],line.length)
 	if meters>0 and not effect.lock_choice:
@@ -250,29 +252,37 @@ func travel(i: int, meters: float) -> void:
 				elif lane[i]*road.side<0:
 					effect.mask &= ~road.bit
 	progress[i] = line.move(progress[i],meters,effect.mask)
+
+func _road_pose(i: int) -> Transform3D:
+	var mask := effects[i].mask
 	if divided_merges.is_empty():
-		cars[i].transform = line.pose(progress[i],lane[i],effect.mask)
-	else:
-		var at := _lane_point(progress[i],effect.mask)
-		var ahead := _lane_point(line.move(progress[i],4,effect.mask),effect.mask)
-		var prior := _lane_point(line.move(progress[i],-4,effect.mask),effect.mask)
-		var axes := Basis.looking_at(ahead-prior)
-		cars[i].transform = Transform3D(axes,at+axes.x*lane[i])
+		return line.pose(progress[i],0,mask)
+	var at := _lane_point(progress[i],mask)
+	var ahead := _lane_point(line.move(progress[i],4,mask),mask)
+	var prior := _lane_point(line.move(progress[i],-4,mask),mask)
+	return Transform3D(Basis.looking_at(ahead-prior),at)
+
+func travel(i: int, meters: float) -> void:
+	_move_progress(i,meters)
+	var pose := _road_pose(i)
+	pose.origin += pose.basis.x*lane[i]
+	cars[i].transform = pose
+	_align(i)
+
+func _align(i: int) -> void:
+	var effect := effects[i]
 	effect.flight.align_to_road(cars[i])
 	cars[i].rotate_y(effect.yaw_offset)
 	if effect.spring_time>=0:
 		cars[i].position.y += Squash.lift(effect.spring_time)
 
-# Rivals follow the racing line. Let tyre grip arrest the angular impulse
-# before easing the shell back onto the heading of that line.
+# Early imports lack steering commands. Ease these cars back onto the line.
 func _recover_heading(i: int, dt: float) -> void:
 	var body := bodies[i]
 	var effect := effects[i]
 	if body.spin==0 and effect.yaw_offset==0:
 		return
 	var traction := 9.81
-	if effect.driver:
-		traction = effect.driver.traction()
 	var target := clampf(-effect.yaw_offset*4,-3,3)
 	body.spin = move_toward(body.spin,target,dt*traction*body.mass/Contact.INERTIA*3)
 	effect.yaw_offset = wrapf(effect.yaw_offset+body.spin*dt,-PI,PI)
@@ -399,7 +409,87 @@ func _decide(i: int, level: Level, car: Car, difficulty: int, direction: Vector3
 		side = effects[j].driver.side if j and effects[j].driver else 0.0
 	driver.bearings(level,line,effect.section,effect.mask)
 	driver.aim(node.position,facing,level,difficulty,speed[i],motion,nearest,delta,side)
-	driver.zone_command(effect.zone,motion.dot(facing)/motion_scale)
+	driver.motor.class_speed *= pace
+	var forward := motion.dot(facing)/motion_scale
+	driver.zone_command(effect.zone,forward)
+	if Squash.reversed_ai(effect.flat,difficulty):
+		driver.steering *= -1
+	driver.manoeuvre(effect.section,forward,cars.size(),false,level.reflected)
+
+# Resolve the driven body in the horizontal plane. The route supplies
+# progress, road height and the usable width, not the steering angle.
+func _drive(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int) -> void:
+	var effect := effects[i]
+	var driver := effect.driver
+	var node := cars[i]
+	var body := bodies[i]
+	var axes := _lane_axes(i)
+	var along := -axes.z.slide(Vector3.UP).normalized()
+	var facing := -node.basis.z.slide(Vector3.UP).normalized()
+	var velocity := along*speed[i]+axes.x*lateral[i]/motion_scale
+	var fire := false
+	if decide:
+		_decide(i,level,car,skill,along)
+		fire = driver.request(effect.section,driver.brake>0,effect.flat>0,effect.zone==500 and skill==0,
+				level.preferences[models[i]])
+	driver.turbo.advance(dt,fire,driver.motor.refill_rate()/Driver.Turbo.RATE)
+	effect.turbo = driver.turbo.active
+	var result := driver.integrate(dt,velocity,facing,body.spin,pace)
+	body.spin = result.y
+	result.y = 0
+	effect.braking = driver.locked and velocity.dot(facing)>2
+	var prior := node.position
+	# The landing offset is already in the previous position. Subtract
+	# it before applying this step's smaller recovery weight.
+	var recovery := effect.flight.recovery
+	var goal := prior+result*(motion_scale*dt)
+	if recovery>0:
+		goal -= effect.flight.offset*minf(1,recovery+dt*3)
+	var step := result.dot(along)*motion_scale*dt
+	# Inside and outside wheels cover different distances on a bend.
+	# Account for the previous step's residual along the centre line.
+	var center := _lane_point(progress[i],effect.mask)
+	step += clampf((prior-center-effect.flight.offset*recovery).dot(along),-absf(step),absf(step))
+	_move_progress(i,step)
+	var pose := _road_pose(i)
+	var ahead := -pose.basis.z.slide(Vector3.UP).normalized()
+	var right := pose.basis.x
+	var side := (goal-pose.origin).dot(right)
+	var local := fposmod(progress[i],line.length)
+	var road := line.road_at(local,effect.mask)
+	var j := road.segment(local)
+	var next := road.exit if j+2==road.points.size() else road.sector(j+1)
+	var from_width := level.gate_edges[road.sector(j)].slide(Vector3.UP).length()
+	var to_width := level.gate_edges[next].slide(Vector3.UP).length()
+	var weight := inverse_lerp(road.lengths[j],road.lengths[j+1],local)
+	var limit := maxf(2,lerpf(from_width,to_width,weight)-0.45)
+	speed[i] = result.dot(ahead)
+	lateral[i] = result.dot(right)*motion_scale
+	# Slide at the outside of the road strip. A narrowing gate must not
+	# snap a vehicle longitudinally or undo a contact separation.
+	var edge := clampf(side,-limit,limit)
+	if edge!=side:
+		var correction := clampf(edge-side,-dt*5,dt*5)
+		if lateral[i]*side>0:
+			correction = move_toward(correction,edge-side,dt*absf(lateral[i]))
+			lateral[i] = 0
+		goal += right*correction
+		side += correction
+	lane[i] = side
+	effect.yaw_offset = wrapf(ahead.signed_angle_to(facing,Vector3.UP)+body.spin*dt,-PI,PI)
+	pose.origin.x = goal.x
+	pose.origin.z = goal.z
+	node.transform = pose
+	_align(i)
+	body.down = (prior.y-node.position.y)/dt
+	if effect.spring_time<0:
+		_run_up(i,level,prior,dt)
+	effect.wheel_angle = wrapf(effect.wheel_angle-velocity.dot(facing)*dt/node.get_meta("wheel_radius"),-PI,PI)
+	var roll := Basis(Vector3.RIGHT,effect.wheel_angle)
+	var turn := Basis(Vector3.UP,-driver.motor.wheel_display*deg_to_rad(40))
+	for wheel in range(1,5):
+		var tyre := node.get_child(wheel) as Node3D
+		tyre.basis = turn*roll if wheel<=2 else roll
 
 func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 		player_flight := Vector3.INF) -> Vector3:
@@ -416,9 +506,13 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 		if effect.driver and not effect.returning:
 			var driver := effect.driver
 			var flying := effect.flight.jump>=0 or effect.airtime>0
+			var forward := speed[i]*cos(effect.yaw_offset)-lateral[i]*sin(effect.yaw_offset)/motion_scale
+			if flying and due & (1<<i):
+				driver.heading_error = 0
+				driver.manoeuvre(effect.section,forward,cars.size(),true,level.reflected)
 			if not flying and effect.flight.grid:
 				var heading := atan2(node.basis.z.x,node.basis.z.z)
-				effect.flight.tyres(driver.motor,node.position,heading,speed[i],dt)
+				effect.flight.tyres(driver.motor,node.position,heading,forward,dt)
 			elif not effect.flight.grid:
 				driver.motor.road_mean = driver.motor.surfaces[driver.surface]
 			var traction := driver.traction()
@@ -427,7 +521,8 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 				effect.slip_time = 30.0/72
 			if effect.braking:
 				effect.slip_time = 10.0/72
-			driver.motor.rev(dt,speed[i],driver.throttle,flying,effect.slip_time>0 and not flying)
+			var pedal := driver.brake*0.01 if driver.reverse_gear else driver.throttle
+			driver.motor.rev(dt,forward,pedal,flying,effect.slip_time>0 and not flying,driver.reverse_gear)
 		if effect.returning:
 			_return_step(i,car,dt)
 			continue
@@ -458,24 +553,22 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 			bodies[i].down = (height-node.position.y)/dt
 			node.rotate_object_local(Vector3.UP if effect.spin else Vector3.RIGHT,TAU*t*(2 if effect.spin else -1))
 			continue
+		if effect.driver:
+			_drive(i,dt,(due & (1<<i))!=0,level,car,difficulty)
+			continue
+		# Early imports lack gate widths and driver tables.
 		var d := progress[i]
 		var f := line.direction(d,effect.mask)
 		var ahead := line.direction(line.move(d,25,effect.mask),effect.mask)
 		var corner := clampf(1-f.dot(ahead),0,1)
 		var target := pace*(22+4*difficulty+6*rating(i,2))*(1-0.65*corner*rating(i,3)-ahead.y*rating(i,4))
-		var driver := effect.driver
 		var brake := 0
-		if driver:
-			if due & (1<<i):
-				_decide(i,level,car,difficulty,f)
-			brake = driver.brake
-			target = pace*(driver.motor.max_speed()+maxf(0,driver.motor.correction*0.4)+2.5)
-		elif effect.zone==500:
+		if effect.zone==500:
 			target = maxf(target,pace*(22+4*difficulty+6*rating(i,2)))
 		elif effect.zone>0:
 			target = minf(target,effect.zone/3.6)
 			brake = clampi(int((speed[i]*3.6-effect.zone)*0.5),0,50)
-		var offset := clampf(driver.steering*0.07,-2.3,2.3) if driver else 2.3*sin(now*0.68+i*4.0)
+		var offset := 2.3*sin(now*0.68+i*4.0)
 		var following := false
 		for j in order:
 			if j == i or (j and not cars[j].visible) or (not j and (not car.visible or car.freeze)):
@@ -486,8 +579,7 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 				if delta.length_squared()>196 or absf(delta.y)>3 or delta.dot(f)<-1:
 					continue
 				var other := lane[i]+delta.dot(node.basis.x)
-				if not driver:
-					offset = -2.6 if other>0 else 2.6
+				offset = -2.6 if other>0 else 2.6
 				if absf(other-lane[i]) < 2.1 and gap < 6.5:
 					var lead := speed[j] if j else car.linear_velocity.dot(f)/motion_scale
 					target = minf(target,maxf(0,lead+(gap-4)*rating(i,5)))
@@ -499,30 +591,15 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 		var target_side := clampf((offset-lane[i])*4,-2-3*rating(i,1),2+3*rating(i,1))
 		if Squash.reversed_ai(effect.flat,difficulty):
 			target_side *= -1
-		if driver:
-			var ramp := effect.zone==500 and difficulty==0
-			var fire := (due & (1<<i))!=0 and driver.request(effect.section,brake>0 or following,effect.flat>0,ramp,level.preferences[models[i]])
-			driver.turbo.advance(dt,fire,driver.motor.refill_rate()/Driver.Turbo.RATE)
-			effect.turbo = driver.turbo.active
-			if effect.turbo and not following and brake==0:
-				target = maxf(target,driver.motor.max_speed()*pace+25)
-		else:
-			# Early imports lack gate widths and driver tables.
-			var clear := corner<0.015 and effect.flat<=0 and not following and not brake
-			effect.spare_turbo.advance(dt,clear,0.4)
-			effect.turbo = effect.spare_turbo.active
-			if effect.turbo:
-				target += 8
+		var clear := corner<0.015 and effect.flat<=0 and not following and not brake
+		effect.spare_turbo.advance(dt,clear,0.4)
+		effect.turbo = effect.spare_turbo.active
+		if effect.turbo:
+			target += 8
 		effect.braking = (brake>0 or target<speed[i]-2) and speed[i]>3
-		var side_limit := 22.0
-		if driver and not driver.motor.rival_grip.is_empty():
-			side_limit = driver.traction()*driver.motor.class_grip*motion_scale
-		lateral[i] = move_toward(lateral[i],target_side,dt*side_limit)
+		lateral[i] = move_toward(lateral[i],target_side,dt*22)
 		lane[i] = clampf(lane[i]+dt*lateral[i],-3.5,3.5)
-		if driver:
-			speed[i] = driver.accelerate(dt,speed[i],target,brake,pace)
-		else:
-			speed[i] = move_toward(speed[i],target,dt*(10+14*rating(i,0)+brake*0.2))
+		speed[i] = move_toward(speed[i],target,dt*(10+14*rating(i,0)+brake*0.2))
 		var prior := node.position
 		_recover_heading(i,dt)
 		travel(i,speed[i]*dt*motion_scale)
@@ -614,8 +691,7 @@ func _crash(i: int, water := false) -> void:
 	effect.slip_time = 0
 	effect.snow = null
 	if effect.driver:
-		effect.driver.turbo.interrupt()
-		effect.driver.motor.reset()
+		effect.driver.reset()
 	else:
 		effect.spare_turbo.interrupt()
 	effect.turbo = false
@@ -680,6 +756,19 @@ func _project(i: int) -> void:
 	var flight := effects[i].flight
 	var axes := _lane_axes(i)
 	var delta := body.pose.origin-node.position
+	if effects[i].driver:
+		# Preserve the actual separation and world heading for the next
+		# contact pass, even when both bodies span a sector boundary.
+		_move_progress(i,-delta.dot(axes.z))
+		var pose := _road_pose(i)
+		var along := -pose.basis.z.slide(Vector3.UP).normalized()
+		var facing := -node.basis.z.slide(Vector3.UP).normalized()
+		effects[i].yaw_offset = along.signed_angle_to(facing,Vector3.UP)
+		node.position = body.pose.origin
+		lane[i] = (node.position-pose.origin).dot(pose.basis.x)
+		speed[i] = body.velocity.dot(along)/motion_scale
+		lateral[i] = body.velocity.dot(pose.basis.x)
+		return
 	lane[i] = clampf(lane[i]+delta.dot(axes.x),-3.5,3.5)
 	var height := node.position.y
 	travel(i,-delta.dot(axes.z))
@@ -706,7 +795,8 @@ func _collide(car: Car, player_flight := Vector3.INF, dt := RivalFlight.RAIL_STE
 			body.down = (flight.drop+flight.GRAVITY*flight.elapsed/flight.STEP)*flight.UNIT/flight.STEP
 		else:
 			var axes := _lane_axes(i)
-			body.velocity = -axes.z*speed[i]*motion_scale+axes.x*lateral[i]
+			var forward := -axes.z.slide(Vector3.UP).normalized()
+			body.velocity = forward*speed[i]*motion_scale+axes.x*lateral[i]
 			if body.active and car.handling:
 				var yaw := atan2(node.basis.z.x,node.basis.z.z)
 				var hit := effects[i].flight.guardrail(course,node.position,yaw,
@@ -718,8 +808,7 @@ func _collide(car: Car, player_flight := Vector3.INF, dt := RivalFlight.RAIL_STE
 					_project(i)
 					rail_sound.emit(node.position,hit.closing)
 	var player_hit := false
-	# Reproject the kinematic cars after each pass. On a bend, advancing a
-	# car along its lane changes the contact axes for the next pair.
+	# Keep the world-space offsets when resolving contacts with multiple cars.
 	for iteration in 4:
 		var changed := 0
 		for i in bodies.size():
