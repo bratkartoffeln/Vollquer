@@ -27,7 +27,7 @@ func apply(car: Car, dt: float) -> void:
 	for i in car.rims.size():
 		var w := car.wheels[i]
 		var rim := car.rims[i]
-		rim.position.y = -w.spring_current_length if w is Car.Easy else -w.spring_curr_length
-		# The classic renderer steers the front meshes without axle rotation.
+		# Classic wheels share the shell pivot even during a jump.
 		if not car.handling:
+			rim.position.y = -w.spring_current_length if w is Car.Easy else -w.spring_curr_length
 			rim.rotate_x(-w.spin*dt)

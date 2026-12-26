@@ -21,9 +21,9 @@ static func lift(time: float) -> float:
 
 # The shell stretches about the axle height. Wheels stay round. The
 # original moves their hubs outwards by half the track half-width.
-static func mount(base: Vector3, radius: float, shell: bool) -> Vector3:
+static func mount(base: Vector3, hub: float, shell: bool) -> Vector3:
 	if shell:
-		base.y = radius+(base.y-radius)*SCALE.y
+		base.y = hub+(base.y-hub)*SCALE.y
 	else:
 		base.x *= 1.5
 	return base
@@ -35,6 +35,6 @@ static func model(node: Node3D, flat: bool) -> void:
 	shell.scale = SCALE if flat else Vector3.ONE
 	for part: Node3D in node.get_children():
 		var base: Vector3 = part.get_meta("base_mount")
-		var at := mount(base,node.get_meta("wheel_radius"),part==shell) if flat else base
+		var at := mount(base,node.get_meta("hub_height"),part==shell) if flat else base
 		part.set_meta("mount",at)
 		part.position = at

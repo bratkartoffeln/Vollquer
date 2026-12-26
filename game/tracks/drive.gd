@@ -275,9 +275,20 @@ func _inspect() -> void:
 	inspect_car = not inspect_car
 	orbit = 0.85
 	car.freeze = inspect_car
+	if car.handling:
+		_inspection_height(inspect_car)
 	if not inspect_car:
 		camera.reset(car.rotation.y)
 		camera.ground_y = car.position.y-car.height
+
+# In the low orbit view the road would hide the lower halves of the
+# tyres. Raise only the frozen artwork, keeping the wheel probes in place.
+func _inspection_height(active: bool) -> void:
+	var lift := maxf(0,-footprint.position.y) if active else 0.0
+	var hub := Fleet.HUB_HEIGHT-car.height
+	car.shell.position.y = hub+(shell_y-hub)*(Squash.SCALE.y if car.flattened() else 1.0)+lift
+	for i in car.rims.size():
+		car.rims[i].position.y = hub-car.wheels[i].position.y+lift
 
 func _return_path() -> ReturnPath:
 	var sector := crash_sector if crash_sector>=0 else level.sector_at(last_contact)
@@ -326,6 +337,8 @@ func restore(after_crash := false) -> void:
 	flipping = false
 	tornado = null
 	trails.interrupt()
+	if inspect_car and car.handling:
+		_inspection_height(false)
 	inspect_car = false
 	jump = -1
 	overview = false
@@ -799,9 +812,9 @@ func _rev(dt: float) -> void:
 
 func _flat_model() -> void:
 	var flat := car.flattened()
-	var radius := car.radius-car.height
+	var hub := (Fleet.HUB_HEIGHT if car.handling else car.radius)-car.height
 	car.shell.scale = shell_scale*Squash.SCALE if flat else shell_scale
-	car.shell.position.y = radius+(shell_y-radius)*Squash.SCALE.y if flat else shell_y
+	car.shell.position.y = hub+(shell_y-hub)*Squash.SCALE.y if flat else shell_y
 	for i in car.rims.size():
 		car.rims[i].position.x = car.wheels[i].position.x*0.5 if flat else 0.0
 	if flat:
@@ -1103,6 +1116,11 @@ func _process(dt: float) -> void:
 		orbit += dt*0.42
 		var distance := 9.0 if model >= 3 and (car.shell as MeshInstance3D).mesh.get_aabb().size.z > 5 else 6.7
 		var target := car.position+Vector3.UP*0.36
+		if car.handling:
+			var center := footprint.get_center()
+			center.y = footprint.size.y*0.5-car.height
+			target = car.transform*center
+			distance = maxf(distance,footprint.size.length()*1.55)
 		camera.position = target+Vector3(0,0.56,-1).rotated(Vector3.UP,car.rotation.y+orbit)*distance
 		camera.look_at(target)
 		camera.fov = 43

@@ -99,11 +99,10 @@ var effects: Array[Reaction] = [null]
 
 static func vehicle(fleet: Fleet, slot: int, ghost := false) -> Node3D:
 	var node := Node3D.new()
-	var radius: float = fleet.spec(slot).radius
-	node.set_meta("wheel_radius",radius)
+	node.set_meta("hub_height",Fleet.HUB_HEIGHT if fleet.physical else fleet.spec(slot).radius)
 	for j in 5:
 		var part := fleet.part(slot*5+j)
-		part.position = fleet.offsets[slot*5+j]+Vector3.UP*radius
+		part.position = fleet.mount(slot*5+j)
 		if j>0:
 			part.set_meta("tread",fleet.tread(slot*5+j))
 		part.set_meta("mount",part.position)

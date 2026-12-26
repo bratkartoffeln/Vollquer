@@ -170,6 +170,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.94](reports/0.0.94/README.md) gleicht die Klassik-Kamera an die drei Windows-Grafikmodi an. Die Verfolgungskamera und die Zielkamera wurden in Kanada mit Aufnahmen verglichen. Alle sieben Kurse und ihre Spiegelvarianten zeigen die Ziellinie in der Ergebnisansicht. Die Position der Karosserie relativ zur Fahrbahn erfordert noch einen eigenen Abgleich.
 
+[0.0.95](reports/0.0.95/README.md) richtet Karosserien und Räder aller elf Klassikfahrzeuge am gemeinsamen Bezugspunkt der Windows-Fassung aus. In der Startansicht von Kanada weicht die Oberkante des Schulbusses in den drei Grafikmodi um höchstens 1,2 Pixel bei 720 Pixeln Bildhöhe ab. Der direkte Bildvergleich umfasst Schulbus, Smoke und Monster. Die Minimap bleibt erhalten.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

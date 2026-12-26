@@ -172,7 +172,7 @@ func _sync() -> void:
 		Squash.model(copy,car.flattened())
 		players[i].trails.lights(copy.get_child(0),car.systems.boosting,car.systems.energy)
 		for wheel in 4:
-			copy.get_child(wheel+1).rotation.x = car.rims[wheel].rotation.x
+			copy.get_child(wheel+1).basis = car.wheels[wheel].basis*car.rims[wheel].basis
 
 	# The second world contains render copies only. Never run rival
 	# steering, timing, contacts, turbo or obstacle reactions twice.

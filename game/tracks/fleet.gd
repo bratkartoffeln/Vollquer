@@ -285,20 +285,34 @@ func load_file() -> bool:
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	return true
 
-# Relative to the point on the road below the axle origin, just like field.vehicle.
+# Windows places all five parts at the same pivot, five units above
+# the road. Use the displayed map scale here, not the physics Y scale.
+const HUB_HEIGHT := 5*0.045
+
+func mount(index: int) -> Vector3:
+	var base := index-index%5
+	if not physical:
+		return offsets[index]+Vector3.UP*spec(base/5).radius
+	# 0x41d27c aligns the shell bottom. 0x41d393 and 0x41d39f use
+	# only the two horizontal distances from each hub to the shell.
+	var point := offsets[index]-offsets[base]
+	point.y = HUB_HEIGHT
+	if index==base:
+		point.y -= meshes[base].get_aabb().position.y
+	return point
+
+# Keep the obstacle footprint in the same frame as the visible parts.
 func footprint(i: int) -> AABB:
 	var base := i*5
 	var box := meshes[base].get_aabb()
-	box.position += offsets[base]
+	box.position += mount(base)
 	for j in range(base+1,base+5):
 		var wheel := meshes[j].get_aabb()
-		wheel.position += offsets[j]
+		wheel.position += mount(j)
 		box = box.merge(wheel)
-	box.position.y += spec(i).radius
 	return box
 
-# The two lever arms use the longitudinal wheel positions relative to
-# the *body*, before the mesh origin is moved to the axle centre.
+# The two lever arms use the longitudinal wheel positions relative to the body.
 func steering_length(i: int) -> float:
 	var n := i*5
 	var front := absf(offsets[n+1].z-offsets[n].z)
@@ -409,7 +423,7 @@ func body(car: Car, i: int) -> void:
 	var n := i*5
 	car.shell = part(n)
 	car.add_child(car.shell)
-	car.shell.position = offsets[n]+Vector3.UP*(car.radius-car.height)
+	car.shell.position = mount(n)-Vector3.UP*car.height
 	for j in 4:
 		var wheel := car.wheels[j]
 		var rim := tandem(n+j+1) if i == 8 and j >= 2 else part(n+j+1)
@@ -417,7 +431,7 @@ func body(car: Car, i: int) -> void:
 		wheel.set_meta("tread",tread(n+j+1))
 		wheel.add_child(rim)
 		car.rims.append(rim)
-		rim.position.y = car.sag-car.travel
-		var offset := offsets[n+j+1]
+		var offset := mount(n+j+1)
+		rim.position.y = offset.y-car.height-wheel.position.y if physical else car.sag-car.travel
 		wheel.position.x = offset.x
 		wheel.position.z = offset.z

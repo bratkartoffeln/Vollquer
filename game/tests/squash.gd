@@ -49,6 +49,8 @@ func rock() -> void:
 	var start := s.tick
 	check(s.squashes==1 and car.flattened(),"Fels trifft Schulbus")
 	check(car.steering<0 and car.shell.scale.is_equal_approx(Vector3(1.6,0.2,1.2)),"Platt und vertauscht")
+	var bottom := car.shell.position.y+car.height+(car.shell as MeshInstance3D).mesh.get_aabb().position.y*Squash.SCALE.y
+	check(is_equal_approx(bottom,5*0.045),"Unterkante des platten Busses bleibt auf Nabenhöhe")
 	check(is_equal_approx(car.rims[0].position.x,car.wheels[0].position.x*0.5),"Rad nach außen")
 	await ticks(16)
 	stone.hide()
