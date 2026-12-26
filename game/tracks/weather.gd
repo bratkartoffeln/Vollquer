@@ -37,6 +37,7 @@ var plumes: Array[Plume] = []
 var precipitation := preload("precipitation.gd").new()
 var mist := preload("mist.gd").new()
 var enabled := true
+var original_centres := false
 var struck := 0
 var storm := PackedVector3Array()
 var vents: Array[Moving] = []
@@ -163,7 +164,10 @@ func hit(pose: Transform3D, box: AABB) -> bool:
 		return false
 	if remaining>0:
 		if bolt.marked.is_empty():
-			return pose.origin.distance_to(target)<2.7
+			if original_centres:
+				return pose.origin.distance_to(target)<2.7
+			var local := pose.affine_inverse()*target
+			return local.distance_to(local.clamp(box.position,box.end))<2.7
 		# The two horizontal hit faces sit just above the road. Allow for
 		# the vertical offset between a PLC origin and banked pavement.
 		return bolt.touches(pose,box.grow(0.15))
@@ -171,8 +175,13 @@ func hit(pose: Transform3D, box: AABB) -> bool:
 		var vent := vents[i]
 		if phase(i)<FIRST_HOT or not vent.contact_enabled or not vent.visible:
 			continue
-		var d := (pose.origin-vent.position).abs()
-		if d.x<EXTENT and d.z<EXTENT and d.y<2.0:
+		var d := vent.position-pose.origin
+		if absf(d.y)>=2.0:
+			continue
+		if original_centres:
+			if absf(d.x)<EXTENT and absf(d.z)<EXTENT:
+				return true
+		elif Moving.square_normal(Moving.planar(pose),box,d,EXTENT)!=Vector3.ZERO:
 			return true
 	return false
 

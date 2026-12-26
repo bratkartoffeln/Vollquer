@@ -373,4 +373,4 @@ func rivals() -> void:
 	await process_frame
 	capture("wirbelsturm")
 	await ticks(95)
-	check(not drive.tornado and not drive.flipping and drive.car.systems.explosions==0,"Wirbelsturm lässt los")
+	check(funnel.hits==1 and not drive.tornado and not drive.flipping and drive.car.systems.explosions==0,"Wirbelsturm lässt nach einem Hub los")

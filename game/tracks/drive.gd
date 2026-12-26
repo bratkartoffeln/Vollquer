@@ -165,9 +165,9 @@ func choose(i: int, mirror := false) -> bool:
 	level = next
 	level.course_index = i
 	level.setup_surfaces(i)
-	if i==0:
-		for actor in level.actors:
-			actor.canadian_traffic()
+	var centres := fleet.rules!=null and fleet.rules.original_obstacle_centres
+	for actor in level.actors:
+		actor.prepare_contacts(i,centres)
 	level.setup_layers(i)
 	if preferences:
 		preferences.graphics(get_viewport(),level.paint,trails)
@@ -175,7 +175,6 @@ func choose(i: int, mirror := false) -> bool:
 	for actor in level.actors:
 		if actor.kind==154:
 			trails.cones.append(actor)
-		actor.rolling_rock = i==5 and actor.kind==300
 		if actor.kind in [150,152,153,154]:
 			actor.grid = level.surface_grid
 			if fx:
@@ -191,6 +190,7 @@ func choose(i: int, mirror := false) -> bool:
 	weather = Weather.new()
 	weather.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	level.add_child(weather)
+	weather.original_centres = centres
 	weather.setup(level,index)
 	if fx and seat!=2:
 		ambience.bind(fx,level)

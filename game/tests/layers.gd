@@ -195,6 +195,18 @@ func boards(index: int, mirror: bool) -> void:
 	print(Level.FILES[index]," | Spiegel ",mirror," | Tafeln ",count/12," | Nähte ",seams)
 	check(seams==[79,53,60,77,70,57,72][index] and sides.size()==3*(drive.level.layers.faces+seams),"Geschlossene Geländenähte")
 	check(count%12==0,"Vollständige Schildseiten")
+	if index==1:
+		var overlay := model.mesh.surface_get_arrays(1)
+		var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var size := Vector2(drive.level.layers.masks.get_size())
+		var timber := Rect2(0,640,64,64)
+		var beams := 0
+		for j in arrays[Mesh.ARRAY_INDEX]:
+			if timber.has_point(uv[j]*size):
+				beams += 1
+		check(beams==44*3,"Holzbalken mit Farbtextur")
+		for j in overlay[Mesh.ARRAY_INDEX]:
+			check(not timber.has_point(uv[j]*size),"Keine Lichtmaske auf Holz")
 	if index!=4:
 		return
 	# Two differently triangulated faces at Austrian gate 50.

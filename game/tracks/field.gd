@@ -941,9 +941,9 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 				react(i,301 if weather.bolt else 305)
 			elif weather.enabled:
 				for actor in level.actors:
-					if actor.kind not in [300,302,303,304,357] or actor.position.distance_squared_to(node.position)>1600:
+					if actor.kind not in [300,302,303,304,357] or (actor.kind!=302 and actor.position.distance_squared_to(node.position)>1600):
 						continue
-					if actor.touches(node.transform,box):
+					if actor.vehicle_contact(node,node.transform,box):
 						react(i,actor.kind,actor)
 						break
 		var on_road := node.visible and effect.airtime<=0 and effect.flight.jump<0

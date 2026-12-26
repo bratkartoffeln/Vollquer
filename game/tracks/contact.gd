@@ -88,7 +88,7 @@ static func penetration(a: Body, b: Body) -> Vector3:
 	if not a.active or not b.active:
 		return Vector3.ZERO
 	var delta := b.pose.origin-a.pose.origin
-	if absf(delta.y)>=70*0.021 or delta.x*delta.x+delta.z*delta.z>64*UNIT*UNIT:
+	if absf(delta.y)>=70*0.021:
 		return Vector3.ZERO
 	var axes := a.flat()
 	var other := b.flat()
