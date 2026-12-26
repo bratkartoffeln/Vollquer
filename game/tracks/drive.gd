@@ -771,6 +771,23 @@ func _advance_course(dt: float, grid: bool) -> void:
 	var gear := car.selected_gear() if car.handling else (0 if car.reversing else (2 if hud.speed>=100 else 1))
 	hud.panel.advance(dt,gear,car.systems.energy,car.systems.boosting)
 
+func knockout(i: int, point: Vector3) -> void:
+	if i==0:
+		flipping = false
+		snow = null
+		jump = -1
+		returning = null
+		point = car.position
+		car.systems.explode(point)
+		car.hide()
+		car.freeze = true
+		if fx:
+			fx.explosions = car.systems.explosions
+	trails.interrupt(i)
+	trails.explosions.impact(point,false)
+	if fx:
+		fx.knockout_sound()
+
 func _finish_course(dt: float) -> void:
 	car.systems.tick += 1
 	_advance_course(dt,false)
@@ -836,23 +853,18 @@ func _physics_process(dt: float) -> void:
 	if not race.step(dt):
 		if grid:
 			_advance_course(dt,true)
-		elif race.results_view():
+		elif race.results_view() or (race.state==Competition.RESULTS and race.mode==Competition.PURSUIT):
 			_finish_course(dt)
 		return
 	if race.state==Competition.RESULTS and not race.celebration():
 		_run_out(dt)
-		return
-	if race.eliminated_time >= 0 and race.state == Competition.RUNNING and not car.visible:
-		car.systems.tick += 1
-		trails.advance(dt)
 		return
 	var reset := not race.celebration() and Input.is_action_just_pressed("reset_vehicle")
 	if seat:
 		reset = has_meta("reset_requested")
 		if reset:
 			remove_meta("reset_requested")
-	if reset and not snow and not flipping and car.visible \
-			and (race.state == Competition.FREE or race.eliminated_time < 0):
+	if reset and not snow and not flipping and car.visible:
 		restore()
 	if overview or inspect_car:
 		return
@@ -1060,15 +1072,16 @@ func _process(dt: float) -> void:
 		hud.speed = roundi((flight_velocity if jump>=0 else car.linear_velocity).length()*3.6)
 	hud.charge = roundi(car.systems.energy)
 	hud.rivals.clear()
-	hud.bomb = -1
+	hud.last_rival = -1
+	hud.player_out = race.field!=null and race.field.eliminated
 	hud.focused = -1
 	if race.field and (race.state in [Competition.GRID,Competition.RUNNING,Competition.PAUSED] or race.show_finish() or race.results_view()):
 		for i in race.field.order:
 			if i:
 				if race.focus==i:
 					hud.focused = hud.rivals.size()
-				if race.field.bomb==i:
-					hud.bomb = hud.rivals.size()
+				if race.field.last_driver==i:
+					hud.last_rival = hud.rivals.size()
 				hud.rivals.append(hud.project(race.field.cars[i].position))
 	hud.marker = hud.project(car.position)
 	hud.yaw = car.flight.yaw+car.flight.spin*elapsed_time if jump>=0 else car.rotation.y
@@ -1100,7 +1113,10 @@ func _process(dt: float) -> void:
 		panel.board.scores = race.heat if race.cup_page==Competition.HEAT else (race.points if race.cup_page==Competition.TOTAL else [])
 		panel.board.ranking = race.totals if race.cup_page==Competition.TOTAL else []
 		panel.board.start_time = race.time+Competition.FINISH_SECONDS
-		panel.board.replay = race.mode==Competition.SINGLE
+		panel.board.replay = race.mode in [Competition.SINGLE,Competition.PURSUIT]
+		panel.board.pursuit = race.mode==Competition.PURSUIT
+		panel.pursuit.field = race.field if panel.board.pursuit and (race.state in [Competition.GRID,Competition.RUNNING,Competition.PAUSED] or race.show_finish()) else null
+		panel.pursuit.age = race.time+race.finish_age
 		panel.board.next_course = race.cup_page==Competition.TOTAL and race.track+1<race.cup_length()
 		panel.rank = 0
 		panel.waiting = race.state==Competition.GRID or (paused and race.previous==Competition.GRID)
@@ -1109,7 +1125,7 @@ func _process(dt: float) -> void:
 			panel.arrow_tip = camera.unproject_position(car.position-2*car.basis.z)-Vector2(0,8)
 		panel.warning = -1
 		if race.field and (race.state in [Competition.GRID,Competition.RUNNING,Competition.PAUSED] or race.show_finish()):
-			panel.rank = race.field.order.find(0)+1 if race.mode != Competition.TRIAL else 0
+			panel.rank = race.field.pursuit_place(0) if race.mode != Competition.TRIAL else 0
 		if race.state in [Competition.RUNNING,Competition.FREE]:
 			if model>=3 and not level.sign_codes.is_empty():
 				panel.warning = signs.tile

@@ -327,6 +327,15 @@ func _impact(flat: bool) -> void:
 	bang.volume_db = -8
 	bang.play()
 
+# 0x423770 plays the knockout at the listener, even for distant drivers.
+func knockout_sound() -> void:
+	if not crash_sample:
+		return
+	bang.stream = crash_sample
+	bang.pitch_scale = 22000.0/RATE
+	bang.volume_linear = 0.75
+	bang.play()
+
 func rival_impact(at: Vector3, water: bool) -> void:
 	var sample := splash_sample if water else crash_sample
 	if muted or not sample:
@@ -348,6 +357,7 @@ func update(car: Car, dt: float, water := false, on_road := true) -> void:
 	var s := car.systems
 	if s.explosions != explosions or s.squashes != squashes:
 		if not muted:
+			bang.pitch_scale = 1.0
 			if water and s.explosions > explosions:
 				if splash_sample:
 					bang.stream = splash_sample

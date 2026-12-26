@@ -6,6 +6,9 @@ extends Resource
 @export var masks: Image
 @export var laurels: Image
 @export var results: Image
+@export var pursuit: Image
+@export var pursuit_text: PackedStringArray
+@export var pursuit_widths: PackedByteArray
 @export var ceremony: Image
 @export var ceremony_text: PackedStringArray
 @export var ceremony_widths: PackedByteArray
@@ -18,10 +21,10 @@ func read_file(path: String) -> bool:
 	var file := FileAccess.open(path,FileAccess.READ)
 	if not file:
 		return false
-	var version := ["","VQP1","VQP2","VQP3","VQP4","VQP5","VQP6","VQP7","VQP8"].find(file.get_buffer(4).get_string_from_ascii())
+	var version := ["","VQP1","VQP2","VQP3","VQP4","VQP5","VQP6","VQP7","VQP8","VQP9"].find(file.get_buffer(4).get_string_from_ascii())
 	if version<1:
 		return false
-	var height := [0,0,0,384,384,552,750,750,1098][version] as int
+	var height := [0,0,0,384,384,552,750,750,1098,1098][version] as int
 	var size := 4+560+112+32+1024*512+7*(1+256*256*3)
 	if version>=2:
 		size += 267*84
@@ -31,6 +34,8 @@ func read_file(path: String) -> bool:
 		size += 420 if version>=5 else 140
 	if version>=7:
 		size += 256*512+96+16*100
+	if version>=9:
+		size += 256*160+96+13*32
 	if file.get_length()!=size:
 		return false
 	windows = file.get_buffer(560).to_int32_array()
@@ -73,6 +78,20 @@ func read_file(path: String) -> bool:
 			if line.is_empty():
 				return false
 			ceremony_text.append(line)
+	pursuit = null
+	pursuit_text.clear()
+	pursuit_widths.clear()
+	if version>=9:
+		pursuit = Image.create_from_data(256,160,false,Image.FORMAT_R8,file.get_buffer(256*160))
+		pursuit_widths = file.get_buffer(96)
+		for w in pursuit_widths:
+			if w>16:
+				return false
+		for i in 13:
+			var line := file.get_buffer(32).get_string_from_ascii()
+			if line.is_empty() or (i==1 and not line.begins_with("%s ")):
+				return false
+			pursuit_text.append(line)
 	return true
 
 func rect(slot: int) -> Rect2:

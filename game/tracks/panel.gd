@@ -11,6 +11,7 @@ var laurels: Texture2D
 var award_scale := 0.0
 const Results = preload("results.gd")
 var board := Results.new()
+var pursuit := preload("pursuit.gd").new()
 var rank := 0
 var speed := 0
 var energy := 100
@@ -67,6 +68,8 @@ func bind(index: int, shade: ShaderMaterial) -> void:
 	blink = 0
 	phase = 0
 	charged = true
+	if instruments:
+		pursuit.setup(instruments)
 	if not instruments or not shade:
 		return
 	if not masks:
@@ -154,14 +157,17 @@ func _indexed() -> void:
 		var extent := Vector2(72,66)*SCALE
 		draw_texture_rect_region(masks,Rect2(arrow_tip-extent*Vector2(0.5,1),extent),Rect2(416,208,44,38))
 	var origin := Vector2(1280,664 if free_drive else 720)
-	_part(Vector2(7,7)*SCALE,data.rect(0))
-	_time_at(data.labels[0],timer)
-	_part(Vector2(7,66)*SCALE,data.rect(1))
-	for row in lap_count():
-		_time_at(data.labels[1+row],lap_seconds(row))
-	if rank>0 and rank<=6:
-		_part(Vector2(12,490)*SCALE,data.rect(2))
-		_part(Vector2(16,520)*SCALE,Rect2(256+(rank-1)*46,384,46,66))
+	if pursuit.field and pursuit.texture:
+		pursuit.draw(self,masks,board.initials)
+	else:
+		_part(Vector2(7,7)*SCALE,data.rect(0))
+		_time_at(data.labels[0],timer)
+		_part(Vector2(7,66)*SCALE,data.rect(1))
+		for row in lap_count():
+			_time_at(data.labels[1+row],lap_seconds(row))
+		if rank>0 and rank<=6:
+			_part(Vector2(12,490)*SCALE,data.rect(2))
+			_part(Vector2(16,520)*SCALE,Rect2(256+(rank-1)*46,384,46,66))
 	if warning>=0:
 		var sign := data.rect(34)
 		sign.position += Vector2(512+warning%4*sign.size.x,(warning>>2)*sign.size.y)
