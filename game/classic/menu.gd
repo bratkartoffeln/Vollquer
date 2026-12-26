@@ -185,8 +185,12 @@ func back() -> void:
 	elif page==COURSES or (page==CARS and player==1):
 		choose_car(1 if page==COURSES and duel else 0)
 	elif page==CARS:
-		page = MULTI if duel else MODES
-		row = 0 if duel else ORDER.find(race.mode)
+		page = MODES
+		row = ORDER.find(race.mode)
+	elif page==MODES and duel:
+		page = MULTI
+		row = 0
+		duel = false
 	else:
 		row = {MULTI:1, OPTIONS:2, RECORDS:3, QUIT:4}.get(page,0)
 		page = HOME
@@ -194,7 +198,7 @@ func back() -> void:
 func open_setup(free: bool, split: bool) -> void:
 	free_mode = free
 	duel = split
-	race.mode = Race.SINGLE if free or split else ORDER[row]
+	race.mode = ORDER[row] if page==MODES else Race.SINGLE
 	if free:
 		page = SETUP
 		row = 0
@@ -221,6 +225,7 @@ func set_car(model: int) -> void:
 
 func activate() -> void:
 	if page==HOME:
+		duel = false
 		page = [MODES,MULTI,OPTIONS,RECORDS,QUIT][row]
 		row = 1 if page==QUIT else 0
 		if page==OPTIONS:
@@ -236,10 +241,12 @@ func activate() -> void:
 	elif page==RECORDS:
 		row = 1-row
 	elif page==MODES:
-		open_setup(false,false)
+		open_setup(false,duel)
 	elif page==MULTI:
 		if row==0:
-			open_setup(false,true)
+			duel = true
+			page = MODES
+			row = 0
 		else:
 			sound("2_no")
 	elif page==SETUP:
@@ -248,19 +255,23 @@ func activate() -> void:
 		if duel and player==0:
 			choose_car(1)
 		elif race.mode==Race.CUP:
-			host.go(false)
+			race.track = 0
+			start_race()
 		else:
 			page = COURSES
 			row = race.track if race.track<count() else 0
 	elif page==COURSES:
 		race.track = row
-		if duel:
-			get_tree().set_meta("duel",[race.track,race.slot,second,race.laps,race.obstacles,race.skill])
-			get_tree().change_scene_to_file("res://classic/duel.tscn")
-		else:
-			host.go(false)
+		start_race()
 	else:
 		back()
+
+func start_race() -> void:
+	if duel:
+		get_tree().set_meta("duel",[race.track,race.slot,second,race.laps,race.obstacles,race.skill,race.mode])
+		get_tree().change_scene_to_file("res://classic/duel.tscn")
+	else:
+		host.go(false)
 
 func text_at(pos: Vector2, value: String, size: int, color := Color.WHITE) -> void:
 	draw_string(ThemeDB.fallback_font,pos,value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)

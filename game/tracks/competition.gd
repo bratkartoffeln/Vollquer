@@ -41,6 +41,7 @@ var config := ConfigFile.new()
 var save_path := "user://serie.cfg"
 var duel := false
 var duel_place := 1
+var duel_overview := false
 var second_model := -1
 var show_ghost := true
 var ghost: Node3D
@@ -189,17 +190,20 @@ func input_key(code: Key) -> bool:
 	elif state == PAUSED:
 		_pause_key(code)
 	elif back:
-		pause_row = RESUME
-		confirming = false
-		previous = state
-		state = PAUSED
-		held_pose = host.car.transform
-		frozen = host.car.freeze
-		held_velocity = host.car.linear_velocity
-		held_spin = host.car.angular_velocity
-		host.car.freeze = true
+		suspend()
 	queue_redraw()
 	return true
+
+func suspend() -> void:
+	pause_row = RESUME
+	confirming = false
+	previous = state
+	state = PAUSED
+	held_pose = host.car.transform
+	frozen = host.car.freeze
+	held_velocity = host.car.linear_velocity
+	held_spin = host.car.angular_velocity
+	host.car.freeze = true
 
 func record_key() -> String:
 	return "%d-%d-%d" % [track,int(skill==3),int(obstacles)]
@@ -232,8 +236,10 @@ func start() -> void:
 	host.car.freeze = true
 	field = Field.new()
 	field.lap_limit = laps
-	if mode==CUP and not duel:
+	if mode==CUP:
 		field.boxes = cup_boxes.duplicate()
+		if host.seat==2:
+			field.boxes[0] = cup_boxes[1]
 	field.bump.connect(host.bump)
 	field.knockout.connect(host.knockout)
 	field.impact.connect(host.trails.explosions.impact)
@@ -247,13 +253,15 @@ func start() -> void:
 	field.setup(host.level,host.fleet,Fleet.ORDER[slot],mode==TRIAL or (duel and second_model<0),skill,second_model)
 	if duel and second_model<0 and host.car.handling:
 		# The second view has its own lap counter but uses the same engine table.
-		host.car.handling.prepare(6,2)
+		host.car.handling.prepare(2 if mode==TRIAL else 6,2)
 	if host.fx:
 		host.fx.rivals(host.fleet,field)
 	if field.line.length < 50:
 		menu()
 		return
-	var side := 0.0 if mode==TRIAL else (-Field.SIDE if host.seat==2 else Field.SIDE)
+	var side := 0.0 if mode==TRIAL and not duel else Field.SIDE
+	if host.seat==2 and mode!=CUP:
+		side = -side
 	if field.boxes[0]%2:
 		side = -side
 	var grid := field.grid_pose(host.level,side,field.progress[0])
@@ -287,7 +295,7 @@ func start() -> void:
 	samples = PackedVector4Array()
 	recording.clear()
 	best = float(config.get_value(record_key(),"best",INF))
-	if mode == TRIAL:
+	if mode == TRIAL and not duel:
 		var stored = config.get_value(record_key(),"ghost",PackedVector4Array())
 		if stored is PackedVector4Array and stored.size()<=18000:
 			samples = stored
@@ -346,7 +354,7 @@ func complete_lap() -> void:
 	last_lap = time-lap_start
 	lap_times.append(last_lap)
 	update_records()
-	if mode == TRIAL and last_lap < best and recording.size() < 18000:
+	if mode == TRIAL and not duel and last_lap < best and recording.size() < 18000:
 		best = last_lap
 		samples = recording.duplicate()
 		config.set_value(record_key(),"best",best)
@@ -366,7 +374,7 @@ func complete_lap() -> void:
 		finish()
 
 func show_finish() -> bool:
-	if state!=RESULTS or duel or finish_age>=FINISH_SECONDS:
+	if state!=RESULTS or finish_age>=FINISH_SECONDS:
 		return false
 	var data = host.hud.panel.instruments
 	return data!=null and data.laurels!=null
@@ -375,7 +383,9 @@ func rolling() -> bool:
 	return show_finish() and mode in [SINGLE,CUP,TRIAL] and not host.car.freeze
 
 func results_view() -> bool:
-	return state==RESULTS and mode in [SINGLE,CUP,PURSUIT] and not duel and not show_finish()
+	if duel:
+		return state==RESULTS and duel_overview
+	return state==RESULTS and mode in [SINGLE,CUP,PURSUIT] and not show_finish()
 
 func retry_menu() -> bool:
 	return state==RESULTS and mode==CUP and cup_page==REVIEW and not qualified
@@ -396,9 +406,13 @@ func show_table() -> bool:
 	return cup_page==TIMES or host.hud.panel.board.has_scores()
 
 func moving_rivals() -> bool:
-	if mode==PURSUIT and not duel:
+	if duel and second_model<0:
+		return false
+	if duel and mode==TRIAL:
+		return field.finish_times[1]<0
+	if mode==PURSUIT:
 		return field.order.size()>1
-	if duel or mode not in [SINGLE,CUP] or field.racers.is_empty():
+	if mode not in [SINGLE,CUP] or field.racers.is_empty():
 		return false
 	var last_time := field.finish_times[field.order.back()]
 	return not cup_scored if last_time<0 else field.race_clock-last_time<FINISH_SECONDS
@@ -428,7 +442,7 @@ func _pursuit_focus(dt: float) -> void:
 
 func _update_focus() -> void:
 	var target := next_racer()
-	if mode==CUP and target<0:
+	if mode==CUP and not duel and target<0:
 		_score_cup()
 	if not results_view() or cup_scored:
 		focus = -1
@@ -439,7 +453,7 @@ func _update_focus() -> void:
 		focus = target
 
 func awarded() -> bool:
-	var place := field.order.find(0)+1
+	var place := duel_place if duel else field.order.find(0)+1
 	return mode!=TRIAL and place>=1 and place<=(1 if mode==PURSUIT else 3)
 
 func award_scale() -> float:
@@ -448,6 +462,9 @@ func award_scale() -> float:
 	return minf(1.0,floorf(finish_age*36+1e-6)*0.04)
 
 func finish() -> void:
+	if duel:
+		var shared: Field = field.duel_field if field.duel_field else field
+		duel_place = shared.pursuit_place(host.seat-1)
 	state = RESULTS
 	finish_age = 0
 	if show_finish() and awarded() and host.fx and not host.fx.muted:
@@ -456,8 +473,12 @@ func finish() -> void:
 		host.car.freeze = true
 	if mode!=PURSUIT:
 		field.finish_times[0] = time
+		if field.duel_field:
+			field.duel_field.finish_times[1] = time
 	var place := duel_place if duel else field.order.find(0)+1
 	result = "Platz %d    ·    %.2f s" % [place,time]
+	if duel:
+		return
 	if mode == PURSUIT:
 		result = "Ausgeschieden   ·   Platz %d" % field.pursuit_place(0) if field.eliminated else "Überlebt!   ·   Platz 1"
 	elif mode == TRIAL:
@@ -472,7 +493,8 @@ func _score_cup() -> void:
 	cup_scored = true
 	var rules: Fleet.Rules = host.fleet.rules
 	var awards: PackedInt32Array = rules.places if rules and rules.places.size()==6 else host.fleet.places
-	qualified = field.order.find(0)<3
+	# 0x42139c checks the second driver's finish before offering a retry.
+	qualified = field.order.find(0)<3 or (duel and field.order.find(1)<3)
 	totals.clear()
 	for i in field.order.size():
 		var driver := field.order[i]
@@ -617,9 +639,9 @@ func step(dt: float) -> bool:
 		# original finish order and record real times, including late arrivals.
 		if moving_rivals():
 			field.advance(dt,host.level,host.car,skill,mode==PURSUIT)
-		if mode==PURSUIT and not duel:
+		if mode==PURSUIT and (not duel or duel_overview):
 			_pursuit_focus(dt)
-		elif mode in [SINGLE,CUP] and not duel:
+		elif mode in [SINGLE,CUP] and (not duel or duel_overview):
 			_update_focus()
 		return rolling()
 	if state != RUNNING:
@@ -634,11 +656,13 @@ func step(dt: float) -> bool:
 	if host.jump>=0:
 		host.flight_path += host.car.position-before
 		host.flight_velocity = velocity
-	if mode == TRIAL:
+	if mode == TRIAL and not duel:
 		ghost_step()
-	if mode == PURSUIT and (field.eliminated or field.order.size()==1):
+	var standings: Field = field.duel_field if field.duel_field else field
+	var driver := 1 if host.seat==2 else 0
+	if mode == PURSUIT and (driver in standings.dropped or standings.order.size()==1):
 		finish()
-	elif field.lap_complete():
+	elif (standings.racers[1].laps>field.completed if field.duel_field and not standings.racers.is_empty() else field.lap_complete()):
 		complete_lap()
 	return state==RUNNING
 

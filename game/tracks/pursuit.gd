@@ -6,6 +6,8 @@ const SCALE := 720.0/600
 var texture: Texture2D
 var field: Field
 var age := 0.0
+var seat := 0
+var names: Array = []
 var data: Instruments
 
 func setup(source: Instruments) -> void:
@@ -21,7 +23,7 @@ func label(canvas: CanvasItem, message: String, y: int) -> void:
 	var w := 0
 	for c in message:
 		w += data.pursuit_widths[clampi(c.unicode_at(0)-32,0,95)]
-	var x := 640-floori(w*0.5)*SCALE
+	var x := (480 if seat else 640)-floori(w*0.5)*SCALE
 	for c in message:
 		var i := clampi(c.unicode_at(0)-32,0,95)
 		var width := data.pursuit_widths[i]
@@ -47,19 +49,24 @@ func notice(initials: String) -> String:
 		return ""
 	var i: int = field.dropped.back()
 	var code := initials if i==0 else data.pursuit_text[2+field.models[i]]
+	if i<names.size():
+		code = names[i]
 	return data.pursuit_text[1].replace("%s",code)
 
 func draw(canvas: CanvasItem, masks: Texture2D, initials: String) -> void:
-	var rank := field.pursuit_place(0)
+	var player := maxi(0,seat-1)
+	var rank := field.pursuit_place(player)
+	var bottom := 820 if seat else 520
 	var number := Rect2(256+46*(rank-1),384,46,66)
-	canvas.draw_texture_rect_region(masks,Rect2(Vector2(16,520)*SCALE,number.size*SCALE),number)
-	if not field.eliminated and field.order.size()>1:
-		part(canvas,68,520,Rect2(0,40,36,66))
+	canvas.draw_texture_rect_region(masks,Rect2(Vector2(16,bottom)*SCALE,number.size*SCALE),number)
+	if player in field.order and field.order.size()>1:
+		part(canvas,68,bottom,Rect2(0,40,36,66))
 		number.position.x = 256+46*(field.order.size()-1)
-		canvas.draw_texture_rect_region(masks,Rect2(Vector2(110,520)*SCALE,number.size*SCALE),number)
-	# H_pan2.pic at 0x42f. Draw player zero last, above overlapping rivals.
+		canvas.draw_texture_rect_region(masks,Rect2(Vector2(110,bottom)*SCALE,number.size*SCALE),number)
+	# Draw the local model on top of overlapping markers.
 	canvas.draw_texture_rect_region(masks,Rect2(Vector2(8,8)*SCALE,Vector2(7,300)*SCALE),Rect2(481,0,7,300))
-	for i in range(field.models.size()-1,-1,-1):
+	for n in range(field.models.size()-1,-1,-1):
+		var i := player if n==0 else (0 if n==player else n)
 		if not field.order.has(i):
 			continue
 		var y := 300-distance(i)
@@ -72,6 +79,6 @@ func draw(canvas: CanvasItem, masks: Texture2D, initials: String) -> void:
 			part(canvas,0,300-distance(field.dropped[j]),Rect2(frame*24,17,24,23))
 	var message := notice(initials)
 	if not message.is_empty():
-		label(canvas,message,568)
-	if field.last_driver==0:
-		label(canvas,data.pursuit_text[0],584)
+		label(canvas,message,bottom+48)
+	if field.last_driver==player:
+		label(canvas,data.pursuit_text[0],bottom+64)

@@ -2,7 +2,7 @@
 
 Öffne project.godot in Godot 4.8 und starte mit F5. Die Startszene ist classic/main.tscn. Steuere das Menü mit den Pfeiltasten und Enter. Im Rennen lenkst du mit den Pfeiltasten oder WASD. Shift zündet den Turbo. Antippen genügt. Drücke die Taste im ersten Viertel einer Sekunde nach Grün für einen besonders kräftigen Start. Hältst du sie schon vor Grün, bekommst du den normalen Schub. Die Anzeige sinkt während des Schubs und füllt sich danach je nach Fahrzeug unterschiedlich schnell. Für den nächsten Impuls Shift loslassen und bei voller Anzeige erneut drücken. Die Leertaste zieht die Handbremse. R setzt den Wagen zurück.
 
-Im Hauptmenü führt „Einzelspieler“ zur Auswahl von Meisterschaft, Einzelrennen, Zeitrennen und Verfolgermodus. Unter „Mehrspieler“ startet „Split-Screen“ das lokale Duell. Das Netzwerkspiel ist noch nicht verfügbar. Die freie Fahrt erreichst du mit F, am Controller mit Y oder per Klick auf „Freie Fahrt“. Esc geht eine Ebene zurück.
+Im Hauptmenü führt „Einzelspieler“ zur Auswahl von Meisterschaft, Einzelrennen, Zeitrennen und Verfolgermodus. Unter „Mehrspieler“ → „Split-Screen“ stehen dieselben vier Rennmodi zur Wahl. Das Netzwerkspiel ist noch nicht verfügbar. Die freie Fahrt erreichst du mit F, am Controller mit Y oder per Klick auf „Freie Fahrt“. Esc geht eine Ebene zurück.
 
 Mit ← und → wechselst du den Wagen. Enter bestätigt ihn. Im Duell wählt danach Spieler 2. Mit ↑ und ↓ blätterst du durch die Strecken. Die Meisterschaft beginnt direkt auf dem ersten Kurs. Unter „Optionen“ → „Spiel-Optionen“ wählst du die Stufe, den Geist und die Hindernisse. Mit Bild ↑ und Bild ↓ oder einem Klick auf die Zusatzzeile änderst du die Rundenzahl. Zu Beginn stehen sieben Wagen und fünf Strecken bereit. In der freien Fahrt sind alle elf Wagen und sieben Strecken verfügbar.
 
@@ -28,7 +28,11 @@ Einsteiger fahren fünf Kurse, Amateure sechs, Profis und die Spiegelklasse sieb
 
 Halte zum Bremsen die Pfeiltaste nach unten oder S. In einer Kurve rutscht der Wagen bei blockierten Rädern in seiner bisherigen Bewegungsrichtung weiter und kann sich dabei drehen. Lässt du die Bremse los, greift die Lenkung wieder. Hältst du die Taste bis zum Stillstand gedrückt, fährt der Wagen anschließend rückwärts.
 
-Im lokalen Duell fährt Spieler 1 rechts und Spieler 2 links. Vier KI-Fahrer starten hinter euch. Beide Ansichten zeigen die Platzierung im Sechserfeld und eine eigene Minimap. Das Duell endet, sobald einer von euch das Rennen beendet. Ein Duellsieg ist auch möglich, wenn ein KI-Fahrer vor euch ins Ziel kommt.
+Im lokalen Duell fährt Spieler 1 rechts und Spieler 2 links. Beide haben eigene Instrumente und eine Minimap. Im Zeitrennen fahrt ihr zu zweit. Euer Einzelspieler-Geist bleibt erhalten. In den anderen Modi starten vier KI-Fahrer mit euch. Im Verfolgermodus zeigen die kleinen Wagen am linken Rand den Fortschritt innerhalb der Runde. Sobald nur noch ein Wagen die Runde beenden muss, scheidet er aus.
+
+Wer zuerst ins Ziel fährt oder ausscheidet, sieht seinen Platz, während der andere weiterspielt. Danach wechselt das Spiel zur gemeinsamen Ansicht mit einer Minimap und einer Ergebnistafel. Mit J wiederholt ihr das Rennen, mit N kehrt ihr ins Hauptmenü zurück.
+
+In der gemeinsamen Meisterschaft genügt es, wenn einer von euch die ersten drei Plätze erreicht. Mit Enter geht es durch die Wertungen zur nächsten Strecke. Die drei zusätzlichen Versuche gelten für beide zusammen. In der Pause startet R den Lauf neu und verbraucht einen Versuch. Mit 8 verlasst ihr die Serie. Die letzte Gesamtwertung führt zurück ins Hauptmenü. Die Freischaltung weiterer Klassen erfolgt im Einzelspieler.
 
 Im Duell gelten die Tastaturbelegungen beider Spieler. In der Standardbelegung fährt Spieler 1 mit den Pfeiltasten und zündet den Turbo mit der rechten Umschalttaste. Spieler 2 lenkt mit C und B, gibt mit F Gas, bremst mit V und zündet den Turbo mit Z. Die Handbremsen liegen auf Leertaste und Enter, das Zurücksetzen auf R und K. Esc pausiert beide Ansichten. Beide Ansichten teilen Zeit, Fahrzeugpositionen, Bremsspuren, Turbosterne, Explosionen und Blitze. Auch angestoßene Hütchen und Steine bewegen sich für beide Fahrer gleich.
 

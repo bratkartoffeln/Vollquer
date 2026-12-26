@@ -862,6 +862,8 @@ func _advance_course(dt: float, grid: bool) -> void:
 	hud.panel.advance(dt,gear,car.systems.energy,car.systems.boosting)
 
 func knockout(i: int, point: Vector3) -> void:
+	if seat==1 and i==1:
+		return # The second Drive owns that explosion.
 	if i==0:
 		flipping = false
 		snow = null
@@ -943,7 +945,7 @@ func _physics_process(dt: float) -> void:
 	if not race.step(dt):
 		if grid:
 			_advance_course(dt,true)
-		elif race.results_view() or (race.state==Competition.RESULTS and race.mode==Competition.PURSUIT):
+		elif race.results_view() or (race.state==Competition.RESULTS and (race.duel or race.mode==Competition.PURSUIT)):
 			_finish_course(dt)
 		return
 	if race.state==Competition.RESULTS and not race.celebration():
@@ -1154,7 +1156,8 @@ func _process(dt: float) -> void:
 		level.paint.set_shader_parameter("heading",Vector2(pose.basis.z.x,pose.basis.z.z).normalized())
 		level.paint.set_shader_parameter("overview",overview)
 		level.update_layers()
-		fx.muted = overview or inspect_car or race.state in [Competition.RESULTS,Competition.MENU]
+		var shared_audio := seat==1 and not race.duel_overview
+		fx.muted = overview or inspect_car or race.state==Competition.MENU or (race.state==Competition.RESULTS and not shared_audio)
 		weather.precipitation.draw_weather(camera,not overview and not inspect_car)
 		weather.precipitation.mix(fx.muted or seat==2,paused)
 		if seat!=2 and not paused:
@@ -1165,7 +1168,8 @@ func _process(dt: float) -> void:
 			ambience.mix(listeners,fx.muted,weather.enabled,level.clock)
 		var ghost_visible := is_instance_valid(race.ghost) and race.ghost.visible
 		fx.ghost_sound(race.ghost.position-car.position if ghost_visible else Vector3.ZERO,ghost_visible)
-		fx.mix_motors(car,race.field,returning!=null,dt,race.focus)
+		var stopped := shared_audio and race.state==Competition.RESULTS and not race.rolling()
+		fx.mix_motors(car,race.field,returning!=null or stopped,dt,race.focus)
 		fx.update(car,dt,returning!=null and returning.water,not returning and jump<0 and not flipping and not snow)
 	hud.hazard = ""
 	if weather.mist.obscured(car.position):
@@ -1223,8 +1227,10 @@ func _process(dt: float) -> void:
 		panel.board.start_time = race.time+Competition.FINISH_SECONDS
 		panel.board.replay = race.mode in [Competition.SINGLE,Competition.PURSUIT]
 		panel.board.pursuit = race.mode==Competition.PURSUIT
-		panel.pursuit.field = race.field if panel.board.pursuit and (race.state in [Competition.GRID,Competition.RUNNING,Competition.PAUSED] or race.show_finish()) else null
-		panel.pursuit.age = race.time+race.finish_age
+		panel.pursuit.field = null
+		if panel.board.pursuit and (race.state in [Competition.GRID,Competition.RUNNING,Competition.PAUSED] or race.show_finish() or race.duel):
+			panel.pursuit.field = race.field.duel_field if race.field.duel_field else race.field
+			panel.pursuit.age = panel.pursuit.field.race_clock
 		panel.board.next_course = race.cup_page==Competition.TOTAL and race.track+1<race.cup_length()
 		panel.rank = 0
 		panel.waiting = race.state==Competition.GRID or (paused and race.previous==Competition.GRID)

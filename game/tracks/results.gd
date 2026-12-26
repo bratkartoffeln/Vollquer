@@ -3,6 +3,7 @@ extends RefCounted
 const SCALE := 720.0/600
 const DIGITS := "0123456789:-"
 var texture: Texture2D
+var second_name: Texture2D
 var initials := "PL1"
 var widths := PackedByteArray()
 const Field = preload("field.gd")
@@ -90,12 +91,12 @@ func reveal(row: int) -> int:
 			start += 33
 	return clampi((tick-start)*10,0,320)
 
-func part(canvas: CanvasItem, x: int, y: int, src: Rect2, limit := 320) -> void:
+func part(canvas: CanvasItem, x: int, y: int, src: Rect2, limit := 320, name_strip: Texture2D = null) -> void:
 	if x>=limit:
 		return
 	src.size.x = minf(src.size.x,limit-x)
 	var pos := Vector2(640,0)+Vector2(x-160,y)*SCALE
-	canvas.draw_texture_rect_region(texture,Rect2(pos,src.size*SCALE),src)
+	canvas.draw_texture_rect_region(name_strip if name_strip else texture,Rect2(pos,src.size*SCALE),src)
 
 # 0x435609 increases the angle by 0.1 for each of the first 16 ticks.
 func game_over_y() -> int:
@@ -134,11 +135,11 @@ func draw(canvas: CanvasItem) -> void:
 			if i<0:
 				continue
 			var car := field.models[i]
-			var code := car if i else 11
+			var code := 11 if i==0 or (i==1 and second_name) else car
 			var y := 69+40*row
 			part(canvas,59 if row%2==0 else 211,y-11,Rect2(car%4*51,car/4*44,51,44))
 			part(canvas,113,y,Rect2(228,80+row*24,28,24))
-			part(canvas,136,y,Rect2(code%4*72,224+code/4*24,72,24))
+			part(canvas,136,y,Rect2(code%4*72,224+code/4*24,72,24),320,second_name if i==1 else null)
 		return
 	var rows := field.order if ranking.is_empty() else ranking
 	var shift := 34 if scored else 0
@@ -148,13 +149,13 @@ func draw(canvas: CanvasItem) -> void:
 			break
 		var i: int = rows[row]
 		var car := field.models[i]
-		var code := car if i else 11
+		var code := 11 if i==0 or (i==1 and second_name) else car
 		var y := 69+40*row
 		var badge := (34 if row%2==0 else 235) if scored else (1 if row%2==0 else 269)
 		part(canvas,badge,y-11,Rect2(car%4*51,car/4*44,51,44),limit)
 		part(canvas,53+shift,y,Rect2(228,80+row*24,28,24),limit)
 		var name_y := 480 if scored else 224
-		part(canvas,112 if scored else 76,y,Rect2(code%4*72,name_y+code/4*24,72,24),limit)
+		part(canvas,112 if scored else 76,y,Rect2(code%4*72,name_y+code/4*24,72,24),limit,second_name if i==1 else null)
 		if scored:
 			part(canvas,180,y,Rect2(0,448,54,24),limit)
 		else:
