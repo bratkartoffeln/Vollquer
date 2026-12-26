@@ -7,6 +7,8 @@ class Road:
 	var lengths := PackedFloat64Array()
 	var ramps := {}
 	var first := 0
+	var exit := 0
+	var offset := 0
 	var bit := 0
 	var side := 0.0
 	var scale := 1.0
@@ -61,6 +63,8 @@ func _init(route: PackedVector3Array, level: Level = null) -> void:
 		var road := Road.new()
 		road.bit = 1 << (roads.size()-1)
 		road.first = first
+		road.exit = end
+		road.offset = route.size()+offset
 		road.points.append(points[first])
 		road.points.append_array(level.side_route.slice(offset,offset+count))
 		road.points.append(points[end])

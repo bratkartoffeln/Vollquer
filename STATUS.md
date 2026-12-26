@@ -34,6 +34,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.26 · Gegner auf Nebenwegen](reports/0.0.26/README.md) ergänzt alle 15 Abzweigungen und 27 Tempovorgaben aus den lokalen Spieldateien. In 14 Testläufen erreichten alle 70 Gegner das Ziel. Die KI fährt noch auf vorgegebenen Linien. Startbeschleunigung, Turbowahl und Sprünge der Gegner bleiben offen.
 
+[0.0.27 · Turbo und Gegnerantrieb](reports/0.0.27/README.md) ergänzt die sechs Sichtweiten, Fahrerprofile, den separaten KI-Antrieb sowie die klassenabhängigen Tempo- und Haftwerte aus der Windows-Fassung. Im Vergleich auf der kanadischen Startgeraden erreicht der Schulbus mit Turbo ähnliche Spitzenwerte. Das Feld sortiert sich beim Start noch anders. Schaltzeitpunkte, seitliche Ausweichbewegungen und Sprünge der Gegner bleiben angenähert.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

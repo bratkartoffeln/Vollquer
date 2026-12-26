@@ -29,11 +29,29 @@ def lightning(data):
     return bytes(out)
 
 
+def rival_engine(data):
+    """The AI branch of the German Windows game selects the twelfth motor."""
+    base = LAYOUTS[0][0]
+    if len(data) < base+528+12*96+64:
+        raise ValueError("Fehlender Gegnerantrieb")
+    pulse, = struct.unpack_from("<i", data, base+144+11*4)
+    curves = struct.unpack_from("<16i", data, base+560+11*96)
+    scales = struct.unpack_from("<8d", data, base+528+12*96)
+    if not (1 <= pulse <= 1000 and all(0.5 <= s <= 2 for s in scales)):
+        raise ValueError("Ungültige Klassenwerte")
+    for start in (0, 8):
+        x0, y0, x1, y1, x2, y2, x3, y3 = curves[start:start+8]
+        if not (x0 == 0 < x1 < x2 < x3 == 199 and 0 < y0 <= 250 and 0 < y1 <= 250
+                and y2 == 0 and -100 <= y3 < 0):
+            raise ValueError("Ungültiger Gegnerantrieb")
+    return struct.pack("<25f", pulse, *curves, *scales)
+
+
 def parameters(data, editable=False):
     for base, ground in LAYOUTS:
         if len(data) < ground+240:
             continue
-        # Twelve slots per column. The last is a fallback, not a selectable car.
+        # The separate rival import handles the non-playable twelfth slot.
         grip = struct.unpack_from("<12d", data, base)
         mass = struct.unpack_from("<12i", data, base+96)
         pulse = struct.unpack_from("<12i", data, base+144)

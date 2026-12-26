@@ -394,7 +394,7 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	if brake > 0:
 		drive = 0.0
 	if systems.boosting and brake == 0 and not reversing:
-		drive += handling.boost()*(1-smoothstep(handling.max_speed(),handling.max_speed()+14,speed))
+		drive += handling.turbo_pull(speed,systems.classic_turbo,gas>0)
 	var braking := brake*51.0*systems.factor(2)
 	if handbrake:
 		braking += 22.0

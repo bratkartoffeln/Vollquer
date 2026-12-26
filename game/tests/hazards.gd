@@ -235,8 +235,12 @@ func effects() -> void:
 	await process_frame
 	capture("turbo")
 	check(trails.stars.size()>=12 and trails.stars.size()<=26,"Turbo mit Sternen")
-	await ticks(121)
-	check(trails.stars.is_empty(),"Sterne abgelaufen")
+	await ticks(150)
+	check(not drive.car.systems.boosting and trails.stars.is_empty(),"Sterne abgelaufen")
+	# Test braking on the straight, away from side slip in the first bend.
+	drive.safe = 0
+	drive.restore()
+	await ticks(120)
 	pedals(0,1,0)
 	await ticks(34)
 	await process_frame

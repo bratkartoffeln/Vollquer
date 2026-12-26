@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 26.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.27 · [Turbo und Gegnerantrieb](reports/0.0.27/README.md)** – Shift bei voller Anzeige antippen. Der Turbo zieht den Wagen auch aus dem Stand und lädt je nach Modell unterschiedlich schnell nach. Die Gegner prüfen vor dem Zünden, wie weit sie durch die nächsten Kurven sehen können.
+
 **0.0.26 · [Gegner auf Nebenwegen](reports/0.0.26/README.md)** – An der ersten Gabelung in Kanada teilt sich das Feld je nach Fahrspur und Wegwahl auf. Die Platzierung berücksichtigt beide Wege. Auch die Gegner nutzen die Sprünge auf Island. Die Minimap bleibt sichtbar.
 
 **0.0.25 · [Felsen und Unterführungen](reports/0.0.25/README.md)** – Wer in Kanada den Sprung über die untere Straße verfehlt, kann am Felsen abgleiten oder unten aufschlagen. Nach der Explosion erscheinen blaue Sterne am Wagen. Der untere Weg bleibt frei befahrbar.

@@ -128,6 +128,8 @@ func start() -> void:
 		state = MENU
 		return
 	host.spawn(3+Fleet.ORDER[slot])
+	if host.car.handling:
+		host.car.handling.select_class(skill)
 	host.car.freeze = true
 	field = Field.new()
 	field.setup(host.level,host.fleet,Fleet.ORDER[slot],mode==TRIAL or duel)

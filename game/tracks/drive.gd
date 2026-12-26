@@ -120,6 +120,7 @@ func choose(i: int, mirror := false) -> bool:
 	if level:
 		level.free()
 	level = next
+	level.course_index = i
 	free_line = Line.new(level.route,level)
 	free_distance = 0
 	add_child(level)
@@ -164,7 +165,9 @@ func spawn(i: int) -> void:
 	if model >= 3:
 		if fleet.physical:
 			fleet.handling.slot = model-3
+			fleet.handling.select_class(0)
 			car.handling = fleet.handling
+			car.systems.classic_turbo = Systems.Turbo.new()
 			car.systems.refill_rate = car.handling.refill_rate()
 		fleet.body(car,model-3)
 	else:
@@ -409,8 +412,7 @@ func _stunt(actor: Moving, cause := "Blitztreffer!") -> void:
 		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 		stunt_end = hit.position+Vector3.UP*(car.height+0.12) if hit else stunt_start
 		hud.info = cause
-	car.systems.boosting = false
-	car.systems.burst = 0
+	car.systems.interrupt_boost()
 	car.linear_velocity = Vector3.ZERO
 	car.angular_velocity = Vector3.ZERO
 	car.freeze = true

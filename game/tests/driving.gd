@@ -56,7 +56,7 @@ func run() -> void:
 		if row.size() == 28:
 			var reverse_top := row[23]*handling.LOW_UNIT*handling.scale()
 			check(absf(handling.acceleration(reverse_top,false,true))<0.001,"Rückwärtsgrenze")
-			check(is_equal_approx(handling.refill_rate(),row[27]*50),"Turboladung")
+			check(is_equal_approx(handling.refill_rate(),row[27]*36),"Turboladung")
 		check(absf(handling.acceleration(handling.max_speed(),true))<0.001,"Höchsttempo")
 	handling.slot = 5
 	await restart()

@@ -133,26 +133,44 @@ def navigation(exe, name, track):
     table = levels.RoadTable(parts)
     course = levels.TRACKS.index(name)
     slot = (1, 2, 3, 6, 4, 0, 5)[course]
-    if not table.forks or len(exe) < 0x92118+10*72+8:
+    if not table.forks or len(exe) < 0x920f8+11*72:
         raise ValueError("Keine KI-Streckendaten")
     choices = list(struct.unpack_from("<12h", exe, 0x91f70+24*slot))
     # The flag at 0x41354b is read with the game index, unlike the weights.
     choices[2::3] = struct.unpack_from("<12h", exe, 0x91f70+24*course)[2::3]
     limits = struct.unpack_from("<16h", exe, 0x92018+32*slot)
-    drivers = [struct.unpack_from("<d", exe, 0x92118+i*72)[0] for i in range(11)]
+    profiles = struct.unpack_from("<99d", exe, 0x920f8)
+    drivers = profiles[4::9]
+    lookahead = struct.unpack_from("<6h", exe, 0x91f60)
+    if not (0 < lookahead[0] and lookahead[-1] <= 24
+            and all(a < b for a, b in zip(lookahead, lookahead[1:]))
+            and all(0 <= v <= 10 for v in profiles)):
+        raise ValueError("Unbekannte KI-Vorausschau")
     if not (all(0 <= v <= 1 for v in drivers)
             and all(0 <= s < len(table.route) and 0 <= w <= 100 and flag in (0, 1)
                     for s, w, flag in zip(choices[::3], choices[1::3], choices[2::3]))
             and all((s, v) == (-999, 0) or (abs(s) < len(table.route) and 0 < v <= 500)
                     for s, v in zip(limits[::2], limits[1::2]))):
         raise ValueError("Unbekannte KI-Fahrwerte")
-    data = bytearray(struct.pack("<4sII12i16i11f", b"VQI1", len(table.route), len(table.forks),
+    data = bytearray(struct.pack("<4sII12i16i11f", b"VQI2", len(table.route), len(table.forks),
                                  *choices, *limits, *drivers))
     for start, end, branch in table.forks:
         data.extend(struct.pack("<3I", start, end, len(branch)))
         for i in branch:
             a, b = parts[i][1]
             data.extend(struct.pack("<3f", *((x+y)/2 for x, y in zip(a, b))))
+    # The AI looks through the usable width of the gate, 18 units in
+    # from each edge. Store a vector from the centre for edited/mirrored roads.
+    data.extend(struct.pack("<6I99f", *lookahead, *profiles))
+    for i in table.sections:
+        a, b = parts[i][1]
+        x, z = (b[0]-a[0])*0.5, (b[2]-a[2])*0.5
+        width = (x*x+z*z)**0.5
+        if width <= 18*levels.XZ:
+            raise ValueError("KI-Tor zu schmal")
+        scale = 1-18*levels.XZ/width
+        surface = track["tri"][4+500*i]
+        data.extend(struct.pack("<3f", x*scale, z*scale, surface % 10 if surface < 30 else 0))
     return bytes(data)
 
 
@@ -165,6 +183,7 @@ def game_assets(original, output, moves=None, game=None):
     updates[output / "panel.vqf"] = overlay(original)
     exe = (original / "Blei_win.exe").read_bytes()
     updates[output / "bolt.vqb"] = physics.lightning(exe)
+    updates[output / "rivals.vqa"] = physics.rival_engine(exe)
     profiles = []
     for line in (original / "CARS/TEST.AIS").read_text().splitlines():
         if line.strip():

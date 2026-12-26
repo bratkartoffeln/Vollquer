@@ -3,6 +3,7 @@ extends Node3D
 const Moving = preload("moving.gd")
 var actors: Array[Moving] = []
 var clock := 0.0
+var course_index := -1
 var surfaces := PackedByteArray()
 const Circuit = preload("../drive/circuit.gd")
 const FILES := ["canada","usa","carib","brazil","austria","iceland","japan"]
@@ -34,6 +35,9 @@ var crossing_ids := PackedInt32Array()
 @export var preferences := PackedFloat32Array()
 @export_storage var forks := PackedInt32Array()
 @export var side_route := PackedVector3Array()
+@export var lookahead := PackedInt32Array()
+@export var driving_profiles := PackedFloat32Array()
+@export_storage var gate_edges := PackedVector3Array()
 
 static var source_folder := ""
 
@@ -83,7 +87,8 @@ func read_navigation(pathname: String) -> bool:
 	var file := FileAccess.open(pathname,FileAccess.READ)
 	if not file or file.get_length()<168 or file.get_length()>65536:
 		return false
-	if file.get_buffer(4).get_string_from_ascii()!="VQI1" or file.get_32()!=route.size():
+	var version := file.get_buffer(4).get_string_from_ascii()
+	if version not in ["VQI1","VQI2"] or file.get_32()!=route.size():
 		return false
 	var count := file.get_32()
 	if count<1 or count>16:
@@ -110,6 +115,28 @@ func read_navigation(pathname: String) -> bool:
 				return false
 			side_route.append(p)
 		last = end
+	if version=="VQI2":
+		var total := route.size()+side_route.size()
+		if file.get_position()+420+12*total!=file.get_length():
+			return false
+		lookahead = file.get_buffer(24).to_int32_array()
+		var previous := 0
+		for step in lookahead:
+			if step<=previous or step>24:
+				return false
+			previous = step
+		driving_profiles = file.get_buffer(396).to_float32_array()
+		for value in driving_profiles:
+			if not is_finite(value) or value<0 or value>10:
+				return false
+		for j in total:
+			var x := file.get_float()
+			var z := file.get_float()
+			var surface := file.get_float()
+			var edge := Vector3(x,surface,z)
+			if not edge.is_finite() or edge.length_squared()>800 or surface<0 or surface>9:
+				return false
+			gate_edges.append(edge)
 	return file.get_position()==file.get_length()
 
 func build(index: int, mirror := false) -> bool:
@@ -391,7 +418,7 @@ func recovery(sector: int, body: CollisionShape3D = null, height := 0.0) -> Vari
 
 func reflect_layout() -> void:
 	retry_x *= -1
-	for array: PackedVector3Array in [points,road,lips,landings,route,sources,centers,side_route]:
+	for array: PackedVector3Array in [points,road,lips,landings,route,sources,centers,side_route,gate_edges]:
 		for i in array.size():
 			array[i].x *= -1
 	for array: PackedFloat32Array in [angles,directions,recovery_angles]:

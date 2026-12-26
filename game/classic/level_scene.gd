@@ -14,6 +14,7 @@ func prepare(mirrored: bool) -> bool:
 	angles = reset_angles.duplicate()
 	route = _points($RacingLine)
 	side_route = side_route.duplicate()
+	gate_edges = gate_edges.duplicate()
 	if has_node("Recovery"):
 		centers = _points($Recovery)
 		if has_node("SideRecovery"):
