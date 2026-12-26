@@ -47,6 +47,12 @@ func bounds(a: float,b: float,c: float,d: float) -> AABB:
 	return AABB(Vector3(c,0,-b)*0.045/1.1,Vector3(d-c,1,b-a)*0.045/1.1)
 
 func caribbean(drive: Drive) -> void:
+	var grid := drive.level.surface_grid
+	# The rear wheel of the bus passes two zero-width faces above the water.
+	for mirror in [false,true]:
+		var lip := Vector3(207.2125 if mirror else -207.2125,-32.7708,88.68425)
+		check(grid.contact(lip,mirror).x==10,"Senkrechte Deckkante")
+		check(grid.contact(lip,mirror,true).x==131,"Wasser unter der Deckkante")
 	# Second car, 21.975 s. Front wheels entering the upper path.
 	var flight := Flight.new()
 	flight.configure(bounds(-41.8,44,-20.9,19.8),drive.level)

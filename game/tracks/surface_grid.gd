@@ -54,7 +54,7 @@ func read(path: String) -> bool:
 
 # Windows 0x412e70. Test the positive Z spans first, then the negative
 # spans, both inclusive. The two X slopes are signed 16.16 fixed point.
-func select(x: int, y: int, z: int) -> int:
+func select(x: int, y: int, z: int, support := false) -> int:
 	if x<0 or z<0 or x>=SIDE*512 or z>=SIDE*512:
 		return EMPTY
 	var cell := (z>>9)*SIDE+(x>>9)
@@ -71,6 +71,10 @@ func select(x: int, y: int, z: int) -> int:
 		if dx<((dz*strips[i+2])>>16) or dx>((dz*strips[i+3])>>16):
 			continue
 		var code := strips[i+5]
+		# A vertical lip can share the deck code but has no height at X/Z.
+		# Keep it for raw lookups and let the next face support the car.
+		if support and code<30 and strips[i+12]==0:
+			continue
 		var backdrop := code>=40 and code<=79
 		if not scenery and backdrop:
 			continue
@@ -101,10 +105,10 @@ func face_normal(point: Vector3, mirrored: bool) -> Vector3:
 	var n := Vector3(strips[i+10] if mirrored else -strips[i+10],strips[i+12],-strips[i+11])
 	return n.normalized()
 
-func contact(point: Vector3, mirrored: bool) -> Vector3:
+func contact(point: Vector3, mirrored: bool, support := false) -> Vector3:
 	var x := ORIGIN+(-point.x if mirrored else point.x)/XZ
 	var z := ORIGIN+point.z/XZ
-	var i := select(int(x),int(point.y/Y+50),int(z))
+	var i := select(int(x),int(point.y/Y+50),int(z),support)
 	if i==EMPTY:
 		return Vector3(EMPTY,NAN,NO_SLOT)
 	var numerator := (x-strips[i+7])*strips[i+10]+(z-strips[i+9])*strips[i+11]

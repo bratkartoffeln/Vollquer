@@ -10,6 +10,7 @@ const GRAVITY := 0.2
 const Handling = preload("handling.gd")
 const TRAVEL := Handling.TRAVEL
 const NOSE_RATE := 0.01
+const ALIGN_RATE := 0.1
 const FLIP_RATE := 0.078
 const FLIP_STEPS := 80
 var somersault := false
@@ -44,6 +45,7 @@ var bounce_time := -1.0
 var bounce_rate := 0.0
 var bounce_y := 0.0
 var bounce_gap := 0.0
+var touchdown_pitch := NAN
 var released := false
 var bottom := NAN
 var rate := 0.0
@@ -158,7 +160,7 @@ static func height_range(kmh: float) -> float:
 # SRF codes 10..19 enter the upper route. An ordinary road clears
 # the flag only within 20 height units. Crossing a low road (20..29)
 # cannot switch a jumping car onto it. The two passes share this flag.
-func measure(at: Vector3, heading: float, scale: float, track_rear := false) -> bool:
+func measure(at: Vector3, heading: float, scale: float, track_rear := false, support := false) -> bool:
 	if track_rear:
 		rear_contacts.clear()
 		road_slots.clear()
@@ -168,7 +170,7 @@ func measure(at: Vector3, heading: float, scale: float, track_rear := false) -> 
 	for pass_index in 2:
 		for i in 4:
 			var point := at+axes*corners[i]*scale
-			var sample := grid.contact(point,reflected)
+			var sample := grid.contact(point,reflected,support)
 			if track_rear and pass_index==0 and grid.slot_count:
 				road_slots.append(int(sample.z))
 			var code := int(sample.x)
@@ -220,8 +222,8 @@ func angles(heights: PackedFloat64Array, scale: float, compact: bool, prior: Vec
 	var lateral := (heights[0]+heights[3]-heights[1]-heights[2])*0.5
 	var length := maxf(0.001,(corners[0].z-corners[3].z)*scale)
 	var width := maxf(0.001,(corners[1].x-corners[0].x)*(0.5 if compact else 1.0))
-	return Vector2(move_toward(prior.x,asin(clampf(longitudinal*0.045/(UNIT*length),-0.95,0.95)),0.1),
-			move_toward(prior.y,asin(0.6*clampf(lateral*0.045/(UNIT*width),-0.95,0.95)),0.1))
+	return Vector2(move_toward(prior.x,asin(clampf(longitudinal*0.045/(UNIT*length),-0.95,0.95)),ALIGN_RATE),
+			move_toward(prior.y,asin(0.6*clampf(lateral*0.045/(UNIT*width),-0.95,0.95)),ALIGN_RATE))
 
 func _probe(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, kmh: float, landing_y := -INF) -> bool:
 	var heights := PackedFloat64Array([0,0,0,0])
@@ -232,7 +234,7 @@ func _probe(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, kmh: 
 	var compact := false
 	rocks = 0
 	if grid:
-		compact = measure(at+Vector3.UP*(5*UNIT),heading,scale)
+		compact = measure(at+Vector3.UP*(5*UNIT),heading,scale,false,true)
 		if compact:
 			scale *= 0.5
 		for i in 4:
@@ -292,6 +294,22 @@ func _probe(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, kmh: 
 	shortened = compact
 	return true
 
+# At the start of ramp tracking there is no previous ground mean yet.
+# Recover one sample along the incoming path. On a descent, starting with
+# zero fall speed would leave the car floating above the narrowing probes.
+func entry_drop(at: Vector3, heading: float, kmh: float) -> float:
+	var axes := Basis(Vector3.UP,heading)
+	var scale := 1+kmh/220
+	var sum := 0.0
+	for i in 4:
+		var sample := grid.contact(at+axes*corners[i]*scale+Vector3.UP*(5*UNIT),reflected,true)
+		# Never inherit a drop from a different deck or a reduced footprint.
+		if sample.x<0 or sample.x>=20 or codes[i]<0 or codes[i]>=20 \
+				or (sample.x>=10)!=(codes[i]>=10) or absf(sample.y-elevations[i])>STEP_UP:
+			return 0
+		sum += sample.y
+	return limit(maxf(0,(sum*0.25-ground)/UNIT),kmh)
+
 func approach(space: PhysicsDirectSpaceState3D, index: int, point: Vector3, prior: Vector3, heading: float,
 		speed: float, dt: float) -> bool:
 	if ramp!=index:
@@ -308,6 +326,9 @@ func approach(space: PhysicsDirectSpaceState3D, index: int, point: Vector3, prio
 			ground = NAN
 			for i in range(6,-1,-1):
 				_probe(space,prior-stride*i,heading,speed*3.6)
+		elif grid and is_finite(ground) and dt>0:
+			var stride := (point-prior).slide(Vector3.UP)*(STEP/dt)
+			rate = entry_drop(prior-stride,heading,speed*3.6)
 	phase += dt
 	while phase>=STEP-1e-8:
 		phase -= STEP
@@ -354,6 +375,9 @@ func sample_landing(at: Vector3, velocity: Vector3, elapsed: float) -> void:
 		total += elevations[i]
 	landing_mean = total*0.25
 
+func awaiting_landing(y: float, elapsed: float) -> bool:
+	return is_finite(landing_mean) and (absf(elapsed/STEP-roundf(elapsed/STEP))>1e-8 or y>=landing_mean)
+
 func landing_road(space: PhysicsDirectSpaceState3D, prior: Vector3, at: Vector3, elapsed: float) -> Dictionary:
 	var top := Vector3(at.x,prior.y+STEP_UP,at.z)
 	var bottom := at
@@ -364,7 +388,7 @@ func landing_road(space: PhysicsDirectSpaceState3D, prior: Vector3, at: Vector3,
 		return {}
 	# Only use the grid on the same road as the physical support.
 	if is_finite(landing_mean) and absf(road.position.y-landing_mean)<=STEP_UP:
-		if absf(elapsed/STEP-roundf(elapsed/STEP))>1e-8 or at.y>=landing_mean:
+		if awaiting_landing(at.y,elapsed):
 			return {}
 		landing_gap = maxf(0,landing_mean-road.position.y)
 		road.position.y = landing_mean
@@ -403,7 +427,15 @@ static func supported(space: PhysicsDirectSpaceState3D, road: Vector3, heading: 
 static func rebound(down: float) -> float:
 	return maxf(-15,-0.2*down if down>8 else 0.5*down)
 
-func touchdown(y: float, down: float) -> void:
+# The suspension aligns to the road immediately. The flight angle only
+# returns by 0.1 rad per grounded 72 Hz step (Windows 0x425c3b).
+func rebound_pitch(target: float) -> float:
+	if not is_finite(touchdown_pitch):
+		return target
+	return move_toward(touchdown_pitch,target,ALIGN_RATE*roundf(bounce_time/STEP))
+
+func touchdown(y: float, down: float, nose := NAN) -> void:
+	touchdown_pitch = nose
 	landing_dust = true
 	bounce_y = y
 	bounce_gap = 0
