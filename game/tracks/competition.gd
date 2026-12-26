@@ -1,6 +1,7 @@
 extends Control
 ## Single-player rules for VQT3 imports. Physics remains in drive.gd.
 const Field = preload("field.gd")
+const Turbo = preload("turbo.gd")
 const Level = preload("level.gd")
 const Fleet = preload("fleet.gd")
 const MODES := ["Einzelrennen","Meisterschaft","Zeitrennen","Verfolgermodus"]
@@ -574,6 +575,9 @@ func step(dt: float) -> bool:
 		if countdown<=1e-8:
 			state = RUNNING
 			host.car.freeze = false
+			# The first motor command is sampled at green.
+			if host.car.handling:
+				host.car.handling.phase = maxf(0,1.0-dt*Turbo.RATE)
 		return false
 	if state == RESULTS:
 		if close_age>=0:

@@ -546,7 +546,10 @@ func update(car: Car, dt: float, water := false, on_road := true) -> void:
 		if not muted and launches < s.launches:
 			gauge.stop()
 			if boost_sample.stream:
-				boost_sample.volume_linear = 0xa000/65536.0
+				# 0x4426d4 requests boost #15 at full volume. The supplied
+				# bank ends at #14, so keep the base whoosh at that level.
+				var launch := s.classic_turbo!=null and s.classic_turbo.fast_start
+				boost_sample.volume_linear = 1.0 if launch else 0xa000/65536.0
 				boost_sample.pitch_scale = 22000.0/RATE
 				boost_sample.play()
 			play_nitro(0,vehicle,local_gain)

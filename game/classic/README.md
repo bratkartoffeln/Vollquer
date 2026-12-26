@@ -1,6 +1,6 @@
 # Vollquer Klassik
 
-Öffne project.godot in Godot 4.8 und starte mit F5. Die Startszene ist classic/main.tscn. Steuere das Menü mit den Pfeiltasten und Enter. Im Rennen lenkst du mit den Pfeiltasten oder WASD. Shift zündet den Turbo. Antippen genügt. Die Anzeige sinkt während des Schubs und füllt sich danach je nach Fahrzeug unterschiedlich schnell. Für den nächsten Impuls Shift loslassen und bei voller Anzeige erneut drücken. Die Leertaste zieht die Handbremse. R setzt den Wagen zurück.
+Öffne project.godot in Godot 4.8 und starte mit F5. Die Startszene ist classic/main.tscn. Steuere das Menü mit den Pfeiltasten und Enter. Im Rennen lenkst du mit den Pfeiltasten oder WASD. Shift zündet den Turbo. Antippen genügt. Drücke die Taste im ersten Viertel einer Sekunde nach Grün für einen besonders kräftigen Start. Hältst du sie schon vor Grün, bekommst du den normalen Schub. Die Anzeige sinkt während des Schubs und füllt sich danach je nach Fahrzeug unterschiedlich schnell. Für den nächsten Impuls Shift loslassen und bei voller Anzeige erneut drücken. Die Leertaste zieht die Handbremse. R setzt den Wagen zurück.
 
 Im Hauptmenü führt „Einzelspieler“ zur Auswahl von Meisterschaft, Einzelrennen, Zeitrennen und Verfolgermodus. Unter „Mehrspieler“ startet „Split-Screen“ das lokale Duell. Das Netzwerkspiel ist noch nicht verfügbar. Die freie Fahrt erreichst du mit F, am Controller mit Y oder per Klick auf „Freie Fahrt“. Esc geht eine Ebene zurück.
 
