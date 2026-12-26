@@ -265,12 +265,10 @@ func step(dt: float) -> bool:
 		return true
 	var before: Vector3 = host.car.position
 	var velocity := field.advance(dt,host.level,host.car,skill,mode==PURSUIT,
-		host.flight_velocity if host.jump>=0 else Vector3.INF)
+		host.flight_velocity if host.jump>=0 else Vector3.INF,host.elapsed_time)
 	if host.jump>=0:
 		host.flight_path += host.car.position-before
 		host.flight_velocity = velocity
-		if field.order.size()>1:
-			host.car.flight.redirect(field.bodies[0].spin,host.elapsed_time)
 	if mode == TRIAL:
 		ghost_step()
 	if field.eliminated:

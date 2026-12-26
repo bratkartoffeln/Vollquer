@@ -298,7 +298,9 @@ static func supported(space: PhysicsDirectSpaceState3D, road: Vector3, heading: 
 	for side in 2:
 		var grounded := false
 		for i in [side,side+2]:
-			var wheel: Vector3 = wheels[i].position.slide(Vector3.UP)
+			# The camera offsets the meshes for presentation. Contact
+			# uses the actual hub, even when the last frame was interpolated.
+			var wheel: Vector3 = wheels[i].get_meta("mount",wheels[i].position).slide(Vector3.UP)
 			var point := road+wheel.rotated(Vector3.UP,heading)
 			ray.from = point+Vector3.UP*STEP_UP
 			ray.to = point-Vector3.UP*STEP_UP
