@@ -42,6 +42,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.30 · Flugbahnen und Kanten](reports/0.0.30/README.md) gleicht fünf Flugbahnen ab dem gemessenen Flugzustand mit der Windows-Fassung ab. Die Prüfung mit Gas in beiden Gängen besteht bei 484 Anfahrten. Beim Ausrollen verfehlen 54 von 242 Anfahrten die Landung. Beim direkten Vergleich mit Coop auf der ersten Österreichrampe landet der Wagen in Godot noch zu weit. Die genaue Übergabe vom letzten Radkontakt an die Flugbewegung und der Vergleich weiterer Strecken bleiben offen.
 
+[0.0.31 · Anfahrt und Absprung](reports/0.0.31/README.md) vergleicht elf Anfahrten von Coop und Schulbus direkt mit der Windows-Fassung. Landung und Absturz stimmen in diesen Fällen überein. Die Aufsetzpunkte weichen bis zu 3,75 m ab. Die übrigen Fahrzeuge und die Sprünge in Kanada und den USA brauchen weitere Vergleichsfahrten ohne Gas.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

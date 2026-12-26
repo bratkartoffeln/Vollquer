@@ -1,58 +1,158 @@
 extends RefCounted
-## Original map units, with the ground sampled by the Godot wheel rays.
+## Four body probes in map units, sampled at the original 72 Hz.
+const Level = preload("level.gd")
 const STEP := 1.0/72.0
 const UNIT := 0.021
 const GRAVITY := 0.2
 const TRAVEL := preload("handling.gd").TRAVEL
 const NOSE_RATE := 0.01
-var last_height := NAN
-var prior_height := NAN
-var rate := NAN
-var age := 0.0
+var corners := PackedVector3Array()
+var ramp := -1
+var shortened := false
+var previous := Vector3.ZERO
+var phase := 0.0
+var ground := NAN
+var rocks := 0
+var rear_point := Vector3.ZERO
+var rear_normal := Vector3.ZERO
+var landing_step := 0
+var released := false
+var bottom := NAN
+var rate := 0.0
 var yaw := 0.0
 var spin := 0.0
 var pitch := 0.0
 var bank := 0.0
 
+func configure(box: AABB) -> void:
+	# Original local +X points forward. The vehicle importer turns it
+	# into -Z. Start at the rear left and walk around the body.
+	corners = PackedVector3Array([
+		Vector3(box.position.x,0,box.end.z)*1.1,Vector3(box.end.x,0,box.end.z)*1.1,
+		Vector3(box.end.x,0,box.position.z)*1.1,Vector3(box.position.x,0,box.position.z)*1.1])
+
 func reset() -> void:
-	last_height = NAN
-	prior_height = NAN
-	rate = NAN
-	age = 0
+	released = false
+	ramp = -1
+	shortened = false
+	phase = 0
+	ground = NAN
+	bottom = NAN
+	rate = 0
 
-func sample(dt: float, height: float, supported: bool) -> void:
-	# The previous complete set of wheel heights precedes the centre
-	# leaving the road. Retain its rise through partial contact.
-	if not supported:
-		age += dt
-		last_height = NAN
-		prior_height = NAN
-		return
-	if is_finite(prior_height):
-		# Interpolate one 72 Hz interval from two 120 Hz intervals.
-		var old := lerpf(last_height,prior_height,clampf(STEP/dt-1,0,1))
-		rate = (old-height)/UNIT
-		age = dt
-	else:
-		rate = NAN
-	prior_height = last_height
-	last_height = height
-
-func launch(speed: float, fallback: float, reach: float) -> float:
-	var down := fallback
-	if is_finite(rate) and age*speed*TRAVEL<=reach:
-		down = rate
-	reset()
-	var kmh := speed*3.6
+static func limit(down: float, kmh: float) -> float:
 	if (kmh<50 and absf(down)>4) or down>kmh*0.05:
 		return 0
 	return down
 
+func _probe(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, kmh: float, landing := false) -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(Vector3.ZERO,Vector3.ZERO,1|Level.CROSSING)
+	var heights := PackedFloat64Array([0,0,0,0])
+	var invalid := 0
+	var scale := 1+kmh/220
+	var compact := false
+	# If any probe leaves the upper road, retry all four at half reach.
+	for pass_index in 2:
+		invalid = 0
+		rocks = 0
+		for i in 4:
+			var p := at+corners[i].rotated(Vector3.UP,heading)*scale
+			ray.from = p+Vector3.UP*2
+			ray.to = p-Vector3.UP*40
+			var hit := space.intersect_ray(ray)
+			var y: float = hit.position.y if hit else NAN
+			if not hit or hit.collider.has_meta("contact_code") or hit.normal.y<0.45 \
+					or (is_finite(ground) and absf(y-ground)>(100+kmh*0.5)*UNIT):
+				invalid |= 1<<i
+			if hit and hit.collider.get_meta("contact_code",0)==110:
+				rocks |= 1<<i
+				if i==0:
+					rear_point = hit.position
+					rear_normal = hit.normal
+			heights[i] = y
+		if invalid==0 or pass_index==1:
+			break
+		compact = true
+		scale *= 0.5
+	if invalid!=15:
+		for i in 4:
+			if invalid & (1<<i):
+				heights[i] = ground-rate*UNIT if is_finite(ground) else at.y
+	var y := (heights[0]+heights[1]+heights[2]+heights[3])*0.25
+	if landing:
+		ground = y
+		return is_finite(y)
+	if is_finite(y):
+		# Angles in the original use unscaled map heights.
+		var longitudinal := (heights[0]+heights[1]-heights[2]-heights[3])*0.5
+		var lateral := (heights[0]+heights[3]-heights[1]-heights[2])*0.5
+		var length := maxf(0.001,(corners[0].z-corners[3].z)*scale)
+		var width := maxf(0.001,(corners[1].x-corners[0].x)*(0.5 if compact else 1.0))
+		pitch = move_toward(pitch,asin(clampf(longitudinal*0.045/(UNIT*length),-0.95,0.95)),0.1)
+		bank = move_toward(bank,asin(0.6*clampf(lateral*0.045/(UNIT*width),-0.95,0.95)),0.1)
+	if invalid==15 or not is_finite(y):
+		return false
+	if not is_finite(ground):
+		bottom = y
+	else:
+		rate += GRAVITY
+		bottom -= rate*UNIT
+		if bottom<y:
+			bottom = y
+			# A change of probe spacing must not act like a vertical step.
+			rate = 0 if shortened!=compact else limit((ground-y)/UNIT,kmh)
+	ground = y
+	shortened = compact
+	return true
+
+func approach(space: PhysicsDirectSpaceState3D, index: int, point: Vector3, prior: Vector3, heading: float,
+		speed: float, dt: float) -> bool:
+	if ramp!=index:
+		reset()
+		pitch = 0
+		bank = 0
+		ramp = index
+		previous = prior
+		_probe(space,prior,heading,speed*3.6)
+		# A restart can put the front probes beyond the lip on the very
+		# first sample. Recover a short run-up along the current heading.
+		if shortened:
+			var stride := Vector3.FORWARD.rotated(Vector3.UP,heading)*speed*STEP*TRAVEL
+			ground = NAN
+			for i in range(6,-1,-1):
+				_probe(space,prior-stride*i,heading,speed*3.6)
+	phase += dt
+	while phase>=STEP-1e-8:
+		phase -= STEP
+		var at := previous.lerp(point,1-phase/dt)
+		if released:
+			rate += GRAVITY
+			bottom -= rate*UNIT
+			return true
+		if not _probe(space,at,heading,speed*3.6) and is_finite(bottom):
+			# Advance the inherited height through the unsupported step.
+			rate += GRAVITY
+			bottom -= rate*UNIT
+			released = true
+	previous = point
+	return false
+
 func start(heading: float, rotation_rate: float, nose: float, roll: float) -> void:
+	reset()
+	landing_step = 0
+	rocks = 0
 	yaw = heading
 	spin = rotation_rate
 	pitch = nose
 	bank = roll
+
+func descend(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, speed: float,
+		steps: float, down: float) -> bool:
+	if floori(steps)<=landing_step:
+		return false
+	landing_step = floori(steps)
+	rate = down
+	return _probe(space,at,heading,speed*3.6,true)
 
 func nose_at(steps: float) -> float:
 	# Test the previous angle before adding the last increment.

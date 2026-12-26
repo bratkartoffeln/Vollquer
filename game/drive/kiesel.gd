@@ -355,7 +355,6 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 		else:
 			wheel.last_collider = null
 		wheel.process_suspension(0,dt)
-	flight.sample(dt,ground.y/4,contacts==4)
 	if contacts:
 		road_grip /= contacts
 		surface_mean /= contacts
@@ -390,11 +389,15 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	var forward := -global_basis.z.slide(Vector3.UP).normalized()
 	var velocity := linear_velocity.slide(Vector3.UP)/Handling.TRAVEL
 	var speed := velocity.dot(forward)
+	var last_surface := surface_mean
 	_classic_support(dt,speed,handbrake)
-	if contacts < 2:
+	var rear_support := flight.shortened and flight.ramp>=0 and not flight.released
+	if contacts < 2 and rear_support:
+		surface_mean = last_surface
+	if contacts < 2 and not rear_support:
 		return
 	handling.steer(dt,steering,speed,surface_mean)
-	var support := systems.lateral()*contacts/4.0
+	var support := systems.lateral()*(1.0 if rear_support else contacts/4.0)
 	if systems.tick < systems.grip_until:
 		support *= 1.12
 	var traction := surface_mean*handling.rows[handling.slot][0]*9.81*support
@@ -425,7 +428,7 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 		# frame of the new heading. Excess side speed remains as slip.
 		var drag := brake*lateral_limit*systems.factor(2)
 		if throttle==0 and not systems.boosting:
-			drag += absf(speed)*500.0/mass
+			drag += maxf(0,-handling.pull*signf(speed))
 		if systems.tick < systems.wind_until:
 			drag *= 0.7
 		target = velocity.move_toward(Vector3.ZERO,dt*drag)+nose*drive*dt
