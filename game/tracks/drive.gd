@@ -1225,7 +1225,7 @@ func _process(dt: float) -> void:
 		panel.board.scores = race.heat if race.cup_page==Competition.HEAT else (race.points if race.cup_page==Competition.TOTAL else [])
 		panel.board.ranking = race.totals if race.cup_page==Competition.TOTAL else []
 		panel.board.start_time = race.time+Competition.FINISH_SECONDS
-		panel.board.replay = race.mode in [Competition.SINGLE,Competition.PURSUIT]
+		panel.board.replay = race.mode!=Competition.CUP
 		panel.board.pursuit = race.mode==Competition.PURSUIT
 		panel.pursuit.field = null
 		if panel.board.pursuit and (race.state in [Competition.GRID,Competition.RUNNING,Competition.PAUSED] or race.show_finish() or race.duel):

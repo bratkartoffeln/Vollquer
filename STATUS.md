@@ -166,6 +166,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.92](reports/0.0.92/README.md) ergänzt im Einzelzeitrennen den Geisterwagen über die gesamte Distanz. Die Windows-Fassung las die in Godot aufgezeichnete Fahrt und zeigte an sechs geprüften Zeitpunkten die gespeicherten Positionen und Winkel. Die Prüfung deckt den Start in Kanada ab. Weitere Strecken und die komplette Zielwertung im Zeitrennen stehen für den direkten Windows-Vergleich aus.
 
+[0.0.93](reports/0.0.93/README.md) ergänzt im Einzelzeitrennen die Streckenergebnisse mit Geistersymbol, Fahrerkürzeln und Gesamtzeiten. Die Windows-Fassung spielte die in Godot aufgezeichneten drei Runden in Kanada bis ins Ziel ab. Weitere Kurse und der genaue Einblendzeitpunkt bei einer deutlich langsameren Geisterfahrt sind noch offen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

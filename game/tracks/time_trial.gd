@@ -135,8 +135,16 @@ func dress(node: Node3D, shade: ShaderMaterial, remap: Image) -> void:
 		paint.set_shader_parameter("remap",ImageTexture.create_from_image(remap))
 
 func play(node: Node3D, seconds: float, score: int) -> void:
+	rank = place(floori(seconds*HZ+1e-6),score)
+	show_frame(node,seconds)
+
+# Playback follows the race clock even after the player's timer stops.
+# 0x417695 skips rendering once the recording buffer runs out.
+func show_frame(node: Node3D, seconds: float) -> void:
 	var tick := floori(seconds*HZ+1e-6)
-	rank = place(tick,score)
+	if tick>=LIMIT:
+		node.hide()
+		return
 	var next := pose(tick)
 	var jump := next.origin.distance_squared_to(node.position)>400
 	node.transform = next

@@ -18,6 +18,8 @@ Unter „Rekorde“ wählst du mit ↑ und ↓ zwischen Strecke und Zeit. Mit �
 
 **Zeitrennen** zeichnet im Einzelspiel bis zum Ziel alle Runden zusammen auf. Bei einer besseren Gesamtzeit unter fünf Minuten ersetzt die neue Fahrt den bisherigen Geist. Der Geist fährt mit dem damaligen Wagen, auch wenn du jetzt ein anderes Modell wählst. Ist „Geist“ ausgeschaltet, bleibt die gespeicherte Vergleichszeit erhalten. Im Splitscreen fährt kein Geist mit.
 
+Nach dem Ziel zeigt die Tabelle deine Gesamtzeit und bei aktivem Geist seine bisherige Zeit mit dem gespeicherten Kürzel. Bei Gleichstand steht der Geist oben. Ist er noch unterwegs, erscheint seine Zeile später. Drücke **J** für eine weitere Fahrt oder **N** für das Menü.
+
 Unter `user://Ghosts/` liegen die austauschbaren GST-Dateien für drei Runden. Unter Linux findest du sie im Godot-Benutzerdatenordner von „Vollquer Klassik“. Für Kanada heißt die Datei `MOOSEJAW.GST`. Kopiere eine passende Datei vor dem Start des Zeitrennens in diesen Ordner. Der Spielordner von Bleifuss Fun bleibt unverändert. Andere Rundenzahlen verwenden eigene Unterordner, etwa `Ghosts/1/`. Ältere Godot-Aufnahmen einzelner Runden bleiben in `serie.cfg` erhalten und werden beim nächsten „Geisterwagen-Reset“ mit gelöscht.
 
 **Pause im Einzelspiel und im Splitscreen** öffnest und schließt du mit Esc oder P. Mit ↑ und ↓ wählst du einen Eintrag, mit Enter bestätigst du ihn. R öffnet die Rückfrage für den Neustart, 8 die für das Beenden. J bestätigt, N oder Esc kehrt zur Pause zurück. Am Controller verwendest du das Steuerkreuz, A und B. Die Anzeige „CD-Titel“ wechselt mit ← und → zwischen „Zufällig“ und „Normal“. Die Godot-Fassung spielt keine CD-Musik ab.

@@ -50,6 +50,16 @@ func codec() -> void:
 		check(Trial.read_file(long_run.path+".invalid",track).is_empty(),"Ungültiger Geisterwagen")
 		DirAccess.remove_absolute(long_run.path+".invalid")
 
+func target_table() -> void:
+	race.finish_age = Race.FINISH_SECONDS+2
+	drive._process(0)
+	var panel := drive.hud.panel
+	check(race.results_view() and race.standings() and race.focus<0,"Zielübersicht")
+	check(panel.board.field==race.field and panel.board.replay,"Zeitentabelle mit Wiederholung")
+	check(race.field.models.size()==1 and race.field.order==[0],"Kein zweiter Rennteilnehmer")
+	if panel.paint:
+		check(race.show_table(),"Originalanzeige statt Textfenster")
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size():
@@ -92,8 +102,16 @@ func run() -> void:
 	var path := race.trial.path
 	check(race.state==Race.RESULTS and race.trial.count==floori(seconds*72+1e-6),"Gesamtes Rennen aufgezeichnet")
 	print("GST ",ProjectSettings.globalize_path(path)," | ",seconds," s | ",race.trial.count," Schritte")
+	var board := drive.hud.panel.board
+	check(race.show_finish() and not race.results_view(),"Erst ausrollen")
+	target_table()
+	check(board.trial_order.is_empty() and not board.second_name,"Erste Fahrt allein")
+	await snap("zeitfahren-solo")
 	race.slot = 4
-	race.start()
+	drive.preferences.names[0] = "VQT"
+	drive.preferences.apply(race)
+	race.input_key(KEY_J)
+	check(race.state==Race.GRID,"Zeitrennen wiederholen")
 	check(race.ghost and race.trial.model==5 and race.trial.best>seconds-0.011,"Geisterbus bei Fahrzeugwechsel")
 	if not race.ghost:
 		quit(1)
@@ -114,9 +132,46 @@ func run() -> void:
 	race.time = seconds+1
 	race.finish()
 	check(Trial.read_file(path,0)==first,"Schlechtere Gesamtzeit verworfen")
+	target_table()
+	check(board.trial_order==[1,0] and board.result_time(1)==race.trial.best and board.result_time(0)==race.time,"Geist schneller")
+	check(board.reveal(1)==320 and board.second_name!=null and board.initials=="VQT","Beide Kürzel und Zeiten")
+	await snap("zeitfahren")
+	race.input_key(KEY_N)
+	check(race.state==Race.MENU,"Zurück ins Menü")
+	race.start()
+	race.time = race.trial.best
+	race.finish()
+	target_table()
+	check(board.trial_order==[1,0] and Trial.read_file(path,0)==first,"Gleichstand erhält den alten Geist")
 	race.show_ghost = false
 	race.start()
 	check(not race.ghost and race.trial.rank==0 and race.trial.best<INF,"Geist ausgeschaltet, Bestzeit bleibt")
+	race.time = seconds+1
+	race.finish()
+	target_table()
+	check(board.trial_order.is_empty() and not board.second_name,"Deaktivierter Geist bleibt aus der Wertung")
+	race.show_ghost = true
+	if "--keep" not in args:
+		race.start()
+		var old := race.trial.best
+		race.time = old-8
+		race.ghost_step()
+		race.finish()
+		target_table()
+		check(board.trial_order==[0,1] and board.result_time(1)==old and race.trial.best<old,"Alte Zeit trotz Verbesserung sichtbar")
+		check(board.reveal(0)==320 and board.reveal(1)==0,"Langsamerer Geist noch unterwegs")
+		var samples := race.trial.count
+		race.step(1.0/36)
+		var frame := floori((race.time+race.finish_age)*Trial.HZ+1e-6)
+		check(race.ghost.visible and race.ghost.transform.is_equal_approx(race.trial.pose(frame)),"Geist fährt nach dem Spieler weiter")
+		check(race.trial.count==samples and race.time==old-8,"Eigene Fahrt bleibt abgeschlossen")
+		race.finish_age = 10
+		drive._process(0)
+		check(board.reveal(1)==320,"Spätere Vergleichszeit")
+		await snap("zeitfahren-bestzeit")
+		race.finish_age = 300-race.time
+		race.step(1.0/36)
+		check(not race.ghost.visible,"Ende der fünf Minuten")
 	race.laps = 1
 	race.start()
 	check(race.trial.path!=path and race.trial.best==INF,"Andere Rundenzahl")
