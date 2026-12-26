@@ -36,8 +36,8 @@ func run() -> void:
 	drive.race.save_path = "user://test-series.cfg"
 	root.add_child(drive)
 	race = drive.race
+	check(race.unlock>=drive.fleet.unlocked_class and race.skill==clampi(int(race.config.get_value("cup","selected",drive.fleet.selected_class)),0,race.unlock),"Klasse aus Profil")
 	race.config.clear()
-	check(race.unlock>=drive.fleet.unlocked_class and race.skill==drive.fleet.selected_class,"Klasse aus Profil")
 	race.skill = 0
 	race.unlock = 0
 	check(race.available(),"Serienimport")
@@ -117,8 +117,15 @@ func run() -> void:
 		if i<4:
 			check(race.field.boxes[0]==5 and race.field.order.back()==0,"Sieger hinten")
 	check(race.points[0]==50 and race.unlock==1 and race.cup_page==Race.REVIEW,"Einsteigerwertung")
-	if not folder.is_empty():
-		await ticks(405)
+	var before := drive.car.position
+	var times := race.field.finish_times.duplicate()
+	var order := race.field.order.duplicate()
+	var final := race.time
+	var scores := race.points.duplicate()
+	await ticks(600)
+	check(drive.car.position.distance_to(before)>10,"Automatische Fahrt bei der Siegerehrung")
+	check(race.field.finish_times==times and race.time==final and race.field.order==order
+		and race.points==scores,"Keine neue Wertung während der Siegerehrung")
 	await snap("tabelle")
 	race.mode = Race.PURSUIT
 	race.start()

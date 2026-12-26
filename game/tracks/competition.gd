@@ -76,6 +76,8 @@ func available() -> bool:
 func menu() -> void:
 	if not available():
 		return
+	if celebration() and totals[0]==0:
+		skill = mini(3,skill+1)
 	if state==RESULTS and host.fx:
 		host.fx.signal_player.stop()
 	if host.overview or host.inspect_car:
@@ -296,10 +298,15 @@ func results_view() -> bool:
 func retry_menu() -> bool:
 	return state==RESULTS and mode==CUP and cup_page==REVIEW and not qualified
 
+func celebration() -> bool:
+	return state==RESULTS and mode==CUP and cup_page==REVIEW and qualified
+
 func standings() -> bool:
 	return results_view() and (mode==SINGLE or cup_page!=REVIEW)
 
 func show_table() -> bool:
+	if celebration():
+		return host.hud.panel.paint!=null and host.hud.panel.board.ceremony.trophies!=null
 	if retry_menu():
 		return host.hud.panel.paint!=null and host.hud.panel.board.has_retry()
 	if not standings() or not host.hud.panel.paint or not host.hud.panel.board.texture:
@@ -382,16 +389,24 @@ func _score_cup() -> void:
 		totals.append(i)
 	# 0x439b71 keeps equal scores in driver slot order.
 	totals.sort_custom(func(a,b): return a<b if points[a]==points[b] else points[a]>points[b])
-	if qualified and track+1==cup_length():
-		if totals[0]!=0:
-			result = "Gesamtplatz %d   ·   %d Punkte" % [totals.find(0)+1,points[0]]
-			return
-		result = "Meisterschaft gewonnen!"
-		if unlock==skill and skill<3:
-			unlock += 1
-			config.set_value("cup","class",unlock)
-			config.save(save_path)
+
+# Commit promotion only when the final total is accepted (0x439bae).
+func _complete_series() -> void:
+	if totals[0]!=0:
+		result = "Gesamtplatz %d   ·   %d Punkte" % [totals.find(0)+1,points[0]]
+		return
+	result = "Meisterschaft gewonnen!"
+	if skill==3:
+		config.set_value("cup","mirror_complete",true)
+		config.set_value("cup","selected",3)
+	else:
+		var next := skill+1
+		if unlock<next:
+			unlock = next
 			result += "   ·   "+SKILL[unlock]+" frei"
+		config.set_value("cup","class",unlock)
+		config.set_value("cup","selected",next)
+	config.save(save_path)
 
 func _advance_cup() -> void:
 	match cup_page:
@@ -405,6 +420,8 @@ func _advance_cup() -> void:
 			cup_page = TOTAL if qualified else REVIEW
 		TOTAL:
 			if track+1>=cup_length():
+				_complete_series()
+				host.begin_parade()
 				cup_page = REVIEW
 				return
 			# 0x422519. The winner starts in box five, the last car in zero.
@@ -413,12 +430,10 @@ func _advance_cup() -> void:
 			track += 1
 			start()
 		REVIEW:
-			if qualified:
-				menu()
-			else:
-				# 0x420d83 delays a retry before closing the picture.
-				quit_selected = quit_selected or retries==0
-				close_age = 0
+			# 0x420d83 delays a retry before closing the picture.
+			quit_selected = qualified or quit_selected or retries==0
+			host.car.freeze = true
+			close_age = 0
 
 func close_tick() -> int:
 	if close_age<0:
@@ -483,6 +498,8 @@ func step(dt: float) -> bool:
 		finish_age += dt
 		if cup_page==REVIEW:
 			review_age += dt
+			if celebration():
+				return true
 		if not rolling():
 			host.car.freeze = true
 		# A rival can cross after the player's clock has stopped. Keep the

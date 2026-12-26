@@ -12,8 +12,9 @@ from tools import import_overlay, local_game
 
 
 class LocalGameTests(unittest.TestCase):
+    @patch.object(import_overlay, "ceremony_data", return_value=bytes(256*512+96+1600))
     @patch.object(import_overlay, "panel_indices", return_value=(bytes(1024*512), None))
-    def test_instrument_table_preserves_background_and_fill(self, _indices):
+    def test_instrument_table_preserves_background_and_fill(self, _indices, _ceremony):
         exe = bytearray(0x96cd0+420)
         views = [struct.pack("<5f", 20000+i, 300, 24000, 0.9, i%6) for i in range(21)]
         exe[0x96cd0:] = b"".join(views)
@@ -36,7 +37,8 @@ class LocalGameTests(unittest.TestCase):
             (Path(temp)/"N_sysg_2.pic").write_bytes(pic)
             with patch.object(import_overlay, "results_sheet", return_value=bytes(12+320*750)):
                 data = import_overlay.instrument_data(Path(temp), exe, ["ice"])
-            self.assertEqual(data[:4], b"VQP6")
+            self.assertEqual(data[:4], b"VQP7")
+            data = data[:-(256*512+96+1600)]
             self.assertEqual(data[-420:], b"".join(views))
             data = data[:-420-12-320*750]
             badges = data[-267*84:]
@@ -53,6 +55,43 @@ class LocalGameTests(unittest.TestCase):
             (path/"Ice.pan").write_bytes(pan)
             with self.assertRaisesRegex(ValueError, "Turbofarbe"):
                 import_overlay.instrument_data(Path(temp), exe, ["ice"])
+
+    def test_ceremony_keeps_all_trophy_rows_and_validates_fields(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            (path/"fonts").mkdir()
+            font = bytearray(2124+12)
+            font[:4] = b"LFT\0"
+            font[10] = 12
+            for i in range(96):
+                struct.pack_into("<H", font, 1676+i*2, 1)
+            font[-12:] = bytes([193])*12
+            (path/"fonts/small.LFT").write_bytes(font)
+            pic = bytearray(846+207*426)
+            struct.pack_into("<HH", pic, 6, 207, 426)
+            for y, w in [(0, 61), (103, 61), (197, 69), (333, 61)]:
+                for i in range(3):
+                    pic[846+207*y+i*w] = 1+i
+            (path/"Pokal.pic").write_bytes(pic)
+            exe = bytearray(0x96000)
+            for start in [0x95235+35*i for i in range(7)]+[0x94e88+30*i for i in range(4)]+[
+                    0x95728, 0x95836, 0x95859, 0x9402a, 0x9476c]:
+                exe[start] = ord("X")
+            exe[0x9527b:0x9527d] = b"%s"
+            exe[0x95728:0x9572a] = b"%s"
+            exe[0x95307:0x95309] = b"%d"
+            block = import_overlay.ceremony_data(path, exe)
+            self.assertEqual(len(block), 256*512+96+1600)
+            for y, w in [(0, 61), (103, 61), (197, 69), (333, 61)]:
+                self.assertEqual(block[y*256:y*256+3*w:w], bytes([1, 2, 3]))
+            self.assertEqual(block[256*512+ord("1")-32], 1)
+            self.assertEqual(block[-100], ord("X"))
+            exe[0x95308] = ord("s")
+            with self.assertRaisesRegex(ValueError, "Platzhalter"):
+                import_overlay.ceremony_data(path, exe)
+            (path/"Pokal.pic").write_bytes(pic[:-1])
+            with self.assertRaisesRegex(ValueError, "Pokalgrafik"):
+                import_overlay.ceremony_data(path, exe)
 
     def test_result_cameras_reject_missing_and_invalid_records(self):
         with self.assertRaisesRegex(ValueError, "Unvollständige Zielkamera"):

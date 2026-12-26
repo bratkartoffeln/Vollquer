@@ -8,7 +8,7 @@ In der Meisterschaft wechselt Enter von den Zielzeiten zu den Streckenpunkten. D
 
 Ab Platz vier verfallen die Punkte aus diesem Versuch. Mit ↑ und ↓ oder dem Steuerkreuz wählst du „Nochmal“ oder „Beenden“. Enter oder A bestätigt die Auswahl. Jeder Reifen neben „Nochmal“ steht für einen der drei zusätzlichen Versuche der Serie. Auch ein Neustart mit R im Pausenmenü kostet einen davon. Ohne übrigen Versuch erscheint bei einer weiteren verpassten Qualifikation „Game Over“. Mit Enter kommst du zurück ins Hauptmenü.
 
-Einsteiger fahren fünf Kurse, Amateure sechs, Profis und die Spiegelklasse sieben. Der Gesamtsieg schaltet die nächste Klasse frei.
+Einsteiger fahren fünf Kurse, Amateure sechs, Profis und die Spiegelklasse sieben. Bestätige nach dem letzten Rennen den Gesamtstand mit Enter. Während der Siegerehrung fährt dein Wagen automatisch weiter. Die ersten drei Plätze bekommen Gold, Silber und Bronze. Bei einem Gesamtsieg ist im Menü die nächste Klasse freigeschaltet und ausgewählt. Enter beendet die Siegerehrung.
 
 Halte zum Bremsen die Pfeiltaste nach unten oder S. In einer Kurve rutscht der Wagen bei blockierten Rädern in seiner bisherigen Bewegungsrichtung weiter und kann sich dabei drehen. Lässt du die Bremse los, greift die Lenkung wieder. Hältst du die Taste bis zum Stillstand gedrückt, fährt der Wagen anschließend rückwärts.
 

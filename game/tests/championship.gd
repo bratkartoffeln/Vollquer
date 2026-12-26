@@ -12,6 +12,10 @@ func snap(name: String) -> void:
 		capture(name)
 
 func place(order: Array, times: Array) -> void:
+	# The raw course loader skips terrain shaders in headless mode. Bind
+	# the real indexed panel data for these checks without a terrain mesh.
+	if DisplayServer.get_name()=="headless" and not drive.level.native():
+		drive.hud.panel.bind(race.track,ShaderMaterial.new())
 	var field := race.field
 	field.order.assign(order)
 	for j in 6:
@@ -162,20 +166,44 @@ func run() -> void:
 		var p := drive.car.position if not i else race.field.cars[i].position
 		var raw := Vector2(p.x,p.z)/0.045+Vector2(25600,25600)
 		check(raw.distance_to(start[i])<60,"USA-Startfeld %d" % i)
+	# End standings from the same controlled fixtures in the Windows build.
+	var prior := [[40,28,20,12,8,4],[25,40,20,15,8,4],[18,40,28,12,8,6],[12,40,28,20,8,4]]
 	for skill in 4:
-		race.skill = skill
-		race.unlock = skill
-		race.reset_series()
-		race.track = race.cup_length()-1
-		race.start()
-		place([0,2,1,3,4,5],[90,91,92,93,94,95])
-		enter(Race.HEAT)
-		enter(Race.TOTAL)
-		drive._process(0)
-		check(not board.next_course and race.unlock==mini(3,skill+1),"Klassenaufstieg und Serienende")
-		enter(Race.REVIEW)
-		enter(Race.REVIEW)
-		check(race.state==Race.MENU,"Serienende")
+		for rank in 4:
+			race.skill = skill
+			race.unlock = skill
+			race.config.clear()
+			race.reset_series()
+			race.points.assign(prior[rank])
+			race.track = race.cup_length()-1
+			race.start()
+			place([0,1,2,3,4,5],[90,91,92,93,94,95])
+			enter(Race.HEAT)
+			enter(Race.TOTAL)
+			drive._process(0)
+			check(not board.next_course and race.unlock==skill,"Zuerst den Gesamtstand bestätigen")
+			if not skill and not rank:
+				await snap("serienende")
+			enter(Race.REVIEW)
+			var next := skill if rank else mini(3,skill+1)
+			check(race.unlock==next and race.celebration() and race.show_table(),"Gesamtwertung")
+			check(race.config.get_value("cup","mirror_complete",false)==(skill==3 and rank==0),"Spiegelklasse")
+			race.step(12.0/36)
+			drive._process(0)
+			var page := board.ceremony
+			check(page.skill==skill and page.place==rank+1 and page.points==prior[rank][0]+10,"Pokal und Punktzahl")
+			check(is_equal_approx(page.growth(board.review_age),0.48),"Größe nach zwölf Schritten")
+			check(page.trophy().has_area()==(rank<3),"Pokal nur auf dem Podium")
+			if not skill and not rank:
+				await snap("pokal-12")
+			race.step(13.0/36)
+			await snap("cup%d-%d" % [skill,rank])
+			check(page.growth(board.review_age)==1.0,"Endgröße nach 25 Schritten")
+			await close_review(false)
+			check(race.state==Race.MENU and race.skill==next,"Serienende und Auswahl der Klasse")
+			if not rank:
+				var saved := ConfigFile.new()
+				check(saved.load(race.save_path)==OK and saved.get_value("cup","selected")==next,"Auswahl gespeichert")
 	if not folder.is_empty():
 		race.skill = 0
 		for j in 7:

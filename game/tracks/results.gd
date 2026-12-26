@@ -11,6 +11,8 @@ var age := 0.0
 var start_time := 0.0
 var replay := true
 var next_course := false
+var celebration := false
+var ceremony := preload("ceremony.gd").new()
 var retries := -1
 var quit_selected := false
 var review_age := 0.0
@@ -24,6 +26,7 @@ func has_retry() -> bool:
 	return texture!=null and texture.get_height()>=750
 
 func setup(data: Instruments) -> void:
+	ceremony.setup(data)
 	if data.results and not texture:
 		texture = ImageTexture.create_from_image(data.results)
 		widths = data.digit_widths
@@ -70,13 +73,19 @@ func draw_retry(canvas: CanvasItem) -> void:
 		part(canvas,186+25*i,288,Rect2(204,0,28,25))
 
 func draw(canvas: CanvasItem) -> void:
+	if celebration and ceremony.captions:
+		ceremony.draw(canvas,review_age)
+		part(canvas,0,580,Rect2(0,432,320,12))
+		return
 	if retries>=0 and has_retry():
 		draw_retry(canvas)
 		return
 	var scored := not scores.is_empty()
 	var title := 336 if not scored else (384 if ranking.is_empty() else 408)
 	part(canvas,0,1,Rect2(0,title,320,24))
-	if replay or has_scores():
+	if not ranking.is_empty() and not next_course and ceremony.final_prompt:
+		ceremony.draw_prompt(canvas)
+	elif replay or has_scores():
 		var footer := 360 if replay else (372 if next_course else 432)
 		part(canvas,0,584,Rect2(0,footer,320,12))
 	var rows := field.order if ranking.is_empty() else ranking

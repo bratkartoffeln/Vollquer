@@ -142,6 +142,17 @@ def laurels(pic):
                     for origin in (0x3e7, 0x567e, 0x56d7))
 
 
+def result_glyph(font, code, height):
+    if len(font) < 2124 or font[:4] != b"LFT\0" or not 33 <= code < 128:
+        raise ValueError("Unbekannte Ergebnisschrift")
+    offset = 2124+struct.unpack_from("<i", font, 12+(code-32)*4)[0]
+    width = struct.unpack_from("<H", font, 1676+(code-32)*2)[0]
+    if (not 0 < width <= 16 or font[10] != height or offset < 2124
+            or offset+width*height > len(font)):
+        raise ValueError("Unbekanntes Ergebniszeichen")
+    return width, height, font[offset:offset+width*height]
+
+
 def results_sheet(folder, exe):
     """Assemble native 320-wide result strips. Keep the track PAN indices."""
     icons = (folder / "N_sysgfx.pic").read_bytes()
@@ -162,14 +173,7 @@ def results_sheet(folder, exe):
             sheet[pos:pos+w] = pixels[j*w:(j+1)*w]
 
     def glyph(font, code):
-        if len(font) < 2124 or font[:4] != b"LFT\0" or not 33 <= code < 128:
-            raise ValueError("Unbekannte Ergebnisschrift")
-        offset = 2124+struct.unpack_from("<i", font, 12+(code-32)*4)[0]
-        width = struct.unpack_from("<H", font, 1676+(code-32)*2)[0]
-        height = 12 if font is small else 15
-        if not 0 < width <= 16 or font[10] != height or offset < 2124:
-            raise ValueError("Unbekanntes Ergebniszeichen")
-        return width, height, font[offset:offset+width*height]
+        return result_glyph(font, code, 12 if font is small else 15)
 
     def caption(x, y, font, text):
         glyphs = [glyph(font, c) if c != 32 else (4 if font is small else 5, 0, b"") for c in text]
@@ -270,6 +274,41 @@ def result_cameras(exe):
     return bytes(views)
 
 
+def ceremony_data(folder, exe):
+    """0x41f147 and 0x43b067. Four rows of trophies and the German small font."""
+    pic = (folder / "Pokal.pic").read_bytes()
+    if len(pic) != 846+207*426 or struct.unpack_from("<HH", pic, 6) != (207, 426):
+        raise ValueError("Unbekannte Pokalgrafik")
+    font = (folder / "fonts/small.LFT").read_bytes()
+    texts = []
+    for offset, size, count in ((0x95235, 35, 7), (0x94e88, 30, 4), (0x95728, 40, 1),
+                                (0x95836, 35, 2), (0x9402a, 50, 1), (0x9476c, 100, 1)):
+        for i in range(count):
+            value = exe[offset+i*size:offset+(i+1)*size].split(b"\0")[0]
+            if not value or any(c < 32 or c >= 127 for c in value):
+                raise ValueError("Unbekannter Text der Siegerehrung")
+            texts.append(value)
+    for i, value in enumerate(texts):
+        token = {2: b"%s", 6: b"%d", 11: b"%s"}.get(i, b"")
+        if value.count(b"%") != int(bool(token)) or token not in value:
+            raise ValueError("Ungültiger Platzhalter der Siegerehrung")
+
+    # The bottom six rows of tiles hold LFT glyphs. Preserve index zero and PAN masks.
+    atlas = bytearray(256*512)
+    for y in range(426):
+        atlas[y*256:y*256+207] = pic[846+y*207:846+(y+1)*207]
+    widths = bytearray(96)
+    widths[0] = 4
+    letters = b"".join(texts).replace(b"%s", b"").replace(b"%d", b"0123456789")
+    for code in set(letters) - {32}:
+        w, h, pixels = result_glyph(font, code, 12)
+        widths[code-32] = w
+        base = (426+12*((code-32)//16))*256+16*(code%16)
+        for j in range(h):
+            atlas[base+j*256:base+j*256+w] = pixels[j*w:(j+1)*w]
+    return bytes(atlas+widths)+b"".join(value.ljust(100, b"\0") for value in texts)
+
+
 def instrument_data(folder, exe, tracks):
     """High-resolution windows, offsets, masks and track-specific PAN colours."""
     rectangles = exe[0x96110:0x96340]  # 0x497910, 35 rectangles
@@ -283,7 +322,7 @@ def instrument_data(folder, exe, tracks):
     if struct.unpack_from("<4i", rectangles, 48) != (0, 72, 157, 130):
         raise ValueError("Unbekannte Instrumentenversion")
     sheet, _ = panel_indices(folder)
-    data = bytearray(b"VQP6"+rectangles+offsets+labels+sheet)
+    data = bytearray(b"VQP7"+rectangles+offsets+labels+sheet)
     files = {(p.stem.lower(), p.suffix.lower()): p for p in (folder / "LEVELS").glob("*/*")}
     for track in tracks:
         colors = files[track, ".col"].read_bytes()[8:]
@@ -301,6 +340,7 @@ def instrument_data(folder, exe, tracks):
     data.extend(laurels((folder / "N_sysg_2.pic").read_bytes()))
     data.extend(results_sheet(folder, exe))
     data.extend(result_cameras(exe))
+    data.extend(ceremony_data(folder, exe))
     return bytes(data)
 
 
