@@ -1,0 +1,117 @@
+extends "res://tests/course.gd"
+## Lightning and vent motion, measured on the Canadian start straight.
+const Drive = preload("../tracks/drive.gd")
+const Field = preload("../tracks/field.gd")
+const Flight = preload("../tracks/rival_flight.gd")
+var drive: Drive
+
+# The player exchanged impulses with other cars in the original race.
+# Replay the two intervals in which the horizontal velocity stayed constant.
+func replay(first: int, mirror: bool) -> void:
+	var sign_x := -1.0 if mirror else 1.0
+	var flight := Flight.new()
+	var a := first==42
+	var last := 62 if a else 78
+	var heading := 1.5*PI-(3.143574325 if a else 3.597716606)
+	var spin := -1.428649088 if a else 0.794666952
+	var velocity := Vector3(-42.20057115,0,12.470821124) if a else Vector3(-37.481285598,0,-9.255701041)
+	var start := Vector3(52.683517387,-0.663738079,-54.330426993) if a else Vector3(45.120993463,-2.382859293,-51.748730997)
+	var end := Vector3(46.434406631,-1.734139013,-51.707674098) if a else Vector3(40.782700977,-3.80005976,-52.958057783)
+	velocity.x *= sign_x
+	start.x *= sign_x
+	end.x *= sign_x
+	flight.hill_rate = 0.048573653
+	flight.strike((heading-spin*first*Flight.STEP)*sign_x,spin*sign_x,Vector2(0.01030858,0.006958493*sign_x))
+	var point := start+flight.travel(velocity,first*Flight.STEP,last*Flight.STEP)
+	point.y += Flight.fall(flight.rate,first)-Flight.fall(flight.rate,last)
+	print("Salto ",first," bis ",last," | Spiegel ",mirror," | Abstand in m ",point.distance_to(end))
+	check(point.distance_to(end)<0.0001,"Flugabschnitt aus der Windows-Fassung")
+	check(is_equal_approx(flight.nose_at(last),4.836 if a else 6.084),"Drehwinkel")
+	check(is_equal_approx(flight.nose_at(80),6.24) and flight.nose_at(81)==0,"Letzter Schritt und Freigabe")
+	flight.hill_rate = -4
+	flight.strike(0,0,Vector2.ZERO)
+	check(flight.rate== -10,"Impuls an einer Steigung begrenzt")
+	flight.start(0,0,0,0)
+	check(not flight.somersault and is_equal_approx(flight.nose_at(10),0.1),"Normaler Sprung nach Treffer")
+
+func moving(mirror: bool) -> void:
+	drive.choose(0,mirror)
+	var field := Field.new()
+	field.setup(drive.level,drive.fleet,5,false,2)
+	var car := drive.car
+	var grid := field.grid_pose(drive.level,0)
+	var yaw := grid.basis.get_euler().y
+	var from := grid.origin+Vector3.UP*car.height
+	car.reset_at(from,40,yaw)
+	drive.last_contact = grid.origin
+	var planar := car.linear_velocity
+	drive._strike()
+	check(drive.flipping and car.freeze and drive.jump==Flight.CREST,"Salto bei 144 km/h")
+	check((drive.flight_velocity*Flight.TRAVEL).is_equal_approx(planar),"Geschwindigkeit beim Treffer")
+	for i in 180:
+		drive._fly(1.0/120)
+		if drive.jump<0:
+			break
+		if i==66:
+			check(car.basis.y.y< -0.98 and car.position.y>from.y+3,"Kopfüber am Scheitel")
+			check(car.position.distance_to(from)>10,"Vorwärtsbewegung während der Drehung")
+	var distance := (car.position-from).slide(Vector3.UP).length()
+	print("Spieler | Spiegel ",mirror," | Distanz ",distance," | Dauer ",drive.elapsed_time," | m/s ",car.linear_velocity.length())
+	check(not car.freeze and not car.systems.wrecked and drive.jump<0,"Landung auf der Straße")
+	check(distance>25 and car.linear_velocity.length()>35,"Weiterfahrt mit Schwung")
+	check(car.systems.jumps==0 and car.systems.landings==0,"Kein Rampenpunkt")
+	var node := field.cars[1]
+	var flight := field.effects[1].flight
+	var prior := node.position
+	field.speed[1] = 40
+	field.react(1,305)
+	var initial_rate := flight.drop
+	field.react(1,301)
+	check(initial_rate== -8 and flight.drop==initial_rate,"Kein zweiter Impuls in der Luft")
+	for i in 120:
+		field._air_step(1,drive.level,Flight.STEP)
+		if flight.jump<0:
+			break
+	print("Gegner | Spiegel ",mirror," | Distanz ",node.position.distance_to(prior)," | Dauer ",flight.elapsed)
+	check(flight.jump<0 and not field.effects[1].returning and node.position.distance_to(prior)>25,"Lava mit Anfahrt")
+	check(field.speed[1]>35 and not flight.somersault,"Weiterfahrt nach Lava")
+
+func wind() -> void:
+	# Two 14-bit draws recovered from the pre/post-hit velocity samples.
+	var impulse := Flight.gust(1425,14600)
+	var rate := 0.0372472169-impulse.x+2*Flight.GRAVITY
+	check(absf(rate+4.3236780761)<1e-8,"Vertikalimpuls nach zwei Schritten")
+	check(absf(impulse.y-3.8366699219)<1e-8,"Drehimpuls des Windows-Wagens")
+	drive.choose(1)
+	var funnel := drive.level.actors.filter(func(a): return a.kind==302)[0] as Drive.Moving
+	for sample in [[130,1817,192,1430,504],[199,2003,148,1159,2448]]:
+		funnel.move(sample[0]/36.0,0)
+		var point := Vector3(sample[1]*0.045,sample[2]*0.021,sample[3]*0.045)
+		check(funnel.position.distance_to(point)<0.0001,"Position des Wirbelsturms")
+		check(absf(angle_difference(funnel.rotation.y,-sample[4]*PI/1800))<0.0001,"Winkel des vorherigen POS-Schritts")
+	var field := Field.new()
+	field.setup(drive.level,drive.fleet,5,false,2)
+	field.react(1,302)
+	var flight := field.effects[1].flight
+	check(flight.spin>=2.5 and flight.spin<4 and not flight.somersault,"Drehung des Gegners im Sturm")
+	check(flight.drop<= -4.5 and flight.drop> -7.5,"Hub des Gegners im Sturm")
+	drive.choose(2)
+	var found := false
+	for actor in drive.level.actors:
+		if actor.kind==300 and actor.rest.distance_to(Vector3(-4265*0.045,-1837*0.021,6707*0.045))<0.001:
+			actor.move(127.0/36,0)
+			found = actor.position.distance_to(Vector3(-4526*0.045,-1837*0.021,4265*0.045))<0.001
+	check(found,"Position auf Snake Island")
+
+func run() -> void:
+	drive = Drive.new()
+	root.add_child(drive)
+	drive.set_physics_process(false)
+	for mirror in [false,true]:
+		replay(42,mirror)
+		replay(68,mirror)
+		moving(mirror)
+		await process_frame
+	wind()
+	print("Salto und Sturm | Fehler ",failures)
+	quit(0 if failures==0 else 1)

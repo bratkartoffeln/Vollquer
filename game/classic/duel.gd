@@ -124,7 +124,7 @@ func _physics_process(dt: float) -> void:
 
 func _body(game: Drive) -> Contact.Body:
 	var body := game.race.field.bodies[0]
-	body.read_player(game.car,game.flight_velocity*Contact.TRAVEL if game.jump>=0 else Vector3.INF)
+	body.read_player(game.car,game.flight_velocity*Contact.TRAVEL if game.jump>=0 else Vector3.INF,game.elapsed_time)
 	return body
 
 func _push(game: Drive, body: Contact.Body) -> void:

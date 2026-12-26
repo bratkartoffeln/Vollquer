@@ -58,7 +58,6 @@ class Reaction:
 	var flat := 0.0
 	var spring_time := -1.0
 	var airtime := 0.0
-	var spin := false
 	var snow: Moving
 	var last := Vector3.ZERO
 	var turbo := false
@@ -536,7 +535,7 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 	while time_left>=STEP-1e-9:
 		time_left = maxf(0,time_left-STEP)
 		physics_ticks += 1
-		player_flight = _step(level,car,difficulty,pursuit,player_flight)
+		player_flight = _step(level,car,difficulty,pursuit,player_flight,player_elapsed)
 		if player_flight.is_finite() and order.size()>1:
 			car.flight.redirect(bodies[0].spin,player_elapsed)
 		if pursuit and (eliminated or order.size()==1):
@@ -563,7 +562,7 @@ func display_position(i: int, fraction: float) -> Vector3:
 		return cars[i].position
 	return effect.view_from.lerp(effect.view_to,fraction)
 
-func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight: Vector3) -> Vector3:
+func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight: Vector3, player_elapsed: float) -> Vector3:
 	var dt := STEP
 	var now := physics_ticks*STEP
 	var due := decisions(dt)
@@ -620,15 +619,6 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 		# Section decisions resume after touchdown.
 		navigate(i,level)
 		flight.recovery = maxf(0,flight.recovery-dt*3)
-		if effect.airtime>0:
-			effect.airtime = maxf(0,effect.airtime-dt)
-			var t := 1-effect.airtime/0.84
-			var height := node.position.y
-			travel(i,speed[i]*dt*motion_scale)
-			node.position.y += (28 if effect.spin else 15)*t*(1-t)
-			bodies[i].down = (height-node.position.y)/dt
-			node.rotate_object_local(Vector3.UP if effect.spin else Vector3.RIGHT,TAU*t*(2 if effect.spin else -1))
-			continue
 		if effect.driver:
 			_drive(i,dt,(due & (1<<i))!=0,level,car,difficulty)
 			continue
@@ -684,7 +674,7 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 			_run_up(i,level,prior,dt)
 		for j in range(1,5):
 			node.get_child(j).rotate_x(-speed[i]*dt*2.7)
-	player_flight = _collide(car,player_flight,dt)
+	player_flight = _collide(car,player_flight,dt,player_elapsed)
 	_rank(pursuit)
 	return player_flight
 
@@ -786,13 +776,26 @@ func _crash(i: int, water := false) -> void:
 
 func react(i: int, kind: int, actor: Moving = null) -> void:
 	var effect := effects[i]
+	if kind in [301,302,305]:
+		var flight := effect.flight
+		if flight.jump>=0:
+			return
+		var node := cars[i]
+		var axes := _lane_axes(i)
+		var heading := atan2(node.basis.z.x,node.basis.z.z)
+		var grade := effect.driver.motor.grade if effect.driver else Vector2(-node.rotation.x,-node.rotation.z)
+		flight.strike(heading,bodies[i].spin,grade,kind==302)
+		flight.jump = RivalFlight.CREST
+		flight.height = node.position.y
+		flight.velocity = -axes.z.slide(Vector3.UP).normalized()*speed[i]+axes.x.slide(Vector3.UP)*lateral[i]/motion_scale
+		flight.drop = flight.rate
+		flight.elapsed = 0
+		flight.hill_sector = course.sector_at(node.position)
+		effect.yaw_offset = 0
+		return
 	effect.flight.reset_hill()
 	guard[i] = 1.5
 	match kind:
-		301,302,305:
-			effect.airtime = 0.84
-			effect.spin = kind==302
-			speed[i] = minf(10,speed[i]*0.55)
 		303:
 			_flatten(i)
 		304,357:
@@ -864,10 +867,10 @@ func _project(i: int) -> void:
 	speed[i] = -body.velocity.dot(axes.z)/motion_scale
 	lateral[i] = body.velocity.dot(axes.x)
 
-func _collide(car: Car, player_flight := Vector3.INF, dt := RivalFlight.RAIL_STEP) -> Vector3:
+func _collide(car: Car, player_flight := Vector3.INF, dt := RivalFlight.RAIL_STEP, player_elapsed := 0.0) -> Vector3:
 	if order.size() < 2:
 		return player_flight
-	bodies[0].read_player(car,player_flight*motion_scale)
+	bodies[0].read_player(car,player_flight*motion_scale,player_elapsed)
 	for i in range(1,cars.size()):
 		var body := bodies[i]
 		var node := cars[i]
@@ -877,6 +880,8 @@ func _collide(car: Car, player_flight := Vector3.INF, dt := RivalFlight.RAIL_STE
 			body.velocity = effects[i].flight.velocity*motion_scale
 			body.spin = effects[i].flight.spin
 			var flight := effects[i].flight
+			if flight.somersault:
+				body.pose.basis = Basis(Vector3.UP,flight.yaw+flight.spin*flight.elapsed)
 			body.down = (flight.drop+flight.GRAVITY*flight.elapsed/flight.STEP)*flight.UNIT/flight.STEP
 		else:
 			var axes := _lane_axes(i)

@@ -82,6 +82,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.50 · Gegner und Fahrzeugkontakte](reports/0.0.50/README.md) übernimmt für die Gegner den festen Physiktakt der Windows-Fassung. Im Vergleich ohne Spieler und aktive Streckenereignisse stimmten auf sieben Kursen alle 2.742 Stichproben bei 30, 72 und 120 Aufrufen pro Sekunde überein. Das Spiel wertet die Zieldurchfahrt des Spielers auch zwischen zwei Gegnerschritten aus.
 
+[0.0.51 · Salto und Bewegungsbahnen](reports/0.0.51/README.md) korrigiert die Bezugspunkte und den Takt der 73 beweglichen Objekte. Blitz, Lava und Wirbelsturm lösen physikalische Flüge aus. Zwei Abschnitte einer im Original aufgezeichneten Drehung wurden mit den gemessenen Startwerten nachgerechnet. Der Netzwerkmodus und der vollständige Vergleich aller Spielabläufe mit dem Original bleiben offen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

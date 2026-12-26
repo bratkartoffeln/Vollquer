@@ -44,7 +44,8 @@ func run() -> void:
 			if a.route.size():
 				animated += 1
 				a.move(1.0,0.0)
-				check(a.position.is_equal_approx(a.route[30]),"POS-Schritt")
+				check(a.position.is_equal_approx(a.route[36]),"36 POS-Schritte pro Sekunde")
+				check(a.route[0].is_equal_approx(a.rest),"Start am PLC-Ursprung")
 			elif a.kind >= 150 and a.kind <= 154:
 				props += 1
 		check(drive.level.surfaces.size()*3 == drive.level.road.size(),"Belag je Dreieck")
@@ -167,8 +168,8 @@ func weather() -> void:
 	await process_frame
 	capture("blitz")
 	check(w.struck == 1 and drive.flipping,"Blitz startet Salto")
-	await ticks(42)
-	check(drive.car.basis.y.y < -0.75 and drive.car.position.y > w.target.y+3,"Salto über Kopf")
+	await ticks(63)
+	check(drive.car.basis.y.y < -0.98 and drive.car.position.y > w.target.y+3,"Salto über Kopf")
 	check(not w.bolt.visible and w.struck==1,"Blitz nach sechs Bildern vorbei")
 	await process_frame
 	capture("salto")
@@ -183,10 +184,10 @@ func weather() -> void:
 	check(w.road[66].is_equal_approx(at*Vector3(-1,1,1)),"Gewitter gespiegelt")
 	w.random.seed = 35
 	for i in range(1,1001):
-		w.advance(drive.car,i/30.0,1.0/30,PackedVector3Array([w.road[45],w.road[120]]))
+		w.advance(drive.car,i/36.0,1.0/36,PackedVector3Array([w.road[45],w.road[120]]))
 	check(w.remaining==0 and w.target==Vector3.ZERO,"Kein Blitz außerhalb des Gewitters")
 	for i in range(1001,3001):
-		w.advance(drive.car,i/30.0,1.0/30,PackedVector3Array([w.road[66]]))
+		w.advance(drive.car,i/36.0,1.0/36,PackedVector3Array([w.road[66]]))
 		if w.remaining:
 			break
 	check(w.remaining==6 and w.sector(w.target) in range(65,71),"Blitz aus Streckenverlauf")
@@ -195,14 +196,14 @@ func weather() -> void:
 	w = drive.weather
 	check(w.vents.size()==5 and w.phase(4)==32,"Fünf versetzte Krater")
 	park(w.vents[2].rest)
-	await ticks(76)
+	await ticks(64)
 	check(w.struck==0,"Krater ruht noch")
 	await ticks(28)
 	await process_frame
 	capture("lava")
 	check(w.struck==1 and drive.flipping and drive.car.systems.explosions==0,"Lava schleudert hoch")
 	check(drive.hud.info == "Lavatreffer!","Ursache Lava")
-	await ticks(120)
+	await ticks(150)
 	check(not drive.flipping and drive.car.contacts>=2 and w.struck==1,"Landung nach Lava")
 	drive.choose(3)
 	check(drive.weather.spray.size() == 22,"Sprühnebel aus Markierungen")
@@ -285,23 +286,39 @@ func rivals() -> void:
 		field.cars[i].hide()
 	drive.weather.strike(node.position)
 	field.hazards(drive.level,drive.weather,drive.trails,1)
-	check(field.effects[1].airtime>0,"Blitz trifft Gegner")
-	for i in 50:
+	var flight := field.effects[1].flight
+	check(flight.somersault and flight.jump==flight.CREST,"Blitz trifft Gegner")
+	for i in 67:
 		field.advance(1.0/120,drive.level,drive.car,0,false)
-	check(node.basis.y.y< -0.85 and not field.bodies[1].active,"Gegner im Salto ohne Kontakt")
-	for i in 65:
+	check(node.basis.y.y< -0.98 and field.bodies[1].active,"Gegner im Salto bleibt kollidierbar")
+	check(node.position.y>flight.height+3.1,"Gegner über der Straße")
+	for i in 90:
 		field.advance(1.0/120,drive.level,drive.car,0,false)
-	check(field.bodies[1].active and node.visible,"Gegner landet")
+	check(field.bodies[1].active and node.visible and flight.jump<0 and not flight.somersault,"Gegner landet")
 	field.react(1,303)
 	field.hazards(drive.level,drive.weather,drive.trails,2)
 	check(node.visible and node.get_child(0).scale.y<0.25 and node.scale.is_equal_approx(Vector3.ONE),"Fels plättet Gegner")
 	drive.choose(1)
 	var funnel := drive.level.actors.filter(func(a): return a.kind==302)[0] as Moving
-	var p := (funnel.marked[0]+funnel.marked[1]+funnel.marked[2])/3
-	park(funnel.transform*p)
+	drive.level.clock = 48.0/Moving.FPS
+	funnel.move(drive.level.clock,0)
+	var p := funnel.position
+	var hit := drive.level.get_world_3d().direct_space_state.intersect_ray(
+			PhysicsRayQueryParameters3D.create(p+Vector3.UP,p-Vector3.UP*2,1))
+	check(not hit.is_empty(),"Wirbelsturm über der Straße")
+	if hit.is_empty():
+		return
+	check(not funnel.touches(Transform3D(Basis.IDENTITY,hit.position+Vector3.UP*2),drive.footprint),"Wirbelsturm ignoriert Wagen in der Luft")
+	park(hit.position)
 	drive.car.systems.shield_until = 0
-	drive.car.position.y -= 0.3
+	seed(1988)
 	await ticks(3)
 	check(drive.tornado==funnel and drive.car.systems.explosions==0,"Wirbelsturm hebt an")
-	await ticks(110)
-	check(not drive.tornado and not drive.flipping,"Wirbelsturm lässt los")
+	check(drive.car.flight.spin>=2.5 and drive.car.flight.spin<4,"Drehimpuls des Wirbelsturms")
+	check(drive.drop<= -4.5 and drive.drop> -7.5,"Hub des Wirbelsturms")
+	check(not drive.car.flight.somersault,"Drehung um die Hochachse")
+	await ticks(40)
+	await process_frame
+	capture("wirbelsturm")
+	await ticks(95)
+	check(not drive.tornado and not drive.flipping and drive.car.systems.explosions==0,"Wirbelsturm lässt los")
