@@ -20,6 +20,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.19 · Gewitter und Fahrspuren](reports/0.0.19/README.md) ergänzt das Blitzmodell, die Gewitterzone und den Vulkantakt aus der deutschen Windows-Fassung. Im lokalen Duell sehen beide Fahrer dieselben Blitze, Bremsspuren und Turbosterne.
 
+[0.0.20 · Absturzstellen](reports/0.0.20/README.md) prüft 3.284 Fahrbahnkanten. Für 285 Kanten ist ein Absturz nachgewiesen. Die Zuordnung von Begrenzungen und die Rücksetzlogik der Windows-Fassung sind untersucht. Änderungen am Fahrverhalten stehen aus.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
