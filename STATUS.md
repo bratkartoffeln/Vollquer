@@ -12,6 +12,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.15 · Godot-Konvertierung](reports/0.0.15/README.md) erzeugt ein lokal editierbares, eigenständig exportierbares Godot-Projekt. Die vier Einzelspielermodi und das lokale Duell laufen ohne Wine. Die Projektdateien mit konvertierten Spieldaten sind lokal. Der Netzwerkmodus bleibt offen.
 
+[0.0.16 · Klassik-Fahrphysik](reports/0.0.16/README.md) trennt den Antrieb importierter Fahrzeuge vom Fünfgangmodell. Die erste Rechtskurve in Kanada wurde mit allen elf Wagen ohne Leitplankenkontakt durchfahren. Die Lenkung bleibt eine Annäherung.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

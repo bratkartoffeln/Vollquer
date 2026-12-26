@@ -34,7 +34,7 @@ func native_fleet() -> bool:
 		if not template:
 			return false
 		var row := template.driving_row()
-		if row.size()!=19:
+		if row.size() not in [19,28]:
 			template.free()
 			return false
 		handling.rows.append(row)

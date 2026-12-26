@@ -23,11 +23,11 @@ def parameters(data, editable=False):
             continue
         if not all(0.01 <= x <= 10 for x in surface):
             continue
-        out = bytearray(struct.pack("<4s10f", b"VQH1", *surface[:10]))
+        out = bytearray(struct.pack("<4s10f", b"VQH2", *surface[:10]))
         for i in range(11):
             if not (0.25 <= grip[i] <= 3 and 100 <= mass[i] <= 4000 and 1 <= pulse[i] <= 1000):
                 raise ValueError("Unplausible Fahrzeugwerte")
-            # Four (abscissa, force) knots per curve. Skip the reverse curve.
+            # Keep the forward rows contiguous for the tuning tool.
             curves = struct.unpack_from("<16i", data, base+528+i*96+32)
             for k in (0, 8):
                 x0, y0, x1, y1, x2, y2, x3, y3 = curves[k:k+8]
@@ -35,6 +35,15 @@ def parameters(data, editable=False):
                         and 0 < y1 <= 250 and y2 == 0 and -100 <= y3 < 0):
                     raise ValueError("Ungültige Kennlinie")
             out.extend(struct.pack("<19f", grip[i], mass[i], pulse[i], *curves))
+        # Reverse has its own knots. The last double column increments turbo charge.
+        for i in range(11):
+            reverse = struct.unpack_from("<8i", data, base+528+i*96)
+            fill, = struct.unpack_from("<d", data, base+432+i*8)
+            x0, y0, x1, y1, x2, y2, x3, y3 = reverse
+            if not (x0 == 0 < x1 < x2 < x3 == 199 and 0 < y0 <= 250
+                    and 0 < y1 <= 250 and y2 == 0 and -100 <= y3 < 0 and 0 < fill <= 5):
+                raise ValueError("Ungültige Rückwärtskennlinie oder Turboladung")
+            out.extend(struct.pack("<9f", *reverse, fill))
         return out
     raise ValueError("Unbekannte Tabellenfassung. Deutsche Windows- oder 3dfx-Version erforderlich.")
 
@@ -48,7 +57,7 @@ def convert(path, output=OUTPUT):
         dest = Path(temp) / "handling.vqh"
         dest.write_bytes(tables)
         dest.replace(output / dest.name)
-    print("11 Fahrzeuge, 22 Vorwärtskennlinien, 10 Belagwerte |", output / "handling.vqh")
+    print("11 Fahrzeuge, 33 Kennlinien, 10 Belagwerte |", output / "handling.vqh")
 
 
 if __name__ == "__main__":

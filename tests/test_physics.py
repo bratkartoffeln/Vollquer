@@ -14,6 +14,8 @@ class PhysicsTests(unittest.TestCase):
             struct.pack_into("<d", data, base+i*8, 1.0)
             struct.pack_into("<i", data, base+96+i*4, 1000 if i == 5 else 500)
             struct.pack_into("<i", data, base+144+i*4, 100+i)
+            struct.pack_into("<d", data, base+432+i*8, 0.5)
+            struct.pack_into("<8i", data, base+528+i*96, 0, 15, 25, 30, 55, 0, 199, -25)
             curve = [0, 25, 45, 50, 80+i, 0, 199, -20]
             struct.pack_into("<16i", data, base+560+i*96, *curve, *curve)
         return data
@@ -21,8 +23,9 @@ class PhysicsTests(unittest.TestCase):
     def test_numeric_only_and_consistent_layouts(self):
         tables = [import_physics.parameters(self.tables(layout)) for layout in import_physics.LAYOUTS]
         self.assertEqual(tables[0], tables[1])
-        self.assertEqual(tables[0][:4], b"VQH1")
-        self.assertEqual(len(tables[0]), 880)
+        self.assertEqual(tables[0][:4], b"VQH2")
+        self.assertEqual(len(tables[0]), 1276)
+        self.assertEqual(struct.unpack_from("<9f", tables[0], 880+36*10), (0, 15, 25, 30, 55, 0, 199, -25, 0.5))
         self.assertEqual(struct.unpack_from("<3f", tables[0], 44+76*5), (1, 1000, 105))
 
     def test_reject_unknown_or_malformed_data(self):
@@ -33,6 +36,14 @@ class PhysicsTests(unittest.TestCase):
         struct.pack_into("<i", data, layout[0]+560+8, 250)
         with self.assertRaises(ValueError):
             import_physics.parameters(data)
+
+    def test_invalid_reverse_or_charge(self):
+        layout = import_physics.LAYOUTS[0]
+        for offset, fmt, value in [(528+8, "<i", 0), (432, "<d", float("nan"))]:
+            data = self.tables(layout)
+            struct.pack_into(fmt, data, layout[0]+offset, value)
+            with self.assertRaises(ValueError):
+                import_physics.parameters(data)
 
     def test_relative_path_offsets(self):
         poses = struct.pack("<12i", *range(12))

@@ -11,6 +11,7 @@ const REAR := [0.30,0.0,0.20,0.50]
 const CRASH := 96
 const FLAT := 144
 var arcade := false
+var refill_rate := REFILL
 var flattened_until := 0
 var wrecked := false
 var exploded_at := -1000
@@ -126,7 +127,7 @@ func power(held: bool, ground: bool, kmh: float) -> void:
 			boosting = true
 			boosts += 1
 		else:
-			energy = minf(100,energy+REFILL*factor(3)/HZ)
+			energy = minf(100,energy+refill_rate*factor(3)/HZ)
 			if energy > 99.9999:
 				energy = 100
 		return

@@ -72,6 +72,10 @@ func vehicle(fleet: Fleet, i: int) -> void:
 	car.grip = row[0]
 	car.mass_kg = roundi(row[1])
 	car.turbo = roundi(row[2])
+	if row.size() == 28:
+		car.turbo_charge = row[27]
+		for j in range(19,27,2):
+			car.reverse_gear.append(Vector2(row[j],row[j+1]))
 	for j in range(3,11,2):
 		car.low_gear.append(Vector2(row[j],row[j+1]))
 		car.high_gear.append(Vector2(row[j+8],row[j+9]))

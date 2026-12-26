@@ -53,7 +53,7 @@ def setup(archive, root=ROOT):
         tables = physics.parameters(data)
         grips = struct.unpack_from("<11d", data, physics.LAYOUTS[0][0])
         cars = [dict(grip=grips[i], mass=int(row[1]), turbo=int(row[2]), curves=list(map(int, row[3:])))
-                for i, row in enumerate(struct.iter_unpack("<19f", tables[44:]))]
+                for i, row in enumerate(struct.iter_unpack("<19f", tables[44:880]))]
         (stage / "Fahrwerte.json").write_text(json.dumps(cars, indent=2))
         moves = stage / "Bewegungen"
         moves.mkdir()
