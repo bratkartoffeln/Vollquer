@@ -12,9 +12,11 @@ import tempfile
 import wave
 
 if __package__:
+    from . import road_audio
     from .import_overlay import instrument_data, overlay, particle_masks, splash_frames
     from . import import_cars, import_levels as levels, import_physics as physics
 else:
+    import road_audio
     from import_overlay import instrument_data, overlay, particle_masks, splash_frames
     import import_cars
     import import_levels as levels
@@ -399,6 +401,60 @@ def track_maps(original):
     return bytes(rgba)
 
 
+def cone_masks(light, exe):
+    """Three frames selected at 0x42a6a1, packed side by side."""
+    if len(light) != 65536 or len(exe) < 0x966e0:
+        raise ValueError("Fehlende Warnlampen")
+    masks = bytearray(192*64)
+    for i in range(3):
+        x, y, right, bottom = struct.unpack_from("<4I", exe, 0x96690+32*i)
+        if right != x+64 or bottom != y+64 or max(right, bottom) > 256:
+            raise ValueError("Ungültige Warnlampe")
+        for j in range(64):
+            start = (y+j)*256+x
+            offset = j*192+i*64
+            masks[offset:offset+64] = light[start:start+64]
+    if set(masks) - {0, *range(129, 144)}:
+        raise ValueError("Unbekannte Warnfarben")
+    return bytes(masks)
+
+
+def extra_sounds(original):
+    """Optional effects with no confirmed placement in the Windows version."""
+    for name in road_audio.MATERIALS:
+        yield "roll_"+name+".wav", road_audio.roll(name)
+    for name, file in (("scrape", "GENERAL/SOUND/COLL/02_gniss.pat"),
+                       ("funnel", "LEVELS/USA/SOUND/08_tohit.pat"),
+                       ("snowjet", "LEVELS/Austria/Sound/03_Kano.pat"),
+                       ("bells", "LEVELS/Austria/Sound/06_bells.pat"),
+                       ("rumble", "LEVELS/Austria/Sound/07_stenm.pat"),
+                       ("yodel", "LEVELS/Austria/Sound/05_jodel.wav"),
+                       ("city", "LEVELS/Japan/Sound/01_city.wav")):
+        path = original / file
+        if not path.is_file():
+            continue
+        data = path.read_bytes()
+        if path.suffix == ".wav":
+            with wave.open(io.BytesIO(data)) as src:
+                if src.getparams()[:3] != (1, 1, 11025) or not 1 < src.getnframes() < 262144:
+                    raise ValueError(f"Ungültiger Umgebungston {file}")
+                if len(src.readframes(src.getnframes())) != src.getnframes():
+                    raise ValueError(f"Verkürzter Umgebungston {file}")
+            yield name+".wav", data
+            continue
+        if len(data) <= 335 or not data.startswith(b"GF1PATCH110") or data[294] not in (98, 110):
+            raise ValueError(f"Unbekannter Effekt {file}")
+        size, start, end, rate = struct.unpack_from("<3IH", data, 247)
+        if size != len(data)-335 or size > 262144 or rate != (22050 if name == "scrape" else 11025) \
+                or not 0 <= start <= end <= size:
+            raise ValueError(f"Ungültiger Effekt {file}")
+        out = io.BytesIO()
+        with wave.open(out, "wb") as stream:
+            stream.setparams((1, 1, rate, size, "NONE", ""))
+            stream.writeframes(data[335:]+b"\x80"*(size%2))
+        yield name+".wav", out.getvalue()
+
+
 def game_assets(original, output, moves=None, game=None):
     """Read game data without launching or writing the Windows application."""
     updates = {}
@@ -410,7 +466,9 @@ def game_assets(original, output, moves=None, game=None):
     updates[output / "particles.vqa"] = particle_masks(original)
     exe = (original / "Blei_win.exe").read_bytes()
     updates[output / "instruments.vqa"] = instrument_data(original, exe, levels.TRACKS)
-    updates[output / "splash.vqa"] = splash_frames((original / "GENERAL/LIGHT.TEX").read_bytes(), exe)
+    light = (original / "GENERAL/LIGHT.TEX").read_bytes()
+    updates[output / "splash.vqa"] = splash_frames(light, exe)
+    updates[output / "cones.vqa"] = cone_masks(light, exe)
     updates[output / "bolt.vqb"] = physics.lightning(exe)
     updates[output / "class.vqa"] = race_classes(original / "fun_win.btz")
     updates[output / "steering.vqa"] = physics.steering(exe)
@@ -436,6 +494,8 @@ def game_assets(original, output, moves=None, game=None):
     sounds = original / "GENERAL" / "SOUND"
     updates[output / "motors.vqa"] = engine_bank(original)
     updates[output / "tyres.vqa"] = tyre_bank(sounds, exe)
+    for name, data in extra_sounds(original):
+        updates[output / name] = data
     updates[output / "boost.wav"] = (sounds / "Boost/00_boost.wav").read_bytes()
     for target, name in (("ready", "Boost/02_ok"), ("click", "Boost/01_klick"),
                          ("landing", "COLL/09_landa"), ("restart", "Div/03_Start"),

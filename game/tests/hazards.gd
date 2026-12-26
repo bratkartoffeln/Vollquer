@@ -48,10 +48,9 @@ func run() -> void:
 				if round_body:
 					var size := mesh.mesh.get_aabb().size*mesh.scale
 					check(size[size.max_axis_index()]<1.25*size[size.min_axis_index()],"Proportionen "+str(i))
-					check(mesh.get_instance_shader_parameter("rigid_roll")==true,"Drehung im Modellraum")
 					round_models += 1
 				check(mesh.scale.is_equal_approx(Vector3(1,0.045/0.021,1)) and
-					mesh.get_instance_shader_parameter("rigid_roll")==true,"Maßstab vor der Drehung")
+					mesh.global_basis.y.length_squared()>2,"Maßstab vor der Drehung")
 				var before := mesh.basis*mesh.mesh.get_aabb().size
 				var rotation := Basis.from_euler(Vector3(PI/2,0.6,PI/4))
 				check(is_equal_approx(before.length(),(rotation*before).length()),"Starre Drehung")
@@ -62,6 +61,7 @@ func run() -> void:
 				check(a.route[0].is_equal_approx(a.rest),"Start am PLC-Ursprung")
 			elif a.kind >= 150 and a.kind <= 154:
 				props += 1
+		check(drive.trails.cones.size()==[22,0,24,0,0,0,53][i],"Warnleuchten %d" % i)
 		check(drive.level.surfaces.size()*3 == drive.level.road.size(),"Belag je Dreieck")
 	if drive.level.native() or DisplayServer.get_name()!="headless":
 		check(round_models==25,"Alle Fels- und Schneebrocken")
@@ -165,6 +165,13 @@ func snow() -> void:
 	check(drive.car.visible and drive.car.contacts >= 2 and s.explosions == 1,"Rückkehr nach der Lawine")
 
 func markers() -> void:
+	var masks := drive.trails.cone_masks()
+	check(masks!=null and masks.get_size()==Vector2i(192,64),"Drei Warnbilder")
+	for i in 16:
+		for tick in 60:
+			var step := (tick+4*(i%8))%30
+			var expected: int = [0,1,1,1,1,2][step] if step<6 else -1
+			check(drive.trails.warning_frame(tick,i)==expected,"Warnlicht und Folgeversatz")
 	drive.choose(6)
 	var cone := drive.level.actors.filter(func(a): return a.kind == 154)[0] as Moving
 	var start := cone.rest+Vector3.UP*(drive.car.height-0.2)+Vector3.BACK*(1.25-drive.footprint.position.z)

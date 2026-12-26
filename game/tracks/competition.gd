@@ -235,6 +235,7 @@ func start() -> void:
 	field.knockout.connect(host.knockout)
 	field.impact.connect(host.trails.explosions.impact)
 	field.rail_sound.connect(host.rail_sound)
+	field.hazard_sound.connect(host.hazard_sound)
 	field.pressed.connect(host.pressed)
 	if host.fx:
 		field.impact.connect(host.fx.rival_impact)

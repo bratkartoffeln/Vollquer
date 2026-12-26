@@ -4,6 +4,8 @@ const Car = preload("../drive/kiesel.gd")
 const FPS := 36.0
 const Grid = preload("surface_grid.gd")
 var rolling_rock := false
+var tractor := false
+var contact_plate := PackedVector3Array()
 var footprint := PackedVector2Array()
 @export var kind := 0
 @export var contact_enabled := true
@@ -85,6 +87,41 @@ func read(file: FileAccess, vertices: PackedVector3Array, coords: PackedVector2A
 		add_child(node)
 	return start+count
 
+# The Canadian tractor has a flat type-80 rectangle instead of type-300
+# faces. Use those two triangles for the same traffic test as the train.
+func canadian_traffic() -> void:
+	if kind!=300:
+		return
+	var faces := triangles
+	if faces.is_empty() and get_child_count():
+		faces = (get_child(0) as MeshInstance3D).mesh.get_faces()
+	# The locomotive's flat shadow starts 42 map units behind its nose.
+	# Project the actual front triangles for bumper contact before the
+	# centre reaches the ordinary traffic footprint.
+	if faces.size()==99*3 and contact_enabled:
+		for i in range(0,faces.size(),3):
+			if minf(faces[i].x,minf(faces[i+1].x,faces[i+2].x))<bounds.position.x+41*Grid.XZ:
+				contact_plate.append_array(faces.slice(i,i+3))
+		return
+	if faces.size()!=118*3 or contact_enabled:
+		return
+	var plate := faces.slice(58*3,60*3)
+	var area := 0.0
+	for p in plate:
+		if absf(p.y-plate[0].y)>0.001:
+			return
+	for i in [0,3]:
+		area += absf((plate[i+1]-plate[i]).cross(plate[i+2]-plate[i]).y)*0.5
+	if area<30 or area>31:
+		return
+	tractor = true
+	contact_plate = plate
+	marked = plate
+	bounds = AABB(plate[0],Vector3.ZERO)
+	for p in plate:
+		bounds = bounds.expand(p)
+	contact_enabled = true
+
 # MSH coordinates have the same unit on all three axes. Restore local
 # height before POS rotation. Keep the unscaled mesh for contact tests.
 func setup_model() -> void:
@@ -93,7 +130,6 @@ func setup_model() -> void:
 	var model := get_child(0) as MeshInstance3D if get_child_count() else null
 	if model:
 		model.scale.y = Grid.XZ/Grid.Y
-		model.set_instance_shader_parameter("rigid_roll",true)
 	if kind==152 and grid:
 		var faces := model.mesh.get_faces() if model else triangles
 		for point in faces:
@@ -309,6 +345,19 @@ func _traffic(point: Vector3, faces: PackedVector3Array) -> bool:
 			return true
 	return false
 
+func _bumper(pose: Transform3D, box: AABB) -> bool:
+	if contact_plate.is_empty() or absf(pose.origin.y+5*Grid.Y-position.y)>=190*Grid.Y:
+		return false
+	var local := pose.affine_inverse()*transform
+	var half := box.size*0.5
+	var center := box.get_center()
+	var flat := Vector3(1,0,1)
+	for i in range(0,contact_plate.size(),3):
+		if _triangle((local*contact_plate[i]-center)*flat,(local*contact_plate[i+1]-center)*flat,
+				(local*contact_plate[i+2]-center)*flat,half):
+			return true
+	return false
+
 func touches(pose: Transform3D, box: AABB) -> bool:
 	if not contact_enabled or not visible or thrown:
 		return false
@@ -320,7 +369,7 @@ func touches(pose: Transform3D, box: AABB) -> bool:
 		triangles = $Model.mesh.get_faces()
 	var faces := triangles if marked.is_empty() else marked
 	if kind==300:
-		return _traffic(pose.origin,faces)
+		return _traffic(pose.origin,faces) or _bumper(pose,box)
 	var local := pose.affine_inverse()*transform
 	if not box.intersects(local*bounds):
 		return false

@@ -1,0 +1,131 @@
+Datei,Godot,Zuordnung
+Baltazar/data/Sound/0_grp0/0_sel.wav,aktiv,Auswählen
+Baltazar/data/Sound/0_grp0/1_flip.wav,aktiv,Blättern
+Baltazar/data/Sound/0_grp0/2_no.wav,aktiv,Zurück
+Baltazar/data/Sound/0_grp0/3_intro.wav,offen,Intro
+CARS/COOPER/SOUND/00_a.wav,aktiv,"Motor, Kanal 1"
+CARS/COOPER/SOUND/01_a.wav,aktiv,"Motor, Kanal 2"
+CARS/Cop/SOUND/00_a.pat,aktiv,"Motor, Kanal 1"
+CARS/Cop/SOUND/01_a.pat,aktiv,"Motor, Kanal 2"
+CARS/Dodge/SOUND/00_a.wav,aktiv,"Motor, Kanal 1"
+CARS/Dodge/SOUND/01_a.wav,aktiv,"Motor, Kanal 2"
+CARS/JEEP/SOUND/00_a.pat,aktiv,"Motor, Kanal 1"
+CARS/JEEP/SOUND/01_a.pat,aktiv,"Motor, Kanal 2"
+CARS/Mustang/SOUND/00_a.wav,aktiv,"Motor, Kanal 1"
+CARS/Mustang/SOUND/01_a.wav,aktiv,"Motor, Kanal 2"
+CARS/Nascar/SOUND/00_a.wav,aktiv,"Motor, Kanal 1"
+CARS/Nascar/SOUND/01_a.wav,aktiv,"Motor, Kanal 2"
+CARS/PORSCHE/SOUND/00_a.wav,aktiv,"Motor, Kanal 1"
+CARS/PORSCHE/SOUND/01_a.wav,aktiv,"Motor, Kanal 2"
+CARS/School/SOUND/00_a.pat,aktiv,"Motor, Kanal 1"
+CARS/School/SOUND/01_a.pat,aktiv,"Motor, Kanal 2"
+CARS/Truck/SOUND/00_a.pat,aktiv,"Motor, Kanal 1"
+CARS/Truck/SOUND/01_a.pat,aktiv,"Motor, Kanal 2"
+CARS/VW/SOUND/00_a.wav,aktiv,"Motor, Kanal 1"
+CARS/VW/SOUND/01_a.wav,aktiv,"Motor, Kanal 2"
+CARS/Van/SOUND/00_a.pat,aktiv,"Motor, Kanal 1"
+CARS/Van/SOUND/01_a.pat,aktiv,"Motor, Kanal 2"
+GENERAL/SOUND/Boost/00_boost.wav,aktiv,Turbostart
+GENERAL/SOUND/Boost/01_klick.wav,aktiv,Zu früh gezündet
+GENERAL/SOUND/Boost/02_ok.wav,aktiv,Wieder bereit
+GENERAL/SOUND/Boost/03_siren.pat,identisch,"Gleiches Sample wie 07_cop, keine zweite Stimme"
+GENERAL/SOUND/Boost/04_honk.wav,aktiv,Fahrzeug 0
+GENERAL/SOUND/Boost/05_cool.wav,aktiv,Fahrzeug 1
+GENERAL/SOUND/Boost/06_jeep.wav,aktiv,Fahrzeug 2
+GENERAL/SOUND/Boost/07_cop.pat,aktiv,Fahrzeug 3
+GENERAL/SOUND/Boost/08_cruis.wav,aktiv,Fahrzeug 4
+GENERAL/SOUND/Boost/09_schoo.wav,aktiv,Fahrzeug 5
+GENERAL/SOUND/Boost/10_monst.wav,aktiv,Fahrzeug 6
+GENERAL/SOUND/Boost/11_bug.wav,aktiv,Fahrzeug 7
+GENERAL/SOUND/Boost/12_truck.wav,aktiv,Fahrzeug 8
+GENERAL/SOUND/Boost/13_bad.wav,aktiv,Fahrzeug 9
+GENERAL/SOUND/Boost/14_doggi.wav,aktiv,Fahrzeug 10
+GENERAL/SOUND/COLL/00_me_me.pat,aktiv,Blechkontakt
+GENERAL/SOUND/COLL/01_ME_JO.XI,aktiv,Treffer an losen Gegenständen bei 0x429fee
+GENERAL/SOUND/COLL/02_gniss.pat,ergänzt,Schleifen bei seitlichem Kontakt mit einer Begrenzung
+GENERAL/SOUND/COLL/03_duns.pat,aktiv,Bandentreffer und Kollision
+GENERAL/SOUND/COLL/04_EXPLO.wav,aktiv,Explosion
+GENERAL/SOUND/COLL/05_wadea.pat,aktiv,Wasser
+GENERAL/SOUND/COLL/06_mos.wav,aktiv,Plattgedrückt
+GENERAL/SOUND/COLL/07_omos.wav,aktiv,Aufrichten
+GENERAL/SOUND/COLL/08_tinye.wav,aktiv,Kleine Explosionen
+GENERAL/SOUND/COLL/09_landa.wav,aktiv,Landung
+GENERAL/SOUND/Div/00_redye.pat,aktiv,Rot
+GENERAL/SOUND/Div/01_green.pat,aktiv,Grün
+GENERAL/SOUND/Div/02_gear.pat,aktiv,Gangwechsel
+GENERAL/SOUND/Div/03_Start.wav,aktiv,Rückkehr
+GENERAL/SOUND/Div/04_ghost.wav,aktiv,Geist im Zeitrennen
+GENERAL/SOUND/Div/05_swosh.wav,aktiv,Zielanzeige
+GENERAL/SOUND/ROLL/00_R_ASF.XI,aktiv,Rollgeräusch
+GENERAL/SOUND/ROLL/01_R_GRA.XI,aktiv,Rollgeräusch
+GENERAL/SOUND/ROLL/02_r_mud.xi,identisch,Bytegleich mit Schotter. Eigene Rollschleife in Godot
+GENERAL/SOUND/ROLL/03_r_san.xi,identisch,Bytegleich mit Schotter. Eigene Rollschleife in Godot
+GENERAL/SOUND/ROLL/04_r_sno.xi,identisch,Bytegleich mit Schotter. Eigene Rollschleife in Godot
+GENERAL/SOUND/SKID/00_S_ASF.XI,aktiv,Reifenschlupf
+GENERAL/SOUND/SKID/01_s_gra.pat,aktiv,Reifenschlupf
+GENERAL/SOUND/SKID/02_s_mud.xi,ergänzt,Schlupf auf Schlamm mit eigenem Pegel und eigener Tonhöhe
+GENERAL/SOUND/SKID/03_s_san.pat,identisch,PCM wie Schnee. Eigener Rutschton aus Sandgeräusch
+GENERAL/SOUND/SKID/04_s_sno.pat,aktiv,Reifenschlupf
+LEVELS/Austria/Sound/00_lavin.wav,aktiv,1 Ortsquelle
+LEVELS/Austria/Sound/01_Klock.pat,aktiv,1 Ortsquelle
+LEVELS/Austria/Sound/02_Wind.wav,aktiv,2 Ortsquellen
+LEVELS/Austria/Sound/03_Kano.pat,ergänzt,Drei Schneekanonen in Österreich
+LEVELS/Austria/Sound/04_Lift.pat,aktiv,2 Ortsquellen
+LEVELS/Austria/Sound/05_jodel.wav,ergänzt,Einmaliger Ruf am ersten Windmarker in Österreich
+LEVELS/Austria/Sound/06_bells.pat,ergänzt,Glocken an den Liftmarkern
+LEVELS/Austria/Sound/07_stenm.pat,ergänzt,Treffer durch die Lawine
+LEVELS/Brazil/Sound/00_Djung.wav,aktiv,4 Ortsquellen
+LEVELS/Brazil/Sound/01_Djung.wav,aktiv,4 Ortsquellen
+LEVELS/Brazil/Sound/02_Djung.wav,aktiv,4 Ortsquellen
+LEVELS/Brazil/Sound/03_Djung.wav,aktiv,4 Ortsquellen
+LEVELS/Brazil/Sound/04_Djung.wav,aktiv,6 Ortsquellen
+LEVELS/Brazil/Sound/05_Djung.wav,aktiv,4 Ortsquellen
+LEVELS/Brazil/Sound/06_tribe.wav,aktiv,1 Ortsquelle
+LEVELS/Brazil/Sound/07_fors.pat,aktiv,6 Ortsquellen
+LEVELS/Canada/Sound/00_rain.wav,aktiv,Abschnittsabhängige Schleife
+LEVELS/Canada/Sound/01_thund.pat,aktiv,Gewitter
+LEVELS/Canada/Sound/02_light.pat,aktiv,Gewitter
+LEVELS/Canada/Sound/03_train.wav,aktiv,2 Ortsquellen
+LEVELS/Canada/Sound/04_water.pat,aktiv,3 Ortsquellen
+LEVELS/Canada/Sound/06_trakt.pat,aktiv,1 Ortsquelle
+LEVELS/Canada/Sound/07_bell.wav,aktiv,1 Ortsquelle
+LEVELS/Canada/Sound/08_farm.wav,aktiv,1 Ortsquelle
+LEVELS/Canada/Sound/09_for.wav,aktiv,1 Ortsquelle
+LEVELS/Canada/Sound/10_for.wav,aktiv,1 Ortsquelle
+LEVELS/Canada/Sound/11_for.wav,aktiv,2 Ortsquellen
+LEVELS/Canada/Sound/12_for.wav,aktiv,1 Ortsquelle
+LEVELS/Canada/Sound/13_fact.wav,aktiv,1 Ortsquelle
+LEVELS/Carib/SOUND/00_wave.wav,aktiv,2 Ortsquellen
+LEVELS/Carib/SOUND/01_samba.wav,aktiv,1 Ortsquelle
+LEVELS/Carib/SOUND/02_wave.wav,aktiv,2 Ortsquellen
+LEVELS/Carib/SOUND/03_wave.wav,aktiv,2 Ortsquellen
+LEVELS/Carib/SOUND/04_wave.wav,aktiv,2 Ortsquellen
+LEVELS/Carib/SOUND/05_wave.wav,aktiv,2 Ortsquellen
+LEVELS/Carib/SOUND/06_wave.wav,aktiv,1 Ortsquelle
+LEVELS/Carib/SOUND/07_boat.wav,aktiv,4 Ortsquellen
+LEVELS/Iceland/SOUND/00_vulca.wav,aktiv,1 Ortsquelle
+LEVELS/Iceland/SOUND/01_boat.wav,aktiv,1 Ortsquelle
+LEVELS/Iceland/SOUND/02_wave.wav,aktiv,1 Ortsquelle
+LEVELS/Iceland/SOUND/03_for.wav,aktiv,2 Ortsquellen
+LEVELS/Iceland/SOUND/04_fores.wav,aktiv,2 Ortsquellen
+LEVELS/Iceland/SOUND/05_klunk.pat,aktiv,2 Ortsquellen
+LEVELS/Iceland/SOUND/06_fors.pat,aktiv,1 Ortsquelle
+LEVELS/Iceland/SOUND/07_wind.wav,aktiv,2 Ortsquellen
+LEVELS/Iceland/SOUND/08_wind.wav,aktiv,2 Ortsquellen
+LEVELS/Japan/Sound/00_jam.wav,aktiv,4 Ortsquellen
+LEVELS/Japan/Sound/01_city.wav,ergänzt,Stadtkulisse an Verkehrsmarkern in Japan
+LEVELS/Japan/Sound/02_city.wav,aktiv,1 Ortsquelle
+LEVELS/Japan/Sound/03_train.wav,aktiv,4 Ortsquellen
+LEVELS/Japan/Sound/04_fligh.wav,aktiv,1 Ortsquelle
+LEVELS/Japan/Sound/05_sir1.wav,aktiv,2 Ortsquellen
+LEVELS/Japan/Sound/06_sir3.wav,aktiv,1 Ortsquelle
+LEVELS/Japan/Sound/08_fog.wav,aktiv,1 Ortsquelle
+LEVELS/USA/SOUND/00_truck.pat,aktiv,1 Ortsquelle
+LEVELS/USA/SOUND/01_tuta.pat,aktiv,1 Ortsquelle
+LEVELS/USA/SOUND/02_syrsa.wav,aktiv,Abschnittsabhängige Schleife
+LEVELS/USA/SOUND/03_city.wav,identisch,Bytegleich mit 01_city.wav. Dieselbe Aufnahme an den Schmieden in den USA
+LEVELS/USA/SOUND/04_gruva.pat,aktiv,1 Ortsquelle
+LEVELS/USA/SOUND/05_smedj.pat,aktiv,2 Ortsquellen
+LEVELS/USA/SOUND/06_torna.pat,aktiv,1 Ortsquelle
+LEVELS/USA/SOUND/07_gam.pat,aktiv,2 Ortsquellen
+LEVELS/USA/SOUND/08_tohit.pat,ergänzt,Treffer durch den Wirbelsturm

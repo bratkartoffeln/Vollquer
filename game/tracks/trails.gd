@@ -15,6 +15,8 @@ const Frame = preload("../race/input_frame.gd")
 const LIFE := 8.0
 const SPARK := 26.0/36.0
 const Nitro = preload("nitro.gd")
+var cone_map: Texture2D
+var cones: Array[Level.Moving] = []
 var sparks_map: Texture2D
 var spark_shader: ShaderMaterial
 var beacon_shader: ShaderMaterial
@@ -119,6 +121,21 @@ var other
 var weather: Weather
 var terrain := Transform3D.IDENTITY
 
+static func cone_masks() -> Image:
+	if Level.native():
+		return load("res://assets/cones.res") if ResourceLoader.exists("res://assets/cones.res") else null
+	var file := Level.path(0).get_base_dir().path_join("cones.vqa")
+	if not FileAccess.file_exists(file) or FileAccess.get_size(file)!=192*64:
+		return null
+	return Image.create_from_data(192,64,false,Image.FORMAT_R8,FileAccess.get_file_as_bytes(file))
+
+# 0x41bd0e and 0x42a68b. The starting offset resets after 28.
+static func warning_frame(tick: int, index: int) -> int:
+	var phase := (tick+4*(index%8))%30
+	if phase>=6:
+		return -1
+	return 0 if phase==0 else (2 if phase==5 else 1)
+
 static func spark_masks() -> Image:
 	if Level.native():
 		return load("res://assets/sparks.res") if ResourceLoader.exists("res://assets/sparks.res") else null
@@ -148,6 +165,8 @@ func bind_palette(shade: ShaderMaterial, remap: Image) -> void:
 		composite = SpriteBatch.new()
 		flashes.shader = preload("fire.gdshader")
 		flashes.set_shader_parameter("sparks",sparks_map)
+		if cone_map:
+			flashes.set_shader_parameter("warnings",cone_map)
 		flashes.set_shader_parameter("remap",ImageTexture.create_from_image(remap))
 	else:
 		flashes.shader = preload("spark.gdshader")
@@ -172,6 +191,9 @@ func bind_palette(shade: ShaderMaterial, remap: Image) -> void:
 		beacon_shader.render_priority = 2
 
 func setup(sheet: Texture2D) -> void:
+	var warning := cone_masks()
+	if warning:
+		cone_map = ImageTexture.create_from_image(warning)
 	var atlas := spark_masks()
 	if atlas:
 		sparks_map = ImageTexture.create_from_image(atlas)
@@ -544,6 +566,13 @@ func _draw_player(source, camera: Camera3D) -> void:
 func _atmosphere() -> void:
 	if not weather:
 		return
+	if cone_map:
+		for i in cones.size():
+			var frame := warning_frame(weather.frame,i)
+			var cone := cones[i]
+			if frame>=0 and cone.is_visible_in_tree():
+				var at := cone.get_global_transform_interpolated().origin+Vector3.UP*(20*Level.SurfaceGrid.Y)
+				composite.add(terrain*at,400*Nitro.UNIT*0.25,SpriteBatch.WARNING+frame,true)
 	for puff in weather.mist.clouds:
 		composite.add(terrain*puff.point(),puff.size(),(puff.page>>4)+puff.tile(),true)
 	if weather.enabled:

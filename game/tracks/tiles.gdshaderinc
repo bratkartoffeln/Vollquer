@@ -4,10 +4,12 @@ uniform int frame = -1;
 
 // Moving models already use uniform local units. Only their pivot
 // follows the terrain elevation, so a quarter turn preserves the diameter.
-instance uniform bool rigid_roll = false;
-
-float projected_height(float y, float pivot, vec2 scale_offset) {
-	float base = rigid_roll ? pivot : y;
+// Moving.setup_model stretches local Y by 0.045/0.021. Read that
+// directly, even on the first frame of an instanced level. Mirroring
+// and rotation preserve the squared length of the local up vector.
+float projected_height(float y, mat4 model, vec2 scale_offset) {
+	vec3 up = model[1].xyz;
+	float base = dot(up, up) > 2.0 ? model[3].y : y;
 	return y + base * (scale_offset.x - 1.0) + scale_offset.y;
 }
 

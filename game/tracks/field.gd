@@ -22,6 +22,7 @@ const ReturnPath = preload("return_path.gd")
 signal landing_sound(delta: Vector3, rebound: float)
 signal restart_sound(delta: Vector3)
 signal rail_sound(at: Vector3, closing: float)
+signal hazard_sound(at: Vector3, kind: int)
 signal pressed(at: Vector3, released: bool)
 signal bump(at: Vector3, closing: float, drift: Vector3)
 signal impact(at: Vector3, water: bool)
@@ -888,6 +889,8 @@ func react(i: int, kind: int, actor: Moving = null) -> void:
 		var axes := _lane_axes(i)
 		var heading := atan2(node.basis.z.x,node.basis.z.z)
 		var grade := effect.driver.motor.grade if effect.driver else Vector2(-node.rotation.x,-node.rotation.z)
+		if kind==302:
+			hazard_sound.emit(node.position,kind)
 		flight.strike(heading,bodies[i].spin,grade,kind==302)
 		flight.jump = RivalFlight.CREST
 		flight.height = node.position.y
@@ -903,6 +906,7 @@ func react(i: int, kind: int, actor: Moving = null) -> void:
 		303:
 			_flatten(i)
 		304,357:
+			hazard_sound.emit(cars[i].position,kind)
 			effect.snow = actor
 			effect.last = actor.position
 			effect.airtime = 0.85

@@ -3,6 +3,7 @@ render_mode unshaded, cull_disabled, fog_disabled, depth_draw_never, depth_test_
 #include "palette.gdshaderinc"
 
 uniform sampler2D layers : filter_nearest, repeat_disable;
+uniform sampler2D warnings : filter_nearest, repeat_disable;
 uniform sampler2D sparks : filter_nearest, repeat_disable;
 uniform sampler2D remap : filter_nearest, repeat_disable;
 uniform sampler2D scene_depth : hint_depth_texture, filter_nearest, repeat_disable;
@@ -12,6 +13,10 @@ vec4 entry(int id) {
 }
 
 int sample_mask(int tile, vec2 uv) {
+	if (tile >= 66) {
+		ivec2 pos = ivec2((tile-66)*64,0) + ivec2(uv * 64.0);
+		return int(round(texelFetch(warnings, pos, 0).r * 255.0));
+	}
 	if (tile < 56) {
 		ivec2 pos = ivec2(tile % 4, tile / 4) * 64 + ivec2(uv * 64.0);
 		return int(round(texelFetch(indices, pos, 0).r * 255.0));

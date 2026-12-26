@@ -84,8 +84,13 @@ func recovery(drive: Drive) -> void:
 	drive.choose(0)
 	var car := drive.car
 	var traffic := drive.level.actors.filter(func(actor): return actor.kind==300)
-	check(traffic.size()==4 and not traffic[0].contact_enabled and traffic[1].contact_enabled,"Kontaktmarkierungen Kanada")
-	check(not traffic[0].touches(traffic[0].transform,drive.footprint),"Unmarkiertes Objekt")
+	check(traffic.size()==4 and traffic[0].contact_enabled and traffic[1].contact_enabled,"Kontaktmarkierungen Kanada")
+	var tractor := traffic[0] as Level.Moving
+	var pose := tractor.transform
+	pose.origin = tractor.transform*tractor.bounds.get_center()
+	check(tractor.marked.size()==6 and tractor.touches(pose,drive.footprint),"Traktor im Gefahrenbereich")
+	pose.origin += Vector3.RIGHT*8
+	check(not tractor.touches(pose,drive.footprint),"Am Traktor vorbei")
 	await ticks(140)
 	var start := car.position
 	car.reset_at(start+Vector3.UP*22,0,car.rotation.y)

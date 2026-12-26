@@ -18,7 +18,7 @@ varying vec3 world;
 varying flat float side;
 
 void vertex() {
-	VERTEX.y = projected_height(VERTEX.y, MODEL_MATRIX[3].y, elevation);
+	VERTEX.y = projected_height(VERTEX.y, MODEL_MATRIX, elevation);
 	world = VERTEX;
 	side = dot(UV2, CAMERA_POSITION_WORLD.xz - world.xz);
 	if (UV.x >= 0.0) {

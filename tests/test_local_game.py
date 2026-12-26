@@ -12,6 +12,35 @@ from tools import import_overlay, local_game
 
 
 class LocalGameTests(unittest.TestCase):
+    def test_cone_masks_follow_the_three_frame_offsets(self):
+        image = bytearray(256*256)
+        exe = bytearray(0x966e0)
+        for i, x in enumerate((0, 128, 0)):
+            y = 64 if i == 2 else 0
+            struct.pack_into("<4I", exe, 0x96690+32*i, x, y, x+64, y+64)
+            image[y*256+x] = 129+i
+        result = local_game.cone_masks(image, exe)
+        self.assertEqual(len(result), 192*64)
+        self.assertEqual(result[:192:64], bytes([129, 130, 131]))
+        image[0] = 5
+        with self.assertRaises(ValueError):
+            local_game.cone_masks(image, exe)
+
+    def test_separate_rolling_textures(self):
+        sounds = local_game.road_audio
+        seen = set()
+        for material in sounds.MATERIALS:
+            with wave.open(BytesIO(sounds.roll(material))) as clip:
+                self.assertEqual(clip.getparams()[:4], (1, 2, 22050, 66150))
+                pcm = clip.readframes(66150)
+            self.assertNotIn(pcm, seen)
+            seen.add(pcm)
+            data = struct.unpack("<66150h", pcm)
+            self.assertLess(max(map(abs, data)), 30000)
+            self.assertGreater(sum(x*x for x in data)/len(data), 4000**2)
+            self.assertLess(abs(data[0]-data[-1]), 20000)
+        self.assertEqual(len(seen), 6)
+
     def test_prop_sample_respects_xi_length_and_delta_wrap(self):
         data = bytearray(338)
         data[:21] = b"Extended Instrument: "

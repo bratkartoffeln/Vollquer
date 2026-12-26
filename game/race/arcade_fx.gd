@@ -17,11 +17,27 @@ const TyreBank = preload("../tracks/tyre_bank.gd")
 var bank: TyreBank
 var rolling: Array[AudioStreamPlayer] = []
 var squeal := AudioStreamPlayer.new()
-var onset_left := 0.0
+const AudioBank = preload("../tracks/course_audio.gd")
+const ROAD_NAMES := {2:"mud",3:"sand",4:"snow",5:"grass",6:"water",9:"ice"}
+const ROAD_LEVELS := {2:0.39,3:0.25,4:0.32,5:0.25,6:0.38,9:0.13}
+var textures: Dictionary[int,AudioStreamWAV] = {}
+var terrain := AudioStreamPlayer.new()
+var skids: Array[AudioStreamPlayer] = []
+var onset_left := PackedFloat64Array()
+var focus := 0
+var local_gain := 1.0
+var scrape := AudioStreamPlayer.new()
+var scrape_time := 0.0
 var wind := AudioStreamPlayer.new()
 var muted := false:
 	set(value):
 		if value and not muted:
+			terrain.stop()
+			scrape.stop()
+			for skid in skids:
+				skid.stop()
+			for channel in rolling:
+				channel.volume_linear = 0
 			for player in impacts:
 				player.stop()
 			for player in specials:
@@ -61,6 +77,15 @@ func _ready() -> void:
 	synthesized = engine.stream
 	add_child(idle)
 	add_child(squeal)
+	skids.append(squeal)
+	onset_left.append(0)
+	add_child(terrain)
+	add_child(scrape)
+	scrape.stream = AudioBank.Mixer.extra("scrape")
+	for name in ["funnel","rumble"]:
+		var clip := AudioBank.Mixer.extra(name)
+		if clip:
+			hits[name] = clip
 	_loop(tyres,1)
 	_loop(wind,2)
 	add_child(bang)
@@ -102,6 +127,13 @@ func road_sounds(folder: String) -> void:
 			or bank.skid_hz.size()!=10 or bank.skid_volume.size()!=10:
 		bank = null
 		return
+	for code in ROAD_NAMES:
+		var clip := AudioBank.Mixer.extra("roll_"+ROAD_NAMES[code])
+		if clip:
+			clip = clip.duplicate()
+			clip.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			clip.loop_end = roundi(clip.get_length()*clip.mix_rate)
+			textures[code] = clip
 	for i in 2:
 		var voice := AudioStreamPlayer.new()
 		voice.stream = bank.samples[i]
@@ -113,7 +145,12 @@ func road_sounds(folder: String) -> void:
 func road_contact(surface: int, kmh: float, slipping: bool, dt := 1.0/36) -> void:
 	if not bank:
 		return
-	var code := 4 if surface==9 else surface
+	if focus==0:
+		_roll(surface,kmh)
+	_skid(0,surface,kmh,slipping,dt,local_gain)
+
+func _roll(surface: int, kmh: float) -> void:
+	var code := 0 if surface==7 else surface
 	if muted or kmh<=0 or code<0 or code>=10:
 		code = -1
 	var base := bank.rolling_hz[code] if code>=0 else 0
@@ -121,20 +158,47 @@ func road_contact(surface: int, kmh: float, slipping: bool, dt := 1.0/36) -> voi
 	for i in 2:
 		rolling[i].pitch_scale = maxf(1,hz)/RATE
 		rolling[i].volume_linear = minf(1,int(base*kmh*0.01)/65536.0) if code==i else 0.0
-	if not slipping or code<0 or code>=5 or bank.skid_volume[code]==0:
-		squeal.stop()
+	if not textures.has(code) or (code==6 and kmh<=5):
+		terrain.stop()
 		return
-	# Onset uses the full speed component, sustained slip a quarter of it.
-	var onset := not squeal.playing or squeal.stream!=bank.samples[2+code]
-	onset_left = 1.0/36 if onset else onset_left-dt
-	if not onset and onset_left>0:
+	if terrain.stream!=textures[code]:
+		terrain.stream = textures[code]
+	terrain.pitch_scale = clampf(0.58+kmh*0.0042,0.6,1.48)
+	terrain.volume_linear = ROAD_LEVELS[code]*minf(1,kmh/100)
+	if not terrain.playing:
+		terrain.play()
+
+func _skid(i: int, surface: int, kmh: float, slipping: bool, dt: float, gain: float) -> void:
+	var player := skids[i]
+	var code := 0 if surface==7 else surface
+	if muted or not slipping or kmh<=0 or gain<=0 or code not in [0,1,2,3,4,5,9]:
+		player.stop()
 		return
-	var frequency := bank.skid_hz[code]+kmh*(100 if onset else 25)
-	squeal.pitch_scale = maxf(1,int(frequency))/RATE
+	# Sand and snow have identical PCM. Use the granular bed for sliding
+	# on sand, and the original high-friction sample on packed snow.
+	var clip := bank.samples[2+mini(code,4)]
+	var base := bank.skid_hz[code]
+	var volume := bank.skid_volume[code]/65536.0
+	if code==2:
+		base = 11500
+		volume = 0.27
+	elif code in [3,5,9]:
+		if not textures.has(code):
+			player.stop()
+			return
+		clip = textures[code]
+		base = 24000
+		volume = 0.24 if code!=9 else 0.13
+	var onset := not player.playing or player.stream!=clip
+	onset_left[i] = 1.0/36 if onset else onset_left[i]-dt
+	player.volume_linear = gain*volume
+	if not onset and onset_left[i]>0:
+		return
+	var frequency := base+kmh*(100 if onset else 25)
+	player.pitch_scale = maxf(1,int(frequency))/RATE
 	if onset:
-		squeal.stream = bank.samples[2+code]
-		squeal.volume_linear = bank.skid_volume[code]/65536.0
-		squeal.play()
+		player.stream = clip
+		player.play()
 
 func play_nitro(driver: int, slot: int, gain: float) -> void:
 	if muted or gain<=0 or slot<0 or slot>=nitro.size() or not nitro[slot]:
@@ -150,6 +214,16 @@ func play_nitro(driver: int, slot: int, gain: float) -> void:
 
 func motor(fleet: Voice.Fleet, slot: int) -> void:
 	vehicle = slot
+	focus = 0
+	local_gain = 1
+	terrain.stop()
+	scrape.stop()
+	squeal.stop()
+	while skids.size()>1:
+		var old := skids.pop_back() as AudioStreamPlayer
+		old.stop()
+		old.queue_free()
+	onset_left.resize(1)
 	active_nitro.clear()
 	for channel in specials:
 		channel.stop()
@@ -187,23 +261,49 @@ func rivals(fleet: Voice.Fleet, field: Field) -> void:
 		var pair := Voice.new()
 		pair.start(self,fleet,field.models[i])
 		motors.append(pair)
+		var skid := AudioStreamPlayer.new()
+		add_child(skid)
+		skids.append(skid)
+		onset_left.append(0)
 
-func mix_motors(car: Car, field: Field, returning: bool) -> void:
+func mix_motors(car: Car, field: Field, returning: bool, dt := 1.0/36, target := 0) -> void:
 	if motors.is_empty():
 		return
+	focus = target if field and target>0 and target<motors.size() and target in field.order else 0
+	var listener := field.cars[focus].position if focus else car.position
+	local_gain = Voice.distance_gain(car.position-listener)
 	var audible := not muted and car.visible and not returning
-	motors[0].update(car.handling.engine_load if car.handling else 0.0,float(audible))
+	motors[0].update(car.handling.engine_load if car.handling else 0.0,local_gain if audible else 0.0)
 	for i in range(1,motors.size()):
 		if muted or not field or i not in field.order or not field.cars[i].visible or field.effects[i].returning:
 			motors[i].update(0,0)
+			skids[i].stop()
+			if bank and i==focus:
+				_roll(-1,0)
 			continue
-		var driver := field.effects[i].driver
-		var gain := Voice.distance_gain(field.cars[i].position-car.position)
-		var pulse := field.effects[i].turbo
+		var effect := field.effects[i]
+		var driver := effect.driver
+		var node := field.cars[i]
+		var gain := Voice.distance_gain(node.position-listener)
+		var pulse := effect.turbo
 		if pulse and not active_nitro.get(i,false):
 			play_nitro(i,field.models[i],gain)
 		active_nitro[i] = pulse
 		motors[i].update(driver.motor.engine_load if driver else 0.0,gain)
+		if not bank:
+			continue
+		var body := field.bodies[i]
+		var local := node.basis.inverse()*body.velocity
+		var speed := local.slide(Vector3.UP).length()*3.6/field.motion_scale
+		var code := effect.flight.codes[0]
+		var ground := effect.airtime<=0 and effect.flight.jump<0 and effect.flat<=0 and not effect.snow
+		var surface := code%10 if ground and code>=0 and code<30 else -1
+		if i==focus:
+			_roll(surface,speed)
+		var mount: Vector3 = node.get_child(3).get_meta("base_mount")
+		var slip := Field.Trails.sliding(local,body.spin,mount.z,false,code,effect.braking or effect.slip_time>0)
+		# Reserve headroom for five opponents launching together.
+		_skid(i,surface,speed,slip,dt,gain*(1.0 if i==focus else 0.26))
 
 func import_sounds(folder: String) -> void:
 	for name in ["boost","crash","splash"]+HIT_NAMES+SIGNAL_NAMES:
@@ -243,6 +343,19 @@ func bump(delta: Vector3, closing: float, hard: bool) -> void:
 	_hit("bump",int(minf(65536,closing*800)*gain))
 	if hard:
 		_hit("metal",int(minf(65536,closing*30)*gain))
+
+func scrape_rail(speed: float) -> void:
+	if muted or not scrape.stream or speed<5:
+		return
+	scrape_time = 0.16
+	scrape.volume_linear = minf(0.24,speed*0.009)
+	scrape.pitch_scale = clampf(0.7+speed*0.012,0.75,1.35)
+	if not scrape.playing:
+		scrape.play()
+
+func hazard_sound(delta: Vector3, kind: int) -> void:
+	if not muted and kind in [302,304,357]:
+		_hit("funnel" if kind==302 else "rumble",int(30000*Voice.distance_gain(delta)))
 
 func rail(delta: Vector3, closing: float) -> void:
 	if not muted and closing>5:
@@ -313,7 +426,7 @@ func _hit(sample: String, volume: int) -> void:
 		impacts.append(voice)
 		add_child(voice)
 	voice.stream = hits[sample]
-	voice.pitch_scale = 22000.0/RATE
+	voice.pitch_scale = 1.0 if sample in ["funnel","rumble"] else 22000.0/RATE
 	voice.volume_linear = minf(1,volume/65536.0)
 	voice.play()
 
@@ -404,6 +517,12 @@ func rival_impact(at: Vector3, water: bool) -> void:
 	voice.play()
 
 func update(car: Car, dt: float, water := false, on_road := true) -> void:
+	if scrape.playing:
+		scrape_time -= dt
+		if scrape_time<=0 or not on_road:
+			scrape.stop()
+		elif scrape_time<0.08:
+			scrape.volume_linear *= exp(-32*dt)
 	var s := car.systems
 	if s.explosions != explosions or s.squashes != squashes:
 		if not muted:
@@ -430,7 +549,7 @@ func update(car: Car, dt: float, water := false, on_road := true) -> void:
 				boost_sample.volume_linear = 0xa000/65536.0
 				boost_sample.pitch_scale = 22000.0/RATE
 				boost_sample.play()
-			play_nitro(0,vehicle,1.0)
+			play_nitro(0,vehicle,local_gain)
 		launches = s.launches
 	var speed := car.linear_velocity.length()
 	var drift := car.slide if car.contacts >= 2 and speed > 6 else 0.0

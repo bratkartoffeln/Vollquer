@@ -108,6 +108,112 @@ static func sign_normals(points: PackedVector3Array, pose: Transform3D, mirrored
 				normals[ids[j]+corner] = directions[j]
 	return normals
 
+# At the Canadian fork two adjacent rock triangles end one map height
+# unit apart under a longer fence edge. Only move isolated tips when both
+# triangles share the same opposite corner and all three borders are open.
+static func _align_tips(points: PackedVector3Array, borders: Dictionary, unique: Dictionary) -> void:
+	for a: int in borders:
+		var neighbors: Dictionary = borders[a]
+		for b: int in neighbors:
+			if b<=a:
+				continue
+			var line := points[b]-points[a]
+			for c: int in neighbors:
+				if c==b or not unique.has(c):
+					continue
+				for d: int in borders[b]:
+					if d==a or not unique.has(d) or neighbors[c]!=borders[b][d]:
+						continue
+					var delta := points[c]-points[d]
+					if delta.x!=0 or delta.z!=0 or absf(absf(delta.y)-0.021)>0.0001:
+						continue
+					var middle := (points[c]+points[d])*0.5
+					var t := line.dot(middle-points[a])/line.length_squared()
+					var join := points[a]+line*t
+					if t<=0.05 or t>=0.95 or middle.distance_to(join)>minf(0.9,0.12*line.length()):
+						continue
+					points[c] = join
+					points[d] = join
+					unique.erase(c)
+					unique.erase(d)
+					break
+
+# At the fields in Canada, three short edges face one or two longer
+# ones. Walk only open edges that progress along the same narrow strip.
+static func _chain(path: Array, end: int, axis: Vector3, length: float, borders: Dictionary,
+		points: PackedVector3Array, limit: int, results: Array) -> void:
+	var start := points[path[0]]
+	var previous := (points[path[-1]]-start).dot(axis)
+	for next: int in borders[path[-1]]:
+		if next==end:
+			results.append(path+[end])
+			continue
+		if path.size()>=limit:
+			continue
+		var delta := points[next]-start
+		var along := delta.dot(axis)
+		if along<=previous or along>=length or (delta-axis*along).length()>minf(0.6,0.04*length):
+			continue
+		_chain(path+[next],end,axis,length,borders,points,limit,results)
+
+static func _strips(borders: Dictionary, edges: Dictionary, used: Dictionary, points: PackedVector3Array,
+		coords: PackedVector2Array, solid: PackedInt32Array) -> int:
+	var added := 0
+	for a: int in borders:
+		for b: int in borders[a]:
+			for c: int in borders[b]:
+				if c==a:
+					continue
+				for d: int in borders[c]:
+					if d<=a or d==b or borders[a].has(c) or borders[b].has(d):
+						continue
+					var length := points[a].distance_to(points[d])
+					if length<1:
+						continue
+					var axis := (points[d]-points[a])/length
+					if (points[b]-points[a]).dot(axis)<=0 or (points[c]-points[b]).dot(axis)<=0:
+						continue
+					var paths := []
+					_chain([a],d,axis,length,borders,points,3,paths)
+					if not paths.has([a,b,c,d]):
+						continue
+					for path: Array in paths:
+						if path.size()>3 or b in path or c in path:
+							continue
+						var ring := [a,b,c,d]
+						if path.size()==3:
+							ring.append(path[1])
+						var keys := []
+						var longest := 0.0
+						var edge := -1
+						for j in ring.size():
+							var x: int = ring[j-1]
+							var y: int = ring[j]
+							var key := Vector2i(mini(x,y),maxi(x,y))
+							if used.has(key) or borders[x][y] in ring:
+								break
+							keys.append(key)
+							var dist := points[x].distance_squared_to(points[y])
+							if dist>longest:
+								longest = dist
+								edge = edges[key]
+						if keys.size()!=ring.size():
+							continue
+						var end := edge-edge%3+(edge+1)%3
+						var along := points[end]-points[edge]
+						# Join the three short segments to the opposing vertex.
+						var tip: int = ring[-1]
+						for j in range(ring.size()-2):
+							for id: int in [tip,ring[j],ring[j+1]]:
+								var t := clampf(along.dot(points[id]-points[edge])/longest,0,1)
+								solid.append(points.size())
+								points.append(points[id])
+								coords.append(coords[edge].lerp(coords[end],t))
+							added += 1
+						for key in keys:
+							used[key] = true
+	return added
+
 # Join three unmatched edges only when the missing face is a narrow seam.
 # Reuse the longest edge's UVs. No changes to SRF, jumps or road barriers.
 static func seal(arrays: Array, solid: PackedInt32Array) -> int:
@@ -115,6 +221,7 @@ static func seal(arrays: Array, solid: PackedInt32Array) -> int:
 	var coords: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	var sides: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
 	var vertex := {}
+	var unique := {}
 	var edges := {}
 	for i in range(0,points.size(),3):
 		if points[i]==points[i+1] or points[i]==points[i+2] or points[i+1]==points[i+2]:
@@ -123,12 +230,16 @@ static func seal(arrays: Array, solid: PackedInt32Array) -> int:
 			var p := points[i+j]
 			if not vertex.has(p):
 				vertex[p] = i+j
+				unique[i+j] = true
+			else:
+				unique.erase(vertex[p])
 		for j in 3:
 			var a: int = vertex[points[i+j]]
 			var b: int = vertex[points[i+(j+1)%3]]
 			var key := Vector2i(mini(a,b),maxi(a,b))
 			edges[key] = -1 if edges.has(key) else i+j
 	var links := {}
+	var borders := {}
 	for key: Vector2i in edges:
 		var id: int = edges[key]
 		if id<0 or coords[id].x<0 or sides[id]!=Vector2.ZERO:
@@ -139,6 +250,14 @@ static func seal(arrays: Array, solid: PackedInt32Array) -> int:
 		if not links.has(key.x):
 			links[key.x] = []
 		links[key.x].append(key.y)
+		var opposite_id: int = vertex[points[id-id%3+(id+2)%3]]
+		if not borders.has(key.x):
+			borders[key.x] = {}
+		if not borders.has(key.y):
+			borders[key.y] = {}
+		borders[key.x][key.y] = opposite_id
+		borders[key.y][key.x] = opposite_id
+	_align_tips(points,borders,unique)
 	var added := 0
 	var used := {}
 	for a: int in links:
@@ -175,6 +294,7 @@ static func seal(arrays: Array, solid: PackedInt32Array) -> int:
 				for key: Vector2i in ring:
 					used[key] = true
 				added += 1
+	added += _strips(borders,edges,used,points,coords,solid)
 	sides.resize(points.size())
 	arrays[Mesh.ARRAY_TEX_UV2] = sides
 	arrays[Mesh.ARRAY_VERTEX] = points
@@ -213,6 +333,18 @@ func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, 
 	var arrays := node.mesh.surface_get_arrays(0)
 	if terrain:
 		arrays[Mesh.ARRAY_TEX_UV2] = sign_normals(arrays[Mesh.ARRAY_VERTEX],node.transform,mirrored)
+	var actor := node.get_parent() as Moving
+	if traffic and actor and actor.tractor:
+		# Omit just the collision plate. Flat tyre tread triangles stay opaque.
+		var tractor_mesh := ArrayMesh.new()
+		var indices := PackedInt32Array()
+		for i in 118*3:
+			if i<58*3 or i>=60*3:
+				indices.append(i)
+		arrays[Mesh.ARRAY_INDEX] = indices
+		tractor_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+		node.mesh = tractor_mesh
+		return
 	if traffic:
 		# Broad, flat contact polygons below the train and road traffic
 		# have only one UV each. Keep the full mesh for collisions.
@@ -249,7 +381,6 @@ func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, 
 		dest.append(3*i+2)
 	if terrain:
 		node.set_meta("seams",seal(arrays,solid))
-	var actor := node.get_parent() as Moving
 	if actor and actor.kind==300 and count==74 and ids.size()==20 and _skirt(arrays[Mesh.ARRAY_VERTEX],solid):
 		node.set_instance_shader_parameter("opaque_skirt",true)
 	var split := ArrayMesh.new()
