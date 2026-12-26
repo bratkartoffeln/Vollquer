@@ -1,8 +1,12 @@
 extends RefCounted
 ## Six places on the grid, with kinematic rivals using the imported AI ratings.
+const Contact = preload("contact.gd")
+const Car = preload("../drive/kiesel.gd")
 const Fleet = preload("fleet.gd")
 const Level = preload("level.gd")
 const Line = preload("racing_line.gd")
+var bodies: Array[Contact.Body] = []
+var lateral := PackedFloat32Array([0])
 var line: Line
 var order: Array[int] = [0]
 var models: Array[int] = []
@@ -33,6 +37,7 @@ static func vehicle(fleet: Fleet, slot: int, ghost := false) -> Node3D:
 func setup(level: Level, fleet: Fleet, player: int, solo: bool) -> void:
 	line = Line.new(level.route)
 	models.append(player)
+	bodies.append(Contact.Body.new(fleet.footprint(player),fleet.spec(player).kg))
 	cars.append(null)
 	if solo:
 		return
@@ -53,6 +58,8 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool) -> void:
 		level.add_child(rival)
 		cars.append(rival)
 		models.append(id)
+		bodies.append(Contact.Body.new(fleet.footprint(id),fleet.spec(id).kg))
+		lateral.append(0)
 		order.append(i)
 		progress.append(-1.0-8.5*floorf(i/2.0))
 		speed.append(0)
@@ -60,11 +67,12 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool) -> void:
 		delay.append(0)
 		guard.append(0)
 		rival.transform = line.pose(progress[i],lane[i])
+		bodies[i].pose = rival.transform
 
 func rating(i: int, key: int) -> float:
 	return 0.65 if profiles.is_empty() else profiles[(i-1)*6+key]
 
-func advance(dt: float, level: Level, car: RigidBody3D, difficulty: int, obstacles: bool, pursuit: bool) -> void:
+func advance(dt: float, level: Level, car: Car, difficulty: int, obstacles: bool, pursuit: bool) -> void:
 	progress[0] = line.project(car.position,progress[0])
 	var now := level.clock
 	for i in order:
@@ -85,7 +93,7 @@ func advance(dt: float, level: Level, car: RigidBody3D, difficulty: int, obstacl
 			target += 8
 		var offset := 2.3*sin(now*0.68+i*4.0)
 		for j in order:
-			if j == i:
+			if j == i or (j and not cars[j].visible) or (not j and (not car.visible or car.freeze)):
 				continue
 			var gap := fposmod(progress[j]-d,line.length)
 			if gap < 12:
@@ -93,7 +101,9 @@ func advance(dt: float, level: Level, car: RigidBody3D, difficulty: int, obstacl
 				offset = -2.6 if other>0 else 2.6
 				if absf(other-lane[i]) < 2.1 and gap < 6.5:
 					target *= 1-0.72*rating(i,5)
-		lane[i] = move_toward(lane[i],offset,dt*(2+3*rating(i,1)))
+		var target_side := clampf((offset-lane[i])*4,-2-3*rating(i,1),2+3*rating(i,1))
+		lateral[i] = move_toward(lateral[i],target_side,dt*22)
+		lane[i] = clampf(lane[i]+dt*lateral[i],-3.5,3.5)
 		speed[i] = move_toward(speed[i],target,dt*(10+14*rating(i,0)))
 		progress[i] += speed[i]*dt
 		node.transform = line.pose(progress[i],lane[i])
@@ -105,21 +115,14 @@ func advance(dt: float, level: Level, car: RigidBody3D, difficulty: int, obstacl
 			for actor in level.actors:
 				if actor.kind not in [300,302,303,304,357] or actor.position.distance_squared_to(node.position)>1600:
 					continue
-				var axis := node.basis.z*1.7
-				if actor.overlaps(actor.to_local(node.position+axis),actor.to_local(node.position-axis),0.9):
+				if actor.touches(node.transform,bodies[i].bounds):
 					node.hide()
 					delay[i] = 1.25
 					guard[i] = 3.2
 					speed[i] = 0
+					lateral[i] = 0
 					break
-		if node.visible and car.visible and not car.freeze:
-			var rel := car.position-node.position
-			if absf(rel.y)<1.9 and absf(rel.dot(node.basis.x))<1.9 and absf(rel.dot(node.basis.z))<3.6:
-				var side := 1 if rel.dot(node.basis.x)>0 else -1
-				car.linear_velocity += node.basis.x*side*(2.5+rating(i,1))
-				speed[i] *= 0.82
-				lane[i] = clampf(lane[i]-side,-2.8,2.8)
-				guard[i] = 0.48
+	_collide(car)
 	order.sort_custom(func(a,b): return progress[a]>progress[b])
 	if pursuit and order.size()>1:
 		if progress[order[0]] >= (cutoff+1)*line.length:
@@ -130,3 +133,41 @@ func advance(dt: float, level: Level, car: RigidBody3D, difficulty: int, obstacl
 			else:
 				eliminated = true
 		bomb = order.back() if order.size()>1 else -1
+
+func _collide(car: Car) -> void:
+	if order.size() < 2:
+		return
+	bodies[0].read_player(car,car.height)
+	for i in range(1,cars.size()):
+		var body := bodies[i]
+		var node := cars[i]
+		body.active = node.visible and delay[i] <= 0
+		body.pose = node.transform
+		body.velocity = -node.basis.z*speed[i]+node.basis.x*lateral[i]
+	var player_hit := false
+	# Reproject the kinematic cars after each pass. On a bend, advancing a
+	# car along its lane changes the contact axes for the next pair.
+	for iteration in 4:
+		var changed := 0
+		for i in bodies.size():
+			for j in range(i+1,bodies.size()):
+				if Contact.resolve(bodies[i],bodies[j]):
+					changed |= (1<<i)|(1<<j)
+		if not changed:
+			break
+		if changed & 1:
+			player_hit = true
+		for i in range(1,bodies.size()):
+			if not (changed & (1<<i)):
+				continue
+			var node := cars[i]
+			var body := bodies[i]
+			var delta := body.pose.origin-node.position
+			progress[i] -= delta.dot(node.basis.z)
+			lane[i] = clampf(lane[i]+delta.dot(node.basis.x),-3.5,3.5)
+			node.transform = line.pose(progress[i],lane[i])
+			body.pose = node.transform
+			speed[i] = -body.velocity.dot(node.basis.z)
+			lateral[i] = body.velocity.dot(node.basis.x)
+	if player_hit:
+		bodies[0].write_player(car,car.height)

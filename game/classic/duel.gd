@@ -12,7 +12,7 @@ var others: Array[Node3D] = []
 var overlay := Control.new()
 var winner := -1
 var paused := false
-var cooldown := 0.0
+const Contact = preload("../tracks/contact.gd")
 var options := [0,0,1,3,true]
 
 func _ready() -> void:
@@ -66,7 +66,6 @@ func _sync() -> void:
 func _physics_process(dt: float) -> void:
 	if players.size()!=2 or paused or winner>=0:
 		return
-	_sync()
 	overlay.queue_redraw()
 	for i in 2:
 		if players[i].race.state==Race.RESULTS:
@@ -79,19 +78,16 @@ func _physics_process(dt: float) -> void:
 				player.car.freeze = true
 				_quiet(player)
 			return
-	cooldown -= dt
 	var a := players[0].car
 	var b := players[1].car
-	if cooldown>0 or a.freeze or b.freeze or not a.visible or not b.visible:
-		return
-	var diff := b.position-a.position
-	var local := diff*a.basis
-	if absf(local.x)<2.1 and absf(local.z)<3.9 and absf(local.y)<1.8:
-		var normal := diff.slide(Vector3.UP).normalized()
-		var push := clampf((a.linear_velocity-b.linear_velocity).dot(normal)*0.45,2,9)
-		a.linear_velocity -= normal*push
-		b.linear_velocity += normal*push
-		cooldown = 0.28
+	var first := players[0].race.field.bodies[0]
+	var second := players[1].race.field.bodies[0]
+	first.read_player(a,a.height)
+	second.read_player(b,b.height)
+	if Contact.resolve(first,second):
+		first.write_player(a,a.height)
+		second.write_player(b,b.height)
+	_sync()
 
 func _quiet(player: Drive) -> void:
 	if player.fx:

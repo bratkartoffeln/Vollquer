@@ -106,6 +106,18 @@ func load_file() -> bool:
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	return true
 
+# Relative to the point on the road below the axle origin, just like field.vehicle.
+func footprint(i: int) -> AABB:
+	var base := i*5
+	var box := meshes[base].get_aabb()
+	box.position += offsets[base]
+	for j in range(base+1,base+5):
+		var wheel := meshes[j].get_aabb()
+		wheel.position += offsets[j]
+		box = box.merge(wheel)
+	box.position.y += spec(i).radius
+	return box
+
 func spec(i: int) -> Dictionary:
 	var n := i*5
 	var width := (offsets[n+2].x-offsets[n+1].x+offsets[n+4].x-offsets[n+3].x)*0.5

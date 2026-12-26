@@ -23,6 +23,8 @@ var fleet := Fleet.new()
 var imported := false
 var safe := 0
 var air := 0.0
+var footprint := AABB()
+var tipped := 0.0
 var overview := false
 var inspect_car := false
 var orbit := 0.0
@@ -136,6 +138,11 @@ func spawn(i: int) -> void:
 		fx.poses.clear()
 	car = Car.new()
 	car.setup(Car.EASY,stock)
+	if model >= 3:
+		footprint = fleet.footprint(model-3)
+	else:
+		var size := Vector3(car.track_width+0.16,1.3,stock.wheelbase_m+1.27)
+		footprint = AABB(Vector3(-size.x*0.5,0,-size.z*0.5),size)
 	car.systems = Systems.new()
 	car.systems.arcade = true
 	car.systems.energy = 100
@@ -169,6 +176,7 @@ func _inspect() -> void:
 		camera.ground_y = car.position.y-car.height
 
 func restore() -> void:
+	tipped = 0
 	snow = null
 	flipping = false
 	weather.flip = false
@@ -315,6 +323,31 @@ func _flip(dt: float) -> void:
 		air = 0
 		hud.info = ""
 
+# Wheel rays can point sideways after hitting a rail. Check the actual SRF
+# collision surfaces below the chassis before treating lost contact as a fall.
+func _fell(dt: float) -> bool:
+	tipped = tipped+dt if car.global_basis.y.y < 0.35 else 0.0
+	if air < 1.4 and tipped < 0.3:
+		return false
+	var space := get_world_3d().direct_space_state
+	var probes := [car.position]
+	for wheel in car.wheels:
+		probes.append(wheel.global_position)
+	for point: Vector3 in probes:
+		var ray := PhysicsRayQueryParameters3D.create(point+Vector3.UP*0.45,point-Vector3.UP*32,1)
+		var road := space.intersect_ray(ray)
+		if road.is_empty():
+			continue
+		# A long jump can still land. Only right a car close to the pavement.
+		if car.position.y-road.position.y < 2.8 and (tipped >= 0.3 or car.linear_velocity.length() < 1):
+			var yaw := level.nearest_frame(road.position).basis.get_euler().y
+			car.reset_at(road.position+Vector3.UP*(car.height+0.18),0,yaw)
+			car.systems.shield_until = car.systems.tick+72
+			tipped = 0
+			air = 0
+		return false
+	return air >= 1.4 and car.linear_velocity.y <= 0
+
 func _physics_process(dt: float) -> void:
 	if not car:
 		return
@@ -343,7 +376,7 @@ func _physics_process(dt: float) -> void:
 	for actor in level.actors:
 		actor.move(level.clock,dt)
 		if (weather.enabled or actor.kind < 200) and vulnerable and not flipping and not snow and not s.wrecked and s.tick >= s.shield_until:
-			if actor.contact(car,absf(car.wheels[0].position.z)+0.6) and actor.kind in [304,357] and actor.route.size() > 1:
+			if actor.contact(car,footprint) and actor.kind in [304,357] and actor.route.size() > 1:
 				_stunt(actor)
 	if flipping:
 		_flip(dt)
@@ -373,7 +406,7 @@ func _physics_process(dt: float) -> void:
 			if distance < best:
 				best = distance
 				safe = i
-	if car.visible and (s.wrecked or air > 1.4 or car.global_basis.y.y < 0):
+	if car.visible and (s.wrecked or _fell(dt)):
 		s.explode(car.position)
 		car.hide()
 		car.freeze = true

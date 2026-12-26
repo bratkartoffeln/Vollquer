@@ -180,6 +180,10 @@ def dynamic_part(files, i, kind, start, faces, poses):
     # Some hazards mark only a few triangles for contact (e.g. the aircraft).
     # In that case put these faces first in the object's private mesh range.
     marked = sum(face[0] >> 16 == kind for face in faces)
+    # Distinguish purely decorative traffic from a fully marked solid.
+    # Both previously had a zero-length prefix of marked triangles.
+    if not marked and kind in (300, 302):
+        kind |= 0x80000000
     if marked == len(faces):
         marked = 0
     elif marked:
