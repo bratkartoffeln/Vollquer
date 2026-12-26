@@ -25,22 +25,6 @@ def edge_key(a, b):
     return tuple(sorted(tuple(round(x*1000) for x in p) for p in (a, b)))
 
 
-def restart_center(vertices, faces):
-    """Mean of all eligible triangle corners, including repeated vertices.
-
-    The game adds 25600 horizontally before integer division. This matters
-    for rounding negative coordinates.
-    """
-    corners = [vertices[n] for face in faces if face[0] >> 16 < 40 for n in face[1:4]]
-    if not corners:
-        return None
-    result = []
-    for axis, scale, shift in ((0, levels.XZ, 25600), (1, levels.Y, 0), (2, levels.XZ, 25600)):
-        total = sum(round(p[axis]/scale)+shift for p in corners)
-        result.append(round((math.trunc(total/len(corners))-shift)*scale, 3))
-    return result
-
-
 def road_data(files):
     parts = [(k, g, v, list(f)) for k, g, v, f in levels.sections(files)]
     refs = levels.surface_refs(files, parts)
@@ -58,7 +42,7 @@ def road_data(files):
     candidates = {}
     for j, (section, _) in enumerate(gates):
         target = gates[j+2 if j+2<len(gates) else 0][0]
-        candidates[section] = dict(section=target, at=restart_center(*parts[target][2:]))
+        candidates[section] = dict(section=target, at=levels.restart_center(*parts[target][2:]))
     return triangles, neighbors, gates, candidates
 
 
@@ -148,7 +132,7 @@ def analyze(index, source, output):
         items.append(edge)
     items.sort(key=lambda e: e["m"])
     # The import already contains the paired takeoff and landing points.
-    with (output.parent/(name+".vqt")).open("rb") as stream:
+    with (levels.OUTPUT/(name+".vqt")).open("rb") as stream:
         _, _, _, _, _, resets, jumps = struct.unpack("<4s6I", stream.read(28))
         start = struct.unpack("<4f", stream.read(16))
         stream.seek(28+resets*16)
@@ -178,25 +162,31 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--godot", type=Path, help="Fahrten mit Godot 4.8 erneut durchführen")
     parser.add_argument("--source", type=Path, default=ROOT/"build/ignition/Original")
+    parser.add_argument("--output", type=Path, default=OUT)
+    parser.add_argument("--baseline", type=Path, help="Schräge Anfahrten der früheren Messung wiederholen")
     args = parser.parse_args()
-    OUT.mkdir(parents=True, exist_ok=True)
+    output = args.output.resolve()
+    if args.baseline and args.baseline.resolve() == output:
+        parser.error("Frühere Messung und Ausgabe brauchen getrennte Ordner")
+    output.mkdir(parents=True, exist_ok=True)
     maps = []
     for i in range(len(levels.TRACKS)):
         if args.godot:
             for slot in MODELS:
+                baseline = [str(args.baseline.resolve()/f"{i}-{slot}.json")] if args.baseline else []
                 subprocess.run([str(args.godot), "--headless", "--path", str(ROOT/"game"),
                                 "--fixed-fps", "15", "--script", "tests/edges.gd", "--",
-                                str(i), str(OUT/f"{i}-{slot}.json"), str(slot)], check=True)
-        maps.append(analyze(i, args.source, OUT))
+                                str(i), str(output/f"{i}-{slot}.json"), str(slot), *baseline], check=True)
+        maps.append(analyze(i, args.source, output))
     if args.godot:
         subprocess.run([str(args.godot), "--headless", "--path", str(ROOT/"game"),
                         "--fixed-fps", "15", "--script", "tests/edges.gd", "--",
-                        "--targets", str(OUT)], check=True)
-    check_targets(maps, OUT)
+                        "--targets", str(output)], check=True)
+    check_targets(maps, output)
     template = Path(__file__).with_name("edges.html").read_text()
     payload = json.dumps(maps, separators=(",", ":"), allow_nan=False).replace("<", "\\u003c")
-    (OUT/"index.html").write_text(template.replace("/*DATA*/[]", payload))
-    print(OUT/"index.html")
+    (output/"index.html").write_text(template.replace("/*DATA*/[]", payload))
+    print(output/"index.html")
 
 
 if __name__ == "__main__":

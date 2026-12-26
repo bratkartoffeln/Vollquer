@@ -56,6 +56,25 @@ class LevelTests(unittest.TestCase):
         self.assertEqual(len(data), offset + 1024*256*4)
         self.assertEqual(data[offset:offset+8], bytes([20, 40, 60, 255, 0, 0, 0, 0]))
 
+    def test_roadside_uses_srf_on_same_deck(self):
+        a, b, inside = (0, 0, 0), (10, 0, 0), (0, 0, 1)
+        def face(code, y):
+            return (-10, 20, -3, 0, (code, (-10, y, -0.3), (20, y, -0.3), (5, y, -3)))
+        for code in (80, 90):
+            self.assertTrue(importer.contact_edge(a, b, inside, set(), [], [face(code, 0.1)]))
+            self.assertFalse(importer.contact_edge(a, b, inside, set(), [], [face(code, -5)]))
+            self.assertFalse(importer.contact_edge(a, b, inside, set(), [], [face(code, 1), face(1, 0)]))
+        for code in (79, 110, 131):
+            self.assertFalse(importer.contact_edge(a, b, inside, set(), [], [face(code, 0)]))
+
+    def test_crossing_and_conditional_walls(self):
+        a, b, inside = (0, 0, 0), (10, 0, 0), (0, 0, 1)
+        def crossing(y):
+            return [(1, (5, y, -1)), (2, (5, y, 1))]
+        self.assertFalse(importer.contact_edge(a, b, inside, {80}, crossing(0), []))
+        self.assertTrue(importer.contact_edge(a, b, inside, {90}, crossing(5), []))
+        self.assertFalse(importer.contact_edge(a, b, inside, {90, 110}, [], []))
+
     def test_bad_geometry(self):
         for part in importer.PARTS:
             with self.subTest(part=part), self.assertRaises((ValueError, struct.error)):

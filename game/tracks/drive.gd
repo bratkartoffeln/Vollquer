@@ -25,6 +25,8 @@ var model := 0
 var fleet := Fleet.new()
 var imported := false
 var safe := 0
+var last_contact := Vector3.INF
+var restored_at := Vector3.ZERO
 var air := 0.0
 var footprint := AABB()
 var tipped := 0.0
@@ -182,7 +184,7 @@ func _inspect() -> void:
 		camera.reset(car.rotation.y)
 		camera.ground_y = car.position.y-car.height
 
-func restore() -> void:
+func restore(after_crash := false) -> void:
 	tipped = 0
 	snow = null
 	flipping = false
@@ -194,6 +196,13 @@ func restore() -> void:
 	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	var point := level.points[safe]
 	var yaw := level.angles[safe]
+	if after_crash:
+		var pose = level.recovery(level.sector_at(last_contact))
+		if pose != null:
+			point = pose.origin
+			yaw = pose.basis.get_euler().y
+	last_contact = Vector3.INF
+	restored_at = point
 	car.freeze = false
 	car.show()
 	car.reset_at(point+Vector3.UP*(car.height+0.16),0,yaw)
@@ -431,7 +440,12 @@ func _physics_process(dt: float) -> void:
 		return
 	var grounded := car.contacts >= 2
 	air = 0.0 if grounded else air+dt
-	if grounded and s.tick % 12 == 0:
+	if grounded and car.visible and not s.wrecked:
+		for wheel in car.wheels:
+			if wheel.is_colliding() and wheel.get_collision_normal().y > 0.45:
+				last_contact = wheel.get_collision_point()
+				break
+	if grounded and car.visible and s.tick % 12 == 0:
 		var best := 18.0*18.0
 		for i in level.points.size():
 			var distance := car.position.distance_squared_to(level.points[i])
@@ -448,7 +462,7 @@ func _physics_process(dt: float) -> void:
 		if not hud.panel.sheet:
 			blast.show_at(0,elapsed,s.crash_position,camera.ground_y)
 		if elapsed >= Systems.CRASH:
-			restore()
+			restore(true)
 		return
 	if grounded:
 		_launch()

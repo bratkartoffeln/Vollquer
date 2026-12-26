@@ -140,6 +140,8 @@ func course(level: Level, title: String) -> void:
 	marker(level,"Start",level.points[0],level.angles[0])
 	curve(level,"ResetPoints",level.points)
 	curve(level,"RacingLine",level.route)
+	if not level.centers.is_empty():
+		curve(level,"Recovery",level.centers)
 	var jumps := Node3D.new()
 	jumps.name = "Jumps"
 	level.add_child(jumps)

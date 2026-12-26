@@ -1,6 +1,6 @@
 extends "res://tests/course.gd"
 ## Probe the actual playable course, including its ramps, rail contacts and recovery.
-## Usage: --script tests/edges.gd -- COURSE_INDEX RESULT.json [CAR_SLOT]
+## Usage: --script tests/edges.gd -- COURSE_INDEX RESULT.json [CAR_SLOT] [BASELINE.json]
 const Drive = preload("../tracks/drive.gd")
 const Level = preload("../tracks/level.gd")
 const Fleet = preload("../tracks/fleet.gd")
@@ -8,6 +8,9 @@ var drive: Drive
 
 func coords(p: Vector3) -> Array:
 	return [snappedf(p.x,0.001),snappedf(p.y,0.001),snappedf(p.z,0.001)]
+
+func edge_id(a: Array, b: Array) -> Array:
+	return [Vector3(a[0],a[1],a[2]),Vector3(b[0],b[1],b[2])]
 
 func cast(a: Vector3, b: Vector3, mask := 1) -> Dictionary:
 	return drive.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a,b,mask))
@@ -89,9 +92,9 @@ func trial(a: Vector3, b: Vector3, outward: Vector3, angle: float, speed: float)
 			row.result = "fall" if crossed and fall and last.distance_to(p)<6 else "remote"
 			row.last = coords(last)
 			row.drop = snappedf(last.y-s.crash_position.y,0.1)
-			row.reset = coords(drive.level.points[drive.safe])
 			for i in 145:
 				await physics_frame
+			row.reset = coords(drive.restored_at)
 			row.recovered = car.visible and car.contacts>=2 and s.explosions==explosions+1
 			return row
 		if tick>=58 and air==0 and car.contacts>=3:
@@ -210,13 +213,24 @@ func run() -> void:
 	drive.weather.enabled = false
 	for i in 10:
 		await physics_frame
+	# Replay the same oblique approaches even where a new barrier now exists.
+	var extra := {}
+	if args.size()>3:
+		var baseline = JSON.parse_string(FileAccess.get_file_as_string(args[3]))
+		if not baseline is Dictionary or baseline.track!=Level.FILES[index] or baseline.model!=Fleet.NAMES[slot]:
+			quit(1)
+			return
+		for old in baseline.edges:
+			if not old.rail:
+				extra[edge_id(old.a,old.b)] = true
 	var edges := boundaries()
 	var results := []
 	var counts := {}
 	var bad := 0
 	for edge: Array in edges:
 		var row := {"a":coords(edge[0]),"b":coords(edge[1]),"rail":edge[3],"trials":[]}
-		for angle: int in ([0] if edge[3] else [0,-45,45]):
+		var oblique: bool = not edge[3] or extra.has(edge_id(row.a,row.b))
+		for angle: int in ([0,-45,45] if oblique else [0]):
 			var test := await trial(edge[0],edge[1],edge[2],angle,20)
 			row.trials.append(test)
 			counts[test.result] = counts.get(test.result,0)+1
