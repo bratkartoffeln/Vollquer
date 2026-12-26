@@ -100,10 +100,28 @@ func tyres(motor: Handling, road: Vector3, heading: float, speed: float, dt: flo
 	if motor.road_phase>=1-1e-8:
 		motor.road_phase = maxf(0,motor.road_phase-floorf(motor.road_phase+1e-8))
 		var deck := upper
-		measure(road+Vector3.UP*(5*UNIT),heading,1+absf(speed)*3.6/220)
+		var kmh := absf(speed)*3.6
+		var scale := 1+kmh/220
+		var compact := measure(road+Vector3.UP*(5*UNIT),heading,scale)
 		upper = deck
 		motor.read_road(codes)
+		if not motor.cpu:
+			# A barrier or a road on another level must not tilt the car.
+			var heights := elevations.duplicate()
+			for i in 4:
+				if codes[i]<0 or codes[i]>=80 or absf(heights[i]-road.y)>height_range(kmh):
+					heights[i] = road.y
+			motor.grade = angles(heights,scale*0.5 if compact else scale,compact,motor.grade)
 	motor.road_phase += dt/STEP
+
+func angles(heights: PackedFloat64Array, scale: float, compact: bool, prior: Vector2) -> Vector2:
+	# Windows 0x425b79. Speed extends the longitudinal baseline only.
+	var longitudinal := (heights[0]+heights[1]-heights[2]-heights[3])*0.5
+	var lateral := (heights[0]+heights[3]-heights[1]-heights[2])*0.5
+	var length := maxf(0.001,(corners[0].z-corners[3].z)*scale)
+	var width := maxf(0.001,(corners[1].x-corners[0].x)*(0.5 if compact else 1.0))
+	return Vector2(move_toward(prior.x,asin(clampf(longitudinal*0.045/(UNIT*length),-0.95,0.95)),0.1),
+			move_toward(prior.y,asin(0.6*clampf(lateral*0.045/(UNIT*width),-0.95,0.95)),0.1))
 
 func _probe(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, kmh: float, landing_y := -INF) -> bool:
 	var heights := PackedFloat64Array([0,0,0,0])
@@ -154,13 +172,9 @@ func _probe(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, kmh: 
 		ground = y
 		return is_finite(y)
 	if is_finite(y):
-		# Angles in the original use unscaled map heights.
-		var longitudinal := (heights[0]+heights[1]-heights[2]-heights[3])*0.5
-		var lateral := (heights[0]+heights[3]-heights[1]-heights[2])*0.5
-		var length := maxf(0.001,(corners[0].z-corners[3].z)*scale)
-		var width := maxf(0.001,(corners[1].x-corners[0].x)*(0.5 if compact else 1.0))
-		pitch = move_toward(pitch,asin(clampf(longitudinal*0.045/(UNIT*length),-0.95,0.95)),0.1)
-		bank = move_toward(bank,asin(0.6*clampf(lateral*0.045/(UNIT*width),-0.95,0.95)),0.1)
+		var grade := angles(heights,scale,compact,Vector2(pitch,bank))
+		pitch = grade.x
+		bank = grade.y
 	if invalid==15 or not is_finite(y):
 		return false
 	if not is_finite(ground):

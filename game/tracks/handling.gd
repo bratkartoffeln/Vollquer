@@ -22,6 +22,7 @@ var curves: Array[PackedInt32Array] = []
 var road_mean := 0.4
 var rear_code := -1
 var road_phase := 1.0
+var grade := Vector2.ZERO # Pitch and bank, measured in the original map units.
 var class_speed := 1.3
 var class_grip := 1.3
 var steering_rows := PackedVector3Array()
@@ -40,7 +41,7 @@ func add_steering(row: Vector3) -> bool:
 func steer(dt: float, input: float, speed: float, surface: float) -> void:
 	var settings := steering_rows[slot] if not steering_rows.is_empty() else Vector3(40,90,10)
 	var gain := 0.3+maxf(0,settings.x-absf(speed)*3.6)/settings.y
-	var target := clampf(input*gain*5/maxf(0.01,surface),-1.45,1.45)
+	var target := input*gain*5/maxf(0.01,surface)
 	var delay := settings.z*0.5 if target==0 else settings.z
 	# Synchronise with the next 36 Hz engine sample. The visible front
 	# wheels use their own response, independent of the effective angle.
@@ -52,11 +53,33 @@ func steer(dt: float, input: float, speed: float, surface: float) -> void:
 		pending_angle += (target-pending_angle)/delay
 		wheel_display = lerpf(wheel_display,input,0.1)
 
-func yaw_rate(dt: float, current: float, speed: float, traction: float) -> float:
-	var desired := -tan(lock_angle)*speed/steering_length
-	# Two 1/72 s steps per control sample and a fixed yaw inertia.
-	var rate := traction*rows[slot][1]/8000.0*3
-	return move_toward(current,desired,dt*rate)
+# Windows 0x40e560. Vertical load affects both the available tyre
+# force and the rate at which the chassis can change its spin.
+func traction(surface: float) -> float:
+	return longitudinal(surface)*9.81*cos(grade.x)*cos(grade.y)
+
+# XZ carry planar velocity in m/s, Y carries the new yaw rate in rad/s.
+# Resolve gravity in the new heading. Locked wheels oppose the previous
+# direction of motion, rolling tyres cancel slip across the new heading.
+func motion(dt: float, velocity: Vector3, forward: Vector3, spin: float, drive: float,
+		limit: float, locked: bool, surface: float, braking := 1.0) -> Vector3:
+	var desired := velocity.dot(forward.cross(Vector3.UP))*0.2 if locked else \
+			-tan(lock_angle)*velocity.dot(forward)/steering_length
+	var change := limit*rows[slot][1]/8000.0*(2 if locked else 3)
+	var yaw := move_toward(spin,desired,dt*change)
+	var nose := forward.rotated(Vector3.UP,yaw*dt)
+	var side := nose.cross(Vector3.UP)
+	var gravity := 9.81 if surface>0.4 else 39.24
+	var slope := (nose*sin(grade.x)+side*sin(grade.y))*gravity
+	var budget := limit*class_grip*dt
+	var result: Vector3
+	if locked:
+		result = velocity.move_toward(Vector3.ZERO,budget*braking)+slope*dt
+	else:
+		result = velocity+(slope+nose*minf(drive,limit))*dt
+		result -= side*clampf(result.dot(side),-budget,budget)
+	result.y = yaw
+	return result
 
 func set_rivals(values: PackedFloat32Array) -> bool:
 	if values.size()!=25 or values[0]<1 or values[0]>1000:
@@ -271,6 +294,7 @@ func reset() -> void:
 	road_mean = 0.4
 	rear_code = -1
 	road_phase = 1.0
+	grade = Vector2.ZERO
 	engine_phase = 0
 	engine_load = 0
 	dial = 0
@@ -301,7 +325,8 @@ func advance(dt: float, speed: float, gas: float, upright := true) -> float:
 		if gas==0:
 			pull = -500.0*speed/rows[slot][1]
 		elif gas<0 and speed>0:
-			pull = lerpf(pull,-100000.0/rows[slot][1],0.2)
+			# 0x442a50. Reverse selected while still rolling forward.
+			pull = lerpf(pull,-25000.0/rows[slot][1],0.2)
 		else:
 			pull = lerpf(pull,gas*acceleration(speed,gear==2,gas<0,true),0.2)
 	return pull if gas!=0 else 0
