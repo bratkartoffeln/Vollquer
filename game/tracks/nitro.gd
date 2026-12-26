@@ -24,19 +24,22 @@ static func pipe(radius: float, height: float) -> CylinderMesh:
 	tube.height = height
 	return tube
 
+static func add_stacks(shell: Node3D) -> PackedVector3Array:
+	# A pair of low-poly stacks directly behind the 49-unit wide cab.
+	# Their height above the roof is estimated from the vehicle silhouette.
+	var mouths := PackedVector3Array()
+	for side in [-1,1]:
+		var top := Vector3(22*side,45,33)*UNIT
+		mouths.append(top)
+		part(shell,pipe(0.115,2.25),top-Vector3.UP*1.125,Color("888b90"))
+		part(shell,pipe(0.145,1.14),top-Vector3.UP*1.46,Color("555963"))
+		part(shell,pipe(0.135,0.12),top-Vector3.UP*0.06,Color("d9dce2"))
+		part(shell,pipe(0.098,0.018),top,Color("141318"))
+	return mouths
+
 static func attach(shell: MeshInstance3D, slot: int) -> void:
 	if slot==8:
-		# A pair of low-poly stacks directly behind the 49-unit wide cab.
-		# Their height above the roof is estimated from the vehicle silhouette.
-		var mouths := PackedVector3Array()
-		for side in [-1,1]:
-			var top := Vector3(22*side,45,33)*UNIT
-			mouths.append(top)
-			part(shell,pipe(0.115,2.25),top-Vector3.UP*1.125,Color("888b90"))
-			part(shell,pipe(0.145,1.14),top-Vector3.UP*1.46,Color("555963"))
-			part(shell,pipe(0.135,0.12),top-Vector3.UP*0.06,Color("d9dce2"))
-			part(shell,pipe(0.098,0.018),top,Color("141318"))
-		shell.set_meta("stacks",mouths)
+		shell.set_meta("stacks",add_stacks(shell))
 	elif slot==3:
 		var lamp := MeshInstance3D.new()
 		lamp.name = "Beacons"

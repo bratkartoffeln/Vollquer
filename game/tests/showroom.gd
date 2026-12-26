@@ -2,6 +2,24 @@ extends "res://tests/native.gd"
 ## Exercise the same keyboard, mouse and controller routes as a real race.
 const Fleet = preload("../tracks/fleet.gd")
 
+func check_exhaust(view: Main.Menu.Showroom) -> void:
+	for id in view.cars.size():
+		var truck := view.cars[id]
+		var mount := truck.get_node_or_null("Exhaust") as Node3D
+		check((mount!=null)==(id==8),"Auspuff nur bei Smoke")
+		if not mount:
+			continue
+		var roof := truck.get_aabb().end.y
+		var mouths := PackedVector3Array()
+		for part: MeshInstance3D in mount.get_children():
+			check(part.material_override==truck.material_override,"Gemeinsame Menüprojektion")
+			var center := mount.transform*part.position
+			if center.y>roof and part.get_instance_shader_parameter("metal")==Color("141318"):
+				mouths.append(center)
+		check(mouths.size()==2,"Zwei offene Rohrenden über dem Dach")
+		if mouths.size()==2:
+			check(mouths[0].is_equal_approx(Vector3(10,55,22)) and mouths[1].is_equal_approx(Vector3(10,55,-22)),"Beidseits hinter dem Fahrerhaus")
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size():
@@ -20,6 +38,7 @@ func run() -> void:
 	var view := menu.preview
 	check(view.available==[0,2,3,4,5,7,8] and view.selected==5,"Siebenerfeld")
 	check(view.cars.size()==11 and view.render_target_update_mode==SubViewport.UPDATE_ALWAYS,"Aktive Vorschau")
+	check_exhaust(view)
 	for i in 6:
 		await process_frame
 	await shot("wagen")
@@ -54,6 +73,16 @@ func run() -> void:
 		joy(JOY_BUTTON_DPAD_RIGHT)
 		view.advance(1)
 		check(Fleet.ORDER[race.slot]==(i+6)%11,"Reihenfolge der Modelle")
+		if view.selected==8 and not folder.is_empty():
+			menu.set_process(false)
+			menu.queue_redraw()
+			for angle in [30,135,270]:
+				view.angles[8] = angle
+				view.advance(0)
+				await shot("lkw-"+str(angle))
+			menu.set_process(true)
+		if view.selected==9 and not folder.is_empty():
+			await shot("lkw-links")
 		if i==4:
 			await shot("wagen-elf")
 	race.track = 6

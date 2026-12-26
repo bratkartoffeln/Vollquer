@@ -144,6 +144,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.81](reports/0.0.81/README.md) übernimmt beim Aufsetzen die vor der Bewegung gemessene mittlere Fahrbahnhöhe. Spieler und Gegner lösen Kontakte an der Landebande im 72-Hz-Takt auf.
 
+[0.0.82](reports/0.0.82/README.md) ergänzt beide Auspuffrohre in der großen und kleinen Vorschau von Smoke. Die Position folgt den Kabinenecken beider Modelle. Die Höhe bleibt wie im Rennen geschätzt.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
