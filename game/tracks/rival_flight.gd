@@ -72,7 +72,7 @@ func fly(level: Level, node: Node3D, dt: float) -> int:
 func _advance_flight(level: Level, node: Node3D, dt: float) -> int:
 	var prior := node.position
 	var time := elapsed
-	sample_landing(prior,velocity,time)
+	sample_landing(prior,velocity,time,drop)
 	elapsed += dt
 	var steps := elapsed/STEP
 	node.position += travel(velocity,time,elapsed)
@@ -93,7 +93,8 @@ func _advance_flight(level: Level, node: Node3D, dt: float) -> int:
 		var code: int = face.collider.get_meta("contact_code")
 		var wall := code==110 and absf(face.normal.y)<0.70
 		var clear_lip := rising and jump!=CREST and velocity.length()*elapsed<absf(corners[0].z)
-		if (wall and not clear_lip) or (not rising and code in [110,131]):
+		var bank := code==110 and not crossing_point.is_finite()
+		if (wall and not clear_lip) or (not rising and (code==131 or bank)):
 			node.position = face.position
 			return WATER if code==131 else MISSED
 	if jump!=CREST:
@@ -107,7 +108,9 @@ func _advance_flight(level: Level, node: Node3D, dt: float) -> int:
 			return FLYING
 		var tick := floori(steps+1e-8)
 		var at := prior.lerp(node.position,clampf((tick*STEP-time)/dt,0,1))
-		if hits_rock(space,at,heading,velocity.length(),tick,drop+GRAVITY*tick,level.landings[jump].y):
+		if missed_landing(space,at,heading,velocity.length(),tick,drop+GRAVITY*tick,level.landings[jump].y):
+			if crossing_point.is_finite():
+				node.position = crossing_point
 			return MISSED
 	if rising:
 		return FLYING

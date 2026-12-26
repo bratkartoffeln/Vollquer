@@ -539,6 +539,10 @@ func _flight_contact(start: Vector3, end: Vector3) -> void:
 		flight_path += correction
 		flight_hits += 1
 	elif code in [110,131] and end.y<start.y:
+		# A sloping bank can pass below the centre before the road
+		# probes reach it. Keep the steep wall sweep above active.
+		if code==110 and car.handling and upper_deck and car.flight.crossing_point.is_finite():
+			return
 		if code==131:
 			car.position = hit.position+Vector3.UP*car.height
 			car.systems.wreck("Ins Wasser gefallen",true)
@@ -565,7 +569,7 @@ func _advance_flight(dt: float) -> void:
 	var previous := car.position-Vector3.UP*car.height
 	var start_time := elapsed_time
 	if car.handling:
-		car.flight.sample_landing(previous,flight_velocity,start_time)
+		car.flight.sample_landing(previous,flight_velocity,start_time,drop)
 	elapsed_time += dt
 	var steps := elapsed_time/STEP
 	var fall := Flight.fall(drop,steps)
@@ -610,8 +614,11 @@ func _advance_flight(dt: float) -> void:
 		# Evaluate contact at the last 72 Hz sample within this frame.
 		var tick := floori(steps+1e-8)
 		var at := previous.lerp(bottom,clampf((tick*STEP-start_time)/dt,0,1))
-		if car.flight.hits_rock(space,at,yaw,flight_velocity.length(),tick,drop+GRAVITY*tick,level.landings[jump].y):
-			_missed("Am Felsen abgestürzt")
+		if car.flight.missed_landing(space,at,yaw,flight_velocity.length(),tick,drop+GRAVITY*tick,level.landings[jump].y):
+			var crossing := car.flight.crossing_point
+			if crossing.is_finite():
+				car.position = crossing+Vector3.UP*car.height
+			_missed("Sprung verfehlt" if crossing.is_finite() and car.flight.codes[0]!=110 else "Am Felsen abgestürzt")
 			return
 	var road := car.flight.landing_road(get_world_3d().direct_space_state,previous,bottom,elapsed_time)
 	if vertical<=0 and road and (
