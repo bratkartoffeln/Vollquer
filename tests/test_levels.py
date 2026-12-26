@@ -102,22 +102,30 @@ class LevelTests(unittest.TestCase):
         points = [(x, 0, 0) for x in (0, 1, 2, 4, 6, 3, 7)]
         parts = [(k, (p, p), [p], [(0, 0, 0, 0)])
                  for k, p in zip((0, 1, 3, 4, 4, 5, 6), points)]
+        parts = [(k, ((p[0], 0, -4), (p[0], 0, 4)), v, f) for k, (p, _), v, f in parts]
+        track = {"tri": bytearray(4+500*len(parts))}
+        track["tri"][4+5*500] = 23
         exe = bytearray(0x92500)
+        struct.pack_into("<6h", exe, 0x91f60, 1, 3, 5, 6, 8, 10)
         struct.pack_into("<12h", exe, 0x91f70, *(1, 42, 1)*4)
         struct.pack_into("<12h", exe, 0x91f70+24, *(2, 64, 0)*4)
         struct.pack_into("<16h", exe, 0x92018+32, *(-4, 97)*8)
         struct.pack_into("<d", exe, 0x92118, 0.25)
         with patch.object(importer, "sections", return_value=parts):
-            data = local_game.navigation(exe, "canada", {})
-            self.assertEqual(struct.unpack_from("<4sII3i", data), (b"VQI1", 6, 1, 2, 64, 1))
+            data = local_game.navigation(exe, "canada", track)
+            self.assertEqual(struct.unpack_from("<4sII3i", data), (b"VQI2", 6, 1, 2, 64, 1))
             self.assertEqual(struct.unpack_from("<2i", data, 60), (-4, 97))
             self.assertEqual(struct.unpack_from("<f", data, 124), (0.25,))
             self.assertEqual(struct.unpack_from("<3I3f", data, 168), (1, 4, 1, 3, 0, 0))
+            self.assertEqual(struct.unpack_from("<6I", data, 192), (1, 3, 5, 6, 8, 10))
+            x, z, surface = struct.unpack_from("<3f", data, len(data)-12)
+            self.assertAlmostEqual(z, 4-18*importer.XZ, places=5)
+            self.assertEqual((x, surface), (0, 3))
             with self.assertRaises(ValueError):
-                local_game.navigation(exe[:180], "canada", {})
+                local_game.navigation(exe[:180], "canada", track)
             struct.pack_into("<d", exe, 0x92118, float("nan"))
             with self.assertRaises(ValueError):
-                local_game.navigation(exe, "canada", {})
+                local_game.navigation(exe, "canada", track)
 
     def test_height_weight_and_invalid_branch(self):
         centers = [(0, 0, 0), (1, 0, 0), (2, 3, 0), (6, 0, 0)]

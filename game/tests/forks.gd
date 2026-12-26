@@ -85,7 +85,11 @@ func run() -> void:
 					check(field.cars[i].transform.is_finite(),"Position "+name)
 				if field.progress[field.order[-2]]>=line.length:
 					break
-			print(name," | Nebenwege ",visited," | Zonen ",zones," | Sprünge ",jumps)
+			var starts := 0
+			for i in range(1,6):
+				starts += field.effects[i].driver.turbo.starts
+			print(name," | Nebenwege ",visited," | Zonen ",zones," | Sprünge ",jumps," | Turbo ",starts)
+			check(starts>=5,"Turbo im Rennverlauf "+name)
 			check(visited!=0,"Nebenweg befahren "+name)
 			for i in range(1,6):
 				check(field.progress[i]>=line.length,"Ziel "+name)

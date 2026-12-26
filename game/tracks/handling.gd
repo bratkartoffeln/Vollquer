@@ -1,12 +1,39 @@
 extends RefCounted
 ## Physical units in the source are undocumented. Keep the original curve
 ## knots and relative coefficients separate from Vollquer's SI conversion.
+const Turbo = preload("turbo.gd")
 var surfaces := PackedFloat32Array()
 var rows: Array[PackedFloat32Array] = []
 var slot := 0
 var bus_reference := PackedFloat32Array()
 var speed_scales := PackedFloat32Array()
 var acceleration_scales := PackedFloat32Array()
+
+var rival_engine := PackedFloat32Array()
+var class_speed := 1.0
+var class_grip := 1.0
+
+func set_rivals(values: PackedFloat32Array) -> bool:
+	if values.size()!=25 or values[0]<1 or values[0]>1000:
+		return false
+	for value in values:
+		if not is_finite(value):
+			return false
+	for k in [1,9]:
+		if values[k]!=0 or values[k+2]<=0 or values[k+2]>=values[k+4] or values[k+4]>=199 or values[k+6]!=199:
+			return false
+		if values[k+1]<=0 or values[k+1]>250 or values[k+3]<=0 or values[k+3]>250 \
+				or values[k+5]!=0 or values[k+7]< -100 or values[k+7]>=0:
+			return false
+	for k in range(17,25):
+		if values[k]<0.5 or values[k]>2:
+			return false
+	rival_engine = values
+	return true
+
+func select_class(skill: int) -> void:
+	class_speed = 1 if rival_engine.is_empty() else rival_engine[17+skill]
+	class_grip = 1 if rival_engine.is_empty() else rival_engine[21+skill]
 
 func load_file(path: String) -> bool:
 	if not FileAccess.file_exists(path):
@@ -47,14 +74,14 @@ func reference_row() -> PackedFloat32Array:
 	return rows[5] if bus_reference.is_empty() else bus_reference
 
 func grip(code: int) -> float:
-	return surfaces[code]*rows[slot][0]/(surfaces[1]*reference_row()[0])
+	return class_grip*surfaces[code]*rows[slot][0]/(surfaces[1]*reference_row()[0])
 
 # Metres per second per table unit, calibrated at the two speed plateaus.
 const LOW_UNIT := 0.38
 const HIGH_UNIT := 0.37
 
 func scale() -> float:
-	return 1.0 if speed_scales.is_empty() else speed_scales[slot]
+	return class_speed*(1.0 if speed_scales.is_empty() else speed_scales[slot])
 
 func low_speed() -> float:
 	return scale()*rows[slot][7]*LOW_UNIT
@@ -65,8 +92,12 @@ func max_speed() -> float:
 func boost() -> float:
 	return 90.0*rows[slot][2]/rows[slot][1]
 
+func turbo_pull(speed: float, turbo: Turbo, gas: bool) -> float:
+	var row := rows[slot]
+	return turbo.pull(speed,gas,row[2],row[1])
+
 func refill_rate() -> float:
-	return 50.0*rows[slot][27] if rows[slot].size() == 28 else 20.0
+	return Turbo.RATE*rows[slot][27] if rows[slot].size() == 28 else 20.0
 
 func acceleration(speed: float, high := false, reverse := false) -> float:
 	var row := rows[slot]

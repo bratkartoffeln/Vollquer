@@ -30,6 +30,7 @@ func _initialize() -> void:
 		return
 	rules.bus_reference = fleet.handling.rows[5].duplicate()
 	rules.surface_grip = fleet.handling.surfaces
+	rules.rival_engine = fleet.handling.rival_engine
 	fleet.material.albedo_texture = load("res://assets/cars.png")
 	save(fleet.material,"res://cars/paint.tres")
 	for i in 11:

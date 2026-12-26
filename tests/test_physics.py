@@ -20,6 +20,21 @@ class PhysicsTests(unittest.TestCase):
             struct.pack_into("<16i", data, base+560+i*96, *curve, *curve)
         return data
 
+    def test_ai_motor_and_class_multipliers(self):
+        layout = import_physics.LAYOUTS[0]
+        data = self.tables(layout)
+        scales = layout[0]+528+12*96
+        struct.pack_into("<8d", data, scales, 1, 1.25, 1.5, 1.75, 1, 1, 1, 1)
+        row = struct.unpack("<25f", import_physics.rival_engine(data))
+        self.assertEqual((row[0], row[5], row[13]), (111, 91, 91))
+        self.assertEqual(row[17:21], (1, 1.25, 1.5, 1.75))
+        for end in (100, scales+63):
+            with self.assertRaises(ValueError):
+                import_physics.rival_engine(data[:end])
+        struct.pack_into("<d", data, scales, float("nan"))
+        with self.assertRaises(ValueError):
+            import_physics.rival_engine(data)
+
     def test_numeric_only_and_consistent_layouts(self):
         tables = [import_physics.parameters(self.tables(layout)) for layout in import_physics.LAYOUTS]
         self.assertEqual(tables[0], tables[1])

@@ -8,6 +8,7 @@ const Car = preload("../drive/kiesel.gd")
 const Fleet = preload("fleet.gd")
 const Level = preload("level.gd")
 const Line = preload("racing_line.gd")
+const Driver = preload("rival_driver.gd")
 var bodies: Array[Contact.Body] = []
 var lateral := PackedFloat32Array([0])
 var line: Line
@@ -34,6 +35,8 @@ class Reaction:
 	var snow: Moving
 	var last := Vector3.ZERO
 	var turbo := false
+	var driver: Driver
+	var spare_turbo: Driver.Turbo
 	var braking := false
 	var section := -999
 	var mask := 0
@@ -85,7 +88,14 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool) -> void:
 		lane.append(-2.2 if i%2 else 2.2)
 		delay.append(0)
 		guard.append(0)
-		effects.append(Reaction.new())
+		var state := Reaction.new()
+		if fleet.physical and level.lookahead.size()==6 and level.driving_profiles.size()==99 \
+				and level.preferences.size()==11 and level.gate_edges.size()==level.route.size()+level.side_route.size():
+			state.driver = Driver.new()
+			state.driver.setup(fleet.handling,id,level)
+		else:
+			state.spare_turbo = Driver.Turbo.new()
+		effects.append(state)
 		rival.transform = line.pose(progress[i],lane[i])
 		bodies[i].pose = rival.transform
 
@@ -197,17 +207,23 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool) 
 		var ahead := line.direction(line.move(d,25,effect.mask),effect.mask)
 		var corner := clampf(1-f.dot(ahead),0,1)
 		var target := pace*(22+4*difficulty+6*rating(i,2))*(1-0.65*corner*rating(i,3)-ahead.y*rating(i,4))
-		effect.turbo = fmod(now+i*1.87,6.7)<1.1 and corner<0.15 and effect.flat<=0
-		if effect.turbo:
-			target += 8
+		var driver := effect.driver
+		if driver:
+			driver.bearings(level,line,effect.section,effect.mask)
+			driver.aim(node.position,f,level,difficulty,speed[i])
+			target = pace*driver.motor.max_speed()/(1+0.4*(driver.curve-1))
+			if effect.zone==500:
+				driver.throttle = 1
+				target = pace*driver.motor.max_speed()
 		var brake := 0
 		if effect.zone==500:
-			# Full throttle on the approach to a gap.
-			target = maxf(target,pace*(22+4*difficulty+6*rating(i,2)))
+			if not driver:
+				target = maxf(target,pace*(22+4*difficulty+6*rating(i,2)))
 		elif effect.zone>0:
 			target = minf(target,effect.zone/3.6)
 			brake = clampi(int((speed[i]*3.6-effect.zone)*0.5),0,50)
-		var offset := 2.3*sin(now*0.68+i*4.0)
+		var offset := clampf(driver.steering*0.07,-2.3,2.3) if driver else 2.3*sin(now*0.68+i*4.0)
+		var following := false
 		for j in order:
 			if j == i or (j and not cars[j].visible) or (not j and (not car.visible or car.freeze)):
 				continue
@@ -220,6 +236,7 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool) 
 				offset = -2.6 if other>0 else 2.6
 				if absf(other-lane[i]) < 2.1 and gap < 6.5:
 					target *= 1-0.72*rating(i,5)
+					following = true
 		for road in line.roads:
 			var to_fork := road.lengths[0]-fposmod(d,line.length)
 			if road.bit and to_fork>0 and to_fork<32:
@@ -227,10 +244,27 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool) 
 		var target_side := clampf((offset-lane[i])*4,-2-3*rating(i,1),2+3*rating(i,1))
 		if effect.flat>0:
 			target_side *= -1
+		if driver:
+			var ramp := effect.zone==500 and difficulty==0
+			var fire := driver.request(effect.section,brake>0 or following,effect.flat>0,ramp,level.preferences[models[i]])
+			driver.turbo.advance(dt,fire,driver.motor.refill_rate()/Driver.Turbo.RATE)
+			effect.turbo = driver.turbo.active
+			if effect.turbo and not following and brake==0:
+				target = maxf(target,driver.motor.max_speed()*pace+25)
+		else:
+			# Early imports lack gate widths and driver tables.
+			var clear := corner<0.015 and effect.flat<=0 and not following and not brake
+			effect.spare_turbo.advance(dt,clear,0.4)
+			effect.turbo = effect.spare_turbo.active
+			if effect.turbo:
+				target += 8
 		effect.braking = (brake>0 or target<speed[i]-2) and speed[i]>3
 		lateral[i] = move_toward(lateral[i],target_side,dt*22)
 		lane[i] = clampf(lane[i]+dt*lateral[i],-3.5,3.5)
-		speed[i] = move_toward(speed[i],target,dt*(10+14*rating(i,0)+brake*0.2))
+		if driver:
+			speed[i] = driver.accelerate(dt,speed[i],target,brake,pace)
+		else:
+			speed[i] = move_toward(speed[i],target,dt*(10+14*rating(i,0)+brake*0.2))
 		travel(i,speed[i]*dt)
 		for j in range(1,5):
 			node.get_child(j).rotate_x(-speed[i]*dt*2.7)
@@ -247,6 +281,11 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool) 
 		bomb = order.back() if order.size()>1 else -1
 
 func _crash(i: int) -> void:
+	if effects[i].driver:
+		effects[i].driver.turbo.interrupt()
+	else:
+		effects[i].spare_turbo.interrupt()
+	effects[i].turbo = false
 	cars[i].hide()
 	delay[i] = 1.25
 	guard[i] = 3.2

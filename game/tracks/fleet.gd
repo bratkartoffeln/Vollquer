@@ -25,6 +25,8 @@ func native_fleet() -> bool:
 	rules = load("res://classic/rules.tres")
 	if not rules or rules.car_scenes.size()!=11 or rules.surface_grip.size()!=10 or rules.track_names.size()!=7:
 		return false
+	if not rules.rival_engine.is_empty() and not handling.set_rivals(rules.rival_engine):
+		return false
 	handling.bus_reference = rules.bus_reference
 	handling.surfaces = rules.surface_grip
 	if handling.surfaces[1]<=0:
@@ -72,6 +74,10 @@ func load_file() -> bool:
 	if not file or file.get_length() < 8 or file.get_buffer(4).get_string_from_ascii() != "VQC1" or file.get_32() != 2:
 		return false
 	physical = handling.load_file(path.get_base_dir().path_join("handling.vqh"))
+	var engine := path.get_base_dir().path_join("rivals.vqa")
+	if physical and FileAccess.file_exists(engine):
+		if FileAccess.get_size(engine)!=100 or not handling.set_rivals(FileAccess.get_file_as_bytes(engine).to_float32_array()):
+			return false
 	const PIXELS := 1024*512*4
 	for i in 55:
 		if file.get_position()+16+PIXELS > file.get_length():

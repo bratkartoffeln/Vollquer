@@ -1,5 +1,7 @@
 extends RefCounted
 ## Per-driver race state. All deadlines use physics ticks and survive a reset.
+const Turbo = preload("../tracks/turbo.gd")
+var classic_turbo: Turbo
 const HZ := 120
 const BURST := 108
 const REFILL := 20.0
@@ -75,8 +77,7 @@ func explode(at: Vector3) -> void:
 	explosions += 1
 	flattened_until = 0
 	message_until = 0
-	burst = 0
-	boosting = false
+	interrupt_boost()
 	reward = false
 	lift = -1000
 
@@ -114,8 +115,30 @@ func service() -> void:
 		energy = minf(100,energy+35)
 		note("Service   ·   +%d Schub" % roundi(energy-before))
 
+func interrupt_boost() -> void:
+	burst = 0
+	boosting = false
+	if classic_turbo:
+		classic_turbo.interrupt()
+		energy = classic_turbo.charge
+
 func power(held: bool, ground: bool, kmh: float) -> void:
 	boosting = false
+	if classic_turbo:
+		if tick < jam_until:
+			interrupt_boost()
+		elif ground:
+			classic_turbo.charge = energy
+			classic_turbo.advance(1.0/HZ,held and not pressed,refill_rate*factor(3)/Turbo.RATE)
+			if launches!=classic_turbo.starts:
+				launches = classic_turbo.starts
+				kicked_at = tick
+			energy = classic_turbo.charge
+			boosting = classic_turbo.active
+			if boosting:
+				boosts += 1
+		pressed = held
+		return
 	if arcade:
 		# One press fires a pulse. A held key never spends the next charge.
 		if held and not pressed and ground and tick >= jam_until and energy >= 100 and not burst:
