@@ -4,6 +4,15 @@ const Turbo = preload("../tracks/turbo.gd")
 const Driver = preload("../tracks/rival_driver.gd")
 var drive: Drive
 
+func countdown_clicks() -> void:
+	var gauge := Turbo.new()
+	var clicks := [0]
+	gauge.premature.connect(func(): clicks[0]+=1)
+	for i in 61:
+		gauge.countdown(true)
+		check(clicks[0]==1+floori(i/30.0),"Klick vor Grün bei Schritt %d" % i)
+	check(not gauge.active and gauge.charge==100 and gauge.starts==0,"Kein Schub vor Grün")
+
 func recharge() -> void:
 	for fps: int in [30,36,72,120]:
 		var gauge := Turbo.new()
@@ -168,14 +177,105 @@ func grid() -> void:
 	drive.race.input_key(KEY_ESCAPE)
 	check(not source.shared_curve() and is_equal_approx(source.max_speed(),source.rows[5][15]*row[19]/3.6),"Einzelner Bus")
 
+# School Bus, class 2, German Windows release. Each row is a single
+# engine update: speed, prior force, gas, gear, charge, extra, new force.
+func force_samples() -> void:
+	var motor := drive.fleet.handling
+	var gauge := Turbo.new()
+	motor.slot = 5
+	motor.prepare(6)
+	motor.select_class(2)
+	for r in [
+		[0.19444444,14000,1,1,97.5,0,243730.5625],
+		[14.1889364,69500.70827,1,1,97.5,0,147586.20333],
+		[38.3271462,39036.78847,1,2,97.5,0,60904.43078],
+		[33.4511272,-1564.90881,1,2,70,0,25248.07295],
+		[40.3533932,60967.716,0,2,30,0,-13876.69662],
+		[56.6799857,551.82398,1,1,17.5,1,-3083.54081],
+		[50.7887471,8331.73056,1,2,0,1,6265.38444],
+	]:
+		motor.reset()
+		motor.gear = r[3]
+		motor.extra = r[5]
+		motor.pull = r[1]/1000.0
+		gauge.charge = r[4]
+		gauge.active = gauge.charge>0
+		if r[4]==17.5:
+			motor.requests = 30
+		var force := motor.advance(1.0/36,r[0],r[2],true,gauge)*1000.0
+		check(absf(force-r[6])<0.01,"Windows Motorkraft bei %s m/s" % r[0])
+		if r[4]==17.5:
+			check(motor.gear==2,"Erst Motorkraft, dann Gangwechsel")
+	motor.prepare(1)
+	motor.reset()
+
+func launch(delay: int) -> void:
+	# At 120 Hz, tick 29 is processed at exactly 0.25 s.
+	drive.race.mode = drive.race.TRIAL
+	drive.race.track = 0
+	drive.race.skill = 2
+	drive.race.slot = drive.fleet.ORDER.find(5)
+	drive.race.start()
+	drive.race.countdown = 0.12
+	if delay<0:
+		Input.action_press("boost")
+	while drive.race.state==drive.race.GRID:
+		await physics_frame
+	var car := drive.car
+	var gauge := car.systems.classic_turbo
+	check((gauge.click_wait>0)==(delay<0),"Klicken bei gehaltener Taste vor Grün")
+	var total := 0.0
+	var pulses := 0
+	var fast := delay==16
+	for tick in 180:
+		if tick==delay:
+			Input.action_press("boost")
+		if tick==delay+8:
+			Input.action_release("boost")
+		if tick==delay+47:
+			pedals(1,0,0)
+		await physics_frame
+		if car.handling.launch_kick>0:
+			total += car.handling.launch_kick
+			pulses += 1
+			if pulses==1:
+				check(is_equal_approx(car.handling.launch_kick,0.975),"Erster Startimpuls")
+				check(absf(car.handling.pull*1000-2150049.74)<150,"Startkraft ohne Gas")
+		if tick==delay+50:
+			if drive.fx:
+				check(is_equal_approx(drive.fx.boost_sample.volume_linear,1.0 if fast else 0.625),"Pegel beim Start")
+			capture("turbo-start-"+str(delay))
+		if gauge.starts and not gauge.active:
+			break
+	print("Start | Taste bei Tick ",delay," | Impulse ",pulses," | m/s ",car.classic_speed())
+	check(gauge.starts==1 and not gauge.active and not gauge.fast_start,"Ein vollständiger Schub")
+	check(pulses==(39 if fast else 0) and is_equal_approx(total,19.5 if fast else 0.0),"Zeitfenster für den Startturbo")
+	if fast:
+		check(absf(car.classic_speed()-69.183)<2,"Tempo bei leerer Anzeige im kanadischen Zeitrennen")
+	else:
+		check(car.classic_speed()<50,"Normaler Turbo ohne Startbonus")
+	pedals(0,0,0)
+
 func run() -> void:
 	seed(27)
 	recharge()
+	countdown_clicks()
 	drive = Drive.new()
 	root.add_child(drive)
 	automatic()
+	force_samples()
 	await bus(false)
 	await bus(true)
 	await grid()
+	var args := OS.get_cmdline_user_args()
+	if args.size():
+		folder = args[0]
+	for delay in [-1,16,29,38]:
+		await launch(delay)
+	drive.queue_free()
+	await process_frame
+	if DisplayServer.get_name()!="headless":
+		OS.delay_msec(300)
+		await process_frame
 	print("Turbo | Fehler ",failures)
 	quit(0 if failures==0 else 1)

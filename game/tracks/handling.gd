@@ -224,13 +224,19 @@ func max_speed() -> float:
 func boost() -> float:
 	return 90.0*rows[slot][2]/rows[slot][1]
 
-func turbo_pull(speed: float, turbo: Turbo, gas: bool) -> float:
-	var row := rows[slot]
-	var pulse := rival_engine[0] if cpu and not rival_engine.is_empty() else row[2]
-	return turbo.pull(speed,gas,pulse,row[1])
-
 func refill_rate() -> float:
 	return Turbo.RATE*rows[slot][27] if rows[slot].size() == 28 else 20.0
+
+func curve_index(kmh: float) -> int:
+	var whole := int(absf(kmh))
+	var factor := scale()
+	var index := int(whole/factor)
+	# 0x442805 divides by a binary64 constant and truncates directly
+	# from x87 extended precision. At multiples of 13, 1.3 is slightly
+	# larger than 13/10, so the exact quotient is below the integer.
+	if whole>0 and whole%13==0 and is_equal_approx(factor,1.3):
+		index = int(whole/13.0)*10-1
+	return mini(199,index)
 
 func lookup(speed: float, high: bool, reverse: bool) -> int:
 	var index := 3*slot
@@ -241,8 +247,7 @@ func lookup(speed: float, high: bool, reverse: bool) -> int:
 			index = 3*rows.size()
 		if high:
 			index += 1
-	var x := clampi(int(int(absf(speed)*3.6)/scale()),0,199)
-	return curves[index][x]
+	return curves[index][curve_index(speed*3.6)]
 
 func acceleration(speed: float, high := false, reverse := false, update := false) -> float:
 	var row := rows[slot]
@@ -273,7 +278,7 @@ func rev(dt: float, speed: float, throttle: float, free: bool, slip: bool, rever
 	while engine_phase>=1-1e-8:
 		engine_phase -= 1
 		var kmh := absf(speed)*3.6
-		var index := mini(199,int(int(kmh)/scale()))
+		var index := curve_index(kmh)
 		var row := rows[slot]
 		var limit := row[15 if gear==2 else 7]
 		if cpu and not rival_engine.is_empty():
@@ -298,6 +303,7 @@ var manual_reverse := false
 var requests := 0
 var phase := 0.0
 var pull := 0.0
+var launch_kick := 0.0
 
 func reset() -> void:
 	road_mean = 0.4
@@ -317,6 +323,7 @@ func reset() -> void:
 	requests = 0
 	phase = 0
 	pull = 0
+	launch_kick = 0
 
 func shift(direction: int) -> void:
 	var next := clampi((0 if manual_reverse else gear)+direction,0,2)
@@ -324,10 +331,13 @@ func shift(direction: int) -> void:
 	gear = maxi(1,next)
 	requests = 0
 
-func advance(dt: float, speed: float, gas: float, upright := true) -> float:
+func advance(dt: float, speed: float, gas: float, upright := true, turbo: Turbo = null) -> float:
+	launch_kick = 0
 	phase += dt*Turbo.RATE
 	while phase>=1-1e-8:
-		phase -= 1
+		phase = maxf(0,phase-1)
+		# The recorded force still uses the previous gear on a shift.
+		var high := gear==2
 		if gas<0:
 			gear = 1
 			requests = 0
@@ -344,5 +354,12 @@ func advance(dt: float, speed: float, gas: float, upright := true) -> float:
 			# 0x442a50. Reverse selected while still rolling forward.
 			pull = lerpf(pull,-25000.0/rows[slot][1],0.2)
 		else:
-			pull = lerpf(pull,gas*acceleration(speed,gear==2,gas<0,true),0.2)
-	return pull if gas!=0 else 0
+			pull = lerpf(pull,gas*acceleration(speed,high,gas<0,true),0.2)
+		# The original stores BOTH forces in body +0xd8. Retain the
+		# combined value for the next motor sample, even after expiry.
+		if turbo and turbo.active:
+			var row := rows[slot]
+			var strength := rival_engine[0] if cpu and not rival_engine.is_empty() else row[2]
+			pull += turbo.force(speed,strength)/row[1]
+			launch_kick += turbo.kick()
+	return pull

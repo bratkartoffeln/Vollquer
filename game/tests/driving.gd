@@ -22,8 +22,8 @@ func corner(i: int, turn_in := 47, brush := false) -> void:
 	var heading := car.rotation.y
 	var turning := false
 	var straightening := false
-	# Anticipate fast rotation before release. Keep the 47 m run as a
-	# second, deliberate brush for Banana and Evac.
+	# Anticipate fast rotation before release. Also test a deliberate
+	# brush at 47 m for Banana, Evac and Vegas.
 	for tick in 540:
 		var local := start.affine_inverse()*car.position
 		if local.z < -turn_in:
@@ -121,7 +121,13 @@ func run() -> void:
 			var reverse_top := ceilf(row[23]*handling.scale())/3.6
 			check(absf(handling.acceleration(reverse_top,false,true))<0.001,"Rückwärtsgrenze")
 			check(is_equal_approx(handling.refill_rate(),row[27]*36),"Turboladung")
-		check(absf(handling.acceleration(ceilf(handling.max_speed()*3.6)/3.6,true))<0.001,"Höchsttempo")
+		var top := ceili(handling.max_speed()*3.6)
+		# The original x87 division reaches the 130/140 knots one
+		# integer km/h later than division rounded to binary64 first.
+		if i in [3,10]:
+			check(top==(169 if i==3 else 182) and handling.acceleration(top/3.6,true)>0,"Letzter Zug vor der Grenze")
+			top += 1
+		check(handling.curve_index(top)==int(row[15]) and absf(handling.acceleration(top/3.6,true))<0.001,"Höchsttempo")
 	handling.slot = 5
 	await restart()
 	var start := car.rotation.y
@@ -158,8 +164,8 @@ func run() -> void:
 	check(car.systems.boosting and car.linear_velocity.length()>coast,"Turbo")
 	pedals(0,0,0)
 	for i in 11:
-		await corner(i,{1:45,2:48}.get(i,47))
-	for i in [1,2]:
+		await corner(i,{1:45,2:48,9:46}.get(i,47))
+	for i in [1,2,9]:
 		await corner(i,47,true)
 	await timed_corner(5,[Vector4(82.77,3.06,30.9,168),Vector4(90.69,7.89,57.2,153),Vector4(103.05,29.74,70.0,168)],64.7)
 	await timed_corner(6,[Vector4(83.30,2.82,39.6,165),Vector4(91.79,7.02,72.7,128),Vector4(105.04,28.08,93.7,166)],64.0)

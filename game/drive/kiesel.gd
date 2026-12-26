@@ -516,18 +516,18 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	# 0x442178 updates engine force before 0x442e00 locks the wheels.
 	# motion() ignores drive while locked, preserving pull for release.
 	var throttle := 0.0 if handbrake else gas
-	var drive := handling.advance(dt,speed,throttle,global_basis.y.y>0)*systems.factor(0)
+	var turbo := systems.classic_turbo if systems.boosting else null
+	var drive := handling.advance(dt,speed,throttle,global_basis.y.y>0,turbo)*systems.factor(0)
 	gear = handling.gear
 	shift_left = handling.requests
 	var threshold := handling.low_speed() if gear==1 else handling.max_speed()
 	rpm = lerpf(950,6800,clampf(absf(speed)/threshold,0,1))
-	if systems.boosting and not locked and brake == 0 and not reversing:
-		drive += handling.turbo_pull(speed,systems.classic_turbo,gas>0)
 	update_skid(dt,speed,velocity.dot(forward.cross(Vector3.UP)),not locked and drive>=traction and drive>0,
 			(locked and speed>2) or (gas>0 and speed*3.6< -2) or (handbrake and speed< -2))
 	if throttle==0 and not systems.boosting:
 		drive = handling.pull*(0.7 if systems.tick<systems.wind_until else 1.0)
-	var target := handling.motion(dt,velocity,forward,angular_velocity.y,drive,traction,
+	var launched := velocity+forward*handling.launch_kick
+	var target := handling.motion(dt,launched,forward,angular_velocity.y,drive,traction,
 			locked,surface_mean,systems.factor(2))
 	apply_torque(Vector3.UP*inertia.y*(target.y-angular_velocity.y)/dt)
 	target.y = 0

@@ -69,6 +69,7 @@ const Line = preload("racing_line.gd")
 var free_line: Line
 var free_distance := 0.0
 var seat := 0
+var grid_boost := false
 
 func rail_sound(at: Vector3, closing: float) -> void:
 	if fx:
@@ -768,20 +769,25 @@ func _rev(dt: float) -> void:
 	var gas := Input.get_action_strength("accelerate")
 	var brake := Input.get_action_strength("brake")
 	var grid := race.state==Competition.GRID
+	if grid:
+		grid_boost = Input.is_action_pressed("boost")
 	if preferences:
 		if grid:
 			var frame := Frame.new(0,0)
-			preferences.control(frame,car,seat==0)
+			grid_boost = preferences.control(frame,car,seat==0)
 			gas = frame.gas
 			brake = frame.brake
 		else:
 			brake = preferences.braking(seat==0)
 			gas = preferences.throttle(seat==0,brake)
 	elif seat:
+		if grid:
+			grid_boost = Input.is_physical_key_pressed(KEY_E if seat==1 else KEY_SHIFT)
 		gas = float(Input.is_physical_key_pressed(KEY_W if seat==1 else KEY_UP))
 		brake = float(Input.is_physical_key_pressed(KEY_S if seat==1 else KEY_DOWN))
 	var throttle := brake if car.reversing and not car.handling.manual else gas
 	if grid and car.handling.engine_phase+dt*Car.Handling.Turbo.RATE>=1-1e-8:
+		car.systems.classic_turbo.countdown(grid_boost)
 		var previous := car.selected_gear()
 		car.select_classic(gas,brake,0)
 		if fx and previous!=car.selected_gear():
@@ -1053,7 +1059,13 @@ func _physics_process(dt: float) -> void:
 		frame.steer = float(Input.is_physical_key_pressed(KEY_D if first else KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A if first else KEY_LEFT))
 		frame.handbrake = Input.is_physical_key_pressed(KEY_SPACE if first else KEY_PERIOD)
 		boost = Input.is_physical_key_pressed(KEY_E if first else KEY_SHIFT)
-	s.power(boost,grounded,car.linear_velocity.length()*3.6)
+	# 0x441695. Only a fresh press in the first quarter second
+	# after green gets the special launch. Holding early fires normally.
+	var starting := race.state==Competition.RUNNING and race.time<Systems.Turbo.START_WINDOW-1e-8
+	var phase := car.handling.phase if car.handling else -1.0
+	s.power(boost,grounded or (starting and car.handling!=null),car.linear_velocity.length()*3.6,
+			phase,starting and not grid_boost)
+	grid_boost = false
 	var previous := car.selected_gear()
 	frame.apply(car,dt)
 	if fx and car.handling and previous!=car.selected_gear() and not race.celebration():

@@ -493,7 +493,7 @@ func _drive(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int)
 		_decide(i,level,car,skill,along)
 		fire = driver.request(effect.section,driver.brake>0,effect.flat>0,effect.zone==500 and skill==0,
 				level.preferences[models[i]])
-	driver.turbo.advance(dt,fire,driver.motor.refill_rate()/Driver.Turbo.RATE)
+	driver.turbo.advance(dt,fire,driver.motor.refill_rate()/Driver.Turbo.RATE,driver.motor.phase)
 	effect.turbo = driver.turbo.active
 	var result := driver.integrate(dt,velocity,facing,body.spin,pace)
 	body.spin = result.y

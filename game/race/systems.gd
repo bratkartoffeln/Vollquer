@@ -125,14 +125,14 @@ func interrupt_boost() -> void:
 		classic_turbo.interrupt()
 		energy = classic_turbo.charge
 
-func power(held: bool, ground: bool, kmh: float) -> void:
+func power(held: bool, ground: bool, kmh: float, motor_phase := -1.0, launch := false) -> void:
 	boosting = false
 	if classic_turbo:
 		if tick < jam_until:
 			interrupt_boost()
 		elif ground:
 			classic_turbo.charge = energy
-			classic_turbo.advance(1.0/HZ,held and not pressed,refill_rate*factor(3)/Turbo.RATE)
+			classic_turbo.advance(1.0/HZ,held and not pressed,refill_rate*factor(3)/Turbo.RATE,motor_phase,launch)
 			if launches!=classic_turbo.starts:
 				launches = classic_turbo.starts
 				kicked_at = tick

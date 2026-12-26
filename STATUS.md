@@ -154,6 +154,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.86](reports/0.0.86/README.md) trennt Motorkraft und Radblockade bei gleichzeitigem Gasgeben und Bremsen. Die Automatik prüft die Schwelle von 2 m/s im Getriebetakt. Die Vergleichsfahrten stammen aus dem kanadischen Zeitfahren mit dem Schulbus.
 
+[0.0.87](reports/0.0.87/README.md) ergänzt den Startturbo in den ersten 0,25 Sekunden nach Grün. Der Antrieb von Spieler und Gegnern übernimmt die kombinierte Kraft aus Motor und Turbo in den nächsten Motorschritt. Der Vergleich mit der deutschen Windows-Fassung umfasst Gaswechsel, Auslaufen des Schubs und automatische Gangwechsel.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

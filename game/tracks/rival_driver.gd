@@ -265,11 +265,7 @@ func integrate(dt: float, velocity: Vector3, facing: Vector3, spin: float, pace:
 		reverse_gear = false
 	locked = brake>50 and not reverse_gear
 	var pedal := -brake*0.01 if reverse_gear else throttle
-	var drive := motor.advance(dt,speed,pedal)
-	if pedal==0:
-		drive = motor.pull
-	if turbo.active and not brake and not backing:
-		drive += motor.turbo_pull(speed,turbo,throttle>0)
+	var drive := motor.advance(dt,speed,pedal,true,turbo)
 	if sample and backing and brake>5 and speed<=2:
 		reverse_gear = true
 	return motor.motion(dt,velocity,facing,spin,drive*pace,traction(),locked,motor.road_mean)
