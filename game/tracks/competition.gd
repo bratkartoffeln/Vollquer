@@ -60,9 +60,14 @@ var qualified := false
 var finish_grid := Transform3D.IDENTITY
 const FINISH_SECONDS := 120.0/36
 var result := ""
+var held_pose := Transform3D.IDENTITY
 var held_velocity := Vector3.ZERO
 var held_spin := Vector3.ZERO
 var frozen := false
+enum {RESUME, RESTART, LEAVE, CD}
+var pause_row := RESUME
+var confirming := false
+var random_cd := false
 var eliminated_time := -1.0
 
 func _ready() -> void:
@@ -102,6 +107,42 @@ func select(delta: int) -> void:
 		4: skill = posmod(skill+delta,unlock+1)
 		5: obstacles = not obstacles
 
+func can_restart() -> bool:
+	return mode!=CUP or retries>0
+
+# 0x42156e skips the restart row when no reserve tyres remain.
+func _pause_key(code: Key) -> void:
+	if confirming:
+		if code in [KEY_ESCAPE,KEY_N,KEY_P]:
+			confirming = false
+		elif code==KEY_J:
+			confirming = false
+			if pause_row==LEAVE:
+				menu()
+			elif pause_row==RESTART and can_restart():
+				if mode==CUP:
+					retries -= 1
+				start()
+		return
+	if code in [KEY_UP,KEY_DOWN]:
+		var delta := 1 if code==KEY_DOWN else -1
+		pause_row = posmod(pause_row+delta,4)
+		if pause_row==RESTART and not can_restart():
+			pause_row += delta
+	elif code in [KEY_LEFT,KEY_RIGHT] and pause_row==CD:
+		# No audio CD mounted. The Windows menu still accepts -1 and 0.
+		random_cd = code==KEY_LEFT
+	elif code in [KEY_ESCAPE,KEY_P] or (code==KEY_ENTER and pause_row==RESUME):
+		state = previous
+		host.car.freeze = frozen
+		host.car.linear_velocity = held_velocity
+		host.car.angular_velocity = held_spin
+	elif code==KEY_8 or (code==KEY_R and can_restart()):
+		pause_row = LEAVE if code==KEY_8 else RESTART
+		confirming = true
+	elif code==KEY_ENTER and pause_row in [RESTART,LEAVE]:
+		confirming = true
+
 func input_key(code: Key) -> bool:
 	if close_age>=0:
 		return true
@@ -137,20 +178,13 @@ func input_key(code: Key) -> bool:
 		elif back or code == KEY_ENTER:
 			menu()
 	elif state == PAUSED:
-		if code == KEY_8:
-			menu()
-		elif code == KEY_R and (mode!=CUP or retries>0):
-			if mode==CUP:
-				retries -= 1
-			start()
-		elif back or code == KEY_ENTER:
-			state = previous
-			host.car.freeze = frozen
-			host.car.linear_velocity = held_velocity
-			host.car.angular_velocity = held_spin
+		_pause_key(code)
 	elif back:
+		pause_row = RESUME
+		confirming = false
 		previous = state
 		state = PAUSED
+		held_pose = host.car.transform
 		frozen = host.car.freeze
 		held_velocity = host.car.linear_velocity
 		held_spin = host.car.angular_velocity
@@ -473,6 +507,12 @@ func step(dt: float) -> bool:
 	if state == FREE:
 		return true
 	queue_redraw()
+	if state==PAUSED:
+		# Jolt may publish one pending step after the pause key arrived.
+		if host.car.transform!=held_pose:
+			host.car.transform = held_pose
+			host.car.reset_physics_interpolation()
+		return false
 	if state == GRID:
 		countdown -= dt
 		var stage := mini(3,floori(4*(1.0-countdown/duration)+1e-8)-1)
@@ -601,11 +641,19 @@ func _draw() -> void:
 		label(316,581,"Esc   Freie Fahrt",18,gold)
 		return
 	if state == PAUSED:
-		box(320,270,640,164)
-		label(362,339,"PAUSE",32,mint)
-		var restart := "R   Neustart" if mode!=CUP else ("R   Neustart (%d)" % retries if retries else "Keine Versuche")
-		label(350,394,"Enter   Weiter     "+restart+"     8   Auswahl",19)
-		return
+		if duel:
+			return
+		if not host.hud.panel.paint or not host.hud.panel.board.has_pause():
+			box(440,240,400,230)
+			if confirming:
+				label(488,361,("Neustart?" if pause_row==RESTART else "Beenden?")+"   J / N",24)
+				return
+			var restart := "Neustart (%d)" % retries if mode==CUP else "Neustart"
+			var items := ["Weiter",restart,"Beenden","CD-Titel   "+("Zufällig" if random_cd else "Normal")]
+			for i in items.size():
+				var ink := Color.DIM_GRAY if i==RESTART and not can_restart() else (gold if pause_row==i else Color.WHITE)
+				label(488,299+i*42,items[i],23,ink)
+			return
 	if state == RESULTS:
 		if close_age>=0:
 			_close_picture()

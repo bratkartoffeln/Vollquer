@@ -35,12 +35,12 @@ class LocalGameTests(unittest.TestCase):
                 pic[offset] = i+1
                 pic[offset+83*242+88] = i+4
             (Path(temp)/"N_sysg_2.pic").write_bytes(pic)
-            with patch.object(import_overlay, "results_sheet", return_value=bytes(12+320*750)):
+            with patch.object(import_overlay, "results_sheet", return_value=bytes(12+320*1098)):
                 data = import_overlay.instrument_data(Path(temp), exe, ["ice"])
-            self.assertEqual(data[:4], b"VQP7")
+            self.assertEqual(data[:4], b"VQP8")
             data = data[:-(256*512+96+1600)]
             self.assertEqual(data[-420:], b"".join(views))
-            data = data[:-420-12-320*750]
+            data = data[:-420-12-320*1098]
             badges = data[-267*84:]
             self.assertEqual(badges[:267:89], bytes([1, 2, 3]))
             self.assertEqual(badges[-179::89], bytes([4, 5, 6]))
@@ -113,7 +113,10 @@ class LocalGameTests(unittest.TestCase):
             path = Path(temp)
             (path/"Baltazar/data").mkdir(parents=True)
             (path/"fonts").mkdir()
-            (path/"Baltazar/data/red_lite.lft").write_bytes(letters(15))
+            for name, colour in (("red_lite", 192), ("red_grey", 64), ("bluelite", 200)):
+                font = letters(15)
+                font[2124:] = bytes([colour])*15
+                (path/f"Baltazar/data/{name}.lft").write_bytes(font)
             (path/"fonts/small.LFT").write_bytes(letters(12))
             (path/"Baltazar/data/red_dark.lft").write_bytes(letters(15).replace(b"\xc0"*15, b"\x80"*15))
             icons = bytearray(846+256*412)
@@ -135,8 +138,18 @@ class LocalGameTests(unittest.TestCase):
             exe[0x94c1c:0x94c1f] = b"ABC"
             exe[0x9363a:0x9363d] = b"ABC"
             exe[0x935fe:0x93601] = b"ABC"
+            for p in (0x935c2, 0x935e0, 0x93658, 0x93676, 0x93ab6, 0x939fe):
+                exe[p:p+3] = b"ABC"
+            # Match the 93-pixel CD row with six synthetic 15-pixel letters.
+            exe[0x9361c:0x93625] = b"KKKKKKABC"
+            for name in ("red_lite", "red_dark", "red_grey"):
+                file = path/f"Baltazar/data/{name}.lft"
+                font = bytearray(file.read_bytes())
+                struct.pack_into("<H", font, 1676+2*(ord("K")-32), 15)
+                font.extend(font[-15:]*14)
+                file.write_bytes(font)
             data = import_overlay.results_sheet(path, exe)
-            self.assertEqual(len(data), 12+320*750)
+            self.assertEqual(len(data), 12+320*1098)
             self.assertEqual(data[:12], bytes([1])*12)
             sheet = data[12:]
             self.assertEqual(sheet[80*320+228], 220)
@@ -151,6 +164,14 @@ class LocalGameTests(unittest.TestCase):
             for y, first, second in [(584, 192, 128), (642, 128, 192)]:
                 self.assertEqual(sheet[(y+12)*320+64], first)
                 self.assertEqual(sheet[(y+31)*320+64], second)
+            for y, colour in ((750, 128), (850, 192), (950, 64)):
+                self.assertEqual(sheet[(y+31)*320+70], colour)
+                self.assertEqual(sheet[(y+69)*320+193], 200)
+            for y in (1050, 1074):
+                self.assertEqual(sheet[(y+4)*320+159], 192)
+            exe[0x9361c] = 0
+            with self.assertRaisesRegex(ValueError, "Pausenmenü"):
+                import_overlay.results_sheet(path, exe)
             (path/"menubkg.dat").write_bytes(background[:-1])
             with self.assertRaisesRegex(ValueError, "Ergebnisgrafik"):
                 import_overlay.results_sheet(path, exe)

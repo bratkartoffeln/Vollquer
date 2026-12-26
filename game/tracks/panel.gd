@@ -187,6 +187,8 @@ func _draw() -> void:
 		return
 	if paint:
 		_indexed()
+		if board.pause_row>=0 and board.has_pause():
+			board.draw_pause(self)
 		return
 	# Compatibility with local projects converted before the PAN import.
 	region(16,12,0,0,161,24,1.35)

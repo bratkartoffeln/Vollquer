@@ -79,11 +79,33 @@ func run() -> void:
 	Input.action_release("boost")
 	await snap("rennen")
 	check(race.time>0 and race.field.progress[0]>2 and race.field.progress[1]>2,"Start")
-	race.input_key(KEY_ESCAPE)
+	var at := drive.car.position
+	var speed := drive.car.linear_velocity
+	var spin := drive.car.angular_velocity
 	var frozen := race.time
+	var clock := drive.level.clock
+	var rank := drive.hud.panel.rank
+	var sign_tile := drive.hud.panel.warning
+	var kph := drive.hud.panel.speed
+	var camera := drive.camera.transform
+	race.input_key(KEY_ESCAPE)
 	await ticks(24)
-	check(race.time==frozen,"Pause")
+	check(race.time==frozen and drive.level.clock==clock and drive.car.position==at,"Pause")
+	check(drive.hud.panel.rank==rank and rank>0 and drive.hud.panel.warning==sign_tile
+		and drive.hud.panel.speed==kph and drive.camera.transform==camera,"Standbild")
+	for row in 4:
+		check(race.pause_row==row,"Pausenauswahl")
+		await snap("pause-%d" % row)
+		if row==3:
+			race.input_key(KEY_LEFT)
+			await snap("pause-random")
+			check(race.random_cd,"Zufällig")
+			race.input_key(KEY_RIGHT)
+			check(not race.random_cd,"Normal")
+		race.input_key(KEY_DOWN)
+	check(race.pause_row==Race.RESUME,"Weiter nach letzter Zeile")
 	race.input_key(KEY_ENTER)
+	check(race.state==Race.RUNNING and drive.car.linear_velocity==speed and drive.car.angular_velocity==spin,"Fahrt fortgesetzt")
 	await ticks(100)
 	await snap("kurve")
 	pedals(0,0,0)

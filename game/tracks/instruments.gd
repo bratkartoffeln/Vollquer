@@ -18,10 +18,10 @@ func read_file(path: String) -> bool:
 	var file := FileAccess.open(path,FileAccess.READ)
 	if not file:
 		return false
-	var version := ["","VQP1","VQP2","VQP3","VQP4","VQP5","VQP6","VQP7"].find(file.get_buffer(4).get_string_from_ascii())
+	var version := ["","VQP1","VQP2","VQP3","VQP4","VQP5","VQP6","VQP7","VQP8"].find(file.get_buffer(4).get_string_from_ascii())
 	if version<1:
 		return false
-	var height := 750 if version>=6 else (552 if version==5 else 384)
+	var height := [0,0,0,384,384,552,750,750,1098][version] as int
 	var size := 4+560+112+32+1024*512+7*(1+256*256*3)
 	if version>=2:
 		size += 267*84
