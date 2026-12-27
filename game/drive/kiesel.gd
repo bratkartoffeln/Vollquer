@@ -493,12 +493,17 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 	# Compare both road heights at the start of the 72 Hz sample.
 	# On a climb the axles may already have travelled beyond it.
 	var sample_y := axle_y-climb*handling.road_phase*flight.STEP
+	# On landing the body is still descending. Compare its predicted
+	# height with the axles at the same instant, not one tick earlier.
+	var within_travel := absf(height+flight.hill_y-sample_y)<=travel
+	if flight.landed_on_grid and flight.landing_samples>0:
+		within_travel = within_travel or absf(height+ride-axle_y)<=travel
 	if flight.bounce_time>=0:
 		# The ordinary damper would absorb the initial upward impulse.
 		var road_y := global_position.y+error/normal.y+climb*dt
 		var target := flight.bounce(road_y,dt)
 		linear_velocity.y = (target-global_position.y)/dt-current_gravity.y*dt
-	elif riding and contacts==4 and is_finite(ride) and absf(height+flight.hill_y-sample_y)<=travel \
+	elif riding and contacts==4 and is_finite(ride) and within_travel \
 			and absf(height+ride-global_position.y)<=travel:
 		# Follow the four probes within the available suspension travel.
 		# At a change of footprint the new mean can move even when the

@@ -351,6 +351,41 @@ func turning_landing(field: Field, mirror: bool) -> void:
 	print("Größte zusätzliche Drehung beim Aufsetzen ",error)
 	check(error<0.00001,"Fahrbahnkurve dreht den Wagen nicht zusätzlich")
 
+# Enforcer, two passages over the steps in Lost Ruins. Start on the
+# first airborne sample and let the normal driver handle the landing.
+const STEPS := [
+	{at=Vector3(-297.485722,-5.727663,-18.510621), yaw=0.47465286, spin=-0.15503872,
+		v=Vector3(-24.43538,0,-47.55526), grade=Vector2(0.19053970,0.15025379), down=2.75189755,
+		kmh=192.384237, ticks=24, landing=Vector3(-305.168534,-8.365466,-33.086363),
+		heights=[-8.448961,-8.505669,-8.571315,-8.653762,-8.753008]},
+	{at=Vector3(-296.665950,-5.688355,-19.336264), yaw=0.49857226, spin=0.05171400,
+		v=Vector3(-25.55705,0,-47.02163), grade=Vector2(0.25593709,0.07077106), down=2.64048182,
+		kmh=192.665453, ticks=26, landing=Vector3(-305.396488,-8.542511,-34.768519),
+		heights=[-8.629036,-8.718481,-8.756184,-8.798392,-8.857400]}
+]
+
+func rainforest_steps() -> void:
+	for row: Dictionary in STEPS:
+		var field := start_rival(row.merged({slot=4, prior=row.kmh/3.6, lock=0.0, pull=2.0}),1,77)
+		var node := field.cars[4]
+		var flight := field.effects[4].flight
+		flight.launch(Flight.CREST,node,row.v,row.down,row.yaw,row.grade.x,row.grade.y,row.spin)
+		flight.prior_kmh = row.kmh
+		flight.hill_sector = 77
+		var worst := 0.0
+		for tick in range(1,row.ticks+10):
+			field.advance(Field.STEP,drive.level,drive.car,2,false)
+			var since: int = tick-row.ticks
+			if since<0:
+				check(flight.jump==Flight.CREST,"Freier Flug über die Stufen")
+			elif since==0:
+				check(flight.jump<0 and flight.landed_on_grid and node.position.distance_to(row.landing)<0.001,
+						"Landepunkt im Regenwald")
+			elif since%2==1:
+				worst = maxf(worst,absf(node.position.y-row.heights[since/2]))
+		print("Enforcer | Aufsetzen nach ",row.ticks," Schritten | Höhenfehler ",worst)
+		check(worst<0.01,"Weiterfedern ohne zusätzlichen Sprung beim Einordnen")
+
 # Replay the Windows beginner Coop time trial through the rival controller.
 # No steering decisions between the recorded launch and the second bounce.
 func downhill(mirror: bool) -> void:
@@ -773,6 +808,8 @@ func run() -> void:
 			if track<2:
 				replay(field,track,mirror)
 			if track==3:
+				if not mirror:
+					rainforest_steps()
 				downhill(mirror)
 				fast_downhill(field,mirror)
 				uphill(field,mirror)

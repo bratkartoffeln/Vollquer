@@ -595,13 +595,18 @@ func _run_up(i: int, level: Level, prior: Vector3, dt: float, road_height := NAN
 			flight.hill_compact = flight.tyre_compact
 		else:
 			lifted = flight.crest(prior,node.position,heading-spin*dt,heading,kmh,dt)
-		if lifted:
+		# After a sampled landing the route blend can sit well above the
+		# four probes. The integrated height already includes suspension
+		# lift. Adding that lift to the route can produce a second hop.
+		if lifted or (flight.recovery>0 and flight.landed_on_grid and is_finite(flight.hill_y)
+				and absf(road_height-prior.y)<=flight.STEP_UP+flight.CLEARANCE):
 			node.position.y = flight.hill_y
+		else:
+			node.position.y += flight.hill_lift()
+		if lifted:
 			var grade := driver.motor.grade
 			flight.launch(flight.CREST,node,planar,flight.hill_rate,heading,grade.x,grade.y,spin)
 			flight.hill_sector = road.sector(road.segment(local))
-		else:
-			node.position.y += flight.hill_lift()
 	if flight.jump>=0:
 		effects[i].yaw_offset = 0
 

@@ -633,6 +633,41 @@ func rainforest_landing() -> void:
 	check(landed and progress>=1040 and car.systems.explosions==0,"Aufsetzen zwischen den Stufen")
 	check(worst<4,"Karosserie beim Aufsetzen")
 
+# Enforcer on lap three in Lost Ruins. At both frequencies the first
+# full road step after landing ends 27 original ticks into the replay.
+func downhill_support() -> void:
+	var original := Engine.physics_ticks_per_second
+	for hz: int in [72,120]:
+		Engine.physics_ticks_per_second = hz
+		await process_frame
+		await process_frame
+		drive.spawn(3+3)
+		await physics_frame
+		drive.restore()
+		var car := drive.car
+		drive.takeoff = Vector3(-296.665950,-5.688355,-19.336264)+Vector3.UP*car.height
+		car.reset_at(drive.takeoff)
+		car.freeze = true
+		drive.jump = Drive.Flight.CREST
+		drive.upper_deck = false
+		drive.elapsed_time = 0
+		drive.flight_hits = 0
+		drive.flight_path = Vector3.ZERO
+		drive.drop = 2.64048182
+		drive.flight_velocity = Vector3(-25.55705,0,-47.02163)
+		car.handling.grade = Vector2(0.25593709,0.07077106)
+		car.handling.select_class(2)
+		car.handling.gear = 2
+		car.flight.start(0.49857226,0.05171400,car.handling.grade.x,car.handling.grade.y,true)
+		car.flight.prior_kmh = 192.665453
+		for tick in range(27*hz/72):
+			await physics_frame
+		var error := absf(car.position.y-car.height+8.629036)
+		print("Enforcer | Spieler | ",hz," Hz | Höhenfehler nach dem Aufsetzen ",error)
+		check(drive.jump<0 and car.contacts==4 and car.flight.landed_on_grid,"Landung auf allen Rädern")
+		check(error<0.001 and absf(car.linear_velocity.y+6.229804)<0.01,"Sinkgeschwindigkeit nach Bodenkontakt")
+	Engine.physics_ticks_per_second = original
+
 func run() -> void:
 	drive = Drive.new()
 	root.add_child(drive)
@@ -654,5 +689,6 @@ func run() -> void:
 	for mirror in [false,true]:
 		await ice_turn(mirror)
 	await rainforest_landing()
+	await downhill_support()
 	print("Kuppen | Fehler ",failures)
 	quit(1 if failures else 0)

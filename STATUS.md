@@ -312,6 +312,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.165 · Neigung beim Aufsetzen](reports/0.0.165/README.md) glättet den Übergang vom Kuppenflug zur Bodenberechnung für Spieler und Gegner. Bei den 54 Übergängen im Regenwald änderte sich die Karosserieneigung pro Schritt um weniger als 2,5° je Achse. Die Abweichung zwischen dem ersten rechnerischen Bodenkontakt und der sichtbaren Straße bleibt zu prüfen.
 
+[0.0.166 · Landung am Gefälle](reports/0.0.166/README.md) prüft zwei Kuppenflüge des Enforcer in Lost Ruins anhand der Windows-Fassung. Die Gegner übernehmen nach der Landung die Höhe der Federung. Beim Spieler stimmt die Sinkgeschwindigkeit im ersten Schritt nach dem Aufsetzen bei 72 und 120 Hz mit der dritten Runde überein. Für Smoke fehlt an der Stufe weiterhin eine direkte Vergleichsfahrt.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
