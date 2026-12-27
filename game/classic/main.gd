@@ -36,7 +36,7 @@ func _ready() -> void:
 			front.lobby.link = front.lobby.Link.new()
 			front.lobby.link.failure = get_tree().get_meta("lan_failure")
 			get_tree().remove_meta("lan_failure")
-		elif play_intro and get_tree().current_scene==self and not get_tree().has_meta("classic_started"):
+		elif play_intro and variants.intro and get_tree().current_scene==self and not get_tree().has_meta("classic_started"):
 			front.start_intro()
 	else:
 		go(true)

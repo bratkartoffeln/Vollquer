@@ -566,7 +566,10 @@ func intro_playback() -> void:
 	await scene_changed
 	game = current_scene as Main
 	var menu := game.front
-	check(menu.intro!=null,"Vorspann beim ersten Start")
+	check((menu.intro!=null)==(game.play_intro and game.variants.intro),"Gespeicherte Wahl beim ersten Start")
+	if not menu.intro:
+		keypress(KEY_I)
+		check(menu.intro!=null,"Vorspann trotz Direktstart manuell verfügbar")
 	if menu.intro:
 		check(menu.intro.frames.size()==362 and menu.boxes.is_empty(),"Sechs CDP-Teile ohne Menüeingabe")
 		check(menu.intro_voice.bus==&"SFX" and absf(menu.intro_voice.stream.get_length()-22.988)<0.01,"Originalton")

@@ -4,6 +4,7 @@ const Weather = preload("weather.gd")
 var weather: Weather
 const Preferences = preload("../classic/preferences.gd")
 var preferences: Preferences
+var variants := preload("../classic/variants.gd").new()
 const Music = preload("../classic/music.gd")
 var music: Music
 var trails := preload("trails.gd").new()
@@ -132,6 +133,8 @@ func _ready() -> void:
 	add_child(trails)
 	trails.setup(hud.panel.sheet)
 	race.host = self
+	if Level.native():
+		race.save_path = variants.setup(race.save_path)
 	canvas.add_child(race)
 	add_child(camera)
 	camera.arcade = true
@@ -163,6 +166,7 @@ func _ready() -> void:
 		model = 3+Fleet.ORDER[0]
 		hud.fleet = true
 	if fleet.rules and imported:
+		fleet.rules = variants.apply(fleet.rules)
 		race.laps = clampi(fleet.rules.default_laps,1,9)
 		hud.titles = fleet.rules.track_names
 		if ResourceLoader.exists(Preferences.PATH):

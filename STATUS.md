@@ -334,6 +334,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.176 · Aufprall auf der unteren Straße](reports/0.0.176/README.md) prüft die Vulkanfahrt mit dem Spielerwagen. Bei 120 Hz entfällt der Rücksprung von 31,3 cm mit Spielerwerten und 33,5 cm mit Gegnerwerten. Der Aufprall bleibt im 67. Originalschritt.
 
+[0.0.191 · Intro und Spielvarianten](game/classic/README.md) speichert die Startauswahl und trennt Spielstände und Geister nach Variante. Ein lokaler Test mit Sprint bestätigte eine Runde und den KI-Faktor 1,15 nach dem Wechsel.
+
 [0.0.190 · Explosionen und Kamerastoß](reports/0.0.190/README.md) vergleicht 7.040 Schritte und 1.024 Splitter mit der deutschen Windows-Fassung. Auch bei abgeschaltetem Rauch bleibt der nächste Zufallswert im Test erhalten.
 
 [0.0.189 · Flugbahnen von Steinen und Hütchen](reports/0.0.189/README.md) prüft 4.096 Würfe und 2.048 Höhenabfragen. Die Aufwärtsgeschwindigkeiten stimmen bei identischer Zufallsfolge mit dem Original überein.
