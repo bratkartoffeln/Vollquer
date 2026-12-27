@@ -11,6 +11,32 @@ const EXITS := [
 	[Vector3(-120.15,-12.075,-270.855),Vector3(-102.465,-12.054,-270.54),"fall"]
 ]
 
+func marked(active: PackedVector3Array, a: Vector3, b: Vector3) -> bool:
+	for k in range(0,active.size(),2):
+		var start := active[k]
+		var end := active[k+1]
+		if (a.is_equal_approx(start) and b.is_equal_approx(end)) or (
+				a.is_equal_approx(end) and b.is_equal_approx(start)):
+			return true
+	return false
+
+# Alternate open drops and solid rails beside the Brazilian waterfall.
+# Compare the debug geometry to an actual drive on each side.
+func waterfall(active: PackedVector3Array) -> void:
+	var walls := 0
+	var falls := 0
+	for edge: Array in boundaries():
+		var p: Vector3 = (edge[0]+edge[1])*0.5
+		if absf(p.x-(-117 if drive.level.reflected else 117))>8 or p.z<139 or p.z>212 or absf(edge[2].x)<0.8:
+			continue
+		var row := await trial(edge[0],edge[1],edge[2],0,20)
+		if row.result=="rail":
+			walls += 1
+		elif row.result=="fall":
+			falls += 1
+		check(marked(active,edge[0],edge[1])==(row.result=="rail"),"Debug am Wasserfall "+str(p))
+	check(walls==10 and falls==2,"Wasserfall mit zehn Banden und zwei Absturzkanten")
+
 func run() -> void:
 	drive = Drive.new()
 	root.add_child(drive)
@@ -24,6 +50,12 @@ func run() -> void:
 			var axis := Vector3(-1,1,1) if mirror else Vector3.ONE
 			var a: Vector3 = EXITS[i][0]*axis
 			var b: Vector3 = EXITS[i][1]*axis
+			if OS.is_debug_build():
+				var level := drive.level
+				var active := level.guardrails._active_edges(level.surface_grid,mirror)
+				check(not marked(active,a,b),"Keine Debugwand an offener Kante "+str(i))
+				if i==3:
+					await waterfall(active)
 			var found := false
 			for edge: Array in boundaries():
 				if not ((a.is_equal_approx(edge[0]) and b.is_equal_approx(edge[1])) or

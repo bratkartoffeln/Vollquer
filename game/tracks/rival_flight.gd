@@ -172,10 +172,8 @@ func ground_rail(level: Level, prior: Vector3, at: Vector3, heading: float, moti
 		return guardrail(level,prior,at,heading,mass,motion,angular,dt)
 	# Like the landing itself, the rebound uses the flag from the
 	# footprint before travel and the position after travel (0x422ce9).
-	if not rail_contact:
-		return null
 	var kmh := rail_kmh if is_finite(rail_kmh) else absf(forward)*3.6
-	return level.guardrails.strike(at,heading,corners,mass,motion,angular,kmh)
+	return level.guardrails.strike(at,heading,corners,mass,motion,angular,kmh,false,not rail_contact)
 
 func align_to_road(node: Node3D) -> void:
 	if recovery>0:

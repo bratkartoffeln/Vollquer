@@ -14,6 +14,11 @@ const NO_SLOT := 10000
 @export_storage var entries := PackedInt32Array()
 @export_storage var strips := PackedInt32Array()
 
+# A crossing wall catches cars on the lower road only. This gate
+# is shared by the moving corner probes and the debug view.
+static func blocks_car(code: int, upper: bool) -> bool:
+	return code==80 or code==90 or (not upper and code in [110,131])
+
 func read(path: String) -> bool:
 	var file := FileAccess.open(path,FileAccess.READ)
 	if not file or file.get_length()<12:

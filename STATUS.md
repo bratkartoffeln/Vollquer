@@ -290,6 +290,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.154 · Begrenzungen und Landung](reports/0.0.154/README.md) ergänzt 16 Randstücke auf vier der sieben Kurse. Die Debuganzeige unterscheidet importierte und ergänzte Kanten. Für alle elf Modelle wurden die Radpositionen an der Landung im Regenwald geprüft. Die Kamera berücksichtigt die Zeit zwischen Physikschritten. Wie flüssig sich die Fahrt auf unterschiedlichen Rechnern anfühlt, bleibt im Spiel zu prüfen.
 
+[0.0.155 · Eisrampe und Kollisionsanzeige](reports/0.0.155/README.md) korrigiert die Reibung am Unterboden der Klassikfahrzeuge. Die Debuganzeige wertet die Fahrbahnebene aus. Am Wasserfall in Brasilien stimmen die zwölf getesteten Randstücke in beiden Spiegelvarianten mit den Fahrversuchen überein. Ergänzte Begrenzungen wirken auch auf zurückspringende Gegner.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

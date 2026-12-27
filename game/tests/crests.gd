@@ -449,6 +449,40 @@ func bridge_approach(hz: int, row: Dictionary) -> void:
 			check(absf(car.before_velocity.x/Drive.TRAVEL-row.rebound)<0.02,"Seitentempo nach dem Stoß")
 	pedals(0,0,0)
 
+# The long chassis straddles the crest between Austrian ice and ramp.
+# A second friction force here used to hold all four driven probes still.
+func ice_turn(mirror: bool) -> void:
+	check(drive.choose(4,mirror),"Österreich")
+	drive.spawn(8)
+	drive.weather.enabled = false
+	await physics_frame
+	drive.restore()
+	var sign_x := -1.0 if mirror else 1.0
+	var point := Vector3(-53*sign_x,2,-245)
+	var ray := PhysicsRayQueryParameters3D.create(point+Vector3.UP*4,point-Vector3.UP*4,1)
+	var hit := drive.get_world_3d().direct_space_state.intersect_ray(ray)
+	check(not hit.is_empty(),"Eisstraße")
+	if hit.is_empty():
+		return
+	drive.place_on_road(hit.position,hit.normal,-PI*0.5*sign_x,18)
+	var car := drive.car
+	car.handling.gear = 1
+	var crashes := car.systems.explosions
+	var entered := false
+	for tick in 380:
+		var forward := -car.basis.z
+		var error := angle_difference(atan(0.112*sign_x),atan2(forward.x,-forward.z))
+		pedals(1,0,clampf(-4*error,-1,1))
+		await physics_frame
+		var p := car.position
+		if p.z< -254 and p.z> -256 and absf(p.x*sign_x+45)<5:
+			entered = true
+		if p.z< -267 or car.systems.explosions!=crashes:
+			break
+	pedals(0,0,0)
+	check(entered and car.position.z< -267 and car.systems.explosions==crashes,
+			"Bus über die Kuppe der Eisrampe, Spiegel %s bei %s" % [mirror,car.position])
+
 func run() -> void:
 	drive = Drive.new()
 	root.add_child(drive)
@@ -465,5 +499,7 @@ func run() -> void:
 		await trial(slot,drive.free_line.length if slot==5 else 235)
 	await slope()
 	await suspension()
+	for mirror in [false,true]:
+		await ice_turn(mirror)
 	print("Kuppen | Fehler ",failures)
 	quit(1 if failures else 0)

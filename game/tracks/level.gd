@@ -28,6 +28,7 @@ var sources := PackedVector3Array()
 var source_types := PackedInt32Array()
 var guardrails := preload("rails.gd").new()
 var debug_rails: MeshInstance3D
+var debug_footprint: MeshInstance3D
 var road := PackedVector3Array()
 var sectors := PackedInt32Array()
 var centers := PackedVector3Array()
@@ -359,16 +360,33 @@ func setup_surfaces(index: int) -> void:
 	if surface_grid:
 		guardrails.complete(road,surface_grid,reflected)
 
-func show_rails(enabled: bool, view: Transform3D) -> void:
+func show_rails(enabled: bool, view: Transform3D, over_gap := false) -> void:
 	if not OS.is_debug_build():
 		return
 	if enabled and not debug_rails:
-		debug_rails = guardrails.overlay()
+		debug_rails = guardrails.overlay(surface_grid,reflected)
 		if debug_rails:
 			add_child(debug_rails)
 	if debug_rails:
 		debug_rails.visible = enabled
 		debug_rails.transform = view
+		if not guardrails.guides.is_empty():
+			debug_rails.get_node("Guides").visible = over_gap
+		if debug_footprint:
+			debug_footprint.visible = false
+
+func show_footprint(at: Vector3, yaw: float, corners: PackedVector3Array, kmh: float) -> void:
+	if not OS.is_debug_build() or not debug_rails or not debug_rails.visible or corners.size()!=4:
+		return
+	if not debug_footprint:
+		debug_footprint = guardrails.footprint()
+		debug_rails.add_child(debug_footprint)
+	var axes := Basis(Vector3.UP,yaw)
+	var reach := 1+kmh/220
+	var size := (corners[1]-corners[3])*(0.5*reach)
+	var center := (corners[1]+corners[3])*(0.5*reach)
+	debug_footprint.transform = Transform3D(axes.scaled_local(Vector3(size.x,1,size.z)),at+axes*center)
+	debug_footprint.visible = true
 
 func setup_layers(index: int) -> void:
 	var models: Array[MeshInstance3D] = []

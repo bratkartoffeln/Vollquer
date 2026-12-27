@@ -275,6 +275,11 @@ func spawn(i: int) -> void:
 			fleet.handling.prepare(1)
 			fleet.handling.select_class(2)
 			car.handling = fleet.handling
+			# The tyre model already applies grip. At a sharp crest the
+			# chassis can rest on both road faces between the axles.
+			# Keep their normal support without a second friction brake.
+			car.physics_material_override = PhysicsMaterial.new()
+			car.physics_material_override.friction = 0.0
 			# Keep the Jolt shape for ray queries and the generic cars.
 			# A second physical impulse would cancel the classic response.
 			for node in level.get_children():
@@ -1436,7 +1441,12 @@ func _process(dt: float) -> void:
 		camera.scenery(model>=3 and not overview and not inspect_car)
 		var view := camera.terrain
 		if OS.is_debug_build() and preferences:
-			level.show_rails(preferences.values.debug_rails==1 and race.state!=Competition.MENU,view)
+			var debug: bool = preferences.values.debug_rails==1 and race.state!=Competition.MENU
+			level.show_rails(debug,view,jump>=0 and jump!=Flight.CREST and upper_deck)
+			if debug and car.handling and car.visible and not returning and race.focus<=0:
+				var kmh := car.flight.landing_kmh if jump>=0 else car.flight.rail_kmh
+				level.show_footprint(pose.origin-Vector3.UP*car.height,atan2(pose.basis.z.x,pose.basis.z.z),
+						car.flight.corners,kmh if is_finite(kmh) else 0.0)
 		level.paint.set_shader_parameter("elevation",Vector2(view.basis.y.y,view.origin.y))
 		weather.transform = view
 		trails.terrain = view
