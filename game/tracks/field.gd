@@ -1042,6 +1042,7 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 	var now := physics_ticks*STEP
 	var due := decisions(dt)
 	var driver_slots := 0
+	var hidden_returns := 0
 	if not racers.is_empty() and car.visible:
 		_observe(0,car.flight.road_slots,true,pursuit,player_flight.is_finite())
 	if first_cpu==2 and not racers.is_empty() and duel_car.visible:
@@ -1083,7 +1084,10 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 			var pedal := driver.brake*0.01 if driver.reverse_gear else driver.throttle
 			driver.motor.rev(dt,forward,pedal,flying,effect.slip_time>0 and not flying,driver.reverse_gear)
 		if effect.returning:
-			_return_step(i,car,dt)
+			if effect.returning.released:
+				_return_step(i,car,dt)
+			else:
+				hidden_returns |= 1<<i
 			continue
 		_spring(i,dt,car)
 		if effect.snow:
@@ -1160,6 +1164,12 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 		bodies[i].down = (prior.y-node.position.y)/dt
 		if effect.spring_time<0:
 			_run_up(i,level,prior,dt)
+	# Query the completed physics step, including falling cars in
+	# higher grid slots. Newly crashed cars start on the next step.
+	if hidden_returns:
+		for i in range(first_cpu,cars.size()):
+			if hidden_returns & (1<<i):
+				_return_step(i,car,dt)
 	player_flight = _collide(car,player_flight,dt,player_elapsed,contact_time)
 	for i in range(first_cpu,cars.size()):
 		if driver_slots & (1<<i) and not effects[i].returning:
@@ -1265,6 +1275,7 @@ func occupied(i: int, path: ReturnPath, car: Car) -> bool:
 func _return_step(i: int, car: Car, dt: float) -> void:
 	var effect := effects[i]
 	var path := effect.returning
+	var was_placed := path.placed()
 	var node := cars[i]
 	var held := not path.released and path.elapsed+dt>=ReturnPath.DURATION-1e-8 and occupied(i,path,car)
 	if path.advance(dt,held):
@@ -1273,6 +1284,11 @@ func _return_step(i: int, car: Car, dt: float) -> void:
 	if not path.released:
 		return
 	if not node.visible:
+		node.show()
+		node.reset_physics_interpolation()
+	if not path.placed():
+		return
+	if not was_placed:
 		progress[i] = line.distance_at(path.target,path.road.origin,progress[i])
 		var road := line.road_for_sector(path.target)
 		effect.mask |= road.bit
@@ -1280,7 +1296,6 @@ func _return_step(i: int, car: Car, dt: float) -> void:
 			effect.mask &= ~line.road_at(fposmod(progress[i],line.length),effect.mask).bit
 		effect.section = -999
 		effect.view_to = node.position
-		node.show()
 		node.reset_physics_interpolation()
 	if path.landed():
 		var pose := line.pose(progress[i],0,effect.mask)

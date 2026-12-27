@@ -5,6 +5,9 @@ const Explosion = preload("explosion.gd")
 var blast: Explosion.Source
 const STEP := 1.0/36
 const DURATION := 80*STEP
+# 0x4177b4 places previously released cars before 0x4177d2
+# processes new releases. +0x350 skips physics until that placement.
+const DROP_START := DURATION+STEP
 const FINAL_SAMPLE := 39.0/40
 # World coordinates are float32. Allow for a few ulps when two
 # converted positions are exactly 120 map units apart.
@@ -97,10 +100,13 @@ func _point(t: float) -> Vector3:
 	point.y = lerpf(avalanche_y if avalanche else origin.origin.y,top.y,t)
 	return point
 
+func placed() -> bool:
+	return released and elapsed>=DROP_START-1e-8
+
 func pose() -> Transform3D:
-	if released:
+	if placed():
 		var p := top
-		p.y = maxf(road.origin.y,top.y-Flight.fall(0,(elapsed-DURATION)/Flight.STEP))
+		p.y = maxf(road.origin.y,top.y-Flight.fall(0,maxf(0,elapsed-DROP_START)/Flight.STEP))
 		return Transform3D(road.basis,p)
 	# Effect 10 first updates the hidden car at counter 41, i.e.
 	# after 42 completed steps. Keep the final slide pose until then.
@@ -128,7 +134,7 @@ func advance(dt: float, occupied: bool) -> bool:
 	return before<cue and elapsed>=cue
 
 func landed() -> bool:
-	return released and elapsed>=DURATION+landing_tick*Flight.STEP-1e-8
+	return released and elapsed>=DROP_START+landing_tick*Flight.STEP-1e-8
 
 # Windows 0x4362eb marks the reset car airborne. Its first impact
 # uses the same rebound as a jump (0x423b13).
