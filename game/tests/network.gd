@@ -133,7 +133,7 @@ func run() -> void:
 				pair.field.react(2,304,rock)
 			if guest.returning and guest.returning.avalanche and not guest.car.visible:
 				buried = true
-				burst = burst or guest.returning.snow_burst
+				burst = burst or guest.returning.burst_sent
 				if not pair.field.cars[2].visible:
 					rival_buried = rival_buried or host or bool(pair.replica.snow_mask & (1<<2))
 				check(guest.returning.blast==null,"Kein Feuerball in der Lawine")

@@ -51,7 +51,6 @@ var other_return: ReturnPath
 var splashes := preload("splash.gd").new()
 var crash_sector := -1
 var restored_at := Vector3.ZERO
-var sparkle_until := 0
 var air := 0.0
 var footprint := AABB()
 const MAX_SHADOWS := 6
@@ -395,8 +394,8 @@ func _return_step(dt: float) -> void:
 	camera.ground_y = car.position.y-car.height
 	if fx and restart:
 		fx.restart_sound(Vector3.ZERO)
-	for spark in returning.take_sparks(car.systems.tick%4==0):
-		trails.recovery(returning.pose(),footprint)
+	if returning.take_burst():
+		trails.recovery(car,car.height,level.reflected,returning.elapsed-ReturnPath.CUE)
 	if returning.released:
 		if returning.placed():
 			car.flight.steering_slot = free_line.return_slot(level,returning.target)
@@ -451,7 +450,6 @@ func restore(after_crash := false) -> void:
 	_flat_model()
 	car.reset_physics_interpolation()
 	car.systems.shield_until = car.systems.tick+120
-	sparkle_until = car.systems.shield_until if after_crash else 0
 	car.systems.exploded_at = -1000
 	blast.show_at(0,-1,point,point.y)
 	if not after_crash:
@@ -1407,8 +1405,6 @@ func _update_drive(dt: float) -> void:
 		_rail(dt)
 	var frame := _drive_input(dt,grounded)
 	trails.sample(car,frame,footprint)
-	if s.tick<sparkle_until and s.tick%4==0:
-		trails.recovery(car.transform.translated_local(Vector3.DOWN*car.height),footprint)
 
 # The takeoff probes use the movement completed by the preceding Jolt
 # tick. Once frozen, the car must travel the next tick in flight.

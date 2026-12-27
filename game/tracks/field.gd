@@ -1405,8 +1405,8 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 			trails.lights(node.get_child(0),active,turbo.charge if turbo else 100.0)
 		if effect.returning:
 			trails.interrupt(i)
-			for spark in effect.returning.take_sparks(tick%4==0):
-				trails.recovery(node.transform,box)
+			if effect.returning.take_burst():
+				trails.recovery(node,0.0,level.reflected,effect.returning.elapsed-ReturnPath.CUE)
 			continue
 		var flying := effect.flight.jump>=0
 		if finish_times[i]<0 and guard[i]<=0 and node.visible and effect.airtime<=0:
