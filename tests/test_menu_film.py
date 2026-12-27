@@ -56,3 +56,26 @@ class MenuFilm(unittest.TestCase):
         pixels = film.render((self.points, commands), [], sprites, texture, shade)
         self.assertEqual(pixels[:2], bytes([4, 3]))
         self.assertEqual(pixels[-1], 0)
+
+
+class Intro(unittest.TestCase):
+    @staticmethod
+    def clip(count, data):
+        return struct.pack("<4s6H", b"CDP\0", 100, count, 0, 320, 200, 256)+bytes(768)+data
+
+    def test_delta_and_escaped_color(self):
+        fill = bytes([254, 0, 250, 10, 255])
+        delta = bytes([9, 246, 255, 247, 248, 249, 250, 251, 8, 252, 0, 1, 253, 3, 5, 255])
+        a, b, c = film.cdp_frames(self.clip(3, fill+delta+b"\xff"))
+        self.assertEqual(a, bytes([10])*64000)
+        self.assertEqual(b, bytes([9, 255])+a[2:280]+bytes([5])*3+a[283:])
+        self.assertEqual(b, c)
+
+    def test_invalid_cdp(self):
+        for data in (b"", b"\xf6", b"\xfc\x01", b"\xfe\xff\xff\x00\xff",
+                     b"\xfd\x00\x01\xff", b"\x01\xfe\x00\xfa\x00\xff", b"\xff\x00"):
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                list(film.cdp_frames(self.clip(1, data)))
+        for data in (b"CDP", self.clip(0, b""), self.clip(2, b"\xff"), self.clip(1, b"\xff").replace(b"CDP", b"XYZ")):
+            with self.assertRaises(ValueError):
+                list(film.cdp_frames(data))

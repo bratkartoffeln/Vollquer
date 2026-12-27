@@ -37,12 +37,13 @@ func _initialize() -> void:
 		quit(1)
 		return
 	save(cars,"res://assets/menu/showroom.res")
-	var film := preload("menu_film.gd").new()
-	if not film.read_file(args[0].path_join("film.bin")) or not film.picture(0):
-		printerr("Ungültiger Menüfilm")
-		quit(1)
-		return
-	save(film,"res://assets/menu/film.res")
+	for title in ["film","intro"]:
+		var film := preload("menu_film.gd").new()
+		if not film.read_file(args[0].path_join(title+".bin")) or not film.picture(0):
+			printerr("Ungültige Animation ",title)
+			quit(1)
+			return
+		save(film,"res://assets/menu/"+title+".res")
 	var bolt := preload("../tracks/weather.gd").bolt_model()
 	if not bolt:
 		quit(1)

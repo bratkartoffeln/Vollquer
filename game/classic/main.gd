@@ -2,6 +2,7 @@ extends "../tracks/drive.gd"
 ## Playable scene in the converted project. The editor can start straight on a course.
 const Menu = preload("menu.gd")
 @export var open_menu := true
+@export var play_intro := true
 @export_range(1,7) var starting_track := 1
 @export_range(1,11) var starting_car := 1
 @onready var front: Menu = $Interface/MenuCanvas/Menu
@@ -33,8 +34,11 @@ func _ready() -> void:
 			front.lobby.link = front.lobby.Link.new()
 			front.lobby.link.failure = get_tree().get_meta("lan_failure")
 			get_tree().remove_meta("lan_failure")
+		elif play_intro and get_tree().current_scene==self and not get_tree().has_meta("classic_started"):
+			front.start_intro()
 	else:
 		go(true)
+	get_tree().set_meta("classic_started",true)
 
 func enter_menu() -> void:
 	race.state = Competition.MENU

@@ -49,6 +49,19 @@ var movie: ImageTexture
 var age := 0.0
 var frame := -1
 
+# Windows menu clock (0x402d96, 0x40339d). The CDP sequences occupy
+# 866.16 ticks at 36 Hz between the opening and closing transitions.
+const INTRO_START := 28.8
+const INTRO_END := 894.96
+const MENU_FADE := 923.76
+const MENU_START := 952.56
+var intro: Film
+var intro_tick := 0.0
+var intro_frame := -1
+var intro_image: ImageTexture
+var intro_voice: AudioStreamPlayer
+var resume_cd := false
+
 func setup(game) -> void:
 	host = game
 	race = host.race
@@ -107,11 +120,69 @@ func update_preview() -> void:
 	if preview:
 		preview.render_target_update_mode = SubViewport.UPDATE_ALWAYS if page==CARS and is_visible_in_tree() else SubViewport.UPDATE_DISABLED
 
+func start_intro() -> void:
+	if intro or not ResourceLoader.exists("res://assets/menu/intro.res"):
+		return
+	intro = load("res://assets/menu/intro.res")
+	if not intro or intro.frames.is_empty():
+		intro = null
+		return
+	boxes.clear()
+	intro_tick = 0.0
+	intro_frame = -1
+	resume_cd = host.music!=null and host.music.playing and not host.music.stream_paused
+	if resume_cd:
+		host.music.stream_paused = true
+	if not intro_voice:
+		intro_voice = AudioStreamPlayer.new()
+		Options.Preferences.route_sfx(intro_voice)
+		intro_voice.stream = load("res://assets/menu/3_intro.wav")
+		add_child(intro_voice)
+	queue_redraw()
+
+func end_intro() -> void:
+	intro_voice.stop()
+	intro_image = null
+	intro = null
+	if resume_cd and host.music:
+		host.music.stream_paused = false
+	resume_cd = false
+	queue_redraw()
+
+func advance_intro(delta: float) -> void:
+	var previous := intro_tick
+	intro_tick += delta*36
+	if intro_tick>=MENU_START:
+		end_intro()
+		return
+	if intro_tick>=INTRO_START and intro_tick<INTRO_END:
+		if previous<INTRO_START:
+			var offset := (intro_tick-INTRO_START)/36
+			if DisplayServer.get_name()!="headless" and offset<intro_voice.stream.get_length():
+				intro_voice.play(offset)
+		var progress := (intro_tick-INTRO_START)/(INTRO_END-INTRO_START)
+		var index := floori(progress*intro.frames.size())
+		if index!=intro_frame:
+			var image := intro.picture(index)
+			if not image:
+				end_intro()
+				return
+			if intro_image:
+				intro_image.update(image)
+			else:
+				intro_image = ImageTexture.create_from_image(image)
+			intro_frame = index
+	queue_redraw()
+
 func _process(delta: float) -> void:
 	if not rules or not is_visible_in_tree():
 		return
 	if options.prefs.values.resolution==Options.Preferences.MONITOR:
 		update_resolution()
+	if intro:
+		advance_intro(delta)
+		if intro and intro_tick<MENU_FADE:
+			return
 	if page==NETWORK:
 		lobby.advance(self)
 		if not is_inside_tree():
@@ -148,6 +219,13 @@ func count() -> int:
 	return 2
 
 func handle(event: InputEvent) -> void:
+	if intro:
+		if (event is InputEventKey or event is InputEventJoypadButton or event is InputEventMouseButton) and event.pressed:
+			end_intro()
+		return
+	if page==HOME and event is InputEventKey and event.pressed and event.keycode==KEY_I:
+		start_intro()
+		return
 	var code := KEY_NONE
 	if event is InputEventKey and event.pressed:
 		code = event.keycode
@@ -404,4 +482,13 @@ func _draw() -> void:
 	if not rules:
 		return
 	boxes.clear()
+	if intro and intro_tick<MENU_FADE:
+		draw_rect(Rect2(0,0,1280,720),Color.BLACK)
+		if intro_image and intro_tick<INTRO_END:
+			var fade := clampf(minf(intro_tick-INTRO_START,INTRO_END-intro_tick)/INTRO_START,0,1)
+			draw_texture_rect(intro_image,SCREEN,false,Color(1,1,1,fade))
+		return
 	draw_front()
+	if intro:
+		boxes.clear()
+		draw_rect(Rect2(0,0,1280,720),Color(0,0,0,(MENU_START-intro_tick)/(MENU_START-MENU_FADE)))

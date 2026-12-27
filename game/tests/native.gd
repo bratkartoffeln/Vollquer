@@ -547,6 +547,44 @@ func split_lap() -> void:
 	unload_current_scene()
 	await process_frame
 
+func intro_playback() -> void:
+	change_scene_to_file("res://classic/main.tscn")
+	await scene_changed
+	game = current_scene as Main
+	var menu := game.front
+	check(menu.intro!=null,"Vorspann beim ersten Start")
+	if menu.intro:
+		check(menu.intro.frames.size()==362 and menu.boxes.is_empty(),"Sechs CDP-Teile ohne Menüeingabe")
+		check(menu.intro_voice.bus==&"SFX" and absf(menu.intro_voice.stream.get_length()-22.988)<0.01,"Originalton")
+		if game.music and game.music.current!=0:
+			check(game.music.stream_paused,"CD während Vorspann pausiert")
+		menu.set_process(false)
+		menu.advance_intro(3)
+		check(menu.intro_image!=null and menu.intro_frame in range(32,36),"Bild nach drei Sekunden")
+		if DisplayServer.get_name()!="headless":
+			check(menu.intro_voice.playing,"Ton läuft zum Film")
+		keypress(KEY_ENTER)
+		check(not menu.intro and not menu.intro_voice.playing and menu.page==Main.Menu.HOME,"Enter überspringt nur den Vorspann")
+		if game.music and game.music.current!=0:
+			check(not game.music.stream_paused,"CD wird fortgesetzt")
+		keypress(KEY_I)
+		joy(JOY_BUTTON_A)
+		check(not menu.intro and menu.page==Main.Menu.HOME,"Controller überspringt")
+		keypress(KEY_I)
+		click(Vector2(400,270))
+		check(not menu.intro and menu.page==Main.Menu.HOME,"Klick überspringt")
+		keypress(KEY_I)
+		menu.advance_intro(0.7)
+		check(menu.intro!=null and menu.intro_frame==-1,"Vorlauf")
+		menu.advance_intro(10.2)
+		check(menu.intro_frame==151,"Wechsel zum zweiten Teil")
+		menu.advance_intro(10)
+		check(menu.intro_frame==302,"Wechsel zum dritten Teil")
+		menu.advance_intro(5.6)
+		check(not menu.intro and not menu.intro_voice.playing,"Automatisches Ende")
+	unload_current_scene()
+	await process_frame
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() and not args[0].begins_with("--"):
@@ -556,6 +594,7 @@ func run() -> void:
 		print("Splitscreen-Fahrversuch | Fehler ",failures)
 		quit(1 if failures else 0)
 		return
+	await intro_playback()
 	game = load("res://classic/main.tscn").instantiate()
 	game.race.save_path = "user://native-test.cfg"
 	root.add_child(game)
@@ -566,7 +605,7 @@ func run() -> void:
 	check(game.fleet.meshes.size()==55 and game.fleet.sounds.size()==22,"Modelle und Sounds")
 	for sound in game.fleet.sounds:
 		check(sound!=null and sound.get_length()>0,"Motor")
-	check(game.front.visible,"Menü")
+	check(game.front.visible and not game.front.intro,"Menü ohne erneuten Vorspann")
 	await shot("hauptmenue")
 	var menu := game.front
 	check(menu.movie!=null and menu.film.frames.size()==1124,"Menüfilm")
