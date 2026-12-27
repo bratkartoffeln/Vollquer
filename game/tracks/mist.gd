@@ -137,8 +137,21 @@ func clear() -> void:
 	for source in sources:
 		source.counter = 0
 
+# 0x4303c3. Texture 5, eight dark smoke cells, 50 effects ticks.
+func lightning(at: Vector3, rise: int) -> void:
+	if clouds.size()>=CAPACITY:
+		return
+	var puff := Puff.new(301)
+	puff.origin = at
+	puff.velocity.y = rise
+	puff.page = 768
+	puff.width = 100*1024
+	puff.growth = 4*1024
+	puff.rate = 153
+	clouds.append(puff)
+
 func advance(first: int, last: int, driver: Vector3, enabled: bool) -> void:
-	if sources.is_empty():
+	if sources.is_empty() and clouds.is_empty():
 		return
 	if last<first or last-first>LONGEST:
 		clear()

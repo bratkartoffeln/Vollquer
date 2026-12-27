@@ -6,6 +6,8 @@ const UNIT := 0.045
 const PERIOD := 1000*UNIT
 const HEIGHT := 800*UNIT
 const MAX_PAIRS := 50
+const RAIN_FIRST := 46
+const RAIN_LAST := 119
 const UV := [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]
 var course := -1
 var section := Grid.NO_SLOT
@@ -23,7 +25,7 @@ var mirror := 1
 # Windows 0x4344ff, 0x4345e1 and 0x4346cd use the signed road slot.
 static func active(index: int, slot: int) -> bool:
 	match index:
-		0: return slot>45 and slot<120
+		0: return slot>=RAIN_FIRST and slot<=RAIN_LAST
 		1: return absi(slot)>0 and absi(slot)<30
 		4: return absi(slot)>28 and absi(slot)<100
 	return false

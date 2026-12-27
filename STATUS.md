@@ -266,6 +266,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.142 · Netzwerkrennen](reports/0.0.142/README.md) ergänzt das Einzelrennen für zwei Spieler im LAN mit vier KI-Fahrzeugen. Zwei lokale Prozesse beendeten eine vollständige Kanada-Runde mit identischen Ergebnissen. In Island wurden der Salto am Geysir und die Explosion an der Vulkankugel gleichzeitig geprüft. Ein Test auf zwei getrennten Rechnern steht aus.
 
+[0.0.143 · Gewitter in Kanada](reports/0.0.143/README.md) nutzt beim Blitzeinschlag die Abschnittsnummer des Fahrzeugs und die Höhe aus den Streckendaten. Für 592 vorgegebene Fälle lag der Abstand zur nachgerechneten Windows-Formel unter 0,015 mm. Zufallsfolge und Farbmischung bleiben angenähert.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

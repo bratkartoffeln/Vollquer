@@ -35,13 +35,14 @@ func run() -> void:
 	var full := args.has("--lap")
 	var abort := args.has("--abort")
 	var island := args.has("--island")
+	var lightning := args.has("--storm")
 	if args.size()>2 and not args[2].begins_with("--"):
 		folder = args[2]
 	change_scene_to_file("res://classic/main.tscn")
 	await scene_changed
 	var game := current_scene as Main
 	game.race.laps = 1
-	game.race.obstacles = island
+	game.race.obstacles = island or lightning
 	if island:
 		game.race.unlock = 2
 		game.race.track = 5
@@ -78,7 +79,7 @@ func run() -> void:
 		quit(1)
 		return
 	check(link.players==PackedStringArray(["BUS","CAR"]),"Beide Namen")
-	check(link.grid==[5 if island else 0,0,4,1,island,2,Race.SINGLE],"Wagen, Strecke, Runden und Gegnerklasse")
+	check(link.grid==[5 if island else 0,0,4,1,island or lightning,2,Race.SINGLE],"Wagen, Strecke, Runden und Gegnerklasse")
 	if host:
 		await create_timer(0.3).timeout
 		capture("lobby")
@@ -108,6 +109,8 @@ func run() -> void:
 	var placed := false
 	var captured := false
 	var moved := false
+	var struck := false
+	var saw_bolt := false
 	deadline = Time.get_ticks_msec()+(270000 if full else 45000)
 	while is_instance_valid(pair) and Time.get_ticks_msec()<deadline:
 		await physics_frame
@@ -115,7 +118,20 @@ func run() -> void:
 			break
 		if not pair.ready_to_race:
 			continue
-		if not island and not full and not abort and not moved and player.race.time>1:
+		if lightning and player.race.state==Race.RUNNING:
+			var guest := pair.players[1]
+			if host and not placed and player.race.time>2.2:
+				placed = true
+				var at := guest.car.position-Vector3.UP*guest.car.height
+				guest.car.systems.shield_until = 0
+				for driver in pair.players:
+					driver.weather.strike(at)
+			if player.weather.remaining>0:
+				saw_bolt = true
+				check(pair.players[0].weather.bolt.transform.is_equal_approx(guest.weather.bolt.transform),"Beide Blitzmodelle")
+			if guest.flipping and guest.hud.info=="Blitztreffer!":
+				struck = true
+		elif not island and not full and not abort and not moved and player.race.time>1:
 			for prop in pair.players[0].level.actors:
 				if prop.kind==154:
 					if host and not placed:
@@ -201,6 +217,9 @@ func run() -> void:
 	if island:
 		print("ISLAND Salto ",flipped," Explosion ",exploded)
 		check(flipped and exploded,"Geysir und Vulkankugel auf beiden Rechnern")
+	elif lightning:
+		print("GEWITTER Blitz ",saw_bolt," Salto ",struck)
+		check(saw_bolt and struck and not player.weather.bolt.visible,"Synchroner Blitztreffer")
 	elif not full:
 		check(moved,"Bewegtes Hütchen auf beiden Rechnern")
 	check(not full or seen==15,"Vier Streckenviertel")

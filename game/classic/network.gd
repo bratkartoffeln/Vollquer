@@ -22,6 +22,7 @@ func _ready() -> void:
 		var game := players[i]
 		game.set_physics_process(false)
 		game.weather.random.seed = link.weather_seed
+		game.weather.replicated = not link.hosting
 		game.weather.mist.random.seed = link.weather_seed
 		game.hud.panel.split = false
 		game.hud.panel.scale = Vector2.ONE
@@ -139,11 +140,7 @@ func _present(game: Drive, dt: float) -> void:
 	game.signs.tile = warning
 	var grid := race.state==Race.GRID
 	# Keep particles and the start lights moving between two network frames.
-	# Only the host may pick a lightning target.
-	var drivers := game.drivers
-	game.drivers = PackedVector3Array()
 	game._advance_course(dt,grid)
-	game.drivers = drivers
 	game.trails.advance(dt)
 	if car.visible and not grid:
 		if game.returning and game.returning.sparkling():

@@ -6,6 +6,8 @@ const Preferences = preload("../classic/preferences.gd")
 var preferences: Preferences
 var trails := preload("trails.gd").new()
 var drivers := PackedVector3Array()
+var storm_slots := PackedInt32Array()
+var weather_tint := ColorRect.new()
 var tornado: Moving
 const Competition = preload("competition.gd")
 var race := Competition.new()
@@ -113,6 +115,10 @@ func bump(at: Vector3, closing: float, drift: Vector3) -> void:
 func _ready() -> void:
 	var canvas := CanvasLayer.new()
 	add_child(canvas)
+	weather_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	weather_tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	weather_tint.hide()
+	canvas.add_child(weather_tint)
 	canvas.add_child(hud)
 	add_child(splashes)
 	add_child(trails)
@@ -955,29 +961,37 @@ func _rail(dt: float) -> void:
 		car.systems.impact(level.get_instance_id(),hit.closing,car.basis.inverse()*-hit.normal)
 		rail_sound(car.position,hit.closing)
 
+func weather_slot() -> int:
+	# 0x434520 reads the same signed section (+0x364) as the driving
+	# logic. Keep the last confirmed pair while straddling a boundary.
+	if car.flight.steering_slot!=Level.SurfaceGrid.NO_SLOT:
+		return car.flight.steering_slot
+	var probes := car.flight.road_slots
+	if probes.size()==4 and probes[0]==probes[1]:
+		return probes[0]
+	return signs.current if signs.confirmed>=0 else Level.SurfaceGrid.NO_SLOT
+
 # Weather and the animated textures keep their elapsed time at green.
 # The separate POS clock controls only the motion of the placed meshes.
 func _advance_course(dt: float, grid: bool) -> void:
+	var slot := weather_slot()
 	if grid:
 		level.clock = race.duration-maxf(race.countdown,0)
 	else:
 		level.clock += dt
 	if not seat:
 		drivers.clear()
+		storm_slots.clear()
 		if car.visible:
 			drivers.append(car.position)
+			storm_slots.append(slot)
 	var motion := race.motion_time()
 	for actor in level.actors:
 		actor.move(motion,dt)
-	weather.advance(car,level.clock,dt,drivers)
-	var slot := Level.SurfaceGrid.NO_SLOT
-	var probes := car.flight.road_slots
-	if probes.size()==4:
-		if probes[0]==probes[1]:
-			slot = probes[0]
-	elif signs.confirmed>=0:
-		slot = signs.current
-	if race.field and race.focus>0 and race.focus<race.field.racers.size():
+	weather.advance(car,level.clock,storm_slots)
+	if weather.replicated:
+		slot = weather.precipitation.section
+	elif race.field and race.focus>0 and race.focus<race.field.racers.size():
 		slot = race.field.racers[race.focus].section
 	weather.precipitation.advance(weather.frame,slot)
 	var gear := car.selected_gear() if car.handling else (0 if car.reversing else (2 if hud.speed>=100 else 1))
@@ -1364,6 +1378,10 @@ func _process(dt: float) -> void:
 		fx.muted = overview or inspect_car or race.state==Competition.MENU \
 				or (race.state==Competition.RESULTS and not live_finish)
 		weather.precipitation.draw_weather(camera,not overview and not inspect_car)
+		# 0x434961 and 0x43056e change the palette only for one view.
+		weather_tint.color = weather.tint()
+		weather_tint.visible = (not seat or race.network or race.duel_overview) and weather_tint.color.a>0 \
+				and not overview and not inspect_car and race.state!=Competition.MENU
 		weather.precipitation.mix(fx.muted or seat==2,paused)
 		if seat!=2 and not paused:
 			var listeners := drivers
