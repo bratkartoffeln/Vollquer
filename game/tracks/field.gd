@@ -442,8 +442,10 @@ func _air_step(i: int, level: Level, dt: float, pursuit := false) -> void:
 	lane[i] = (node.position-pose.origin).dot(pose.basis.x)
 	pose.origin += pose.basis.x*lane[i]
 	flight.rejoin(node,pose,effect.yaw_offset)
-	if effect.driver and flight.bounce_time>=0 and is_finite(flight.touchdown_pitch):
-		effect.driver.motor.grade = Vector2(flight.touchdown_pitch,flight.bank)
+	if effect.driver:
+		effect.driver.motor.road_phase = 1.0
+		if is_finite(flight.touchdown_pitch):
+			effect.driver.motor.grade = Vector2(flight.touchdown_pitch,flight.bank)
 	landing_sound.emit(node.position,flight.bounce_rate)
 	bodies[i].down = flight.bounce_rate*flight.UNIT/flight.STEP
 

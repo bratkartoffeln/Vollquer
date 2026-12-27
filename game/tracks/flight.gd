@@ -47,6 +47,9 @@ var next_footprint_kmh := NAN
 var rail_side := 0 # Same bit order as the two rear probes.
 var landing_step := 0
 var landing_mean := NAN
+var landing_compact := false
+var landed_on_grid := false
+var landing_remainder := -1.0
 var landing_origin_y := NAN
 var crossing_point := Vector3.INF
 var exit_point := Vector3.INF
@@ -186,6 +189,8 @@ func reset(keep_section := false) -> void:
 	crossing_point = Vector3.INF
 	exit_point = Vector3.INF
 	landing_gap = 0.0
+	landed_on_grid = false
+	landing_remainder = -1.0
 	bounce_time = -1
 	reset_hill()
 	upper = false
@@ -494,7 +499,7 @@ func sample_landing(at: Vector3, velocity: Vector3, elapsed: float, drop: float)
 	if corners.size()!=4:
 		return
 	var deck := upper
-	measure(at+Vector3.UP*(5*UNIT),yaw+spin*elapsed,scale,false,false,true)
+	landing_compact = measure(at+Vector3.UP*(5*UNIT),yaw+spin*elapsed,scale,false,false,true)
 	upper = deck
 	landing_rail_contact = rail_contact
 	if deck and _sample_crossing(at,prior,drop+GRAVITY*roundf(elapsed/STEP)):
@@ -607,6 +612,7 @@ func uphill_contact(y: float, elapsed: float) -> bool:
 	return true
 
 func landing_road(space: PhysicsDirectSpaceState3D, prior: Vector3, at: Vector3, elapsed: float) -> Dictionary:
+	landed_on_grid = false
 	# Wait for the next grid sample when a rear corner still lies
 	# below the lip. The centre ray alone can already hit the road.
 	if crossing_point.is_finite() or (exit_point.is_finite() and (rocks & 3)!=0):
@@ -629,6 +635,7 @@ func landing_road(space: PhysicsDirectSpaceState3D, prior: Vector3, at: Vector3,
 			return {}
 		landing_gap = maxf(0,landing_mean-road.position.y)
 		road.position.y = landing_mean
+		landed_on_grid = true
 	elif road.position.y<at.y:
 		return {}
 	return road
@@ -671,11 +678,21 @@ func rebound_pitch(target: float) -> float:
 		return target
 	return move_toward(touchdown_pitch,target,ALIGN_RATE*roundf(bounce_time/STEP))
 
-func touchdown(y: float, down: float, nose := NAN) -> void:
+func touchdown(y: float, down: float, nose := NAN, sampled := false) -> void:
 	# 0x423b7d sets +0x278 to one. The four following road samples
 	# see 1..4 before 0x422760 increments and clears the counter.
 	landing_samples = 4
 	_rebound(y,down,nose)
+	landed_on_grid = sampled
+	if sampled:
+		# The final airborne step already measured longitudinal speed.
+		# 0x423ae8 sets Y vertically above that step's four-point mean.
+		next_footprint_kmh = prior_kmh
+		if bounce_time<0:
+			hill_ground = landing_mean
+			hill_y = landing_mean
+			hill_rate = bounce_rate
+			hill_compact = landing_compact
 
 func _rebound(y: float, down: float, nose := NAN) -> void:
 	touchdown_pitch = nose
