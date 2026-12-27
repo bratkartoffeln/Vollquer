@@ -76,6 +76,7 @@ var hill_ground := NAN
 var hill_y := NAN
 var hill_rate := 0.0
 var hill_compact := false
+var tyre_compact := false
 
 func reset_hill() -> void:
 	hill_ground = NAN
@@ -93,16 +94,22 @@ func hill_sample(at: Vector3, heading: float, kmh: float) -> float:
 
 func hill_mean() -> float:
 	var total := 0.0
+	var bridge := false
+	var below := false
 	for i in 4:
-		if codes[i]<0 or codes[i]>=30 or (codes[i]>=10 and codes[i]<20):
+		var code := codes[i]
+		if code<0 or code>=30:
 			return NAN
+		bridge = bridge or (code>=10 and code<20)
+		below = below or code>=20
 		total += elevations[i]
-	return total*0.25
+	# A bridge can carry a crest. Never average it with the lower crossing.
+	return NAN if bridge and below else total*0.25
 
 func hill_lift() -> float:
 	return maxf(0,hill_y-hill_ground) if is_finite(hill_y) else 0.0
 
-func hill_step(y: float, kmh: float) -> bool:
+func hill_step(y: float, kmh: float, resized := false) -> bool:
 	if not is_finite(y) or not is_finite(hill_ground) or absf(hill_ground-y)>STEP_UP:
 		hill_rate = 0
 		hill_ground = y
@@ -112,7 +119,10 @@ func hill_step(y: float, kmh: float) -> bool:
 	hill_y -= hill_rate*UNIT
 	if hill_y<y:
 		hill_y = y
-		hill_rate = limit((hill_ground-y)/UNIT,kmh)
+		# 0x425de4 substitutes the new road mean for the previous one.
+		# This only changes the rate on contact (0x423b00). A body
+		# already above the road continues its arc through the resize.
+		hill_rate = 0 if resized else limit((hill_ground-y)/UNIT,kmh)
 	hill_ground = y
 	return hill_y>y+CLEARANCE
 
@@ -127,9 +137,7 @@ func crest(prior: Vector3, at: Vector3, old_heading: float, heading: float, kmh:
 		var t := 1-hill_phase/dt
 		var compact := hill_compact
 		var y := hill_sample(prior.lerp(at,t),lerp_angle(old_heading,heading,t),kmh)
-		if compact!=hill_compact:
-			hill_ground = NAN
-		if hill_step(y,kmh):
+		if hill_step(y,kmh,compact!=hill_compact):
 			return true
 	return false
 
@@ -261,6 +269,7 @@ func _read_tyres(motor: Handling, road: Vector3, heading: float, speed: float) -
 	rail_kmh = kmh
 	var scale := 1+kmh/220
 	var compact := measure(road+Vector3.UP*(5*UNIT),heading,scale,true)
+	tyre_compact = compact
 	upper = deck
 	motor.read_road(codes)
 	# A barrier or a road on another level must not tilt the car.
