@@ -214,6 +214,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.116 · Splitter und Staub](reports/0.0.116/README.md) unterscheidet die Trümmer bei Salto, Fahrzeugkontakt, Explosion und Wirbelsturm. Auf Island wurden alle fünf Geysire und 60 Sprünge über den Vulkan geprüft. Alle 22 Kugeltreffer führten zur Explosion mit Rücksetzung.
 
+[0.0.117 · Lenkung und Bremsweg](reports/0.0.117/README.md) entfernt einen zusätzlichen Eingabetakt beim Lenken. Beim Monstertruck sank die größte horizontale Abweichung im kurzen Einlenkversuch mit 120 Hz von 20,8 auf 3,7 cm. Der Übergang in die Rückwärtsfahrt bleibt angenähert.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

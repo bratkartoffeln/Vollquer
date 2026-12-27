@@ -34,7 +34,6 @@ func slope() -> void:
 	car.angular_velocity.y = 0.1477073
 	# Estimate the initial steering angle from the recorded spin.
 	car.handling.lock_angle = -car.angular_velocity.y*car.handling.steering_length/27.8730041
-	car.handling.pending_angle = car.handling.lock_angle
 	car.handling.gear = 1
 	car.handling.pull = 0.3805958
 	pedals(1,0,0)
