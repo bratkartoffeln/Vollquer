@@ -170,10 +170,17 @@ func duel() -> void:
 			var own := player.fx.motors[0]
 			check(player.race.rolling() and not player.fx.muted and own.settings.y+own.settings.w>0,
 				"Beide Motoren während der eigenen Zieleinfahrt")
-	await split_ticks(425)
+	# Check the order when the camera selects a driver. A later overtake
+	# must not pull the camera off that driver before the finish.
+	var selected := -1
+	for tick in 425:
+		await physics_frame
+		if selected<0 and first.race.focus>=2:
+			selected = first.race.focus
+			check(selected==first.race.next_racer(),"Kamera wählt den nächsten Gegner")
 	check(pair.results.visible and pair.views[0].size==Vector2i(1280,720) and not pair.views[1].get_parent().visible,"Gemeinsame Zielkamera")
 	var watched := first.race.focus
-	check(watched>=2 and watched==first.race.next_racer(),"Kamera folgt nachkommendem Gegner")
+	check(watched>=2 and watched==selected,"Kamera folgt nachkommendem Gegner")
 	duel_key(pair,KEY_ASCIICIRCUM)
 	duel_key(pair,KEY_TAB)
 	check(pair.results.visible and first.race.table_hidden and first.race.focus<0,"Duell ohne Ergebnistafel")
@@ -718,6 +725,12 @@ func run() -> void:
 	for i in 11:
 		game.spawn(i+3)
 		check(game.car.rims.size()==4 and game.car.handling!=null,"Fahrzeuge")
+	if args.has("--installation"):
+		game.queue_free()
+		await process_frame
+		print("Installation | Fehler ",failures)
+		quit(1 if failures else 0)
+		return
 	await retry_controls()
 	game.queue_free()
 	await process_frame

@@ -1,0 +1,71 @@
+name: Windows-Installer
+on:
+  push:
+    branches: [main]
+    paths: [packaging/windows/version.txt]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y nsis
+      - run: python3 packaging/windows/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: build/Klassik-Godot-Windows/Vollquer-Classic-*.exe*
+          if-no-files-found: error
+          retention-days: 2
+
+  release:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: dist
+      - name: Setup unter Windows prüfen
+        shell: pwsh
+        run: |
+          $version = Get-Content packaging/windows/version.txt
+          $file = "dist/Vollquer-Classic-$version-Windows-x64.exe"
+          $hash = (Get-Content "$file.sha256").Split(' ')[0]
+          if ((Get-FileHash $file).Hash -ne $hash) { throw "Prüfsumme falsch" }
+          $source = Join-Path $env:RUNNER_TEMP "Spielkopie"
+          New-Item -ItemType Directory -Path "$source/CARS", "$source/LEVELS"
+          function Test-SetupExit([int]$expected) {
+            $process = Start-Process $file -ArgumentList "/S /SOURCE=$source" -PassThru -Wait
+            if ($process.ExitCode -ne $expected) { throw "Setup-Code $($process.ExitCode) statt $expected" }
+          }
+          Test-SetupExit 2
+          New-Item -ItemType File -Path "$source/Blei_win.exe", "$source/CARS/TEST.AIS", "$source/LEVELS/empty"
+          Test-SetupExit 4
+          $target = "$env:LOCALAPPDATA/Programs/Vollquer Classic/$version"
+          if (!(Select-String -Quiet -Path "$target/Import.log" -Pattern 'sys.col')) { throw "Importer nicht gestartet" }
+          $engine = Start-Process "$target/Godot_v4.8-stable_win64.exe" -ArgumentList '--headless --version' -Wait -PassThru
+          if ($engine.ExitCode -ne 0) { throw "Godot startet nicht" }
+      - name: Geprüften Installer veröffentlichen
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(tr -d '\r\n' < packaging/windows/version.txt)
+          file="dist/Vollquer-Classic-$version-Windows-x64.exe"
+          gh release create "$version" --target "$GITHUB_SHA" --title "Vollquer Classic $version für Windows" \
+            --notes-file packaging/windows/README.md "$file" "$file.sha256"
