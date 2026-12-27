@@ -54,6 +54,17 @@ func run() -> void:
 				else:
 					normal.append(p)
 					headings.append(forward)
+			# The final driving section is repeated on six courses.
+			# Only the placement heading changes, not the road heading.
+			var last := n-2
+			var original := level.recovery_angles[last]
+			var classic: Transform3D = level.placement(last)
+			var yaw := original if i==2 else 0.0
+			check(absf(angle_difference(classic.basis.get_euler().y,yaw))<0.00001,"Richtung an der Ziellinie")
+			level.original_return_heading = false
+			var custom: Transform3D = level.placement(last)
+			check(absf(angle_difference(custom.basis.get_euler().y,original))<0.00001,"Eigen folgt der Straße")
+			level.original_return_heading = true
 			check(missing==int(i==4),"Unsichere Rücksetzpunkte")
 			for tick in 60:
 				await physics_frame

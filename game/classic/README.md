@@ -14,6 +14,7 @@ Beim ersten Wechsel zu Eigen legt das Spiel die Vorlage `eigen.json` im Ordner `
   "countdown_seconds": 2.5,
   "rival_speed": 1.15,
   "original_obstacle_centres": false,
+  "original_return_heading": false,
   "weather": "snow",
   "time_of_day": "night",
   "effects": {"tint": "#6054ff10"}
@@ -21,6 +22,8 @@ Beim ersten Wechsel zu Eigen legt das Spiel die Vorlage `eigen.json` im Ordner `
 ```
 
 Der Dateiname vor `.json` darf bis zu zwölf ASCII-Kleinbuchstaben, Ziffern oder Unterstriche enthalten und darf nicht mit einer Ziffer beginnen. `classic` ist reserviert. Die ersten vier Felder steuern die Rundenvorgabe (1–9), den Countdown (0,5–8 Sekunden), das KI-Tempo (Faktor 0,4–1,8) und die Mittelpunktprüfung bei Hindernissen. Eine bereits gespeicherte Rundenzahl hat Vorrang. Die Vorlage führt keinen Programmcode aus. Fehlt eine zusätzliche Variante beim Start, öffnet sich Classic.
+
+Mit `"original_return_heading": false` dreht sich der Wagen bei der Rückkehr auf dem kürzesten Weg in Straßenrichtung. Classic nutzt den Drehweg der Windows-Fassung. Kurz vor dem Ziel kann der Wagen deshalb quer zur Straße oder sogar in Gegenrichtung aufsetzen. Ohne den Eintrag übernimmt Eigen die Classic-Regel.
 
 ### Wetter und Darstellung in Eigen
 

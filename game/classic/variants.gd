@@ -69,6 +69,8 @@ func apply(base: Rules) -> Rules:
 				"default_laps": rules.default_laps = clampi(int(value),1,9)
 	if data.get("original_obstacle_centres") is bool:
 		rules.original_obstacle_centres = data.original_obstacle_centres
+	if data.get("original_return_heading") is bool:
+		rules.original_return_heading = data.original_return_heading
 	rules.game_title += " · "+active.capitalize()
 	return rules
 
@@ -85,6 +87,7 @@ func _write_example(base: Rules) -> void:
 		"countdown_seconds":base.countdown_seconds,
 		"rival_speed":base.rival_speed,
 		"original_obstacle_centres":base.original_obstacle_centres,
+		"original_return_heading":base.original_return_heading,
 		"weather":"original",
 		"time_of_day":"original",
 		"effects":{"tint":"#00000000"}

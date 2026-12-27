@@ -102,6 +102,27 @@ func signed_return() -> void:
 		check(field.effects[1].returning.target==row[1],"Gegner ab Abschnitt %d" % slot)
 	drive.car.flight.steering_slot = Drive.Level.SurfaceGrid.NO_SLOT
 
+# Sample the Windows angle seam in both directions. 6.2 to 0.12
+# takes the long arc, while 0.12 to 6.2 uses a short turn.
+func return_heading(sign_x: float) -> void:
+	var level := drive.level
+	for mode in 3:
+		for reverse in [false,true]:
+			var start := 0.12 if reverse else 6.2
+			var finish := 6.2 if reverse else 0.12
+			var origin := Transform3D(Basis(Vector3.UP,-sign_x*(start+PI/2)),Vector3.ZERO)
+			var road := Transform3D(Basis(Vector3.UP,-sign_x*(finish+PI/2)),Vector3.ZERO)
+			for classic in [true,false]:
+				level.original_return_heading = classic
+				var path := ReturnPath.new(origin,road,0,0,PackedByteArray(),level)
+				path.water = mode==1
+				path.avalanche = mode==2
+				path.elapsed = (61.0 if path.avalanche else 60.0)/36
+				var expected := -3.1231853071796 if classic and not reverse else 0.0184073464102
+				var yaw := path.pose().basis.get_euler().y
+				check(absf(angle_difference(yaw,-sign_x*(expected+PI/2)))<0.00001,"Drehung über Null")
+	level.original_return_heading = true
+
 func time_trial(sign_x: float) -> void:
 	var car := drive.car
 	car.reset_at(Vector3(-99.725*sign_x,-5.1107+car.height,3.1765))
@@ -264,6 +285,7 @@ func run() -> void:
 		paired_return(sign_x,5,3)
 		paired_return(sign_x,3,5)
 		signed_return()
+		return_heading(sign_x)
 		time_trial(sign_x)
 		avalanche(sign_x)
 		clearance(sign_x)

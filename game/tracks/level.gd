@@ -13,6 +13,7 @@ var paint := ShaderMaterial.new()
 const SurfaceGrid = preload("surface_grid.gd")
 @export var use_surface_grid := true
 var surface_grid: SurfaceGrid
+var original_return_heading := true
 var reflected := false
 const Layers = preload("layers.gd")
 var layers: Layers
@@ -578,7 +579,11 @@ func placement(target: int, body: CollisionShape3D = null, height := 0.0, bounds
 		return null
 	var basis: Basis
 	if recovery_angles.size()==centers.size():
-		basis = Basis(Vector3.UP,recovery_angles[target])
+		# 0x41692b sees two copies of the final driving gate. Its
+		# zero heading applies only to placement, not signs or cameras.
+		var padded := surface_grid and surface_grid.slot_count>route.size()
+		var repeated := padded and target==route.size()-2
+		basis = Basis(Vector3.UP,0.0 if original_return_heading and repeated else recovery_angles[target])
 	else:
 		var forward := (route[(target+1)%route.size()]-route[target]).slide(Vector3.UP)
 		if forward.is_zero_approx():

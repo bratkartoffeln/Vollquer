@@ -212,6 +212,7 @@ func choose(i: int, mirror := false) -> bool:
 		level.free()
 	level = next
 	level.course_index = i
+	level.original_return_heading = fleet.rules==null or fleet.rules.original_return_heading
 	level.setup_surfaces(i)
 	var centres := fleet.rules==null or fleet.rules.original_obstacle_centres
 	for actor in level.actors:
@@ -381,7 +382,7 @@ func _return_path() -> ReturnPath:
 		pose = Transform3D(Basis(Vector3.UP,level.angles[safe]),level.points[safe])
 	var center_y: float = level.centers[target].y if target>=0 else pose.origin.y
 	var from := car.transform.translated(Vector3.DOWN*car.height)
-	var path := ReturnPath.new(from,pose,target,center_y,fleet.return_curve)
+	var path := ReturnPath.new(from,pose,target,center_y,fleet.return_curve,level)
 	if target>=0:
 		path.approach = level.centers[target]+Vector3.UP*ReturnPath.RISE
 	return path
