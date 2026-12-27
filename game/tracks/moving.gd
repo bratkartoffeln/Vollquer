@@ -7,6 +7,8 @@ var rolling_rock := false
 var rock_radius := 0.0
 var tractor := false
 var original_centres := false
+var probe_pose := Transform3D.IDENTITY
+var probing := false
 var body_faces := PackedVector3Array()
 var footprint := PackedVector2Array()
 @export var kind := 0
@@ -207,7 +209,21 @@ func route_position(sample: float) -> Vector3:
 	var i := int(sample)
 	return route[i].lerp(route[mini(i+1,route.size()-1)],sample-i)
 
-func move(time: float, dt: float) -> void:
+func route_pose(sample: float) -> Transform3D:
+	var i := int(sample)
+	# 0x435710 advances the position but uses the departing angle.
+	var a := angles[i-1]
+	var b := angles[i]
+	var axes := Basis.from_euler(Vector3(lerp_angle(a.x,b.x,sample-i),lerp_angle(a.y,b.y,sample-i),
+		lerp_angle(a.z,b.z,sample-i)))
+	if mirror:
+		axes.x *= -1
+	return Transform3D(axes,route_position(sample))
+
+func obstacle_position() -> Vector3:
+	return probe_pose.origin if probing else position
+
+func move(time: float, dt: float, contact_time := NAN) -> void:
 	if shared_prop:
 		transform = shared_prop.transform
 		visible = shared_prop.visible
@@ -218,16 +234,13 @@ func move(time: float, dt: float) -> void:
 		return
 	if not route.is_empty():
 		var phase := route_phase(time)
-		var i := int(phase)
-		position = route_position(phase)
-		# 0x435710 advances the position but uses the departing angle.
-		var a := angles[i-1]
-		var b := angles[i]
-		basis = Basis.from_euler(Vector3(lerp_angle(a.x,b.x,phase-i),lerp_angle(a.y,b.y,phase-i),
-			lerp_angle(a.z,b.z,phase-i)))
-		if mirror:
-			basis.x *= -1
-		if i == 0:
+		transform = route_pose(phase)
+		# 0x4226c6 checks the vehicle before 0x417830 updates POS.
+		# Retain the completed pose separately from the rendered mesh.
+		probing = original_centres and kind in [300,302] and is_finite(contact_time)
+		if probing:
+			probe_pose = route_pose(route_phase(contact_time))
+		if int(phase)==0:
 			reset_physics_interpolation()
 	elif kind in [150,152,153,154]:
 		# 0x4299b0 checks the overlapping outlines on the same 36 Hz
@@ -431,14 +444,19 @@ func _funnel(pose: Transform3D, box: AABB) -> bool:
 # Windows 0x4288b5..0x4289d8 tests the centre against the X/Z
 # projection. Use the same half-open Z range and truncated intersection.
 func _traffic(point: Vector3, faces: PackedVector3Array) -> bool:
+	var obstacle := probe_pose if probing else transform
 	var height := point.y/Grid.Y+5
 	if rolling_rock:
 		# Cape Thor has a separate three-axis check at 0x424795.
-		var delta := (point-position).abs()
-		return delta.x<30*Grid.XZ and delta.z<30*Grid.XZ and absf(height-position.y/Grid.Y)<30
-	if absi(int(height)-roundi(position.y/Grid.Y))>=190:
+		# Compare the largest component in map units. Roundoff in the
+		# single-precision world transform must not turn a tie into a hit.
+		var delta := (point-obstacle.origin)/Vector3(Grid.XZ,Grid.Y,Grid.XZ)
+		delta.y += 5
+		var distance := maxf(absf(delta.x),maxf(absf(delta.y),absf(delta.z)))
+		return distance<30 and not is_equal_approx(distance,30.0)
+	if absi(int(height)-roundi(obstacle.origin.y/Grid.Y))>=190:
 		return false
-	var local := transform.affine_inverse()*point
+	var local := obstacle.affine_inverse()*point
 	if local.x<bounds.position.x-Grid.XZ or local.x>bounds.end.x+Grid.XZ \
 			or local.z<bounds.position.z-Grid.XZ or local.z>bounds.end.z+Grid.XZ:
 		return false
@@ -507,7 +525,7 @@ func vehicle_contact(node: Node3D, pose: Transform3D, box: AABB) -> bool:
 func contact(car: Car, box: AABB, axle_step := Vector3.INF) -> bool:
 	if shared_prop:
 		return shared_prop.contact(car,box,axle_step)
-	if thrown or (kind!=302 and position.distance_squared_to(car.position)>1600):
+	if thrown or (kind!=302 and obstacle_position().distance_squared_to(car.position)>1600):
 		return false
 	var loose := kind >= 150 and kind <= 154
 	if loose:

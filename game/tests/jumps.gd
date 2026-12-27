@@ -240,13 +240,12 @@ func comparisons() -> void:
 
 # Drive the bus off the second ramp on Cape Thor. Vary only the line
 # and the start time, so both contacts happen during normal flight.
-func volcano(mirror: bool, clock: int, ball: int) -> void:
+func volcano(mirror: bool, clock: int, ball: int, lateral := 0.0) -> void:
 	var car := drive.car
 	var lip := drive.level.lips[1]
 	var aim := (drive.level.landings[1]-lip).slide(Vector3.UP).normalized()
 	var approach := lip-aim*8
-	if ball==0:
-		approach += aim.cross(Vector3.UP)*(-2.5 if mirror else 2.5)
+	approach += aim.cross(Vector3.UP)*(-lateral if mirror else lateral)
 	var ray := PhysicsRayQueryParameters3D.create(approach+Vector3.UP*4,approach-Vector3.UP*4,1)
 	var hit := car.get_world_3d().direct_space_state.intersect_ray(ray)
 	check(not hit.is_empty(),"Anfahrt am Vulkan")
@@ -378,7 +377,14 @@ func run() -> void:
 				drive.spawn(8)
 				await physics_frame
 				await volcano(mirror,10,-1)
-				await volcano(mirror,31,0)
+				await volcano(mirror,31,0,2.5)
+				# The bus edge clips the second stone on the old line, but
+				# the centre stays clear. Shift the takeoff for a direct hit.
+				await volcano(mirror,31,-1)
+				await volcano(mirror,24,1,-2.0)
+				for actor in drive.level.actors:
+					if actor.rolling_rock:
+						actor.original_centres = false
 				await volcano(mirror,31,1)
 		if runs:
 			print(Level.FILES[i]," | 43 m/s insgesamt ",runs," | zu kurz ",short_jumps)

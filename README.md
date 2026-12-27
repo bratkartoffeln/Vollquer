@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.197 · [Treffer auf Cape Thor](reports/0.0.197/README.md)** – Classic prüft die Wagenmitte am zuletzt erreichten Bahnpunkt der Vulkansteine. In Eigen bleibt die Kantenprüfung wählbar.
+
 **0.0.196 · [Erweiterungen für Eigen](game/classic/README.md#wetter-und-darstellung-in-eigen)** – Eigene Varianten können Niederschlag, Tagesstimmung und Farbfilter ändern. Die getrennten Kataloge für zusätzliche Strecken und Fahrzeuge sind vorbereitet.
 
 **0.0.195 · [Effekte und Rennuhr](reports/0.0.195/README.md)** – Rauch und Trümmer entstehen vor dem nächsten Positionswechsel. Bei Grün halten die Hindernisse am zuletzt erreichten Bahnpunkt.

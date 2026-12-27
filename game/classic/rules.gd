@@ -11,7 +11,7 @@ const START_SECONDS := 200.0/36
 @export_range(0,3) var unlocked_class := 0
 @export var rival_steering := Vector2(40,90)
 ## Use the Windows pivot test for projected traffic and area hazards.
-@export var original_obstacle_centres := false
+@export var original_obstacle_centres := true
 @export var rival_grip := PackedFloat32Array()
 @export var rival_pull := PackedInt32Array()
 @export var rival_order := PackedByteArray()

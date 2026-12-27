@@ -1398,7 +1398,7 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 				for actor in level.actors:
 					if flying and not actor.rolling_rock:
 						continue
-					if actor.kind not in [300,302,303,304,357] or (actor.kind!=302 and actor.position.distance_squared_to(node.position)>1600):
+					if actor.kind not in [300,302,303,304,357] or (actor.kind!=302 and actor.obstacle_position().distance_squared_to(node.position)>1600):
 						continue
 					if actor.vehicle_contact(node,node.transform,box):
 						react(i,actor.kind,actor)

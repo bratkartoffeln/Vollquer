@@ -110,12 +110,13 @@ func vent_clock() -> void:
 		advance(1)
 	check(emitted==7,"Sieben Rauchwolken je Ausbruch")
 	check(rock.touches(rock.transform,drive.footprint),"Vulkanstein am Fahrzeug")
-	rock.original_centres = true
+	check(rock.original_centres and w.original_centres,"Classic prüft die Wagenmitte")
 	for axis in [Vector3.RIGHT,Vector3.UP,Vector3.BACK]:
 		var limit := 30*0.045 if axis!=Vector3.UP else 25*0.021
 		check(rock.touches(rock.transform.translated(axis*(limit-0.01)),drive.footprint),"Stein knapp innerhalb")
 		check(not rock.touches(rock.transform.translated(axis*(limit+0.01)),drive.footprint),"Stein knapp außerhalb")
 	rock.original_centres = false
+	w.original_centres = false
 	var box := drive.fleet.footprint(5)
 	var at_rock := Transform3D(Basis.IDENTITY,rock.position+Vector3.BACK*(rock.rock_radius-box.position.z-0.03))
 	check(rock.touches(at_rock,box) and not rock.touches(at_rock.translated(Vector3.BACK*0.06),box),"Stein an der Busfront")
@@ -124,10 +125,48 @@ func vent_clock() -> void:
 	check(w.hit(at_vent,box) and not w.hit(at_vent.translated(Vector3.RIGHT*0.06),box),"Krater an der Busseite")
 	check(not drive.car.systems.wrecked and drive.car.systems.explosions==0,"Startfeld bleibt frei")
 
+func original_rocks(mirror: bool) -> void:
+	# Two PLC/POS paths. 0x424795 rejects equality on every axis.
+	start(5,mirror)
+	drive.race.state = Race.FREE
+	var rocks := traffic()
+	var scale := Vector3(Moving.Grid.XZ,Moving.Grid.Y,Moving.Grid.XZ)
+	for tick in 151:
+		drive._advance_course(1.0/36,false)
+		for rock in rocks:
+			if tick>=rock.route.size():
+				continue
+			var point := (rock.route[tick]/scale).round()-Vector3.UP*5
+			for axis: Vector3 in [Vector3.RIGHT,Vector3.UP,Vector3.BACK]:
+				for offset: float in [-30.1,-30.0,-29.9,0.0,29.9,30.0,30.1]:
+					var pose := Transform3D(Basis.IDENTITY,(point+axis*offset)*scale)
+					check(rock.touches(pose,drive.footprint)==(absf(offset)<30),
+						"Vulkanstein bei Schritt %d, Achse %s, Abstand %.1f" % [tick,axis,offset])
+	# Both stones descend 16 units in this step. The previous location
+	# hits the car, the position displayed at the end of the step misses.
+	for row in [[0,93,1765,572,-1798],[1,83,1907,506,-1852]]:
+		start(5,mirror)
+		drive.race.state = Race.FREE
+		var rock := traffic()[row[0]]
+		for tick in row[1]:
+			drive._advance_course(1.0/36,false)
+		var point := Vector3(-row[2] if mirror else row[2],row[3]+20,row[4])*scale
+		var car := drive.car
+		car.reset_at(point+Vector3.UP*car.height)
+		car.systems.shield_until = 0
+		advance(1)
+		check(car.systems.explosions==1 and rock.hits==1,"Spieler am vorherigen Bahnpunkt")
+		var field := preload("../tracks/field.gd").new()
+		field.setup(drive.level,drive.fleet,0,false,2)
+		field.cars[1].position = point
+		field.hazards(drive.level,drive.weather,drive.trails,1)
+		check(field.effects[1].returning!=null,"Gegner am vorherigen Bahnpunkt")
+
 func volcano(mirror: bool) -> void:
 	for i in 2:
 		start(5,mirror)
 		var rock := traffic()[i]
+		rock.original_centres = false # Optional full-body rule.
 		for vent in drive.weather.vents:
 			if vent.get_child_count():
 				check(vent.visible and not vent.get_child(0).visible,"Geysir ohne sichtbare Kontaktplatte")
@@ -176,7 +215,7 @@ func train_contacts(mirror: bool) -> void:
 	start(0,mirror)
 	var actors := traffic()
 	for actor in actors:
-		actor.original_centres = true
+		check(actor.original_centres,"Classic am Bahnübergang")
 	# Last approach and first overlapping sample for three different cars.
 	var cases := [
 		[364,21764.84091,-176.18607,22183.84204,-1],
@@ -204,6 +243,7 @@ func boundaries(mirror: bool) -> void:
 	for track in [0,1,2,6]:
 		start(track,mirror)
 		for actor in traffic():
+			actor.original_centres = false
 			actor.move(319.0/36,0)
 			check(not actor.body_faces.is_empty(),"Verkehr ohne Kontaktflächen")
 			for model in 11:
@@ -233,6 +273,7 @@ func collisions(mirror: bool) -> void:
 	for i in [0,1]:
 		start(0,mirror)
 		var actor := traffic()[i]
+		actor.original_centres = false
 		actor.move(319.0/36,0)
 		var at := actor.bounds.get_center()
 		if i==1:
@@ -329,6 +370,7 @@ func run() -> void:
 	vent_draws()
 	vent_clock()
 	for mirror in [false,true]:
+		original_rocks(mirror)
 		volcano(mirror)
 		train_contacts(mirror)
 		collisions(mirror)
