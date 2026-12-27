@@ -268,6 +268,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.143 · Gewitter in Kanada](reports/0.0.143/README.md) nutzt beim Blitzeinschlag die Abschnittsnummer des Fahrzeugs und die Höhe aus den Streckendaten. Für 592 vorgegebene Fälle lag der Abstand zur nachgerechneten Windows-Formel unter 0,015 mm. Zufallsfolge und Farbmischung bleiben angenähert.
 
+[0.0.144 · Geysirdampf und Wirbelsturm](reports/0.0.144/README.md) korrigiert die doppelte Staubdarstellung in den USA. Die Rauchoption wurde in sieben Bildpaaren geprüft. Bei 2.125 Folgezuständen isländischer Dampfwolken stimmten Größe und Animationsbild mit der Windows-Aufzeichnung überein. Die Zufallsfolge eines ganzen Rennens bleibt offen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

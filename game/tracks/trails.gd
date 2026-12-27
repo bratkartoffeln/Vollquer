@@ -95,9 +95,7 @@ func wet_tyre(code: int, point: Vector3, velocity: Vector3) -> void:
 			spray.pop_front()
 		spray.append(drop)
 
-var funnel: Level.Moving
 var fragment_colors: Image
-var wind_rng := RandomNumberGenerator.new()
 var puffs: Array[Star] = []
 var dark := StandardMaterial3D.new()
 const SMOKE_LIFE := 50.0/72
@@ -252,11 +250,7 @@ func clear() -> void:
 
 func advance(dt: float) -> void:
 	explosions.advance(dt,show_smoke)
-	var prior := floori(now*36+1e-8)
 	now += dt
-	if is_instance_valid(funnel) and funnel.visible and weather.enabled:
-		for tick in range(prior+1,floori(now*36+1e-8)+1):
-			_wind(tick)
 	for i in range(clouds.size()-1,-1,-1):
 		if (now-clouds[i].time)*36>=clouds[i].life-1e-8:
 			clouds.remove_at(i)
@@ -279,21 +273,6 @@ func soot(at: Vector3, tick: int) -> void:
 	puffs.append(puff)
 	if puffs.size()>96:
 		puffs.pop_front()
-
-# 0x42b574. The counter passes 1 + random on every second tick.
-func _wind(tick: int) -> void:
-	explosions.whirlwind(funnel.position)
-	if not show_smoke or tick%2:
-		return
-	var cloud := Cloud.new()
-	cloud.at = funnel.position+Vector3(wind_rng.randi_range(-75,74),0,wind_rng.randi_range(-75,74))*Explosion.SCALE
-	cloud.drift = Vector3.UP*wind_rng.randf_range(0.5,1.0)*Explosion.SCALE.y*36
-	cloud.width = wind_rng.randf_range(150,300)
-	cloud.growth = wind_rng.randf_range(3,6)
-	cloud.rate = 271
-	cloud.life = 30
-	add_cloud(cloud)
-	cloud.time = tick/36.0
 
 # In car-local coordinates, yaw adds a different lateral speed to each axle.
 # Windows 0x42bc37 and 0x42d076 use different thresholds. Only the rear
@@ -581,7 +560,7 @@ func _atmosphere() -> void:
 				var at := cone.get_global_transform_interpolated().origin+Vector3.UP*(20*Level.SurfaceGrid.Y)
 				composite.effect(terrain*at,400,SpriteBatch.WARNING+frame,true)
 	for puff in weather.mist.clouds:
-		if puff.kind==301 and not show_smoke:
+		if not puff.visible(show_smoke):
 			continue
 		composite.effect(terrain*puff.point(),puff.map_width(),(puff.page>>4)+puff.tile(),true)
 	if weather.enabled:
@@ -600,6 +579,8 @@ func _collect(pool: Explosion) -> void:
 		elif puff.kind==Explosion.DARK:
 			tile += 48
 		elif puff.kind==Explosion.DUST:
+			if not show_smoke:
+				continue
 			tile += 32
 		composite.effect(terrain*puff.point(age),width,tile,puff.kind==Explosion.DUST)
 
@@ -629,6 +610,8 @@ func _draw_bursts(pool: Explosion, camera: Camera3D) -> void:
 			continue
 		drawing = false
 		for puff in pool.sprites:
+			if puff.kind==Explosion.DUST and not show_smoke:
+				continue
 			if (puff.kind in [Explosion.DARK,Explosion.DUST])!=smoke:
 				continue
 			var age := pool.clock-puff.born
@@ -777,7 +760,7 @@ func _sprite(camera: Camera3D, p: Vector3, origin: Vector2, width: float, size: 
 func _draw_mist(camera: Camera3D) -> void:
 	var drawing := false
 	for puff in weather.mist.clouds:
-		if puff.kind==301 and not show_smoke:
+		if not puff.visible(show_smoke):
 			continue
 		var point := puff.point()
 		var at := terrain*point

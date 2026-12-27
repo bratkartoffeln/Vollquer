@@ -64,6 +64,7 @@ func inspect(index: int, mirror: bool) -> void:
 				check(source.point().distance_to(point)>1,"Zug bewegt sich")
 		var puff := sim.emit(source)
 		check(puff.origin==source.point(),"Quelle am Objekt")
+		check(puff.visible(true) and puff.visible(false)==(source.kind not in [304,351]),"Rauchoption an Quelle %d"%source.kind)
 		if puff.kind==353:
 			check(puff.velocity.z<=-7*1024 and puff.velocity.x*sign_x>=0,"Ausstoßrichtung")
 			if source==sim.sources[0]:
@@ -97,7 +98,10 @@ func picture(index: int, id: int, tick: int) -> void:
 			moving.move(i/36.0,1.0/36)
 		point = source.point()
 		sim.advance(i-1,i,point,true)
-	check(sim.clouds.any(func(p): return p.kind==source.kind),"Wolken im Bild")
+	# Isolate this family so another emitter cannot mask a broken switch.
+	sim.clouds = sim.clouds.filter(func(p): return p.kind==source.kind)
+	check(not sim.clouds.is_empty(),"Wolken im Bild")
+	drive.trails.show_smoke = true
 	drive.car.hide()
 	drive.level.paint.set_shader_parameter("overview",true)
 	var view := Transform3D.IDENTITY
@@ -116,6 +120,12 @@ func picture(index: int, id: int, tick: int) -> void:
 	var file := "quelle-%d-%d-%d" % [index,source.kind,id]
 	capture(file)
 	var after := root.get_texture().get_image().get_data()
+	drive.trails.show_smoke = false
+	await process_frame
+	await process_frame
+	capture(file+"-ohne-rauch")
+	var reduced := root.get_texture().get_image().get_data()
+	drive.trails.show_smoke = true
 	sim.clear()
 	await process_frame
 	await process_frame
@@ -127,6 +137,7 @@ func picture(index: int, id: int, tick: int) -> void:
 			changed += 1
 	print(file," | Pixel ",changed)
 	check(changed>25,"Sichtbare Wolken "+file)
+	check(reduced==(before if source.kind in [304,351] else after),"Rauchschalter im Bild "+file)
 
 func lamps() -> void:
 	var lights := drive.weather.flares

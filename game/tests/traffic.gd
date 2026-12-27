@@ -49,6 +49,39 @@ func train_clock() -> void:
 	race.input_key(KEY_J)
 	check(traffic()[1].position.is_equal_approx(traffic()[1].rest) and drive.level.clock==0,"Neustart ohne alte Phase")
 
+func vent_draws() -> void:
+	var rng := Drive.Weather.Random.new(1)
+	for value in [41,18467,6334,26500,19169]:
+		check(rng.draw()==value,"Windows-Zufallszahl")
+	check(Drive.Weather.Random.grid_seed(0)==25600 and Drive.Weather.Random.grid_seed(360)==-31936,
+		"Vorzeichen des Startwerts")
+	start(5)
+	var weather := drive.weather
+	check(weather.random.seed==Drive.Weather.Random.grid_seed(drive.car.position.x),"Startposition setzt Wetterfolge")
+	weather.random.seed = 193
+	var born := 0
+	for tick in range(1,56):
+		advance(1)
+		for puff in weather.plumes:
+			if puff.born!=tick:
+				continue
+			born += 1
+			if tick==10:
+				check(puff.vent==weather.vents[4] and puff.origin.is_equal_approx(puff.vent.position+Vector3(11,0,5)*0.045),
+					"Versatz nach den beiden Würfen in der ersten aktiven Phase")
+				check(puff.drift.is_equal_approx(Vector3(-934*0.045,10240*0.021,-666*0.045)/1024)
+					and puff.width==177334 and puff.growth==3504,"Drift, Größe und Wachstum aus der Windows-Formel")
+	check(born==35 and weather.random.seed==2125281412,"325 Ziehungen pro Zyklus an fünf Geysiren")
+	var expected := weather.plumes.duplicate()
+	weather.advance(drive.car,0,PackedInt32Array())
+	weather.random.seed = 193
+	weather.advance(drive.car,55.0/36,PackedInt32Array())
+	check(expected.size()==weather.plumes.size() and weather.random.seed==2125281412,"Geysir bei übersprungenen Bildern")
+	for i in mini(expected.size(),weather.plumes.size()):
+		var actual := weather.plumes[i]
+		check(expected[i].origin==actual.origin and expected[i].width==actual.width
+			and expected[i].drift==actual.drift and expected[i].growth==actual.growth,"Gleicher Ausstoß nach Zeitsprung")
+
 func vent_clock() -> void:
 	start(5)
 	var w := drive.weather
@@ -232,6 +265,7 @@ func run() -> void:
 	root.add_child(drive)
 	drive.set_physics_process(false)
 	train_clock()
+	vent_draws()
 	vent_clock()
 	for mirror in [false,true]:
 		volcano(mirror)

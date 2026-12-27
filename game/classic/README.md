@@ -20,6 +20,8 @@ Die gewählte Auflösung bestimmt auch den Bildausschnitt. Bei 320 × 200 siehst
 
 In Kanada hellt ein Blitzeinschlag die Einzelansicht kurz stark auf. Mit `godot --path build/Klassik-Godot -- --ohne-blitzlicht` startest du vom Projektordner aus ohne diesen Helligkeitswechsel. Der Blitz selbst, die Regenstimmung, der Donner und der Salto bei einem Treffer bleiben erhalten.
 
+„Rauch“ schaltet auch den Qualm der Streckenfahrzeuge und den aufgewirbelten Schnee der Lawine um. Nebel, Geysirdampf und der Staub am Fuß des Wirbelsturms bleiben sichtbar. Die Grafikoption beeinflusst die Fahrzeugkontakte nicht.
+
 „Mip-Mapping“ reduziert das Flimmern entfernter Streckentexturen. „Persp. Korr.“ korrigiert die Texturen auf schrägen Flächen. „Reifenspuren“ steuert sichtbare Gummispuren und „Rauch“ unter anderem die Staubwolken beim Landen und den Qualm beim Nitrostart. Die Optionen gelten ab dem nächsten Laden der Strecke.
 
 Die Soundoptionen merken sich die CD-Auswahl, eine CD wird nicht abgespielt. Das Zurücksetzen der Einstellungen erhält die freigeschalteten Klassen und Rekorde. „Geisterwagen-Reset“ entfernt die lokalen Zeitfahrgeister und die zugehörigen Trainingsbestzeiten nach Bestätigung.

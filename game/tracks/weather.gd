@@ -4,6 +4,7 @@ const Level = preload("level.gd")
 const Moving = preload("moving.gd")
 const Car = preload("../drive/kiesel.gd")
 const Rain = preload("precipitation.gd")
+const Random = preload("classic_random.gd")
 const Grid = Level.SurfaceGrid
 const BOLT_FRAMES := 6
 const WHITE := [0.4,0.8,0.4,0.0]
@@ -21,13 +22,16 @@ class Plume:
 	var width: int
 	var growth: int
 
-	func _init(source: Moving, tick: int, rng: RandomNumberGenerator) -> void:
+	func _init(source: Moving, tick: int, point: Vector3, rng: Random) -> void:
 		vent = source
 		born = tick
-		origin = source.position+Vector3(rng.randi_range(-25,24),0,rng.randi_range(-25,24))*0.045
-		drift = Vector3(rng.randi_range(-1023,1023)*0.045,10240*0.021,rng.randi_range(-1023,1023)*0.045)/1024
-		width = rng.randi_range(100*1024,250*1024-1)
-		growth = rng.randi_range(3*1024,6*1024-1)
+		origin = point
+		var x := rng.fixed(-1,2)
+		rng.draw() # 0x42ba1d discards a draw before the fixed rise.
+		var z := rng.fixed(-1,2)
+		drift = Vector3(x*Grid.XZ,10240*Grid.Y,z*Grid.XZ)/1024
+		width = rng.fixed(100,150)
+		growth = rng.fixed(3,3)
 
 	func tile(age: int) -> int:
 		return (age*399)>>10
@@ -60,7 +64,7 @@ var sparks: Array[Spark] = []
 var angles := PackedVector2Array()
 var flash_enabled := not OS.get_cmdline_user_args().has("--ohne-blitzlicht")
 var frame := 0
-var random := RandomNumberGenerator.new()
+var random := Random.new()
 var mesh := ImmediateMesh.new()
 var paint := StandardMaterial3D.new()
 var thunder: AudioStreamPlayer
@@ -74,10 +78,10 @@ class Spark:
 	var width: int
 	var age := 0
 
-	func _init(at: Vector3, rng: RandomNumberGenerator) -> void:
+	func _init(at: Vector3, rng: Random) -> void:
 		origin = at
-		velocity = Vector3i(int((sample(rng)-1)*4096),int((1+sample(rng))*3072),int((sample(rng)-1)*4096))
-		width = int((15-5*sample(rng))*1024)
+		velocity = Vector3i(int((rng.sample()-1)*4096),int((1+rng.sample())*3072),int((rng.sample()-1)*4096))
+		width = int((15-5*rng.sample())*1024)
 
 	func step() -> void:
 		offset += velocity
@@ -89,10 +93,6 @@ class Spark:
 
 	func point() -> Vector3:
 		return origin+Vector3(offset)*Vector3(Grid.XZ,Grid.Y,Grid.XZ)/1024
-
-	# 0x446220 uses 14 bits for the fractional part.
-	static func sample(rng: RandomNumberGenerator) -> float:
-		return (rng.randi()&0x3fff)/16384.0
 
 static func bolt_model() -> ArrayMesh:
 	if Level.native():
@@ -190,16 +190,15 @@ func strike(at: Vector3) -> void:
 	bolt.reset_physics_interpolation()
 	# Local decoration never consumes the next weather decision. Both
 	# views and a guest can reconstruct the same angles from the target.
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(at)
+	var rng := Random.new(hash(at))
 	for i in 8:
 		sparks.append(Spark.new(at,rng))
 	for i in 4:
-		var rise := int((1+3*Spark.sample(rng))*1024)
+		var rise := int((1+3*rng.sample())*1024)
 		mist.lightning(at,rise)
 	angles.clear()
 	for i in BOLT_FRAMES:
-		angles.append(Vector2(int(50*Spark.sample(rng)),int(3599*Spark.sample(rng)))*0.1)
+		angles.append(Vector2(int(50*rng.sample()),int(3599*rng.sample()))*0.1)
 	_draw_strike()
 	if crack.stream:
 		crack.play()
@@ -216,11 +215,24 @@ func _smoke(next: int) -> void:
 		return
 	while not plumes.is_empty() and next-plumes[0].born>=Plume.LIFE:
 		plumes.pop_front()
-	for tick in range(maxi(frame+1,next-Plume.LIFE+1),next+1):
+	# Only retain live clouds. When catching up, old draws still determine
+	# which side of a vent the next cloud appears on.
+	for tick in range(frame+1,next+1):
 		for i in vents.size():
 			var step := (tick+i*8)%PERIOD
-			if vents[i].visible and step>=FIRST_HOT and step%2==0:
-				plumes.append(Plume.new(vents[i],tick,random))
+			# The last active counter (15) is reset before contact testing.
+			# 0x42b97c still draws X and Z on this and every odd step.
+			if not vents[i].visible or (step>0 and step<FIRST_HOT):
+				continue
+			var x := int(50*random.sample())-25
+			var z := int(50*random.sample())-25
+			if step>0 and step%2==0:
+				if next-tick>=Plume.LIFE:
+					for draw in 5:
+						random.draw()
+					continue
+				var point := vents[i].position+Vector3(x,0,z)*Grid.XZ
+				plumes.append(Plume.new(vents[i],tick,point,random))
 
 func hit(pose: Transform3D, box: AABB) -> bool:
 	if not enabled:
@@ -283,8 +295,8 @@ func advance(car: Car, clock: float, sections: PackedInt32Array) -> void:
 		remaining = maxi(0,remaining-1)
 		if remaining==0:
 			for slot in sections:
-				if Rain.active(0,slot) and int(Spark.sample(random)*200)==0:
-					strike(impact_point(slot,int(Spark.sample(random)*4),Spark.sample(random),Spark.sample(random)))
+				if Rain.active(0,slot) and int(random.sample()*200)==0:
+					strike(impact_point(slot,int(random.sample()*4),random.sample(),random.sample()))
 					break
 	_draw_strike()
 
