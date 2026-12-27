@@ -314,6 +314,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.166 · Landung am Gefälle](reports/0.0.166/README.md) prüft zwei Kuppenflüge des Enforcer in Lost Ruins anhand der Windows-Fassung. Die Gegner übernehmen nach der Landung die Höhe der Federung. Beim Spieler stimmt die Sinkgeschwindigkeit im ersten Schritt nach dem Aufsetzen bei 72 und 120 Hz mit der dritten Runde überein. Für Smoke fehlt an der Stufe weiterhin eine direkte Vergleichsfahrt.
 
+[0.0.167 · Rückprall auf steilen Abfahrten](reports/0.0.167/README.md) prüft vier Flüge von Smoke in Lost Ruins bei 72 und 120 Hz. Beim zweiten Kontakt weicht die Höhe höchstens 4,1 cm ab. Der Lkw nahm in der Windows-Fassung den anderen Weg an der Gabelung. Für die drei Stufen selbst bleibt der direkte Vergleich offen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

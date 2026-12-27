@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.167 · [Rückprall auf steilen Abfahrten](reports/0.0.167/README.md)** – Smoke setzt auf dem steilen Nebenweg im Regenwald rechtzeitig auf und hebt beim Rückprall wieder ab. In vier Vergleichsfahrten stimmt der erste Landeschritt mit der Windows-Fassung überein.
+
 **0.0.166 · [Landung am Gefälle](reports/0.0.166/README.md)** – Die Gegner federn nach einer Kuppe weiter, ohne beim Einordnen einen zusätzlichen Satz zu machen. Im Regenwald weicht die Höhe des Polizeiwagens an zehn Messpunkten um höchstens 8,2 Millimeter von der Windows-Fassung ab.
 
 **0.0.165 · [Neigung beim Aufsetzen](reports/0.0.165/README.md)** – Nach dem Flug über eine Kuppe richten sich die Räder schrittweise aus. Beim Lkw im Regenwald ändert sich die sichtbare Neigung am Übergang um 0,17° statt 10,84°.

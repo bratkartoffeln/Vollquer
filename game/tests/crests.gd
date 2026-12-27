@@ -633,6 +633,79 @@ func rainforest_landing() -> void:
 	check(landed and progress>=1040 and car.systems.explosions==0,"Aufsetzen zwischen den Stufen")
 	check(worst<4,"Karosserie beim Aufsetzen")
 
+# Lost Ruins, Smoke in grid slot four. The first crest precedes the
+# fork. The other three flights follow the same downhill branch.
+const DESCENTS := [
+	{at=Vector3(-294.323764,-7.658000,87.623041), v=Vector3(22.09039,0,-33.62445),
+		yaw=-0.58126070, spin=-0.09220251, grade=Vector2(0.31910771,-0.01008846),
+		down=2.53349366, kmh=144.60835, ticks=29, hit=Vector3(-285.986466,-10.970531,75.446239),
+		free=6, pitch=0.2315, next=29, floor_y=-11.709179},
+	{at=Vector3(-225.658954,-1.487841,-67.479040), v=Vector3(5.036155,0,-38.83321),
+		yaw=-0.07887197, spin=0.08311360, grade=Vector2(0.33257024,0.01489738),
+		down=9.66089297, kmh=140.80148, ticks=13, hit=Vector3(-224.768664,-4.463067,-73.796236),
+		free=7, pitch=0.3292, next=40, floor_y=-5.747375},
+	{at=Vector3(-225.955199,-1.048319,-64.211408), v=Vector3(5.191722,0,-38.76599),
+		yaw=-0.10493361, spin=0.05975026, grade=Vector2(0.33094232,0.01124629),
+		down=8.90919837, kmh=140.75080, ticks=13, hit=Vector3(-225.037739,-3.805565,-70.524449),
+		free=5, pitch=0.5718, next=43, floor_y=-5.638867},
+	{at=Vector3(-225.719921,-1.748419,-67.840993), v=Vector3(5.006804,0,-38.97086),
+		yaw=-0.07118360, spin=0.08475264, grade=Vector2(0.34433157,0.01144899),
+		down=9.85696875, kmh=141.23106, ticks=12, hit=Vector3(-224.902915,-4.444580,-73.675514),
+		free=7, pitch=0.3367, next=40, floor_y=-5.740023}
+]
+
+func begin_descent(model: int, skill: int, row: Dictionary) -> void:
+	drive.spawn(3+model)
+	await physics_frame
+	drive.restore()
+	var car := drive.car
+	var flight := car.flight
+	drive.takeoff = row.at+Vector3.UP*car.height
+	car.reset_at(drive.takeoff)
+	car.freeze = true
+	drive.jump = Drive.Flight.CREST
+	drive.upper_deck = false
+	drive.elapsed_time = 0
+	drive.flight_hits = 0
+	drive.flight_path = Vector3.ZERO
+	drive.drop = row.down
+	drive.flight_velocity = row.v
+	car.handling.grade = row.grade
+	car.handling.select_class(skill)
+	car.handling.gear = 2
+	flight.start(row.yaw,row.spin,row.grade.x,row.grade.y,true)
+	flight.prior_kmh = row.kmh
+
+func truck_descent(row: Dictionary, hz: int) -> void:
+	await begin_descent(8,1,row)
+	var car := drive.car
+	var flight := car.flight
+	var landed := false
+	var released := false
+	var second := false
+	for tick in range(1,hz+1):
+		await physics_frame
+		var since: float = tick*72.0/hz-row.ticks
+		if not landed and drive.jump<0:
+			landed = true
+			check(since>=-0.0001 and since<72.0/hz and flight.landed_on_grid,"Landeschritt am Gefälle")
+			check(drive.last_contact.distance_to(row.hit)<0.001,"Landepunkt am Gefälle")
+		elif landed and not released and drive.jump==Drive.Flight.CREST:
+			released = true
+			var at := since-drive.elapsed_time/drive.STEP
+			# The original sample already includes one free movement.
+			var pitch := flight.nose_at(1)
+			print("Smoke | ",hz," Hz | Abheben ",at," | Neigung ",pitch)
+			check(absf(at-(row.free-1))<0.61,"Flugbeginn beim Rückprall")
+			check(absf(pitch-row.pitch)<0.01,"Neigung der Räder beim Rückprall")
+		elif released and drive.jump<0:
+			second = true
+			var error := absf(drive.last_contact.y-row.floor_y)
+			print("Smoke | zweiter Kontakt nach ",since," Schritten | Höhenfehler ",error)
+			check(absf(since-row.next)<1.1 and error<0.05,"Zweiter Bodenkontakt am Gefälle")
+			break
+	check(second and car.visible and car.linear_velocity.length()>30,"Weiterfahrt nach dem zweiten Kontakt")
+
 # Enforcer on lap three in Lost Ruins. At both frequencies the first
 # full road step after landing ends 27 original ticks into the replay.
 func downhill_support() -> void:
@@ -641,31 +714,19 @@ func downhill_support() -> void:
 		Engine.physics_ticks_per_second = hz
 		await process_frame
 		await process_frame
-		drive.spawn(3+3)
-		await physics_frame
-		drive.restore()
+		await begin_descent(3,2,{
+			at=Vector3(-296.665950,-5.688355,-19.336264), v=Vector3(-25.55705,0,-47.02163),
+			yaw=0.49857226, spin=0.05171400, grade=Vector2(0.25593709,0.07077106),
+			down=2.64048182, kmh=192.665453})
 		var car := drive.car
-		drive.takeoff = Vector3(-296.665950,-5.688355,-19.336264)+Vector3.UP*car.height
-		car.reset_at(drive.takeoff)
-		car.freeze = true
-		drive.jump = Drive.Flight.CREST
-		drive.upper_deck = false
-		drive.elapsed_time = 0
-		drive.flight_hits = 0
-		drive.flight_path = Vector3.ZERO
-		drive.drop = 2.64048182
-		drive.flight_velocity = Vector3(-25.55705,0,-47.02163)
-		car.handling.grade = Vector2(0.25593709,0.07077106)
-		car.handling.select_class(2)
-		car.handling.gear = 2
-		car.flight.start(0.49857226,0.05171400,car.handling.grade.x,car.handling.grade.y,true)
-		car.flight.prior_kmh = 192.665453
 		for tick in range(27*hz/72):
 			await physics_frame
 		var error := absf(car.position.y-car.height+8.629036)
 		print("Enforcer | Spieler | ",hz," Hz | Höhenfehler nach dem Aufsetzen ",error)
 		check(drive.jump<0 and car.contacts==4 and car.flight.landed_on_grid,"Landung auf allen Rädern")
 		check(error<0.001 and absf(car.linear_velocity.y+6.229804)<0.01,"Sinkgeschwindigkeit nach Bodenkontakt")
+		for row: Dictionary in DESCENTS:
+			await truck_descent(row,hz)
 	Engine.physics_ticks_per_second = original
 
 func run() -> void:

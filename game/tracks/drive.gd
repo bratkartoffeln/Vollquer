@@ -1262,8 +1262,12 @@ func _update_drive(dt: float) -> void:
 		drop = sensor.bounce_rate+GRAVITY*sensor.bounce_time/STEP
 		takeoff = car.position
 		sensor.hill_ground = takeoff.y-car.height-sensor.bounce_gap
-		var nose := sensor.rebound_pitch(-car.rotation.x)
-		sensor.start(car.rotation.y,car.angular_velocity.y,nose,-car.rotation.z,true)
+		var grade := Vector2(sensor.rebound_pitch(-car.rotation.x),-car.rotation.z)
+		if grounded and sensor.landed_on_grid and not sensor.upper and car.handling:
+			# As at the initial crest, retain the sampled tyre angles.
+			# The centre triangle can flatten before the rear axle arrives.
+			grade = car.handling.grade
+		sensor.start(car.rotation.y,car.angular_velocity.y,grade.x,grade.y,true)
 		_depart(Flight.CREST,car.linear_velocity.slide(Vector3.UP)/TRAVEL)
 		_drive_flight(dt)
 		return
