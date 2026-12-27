@@ -1,7 +1,45 @@
 extends "res://tests/course.gd"
 const Drive = preload("../tracks/drive.gd")
 
+func inspect_wind(game: Drive, enabled: bool) -> void:
+	var mesh := (game.level.get_node("Terrain") as MeshInstance3D).mesh
+	var arrays := mesh.surface_get_arrays(0)
+	check((game.level.paint.get_shader_parameter("island_wind")==true)==enabled,"Wind nur in Eigen")
+	if not enabled:
+		check(arrays[Mesh.ARRAY_COLOR]==null,"Originalgeometrie in Classic")
+		return
+	var weights: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var coords: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var bases := {}
+	var tips := {}
+	var anchors := {}
+	var cloth := {}
+	for k in weights.size():
+		var w := weights[k]
+		if w.a>0.75:
+			continue
+		var tile := preload("../tracks/island_wind.gd").tile(coords[k])
+		if tile==83 and w.r==0:
+			bases[points[k]] = true
+		elif tile==98 and w.g>0.98:
+			tips[points[k]] = true
+		elif w.a>0.4:
+			if w.r==0:
+				anchors[tile] = true
+			elif w.r>0.25 and w.r<0.85:
+				cloth[tile] = true
+	check(bases.size()==126 and tips.size()==126,"42 verankerte Palmen und 126 Blattspitzen")
+	for tile in [137,168,184,185,186]:
+		check(anchors.has(tile) and cloth.has(tile),"Fester Saum und beweglicher Stoff "+str(tile))
+
 func inspect_island(game: Drive) -> void:
+	var houses := game.town_lights.houses
+	var fish := 0
+	for lamp in houses.lamps:
+		if absf(absf(lamp.x)-162)<9 and absf(lamp.z-134)<13 and absf(lamp.y+35)<1:
+			fish += 1
+	check(fish==22,"FISH-Hütte mit 22 Fenster- und Türgläsern")
 	var island := game.town_lights.island
 	var paint := game.level.paint
 	var mirror := game.level.reflected
@@ -85,6 +123,8 @@ func run() -> void:
 				game.race.config.set_value("night",str(index),night)
 				for mirror in [false,true]:
 					check(game.choose(index,mirror),"Karte laden")
+					if index==2:
+						inspect_wind(game,mode=="eigen")
 					if mode=="eigen" and night:
 						inspect(game,index)
 					else:

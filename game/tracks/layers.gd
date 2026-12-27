@@ -668,6 +668,8 @@ func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, 
 		dest.append(3*i+2)
 	if terrain:
 		node.set_meta("seams",seal(arrays,solid,course))
+		if course==2 and paint.get_shader_parameter("island_wind")==true:
+			solid = preload("island_wind.gd").prepare(arrays,solid)
 		if course in [5,6]:
 			_solid_black(arrays,course)
 	if actor and actor.kind==300 and count==74 and ids.size()==20 and _skirt(arrays[Mesh.ARRAY_VERTEX],solid):
