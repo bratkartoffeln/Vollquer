@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.143 · [Gewitter in Kanada](reports/0.0.143/README.md)** – Blitze folgen dem bestätigten Fahrbahnabschnitt und der gespeicherten Höhe. Am Einschlag fliegen acht Funken und steigen vier Rauchwolken auf. Der Startparameter `--ohne-blitzlicht` unterdrückt die kurze Aufhellung der Einzelansicht.
+
 **0.0.142 · [Netzwerkrennen](reports/0.0.142/README.md)** – Unter „Mehrspieler“ → „Netzwerkspiel“ fahren zwei Spieler mit eigener Kamera und Minikarte gegen vier Computergegner. Der Gastgeber berechnet Kontakte, Zeiten und Plätze. Auf Island unterscheiden beide Ansichten zwischen Geysir-Salto und Explosion an einer Vulkankugel.
 
 **0.0.141 · [Landung am Kraterrand](reports/0.0.141/README.md)** – Auf Island setzt der Schulbus nach dem Vulkansprung erst auf, wenn auch das Heck die Kante passiert hat. Alle fünf aktiven Geysire lösen im Fahrtest einen Salto aus. Wer eine aufsteigende Vulkankugel trifft, explodiert und wird zurückgesetzt.

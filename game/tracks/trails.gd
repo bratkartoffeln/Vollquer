@@ -517,6 +517,8 @@ func _process(_dt: float) -> void:
 		_atmosphere()
 	elif weather and smoke_shader:
 		_draw_mist(camera)
+	if weather and not weather.sparks.is_empty():
+		_draw_lightning(camera)
 	_draw_player(self,camera)
 	if is_instance_valid(other):
 		_draw_player(other,camera)
@@ -579,6 +581,8 @@ func _atmosphere() -> void:
 				var at := cone.get_global_transform_interpolated().origin+Vector3.UP*(20*Level.SurfaceGrid.Y)
 				composite.effect(terrain*at,400,SpriteBatch.WARNING+frame,true)
 	for puff in weather.mist.clouds:
+		if puff.kind==301 and not show_smoke:
+			continue
 		composite.effect(terrain*puff.point(),puff.map_width(),(puff.page>>4)+puff.tile(),true)
 	if weather.enabled:
 		for plume in weather.plumes:
@@ -695,6 +699,16 @@ func _draw_soot(smoke: Array[Star], time: float, camera: Camera3D) -> void:
 	if drawing:
 		batch.surface_end()
 
+func _draw_lightning(camera: Camera3D) -> void:
+	batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,rubber)
+	batch.surface_set_color(Color("fff699"))
+	for spark in weather.sparks:
+		var point := terrain*spark.point()
+		var size := (spark.width>>10)*Level.SurfaceGrid.XZ
+		for uv: Vector2 in UV:
+			batch.surface_add_vertex(point+camera.basis*Vector3(uv.x-0.5,0.5-uv.y,0)*size)
+	batch.surface_end()
+
 func _draw_spray(drops: Array[Drop], time: float, camera: Camera3D) -> void:
 	var drawing := false
 	for drop in drops:
@@ -763,6 +777,8 @@ func _sprite(camera: Camera3D, p: Vector3, origin: Vector2, width: float, size: 
 func _draw_mist(camera: Camera3D) -> void:
 	var drawing := false
 	for puff in weather.mist.clouds:
+		if puff.kind==301 and not show_smoke:
+			continue
 		var point := puff.point()
 		var at := terrain*point
 		if at.distance_squared_to(camera.position)>6400 or camera.is_position_behind(at):

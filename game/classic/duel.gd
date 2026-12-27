@@ -159,11 +159,14 @@ func _sync() -> void:
 	field.second_velocity = second.flight_velocity if second.jump>=0 else Vector3.INF
 	field.second_elapsed = second.elapsed_time
 	var drivers := PackedVector3Array()
+	var slots := PackedInt32Array()
 	for player in players:
 		if player.car.visible:
 			drivers.append(player.car.position)
+			slots.append(player.weather_slot())
 	for i in 2:
 		players[i].drivers = drivers
+		players[i].storm_slots = slots
 		players[i].other_return = players[1-i].returning
 		var car := players[1-i].car
 		var copy := others[i]

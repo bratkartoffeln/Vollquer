@@ -3,6 +3,64 @@ const Drive = preload("../tracks/drive.gd")
 const Rain = preload("../tracks/precipitation.gd")
 var drive: Drive
 
+func storm(mirror: bool) -> void:
+	var weather := drive.weather
+	var car := drive.car
+	var side := -1 if mirror else 1
+	# Canada.plc records 54 and 139. The second sample exercises a
+	# three-slot lookahead and both extreme 14-bit offset values.
+	var first := Vector3(-5289*side,-39,-2488)*Vector3(0.045,0.021,0.045)
+	var last := Vector3(-417*side-100,385,-194+99)*Vector3(0.045,0.021,0.045)
+	check(weather.impact_point(46,0,0.5,0.5).is_equal_approx(first),"Erster Blitzabschnitt")
+	check(weather.impact_point(119,3,0,16383.0/16384).is_equal_approx(last),"Letzter Blitzabschnitt")
+	var saved := car.flight.steering_slot
+	var slots := car.flight.road_slots
+	car.flight.road_slots = PackedInt32Array([46,45,46,46])
+	car.flight.steering_slot = -46
+	check(drive.weather_slot()==-46,"Nebenweg bleibt bei geteilter Hinterachse bestätigt")
+	car.flight.road_slots = slots
+	car.flight.steering_slot = saved
+	weather.strike(first)
+	check(weather.sparks.size()==8,"Acht bewegte Funken")
+	var sparks := weather.sparks[0]
+	var velocity := sparks.velocity
+	var width := sparks.width
+	var smoke := weather.mist.clouds.filter(func(p): return p.kind==301)
+	check(smoke.size()==4 and smoke[0].page==768 and smoke[0].map_width()==100,"Vier dunkle Rauchwolken")
+	var start := weather.frame
+	var flash := weather.flash_enabled
+	for tick in 6:
+		weather.advance(car,(start+tick)/36.0,PackedInt32Array())
+		check(weather.remaining==6-tick and weather.bolt.visible,"Sechs Blitzbilder")
+		weather.flash_enabled = true
+		check(is_equal_approx(weather.tint().a,[0.4,0.8,0.4,0.0,0.5,0.5][tick]),"Blitzhelligkeit")
+		weather.flash_enabled = false
+		check(is_equal_approx(weather.tint().a,weather.precipitation.amount*0.01),"Ohne Aufhellung")
+		weather.flash_enabled = flash
+		if tick==1:
+			check(sparks.offset==velocity and sparks.width==width-614,"Bewegung vor Luftwiderstand")
+			check(sparks.velocity==Vector3i(int(velocity.x*993.0/1024),velocity.y-153,int(velocity.z*993.0/1024)),"Funkenflug")
+	weather.advance(car,(start+6)/36.0,PackedInt32Array())
+	check(not weather.bolt.visible and weather.sparks.size()==8,"Funken nach Blitzende")
+	weather.advance(car,(start+15)/36.0,PackedInt32Array())
+	check(weather.sparks.is_empty() and smoke[0].map_width()==160 and smoke[0].tile()==2,"Rauch nach Funkenende")
+	weather.advance(car,(start+50)/36.0,PackedInt32Array())
+	check(not weather.mist.clouds.has(smoke[0]),"Blitzrauch entfernt")
+
+func capture_storm() -> void:
+	var weather := drive.weather
+	var at := drive.car.position-drive.car.basis.z*5
+	at.y -= drive.car.height
+	weather.strike(at)
+	var start := weather.frame
+	for tick in [0,1,3,8]:
+		weather.advance(drive.car,(start+tick)/36.0,PackedInt32Array())
+		drive._process(0.0)
+		await process_frame
+		await process_frame
+		capture("gewitter-%d"%tick)
+	check(drive.weather_tint.size==Vector2(root.get_visible_rect().size),"Wetter im ganzen Bild")
+
 func drops() -> void:
 	var trails := drive.trails
 	trails.clear()
@@ -50,8 +108,13 @@ func drive_through_water(index: int, mirror: bool) -> void:
 
 func inspect(index: int, mirror: bool) -> void:
 	check(drive.choose(index,mirror),"Strecke")
+	# Keep a random strike during the spray test from overlapping the
+	# manually triggered strike whose individual particles we count.
+	drive.weather.random.seed = 77
 	if index in [0,2,3]:
+		drive.weather.enabled = false
 		await drive_through_water(index,mirror)
+		drive.weather.enabled = true
 		drive.level.clock = 0
 		drive.weather.precipitation.advance(0,0)
 	drive.spawn(8)
@@ -60,6 +123,8 @@ func inspect(index: int, mirror: bool) -> void:
 	if index in [0,4]:
 		rain.rng.seed = 77
 		rain.seed_volume()
+	if index==0:
+		storm(mirror)
 	var wet := 0
 	var at := Vector3.INF
 	var yaw := 0.0
@@ -125,6 +190,9 @@ func inspect(index: int, mirror: bool) -> void:
 				changed += 1
 		print(file," | Pixel ",changed)
 		check(changed>12,"Sichtbarer Niederschlag")
+		rain.show()
+		if index==0:
+			await capture_storm()
 	rain.advance(146,0)
 	check(rain.amount==(0 if index==1 else 49),"Ausblenden")
 	rain.advance(260,0)

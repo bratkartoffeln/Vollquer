@@ -207,7 +207,7 @@ func weather() -> void:
 	drive.choose(0)
 	var w := drive.weather
 	check(w.storm.size()==177 and w.bolt.marked.size()==6,"PLC-Ursprünge und Trefferflächen")
-	check(w.sector(w.road[46])==46 and w.sector(w.road[119])==119,"Gewitterabschnitt")
+	check(w.impact_point(46,0,0.5,0.5)==w.storm[45] and w.impact_point(119,3,0.5,0.5)==w.storm[121],"Gewitterabschnitt")
 	var at := w.road[66]
 	park(at)
 	w.random.seed = 123
@@ -234,13 +234,18 @@ func weather() -> void:
 	check(w.road[66].is_equal_approx(at*Vector3(-1,1,1)),"Gewitter gespiegelt")
 	w.random.seed = 35
 	for i in range(1,1001):
-		w.advance(drive.car,i/36.0,1.0/36,PackedVector3Array([w.road[45],w.road[120]]))
+		w.advance(drive.car,i/36.0,PackedInt32Array([45,120,-66]))
 	check(w.remaining==0 and w.target==Vector3.ZERO,"Kein Blitz außerhalb des Gewitters")
 	for i in range(1001,3001):
-		w.advance(drive.car,i/36.0,1.0/36,PackedVector3Array([w.road[66]]))
+		w.advance(drive.car,i/36.0,PackedInt32Array([66]))
 		if w.remaining:
 			break
-	check(w.remaining==6 and w.sector(w.target) in range(65,71),"Blitz aus Streckenverlauf")
+	var found := false
+	for i in range(65,69):
+		var delta := (w.target-w.storm[i])/0.045
+		if delta.y==0 and absf(delta.x)<=100.001 and absf(delta.z)<=100.001:
+			found = true
+	check(w.remaining==6 and found,"Blitz aus Streckenverlauf")
 	check(not w.hit(drive.car.transform,drive.footprint),"Vorbeifahrt ohne Treffer")
 	drive.choose(5)
 	w = drive.weather
