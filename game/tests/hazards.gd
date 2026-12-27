@@ -217,6 +217,7 @@ func weather() -> void:
 	await process_frame
 	capture("blitz")
 	check(w.struck == 1 and drive.flipping,"Blitz startet Salto")
+	check(drive.trails.explosions.pieces.size()==1,"Ein Splitter beim Blitz")
 	await ticks(63)
 	check(drive.car.basis.y.y < -0.98 and drive.car.position.y > w.target.y+3,"Salto über Kopf")
 	check(not w.bolt.visible and w.struck==1,"Blitz nach sechs Bildern vorbei")
@@ -251,6 +252,7 @@ func weather() -> void:
 	await process_frame
 	capture("lava")
 	check(w.struck==1 and drive.flipping and drive.car.systems.explosions==0,"Geysir schleudert hoch")
+	check(drive.trails.explosions.pieces.size()==1,"Ein Splitter beim Geysir")
 	check(drive.hud.info == "Geysir!","Ursache Geysir")
 	await ticks(150)
 	check(not drive.flipping and drive.car.contacts>=2 and w.struck==1,"Landung nach Geysir")

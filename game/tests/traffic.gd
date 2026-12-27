@@ -120,8 +120,12 @@ func volcano(mirror: bool) -> void:
 		advance(1)
 		check(rock.hits==1 and car.systems.explosions==1 and drive.returning!=null and drive.jump<0,
 			"Explosion am Vulkanstein %d" % i)
+		var pool := drive.trails.explosions
+		check(not drive.flipping and pool.pieces.size()==15 and pool.pieces.all(func(p): return p.burning),
+			"Vulkankugel löst die volle Explosion aus")
 		check(drive.hud.info=="Vulkankugel getroffen","Ursache am Vulkan")
 		var field := preload("../tracks/field.gd").new()
+		field.impact.connect(pool.impact)
 		field.setup(drive.level,drive.fleet,0,false,2)
 		var node := field.cars[1]
 		node.position = rock.position
@@ -133,6 +137,7 @@ func volcano(mirror: bool) -> void:
 		drive.weather.enabled = true
 		field.hazards(drive.level,drive.weather,drive.trails,2)
 		check(not node.visible and field.effects[1].returning!=null,"Gegnertreffer am Vulkanstein %d" % i)
+		check(pool.sources.size()==2 and pool.pieces.size()==30,"Explosion für beide Wagen")
 
 func train_contacts(mirror: bool) -> void:
 	start(0,mirror)

@@ -126,7 +126,9 @@ func duel() -> void:
 		check(pair.rivals[j].transform==pair.field.cars[id].transform and pair.rivals[j].visible==pair.field.cars[id].visible,
 			"Gleiche Position und Ausrichtung in beiden Ansichten %d" % id)
 	var burst := first.trails.explosions
-	check(burst.pieces.size()==15 and pair.players[1].trails.other.explosions==burst,"Dieselben Splitter in beiden Ansichten")
+	# The pool may also contain fragments from contacts between rivals.
+	check(burst.pieces.filter(func(p): return p.burning).size()==15
+		and pair.players[1].trails.other.explosions==burst,"Dieselben brennenden Splitter in beiden Ansichten")
 	pair._unhandled_input(pause)
 	var age := burst.clock
 	for i in 12:
