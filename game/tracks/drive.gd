@@ -18,6 +18,8 @@ const CourseSigns = preload("course_signs.gd")
 var signs := CourseSigns.new()
 var camera := preload("classic_camera.gd").new()
 var watched := -1
+const Driver = preload("rival_driver.gd")
+var parade_driver: Driver
 var parade_distance := 0.0
 var paused_audio := false
 var frame_ready := false
@@ -224,6 +226,7 @@ func choose(i: int, mirror := false) -> bool:
 	return true
 
 func spawn(i: int) -> void:
+	parade_driver = null
 	frame_ready = false
 	signs = CourseSigns.new()
 	trails.clear()
@@ -980,12 +983,40 @@ func _run_out(dt: float) -> void:
 # imported route with the player's own car, separate from timed progress.
 func begin_parade() -> void:
 	parade_distance = race.field.line.project(car.position,race.field.progress[0])
+	parade_driver = race.field.make_driver(fleet,race.field.models[0],race.skill)
+	if parade_driver:
+		# 0x414d5c starts loading profiles at slot one. Slot zero still
+		# uses its own vehicle's steering multiplier (0x41413f).
+		parade_driver.profile.fill(0)
 	camera.reset(car.rotation.y)
 	camera.ground_y = car.position.y-car.height
 	if car.visible and jump<0 and not returning and not snow:
 		car.freeze = false
 
-func _parade_input(frame: Frame) -> void:
+func _parade_input(frame: Frame, dt: float) -> void:
+	frame.handbrake = false
+	if not parade_driver:
+		_follow_route(frame)
+		return
+	var field := race.field
+	var line := field.line
+	var speed := car.flight.forward_speed(flight_velocity,elapsed_time) if jump>=0 else car.classic_speed()
+	# 0x4234b7 updates the command only on the driver's 36 Hz slot.
+	# Keep the normal player steering and gearbox between decisions.
+	if field.decisions(dt) & 1:
+		parade_distance = line.project(car.position,parade_distance)
+		var section := line.section(parade_distance,line.player_mask)
+		var motion := flight_velocity if jump>=0 else car.linear_velocity
+		parade_driver.bearings(level,line,section,line.player_mask)
+		field.aim_driver(0,parade_driver,car,race.skill,speed,motion)
+		parade_driver.zone_command(field.speed_zone(level,section),speed)
+		parade_driver.manoeuvre(section,speed,field.cars.size(),jump>=0,level.reflected)
+	frame.steer = clampf(int(parade_driver.steering)*0.01,-1,1)
+	frame.gas = parade_driver.throttle
+	frame.brake = parade_driver.brake*0.01
+
+func _follow_route(frame: Frame) -> void:
+	# Older imports lack the sight gates and driver tables.
 	var line := race.field.line
 	if frame.tick%4==0:
 		parade_distance = line.project(car.position,parade_distance)
@@ -997,7 +1028,6 @@ func _parade_input(frame: Frame) -> void:
 	frame.steer = clampf(angle*2.7+car.angular_velocity.y*0.4,-1,1)
 	frame.gas = float(speed<target)
 	frame.brake = float(speed>target+4)
-	frame.handbrake = false
 
 func _physics_process(dt: float) -> void:
 	if not car:
@@ -1134,9 +1164,13 @@ func _drive_input(dt: float, grounded: bool) -> Frame:
 	frame.handbrake = Input.is_action_pressed("handbrake")
 	var boost := Input.is_action_pressed("boost")
 	if race.celebration():
-		_parade_input(frame)
+		_parade_input(frame,dt)
 		if car.handling:
 			car.handling.manual = false
+			var free := jump>=0 or flipping
+			var speed := flight_velocity.length() if jump>=0 else car.classic_speed()
+			car.handling.rev(dt,speed,frame.brake if car.reversing else frame.gas,
+					free,car.skidding and not free,car.reversing)
 		boost = false
 	elif preferences:
 		boost = preferences.control(frame,car,seat==0)
