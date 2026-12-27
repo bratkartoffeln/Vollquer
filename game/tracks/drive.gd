@@ -520,16 +520,28 @@ func _launch(dt: float) -> void:
 		return
 	var heading := car.rotation.y
 	var spin := car.angular_velocity.y
-	var offset := Vector3.UP*car.height
-	if sensor.crest(car.before_position-offset,car.position-offset,heading-spin*dt,heading,absf(car.classic_speed())*3.6,dt):
+	var remainder := 0.0
+	var lifted := false
+	if dt<=STEP:
+		# The suspension has integrated the step. Release only once its
+		# horizontal motion has reached the same tyre sample boundary.
+		var progress := car.handling.road_phase
+		lifted = progress>=1-1e-8 and sensor.hill_lift()>Flight.CLEARANCE
+		remainder = clampf((progress-1)*STEP,0,dt)
+	else:
+		var offset := Vector3.UP*car.height
+		lifted = sensor.crest(car.before_position-offset,car.position-offset,heading-spin*dt,heading,absf(car.classic_speed())*3.6,dt)
+	if lifted:
 		upper_deck = false
 		drop = sensor.hill_rate
-		takeoff = car.position
+		takeoff = car.position.lerp(car.before_position,remainder/dt)
 		takeoff.y = sensor.hill_y+car.height
 		var grade := car.handling.grade
-		sensor.start(heading,spin,grade.x,grade.y,true)
+		sensor.start(heading-spin*remainder,spin,grade.x,grade.y,true)
 		car.position = takeoff
 		_depart(Flight.CREST,car.linear_velocity.slide(Vector3.UP)/TRAVEL)
+		if remainder>0:
+			_fly(remainder)
 
 func _depart(index_at_lip: int, planar: Vector3) -> void:
 	jump = index_at_lip

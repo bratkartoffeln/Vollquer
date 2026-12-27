@@ -429,9 +429,12 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 		else:
 			wheel.last_collider = null
 		wheel.process_suspension(0,dt)
+	var ride := NAN
 	if flight.grid and contacts>=2:
 		var heading := atan2(global_basis.z.x,global_basis.z.z)
-		flight.tyres(handling,global_position-Vector3.UP*height,heading,speed,dt)
+		var sampled := flight.tyres(handling,global_position-Vector3.UP*height,heading,speed,dt)
+		if not freeze and dt<=flight.STEP and flight.ramp<0 and flight.bounce_time<0:
+			ride = flight.ride_height(sampled,handling.road_phase,global_position.y-height)
 		surface_mean = handling.road_mean
 		rear_surface = handling.rear_code
 		road_grip = handling.relative_grip(surface_mean)
@@ -440,6 +443,7 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 		surface_mean /= contacts
 	if contacts < 2:
 		flight.previous_road = Vector3.INF
+		flight.reset_hill()
 		flight.bounce_time = -1
 		# The road alignment is a suspension correction, not free spin
 		# to carry through a gap when the last supported axle lifts.
@@ -452,6 +456,9 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 	# Match road-relative height and pitch without adding horizontal energy.
 	var error := height+lift-(global_position-ground).dot(normal)
 	var climb := -linear_velocity.slide(Vector3.UP).dot(normal)/normal.y
+	# On a steep climb the pre-motion mean may lie below the road at
+	# the axles. Never drive the chassis down through that plane.
+	var axle_y := global_position.y+(error-lift)/normal.y+climb*dt
 	if flight.bounce_time>=0:
 		# The ordinary damper would absorb the initial upward impulse.
 		var road_y := global_position.y+error/normal.y+climb*dt
@@ -459,7 +466,14 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 		linear_velocity.y = (target-global_position.y)/dt-current_gravity.y*dt
 	else:
 		var vertical := climb+clampf(error*24,-8,8)
-		var acceleration := clampf((vertical-linear_velocity.y)*48,-220,220)
+		var acceleration := (vertical-linear_velocity.y)*48
+		if is_finite(ride) and flight.hill_lift()>0 and height+ride>=axle_y:
+			# If reaching the sample would exceed the suspension force
+			# limit, stay on the wheel damper instead of chasing a spike.
+			var required := ((height+ride-global_position.y)/dt-linear_velocity.y)/dt
+			if absf(required)<=220:
+				acceleration = required
+		acceleration = clampf(acceleration,-220,220)
 		apply_central_force(Vector3.UP*mass*(acceleration-current_gravity.y))
 	var tilt := global_basis.y.cross(normal)*24
 	support_tilt = Vector3(tilt.x,0,tilt.z)

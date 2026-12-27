@@ -74,6 +74,7 @@ const CLEARANCE := (30-5)*UNIT
 var hill_phase := 0.0
 var hill_ground := NAN
 var hill_y := NAN
+var hill_from := NAN
 var hill_rate := 0.0
 var hill_compact := false
 var tyre_compact := false
@@ -81,6 +82,7 @@ var tyre_compact := false
 func reset_hill() -> void:
 	hill_ground = NAN
 	hill_y = NAN
+	hill_from = NAN
 	hill_rate = 0
 	hill_phase = 0
 
@@ -108,6 +110,25 @@ func hill_mean() -> float:
 
 func hill_lift() -> float:
 	return maxf(0,hill_y-hill_ground) if is_finite(hill_y) else 0.0
+
+# The player drives through Jolt ticks that may end between tyre samples.
+# Use the same pre-motion road mean as the rivals, once per 72 Hz step.
+func ride_height(sampled: bool, progress: float, bottom_y: float) -> float:
+	if sampled:
+		var y := hill_mean()
+		if not is_finite(y) or absf(y-bottom_y)>STEP_UP:
+			reset_hill()
+			return NAN
+		hill_from = hill_y if is_finite(hill_y) else bottom_y
+		hill_step(y,rail_kmh,hill_compact!=tyre_compact)
+		hill_compact = tyre_compact
+	if not is_finite(hill_from):
+		return NAN
+	# Extrapolate only the fraction beyond the boundary. The next tyre
+	# sample replaces this estimate before the next full step.
+	if progress>1:
+		return hill_y-(progress-1)*hill_rate*UNIT
+	return lerpf(hill_from,hill_y,progress)
 
 func hill_step(y: float, kmh: float, resized := false) -> bool:
 	if not is_finite(y) or not is_finite(hill_ground) or absf(hill_ground-y)>STEP_UP:
@@ -241,10 +262,11 @@ func measure(at: Vector3, heading: float, scale: float, track_rear := false, sup
 
 # Grounded cars share the flight probes, including the half-size pass.
 # Keep the approach's deck flag separate from these tyre samples.
-func tyres(motor: Handling, road: Vector3, heading: float, speed: float, dt: float) -> void:
+func tyres(motor: Handling, road: Vector3, heading: float, speed: float, dt: float) -> bool:
 	# A 120 Hz physics tick may straddle a 72 Hz sample. Evaluate the
 	# footprint at that boundary, including the speed-dependent baseline.
-	if motor.road_phase>=1-1e-8:
+	var sampled := motor.road_phase>=1-1e-8
+	if sampled:
 		motor.road_phase = maxf(0,motor.road_phase-floorf(motor.road_phase+1e-8))
 		if motor.road_phase>0 and previous_road.is_finite() and dt>0:
 			var late := clampf(motor.road_phase*STEP/dt,0,1)
@@ -256,6 +278,7 @@ func tyres(motor: Handling, road: Vector3, heading: float, speed: float, dt: flo
 	previous_heading = heading
 	previous_forward = speed
 	motor.road_phase += dt/STEP
+	return sampled
 
 func _read_tyres(motor: Handling, road: Vector3, heading: float, speed: float) -> void:
 	# 0x422636 sizes the footprint before 0x40e60d measures speed.
