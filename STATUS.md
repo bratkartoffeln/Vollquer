@@ -334,6 +334,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.176 · Aufprall auf der unteren Straße](reports/0.0.176/README.md) prüft die Vulkanfahrt mit dem Spielerwagen. Bei 120 Hz entfällt der Rücksprung von 31,3 cm mit Spielerwerten und 33,5 cm mit Gegnerwerten. Der Aufprall bleibt im 67. Originalschritt.
 
+[0.0.210 · Aufsprung und Nachtverkehr](reports/0.0.210/README.md) behebt das Überspringen der Leitplanke nach dem Plattmodus in Classic und Eigen. Die zusätzliche Nachtbeleuchtung gilt nur für Eigen.
+
 [0.0.209 · Tag und Nacht in Eigen](reports/0.0.209/README.md) ergänzt Nachtfahrten auf allen sieben Strecken, Scheinwerfer und eine Tagesansicht für Tokio.
 
 [0.0.208 · Fahrzeugbeleuchtung in Eigen](reports/0.0.208/README.md) ergänzt die Heckbeleuchtung aller elf Fahrzeuge und den roten und blauen Lichtschein am Polizeiwagen.

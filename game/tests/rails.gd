@@ -48,6 +48,17 @@ func replay(drive: Drive, rows: Array) -> void:
 		worst = worst.max(error)
 		check(error[error.max_axis_index()]<0.002,"Abweichung %s bei %s" % [error,at])
 		check(not rails.strike(at,heading,probe.corners,kg,hit.velocity,hit.spin,kmh),"Kein zweiter Impuls")
+		# The release hop must still hit this wall at maximum lift.
+		var spring := Flight.new()
+		spring.configure(drive.fleet.meshes[slot*5].get_aabb(),drive.level)
+		spring.rail_kmh = kmh
+		var arc := preload("../tracks/squash.gd")
+		var top := 30*Flight.STEP
+		var raised := at+Vector3.UP*arc.lift(top)
+		var before := prior+Vector3.UP*arc.lift(top-Flight.STEP)
+		var impact := spring.guardrail(drive.level,before,raised,heading,kg,incoming,-row[6],
+				Flight.STEP,Vector3.ZERO,top)
+		check(impact!=null and impact.velocity.distance_to(hit.velocity)<0.01,"Aufsprung am Rand "+str(at))
 		# Replay the same movement as the even step of a crest flight.
 		# The road flag and the footprint must both survive to impact.
 		probe.hill_ground = prior.y
@@ -350,6 +361,41 @@ func projected_edges() -> void:
 				110: PackedVector3Array([b+offset,a+offset,a+offset+Vector3.FORWARD*5])})
 		check(rails.open_above(a,b)==(units<16),"Toleranz an der Kreuzung "+str(units))
 
+# Aim across a Canadian guardrail so the release hop peaks at the edge.
+# With the height cutoff alone, the car clears the wall and falls away.
+func release_at_edge(mode: String) -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("start","variant",mode)
+	cfg.save("user://rail-release-start.cfg")
+	var drive := Drive.new()
+	drive.race.save_path = "user://rail-release.cfg"
+	root.add_child(drive)
+	check(drive.variants.active==mode,"Variante "+mode)
+	drive.weather.enabled = false
+	var row: Array = ROWS[1]
+	var at := Vector3(row[7][0],row[7][1],row[7][2])
+	for speed: int in [16,20]:
+		drive.spawn(3)
+		var car := drive.car
+		var velocity := Vector3(0.29,0,-0.957)*speed
+		car.reset_at(at+Vector3.UP*car.height-velocity*0.41,0,1.5*PI-row[3])
+		for i in 20:
+			await physics_frame
+		car.squash()
+		car.systems.flattened_until = car.systems.tick+2
+		car.linear_velocity = velocity
+		var prior := car.systems.impacts
+		var peak := car.position.y
+		var base := peak
+		for i in 160:
+			await physics_frame
+			peak = maxf(peak,car.position.y)
+		check(peak-base>drive.level.guardrails.HEIGHT,"Aufsprung über Leitplankenhöhe")
+		check(car.systems.impacts>prior and car.position.distance_to(at)<2,"Am Rand gehalten "+mode)
+		check(car.contacts==4 and car.visible and car.systems.explosions==0,"Sichere Landung "+mode)
+	drive.queue_free()
+	await process_frame
+
 func run() -> void:
 	projected_edges()
 	var drive := Drive.new()
@@ -368,5 +414,7 @@ func run() -> void:
 		corner_contacts(drive,mirror)
 	drive.queue_free()
 	await process_frame
+	for mode in ["classic","eigen"]:
+		await release_at_edge(mode)
 	print("Leitplanken | Fehler ",failures)
 	quit(1 if failures else 0)

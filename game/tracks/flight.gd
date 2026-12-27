@@ -941,13 +941,27 @@ func missed_landing(space: PhysicsDirectSpaceState3D, at: Vector3, heading: floa
 			return false
 	return hit
 
+# Squash adds its own vertical arc. Barriers still belong to the deck
+# under the tyres, including at the apex above the 1.4 m rail cutoff.
+func _spring_road(point: Vector3, time: float) -> Vector3:
+	point.y -= preload("squash.gd").lift(maxf(time,0))
+	if grid:
+		var surface := grid.probe(point+Vector3.UP*(5*UNIT),reflected)
+		if surface.x>=0 and surface.x<30 and absf(surface.y-point.y)<preload("rails.gd").HEIGHT:
+			point.y = surface.y
+	return point
+
 # 0x4226c6 samples the road before travel. 0x422ce9 consumes that flag
 # after travel on every movement step, before the 36 Hz command gate.
 func guardrail(level: Level, prior: Vector3, road: Vector3, heading: float, mass: float,
-		velocity: Vector3, yaw_rate: float, dt: float, acceleration := Vector3.ZERO) -> Impact:
+		velocity: Vector3, yaw_rate: float, dt: float, acceleration := Vector3.ZERO,
+		spring_time := -1.0) -> Impact:
 	rail_rebound = false
 	if dt<=0 or not prior.is_finite():
 		return null
+	if spring_time>=0:
+		prior = _spring_road(prior,spring_time-dt)
+		road = _spring_road(road,spring_time)
 	var interval := STEP if grid else RAIL_STEP
 	var start_heading := heading-yaw_rate*dt
 	if rail_phase==0 or not rail_start.is_finite():
@@ -970,8 +984,10 @@ func guardrail(level: Level, prior: Vector3, road: Vector3, heading: float, mass
 		rail_start = at
 		rail_heading = angle
 		rail_kmh = absf(velocity.dot(Vector3.FORWARD.rotated(Vector3.UP,angle)))*3.6/TRAVEL
-		if blocked or not level.guardrails.repairs.is_empty():
+		if blocked or spring_time>=0 or not level.guardrails.repairs.is_empty():
 			var hit := level.guardrails.strike(at,angle,corners,mass,velocity,yaw_rate,kmh,false,not blocked,rail_upper)
+			if not hit and spring_time>=0:
+				hit = level.guardrails.contact(at,angle,corners,mass,velocity,yaw_rate,rail_upper)
 			if hit:
 				rail_rebound = true
 				rail_start -= hit.normal*Impact.SEPARATION
