@@ -220,6 +220,7 @@ func choose(i: int, mirror := false) -> bool:
 			trails.cones.append(actor)
 		if actor.kind in [150,152,153,154]:
 			actor.grid = level.surface_grid
+			actor.launch_rng = trails.explosions.collision_random
 			if fx:
 				actor.clatter.connect(_clatter)
 		actor.setup_model()

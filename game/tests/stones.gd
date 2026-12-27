@@ -127,9 +127,10 @@ func replay(mirror: bool, fps: int) -> void:
 	]:
 		var normal := Vector3(sign_x*hit[0].x,0,hit[0].y)
 		var step := Vector3(sign_x*hit[3].x,0,hit[3].y)
+		# Synthetic seeds reproducing the two recorded 14-bit draws.
+		rock.launch_rng.seed = 8578 if rock.hits==0 else 4177
 		check(rock._launch(normal,sign_x*hit[1],sign_x*hit[2],step,sign_x*hit[4]),"Wiederholter Anstoß")
 		var launch: Vector3 = hit[5]*Vector3(sign_x,1,1)
-		rock.travel.y = launch.y
 		check(rock.travel.distance_to(launch)<0.001 and rock.tumble==hit[6],"Abflug und Drehung")
 		var angle := rock.prop_angle
 		for i in 4*fps:
@@ -141,6 +142,32 @@ func replay(mirror: bool, fps: int) -> void:
 		var goal: Vector3 = (hit[7]-Vector3(Grid.ORIGIN,0,Grid.ORIGIN))*Vector3(sign_x*Grid.XZ,Grid.Y,Grid.XZ)
 		check(not rock.thrown and rock.position.distance_to(goal)<0.002,"Ruheposition nach Stoß %d bei %d Hz" % [rock.hits,fps])
 	rock.free()
+
+func throw_sequence() -> void:
+	var rng := drive.trails.explosions.collision_random
+	rng.seed = 77
+	var count := 0
+	# Windows 0x429ee8 and 0x42a01e, three successive draws.
+	for actor in drive.level.actors:
+		if actor.kind!=152:
+			continue
+		check(actor.launch_rng==rng,"Gemeinsame Zufallsfolge für Steine und Splitter")
+		var rock := Moving.new()
+		rock.launch_rng = actor.launch_rng
+		rock.kind = 152
+		rock.position.y = -123.25*Grid.Y
+		check(rock._launch(Vector3.RIGHT,0,0,Vector3.RIGHT*7,0),"Wurf mit sieben Einheiten")
+		check(rock.travel.y==[2.035400390625,3.970947265625,2.5052490234375][count],"Starttempo")
+		for i in 12:
+			rock._fly()
+		var height: float = [-130.0251953125,-106.7986328125,-124.38701171875][count]
+		check(absf(rock.position.y/Grid.Y-height)<0.00005,"Höhe nach zwölf Schritten")
+		check(absf(rock.prop_angle*1800/PI-376.74573346)<0.00001,"Drehung nach zwölf Schritten")
+		rock.free()
+		count += 1
+		if count==3:
+			break
+	check(count==3,"Drei aufeinanderfolgende Würfe")
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -154,6 +181,7 @@ func run() -> void:
 	for mirror in [false,true]:
 		check(drive.choose(1,mirror),"USA")
 		drive.spawn(8)
+		throw_sequence()
 		measured_step()
 		car_response()
 		for fps in [36,120]:

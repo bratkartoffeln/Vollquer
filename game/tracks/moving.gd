@@ -30,7 +30,7 @@ var prop_launch := Vector3.ZERO
 var prop_spin := 0.0
 var prop_angle := 0.0
 var prop_tick := true
-var launch_rng := RandomNumberGenerator.new()
+var launch_rng := preload("classic_random.gd").new(1)
 var yaw_impulse := 0.0
 var rock_vertices := PackedVector3Array()
 var rock_offset := 0.0
@@ -248,10 +248,11 @@ func _fly() -> void:
 		return
 	if not grid:
 		return
-	# contact() already includes the car's 50-unit lookup offset.
-	var probe := position+Vector3.UP*(100*Grid.Y)
-	var sample := grid.contact(probe,mirror)
-	if sample.x<0 or position.y>=sample.y+15*Grid.Y:
+	var face := grid.prop_face(position,mirror)
+	if face==Grid.EMPTY:
+		return
+	var floor_y := grid.face_height(position,mirror,face)+15*Grid.Y
+	if position.y>=floor_y:
 		return
 	var speed := travel.length()
 	if speed<=2:
@@ -259,14 +260,14 @@ func _fly() -> void:
 		tumble = 0
 		thrown = false
 		return
-	var normal := grid.face_normal(probe,mirror)
+	var normal := grid.face_normal(face,mirror)
 	# 0x42a8e6 only reflects motion into the surface. The SRF
 	# winding points into the road, so that component is positive.
 	if travel.dot(normal)>0:
 		travel = travel.bounce(normal)
 	travel *= Vector3(0.9,0.6,0.9)
 	travel.y = minf(20,travel.y)
-	position.y = sample.y+15*Grid.Y
+	position.y = floor_y
 	tumble = speed*5
 
 # Overlap against an axis-aligned square in the road plane. Loose
@@ -346,7 +347,8 @@ func _launch(normal: Vector3, arm: float, lever: float, step: Vector3, spin: flo
 	# integer boundary before truncating as in the Windows solver.
 	var nearest := roundf(closing)
 	tumble = 5*int(nearest if absf(closing-nearest)<=closing*1.1920929e-7 else closing)
-	travel.y = launch_rng.randf_range(2,4)
+	# 0x429ee8 consumes one 14-bit fraction after a successful hit.
+	travel.y = 2+2*launch_rng.sample()
 	# 0x429dad copies back spin, but skips the two temporary displacement
 	# values. Applying them to the drivetrain would stop the car.
 	var turn := lever*10/4000

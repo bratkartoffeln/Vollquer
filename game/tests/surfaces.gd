@@ -12,7 +12,29 @@ const SAMPLES := [
 	[[25017,26049,-331,0,-330.668],[25017,26049,-574,0,-574]]
 ]
 
+func prop_deck() -> void:
+	var grid := preload("../tracks/surface_grid.gd").new()
+	for k in range(-1024,1024):
+		var height := k/4.0
+		var point := Vector3(0,height*grid.Y,0)
+		check(grid.prop_probe_y(point.y)==int(height)+150,"Abfragehöhe %s" % height)
+	# Two competing faces in the first cell. Truncating -123.25 before
+	# the offset selects height 27, truncating afterwards selects 26.
+	grid.offsets = PackedInt32Array([0,2])
+	grid.entries = PackedInt32Array([0,1])
+	grid.strips = PackedInt32Array([
+		0,0,0,65536,100,1,26,0,26,0,0,0,-1,
+		0,0,0,65536,100,1,27,0,27,0,0,0,-1])
+	for mirror in [false,true]:
+		var p := Vector3((10-grid.ORIGIN)*grid.XZ,-123.25*grid.Y,(40-grid.ORIGIN)*grid.XZ)
+		if mirror:
+			p.x *= -1
+		var face := grid.prop_face(p,mirror)
+		check(face==grid.STRIDE,"Wurfhöhe vor dem Versatz abschneiden")
+		check(is_equal_approx(grid.face_height(p,mirror,face),27*grid.Y),"Obere Fläche")
+
 func run() -> void:
+	prop_deck()
 	var args := OS.get_cmdline_user_args()
 	var traces: Array = []
 	if args.size():
