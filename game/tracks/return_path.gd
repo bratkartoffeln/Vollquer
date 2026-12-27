@@ -30,8 +30,12 @@ var top: Vector3
 var approach: Vector3
 var target: int
 var samples: PackedByteArray
+var initial_yaw := 0.0
+var turn := NAN
+var tilt: Basis
 
-func _init(from: Transform3D, pose: Transform3D, index: int, center_y: float, curve: PackedByteArray) -> void:
+func _init(from: Transform3D, pose: Transform3D, index: int, center_y: float, curve: PackedByteArray,
+		level: Flight.Level = null) -> void:
 	origin = from
 	road = pose
 	target = index
@@ -39,6 +43,26 @@ func _init(from: Transform3D, pose: Transform3D, index: int, center_y: float, cu
 	landing_tick = _contact_tick(center_y,road.origin.y)
 	approach = top
 	samples = curve
+	if level and level.original_return_heading and index>=0:
+		_start_turn(level.reflected)
+
+# Windows compares the target with target minus one revolution
+# (0x42f908, 0x43197b, 0x432835). It never tries target plus one.
+# Convert to the unmirrored +X heading before choosing the turn.
+func _start_turn(mirrored: bool) -> void:
+	var direction := 1.0 if mirrored else -1.0
+	initial_yaw = atan2(origin.basis.z.x,origin.basis.z.z)
+	var final_yaw := atan2(road.basis.z.x,road.basis.z.z)
+	var start := fposmod(direction*initial_yaw-PI/2,TAU)
+	var finish := fposmod(direction*final_yaw-PI/2,TAU)
+	# A float32 basis can put an exact zero just below the seam.
+	if TAU-start<1e-7:
+		start = 0
+	if TAU-finish<1e-7:
+		finish = 0
+	var delta := finish-start
+	turn = direction*(delta-TAU if delta>PI else delta)
+	tilt = Basis(Vector3.UP,-initial_yaw)*origin.basis.orthonormalized()
 
 # Restore integer map heights lost in the float32 world conversion.
 # Keep fractional road heights on slopes.
@@ -114,6 +138,9 @@ func pose() -> Transform3D:
 	if avalanche and ticks<42-1e-8:
 		return origin
 	var t := FINAL_SAMPLE if waiting else clampf((ticks-(41 if avalanche else 40))/40,0,FINAL_SAMPLE)
+	if is_finite(turn):
+		var facing := Basis(Vector3.UP,initial_yaw+turn*t)*tilt.slerp(Basis.IDENTITY,t)
+		return Transform3D(facing,_point(t))
 	return Transform3D(origin.basis.orthonormalized().slerp(road.basis,t),_point(t))
 
 # The restart sound and ten type-11 particles are triggered at

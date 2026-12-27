@@ -1328,7 +1328,7 @@ func _crash(i: int, water := false) -> void:
 		target = -1
 		result = line.pose(progress[i],0,effect.mask)
 	var center_y: float = course.centers[target].y if target>=0 else result.origin.y
-	effect.returning = ReturnPath.new(cars[i].transform,result,target,center_y,return_curve)
+	effect.returning = ReturnPath.new(cars[i].transform,result,target,center_y,return_curve,course)
 	effect.returning.water = water
 	if effect.snow:
 		effect.returning.after_avalanche(Moving.AVALANCHE_TIME-effect.airtime,effect.snow_start.origin.y)
