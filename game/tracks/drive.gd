@@ -1082,8 +1082,7 @@ func _parade_input(frame: Frame, dt: float) -> void:
 		parade_distance = line.project(car.position,parade_distance)
 		var section := line.steering_section(car.flight.steering_slot,parade_distance,line.player_mask)
 		var motion := flight_velocity if jump>=0 else car.linear_velocity
-		field.plan_route(parade_plan,section,parade_driver.profile[4])
-		parade_driver.bearings(level,line,section,parade_plan.mask,parade_plan.lock_choice)
+		field.plan_bearings(parade_plan,section,parade_driver)
 		field.aim_driver(0,parade_driver,car,race.skill,speed,motion)
 		parade_driver.zone_command(field.speed_zone(level,section),speed)
 		parade_driver.manoeuvre(section,speed,field.cars.size(),jump>=0,level.reflected)
