@@ -1,13 +1,48 @@
 extends "res://tests/course.gd"
 const Drive = preload("../tracks/drive.gd")
 const Signs = preload("../tracks/course_signs.gd")
+const Field = preload("../tracks/field.gd")
 const STEP := 1.0/36
 var drive: Drive
+
+# First car at initialization (map X, map Z, heading in radians).
+func start_boxes(track: int, mirror: bool) -> void:
+	var starts := [
+		Vector3(28087.60317,24806.20425,3.47714409),
+		Vector3(26365.14346,28522.06706,0.01463310),
+		Vector3(20197.40271,30432.85658,5.60789279),
+		Vector3(28823.69163,25536.86763,1.70205056),
+		Vector3(22669.53138,22311.77166,5.17453734),
+		Vector3(26525.12430,27855.49247,2.43479120),
+		Vector3(25136.56445,29208.60984,5.50018522)]
+	var first: Vector3 = starts[track]
+	var field := Field.new()
+	var level := drive.level
+	field.setup(level,drive.fleet,5,true)
+	var origin := (Vector2(first.x,first.y)-Vector2(25600,25600))*0.045
+	var forward := Vector2.from_angle(first.z)
+	for slot in 6:
+		var side := Field.SIDE if slot%2==0 else -Field.SIDE
+		var distance := Field.FIRST_ROW-Field.ROW_SPACE*floorf(slot/2.0)
+		var pose := field.grid_pose(level,side,distance)
+		var column := (1-slot%2) if mirror else slot%2
+		var expected := origin-forward*8.1*floorf(slot/2.0)+forward.orthogonal()*5.4*column
+		var heading := 1.5*PI-first.z
+		if mirror:
+			expected.x = -expected.x
+			heading = -heading
+		var actual := Vector2(pose.origin.x,pose.origin.z)
+		check(actual.distance_to(expected)<0.0002,"Platz %d auf Strecke %d" % [slot,track])
+		check(absf(angle_difference(heading,pose.basis.get_euler().y))<0.000001,"Ausrichtung am Start")
+		check(level.sector_at(pose.origin)>=0,"Bodenkontakt %d auf Strecke %d" % [slot,track])
+		if not slot and not mirror:
+			check(Field.Weather.Random.grid_seed(actual.x)==int(first.x),"Startwert Strecke %d" % track)
 
 func courses() -> void:
 	for i in 7:
 		for mirror in [false,true]:
 			check(drive.choose(i,mirror),"Strecke")
+			start_boxes(i,mirror)
 			var level := drive.level
 			var codes := level.sign_codes
 			check(codes.size()==level.route.size()+level.side_route.size(),"Beide Spalten")
@@ -28,8 +63,15 @@ func grid() -> void:
 	race.skill = 2
 	race.slot = Drive.Fleet.ORDER.find(3)
 	race.start()
-	var positions := [Vector2(28090.13,24808.43),Vector2(28050.60,24921.74),
-		Vector2(28260.09,24867.70),Vector2(28220.57,24981.01),Vector2(28430.06,24926.97),Vector2(28390.55,25040.29)]
+	# Windows, immediately after placing the six cars, before suspension
+	# movement during the start lights shifts them down the incline.
+	var positions := [Vector2(28087.603,24806.204),Vector2(28048.088,24919.512),
+		Vector2(28257.564,24865.476),Vector2(28218.050,24978.784),
+		Vector2(28427.526,24924.749),Vector2(28388.011,25038.056)]
+	check(race.field.route_random.seed==28087,"Windows-Startwert in Kanada")
+	var solo := race.field.grid_pose(drive.level,0.0).origin
+	var center := (Vector2(28067.846,24862.858)-Vector2(25600,25600))*0.045
+	check(Vector2(solo.x,solo.z).distance_to(center)<0.0002,"Mittiger Start im Zeitrennen")
 	for i in 6:
 		var at := drive.car.position if not i else race.field.cars[i].position
 		var measured := Vector2(at.x,at.z)/0.045+Vector2(25600,25600)
@@ -37,7 +79,7 @@ func grid() -> void:
 		var relative := (at-drive.car.position)/0.045
 		check(Vector2(relative.x,relative.z).distance_to(positions[i]-positions[0])<0.03,"Abstand im Feld")
 		print("Startplatz ",i+1," | Abweichung ",distance)
-		check(distance<1.0,"Startplatz Kanada %d" % i)
+		check(distance<0.005,"Startplatz Kanada %d" % i)
 	var mask := drive.hud.panel.instruments.masks
 	check(mask.get_region(Rect2i(476,352,20,24)).get_data().count(0)==307,"Strich der Zeitanzeige")
 	for t in range(1,201):
