@@ -334,6 +334,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.176 · Aufprall auf der unteren Straße](reports/0.0.176/README.md) prüft die Vulkanfahrt mit dem Spielerwagen. Bei 120 Hz entfällt der Rücksprung von 31,3 cm mit Spielerwerten und 33,5 cm mit Gegnerwerten. Der Aufprall bleibt im 67. Originalschritt.
 
+[0.0.198 · Verkehrskontakte](reports/0.0.198/README.md) vergleicht 16.340 Proben an zwölf Objekten mit der Windows-Routine. Der Zeitversatz bei zwei Wagen am Bahnübergang bleibt offen.
+
 [0.0.197 · Vulkansteine](reports/0.0.197/README.md) vergleicht 6.174 Kontaktpunkte und zwei Flugbahnen mit der Windows-Routine. Die Kantenprüfung bleibt über die Variantenregeln verfügbar.
 
 [0.0.196 · Eigen und Classic](reports/0.0.196/README.md) trennt die Erweiterungen nach Variante. Der Grafiktest auf Snake Island zeigt Schnee und Nachtfilter nur in Eigen. Weitere Strecken und Fahrzeuge sind als Katalogeinträge vorbereitet, aber noch nicht spielbar.

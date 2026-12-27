@@ -130,18 +130,22 @@ func prepare_contacts(course: int, centres: bool) -> void:
 		# Average the three diameters in the model's uniform units.
 		rock_radius = (bounds.size.x+bounds.size.z+bounds.size.y*Grid.XZ/Grid.Y)/6
 		return
-	if not marked.is_empty():
-		body_faces = marked
-		return
 	if triangles.is_empty() and has_node("Model"):
 		var arrays := $Model.mesh.surface_get_arrays(0) as Array
 		triangles = arrays[Mesh.ARRAY_VERTEX]
-		if contact_enabled:
+		if contact_enabled and marked.is_empty():
 			_body(arrays[Mesh.ARRAY_TEX_UV])
+	if not marked.is_empty():
+		# The centre test traverses the whole MSH, including unmarked
+		# aircraft faces. Keep the marked subset for the edge test.
+		body_faces = marked
+		for vertex in triangles:
+			bounds = bounds.expand(vertex)
+		return
 	if course!=0 or triangles.size()!=118*3 or contact_enabled:
 		return
 	# The Canadian tractor has a type-80 plate instead of type-300
-	# faces. Retain it for the centre comparison only.
+	# faces. Keep it out of the visible body and edge test.
 	var plate := triangles.slice(58*3,60*3)
 	var area := 0.0
 	for p in plate:
@@ -441,6 +445,12 @@ func _funnel(pose: Transform3D, box: AABB) -> bool:
 	var ray := PhysicsRayQueryParameters3D.create(body+reach,body-reach,1)
 	return not get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
+# Restore integer map coordinates after the single-precision world
+# transform, before truncating a height or flooring a horizontal offset.
+static func _map_unit(value: float) -> float:
+	var nearest := roundf(value)
+	return nearest if absf(value-nearest)<0.001 else value
+
 # Windows 0x4288b5..0x4289d8 tests the centre against the X/Z
 # projection. Use the same half-open Z range and truncated intersection.
 func _traffic(point: Vector3, faces: PackedVector3Array) -> bool:
@@ -454,7 +464,7 @@ func _traffic(point: Vector3, faces: PackedVector3Array) -> bool:
 		delta.y += 5
 		var distance := maxf(absf(delta.x),maxf(absf(delta.y),absf(delta.z)))
 		return distance<30 and not is_equal_approx(distance,30.0)
-	if absi(int(height)-roundi(obstacle.origin.y/Grid.Y))>=190:
+	if absi(int(_map_unit(height))-roundi(obstacle.origin.y/Grid.Y))>=190:
 		return false
 	var local := obstacle.affine_inverse()*point
 	if local.x<bounds.position.x-Grid.XZ or local.x>bounds.end.x+Grid.XZ \
@@ -463,8 +473,8 @@ func _traffic(point: Vector3, faces: PackedVector3Array) -> bool:
 	if footprint.is_empty():
 		for v in faces:
 			footprint.append(Vector2(roundf(v.x/Grid.XZ),roundf(v.z/Grid.XZ)))
-	var x := floori(local.x/Grid.XZ+0.0001)
-	var z := floori(local.z/Grid.XZ+0.0001)
+	var x := floori(_map_unit(local.x/Grid.XZ))
+	var z := floori(_map_unit(local.z/Grid.XZ))
 	for i in range(0,footprint.size(),3):
 		var inside := false
 		var b := footprint[i+2]
@@ -489,7 +499,7 @@ func touches(pose: Transform3D, box: AABB) -> bool:
 	var faces := triangles if marked.is_empty() else marked
 	if kind==300:
 		if original_centres:
-			return _traffic(pose.origin,faces)
+			return _traffic(pose.origin,triangles if not triangles.is_empty() else faces)
 		if rolling_rock:
 			# Test the whole rising or falling ball against the oriented
 			# vehicle, including the roof, in the same units as the models.
