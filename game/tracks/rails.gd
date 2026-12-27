@@ -5,6 +5,8 @@ const CELL := 12.0
 const HEIGHT := 1.4
 var map_origin := Vector3(-1152,0,-1152) # 25600 map units along each axis.
 var cells := {}
+var lower_only := {}
+var indexed := {}
 var endpoints := {}
 var repairs := PackedVector3Array()
 var outward := PackedVector3Array()
@@ -17,6 +19,7 @@ var guides := PackedVector3Array()
 # never a shoreline or the exposed edges of a cliff.
 func bridge_edges(groups: Dictionary) -> void:
 	guides.clear()
+	_decks(groups)
 	if not (groups.has(10) and groups.has(80) and groups.has(131)):
 		return
 	var deck := {}
@@ -60,6 +63,7 @@ func configure(faces: PackedVector3Array) -> void:
 	for i in range(0,faces.size()-5,6):
 		var a := faces[i]
 		var b := faces[i+1]
+		indexed[[a,b] if a<b else [b,a]] = true
 		add(a,b)
 		if OS.is_debug_build():
 			debug_edges.append(a)
@@ -68,8 +72,8 @@ func configure(faces: PackedVector3Array) -> void:
 		endpoints[b] = null if endpoints.has(b) else a
 
 # A wall strip can span several road triangles or be set back from the
-# pavement. Only extend dangling rails along exposed road edges. Never
-# connect arbitrary nearby endpoints across a fork, lip or lower road.
+# pavement. Follow exposed triangles with a confirmed wall on the
+# outside. Never join arbitrary endpoints across a fork or a jump.
 func complete(road: PackedVector3Array, grid: LevelGrid, mirrored: bool) -> void:
 	if endpoints.is_empty():
 		return
@@ -82,11 +86,9 @@ func complete(road: PackedVector3Array, grid: LevelGrid, mirrored: bool) -> void
 		for j in 3:
 			var a := road[i+j]
 			var b := road[i+(j+1)%3]
-			if endpoints.get(a)==null and endpoints.get(b)==null:
-				continue
-			if endpoints.get(a)==b or endpoints.get(b)==a:
-				continue
 			var key := [a,b] if a<b else [b,a]
+			if indexed.has(key):
+				continue
 			boundary[key] = null if boundary.has(key) else road[i+(j+2)%3]
 	for key: Array in boundary:
 		if boundary[key]==null:
@@ -98,14 +100,91 @@ func complete(road: PackedVector3Array, grid: LevelGrid, mirrored: bool) -> void
 			continue
 		if side.dot(boundary[key]-a)>0:
 			side = -side
-		if _border(grid,mirrored,a,b,side):
+		var crossing := _lower_border(grid,mirrored,a,b,side)
+		if crossing:
+			_lower_only(a,b)
+		if crossing or ((endpoints.get(a)!=null or endpoints.get(b)!=null) and _border(grid,mirrored,a,b,side)):
 			repairs.append(a)
 			repairs.append(b)
 			outward.append(side)
 			add(a,b,outward.size()-1)
+	indexed.clear()
 	endpoints.clear()
 
 const LevelGrid = preload("surface_grid.gd")
+
+# Windows 0x428b00 includes faces 110..131 only on the upper route.
+# Opposite edges cancel in projection (0x428eb5, strict 16 map units
+# on each horizontal axis). Keep the lower road's rim for ground cars.
+const SEAM := 16*LevelGrid.XZ
+
+static func _matching(a: Vector3, b: Vector3) -> bool:
+	# Round the difference back to map units before the strict test.
+	return roundi(absf(a.x-b.x)/LevelGrid.XZ)<16 and roundi(absf(a.z-b.z)/LevelGrid.XZ)<16
+
+func _decks(groups: Dictionary) -> void:
+	var seams := {}
+	for code in [110,131]:
+		if not groups.has(code):
+			continue
+		var faces: PackedVector3Array = groups[code]
+		for i in range(0,faces.size(),3):
+			for j in 3:
+				var a := faces[i+j]
+				var b := faces[i+(j+1)%3]
+				var key := Vector2i(floori(a.x/CELL),floori(a.z/CELL))
+				if not seams.has(key):
+					seams[key] = PackedVector3Array()
+				seams[key].append(a)
+				seams[key].append(b)
+	if seams.is_empty():
+		return
+	for code in [10,20]:
+		if not groups.has(code):
+			continue
+		var faces: PackedVector3Array = groups[code]
+		for i in range(0,faces.size(),3):
+			for j in 3:
+				var a := faces[i+j]
+				var b := faces[i+(j+1)%3]
+				if _seam(seams,b,a):
+					_lower_only(a,b)
+
+func _lower_only(a: Vector3, b: Vector3) -> void:
+	if not lower_only.has(a):
+		lower_only[a] = PackedVector3Array()
+	if b not in lower_only[a]:
+		lower_only[a].append(b)
+
+func open_above(a: Vector3, b: Vector3) -> bool:
+	return (lower_only.has(a) and b in lower_only[a]) or (lower_only.has(b) and a in lower_only[b])
+
+# A crossing face can span several shorter road edges. Check the
+# lower road on the inside and the crossing surface on the outside.
+# A regular road can also end at the foot of a rock face (Brazil).
+# Water (131) beside ordinary pavement may instead be a takeoff lip.
+func _lower_border(grid: LevelGrid, mirrored: bool, a: Vector3, b: Vector3, side: Vector3) -> bool:
+	for t in [0.5,0.2,0.8]:
+		var p := a.lerp(b,t)
+		var road := grid.probe(p-side*0.6,mirrored)
+		if road.x<0 or (road.x>=10 and road.x<20) or road.x>=30 or absf(road.y-p.y)>HEIGHT:
+			return false
+		var outside := int(grid.probe(p+side*0.4,mirrored).x)
+		if outside!=110 and not (road.x>=20 and outside==131):
+			return false
+	return true
+
+func _seam(seams: Dictionary, a: Vector3, b: Vector3) -> bool:
+	for x in range(floori((a.x-SEAM)/CELL),floori((a.x+SEAM)/CELL)+1):
+		for z in range(floori((a.z-SEAM)/CELL),floori((a.z+SEAM)/CELL)+1):
+			var key := Vector2i(x,z)
+			if not seams.has(key):
+				continue
+			var list: PackedVector3Array = seams[key]
+			for i in range(0,list.size(),2):
+				if _matching(a,list[i]) and _matching(b,list[i+1]):
+					return true
+	return false
 
 func _border(grid: LevelGrid, mirrored: bool, a: Vector3, b: Vector3, side: Vector3) -> bool:
 	# Arch decorations (79) sometimes cover the outer samples at a
@@ -231,20 +310,20 @@ func _strip(surface: SurfaceTool, a: Vector3, b: Vector3, low: float, high: floa
 # These are not exact reciprocals. Convert around the original map
 # origin, including its reflection on the mirrored route.
 func strike(position: Vector3, heading: float, corners: PackedVector3Array, mass: float,
-		velocity: Vector3, spin: float, kmh: float, over_gap := false, unmarked := false) -> Impact:
+		velocity: Vector3, spin: float, kmh: float, over_gap := false, unmarked := false, upper := false) -> Impact:
 	if unmarked and repairs.is_empty():
 		return null
 	var at := position+(position-map_origin).slide(Vector3.UP)*(Impact.UNIT/Impact.TRAVEL-1)
-	return _strike(position,at,heading,corners,mass,velocity,spin,kmh,over_gap,unmarked)
+	return _strike(position,at,heading,corners,mass,velocity,spin,kmh,over_gap,unmarked,upper)
 
 # When the converted probe is past the wall, use the actual footprint
 # on the selected deck without a speed-dependent lead.
 func contact(at: Vector3, heading: float, corners: PackedVector3Array,
-		mass: float, velocity: Vector3, spin: float) -> Impact:
-	return _strike(at,at,heading,corners,mass,velocity,spin,0,false,false)
+		mass: float, velocity: Vector3, spin: float, upper := false) -> Impact:
+	return _strike(at,at,heading,corners,mass,velocity,spin,0,false,false,upper)
 
 func _strike(position: Vector3, at: Vector3, heading: float, corners: PackedVector3Array,
-		mass: float, velocity: Vector3, spin: float, kmh: float, over_gap: bool, unmarked: bool) -> Impact:
+		mass: float, velocity: Vector3, spin: float, kmh: float, over_gap: bool, unmarked: bool, upper: bool) -> Impact:
 	var key := Vector2i(floori(at.x/CELL),floori(at.z/CELL))
 	if not over_gap and (not cells.has(key) or (unmarked and not extended.has(key))):
 		return null
@@ -254,7 +333,7 @@ func _strike(position: Vector3, at: Vector3, heading: float, corners: PackedVect
 	if not over_gap and extended.has(key):
 		var low := corners[3]*reach-Vector3.UP*HEIGHT
 		var high := corners[1]*reach+Vector3.UP*HEIGHT
-		var repair := _repair_hit(extended[key],position,axes,AABB(low,high-low),mass,velocity,spin)
+		var repair := _repair_hit(extended[key],position,axes,AABB(low,high-low),mass,velocity,spin,upper)
 		if repair or unmarked:
 			return repair
 	var hull := PackedVector2Array()
@@ -263,7 +342,7 @@ func _strike(position: Vector3, at: Vector3, heading: float, corners: PackedVect
 		var p := axes*corner*reach
 		hull.append(Vector2(p.x,p.z))
 		radius = maxf(radius,maxf(absf(p.x),absf(p.z)))
-	var hits := crossings(at,edges,hull,radius,over_gap)
+	var hits := crossings(at,edges,hull,radius,over_gap,upper)
 	if hits.size()<2 or hits.size()>8:
 		return null
 	var hit := Impact.new()
@@ -271,7 +350,7 @@ func _strike(position: Vector3, at: Vector3, heading: float, corners: PackedVect
 		return null
 	# The unconverted probe must already have reached the road boundary.
 	# Otherwise the unit conversion alone can trigger an early impact.
-	if at!=position and crossings(position,edges,hull,radius,over_gap).is_empty():
+	if at!=position and crossings(position,edges,hull,radius,over_gap,upper).is_empty():
 		return null
 	return hit
 
@@ -279,12 +358,14 @@ func _strike(position: Vector3, at: Vector3, heading: float, corners: PackedVect
 # midpoint of the chord, including when a short rail ends inside it.
 # Projecting the centre onto the wall would always give zero torque.
 func _repair_hit(indices: PackedInt32Array, at: Vector3, axes: Basis, box: AABB,
-		mass: float, velocity: Vector3, spin: float) -> Impact:
+		mass: float, velocity: Vector3, spin: float, upper: bool) -> Impact:
 	var inverse := axes.transposed()
 	var point := Vector3.ZERO
 	var normal := Vector3.ZERO
 	var length := 0.0
 	for i in indices:
+		if upper and open_above(repairs[2*i],repairs[2*i+1]):
+			continue
 		var a := repairs[2*i]-at
 		var b := repairs[2*i+1]-at
 		if a.dot(outward[i])<0:
@@ -318,12 +399,14 @@ func _repair_hit(indices: PackedInt32Array, at: Vector3, axes: Basis, box: AABB,
 	return hit if hit.wall(mass,velocity,spin) else null
 
 func crossings(at: Vector3, edges: PackedVector3Array, hull: PackedVector2Array,
-		radius: float, over_gap := false) -> PackedVector2Array:
+		radius: float, over_gap := false, upper := false) -> PackedVector2Array:
 	var hits := PackedVector2Array()
 	for i in range(0,edges.size(),2):
 		var a := edges[i]-at
 		var b := edges[i+1]-at
 		if minf(a.x,b.x)>radius or maxf(a.x,b.x)<-radius or minf(a.z,b.z)>radius or maxf(a.z,b.z)<-radius:
+			continue
+		if upper and not over_gap and open_above(edges[i],edges[i+1]):
 			continue
 		var q := Vector2(a.x,a.z)
 		var v := Vector2(b.x,b.z)-q
