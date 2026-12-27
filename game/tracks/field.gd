@@ -981,6 +981,14 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 	for i in range(first_cpu,cars.size()):
 		var effect := effects[i]
 		var point := cars[i].position
+		if effect.driver:
+			var target := Vector2.INF
+			if cars[i].visible and not (effect.returning or effect.snow or effect.flat>0 or effect.flight.somersault):
+				if effect.flight.jump>=0:
+					target = Vector2(-cars[i].rotation.x,-cars[i].rotation.z)
+				elif effect.driver.motor.shell_grade.is_finite() or absf(speed[i])>0.1 or absf(lateral[i])>0.1:
+					target = effect.driver.motor.grade
+			effect.driver.motor.suspend(target,dt)
 		effect.view_from = effect.view_to
 		if not effect.before_tick.is_finite() or not cars[i].visible:
 			effect.view_from = point
@@ -990,6 +998,12 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 			if not effect.view_from.is_finite():
 				effect.view_from = effect.before_tick
 	return player_flight
+
+func display_grade(i: int, fraction: float) -> Vector2:
+	if i==1 and first_cpu==2 and is_instance_valid(duel_car) and duel_car.handling:
+		return duel_car.handling.shell_at(fraction)
+	var driver := effects[i].driver
+	return driver.motor.shell_at(fraction) if driver else Vector2.INF
 
 func display_position(i: int, fraction: float) -> Vector3:
 	var effect := effects[i]

@@ -41,7 +41,7 @@ func bridge_edges(groups: Dictionary) -> void:
 					guides.append(a)
 					guides.append(b)
 
-func add(a: Vector3, b: Vector3, repair := -1) -> void:
+func add(a: Vector3, b: Vector3, repair := -1, existing := false) -> void:
 	var start := Vector2i(floori(minf(a.x,b.x)/CELL),floori(minf(a.z,b.z)/CELL))
 	var end := Vector2i(floori(maxf(a.x,b.x)/CELL),floori(maxf(a.z,b.z)/CELL))
 	# Record every segment once per nearby cell, so a car spanning a cell
@@ -55,8 +55,9 @@ func add(a: Vector3, b: Vector3, repair := -1) -> void:
 				if not extended.has(key):
 					extended[key] = PackedInt32Array()
 				extended[key].append(repair)
-			cells[key].append(a)
-			cells[key].append(b)
+			if not existing:
+				cells[key].append(a)
+				cells[key].append(b)
 
 func configure(faces: PackedVector3Array) -> void:
 	# VQT and the native course scene both use A B C / B D C.
@@ -87,9 +88,8 @@ func complete(road: PackedVector3Array, grid: LevelGrid, mirrored: bool) -> void
 			var a := road[i+j]
 			var b := road[i+(j+1)%3]
 			var key := [a,b] if a<b else [b,a]
-			if indexed.has(key):
-				continue
 			boundary[key] = null if boundary.has(key) else road[i+(j+2)%3]
+	var slopes := {}
 	for key: Array in boundary:
 		if boundary[key]==null:
 			continue
@@ -100,6 +100,11 @@ func complete(road: PackedVector3Array, grid: LevelGrid, mirrored: bool) -> void
 			continue
 		if side.dot(boundary[key]-a)>0:
 			side = -side
+		if indexed.has(key):
+			# Cape Thor has two consecutive side rails over scenery (79).
+			# A tyre entering scenery alone does not set the collision flag.
+			_scenery_rail(slopes,grid,mirrored,a,b,side)
+			continue
 		var crossing := _lower_border(grid,mirrored,a,b,side)
 		if crossing:
 			_lower_only(a,b)
@@ -110,6 +115,39 @@ func complete(road: PackedVector3Array, grid: LevelGrid, mirrored: bool) -> void
 			add(a,b,outward.size()-1)
 	indexed.clear()
 	endpoints.clear()
+
+# Only accept a continuous imported barrier spanning the change from a
+# landing to ordinary road. Leave isolated rims and jump lips open.
+func _scenery_rail(slopes: Dictionary, grid: LevelGrid, mirrored: bool, a: Vector3, b: Vector3, side: Vector3) -> void:
+	var mid := a.lerp(b,0.5)
+	if grid.probe(mid+side*0.6,mirrored).x!=79 or open_above(a,b):
+		return
+	var road := grid.probe(mid-side,mirrored)
+	if road.x<0 or road.x>=20 or absf(road.y-mid.y)>HEIGHT:
+		return
+	for t in [0.25,0.5,0.75]:
+		var p := a.lerp(b,t)
+		var outer := grid.probe(p+side*0.6,mirrored)
+		if outer.x!=79 or absf(outer.y-p.y)>HEIGHT or _blocks_at(grid,mirrored,p,side):
+			return
+	var current := {a=a,b=b,side=side,upper=road.x>=10}
+	for point: Vector3 in [a,b]:
+		if not slopes.has(point):
+			continue
+		var other: Dictionary = slopes[point]
+		if other.upper==current.upper or side.dot(other.side)<=0.98:
+			continue
+		slopes.erase(other.a)
+		slopes.erase(other.b)
+		for segment: Dictionary in [other,current]:
+			# Already in cells. Register only for unflagged contacts.
+			add(segment.a,segment.b,outward.size(),true)
+			repairs.append(segment.a)
+			repairs.append(segment.b)
+			outward.append(segment.side)
+		return
+	slopes[a] = current
+	slopes[b] = current
 
 const LevelGrid = preload("surface_grid.gd")
 

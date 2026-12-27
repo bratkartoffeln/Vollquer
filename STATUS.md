@@ -298,6 +298,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.158 · Steintreffer und Bodenwellen](reports/0.0.158/README.md) vergleicht sieben Flugbahnen aus Gold Rush mit der Windows-Fassung. Die losen Felsen reagieren auf Folgetreffer und drehen sich beim Abflug. Für die sichtbare Neigung berücksichtigt das Spiel benachbarte Dreiecke derselben Fahrbahnebene.
 
+[0.0.159 · Federung und Kraterrand](reports/0.0.159/README.md) übernimmt den gemessenen Verlauf der Karosserieneigung bei Steigungswechseln. Die Seitenbegrenzung auf Island hält auch am Übergang von der Landefläche zur normalen Fahrbahn. Der Sprung über den Krater bleibt frei.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

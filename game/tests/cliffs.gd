@@ -7,7 +7,7 @@ const EXITS := [
 	[Vector3(211.05,-32.277,-184.95),Vector3(223.65,-31.437,-179.82),"fall"],
 	[Vector3(123.615,-23.142,160.56),Vector3(123.705,-24.612,174.555),"fall"],
 	[Vector3(-45.585,-2.289,-282.78),Vector3(-37.485,-2.289,-281.79),"land"],
-	[Vector3(113.085,13.608,-78.975),Vector3(121.68,12.138,-74.7),"fall"],
+	[Vector3(85.185,14.952,-70.2),Vector3(90.45,14.931,-74.43),"fall"],
 	[Vector3(-120.15,-12.075,-270.855),Vector3(-102.465,-12.054,-270.54),"fall"]
 ]
 
@@ -65,6 +65,27 @@ func gold_rush(axis: Vector3) -> void:
 		for angle in [-15,0,15]:
 			var row := await trial(a,b,outward,angle,20)
 			check(row.result=="rail","Gold Rush %s bei %s Grad" % [a,angle])
+
+# These two existing rails have scenery outside, not an obstacle code.
+# The separate downhill exit above faces back into the crater.
+func crater_side(axis: Vector3) -> void:
+	var chain := [Vector3(105.795,14.175,-82.35),Vector3(113.085,13.608,-78.975),Vector3(121.68,12.138,-74.7)]
+	for i in chain.size()-1:
+		var a: Vector3 = chain[i]*axis
+		var b: Vector3 = chain[i+1]*axis
+		var outward := (b-a).cross(Vector3.UP).normalized()*-axis.x
+		check(marked(drive.level.guardrails.repairs,a,b),"Seitenwand am Krater "+str(a))
+		for angle in [-15,0,15]:
+			var row := await trial(a,b,outward,angle,20)
+			check(row.result=="rail","Krater %s bei %s Grad" % [a,angle])
+	# Aim at the shared vertex as well as both midpoints.
+	var joint: Vector3 = chain[1]*axis
+	var span: Vector3 = (chain[2]-chain[0])*axis
+	var normal := span.cross(Vector3.UP).normalized()*-axis.x
+	for speed in [20,40,55]:
+		for angle in [-15,0,15]:
+			var row := await trial(joint-span*0.2,joint+span*0.2,normal,angle,speed)
+			check(row.result=="rail","Übergang am Krater bei %s m/s und %s Grad" % [speed,angle])
 
 func rock_wall() -> void:
 	drive.spawn(8) # Entry 3 + School Bus (slot 5).
@@ -135,6 +156,8 @@ func run() -> void:
 				await gold_rush(axis)
 			if i==3:
 				await rock_wall()
+			if i==5:
+				await crater_side(axis)
 	drive.queue_free()
 	await process_frame
 	print("Klippen | Fehler ",failures)
