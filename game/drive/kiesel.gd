@@ -32,8 +32,11 @@ var shell: Node3D
 var slide := 0.0
 var before_velocity: Vector3
 var ride_rate := NAN
+var desired_yaw := NAN
+var desired_rate := 0.0
 var spin_projection := 0.0
 var road_projection := Vector3.ONE
+var travel_correction := Vector3.ZERO
 var before_spin: Vector3
 var before_position: Vector3
 var model: String
@@ -166,7 +169,9 @@ func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 	global_transform = Transform3D(Basis(Vector3.UP, yaw), at)
 	before_position = at
 	road_projection = Vector3.ONE
+	travel_correction = Vector3.ZERO
 	ride_rate = NAN
+	desired_yaw = NAN
 	spin_projection = 0.0
 	spring_time = -1
 	if systems:
@@ -459,14 +464,16 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 	# Match road-relative height and pitch without adding horizontal energy.
 	var error := height+lift-(global_position-ground).dot(normal)
 	var climb := -linear_velocity.slide(Vector3.UP).dot(normal)/normal.y
-	# Compare the pre-motion mean with the road at the moving axles.
 	var axle_y := global_position.y+(error-lift)/normal.y+climb*dt
+	# Compare both road heights at the start of the 72 Hz sample.
+	# On a climb the axles may already have travelled beyond it.
+	var sample_y := axle_y-climb*handling.road_phase*flight.STEP
 	if flight.bounce_time>=0:
 		# The ordinary damper would absorb the initial upward impulse.
 		var road_y := global_position.y+error/normal.y+climb*dt
 		var target := flight.bounce(road_y,dt)
 		linear_velocity.y = (target-global_position.y)/dt-current_gravity.y*dt
-	elif riding and contacts==4 and is_finite(ride) and absf(height+ride-axle_y)<=travel \
+	elif riding and contacts==4 and is_finite(ride) and absf(height+flight.hill_y-sample_y)<=travel \
 			and absf(height+ride-global_position.y)<=travel:
 		# Follow the four probes within the available suspension travel.
 		# At a change of footprint the new mean can move even when the
@@ -617,6 +624,8 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	# the final rate for the next step in _integrate_forces.
 	if motor_dt>1e-8:
 		spin_projection = yaw_travel/motor_dt-target.y
+		desired_rate = target.y
+		desired_yaw = atan2(-forward.x,-forward.z)+yaw_travel
 	apply_torque(Vector3.UP*inertia.y*(target.y+spin_projection-angular_velocity.y)/dt)
 	# 0x40e98c projects the travel after yaw on every slope. Keep the
 	# unprojected speed for the next motor step in _integrate_forces.
@@ -625,14 +634,16 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	# Both engines move at the end speed of each step. For constant
 	# acceleration a, the mean travel speed therefore includes a*h/2.
 	# Restore the difference between h=1/72 and Jolt's shorter tick.
-	# Avoid dividing by a near-zero speed at rest or during reversal.
+	# Skip the correction near rest or during reversal.
 	if dt<flight.STEP:
 		# Locked wheels slow along the slide, even across the nose.
 		var start_speed := velocity.length() if locked else speed
 		var end_speed := target.slide(Vector3.UP).length() if locked else target.dot(forward)
 		if (start_speed>1 and end_speed>1) or (start_speed< -1 and end_speed< -1):
-			var scale_xz := 1.0+0.5*(flight.STEP/dt-1)*(end_speed-start_speed)/end_speed
-			road_projection *= Vector3(scale_xz,1,scale_xz)
+			# After a side impact the tyres can accelerate across the
+			# nose even at constant forward speed. Integrate both axes.
+			travel_correction = (target.slide(Vector3.UP)-velocity)*(0.5*(flight.STEP/dt-1))
+			target += travel_correction
 	target *= road_projection
 	target.y = 0
 	apply_central_force((target-velocity)*Handling.TRAVEL*mass/dt)
@@ -717,14 +728,34 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		if state.get_contact_count()==0:
 			state.linear_velocity.y = ride_rate
 		ride_rate = NAN
-	# Recover the motor velocity from Jolt's actual displacement speed.
-	# A component stopped by a collision must stay zero.
-	if spin_projection!=0:
-		state.angular_velocity.y -= spin_projection
+	# Aligning a banked chassis with the road also rotates its nose
+	# about world Y. The original handles steering independently of
+	# pitch and roll. Preserve Jolt's response to a physical collision.
+	if is_finite(desired_yaw):
+		if state.get_contact_count()==0:
+			var pose := state.transform
+			var turn := angle_difference(atan2(pose.basis.z.x,pose.basis.z.z),desired_yaw)
+			pose.basis = pose.basis.rotated(Vector3.UP,turn)
+			state.transform = pose
+			state.angular_velocity.y = desired_rate
+		else:
+			state.angular_velocity.y -= spin_projection
+		desired_yaw = NAN
 		spin_projection = 0
+	# Recover the motor velocity from Jolt's actual displacement speed.
 	if road_projection!=Vector3.ONE:
 		state.linear_velocity /= road_projection
 		road_projection = Vector3.ONE
+	if travel_correction!=Vector3.ZERO:
+		var restored := state.linear_velocity-travel_correction*Handling.TRAVEL
+		if state.get_contact_count()>0:
+			# Remove the integration offset on rolling contacts too,
+			# without restarting or reversing a stopped component.
+			for axis in [Vector3.AXIS_X,Vector3.AXIS_Z]:
+				if restored[axis]*state.linear_velocity[axis]<=0:
+					restored[axis] = 0
+		state.linear_velocity = restored
+		travel_correction = Vector3.ZERO
 	# Jolt has already resolved the impact here. Use both poses from before the step.
 	if systems:
 		for i in state.get_contact_count():

@@ -254,6 +254,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.136 · Brückenanfahrt und Geysire](reports/0.0.136/README.md) gleicht die Höhenmessung und den Leitplankenkontakt auf der Brücke in Kanada ab. Bei 120 Hz sank der mittlere Höhenfehler an 38 Messpunkten von 15,8 auf 1,4 cm. Die Island-Tests prüfen den Salto an allen fünf Geysiren und die Explosion beim Sprung in eine aufsteigende Vulkankugel.
 
+[0.0.137 · Lenkung am Hang und Abprall](reports/0.0.137/README.md) trennt die Lenkrichtung von der Neigung der Karosserie. In Kanada sank der mittlere Höhenfehler bei 120 Hz an den 38 bisherigen Messpunkten auf 0,76 mm. Bei 51 zusätzlichen Messpunkten mit längerer Anfahrt und angenommener Nitro-Ladung lag er bei 12,24 mm. Der gespiegelte Karibiksprung besteht den Test bei beiden Physikraten.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

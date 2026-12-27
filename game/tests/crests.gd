@@ -45,12 +45,10 @@ func slope() -> void:
 		var forward := -car.basis.z.slide(Vector3.UP).normalized()
 		var delta := (car.position-prior).slide(Vector3.UP)
 		var flat := car.linear_velocity.slide(Vector3.UP)/Engine.physics_ticks_per_second
-		var expected := flat*Drive.Flight.projection(forward,car.handling.grade)
-		# Compare the end-speed sums at the two sample rates, using
-		# the change in measured planar speed over this short tick.
-		var earlier := car.before_velocity.slide(Vector3.UP).length()
-		var later := car.linear_velocity.slide(Vector3.UP).length()
-		expected *= 1+0.5*(Drive.STEP*Engine.physics_ticks_per_second-1)*(later-earlier)/later
+		# Compare the two end-velocity sums on each horizontal axis.
+		var dv := (car.linear_velocity-car.before_velocity).slide(Vector3.UP)
+		var expected := flat+0.5*(Drive.STEP-1.0/Engine.physics_ticks_per_second)*dv
+		expected *= Drive.Flight.projection(forward,car.handling.grade)
 		worst = maxf(worst,delta.distance_to(expected))
 		check(delta.distance_to(flat)>0.005,"Steigung verkürzt die Strecke")
 		# Six and twelve Windows steps coincide with 10 and 20 Jolt ticks.
@@ -84,7 +82,8 @@ func slope() -> void:
 			"Weg des Gegners auf der Steigung")
 
 
-func trial(slot: int, distance: float, turbo: bool) -> void:
+func trial(slot: int, distance: float, boost_at := 0.0) -> void:
+	var turbo := boost_at>0
 	drive.safe = 0
 	drive.spawn(3+slot)
 	var car := drive.car
@@ -115,7 +114,7 @@ func trial(slot: int, distance: float, turbo: bool) -> void:
 			pedals(1,0,clampf(-error*3.1+car.angular_velocity.y*0.17,-1,1))
 			if progress > 125 and progress < 150:
 				summit_speed = maxf(summit_speed,speed)
-			if turbo and progress >= 98 and progress < 108:
+			if turbo and progress >= boost_at and progress < boost_at+10:
 				Input.action_press("boost")
 			else:
 				Input.action_release("boost")
@@ -141,7 +140,11 @@ func trial(slot: int, distance: float, turbo: bool) -> void:
 	check(summit_speed>35 and longest<=10,name+" Bodenkontakt")
 	if turbo:
 		check(car.systems.launches==1,name+" Turbo")
-		check(hills>0 and hill_hits>0 and returned,"Mit Turbo an der Bande abprallen und landen")
+		check(hills>0 and returned,"Mit Turbo über die Kuppe und wieder landen")
+		if boost_at==98:
+			check(car.systems.impacts>0,"Bandenkontakt auf der Fahrbahn")
+		else:
+			check(hill_hits>0,"An der Bande im Flug abprallen")
 		check(car.systems.jumps==0 and car.systems.landings==0,"Kuppen zählen nicht als Rampen")
 	if distance>=line.length:
 		check(hills>0 and returned,"Kuppen auf der Runde")
@@ -208,56 +211,88 @@ func suspension() -> void:
 				check(error<0.001,"Höhe am Messpunkt %d bei %d Hz" % [step,hz])
 			print("Schulbus | ",hz," Hz | Start ",row.at," | größte Höhenabweichung ",worst," m")
 			pedals(0,0,0)
-		await bridge_approach(hz)
+		for row: Dictionary in BRIDGE:
+			await bridge_approach(hz,row)
 	Engine.physics_ticks_per_second = original
 
 # Moosejaw Falls, uphill along the rail into section 77. The recorded
 # longitudinal acceleration reaches the tyre limit and the lateral
 # velocity change corresponds to the 1.3 grip factor.
-func bridge_approach(hz: int) -> void:
+const BRIDGE := [
+	{at=Vector3(43.339244,3.509371,77.394162), yaw=3.63991450, spin=-2.12485535,
+		v=Vector3(5.048135,0,27.422408), grade=Vector2(-0.269795,0.092391), kmh=92.350378,
+		rate=-2.757093, lift=0.341053, compact=true, charge=97.5,
+		points=[Vector3(44.030064,3.768565,79.645760),Vector3(44.361810,3.876559,82.051850),
+			Vector3(44.374021,3.839236,84.584441),Vector3(44.146747,4.160073,87.183480),
+			Vector3(43.720223,4.449321,89.768842),Vector3(43.206979,4.695246,92.410322),
+			Vector3(42.7494,4.9645,95.1526),Vector3(42.2254,5.1840,97.9669)]},
+	{at=Vector3(44.032440,4.160432,88.044701), yaw=3.46147293, spin=-0.58714788,
+		v=Vector3(-3.727496,0,32.772790), grade=Vector2(-0.267219,0.033802), kmh=105.203654,
+		rate=-2.495534, lift=0.0, points=[Vector3(43.599174,4.436721,90.649387),Vector3(43.108703,4.698780,93.323178)]},
+	{at=Vector3(43.970397,4.252644,88.922366), yaw=3.45502812, spin=-0.11354991,
+		v=Vector3(-1.803728,0,33.401266), grade=Vector2(-0.260518,0.020077), kmh=110.162972,
+		rate=-2.095534, lift=0.009611, points=[Vector3(43.530817,4.491932,91.546997),Vector3(43.063404,4.889610,94.258248)]},
+	{at=Vector3(43.530817,4.491932,91.546997), yaw=3.44781548, spin=0.0,
+		v=Vector3(-2.041858,0,34.175259), grade=Vector2(-0.243697,-0.041010), kmh=112.926917,
+		rate=-2.049809, lift=0.0, points=[Vector3(43.063404,4.889610,94.258248),Vector3(42.358311,5.116895,97.013456)],
+		rebound=-6.369026}
+]
+
+func bridge_approach(hz: int, row: Dictionary) -> void:
 	drive.spawn(8)
 	await physics_frame
 	drive.restore()
 	var car := drive.car
-	var point := Vector3(43.530817,4.491932,91.546997)
-	var heading := 3.44781548
+	var point: Vector3 = row.at
 	var ray := PhysicsRayQueryParameters3D.create(point+Vector3.UP*2,point-Vector3.UP*2,1)
 	var hit := drive.get_world_3d().direct_space_state.intersect_ray(ray)
 	check(not hit.is_empty(),"Anfahrt zur kanadischen Brücke")
 	if hit.is_empty():
 		return
-	car.reset_at(point+Vector3.UP*car.height,112.926917/3.6,heading)
-	car.basis = Drive.Flight.landing_basis(heading,hit.normal)
+	car.reset_at(point+Vector3.UP*car.height,row.kmh/3.6,row.yaw)
+	car.basis = Drive.Flight.landing_basis(row.yaw,hit.normal)
+	car.angular_velocity.y = row.spin
 	car.handling.select_class(2)
-	car.handling.grade = Vector2(-0.243697,-0.041010)
-	# Keep the requested force above the limit for twelve movement steps.
-	car.handling.pull = 200
-	car.flight.next_footprint_kmh = 112.926917
-	car.flight.hill_rate = -2.049809
-	car.flight.hill_ground = point.y
+	car.handling.grade = row.grade
+	# Both setups reach the same traction limit. In the longer run
+	# use an estimated turbo charge to maintain it across the bridge.
+	if row.has("charge"):
+		car.handling.gear = 2
+		car.handling.pull = 50
+		car.systems.classic_turbo.active = true
+		car.systems.energy = row.charge
+	else:
+		car.handling.pull = 200
+	car.flight.next_footprint_kmh = row.kmh
+	car.flight.hill_rate = row.rate
+	car.flight.hill_ground = point.y-row.lift
 	car.flight.hill_y = point.y
-	car.flight.hill_compact = false
-	car.linear_velocity = Vector3(-2.041858,0,34.175259)*Drive.TRAVEL
+	car.flight.hill_compact = row.get("compact",false)
+	car.linear_velocity = row.v*Drive.TRAVEL
 	car.linear_velocity.y = -car.flight.hill_rate*Drive.UNIT/Drive.STEP
 	car.contacts = 4
 	pedals(1,0,0)
 	var tick := 0
-	for step: int in [6,12]:
+	for i: int in row.points.size():
+		var step := (i+1)*6
 		# The completed step's rail separation runs before the next
 		# input. Read its final position after that correction.
 		while tick<=roundi(step*hz/72.0):
 			await physics_frame
 			tick += 1
-		var expected := Vector3(43.063404,4.889610,94.258248) if step==6 else Vector3(42.358311,5.116895,97.013456)
+		var expected: Vector3 = row.points[i]
 		var delta := car.before_position-Vector3.UP*car.height-expected
 		print("Brücke | ",hz," Hz | Schritt ",step," | Abweichung ",delta)
 		check(car.contacts==4 and drive.jump<0,"Radkontakt an der Brücke")
-		check(absf(delta.y)<0.001,"Höhe auf der Brücke")
-		check(delta.slide(Vector3.UP).length()<(0.002 if hz==72 else 0.04),"Fahrspur an der Leitplanke")
+		var extent := 0.02 if step>12 else (0.002 if hz==72 else 0.004)
+		check(absf(delta.y)<(0.002 if step>12 else 0.001),"Höhe auf der Brücke")
+		check(delta.slide(Vector3.UP).length()<extent,"Fahrspur an der Leitplanke")
+		if not row.has("rebound"):
+			continue
 		if step==6:
 			check(absf(car.before_velocity.y)<0.001,"Kein Aufwärtsimpuls beim Wechsel des Messbereichs")
 		else:
-			check(absf(car.before_velocity.x/Drive.TRAVEL+6.369026)<0.02,"Seitentempo nach dem Stoß")
+			check(absf(car.before_velocity.x/Drive.TRAVEL-row.rebound)<0.02,"Seitentempo nach dem Stoß")
 	pedals(0,0,0)
 
 func run() -> void:
@@ -268,10 +303,11 @@ func run() -> void:
 		quit(1)
 		return
 	drive.weather.enabled = false
-	# Start the deliberate rail contact from a fresh course.
-	await trial(5,235,true)
+	# Changing the launch point switches the contact from road to air.
+	await trial(5,235,101)
+	await trial(5,235,98)
 	for slot in Fleet.ORDER:
-		await trial(slot,drive.free_line.length if slot==5 else 235,false)
+		await trial(slot,drive.free_line.length if slot==5 else 235)
 	await slope()
 	await suspension()
 	print("Kuppen | Fehler ",failures)
