@@ -7,6 +7,7 @@ const RAIL_STEP := 2*STEP
 const UNIT := 0.021
 const STEP_UP := 35*UNIT
 const GRAVITY := 0.2
+const FLOAT_EPSILON := 1.0/8388608.0
 const Handling = preload("handling.gd")
 const TRAVEL := Handling.TRAVEL
 const NOSE_RATE := 0.01
@@ -376,11 +377,18 @@ func _probe(space: PhysicsDirectSpaceState3D, at: Vector3, heading: float, kmh: 
 		rate += GRAVITY
 		bottom -= rate*UNIT
 		if bottom<y:
+			# The interpolated Vector3 can differ by one float step at
+			# a grazing contact. Snap to the surface without turning
+			# that rounding error into a new upward launch velocity.
+			var grazing := rate<0 and y-bottom<=at.length()*FLOAT_EPSILON
 			bottom = y
 			# A change of probe spacing must not act like a vertical step.
 			# An oblique run-up can switch from a lower surface to the
 			# ramp within one sample. That step is not a launch slope.
-			rate = 0 if shortened!=compact or y-ground>STEP_UP else limit((ground-y)/UNIT,kmh)
+			if shortened!=compact or y-ground>STEP_UP:
+				rate = 0
+			elif not grazing:
+				rate = limit((ground-y)/UNIT,kmh)
 	ground = y
 	shortened = compact
 	return true
