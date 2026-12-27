@@ -71,7 +71,7 @@ func run() -> void:
 	await ticks(84)
 	print("Bus nach 0,7 s Rollen | ",car.classic_speed())
 	check(car.selected_gear()==0 and absf(car.classic_speed()+15.5)<2,"In R ausrollen")
-	car.select_classic(0.5,0,-15)
+	car.select_classic(0.5,0)
 	check(car.reversing,"Halbgas hält R")
 	prefs.values.gas0 = 1
 	await ticks(8)

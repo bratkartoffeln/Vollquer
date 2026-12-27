@@ -126,6 +126,15 @@ func transition(drive: Drive, model: int, hz: int) -> void:
 		for i in second-first:
 			await physics_frame
 		check(car.reversing,"R beim darauf folgenden Befehl")
+		# A forward shove while R is engaged must lock the wheels again.
+		car.linear_velocity = -car.global_basis.z*12*Handling.TRAVEL
+		for i in first:
+			await physics_frame
+		check(car.reversing and car.automatic_brake and car.rail_locked,"Vorwärtsschub in R bremst")
+		car.linear_velocity = car.global_basis.z*3*Handling.TRAVEL
+		for i in first:
+			await physics_frame
+		check(car.reversing and not car.automatic_brake and not car.rail_locked,"Rückwärts wieder frei")
 	pedals(0,0,0)
 
 func run() -> void:

@@ -129,6 +129,65 @@ func automatic() -> void:
 	motor.advance(1.0/36,0,1)
 	check(motor.extra==0,"Kraftreserve nach Anfahren")
 
+# 0x4232b2..0x423355 followed by 0x444eb0. The signed speed may
+# disagree with the actual movement of the rear axle after a contact.
+func axle_commands() -> void:
+	var human := drive.fleet.handling
+	human.prepare(6)
+	var rival := Driver.new()
+	rival.setup(human,5,drive.level)
+	# A stationary rear axle has a zero map bearing in the original.
+	for mirrored: bool in [true,false]:
+		var east := Vector3.LEFT if mirrored else Vector3.RIGHT
+		human.reset()
+		human.rearward(Vector3.ZERO,east,0,mirrored)
+		check(human.rearward(Vector3.ZERO,-east,30,mirrored),"Stehende Achse nach Westen")
+		check(not human.rearward(Vector3.ZERO,east,-30,mirrored),"Stehende Achse nach Osten")
+		check(not human.rearward(Vector3.FORWARD,east,30,mirrored),"Quer zur Fahrzeugrichtung")
+		check(not human.rearward(Vector3.ZERO,east,30,mirrored),"Quer zur Gegenseite")
+	for angle in [0.0,1.56,1.58,PI,4.70,4.72]:
+		var backwards: bool = angle in [1.58,PI,4.70]
+		for speed: float in [-30.0,30.0]:
+			for gear in [1,2]:
+				for motor: Handling in [human,rival.motor]:
+					motor.reset()
+					motor.gear = gear
+					motor.requests = 30
+					var forward := Vector3.FORWARD.rotated(Vector3.UP,4.072)
+					motor.rearward(Vector3.ZERO,forward,0)
+					var slip := motor.rearward(forward.rotated(Vector3.UP,angle),forward,speed)
+					if motor.cpu:
+						rival.engine_step(1.0/36,speed,slip)
+					else:
+						motor.advance(1.0/36,speed,1,not slip)
+					var desired := 1 if backwards else 2
+					check(motor.gear==desired and motor.requests==(0 if gear==desired else 31),
+							"Gang und Zähler nach Achsbewegung")
+	for speed: float in [-20.0,0.0,1.99,2.0,2.01,12.324437]:
+		for backwards in [true,false]:
+			rival.reset()
+			rival.backing = true
+			rival.brake = 100
+			rival.engine_step(1.0/36,speed,backwards)
+			var stop: bool = speed>2 and not backwards
+			check(rival.locked==stop and rival.reverse_gear!=stop,"KI bremst vor R nur bei Vorwärtsbewegung")
+	drive.spawn(8)
+	var car := drive.car
+	var motor := car.handling
+	car.flight.strike(0,0,Vector2.ZERO)
+	car.rotation.x = PI
+	for backwards in [false,true]:
+		motor.reset()
+		motor.requests = 30
+		var point := car.global_position-Vector3.FORWARD*car.wheels[2].position.z
+		motor.previous_rear = point+Vector3.FORWARD*(1 if backwards else -1)
+		car.flight_input(1.0/36,Vector3.FORWARD*30,40.0/72,1,0,0,false)
+		check(car.selected_gear()==(1 if backwards else 2),"Achsrichtung beim Salto")
+		motor.previous_rear = point+Vector3.FORWARD*(1 if backwards else -1)
+		car.flight_input(1.0/36,Vector3.FORWARD*30,42.0/72,0,1,0,false)
+		check(car.reversing==backwards,"R beim Rutschen trotz positivem Tempo")
+	motor.reset()
+
 # Repack a modified bus in memory, then exercise the normal scene loader.
 # The shared rules resource must be restored before the next race.
 func edited_gears() -> void:
@@ -318,7 +377,7 @@ func place_samples() -> void:
 		motor.sample_place(365,r[0])
 		motor.pull = r[2]/1000.0
 		motor.gear = r[3]
-		var force := motor.advance(1.0/36,r[1],1,true,null,r[4])*1000
+		var force := motor.advance(1.0/36,r[1],1,not r[4])*1000
 		check(absf(force-r[5])<0.01,"Windows Motorkraft auf Platz %d bei %s m/s" % [r[0],r[1]])
 	motor.prepare(1)
 	motor.reset()
@@ -382,6 +441,7 @@ func run() -> void:
 	edited_gears()
 	force_samples()
 	place_samples()
+	axle_commands()
 	await bus(false)
 	await bus(true)
 	await grid()

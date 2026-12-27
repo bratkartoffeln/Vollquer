@@ -334,6 +334,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.176 · Aufprall auf der unteren Straße](reports/0.0.176/README.md) prüft die Vulkanfahrt mit dem Spielerwagen. Bei 120 Hz entfällt der Rücksprung von 31,3 cm mit Spielerwerten und 33,5 cm mit Gegnerwerten. Der Aufprall bleibt im 67. Originalschritt.
 
+[0.0.187 · Automatik nach einem Stoß und im Flug](reports/0.0.187/README.md) prüft 20.440 Fälle für Bremsen und Gangvorgabe an der deutschen Windows-Fassung. Auch bei gespiegelten Koordinaten stimmen die Entscheidungen überein. Der Bremstest deckt einen Vorwärtsschub bei eingelegtem Rückwärtsgang ab.
+
 [0.0.184 · Eigene Streckennamen und Rennvorgaben](reports/0.0.184/README.md) prüft 18 Seiten der Kursauswahl, die Kartenränder und die Übernahme der Einstellungen ins Rennen.
 
 [0.0.182 · Getriebe pro Fahrzeug](reports/0.0.182/README.md) ergänzt eigene Gangkurven und Schaltzeiten für Spieler und KI. In der Standardkonfiguration stimmen 7.000 Zugkraftwerte und 10.584 Schaltfälle mit den emulierten Windows-Routinen überein.

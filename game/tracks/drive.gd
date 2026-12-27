@@ -950,7 +950,7 @@ func _rev(dt: float) -> void:
 	if grid and car.handling.engine_phase+dt*Car.Handling.Turbo.RATE>=1-1e-8:
 		car.systems.classic_turbo.countdown(grid_boost)
 		var previous := car.selected_gear()
-		car.select_classic(gas,brake,0)
+		car.select_classic(gas,brake)
 		if fx and previous!=car.selected_gear():
 			fx.gear_change()
 	var speed := flight_velocity.length() if jump>=0 else car.classic_speed()
@@ -1408,8 +1408,8 @@ func _drive_input(dt: float, grounded: bool) -> Frame:
 	grid_boost = false
 	var previous := car.selected_gear()
 	if jump>=0:
-		var speed := car.flight.forward_speed(flight_velocity,elapsed_time)
-		car.flight_input(dt,speed,frame.gas,frame.brake,s.steering_for(frame.steer),frame.handbrake)
+		car.flight_input(dt,flight_velocity,elapsed_time,frame.gas,frame.brake,
+				s.steering_for(frame.steer),frame.handbrake)
 	else:
 		frame.apply(car,dt)
 	if fx and car.handling and previous!=car.selected_gear() and not race.celebration():
