@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.204 · [Zwei Wagen am selben Rücksetzpunkt](reports/0.0.204/README.md)** – Die Rückkehr in Kanada dauert bis zur zweiten Freigabe im Test 19 Effektschritte, wie in der Windows-Routine.
+
 **0.0.203 · [Aufsetzen nach der Rückkehr](reports/0.0.203/README.md)** – Spieler und Gegner federn nach einem Unfall abhängig von der Fallgeschwindigkeit nach.
 
 **0.0.202 · [Warten am Rücksetzpunkt](reports/0.0.202/README.md)** – Bei belegter Strecke prüft das Spiel alle 1/36 Sekunde, ob der Wagen zurückkehren kann. Mitgerissene Wagen in der Lawine blockieren die Rückkehr nicht.

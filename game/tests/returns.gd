@@ -47,6 +47,9 @@ func race(sign_x: float) -> void:
 				field._return_step(id,car,STEP)
 		if first.released and released<0:
 			released = tick
+			check(field.cars[5].position.distance_to(Vector3(-179.6255*sign_x,0.9712,-126.1366))<0.002,
+				"Freigabe am letzten Kurvenpunkt")
+		if tick==270:
 			check(field.cars[5].position.distance_to(Vector3(-179.64*sign_x,1.092,-126))<0.01,"Erstes Absetzen")
 			check(field.cars[1].position.distance_to(Vector3(196.11*sign_x,1.302,-54.675))<0.01,"Zweites Absetzen")
 		if second.released and retry<0:
@@ -54,16 +57,34 @@ func race(sign_x: float) -> void:
 			check(field.cars[5].position.y< -1.42,"Abstand zum ersten Wagen")
 		if tick==307:
 			check(not field.cars[3].visible and field.cars[5].visible,"Besetztes Ziel")
-		if tick==351:
+		if tick==357:
 			check(not field.effects[5].returning,"Landung des ersten Wagens")
 			check(field.effects[5].flight.bounce_rate<0,"Gegner federt nach")
-	check(released==267 and retry>=324 and retry<=338,"Wartezeit im Pulk %d / %d" % [released,retry])
+	check(released==267 and retry==330,"Wartezeit im Pulk %d / %d" % [released,retry])
 	for id in [5,3,1]:
 		var expected := -158 if id==1 else -37
 		check(field.progress[id]>field.line.length,"Rundenzähler behalten")
 		check(field.line.section(field.progress[id],field.effects[id].mask)==expected,"Rennfortschritt %d" % id)
 		check(field.cars[id].visible and not field.effects[id].returning,"Wieder auf der Straße %d" % id)
 	print("Freigabe bei Tick ",released," | zweiter Wagen ",retry)
+
+# The 72 Hz race loop must move both cars before the next 36 Hz
+# clearance check, regardless of which one has the lower grid slot.
+func paired_return(sign_x: float, lead: int, follower: int) -> void:
+	var field := Field.new()
+	field.setup(drive.level,drive.fleet,5,false,2)
+	field.order.assign([0,lead,follower])
+	var first := opponent(field,lead,1,1,Vector3(-176.7347,-3.7392,-153.329),sign_x)
+	var second := opponent(field,follower,1,1,Vector3(-176.7368,-3.7352,-153.5911),sign_x)
+	first.elapsed = 79.0/36
+	second.elapsed = 71.0/36
+	for tick in range(1,41):
+		field.advance(1.0/72,drive.level,drive.car,2,false)
+		check(first.released==(tick>=2) and first.placed()==(tick>=4),"Absetzen bei Schritt %d" % tick)
+		check(second.released==(tick==40),"Freigabe nach 19 Effektschritten, Platz %d, Schritt %d" % [lead,tick])
+		if tick in [38,40]:
+			var y := -62.0 if tick==38 else -76.2
+			check(absf(field.cars[lead].position.y-(y-5)*0.021)<0.0001,"Fallhöhe bei Schritt %d" % tick)
 
 func time_trial(sign_x: float) -> void:
 	var car := drive.car
@@ -99,6 +120,8 @@ func avalanche(sign_x: float) -> void:
 		check(path.released==(tick==80),"Freigabe nach der Lawine bei %d" % tick)
 		if probes.has(tick):
 			check(path.pose().origin.distance_to(probes[tick]*scale)<0.001,"Lawinenrückkehr %d" % tick)
+	check(not path.placed(),"Lawine wartet auf den nächsten Effektschritt")
+	path.advance(ReturnPath.STEP,false)
 	check(path.pose().origin.distance_to(path.top)<0.001,"Absetzen nach der Lawine")
 
 # 0x42f9e1, 0x431a54 and 0x43290e with the same two cars.
@@ -122,7 +145,11 @@ func clearance(sign_x: float) -> void:
 		path.advance(STEP,false)
 		check(not path.released,"Kein vorzeitiges Absetzen bei 120 Hz")
 		path.advance(1.0/36-STEP,false)
-		check(path.released and path.pose().origin.distance_to(path.top)<0.0001,"Nächster Versuch nach 1/36 s")
+		check(path.released and path.pose().origin.distance_to(last)<0.0001,"Freigabe nach 1/36 s")
+		path.advance(1.0/72,false)
+		check(not path.placed() and path.pose().origin.distance_to(last)<0.0001,"Fall noch gesperrt")
+		path.advance(1.0/72,false)
+		check(path.placed() and path.pose().origin.distance_to(path.top)<0.0001,"Absetzen nach Freigabe")
 
 func retries() -> void:
 	for hz: int in [36,72,120]:
@@ -176,7 +203,7 @@ func landing() -> void:
 		var road := Transform3D(Basis.IDENTITY,Vector3.UP*(row[0]*0.021))
 		for hz in [36,72,120]:
 			var path := ReturnPath.new(road,road,0,0,PackedByteArray())
-			path.advance(ReturnPath.DURATION,false)
+			path.advance(ReturnPath.DROP_START,false)
 			var frames := ceili(row[1]*hz/72.0)
 			for frame in frames:
 				check(not path.landed(),"Zu frühe Landung bei %d Hz" % hz)
@@ -201,7 +228,7 @@ func landing() -> void:
 	var at := drive._return_path().road
 	at.origin.y = 0
 	drive.returning = ReturnPath.new(at,at,0,at.origin.y,PackedByteArray())
-	drive.returning.advance(ReturnPath.DURATION,false)
+	drive.returning.advance(ReturnPath.DROP_START,false)
 	drive._return_step(49.0/72)
 	check(not drive.returning and is_equal_approx(drive.car.flight.bounce_rate,-1.96),"Spieler federt nach")
 	check(absf(drive.car.position.y-drive.car.height-at.origin.y)<1e-5,"Kein Höhenversatz beim Aufsetzen")
@@ -217,6 +244,8 @@ func run() -> void:
 		await physics_frame
 		var sign_x := -1.0 if mirror else 1.0
 		race(sign_x)
+		paired_return(sign_x,5,3)
+		paired_return(sign_x,3,5)
 		time_trial(sign_x)
 		avalanche(sign_x)
 		clearance(sign_x)

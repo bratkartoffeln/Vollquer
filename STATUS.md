@@ -334,6 +334,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.176 · Aufprall auf der unteren Straße](reports/0.0.176/README.md) prüft die Vulkanfahrt mit dem Spielerwagen. Bei 120 Hz entfällt der Rücksprung von 31,3 cm mit Spielerwerten und 33,5 cm mit Gegnerwerten. Der Aufprall bleibt im 67. Originalschritt.
 
+[0.0.204 · Zwei Wagen am selben Rücksetzpunkt](reports/0.0.204/README.md) prüft den Abstand der Freigaben bei vertauschten Startplätzen und gespiegelter Strecke.
+
 [0.0.203 · Aufsetzen nach der Rückkehr](reports/0.0.203/README.md) vergleicht Landeschritt und Federung mit 24 Läufen der Windows-Routine.
 
 [0.0.202 · Warten am Rücksetzpunkt](reports/0.0.202/README.md) vergleicht 1.584 Entscheidungen mit den Windows-Routinen und prüft die Wartezeit bei drei Physiktakten.

@@ -925,7 +925,7 @@ func _camera_step(dt: float) -> void:
 	elif returning:
 		kmh = 0
 		nose = 0
-		if returning.released:
+		if returning.placed():
 			contact = returning.road.origin
 	elif snow:
 		yaw = stunt_yaw
