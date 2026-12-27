@@ -1,0 +1,127 @@
+extends Node3D
+const Level = preload("level.gd")
+const TownWindows = preload("town_windows.gd")
+const STREET := 10
+const SIGNAL := 11
+const MINE := 12
+var houses: TownWindows
+var trucks: Array[Level.Moving] = []
+var lanterns := PackedVector3Array()
+var signals := PackedVector3Array()
+var mines := PackedVector3Array()
+var meshes := {}
+var used := 0
+
+func setup(level: Level, index: int) -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	houses = TownWindows.new(index)
+	var terrain := level.get_node("Terrain") as MeshInstance3D
+	var arrays := terrain.mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	for i in range(0,points.size(),3):
+		if uv[i].x<0:
+			continue
+		var tile := Vector2i(uv[i]*houses.atlas_size/64)
+		var id := tile.x+tile.y*16
+		var before := houses.lamps.size()
+		# The hanging signals and the mine sign tilt further than walls.
+		var tilted := index==1 and id in [144,169]
+		houses.face(tile,terrain.transform,points,uv,i,0.5 if tilted else 0.3)
+		if index==1 and id==108:
+			var bulb := terrain.transform*points[i+2]+Vector3.UP*0.32
+			if not lanterns.has(bulb):
+				lanterns.append(bulb)
+				houses.radial(bulb,STREET)
+		elif houses.lamps.size()>before:
+			var lamp := houses.lamps[before]
+			var point := Vector3(lamp.x,lamp.y,lamp.z)
+			if index==1 and id==144:
+				signals.append(point)
+				houses.lamps[before].w = SIGNAL
+			elif index==1 and id==169:
+				mines.append(point)
+				houses.lamps[before].w = MINE
+			elif (index==1 and id==170) or (index==5 and id==117):
+				houses.lamps[before].w = STREET
+	if index==1:
+		for actor in level.actors:
+			if actor.kind==300 and actor.bounds.size.z>15:
+				trucks.append(actor)
+	elif index==6:
+		for i in level.sources.size():
+			if level.source_types[i]==354:
+				houses.radial(level.sources[i],STREET)
+	houses.bind(level.paint)
+
+func _glow(point: Vector3, colour: Vector3, diameter: float) -> void:
+	if not meshes.has(diameter):
+		var quad := QuadMesh.new()
+		var halo := ShaderMaterial.new()
+		halo.shader = preload("rear_glow.gdshader")
+		halo.set_shader_parameter("colour",colour)
+		halo.set_shader_parameter("omni",true)
+		halo.set_shader_parameter("diameter",diameter)
+		halo.set_shader_parameter("intensity",0.48 if diameter>3 else 0.9)
+		quad.material = halo
+		meshes[diameter] = quad
+	if used==get_child_count():
+		var glow := MeshInstance3D.new()
+		glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		glow.extra_cull_margin = 2.2
+		add_child(glow)
+	var node := get_child(used) as MeshInstance3D
+	node.mesh = meshes[diameter]
+	node.position = point
+	node.show()
+	used += 1
+
+func project(level: Level, view: Transform3D, fronts: PackedVector4Array,
+		lamps: PackedVector4Array, axes: PackedVector4Array) -> void:
+	if houses.course!=1:
+		return
+	used = 0
+	var frames := level.layers.frames
+	var frame := maxi(0,level.texture_frame)
+	var amber := frames.get_pixel(144,frame).r8==0
+	var red := frames.get_pixel(169,frame).r8==9
+	level.paint.set_shader_parameter("signal_power",Vector2(float(amber),float(red)))
+	for light in lanterns:
+		_glow(view*light,Vector3(1,0.73,0.38),4.4)
+	if amber:
+		for light in signals:
+			_glow(view*light,Vector3(1,0.47,0.02),2.1)
+	if red:
+		for light in mines:
+			_glow(view*light,Vector3(1,0.02,0.01),2.0)
+	var markers := PackedVector4Array()
+	for truck in trucks:
+		if not truck.is_visible_in_tree() or lamps.size()>=8:
+			continue
+		# The two articulated lorries have different model origins and headings.
+		var pose := truck.get_global_transform_interpolated()
+		pose.origin = view*pose.origin
+		pose = pose*(truck.get_child(0) as Node3D).transform
+		var second := truck.bounds.position.z< -10
+		var front := pose*(Vector3(-0.135,-0.42,1.26) if second else Vector3(0.65,-0.61,-5.895))
+		var rear := pose*(Vector3(1.5975,-0.54,-14.355) if second else Vector3(-1.08,-0.73,9.675))
+		var back := (rear-front).slide(Vector3.UP).normalized()
+		var side := Vector3(back.z,0,-back.x)
+		fronts.append(Vector4(front.x,front.y,front.z,0.78))
+		lamps.append(Vector4(rear.x,rear.y,rear.z,0.84))
+		axes.append(Vector4(back.x,back.z,1,0))
+		for signum in [-1,1]:
+			var edge := side*float(signum)
+			_glow(front-back*0.1+edge*0.78,Vector3(1,0.92,0.72),1.65)
+			var tail := rear+back*0.1+edge*0.84
+			_glow(tail,Vector3(1,0.02,0.01),1.3)
+			_glow(tail+Vector3.UP*2.85,Vector3(1,0.02,0.01),0.72)
+			for t in [0.23,0.59,0.97]:
+				var at := front.lerp(rear,t)+edge*1.14+Vector3.UP*0.38
+				_glow(at,Vector3(1,0.46,0.02),0.85)
+				markers.append(Vector4(at.x,at.y,at.z,0.45))
+	level.paint.set_shader_parameter("warning_count",markers.size())
+	markers.resize(12)
+	level.paint.set_shader_parameter("warnings",markers)
+	for i in range(used,get_child_count()):
+		get_child(i).hide()

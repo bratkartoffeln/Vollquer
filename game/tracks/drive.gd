@@ -10,6 +10,8 @@ const CanadaLights = preload("canada_lights.gd")
 var canada_lights: CanadaLights
 const AustriaLights = preload("austria_lights.gd")
 var austria_lights: AustriaLights
+const TownLights = preload("town_lights.gd")
+var town_lights: TownLights
 const AlpineFog = preload("alpine_fog.gd")
 var alpine_fog: AlpineFog
 var variants := preload("../classic/variants.gd").new()
@@ -280,6 +282,7 @@ func choose(i: int, mirror := false) -> bool:
 	weather.setup(level,index,variants.extras.weather if variants.extras else "original")
 	canada_lights = null
 	austria_lights = null
+	town_lights = null
 	if rear_lights and rear_lights.night and Level.FILES[i]=="canada":
 		canada_lights = CanadaLights.new()
 		level.add_child(canada_lights)
@@ -288,6 +291,10 @@ func choose(i: int, mirror := false) -> bool:
 		austria_lights = AustriaLights.new()
 		level.add_child(austria_lights)
 		austria_lights.setup(level)
+	elif rear_lights and rear_lights.night:
+		town_lights = TownLights.new()
+		level.add_child(town_lights)
+		town_lights.setup(level,i)
 	# A solo race advances the atmosphere once. Split-screen uses two
 	# synchronized copies and must not consume the same draws twice.
 	if seat==0:
@@ -1682,7 +1689,9 @@ func _process(dt: float) -> void:
 		level.paint.set_shader_parameter("overview",overview)
 		level.update_layers()
 		if rear_lights:
-			rear_lights.project(level.paint,level,view,canada_lights,trails,weather.frame)
+			rear_lights.project(level.paint,level,view,canada_lights,trails,weather.frame,town_lights)
+		if town_lights:
+			town_lights.visible = not overview
 		if austria_lights:
 			austria_lights.project(view,overview)
 		var shared_audio := seat==1 and not race.duel_overview

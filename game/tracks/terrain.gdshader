@@ -218,7 +218,7 @@ void fragment() {
 			}
 			if (houses) {
 				bool moving = vehicle || dot(up,up)>=2.0;
-				texel.rgb += house_light(uv,world,road,moving,face);
+				texel.rgb += house_light(uv,world,road,moving,face)*(tokyo ? 0.36 : 1.0);
 				if (!vehicle && moving && (cabins[0].w>0.0 || cabins[1].w>0.0)) {
 					texel.rgb += vec3(1.0,0.68,0.29)*texture(window_mask,uv).r;
 				}

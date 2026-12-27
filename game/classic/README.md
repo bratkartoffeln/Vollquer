@@ -8,6 +8,8 @@ Unter **Optionen → Spiel-Optionen → Variante** wechselst du mit ← oder →
 
 In **Eigen** fällt das Licht von Scheinwerfern, Rückleuchten, Warnlichtern, Fenstern und Effekten auch auf die Fahrzeuge. Das ist besonders beim Hinterherfahren und unter Straßenlaternen sichtbar.
 
+Wähle **Eigen → USA → Nacht**, um die gelb blinkenden Ampeln und die Straßenlaternen an der Kreuzung zu sehen. Die beiden Sattelzüge tragen Scheinwerfer, rote Heckleuchten und gelbe Seitenleuchten am Auflieger.
+
 Auf der Strecke **Österreich** beleuchten in **Eigen → Nacht** Fenster und Straßenlaternen das Dorf. Beide Gondeln haben eine mitfahrende Innenbeleuchtung. Bei Tag und Nacht ziehen Nebelbänke über die Strecke. Die Kartenübersicht bleibt frei.
 
 In **Eigen** siehst du räumlichen Reifenqualm, Staub, Rauch, Nebel, Schneewolken und Dampf. Nachts färben die Fahrzeuglichter nahe Wolken ein. Die Rauchoption schaltet weiterhin nur bestimmte Effekte ab. Nebel und Geysire bleiben sichtbar.
