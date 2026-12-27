@@ -185,6 +185,66 @@ func green_light() -> void:
 			if track==4 and i==5:
 				check(int(cpu.steering)==10,"Lenkbefehl auf der österreichischen Steigung")
 
+# Milliseconds at the first Windows frame, last frame before decisions,
+# last red frame and green. Only the clock is supplied to the simulation.
+# Expected columns: next decision, driver with an extra turn (0 if none),
+# sample time after green, motion count and XZ of the second opponent.
+func loaded_starts() -> void:
+	var samples := [
+		[1137,4711,5534,5562,3,2,171,12,119.1296,-33.1561],
+		[1378,4700,5551,5579,1,5,170,12,26.9707,131.2544],
+		[1311,4706,5551,5579,3,2,170,13,-248.7365,222.1668],
+		[3671,4718,5535,5565,1,0,170,14,146.1539,-10.0883],
+		[3645,4716,5531,5559,2,0,168,13,-135.1476,-141.1197],
+		[3771,4703,5546,5574,4,3,170,13,47.4212,96.7735],
+		[3780,4713,5539,5567,4,3,168,12,-26.0174,167.7438]]
+	var race := drive.race
+	race.mode = race.SINGLE
+	race.slot = 0
+	race.skill = 2
+	for track in samples.size():
+		var row: Array = samples[track]
+		race.track = track
+		race.start(row[0])
+		var field := race.field
+		check(field.grid_steps==21 and race.time==0,"Begrenzte Bewegung beim Laden")
+		for i in range(1,4):
+			race.step((row[i]-row[i-1])*0.001)
+		check(race.state==race.RUNNING and race.time==0 and field.race_clock==0,"Uhr bei Grün")
+		check(field.decision_slot==row[4],"Nächster Fahrer auf Kurs %d" % track)
+		for i in range(1,6):
+			check(field.effects[i].driver.stuck==(36 if i==row[5] else 30),"Rangierzähler %d/%d" % [track,i])
+		race.step(row[6]*0.001)
+		var p := field.cars[2].position
+		check(field.physics_ticks==row[7],"Restzeit seit Grün auf Kurs %d" % track)
+		check(Vector2(p.x,p.z).distance_to(Vector2(row[8],row[9]))<0.005,"Anfahrt auf Kurs %d" % track)
+		if track==3:
+			var driver := field.effects[2].driver
+			check(driver.stuck==36,"Kurz vor der Geschwindigkeitsprüfung")
+			race.step(0.030)
+			check(driver.stuck==0,"Freie Fahrt vor dem Stoß in Brasilien")
+			race.step(0.170)
+			check(not driver.backing and driver.throttle==1,"Kein Rückwärtsgang nach dem Stoß")
+	# Run the Brazilian start through normal fixed-rate game steps too.
+	race.track = 3
+	for rate in [36,72,120]:
+		race.start(3671)
+		var field := race.field
+		race.suspend()
+		race.step(2)
+		check(field.grid_steps==21 and is_equal_approx(race.countdown,race.duration-3.671),"Pause beim Laden")
+		race.resume_race()
+		for i in 2*rate:
+			if race.state!=race.GRID:
+				break
+			race.step(1.0/rate)
+		check(race.state==race.RUNNING and field.grid_steps==156 and field.decision_slot==1,
+				"Erster Befehl nach dem Laden bei %d Hz" % rate)
+		check(field.physics_ticks==1 and field.time_left>=0 and field.time_left<Field.STEP,
+				"Bewegung im ersten grünen Bild bei %d Hz" % rate)
+	race.start(8000)
+	check(race.state==race.GRID and race.countdown>=1.5,"Sichtbare Ampel bei langer Ladezeit")
+
 func run() -> void:
 	drive = Drive.new()
 	root.add_child(drive)
@@ -207,5 +267,6 @@ func run() -> void:
 	flight_between_steps()
 	steering_timing()
 	green_light()
+	loaded_starts()
 	print("Gegnertakt | Fehler ",failures)
 	quit(0 if failures==0 else 1)

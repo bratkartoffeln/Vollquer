@@ -278,6 +278,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.148 · Rennstart der Gegner](reports/0.0.148/README.md) gleicht die ersten Fahrbefehle mit der Windows-Fassung ab. Die Nitrowahl stimmt bei 35 von 35 Gegnern, der ganzzahlige Lenkeinschlag bei 31. Beim stehenden Schulbus in Brasilien fällt das Rangiermanöver nach einem Auffahrstoß noch anders aus.
 
+[0.0.149 · Zeitsteuerung beim Start](reports/0.0.149/README.md) trennt Ladezeit, Fahrzeugbewegung und Rennuhr. Mit denselben Bildzeiten wie in den Windows-Aufnahmen stimmen die Rangierzähler aller 35 Gegner bei Grün. In Brasilien fährt der zweite Gegner im Vergleichslauf nach dem Stoß weiter. Bei kürzerer Ladezeit kann er weiterhin zurücksetzen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.149 · [Zeitsteuerung beim Start](reports/0.0.149/README.md)** – Im Einzelspieler läuft die Startampel schon beim Laden der Strecke. Die Gegner übernehmen bei Grün den Rest des laufenden Bewegungsschritts. Die Rennzeit beginnt bei null.
+
 **0.0.148 · [Rennstart der Gegner](reports/0.0.148/README.md)** – Die Gegner wählen Gas, Lenkung und Nitro schon während der letzten Ampelphase. Bei Grün können alle gleichzeitig anfahren. Beim Rangieren bremsen sie erneut, wenn ein Stoß sie nach vorn schiebt.
 
 **0.0.147 · [Startampel](reports/0.0.147/README.md)** – Vor Grün setzen die Wagen auf der Fahrbahn auf und richten sich nach dem Gefälle. In den USA drückt die Leitplanke zwei Wagen schon am Start ein Stück zur Seite.

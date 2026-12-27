@@ -187,6 +187,10 @@ class GridBody:
 
 var grid_cars: Array[GridBody] = []
 var grid_steps := 0
+# 0x420c3d caps the first movement interval at 10.8 ticks, while
+# 0x420c8a uses the full elapsed millisecond count for the lights.
+const FRAME_LIMIT := 10.8/36
+var grid_delay := 0.0
 
 func begin_grid(car: Car, solo: bool) -> void:
 	if not grid_center.is_finite() or not car.handling or not car.flight.grid:
@@ -206,22 +210,39 @@ func begin_grid(car: Car, solo: bool) -> void:
 # 0x44241f still hold back engine force and turbo until green.
 const PREPARE_TICKS := 30
 
-func settle_grid(car: Car, elapsed: float, duration: float, skill: int) -> void:
+func settle_grid(car: Car, elapsed: float, duration: float, skill: int, dt: float) -> void:
 	if grid_cars.is_empty():
 		return
-	var target := floori(elapsed/STEP+1e-6)
-	var end := floori(duration/STEP+1e-6)
-	# Sample the first half-step after tick 170, then every 36 Hz
-	# interval. Green has its own command, even when a frame spans both.
-	var start := maxi(0,end-2*PREPARE_TICKS)
+	var clock := (elapsed-grid_delay)/STEP
+	var end := (duration-grid_delay)/STEP
+	var target := floori(clock+1e-6)
+	var green := elapsed>=duration-1e-8
+	# 0x420b80 waits for one full interval. Godot can sample the
+	# lights more often. Keep the last command of a partial interval
+	# for the frame that changes the lights, independent of render FPS.
+	var ready := end-2*PREPARE_TICKS
+	if not green and (dt<2*STEP-1e-8 or absf(clock-ready)<1e-6):
+		var boundary := ready if clock<=ready+1e-6 else end
+		target = clampi(2*floori(boundary/2+1e-6)-1,grid_steps,target)
+	# 0x423503 advances the slot on odd passes. 0x42348b reads it
+	# on even passes, using the light state of the incoming frame.
+	# Long manual advances can span several commands in one call.
+	var start := maxi(grid_steps,ceili(ready-2-1e-6))
+	if elapsed<=duration-2*PREPARE_TICKS*STEP+1e-8:
+		start = target
+	if green:
+		# The first even pass after red releases the engines. Remaining
+		# whole and fractional steps belong to the running field, while
+		# the displayed race clock restarts at zero (0x420cf6).
+		target = 2*maxi(grid_steps/2+1,floori(end/2+1e-6))
+		time_left = maxf(0,(clock-target)*STEP)
+		decision_slot = (target/2)%cars.size()
 	while grid_steps<target:
-		var next := start+1 if grid_steps<=start else grid_steps+1+(grid_steps-start)%2
-		next = mini(next,target)
+		var next := mini(target,2*(maxi(grid_steps,start)/2+1))
 		_move_grid(car,next-grid_steps)
 		grid_steps = next
-		if next>start and (next-start)%2==1:
+		if next>start and next%2==0 and not (green and next==target):
 			var slot := (next/2)%cars.size()
-			decision_slot = (slot+1)%cars.size()
 			if slot>=first_cpu and grid_cars[slot]:
 				navigate(slot,course)
 				var motion := grid_cars[slot].velocity*motion_scale

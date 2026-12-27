@@ -14,6 +14,7 @@ func _ready() -> void:
 		return
 	race.track = starting_track-1
 	race.slot = starting_car-1
+	race.include_loading = true
 	if get_tree().has_meta("preview_scene"):
 		var path: String = get_tree().get_meta("preview_scene")
 		get_tree().remove_meta("preview_scene")

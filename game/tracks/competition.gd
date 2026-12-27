@@ -42,6 +42,7 @@ var fastest_lap := INF
 var lap_notice := -INF
 var total_notice := -INF
 var countdown := 0.0
+var include_loading := false
 var duration := Fleet.Rules.START_SECONDS
 var grid_motion := 0.0
 var light := -1
@@ -233,7 +234,8 @@ func reset_series() -> void:
 	retries = RETRIES
 	cup_boxes = PackedInt32Array([0,1,2,3,4,5])
 
-func start() -> void:
+func start(first_frame_ms := -1) -> void:
+	var started := Time.get_ticks_msec()
 	if mode==CUP:
 		track = cup_track(cup_round)
 	focus = -1
@@ -327,6 +329,15 @@ func start() -> void:
 			trial.dress(ghost,host.level.shade,host.level.layers.remap if host.level.layers else null)
 			trial.play(ghost,0,0)
 	field.begin_grid(host.car,mode==TRIAL and not duel)
+	# The original light clock already runs while the first frame loads.
+	# Leave the final light and all pre-start inputs visible even on slow
+	# machines. Both views of a duel must share the same starting instant.
+	if not duel and (include_loading or first_frame_ms>=0):
+		var ms := first_frame_ms if first_frame_ms>=0 else Time.get_ticks_msec()-started
+		var elapsed := clampf(ms*0.001,0,maxf(0,duration-1.5))
+		countdown -= elapsed
+		field.grid_delay = maxf(0,elapsed-Field.FRAME_LIMIT)
+		field.settle_grid(host.car,elapsed,duration,skill,elapsed)
 	state = GRID
 	if host.car.handling and mode!=TRIAL:
 		host.car.handling.place_bonus = 1.0
@@ -618,9 +629,9 @@ func step(dt: float) -> bool:
 		return false
 	if state == GRID:
 		countdown -= dt
-		var elapsed := duration-maxf(countdown,0)
-		field.settle_grid(host.car,elapsed,duration,skill)
-		_sample_place(elapsed)
+		var elapsed := duration-countdown
+		field.settle_grid(host.car,elapsed,duration,skill,dt)
+		_sample_place(minf(duration,elapsed))
 		var stage := mini(3,floori(4*(1.0-countdown/duration)+1e-8)-1)
 		if light!=stage:
 			light = stage
@@ -630,6 +641,8 @@ func step(dt: float) -> bool:
 			state = RUNNING
 			host.car.freeze = false
 			field.release_grid(host.car,skill)
+			if field.time_left>=Field.STEP-1e-9:
+				field.advance(0,host.level,host.car,skill,mode==PURSUIT)
 			# The first motor command is sampled at green.
 			if host.car.handling:
 				host.car.handling.phase = maxf(0,1.0-dt*Turbo.RATE)
