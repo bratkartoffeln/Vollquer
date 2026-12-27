@@ -15,6 +15,7 @@ const ADVANCED := "Advanced"
 
 const Systems = preload("../race/systems.gd")
 var systems: Systems
+var carried_by_snow := false
 const Handling = preload("../tracks/handling.gd")
 var handling: Handling
 var road_grip := 1.0

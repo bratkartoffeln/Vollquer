@@ -3,7 +3,13 @@ extends RefCounted
 const Flight = preload("flight.gd")
 const Explosion = preload("explosion.gd")
 var blast: Explosion.Source
-const DURATION := 80.0/36
+const STEP := 1.0/36
+const DURATION := 80*STEP
+const FINAL_SAMPLE := 39.0/40
+# World coordinates are float32. Allow for a few ulps when two
+# converted positions are exactly 120 map units apart.
+const ROUND_OFF := 0.00004
+var waiting := false
 const RISE := 245*Flight.UNIT # 250 map units above the centre minus the body datum.
 const CLEAR_XZ := 120*0.045
 const CLEAR_Y := 120*Flight.UNIT
@@ -52,9 +58,11 @@ func take_sparks(regular: bool) -> int:
 	snow_burst = true
 	return 10
 
+# 0x42f9e1, 0x431a54 and 0x43290e compare the last hidden pose
+# before moving the car to the final, possibly offset road position.
 func near(other: Vector3) -> bool:
-	var gap := (top-other).abs()
-	return gap.x<CLEAR_XZ and gap.y<CLEAR_Y and gap.z<CLEAR_XZ
+	var gap := (_point(FINAL_SAMPLE)-other).abs()
+	return gap.x<CLEAR_XZ-ROUND_OFF and gap.y<CLEAR_Y-ROUND_OFF and gap.z<CLEAR_XZ-ROUND_OFF
 
 func fraction(t: float) -> float:
 	if samples.is_empty():
@@ -62,6 +70,11 @@ func fraction(t: float) -> float:
 	var i := clampf(200*t,0,200)
 	var j := mini(199,floori(i))
 	return lerpf(samples[j],samples[j+1],i-j)/200
+
+func _point(t: float) -> Vector3:
+	var point := origin.origin.lerp(approach,fraction(t))
+	point.y = lerpf(avalanche_y if avalanche else origin.origin.y,top.y,t)
+	return point
 
 func pose() -> Transform3D:
 	if released:
@@ -73,10 +86,8 @@ func pose() -> Transform3D:
 	var ticks := elapsed*36
 	if avalanche and ticks<42-1e-8:
 		return origin
-	var t := clampf((ticks-(41 if avalanche else 40))/40,0,1)
-	var point := origin.origin.lerp(approach,fraction(t))
-	point.y = lerpf(avalanche_y if avalanche else origin.origin.y,top.y,t)
-	return Transform3D(origin.basis.orthonormalized().slerp(road.basis,t),point)
+	var t := FINAL_SAMPLE if waiting else clampf((ticks-(41 if avalanche else 40))/40,0,FINAL_SAMPLE)
+	return Transform3D(origin.basis.orthonormalized().slerp(road.basis,t),_point(t))
 
 # The restart sound and ten type-11 particles are triggered at
 # counter 60 in effect 10 (0x4323ad). Report the crossing only once.
@@ -85,8 +96,11 @@ func advance(dt: float, occupied: bool) -> bool:
 	var before := elapsed
 	elapsed += dt
 	if not released and elapsed>=DURATION-1e-8:
+		waiting = occupied
 		if occupied:
-			elapsed = DURATION
+			# Windows decrements the effect counter from 80 to 79.
+			# Keep fractional physics time until the next 36 Hz check.
+			elapsed = DURATION-STEP+fmod(maxf(0,elapsed-DURATION),STEP)
 		else:
 			released = true
 			elapsed = maxf(DURATION,elapsed)

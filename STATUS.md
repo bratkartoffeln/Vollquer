@@ -334,6 +334,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.176 · Aufprall auf der unteren Straße](reports/0.0.176/README.md) prüft die Vulkanfahrt mit dem Spielerwagen. Bei 120 Hz entfällt der Rücksprung von 31,3 cm mit Spielerwerten und 33,5 cm mit Gegnerwerten. Der Aufprall bleibt im 67. Originalschritt.
 
+[0.0.202 · Warten am Rücksetzpunkt](reports/0.0.202/README.md) vergleicht 1.584 Entscheidungen mit den Windows-Routinen und prüft die Wartezeit bei drei Physiktakten.
+
 [0.0.201 · Rückkehr nach der Lawine](reports/0.0.201/README.md) gleicht 49 Zwischenpositionen mit Windows ab. Lawinenfahrt und Rückkehr dauern zusammen 80 Schritte bis zur Freigabe bei freiem Ziel.
 
 [0.0.200 · Felsen und Lawinenfahrt](reports/0.0.200/README.md) vergleicht 16.652 Kontaktproben und die Bewegung nach einem Lawinentreffer mit der Windows-Version.

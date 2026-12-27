@@ -76,7 +76,11 @@ var shell_scale := Vector3.ONE
 var shell_y := 0.0
 const Squash = preload("squash.gd")
 const Moving = preload("moving.gd")
-var snow: Moving
+var snow: Moving:
+	set(value):
+		snow = value
+		if car:
+			car.carried_by_snow = value!=null
 var stunt_time := 0.0
 var stunt_yaw := 0.0
 var flipping := false
