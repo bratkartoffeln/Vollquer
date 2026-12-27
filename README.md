@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.170 · [Ruhigere Karosserie an den Stufen](reports/0.0.170/README.md)** – Die sichtbaren Räder folgen der Kante im Regenwald über mehrere Messpunkte. Beim Redneck ruckt die Karosserie beim Überfahren der Stufe deutlich weniger.
+
 **0.0.169 · [Coop an der Stufenkante](reports/0.0.169/README.md)** – Auf der Abfahrt in Lost Ruins sinkt Coop nach dem Aufsetzen weiter. Der zusätzliche Stoß nach oben entfällt.
 
 **0.0.168 · [Bodenkontakt zwischen zwei Sprüngen](reports/0.0.168/README.md)** – Auf den Stufen im Regenwald sinkt Smoke zwischen den Flügen gleichmäßig weiter. Bug und Banana behalten beim Aufsetzen ihr Tempo, wenn das Heck noch die Stufenkante berührt.
