@@ -5,6 +5,7 @@ const Level = preload("level.gd")
 const Trails = preload("trails.gd")
 const SIGNAL := 101
 const MAX_WARNINGS := 12 # Four signs and up to eight of the 22 cones.
+var houses := preload("house_lights.gd").new()
 var signals: Array[PackedVector3Array] = []
 var train: Array[Node3D] = []
 var tractor: Node3D
@@ -37,6 +38,7 @@ func setup(level: Level) -> void:
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	for i in range(0,points.size(),3):
 		var tile := Vector2i(uv[i]*16)
+		houses.face(tile,terrain.transform,points,uv,i)
 		if tile.x+tile.y*16!=SIGNAL or uv[i].x>=uv[i+2].x or uv[i+1].y<=uv[i].y:
 			continue
 		var bulbs := PackedVector3Array()
@@ -44,6 +46,7 @@ func setup(level: Level) -> void:
 			var top := points[i].lerp(points[i+2],x)
 			bulbs.append(terrain.transform*points[i+1].lerp(top,0.78))
 		signals.append(bulbs)
+	houses.bind(level.paint)
 
 func _glow(point: Vector3, material: ShaderMaterial) -> void:
 	if used==get_child_count():

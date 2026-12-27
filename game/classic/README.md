@@ -47,6 +47,8 @@ Alle elf Fahrzeuge haben rote Rückleuchten. Beim Bremsen oder mit der Handbrems
 
 Bei Nacht bleiben die Fahrzeuglichter auch beim Springen, beim Salto und im Plattmodus an. In Kanada strahlen die Blinkhütchen gelborange und die Warnzeichen am Bahnübergang rot. Zug und Traktor beleuchten die Strecke vorne weiß und hinten rot.
 
+In Kanada fällt nachts warmes Licht aus den Häusern. Die Fenstersprossen zeichnen sich im Lichtschein ab. Fährst du durch den Lichtkegel, wirft dein Wagen einen weichen Schatten. Die Beleuchtung folgt auch der gespiegelten Strecke.
+
 ### Eigene Strecken und Fahrzeuge vorbereiten
 
 Beim Start mit Eigen entstehen neben `eigen.json` die Ordner `eigen/Strecken` und `eigen/Fahrzeuge`. Für andere Varianten gilt der jeweilige Variantenname. Eine kleine Datei wie `eigen/Strecken/hafen.json` mit dem Inhalt `{"name":"Hafen"}` reserviert einen Eintrag im lokalen Katalog. Verwende Kleinbuchstaben, Ziffern und Unterstriche für den Dateinamen und beginne mit einem Buchstaben. Der Katalog liest höchstens 64 KiB pro Datei. Er führt keine Skripte aus.

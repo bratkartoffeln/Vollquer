@@ -1,0 +1,75 @@
+// The scenery is unshaded. Attenuate only the light arriving from
+// this window, leaving headlights and the other windows independent.
+uniform bool houses = false;
+uniform sampler2D window_mask : filter_linear_mipmap, repeat_disable;
+uniform sampler2D window_grid : filter_nearest, repeat_disable;
+
+float window_visibility(vec3 source, vec3 ray, float reach) {
+	vec2 direction = ray.xz/reach;
+	vec2 across = vec2(direction.y,-direction.x);
+	float visibility = 1.0;
+	for (int j=0; j<shadow_count; j++) {
+		vec4 car = shadow_axes[j];
+		vec2 offset = car.xy-source.xz;
+		float along = dot(offset,direction);
+		if (along<=0.0 || along>reach+0.8) {
+			continue;
+		}
+		vec4 bounds = shadow_bounds[j];
+		float road = bounds.z*elevation.x+elevation.y;
+		float height = source.y+ray.y*min(1.0,along/reach)-road;
+		if (height< -0.5 || height>2.1) {
+			continue;
+		}
+		float width = abs(dot(car.zw,across))*bounds.x+abs(dot(car.zw,direction))*bounds.y;
+		float softness = 0.18+0.12*max(0.0,reach-along);
+		float block = 1.0-smoothstep(width-softness,width+softness,abs(dot(offset,across)));
+		block *= (1.0-smoothstep(1.1,2.1,height))*smoothstep(-0.8,0.2,reach-along);
+		visibility = min(visibility,1.0-0.85*block);
+	}
+	return visibility;
+}
+
+vec3 house_light(vec2 uv, vec3 point, vec3 surface) {
+	vec2 mask = texture(window_mask,uv).rg;
+	vec3 glow = vec3(1.0,0.65,0.26)*(1.25*mask.r+0.19*mask.g);
+	ivec2 size = textureSize(window_grid,0);
+	int stride = size.x/size.y;
+	ivec2 cell = ivec2(floor(point.xz/16.0))+ivec2(size.y/2);
+	if (any(lessThan(cell,ivec2(0))) || any(greaterThanEqual(cell,ivec2(size.y)))) {
+		return glow;
+	}
+	cell.x *= stride;
+	int count = int(texelFetch(window_grid,cell,0).r);
+	float spill = 0.0;
+	for (int i=1; i<=count; i++) {
+		ivec2 entry = cell+ivec2(2*i-1,0);
+		vec4 lamp = texelFetch(window_grid,entry,0);
+		vec3 source = vec3(lamp.x,lamp.y*elevation.x+elevation.y,lamp.z);
+		vec3 ray = point-source;
+		float r2 = dot(ray.xz,ray.xz);
+		if (r2>=81.0 || ray.y>0.3 || ray.y< -13.0) {
+			continue;
+		}
+		vec2 normal = vec2(cos(lamp.w),sin(lamp.w));
+		float depth = dot(ray.xz,normal);
+		if (depth<=0.05) {
+			continue;
+		}
+		float width = 0.95+0.39*depth;
+		float lateral = dot(ray.xz,vec2(normal.y,-normal.x))/width;
+		float beam = (1.0-smoothstep(0.4,1.25,abs(lateral)))*smoothstep(0.05,0.85,depth);
+		if (beam>0.0) {
+			float fade = (1.0-smoothstep(2.0,9.0,sqrt(r2)))*(1.0-smoothstep(4.0,13.0,-ray.y));
+			// Project the same glass mask onto the ground. Soften the
+			// frame shadows as the light spreads away from the wall.
+			vec4 pane = texelFetch(window_grid,entry+ivec2(1,0),0);
+			vec2 local = vec2(0.5+0.45*lateral,1.0-depth/8.5);
+			vec2 sample_uv = (pane.xy+local*pane.zw)/vec2(textureSize(window_mask,0));
+			float glass = textureLod(window_mask,sample_uv,0.12*depth).r;
+			float transmission = mix(0.63,1.2,glass);
+			spill += beam*fade*transmission*window_visibility(source,ray,sqrt(r2));
+		}
+	}
+	return glow+vec3(1.0,0.57,0.21)*(0.29+0.46*surface)*min(spill,1.35);
+}
