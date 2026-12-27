@@ -8,6 +8,7 @@ var surfaces := PackedByteArray()
 const Circuit = preload("../drive/circuit.gd")
 const FILES := ["canada","usa","carib","brazil","austria","iceland","japan"]
 const TITLES := ["Kanada","USA","Karibik","Brasilien","Österreich","Island","Japan"]
+const AI_MARKERS := [-21,79,90,97]
 var paint := ShaderMaterial.new()
 const SurfaceGrid = preload("surface_grid.gd")
 @export var use_surface_grid := true
@@ -148,7 +149,11 @@ func read_navigation(pathname: String) -> bool:
 			var z := file.get_float()
 			var surface := file.get_float()
 			var edge := Vector3(x,surface,z)
-			if not edge.is_finite() or edge.length_squared()>800 or (surface<0 and surface!=-21) or surface>9:
+			if not edge.is_finite() or Vector2(x,z).length_squared()>800:
+				return false
+			if surface!=floorf(surface) or surface< -128 or surface>127:
+				return false
+			if (surface<0 or surface>9) and int(surface) not in AI_MARKERS:
 				return false
 			gate_edges.append(edge)
 			if version!="VQI2":

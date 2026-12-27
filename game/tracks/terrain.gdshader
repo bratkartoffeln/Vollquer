@@ -12,13 +12,20 @@ uniform bool affine = false;
 varying vec3 linear_uv;
 uniform vec2 elevation = vec2(1.0,0.0);
 uniform vec3 driver;
-uniform vec2 heading;
+uniform int shadow_count = 0;
+uniform vec4 shadow_axes[6];
+uniform vec4 shadow_bounds[6];
+uniform sampler2D mark_masks : filter_nearest, repeat_disable;
+uniform int mark_count = 0;
+uniform vec4 marks[9];
+varying float map_y;
 uniform bool overview;
 uniform bool cutaway = false;
 varying vec3 world;
 varying flat float side;
 
 void vertex() {
+	map_y = VERTEX.y;
 	VERTEX.y = projected_height(VERTEX.y, MODEL_MATRIX, elevation);
 	world = VERTEX;
 	solid_black = UV2.x > 1.5 ? 1.0 : 0.0;
@@ -64,9 +71,39 @@ void fragment() {
 		if (cutaway && covers_driver(rel, CAMERA_POSITION_WORLD - driver)) {
 			discard;
 		}
-		vec2 local = vec2(dot(rel.xz, heading), dot(rel.xz, vec2(-heading.y, heading.x)));
-		float shadow = 1.0 - smoothstep(0.82, 1.16, length(local / vec2(2.5, 1.4)));
-		texel.rgb *= 1.0 - shadow * 0.46 * (1.0 - smoothstep(0.8, 2.4, abs(rel.y)));
+		// Moving meshes have a scaled up axis. Project onto static scenery only.
+		vec3 up = MODEL_MATRIX[1].xyz;
+		if (dot(up,up)<2.0) {
+			for (int i=0; i<shadow_count; i++) {
+				vec4 pose = shadow_axes[i];
+				vec2 delta = world.xz - pose.xy;
+				vec4 bounds = shadow_bounds[i];
+				if (dot(delta,delta)>dot(bounds.xy,bounds.xy) || abs(map_y-bounds.z)>1.25) {
+					continue;
+				}
+				vec2 local = vec2(dot(delta,pose.zw),dot(delta,vec2(pose.w,-pose.z)));
+				if (all(lessThanEqual(abs(local),bounds.xy))) {
+					texel.rgb *= 0.60;
+					break;
+				}
+			}
+			for (int i=0; i<mark_count; i++) {
+				vec4 mark = marks[i];
+				vec2 offset = world.xz-mark.xz;
+				if (abs(map_y-mark.y)>0.8 || any(greaterThanEqual(abs(offset),vec2(1.8)))) {
+					continue;
+				}
+				// Dark smoke, page 768. Keep one impression fixed on the road
+				// while the clouds rise. The last two cells dissolve the edges.
+				int tile = int(mark.w*153.0) >> 10;
+				ivec2 cell = ivec2(tile%4,12+tile/4);
+				ivec2 pixel = ivec2((offset/3.6+0.5)*64.0);
+				float mask = round(texelFetch(mark_masks,cell*64+pixel,0).r*255.0);
+				if (mask>0.0) {
+					texel.rgb *= 1.0-clamp((45.0-mask)*0.13,0.0,0.65)*(1.0-smoothstep(26.0,50.0,mark.w));
+				}
+			}
+		}
 	}
 	ALBEDO = texel.rgb;
 }
