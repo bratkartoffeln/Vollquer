@@ -599,6 +599,8 @@ func _draw_bursts(pool: Explosion, camera: Camera3D) -> void:
 		return
 	var drawing := false
 	for piece in pool.pieces:
+		if piece.triangle.is_empty():
+			continue
 		var age := pool.clock-piece.born
 		var point := terrain*piece.point(age)
 		if point.distance_squared_to(camera.position)>6400:

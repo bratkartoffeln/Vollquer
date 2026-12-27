@@ -66,6 +66,9 @@ func smooth_turn() -> void:
 func explosion() -> void:
 	var cam := drive.camera
 	var path := Drive.ReturnPath.new(Transform3D.IDENTITY,Transform3D.IDENTITY,0,0,PackedByteArray())
+	var pool := preload("../tracks/explosion.gd").new()
+	path.blast = pool.impact(Vector3.ZERO,false)
+	pool.advance(20*pool.STEP)
 	cam.reset(0)
 	for rear in [false,true]:
 		cam.present(Vector3.ZERO,rear)

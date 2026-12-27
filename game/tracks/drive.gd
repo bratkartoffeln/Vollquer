@@ -1339,7 +1339,7 @@ func _update_drive(dt: float) -> void:
 		car.freeze = true
 		returning = _return_path()
 		returning.water = water
-		trails.explosions.impact(returning.origin.origin,water)
+		returning.blast = trails.explosions.impact(returning.origin.origin,water)
 		trails.interrupt()
 		return
 	if not car.visible:
