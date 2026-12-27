@@ -5,7 +5,14 @@ func run() -> void:
 	var player := Music.new()
 	root.add_child(player)
 	var numbers := player.files.keys()
-	if "--mp3" in OS.get_cmdline_user_args():
+	var args := OS.get_cmdline_user_args()
+	if "--shared" in args or "--mixed" in args:
+		check(numbers==[2,3,4,5,6,7],"Alle Titel aus gemeinsamen und lokalen Dateien")
+		for number in numbers:
+			var shared: bool = "--shared" in args or number%2==0
+			check((player.files[number].get_base_dir()==Music.shared_folder())==shared,
+					"Ordner für Titel "+str(number))
+	if "--mp3" in args:
 		check(numbers==[2,3,4,5,6,7],"Alle sechs lokalen Titel vorhanden")
 	if not numbers.is_empty():
 		var bus := AudioServer.bus_count

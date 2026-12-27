@@ -21,7 +21,19 @@ C:\Spiele\Bleifuss Fun\
 
 Wähle den Ordner, in dem die EXE direkt liegt. Nach erfolgreichem Import läuft Vollquer unabhängig vom Quellordner. Bewahre die Originale für spätere Installationen auf.
 
-Godot 4.8 und der Python-Importer sind enthalten. Das Setup benötigt keine Administratorrechte und keine Internetverbindung. Originalspieldaten und CD-Musik sind nicht enthalten. Die Originaldateien werden nur gelesen. Für die optionale Musik kannst du eigene Dateien `Track02.mp3` bis `Track07.mp3` in den erzeugten Ordner `Spiel\Music` kopieren.
+Godot 4.8 und der Python-Importer sind enthalten. Das Setup benötigt keine Administratorrechte und keine Internetverbindung. Originalspieldaten und CD-Musik sind nicht enthalten. Die Originaldateien werden nur gelesen.
+
+### Musik für alle Versionen ab 0.0.185
+
+Kopiere deine eigenen Dateien **Track02.mp3 bis Track07.mp3** einmalig in diesen Ordner. Den Pfad kannst du direkt im Explorer öffnen.
+
+```text
+%LOCALAPPDATA%\Programs\Vollquer Classic\Music
+```
+
+Starte das Spiel nach dem Kopieren neu. Die Deinstallation lässt diesen Ordner bestehen. Fehlt ein Titel, prüft das Spiel auch den bisherigen Ordner `Spiel\Music` der gestarteten Version.
+
+Beim Umstieg von 0.0.183 installiere die neue Version zuerst. Das Setup kopiert fehlende Titel aus `0.0.183\Spiel\Music` und lässt vorhandene Dateien sowie die Originale unangetastet. Prüfe den gemeinsamen Ordner, bevor du die alte Version entfernst.
 
 Mit den Pfeiltasten lenkst du und gibst Gas. **Shift** zündet den Turbo, **Leertaste** zieht die Handbremse und **R** setzt den Wagen zurück.
 
