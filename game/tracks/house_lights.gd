@@ -23,6 +23,7 @@ const WINDOWS := {
 const CELL := 16
 const SIDE := 32
 const REACH := 9.0
+var atlas_size := Vector2(1024,1024)
 var windows := WINDOWS
 var grid_side := SIDE
 var lamps := PackedVector4Array()
@@ -53,18 +54,18 @@ func _mask(atlas: Image) -> Image:
 
 # Interpolate the window centre on the triangle that actually covers
 # it. Apply reflection after computing the outward-facing wall normal.
-func face(tile: Vector2i, pose: Transform3D, points: PackedVector3Array, uv: PackedVector2Array, i: int) -> void:
+func face(tile: Vector2i, pose: Transform3D, points: PackedVector3Array, uv: PackedVector2Array, i: int, max_tilt := 0.3) -> void:
 	var id := tile.x+tile.y*16
 	if not windows.has(id):
 		return
 	var edge := points[i+1]-points[i]
 	var other := points[i+2]-points[i]
 	var normal := pose.basis*edge.cross(other).normalized()
-	if absf(normal.y)>0.3 or normal.length_squared()<0.5:
+	if absf(normal.y)>max_tilt or normal.length_squared()<0.5:
 		return
-	var a := uv[i]*1024
-	var b := uv[i+1]*1024-a
-	var c := uv[i+2]*1024-a
+	var a := uv[i]*atlas_size
+	var b := uv[i+1]*atlas_size-a
+	var c := uv[i+2]*atlas_size-a
 	var det := b.cross(c)
 	if absf(det)<0.001:
 		return
