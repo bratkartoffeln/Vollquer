@@ -598,10 +598,9 @@ func ice_turn(mirror: bool) -> void:
 
 # Smoke used to rotate by almost 11 degrees in a single physics tick
 # when the body landed between the second and third steps in Brazil.
-func rainforest_landing() -> void:
-	check(drive.choose(3),"Regenwald")
+func rainforest_landing(slot: int, speed: float) -> void:
 	drive.safe = 0
-	drive.spawn(3+8)
+	drive.spawn(3+slot)
 	var car := drive.car
 	var line := drive.free_line
 	for i in 100:
@@ -610,11 +609,13 @@ func rainforest_landing() -> void:
 	var progress := 980.0
 	var start := line.pose(progress,0)
 	start.origin.y = drive.level.surface_grid.contact(start.origin,false,true).y
-	drive.place_on_road(start.origin,Vector3.UP,start.basis.get_euler().y,22)
-	car.linear_velocity = -start.basis.z*22
+	drive.place_on_road(start.origin,Vector3.UP,start.basis.get_euler().y,speed)
+	car.linear_velocity = -start.basis.z*speed
 	var landed := false
 	var worst := 0.0
-	for tick in 240:
+	var rise := 0.0
+	var slowest := INF
+	for tick in 320:
 		if tick%4==0:
 			progress = line.project(car.position,progress)
 			if progress>=1040:
@@ -622,16 +623,45 @@ func rainforest_landing() -> void:
 			steer_to_line(progress)
 		var flying := drive.jump==Drive.Flight.CREST
 		var before := car.shell.global_basis.get_euler()
+		var y := car.position.y
 		await physics_frame
-		if flying and drive.jump<0 and progress>1014 and progress<1021:
-			landed = true
+		rise = maxf(rise,car.position.y-y)
+		if flying and drive.jump<0:
+			slowest = minf(slowest,car.linear_velocity.slide(Vector3.UP).length())
+			if progress>1014 and progress<1021:
+				landed = true
 		if flying or car.flight.landing_samples>0:
 			var change := (car.shell.global_basis.get_euler()-before).abs()
 			worst = maxf(worst,rad_to_deg(maxf(change.x,change.z)))
 	pedals(0,0,0)
-	print("Smoke | Kuppenflug und Aufsetzen | maximale Winkeländerung ° ",worst)
-	check(landed and progress>=1040 and car.systems.explosions==0,"Aufsetzen zwischen den Stufen")
-	check(worst<4,"Karosserie beim Aufsetzen")
+	print(Fleet.NAMES[slot]," | Stufen | maximale Winkeländerung ° ",worst," | Anstieg ",rise," | m/s ",slowest)
+	check(progress>=1040 and car.systems.explosions==0,"Weiterfahrt über die Stufen")
+	check(rise<0.08,"Kein Versatz nach oben beim Wechsel der Auflage")
+	if slot==8:
+		check(landed and worst<4,"Karosserie beim Aufsetzen zwischen den Stufen")
+	if slot==1:
+		# The rear of Banana touches the lip with no Jolt time left.
+		check(is_finite(slowest) and slowest>30,"Banana behält das Tempo beim Aufsetzen")
+
+# Bug at the second step in Lost Ruins. The chassis still touches the
+# vertical edge at the rear when the last fraction of flight ends.
+func rear_edge() -> void:
+	drive.set_physics_process(false)
+	for direction in [1,-1]:
+		drive.spawn(3+7)
+		await physics_frame
+		var car := drive.car
+		car.reset_at(Vector3(-300.0888,-7.014752,-26.73077))
+		car.rotation = Vector3(-0.042402,0.414325,-0.023595)
+		car.linear_velocity = Vector3(-19.53145*direction,-4.87565,-33.42663*direction)
+		car.flight.landed_on_grid = true
+		car.finish_landing(1.0/Engine.physics_ticks_per_second,0,false)
+		await physics_frame
+		var speed := car.linear_velocity.slide(Vector3.UP).length()
+		print("Bug | Stufenkante | Richtung ",direction," | m/s ",speed," Kontakte ",car.get_contact_count())
+		check(car.get_contact_count()>0,"Kontakt an der Stufenkante")
+		check(speed>38 if direction==1 else speed<1,"Nur bei Trennung von der Kante weiterfahren")
+	drive.set_physics_process(true)
 
 # Lost Ruins, Smoke in grid slot four. The first crest precedes the
 # fork. The other three flights follow the same downhill branch.
@@ -706,6 +736,52 @@ func truck_descent(row: Dictionary, hz: int) -> void:
 			break
 	check(second and car.visible and car.linear_velocity.length()>30,"Weiterfahrt nach dem zweiten Kontakt")
 
+# Lost Ruins, player Smoke at 52.760 and 53.075 s. Replay each flight
+# independently so that steering after the first landing does not move
+# the approach to the second one. Heights are measured from the road datum.
+const STEPS := [
+	{at=Vector3(-294.878196,-6.252967,-24.886716), v=Vector3(-8.633509,0,-41.95425),
+		yaw=0.22016161, spin=1.23906078, grade=Vector2(0.25180640,-0.26734495),
+		down=2.24981150, kmh=154.20007, ticks=17, hit=Vector3(-296.857168,-7.686455,-34.340288),
+		samples=[1,3,5,7], heights=[-7.729437,-7.828000,-7.943364,-8.075527], lifts=true},
+	{at=Vector3(-297.618651,-7.943364,-37.062375), v=Vector3(-12.39389,0,-40.21987),
+		yaw=0.53422752, spin=-0.09498383, grade=Vector2(0.23617623,0.03406277),
+		down=2.84674875, kmh=147.28828, ticks=11, hit=Vector3(-299.442341,-8.800795,-42.852484),
+		samples=[1,3,5,8], heights=[-8.822872,-8.867917,-8.912284,-9.003630], lifts=false}
+]
+
+func step_landing(row: Dictionary, hz: int) -> void:
+	await begin_descent(8,1,row)
+	var car := drive.car
+	var sample := 0
+	var worst := 0.0
+	var dt := 72.0/hz
+	var landed := false
+	for tick in range(1,hz+1):
+		var prior := car.position.y-car.height
+		await physics_frame
+		var since: float = tick*dt-row.ticks
+		if not landed:
+			if drive.jump>=0:
+				continue
+			landed = true
+			check(since>=-0.0001 and since<dt and drive.last_contact.distance_to(row.hit)<0.001,
+					"Aufsetzen an der Stufe")
+			prior = drive.last_contact.y
+		var current := car.position.y-car.height
+		check(current<=prior+0.001,"Kein Höhenversatz beim erneuten Abheben")
+		if since+0.0001<row.samples[sample]:
+			continue
+		# Interpolate only the observation, never the car state.
+		var y := lerpf(current,prior,(since-row.samples[sample])/dt)
+		worst = maxf(worst,absf(y-row.heights[sample]))
+		sample += 1
+		if sample==row.samples.size():
+			break
+	print("Smoke | Stufe ab ",row.hit," | ",hz," Hz | größter Höhenfehler ",worst)
+	check(sample==row.samples.size() and worst<0.003,"Höhe nach Landung auf den Stufen")
+	check((drive.jump==Drive.Flight.CREST)==row.lifts,"Flugzustand nach der Stufe")
+
 # Enforcer on lap three in Lost Ruins. At both frequencies the first
 # full road step after landing ends 27 original ticks into the replay.
 func downhill_support() -> void:
@@ -727,6 +803,8 @@ func downhill_support() -> void:
 		check(error<0.001 and absf(car.linear_velocity.y+6.229804)<0.01,"Sinkgeschwindigkeit nach Bodenkontakt")
 		for row: Dictionary in DESCENTS:
 			await truck_descent(row,hz)
+		for row: Dictionary in STEPS:
+			await step_landing(row,hz)
 	Engine.physics_ticks_per_second = original
 
 func run() -> void:
@@ -749,7 +827,11 @@ func run() -> void:
 	await japan()
 	for mirror in [false,true]:
 		await ice_turn(mirror)
-	await rainforest_landing()
+	check(drive.choose(3),"Regenwald")
+	await rainforest_landing(8,22)
+	await rainforest_landing(7,6)
+	await rainforest_landing(1,44)
 	await downhill_support()
+	await rear_edge()
 	print("Kuppen | Fehler ",failures)
 	quit(1 if failures else 0)

@@ -499,6 +499,17 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 	var within_travel := absf(height+flight.hill_y-sample_y)<=travel
 	if flight.landed_on_grid and flight.landing_samples>0:
 		within_travel = within_travel or absf(height+ride-axle_y)<=travel
+	# The extended footprint can still rest on the lip while the axles
+	# already follow the lower surface. Continue the descent and keep
+	# the axle rays in reach until the rear probes clear the lip.
+	if riding and contacts==4 and is_finite(ride) and height+ride>sample_y:
+		if height+ride<=global_position.y and flight.supports_descent(sample_y-height,travel):
+			within_travel = true
+			flight.landing_gap = maxf(0,height+flight.hill_ground-sample_y)
+		elif flight.hill_rate>=0 and height+ride>global_position.y+flight.UNIT:
+			# After a gap, let the damper recover instead of teleporting
+			# upwards to a sample that is itself moving downwards.
+			within_travel = false
 	if flight.bounce_time>=0:
 		# The ordinary damper would absorb the initial upward impulse.
 		var road_y := global_position.y+error/normal.y+climb*dt
@@ -844,10 +855,31 @@ func _corner(w: RayCast3D, loose: bool, speed: float, profile: float, grip: floa
 func approach_at(point: Vector3) -> Vector3:
 	return before_velocity+before_spin.cross(point-before_position)
 
+# The chassis may touch the lip behind the rear axle when the four
+# probes land. Only the road can share support with the wheel rays.
+func _road_contacts_only(state: PhysicsDirectBodyState3D) -> bool:
+	for i in state.get_contact_count():
+		var body := state.get_contact_collider_object(i)
+		if not body is StaticBody3D or not body.is_in_group("Tarmac"):
+			return false
+		var normal := state.get_contact_local_normal(i)
+		if normal.y<=0.45:
+			# At a step the rear can still touch a steep face. Only
+			# ignore it if the contact is behind us and separating.
+			var offset := state.get_contact_local_position(i)-state.transform.origin
+			var motion := landing_velocity.slide(Vector3.UP)
+			if offset.dot(motion)>=0 or normal.dot(motion)<=0:
+				return false
+	return true
+
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if landing_velocity.is_finite():
 		if state.get_contact_count()==0:
 			state.linear_velocity = landing_velocity
+		elif flight.landed_on_grid and _road_contacts_only(state):
+			# Jolt integrated only the remainder of this tick (possibly
+			# zero). Preserve vertical support and resume horizontal travel.
+			state.linear_velocity = Vector3(landing_velocity.x,state.linear_velocity.y,landing_velocity.z)
 		landing_velocity = Vector3.INF
 	# A suspension correction must not become a launch impulse at an edge.
 	if is_finite(ride_rate):
