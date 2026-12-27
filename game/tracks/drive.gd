@@ -209,7 +209,7 @@ func choose(i: int, mirror := false) -> bool:
 	level = next
 	level.course_index = i
 	level.setup_surfaces(i)
-	var centres := fleet.rules!=null and fleet.rules.original_obstacle_centres
+	var centres := fleet.rules==null or fleet.rules.original_obstacle_centres
 	for actor in level.actors:
 		actor.prepare_contacts(i,centres)
 	level.setup_layers(i)
@@ -1102,7 +1102,7 @@ func _advance_course(dt: float, grid: bool) -> void:
 			storm_slots.append(slot)
 	var motion := race.motion_time()
 	for actor in level.actors:
-		actor.move(motion,dt)
+		actor.move(motion,dt,sample_time)
 	# 0x43410e updates live fragments before 0x434224 emits exhaust
 	# and 0x434232 visits the funnel. Use the same clock during the grid.
 	var racing := race.state!=Competition.FREE and race.state!=Competition.GRID

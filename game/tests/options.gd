@@ -246,9 +246,11 @@ func run() -> void:
 	var next := Options.Variants.new()
 	check(next.setup(SAVE)=="user://option-test-var-eigen.cfg" and not next.intro,"Eigenes Profil und gemeinsame Intro-Wahl")
 	var classic_speed := game.fleet.rules.rival_speed
-	next.settings.eigen = {"rival_speed":1.15,"countdown_seconds":2.5,"default_laps":1}
+	next.settings.eigen = {"rival_speed":1.15,"countdown_seconds":2.5,"default_laps":1,"original_obstacle_centres":false}
 	var copy := next.apply(game.fleet.rules)
 	check(copy.default_laps==1 and copy.countdown_seconds==2.5 and is_equal_approx(copy.rival_speed,1.15),"Eigene Rennregeln")
+	check(not copy.original_obstacle_centres and game.fleet.rules.original_obstacle_centres,
+		"Kantenprüfung für Eigen lässt die Classic-Regel unverändert")
 	check(game.fleet.rules.rival_speed==classic_speed,"Tempo von Classic bleibt unverändert")
 	check(copy!=game.fleet.rules and copy.game_title.ends_with("Eigen"),"Eigenständige Regeln")
 	click(game.front.boxes[5].get_center()-Vector2(40,0))
