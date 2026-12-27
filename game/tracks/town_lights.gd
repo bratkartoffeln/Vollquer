@@ -1,6 +1,8 @@
 extends Node3D
 const Level = preload("level.gd")
 const TownWindows = preload("town_windows.gd")
+const IslandLights = preload("island_lights.gd")
+var island: IslandLights
 const STREET := 10
 const SIGNAL := 11
 const MINE := 12
@@ -19,11 +21,17 @@ func setup(level: Level, index: int) -> void:
 	var arrays := terrain.mesh.surface_get_arrays(0)
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var globes := PackedVector3Array()
+	var posts := PackedVector3Array()
 	for i in range(0,points.size(),3):
 		if uv[i].x<0:
 			continue
 		var tile := Vector2i(uv[i]*houses.atlas_size/64)
 		var id := tile.x+tile.y*16
+		if index==2 and id in [138,170]:
+			var vertices := globes if id==138 else posts
+			for j in 3:
+				vertices.append(terrain.transform*points[i+j])
 		var before := houses.lamps.size()
 		# The hanging signals and the mine sign tilt further than walls.
 		var tilted := index==1 and id in [144,169]
@@ -52,6 +60,13 @@ func setup(level: Level, index: int) -> void:
 		for i in level.sources.size():
 			if level.source_types[i]==354:
 				houses.radial(level.sources[i],STREET)
+	elif index==2:
+		island = IslandLights.new()
+		add_child(island)
+		island.setup(level)
+		island.street_lamps(globes,posts)
+		for point in island.streets:
+			houses.radial(point,STREET)
 	houses.bind(level.paint)
 
 func _glow(point: Vector3, colour: Vector3, diameter: float) -> void:
@@ -78,6 +93,8 @@ func _glow(point: Vector3, colour: Vector3, diameter: float) -> void:
 
 func project(level: Level, view: Transform3D, fronts: PackedVector4Array,
 		lamps: PackedVector4Array, axes: PackedVector4Array) -> void:
+	if island:
+		island.project(view,level.clock)
 	if houses.course!=1:
 		return
 	used = 0
