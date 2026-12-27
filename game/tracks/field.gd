@@ -87,6 +87,7 @@ class RoutePlan:
 class Reaction extends RoutePlan:
 	var measured_speed := 0.0
 	var before_tick := Vector3.INF
+	var before_heading := Vector3.ZERO
 	var view_from := Vector3.INF
 	var view_to := Vector3.INF
 	var yaw_offset := 0.0
@@ -724,12 +725,18 @@ func aim_driver(i: int, driver: Driver, car: Car, difficulty: int, speed_mps: fl
 		# The player body is frozen during a manually integrated jump.
 		if not other.visible:
 			continue
-		var offset := other.position-node.position
+		# 0x42313e..0x423226 publish the centre and axles of one
+		# car at a time. At 0x4234b7 later slots still show the pose
+		# from the previous movement, even after a physical contact.
+		var pending := i>=first_cpu and j>i and effects[j].before_tick.is_finite()
+		var center := effects[j].before_tick if pending else other.position
+		var offset := center-node.position
 		var gap := Vector2(offset.x,offset.z).length()
 		if gap>=nearest:
 			continue
 		nearest = gap
-		var rear := other.position-_heading(j,other)*axles[models[j]].y
+		var heading := effects[j].before_heading if pending else _heading(j,other)
+		var rear := center-heading*axles[models[j]].y
 		delta = Vector2(rear.x-front.x,rear.z-front.z)
 		side = effects[j].driver.side if j and effects[j].driver else 0.0
 	driver.aim(node.position,facing,course,difficulty,speed_mps,motion,nearest,delta,side)
@@ -741,6 +748,10 @@ func _decide(i: int, level: Level, car: Car, difficulty: int, grid_motion := Vec
 	var motion := effect.flight.velocity*motion_scale
 	if grid_motion.is_finite():
 		motion = grid_motion
+	elif effect.before_tick.is_finite():
+		# 0x423109..0x42328b measures the path including the shift
+		# at a contact. The outgoing velocity is for the next step.
+		motion = cars[i].position-effect.before_tick
 	elif not flying:
 		var axes := _lane_axes(i)
 		motion = -axes.z.slide(Vector3.UP).normalized()*speed[i]*motion_scale+axes.x*lateral[i]
@@ -984,6 +995,7 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 			continue
 		var node := cars[i]
 		effects[i].before_tick = node.position if node.visible else Vector3.INF
+		effects[i].before_heading = _heading(i,node)
 		guard[i] -= dt
 		var effect := effects[i]
 		if effect.driver and not effect.returning:

@@ -280,6 +280,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.149 · Zeitsteuerung beim Start](reports/0.0.149/README.md) trennt Ladezeit, Fahrzeugbewegung und Rennuhr. Mit denselben Bildzeiten wie in den Windows-Aufnahmen stimmen die Rangierzähler aller 35 Gegner bei Grün. In Brasilien fährt der zweite Gegner im Vergleichslauf nach dem Stoß weiter. Bei kürzerer Ladezeit kann er weiterhin zurücksetzen.
 
+[0.0.150 · Schalten und Ausweichen](reports/0.0.150/README.md) gleicht die Zugkraft beim Gangwechsel und die Lenkung im Startfeld mit der Windows-Fassung ab. Die Positionsabweichung nach zwei Sekunden sank im Vergleichslauf auf allen sieben Strecken. Bei späteren Kontakten weichen die Fahrwege weiterhin ab.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

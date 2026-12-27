@@ -206,6 +206,40 @@ func fork_contact(drive: Drive, mirror: bool) -> void:
 		check(effect.mask==(later | road.bit),"Befahrenen Weg übernehmen und spätere Wahl behalten")
 		check(field.line.at(field.progress[2],effect.mask).distance_to(point)<1,"Position am Abzweig")
 
+# Cape Thor, Pro, full throttle without turbo. The Windows samples
+# straddle request 31. First the human bus, then the five AI slots.
+func shift_force(drive: Drive) -> void:
+	var race := drive.race
+	race.mode = race.SINGLE
+	race.slot = 0
+	race.skill = 2
+	race.track = 5
+	race.start()
+	# Speed and force on either side of the shift, with the previous
+	# weak-step count. All six engines have one extra unit at entry.
+	var samples := [
+		[37.88080275,-1042.72589,-834.18071,37.75838568,9132.65543,4],
+		[42.19186251,401.88001,6521.50400,42.39215437,11417.20320,2],
+		[39.63644968,3401.78697,12321.42958,39.90071976,19457.14366,2],
+		[41.42587729,-2251.87907,5798.49675,41.63199806,12238.79740,4],
+		[40.83737475,-2391.44653,5886.84278,41.07270195,12509.47422,3],
+		[41.72294586,-2594.88154,5124.09477,41.90341148,11299.27582,3]]
+	for i in samples.size():
+		var row: Array = samples[i]
+		var motor := drive.car.handling if i==0 else race.field.effects[i].driver.motor
+		var mass := race.field.bodies[i].mass
+		motor.reset()
+		motor.requests = 30
+		motor.extra = 1
+		motor.weak_steps = row[5]
+		motor.place_bonus = 1.0 if i==0 else 0.0
+		motor.pull = row[1]/mass
+		var force := motor.advance(1.0/36,row[0],1)*mass
+		check(motor.gear==2 and motor.requests==31,"Hochschalten bei Anforderung 31")
+		check(absf(force-row[2])<0.01,"Zugkraft beim Schalten auf Platz %d" % i)
+		force = motor.advance(1.0/36,row[3],1)*mass
+		check(absf(force-row[4])<0.01,"Zugkraft nach dem Schalten auf Platz %d" % i)
+
 func run() -> void:
 	var drive := Drive.new()
 	root.add_child(drive)
@@ -224,5 +258,6 @@ func run() -> void:
 	trajectory(field.effects[3].driver,false)
 	trajectory(field.effects[5].driver,true)
 	release(drive)
+	shift_force(drive)
 	print("Gegnerbewegung | Fehler ",failures)
 	quit(0 if failures==0 else 1)

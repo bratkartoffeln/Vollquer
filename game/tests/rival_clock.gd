@@ -245,6 +245,35 @@ func loaded_starts() -> void:
 	race.start(8000)
 	check(race.state==race.GRID and race.countdown>=1.5,"Sichtbare Ampel bei langer Ladezeit")
 
+# Follow the standing bus and the entire field up to three recorded
+# commands. The later-slot car in Austria is about 70 cm further back
+# when driver 3 looks for the nearest car than when it is drawn.
+func passing() -> void:
+	var race := drive.race
+	race.mode = race.SINGLE
+	race.slot = 0
+	race.skill = 2
+	for row: Array in [
+			[0,1137,4711,5534,5562,102,4,116.7687,-33.0258,6.8070],
+			[1,1378,4700,5551,5579,91,3,61.0664,127.4981,-37.0654],
+			[4,3645,4716,5531,5559,113,3,-120.1341,-183.3247,16.3314]]:
+		race.track = row[0]
+		race.start(row[1])
+		for i in range(2,5):
+			race.step((row[i]-row[i-1])*0.001)
+		var field := race.field
+		drive.set_physics_process(true)
+		for tick in 240:
+			await physics_frame
+			if field.physics_ticks>=row[5]:
+				break
+		drive.set_physics_process(false)
+		var pos := field.cars[row[6]].position
+		var steering := field.effects[row[6]].driver.steering
+		check(field.physics_ticks==row[5],"Zeitpunkt des Lenkbefehls")
+		check(Vector2(pos.x,pos.z).distance_to(Vector2(row[7],row[8]))<0.005,"Weg beim Ausweichen auf Kurs %d" % race.track)
+		check(absf(steering-row[9])<0.01,"Lenken im Verkehr auf Kurs %d" % race.track)
+
 func run() -> void:
 	drive = Drive.new()
 	root.add_child(drive)
@@ -268,5 +297,6 @@ func run() -> void:
 	steering_timing()
 	green_light()
 	loaded_starts()
+	await passing()
 	print("Gegnertakt | Fehler ",failures)
 	quit(0 if failures==0 else 1)
