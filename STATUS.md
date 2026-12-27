@@ -262,6 +262,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.140 · Landung nach einem seitlichen Treffer](reports/0.0.140/README.md) korrigiert die doppelte Bewegung beim Übergang vom Flug zur Bodenphysik. Im kanadischen Vergleich mit Anfahrt und angesetztem Enforcer-Treffer sinkt der Abstand sechs Bewegungsschritte nach dem Aufsetzen bei 120 Hz von 9,8 auf 1,9 cm. In Brasilien vergleicht der Test die beiden Rückpralle des Coop zu den aufgezeichneten Zeitpunkten. Die Anfahrten auf allen sieben Strecken weichen beim Aufprall teils noch um mehr als einen Meter ab.
 
+[0.0.141 · Landung am Kraterrand](reports/0.0.141/README.md) korrigiert die Landung auf Island und den Zeitpunkt von Fels- und Wasserkontakten. In 25 Windows-Vergleichen auf sieben Strecken beträgt der größte horizontale Abstand beim Aufprall mit Anfahrt 28 cm. Die gespiegelten Gegenproben sind abgeleitet und weichen bis zu 1,19 m ab.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

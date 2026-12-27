@@ -583,6 +583,8 @@ func _flight_contact(start: Vector3, end: Vector3) -> void:
 		return
 	if code==110 and upper_deck and car.handling and car.flight.ground_before_wall(drop,elapsed_time):
 		return
+	if code==131 and upper_deck and car.handling and car.flight.over_water:
+		return
 	if absf(normal.y)<0.70 and code!=131:
 		if code==110 and upper_deck and car.handling and end.y<start.y \
 				and Flight.clears_lip(level,end,car.global_basis,car.wheels[0].position.z,flight_velocity.length()*3.6):
@@ -610,13 +612,12 @@ func _flight_contact(start: Vector3, end: Vector3) -> void:
 			return
 		if code==131:
 			car.position = hit.position+Vector3.UP*car.height
-			car.systems.wreck("Ins Wasser gefallen",true)
-			jump = -1
+			_missed("Ins Wasser gefallen",true)
 		else:
 			_missed("Am Felsen abgestürzt")
 
-func _missed(reason: String) -> void:
-	car.systems.wreck(reason)
+func _missed(reason: String, water := false) -> void:
+	car.systems.wreck(reason,water)
 	jump = -1
 
 func _fly(dt: float) -> void:
@@ -683,6 +684,9 @@ func _advance_flight(dt: float) -> void:
 			var crossing := car.flight.crossing_point
 			if crossing.is_finite():
 				car.position = crossing+Vector3.UP*car.height
+				if car.flight.over_water:
+					_missed("Ins Wasser gefallen",true)
+					return
 			var lower := crossing.is_finite() and car.flight.codes[0]>=20 and car.flight.codes[0]<30
 			_missed("Sprung verfehlt" if lower else "Am Felsen abgestürzt")
 			return

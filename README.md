@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.141 · [Landung am Kraterrand](reports/0.0.141/README.md)** – Auf Island setzt der Schulbus nach dem Vulkansprung erst auf, wenn auch das Heck die Kante passiert hat. Alle fünf aktiven Geysire lösen im Fahrtest einen Salto aus. Wer eine aufsteigende Vulkankugel trifft, explodiert und wird zurückgesetzt.
+
 **0.0.140 · [Landung nach einem seitlichen Treffer](reports/0.0.140/README.md)** – Der Wagen fährt und dreht sich beim Aufsetzen nur noch für den verbleibenden Teil des Physikschritts. In Kanada liegt der Schulbus nach dem Treffer mit dem Enforcer bei 120 Hz rund 1,6 cm vom aufgezeichneten Landepunkt entfernt.
 
 **0.0.139 · [Querrutschen und Kuppenflug](reports/0.0.139/README.md)** – Der Schulbus behält nach einem seitlichen Abprall in Kanada länger die Bodenhaftung. Beim Abheben endet die Wirkung der Reifen am Übergang in den Flug. Auch in der Luft prüft das Spiel die Leitplanke in jedem Bewegungsschritt.
