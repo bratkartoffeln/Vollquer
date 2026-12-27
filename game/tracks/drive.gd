@@ -243,6 +243,10 @@ func choose(i: int, mirror := false) -> bool:
 	weather.child_entered_tree.connect(Preferences.route_sfx)
 	weather.precipitation.child_entered_tree.connect(Preferences.route_sfx)
 	weather.setup(level,index)
+	# A solo race advances the atmosphere once. Split-screen uses two
+	# synchronized copies and must not consume the same draws twice.
+	if seat==0:
+		weather.mist.random = trails.explosions.collision_random
 	if seat!=2:
 		weather.mist.debris.connect(trails.explosions.whirlwind)
 	if fx and seat!=2:
@@ -830,7 +834,7 @@ func _strike(funnel: Moving = null) -> void:
 	if fx and funnel:
 		fx.hazard_sound(Vector3.ZERO,302)
 	var grade := car.handling.grade if car.handling else Vector2(-car.rotation.x,-car.rotation.z)
-	car.flight.strike(car.rotation.y,car.angular_velocity.y,grade,tornado!=null)
+	car.flight.strike(car.rotation.y,car.angular_velocity.y,grade,trails.explosions.collision_random if tornado else null)
 	drop = car.flight.rate
 	takeoff = car.position
 	upper_deck = false

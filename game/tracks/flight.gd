@@ -1,5 +1,6 @@
 extends RefCounted
 ## Four body probes in map units, sampled at the original 72 Hz.
+const Random = preload("classic_random.gd")
 const Impact = preload("impact.gd")
 const Level = preload("level.gd")
 const STEP := 1.0/72.0
@@ -890,10 +891,10 @@ func start(heading: float, rotation_rate: float, nose: float, roll: float, hill 
 
 # Types 301 and 305 share the impulse at 0x4260c2. The existing
 # downward rate survives, including the gain from climbing a slope.
-func strike(heading: float, angular: float, grade: Vector2, whirlwind := false) -> void:
+func strike(heading: float, angular: float, grade: Vector2, whirlwind: Random = null) -> void:
 	var inherited := rate if ramp>=0 else hill_rate
 	if whirlwind:
-		var impulse := gust(randi(),randi())
+		var impulse := gust(whirlwind.draw(),whirlwind.draw())
 		# Type 302 sets the air flag after the first pitch update.
 		start(heading,angular+impulse.y,grade.x-NOSE_RATE,grade.y,true)
 		rate = maxf(-10,inherited-impulse.x)

@@ -1,6 +1,7 @@
 extends "res://tests/course.gd"
 ## Lightning and vent motion, measured on the Canadian start straight.
 const Drive = preload("../tracks/drive.gd")
+const Mist = preload("../tracks/mist.gd")
 const Field = preload("../tracks/field.gd")
 const Flight = preload("../tracks/rival_flight.gd")
 var drive: Drive
@@ -149,6 +150,85 @@ func geysers(mirror: bool) -> void:
 		check(flight.jump<0 and not effect.returning and not flight.somersault,"Gegner landet")
 		check(drive.jump<0 and not drive.flipping and not car.systems.wrecked,"Spieler landet")
 
+func gust_sequence() -> void:
+	# Windows 0x42b574 followed by 0x4262c0. A low custom POS point
+	# tests truncation across zero before the car takes the next draws.
+	var mist := Mist.new()
+	var pool := preload("../tracks/explosion.gd").new()
+	mist.random = pool.collision_random
+	mist.debris.connect(pool.whirlwind)
+	var at := Vector3(1817,-300,1430)*mist.SCALE
+	mist.sources.append(mist.Source.new(302,at))
+	mist.advance(0,1,at,true)
+	check(pool.pieces.size()==1,"Trümmerteil vor dem Treffer")
+	if pool.pieces:
+		var piece := pool.pieces[0]
+		check(piece.origin.is_equal_approx(Vector3(1805,-38,1396)*mist.SCALE),"Abschneiden der negativen Abwurfhöhe")
+		check(piece.velocity*1024==Vector3(9415,8706,5977),"Geschwindigkeit im Wirbel")
+	var flight := Flight.new()
+	flight.hill_rate = -5.5
+	flight.strike(0,-0.75,Vector2.ZERO,mist.random)
+	check(flight.rate== -10 and flight.spin==1.790557861328125,"Begrenzter Auftrieb mit vorhandener Drehung")
+	check(mist.random.seed==3250303071,"Zufallszustand nach Trümmerteil und Treffer")
+
+# Replay only the Gold Rush funnel, with eight scheduled contacts.
+# The other two moving sources on the course have their own tests.
+func gust_route() -> void:
+	drive.choose(1)
+	var mist := drive.weather.mist
+	var pool := drive.trails.explosions
+	pool.clear()
+	var funnel := mist.sources.filter(func(s): return s.kind==302)[0] as Mist.Source
+	mist.sources.clear()
+	mist.sources.append(funnel)
+	var expected := [
+		[-234924,76917],[-196896,109026],[-222492,85368],[-211014,110481],
+		[-208308,91479],[-190050,83538],[-211338,90651],[-171828,120528]]
+	check(funnel.actor.route.size()==1201,"Vollständiger POS-Umlauf")
+	for smoke in [false,true]:
+		mist.clear()
+		pool.clear()
+		mist.random.seed = 1988
+		var emitted := 0
+		for i in 1201:
+			funnel.actor.move(i/36.0,1.0/36)
+			var before := pool.pieces.size()
+			mist.advance(i,i+1,funnel.point(),true)
+			emitted += pool.pieces.size()-before
+			if i%160==40:
+				var flight := Flight.new()
+				flight.strike(0,-0.25,Vector2.ZERO,pool.collision_random)
+				var row: Array = expected[i/160]
+				check(flight.rate*32768==row[0] and flight.spin*32768==row[1],"Sturmtreffer bei Schritt %d"%i)
+			pool.advance(pool.STEP,smoke)
+		check(emitted==126 and mist.random.seed==1093809726,"Gleiche Folge über den ganzen Umlauf")
+
+func gust_race(mirror: bool) -> void:
+	drive.race.track = 1
+	drive.race.skill = 3 if mirror else 0
+	drive.race.start()
+	var field := drive.race.field
+	var pool := drive.trails.explosions
+	var rng := pool.collision_random
+	check(field.collision_random==rng and drive.weather.mist.random==rng,"Gemeinsame Folge für Sturm und Kontakte")
+	var funnel := drive.level.actors.filter(func(a): return a.kind==302)[0] as Drive.Moving
+	var car := drive.car
+	var sign_x := -1 if mirror else 1
+	var incoming := Vector3(2*sign_x,0,-15)
+	car.linear_velocity = incoming
+	car.angular_velocity = Vector3.UP*0.25
+	car.flight.hill_rate = -1
+	rng.seed = 1988
+	drive._strike(funnel)
+	check(drive.drop== -6.6956787109375 and car.flight.spin==3.740142822265625,"Spieler erhält das erste Wertepaar")
+	check((drive.flight_velocity*Flight.TRAVEL).is_equal_approx(incoming),"Seitliche Bewegung beim Abheben")
+	field.bodies[1].spin = -0.5
+	field.react(1,302,funnel)
+	var other := field.effects[1].flight
+	check(other.drop== -7.19146728515625 and other.spin==3.41064453125,"Gegner erhält das zweite Wertepaar")
+	field.react(1,302,funnel)
+	check(rng.seed==4231058888,"Kein weiterer Zufallswert während des Flugs")
+
 func wind() -> void:
 	# Two 14-bit draws recovered from the pre/post-hit velocity samples.
 	var impulse := Flight.gust(1425,14600)
@@ -166,7 +246,6 @@ func wind() -> void:
 		trails.clear()
 		mist.clear()
 		mist.random.seed = 193
-		pool.collision_random.seed = 116
 		trails.show_smoke = smoke
 		for i in 90:
 			weather.advance(drive.car,(weather.frame+1)/36.0,PackedInt32Array())
@@ -224,5 +303,9 @@ func run() -> void:
 		geysers(mirror)
 		await process_frame
 	wind()
+	gust_sequence()
+	gust_route()
+	for mirror in [false,true]:
+		gust_race(mirror)
 	print("Salto und Sturm | Fehler ",failures)
 	quit(0 if failures==0 else 1)

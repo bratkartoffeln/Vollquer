@@ -142,10 +142,16 @@ func emit(source: Source) -> Puff:
 func _whirlwind(at: Vector3) -> void:
 	if int(random.sample()*10)!=1:
 		return
-	var offset := Vector3((int(random.sample()*100)-50)*mirror,200+int(random.sample()*100),int(random.sample()*100)-50)
+	# 0x42b787 adds the signed POS height before truncating. This
+	# matters on custom courses whose funnel is below -200 units.
+	var x := (int(random.sample()*100)-50)*mirror
+	var y := int(roundi(at.y/SCALE.y)+200+random.sample()*100)
+	var offset := Vector3(x,0,int(random.sample()*100)-50)
+	var origin := at+offset*SCALE
+	origin.y = y*SCALE.y
 	var velocity := Vector3(random.fixed(-10,20)*mirror,random.fixed(5,5),random.fixed(-10,20))/1024
 	var spin := Vector3(random.fixed(-50,100),random.fixed(-50,100),random.fixed(-50,100))/1024
-	debris.emit(at+offset*SCALE,velocity,spin*PI/1800,4+int(random.sample()*7))
+	debris.emit(origin,velocity,spin*PI/1800,4+int(random.sample()*7))
 
 func clear() -> void:
 	clouds.clear()

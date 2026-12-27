@@ -119,6 +119,8 @@ func _start_round() -> void:
 		else:
 			game.race.field.duel_field = field
 			game.race.field.route_random = field.route_random
+			game.race.field.collision_random = field.collision_random
+			game.trails.explosions.collision_random = field.collision_random
 			for j in game.level.actors.size():
 				var prop := game.level.actors[j]
 				if prop.kind in [150,152,153,154]:

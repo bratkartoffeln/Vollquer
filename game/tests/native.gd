@@ -66,6 +66,8 @@ func duel() -> void:
 	for i in 2:
 		var player := pair.players[i]
 		check(player.race.field.route_random==pair.field.route_random,"Gemeinsame Wegwahl in Ansicht %d" % i)
+		check(player.trails.explosions.collision_random==pair.field.collision_random
+			and player.race.field.collision_random==pair.field.collision_random,"Gemeinsame Kollisionsfolge in Ansicht %d" % i)
 		check(player.hud.panel.split and player.hud.panel.is_visible_in_tree(),"Instrumente in Ansicht %d" % i)
 		check(player.car.handling.field_size==6 and player.car.handling.human_count==2,"Fahrtabelle für zwei Spieler")
 	# Steering is on the ray parent, not the rim itself.
