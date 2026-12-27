@@ -78,9 +78,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if race.state==Competition.FREE and (code in [KEY_ENTER,KEY_8,KEY_ESCAPE] or event.is_action_pressed("pause")):
 		race.track = index
 		race.slot = maxi(0,Fleet.ORDER.find(model-3))
-		front.page = Menu.SETUP
+		front.duel = false
 		front.free_mode = true
-		front.row = 0
+		front.page = Menu.COURSES
+		front.row = race.track
 		enter_menu()
 		return
 	if event is InputEventJoypadButton and event.pressed and race.state!=Competition.FREE:

@@ -196,6 +196,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.107 · Rundenzahl und höhere Auflösungen](reports/0.0.107/README.md) integriert die vierte Spieloption in die vorhandenen Menüspalten. Die neuen Auflösungen und die Wirkung der vier Grafikschalter wurden im Renderer geprüft.
 
+[0.0.108 · Freie Fahrt im Einzelspielermenü](reports/0.0.108/README.md) ersetzt den Zusatzknopf im Hauptmenü durch eine fünfte Zeile unter „Einzelspieler“. Die freie Fahrt verwendet die Fahrzeug- und Streckenauswahl der Rennmodi.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
