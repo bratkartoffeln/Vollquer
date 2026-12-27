@@ -422,12 +422,16 @@ class RoadTable:
         self.sections = main[1:]+main[:1]
         self.route = [(i, tuple((a+b)/2 for a, b in zip(*parts[i][1]))) for i in self.sections]
         for j, i in enumerate(main):
-            self.targets[i] = main[j+2 if j+2 < len(main) else 0]
+            # 0x4358c3 advances two slots, including the repeated final gate.
+            ahead = self.slots[i]+2
+            self.targets[i] = main[min(ahead, len(main)-1) if ahead < self.slot_count else 0]
             self.following[i] = main[(j+1) % len(main)]
             self.yaws[i] = self.heading(i, self.following[i])
         for branch, merge in forks:
             fork = next(j for j in reversed(range(merge)) if parts[main[j]][0] == 3)
             self.forks.append((fork-1, merge-1, branch))
+            # The second pass through the shared entrance owns its signed slot.
+            self.slots[main[fork]] = -fork
             self.sections.extend(branch)
             for j, i in enumerate(branch):
                 self.slots[i] = -(fork+1+j)

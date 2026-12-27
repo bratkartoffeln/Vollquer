@@ -1289,6 +1289,7 @@ func _return_step(i: int, car: Car, dt: float) -> void:
 	if not path.placed():
 		return
 	if not was_placed:
+		effect.flight.steering_slot = line.return_slot(course,path.target)
 		progress[i] = line.distance_at(path.target,path.road.origin,progress[i])
 		var road := line.road_for_sector(path.target)
 		effect.mask |= road.bit
@@ -1301,6 +1302,7 @@ func _return_step(i: int, car: Car, dt: float) -> void:
 		var pose := line.pose(progress[i],0,effect.mask)
 		lane[i] = clampf((node.position-pose.origin).dot(pose.basis.x),-3.5,3.5)
 		effect.flight.rejoin(node,line.pose(progress[i],lane[i],effect.mask))
+		effect.flight.steering_slot = line.return_slot(course,path.target)
 		path.touchdown(effect.flight,node.position.y)
 		effect.returning = null
 		guard[i] = 1.0
@@ -1315,10 +1317,11 @@ func _crash(i: int, water := false) -> void:
 		source = effect.flight.hill_sector
 	elif effect.flight.jump>=0 and effect.flight.jump!=RivalFlight.CREST:
 		source = line.ramp_sector(effect.flight.jump)
-	var target := course.recovery_target(source)
+	var slot := effect.flight.steering_slot
+	var target := line.return_target(course,slot,source)
 	# At the shared entrance the signed section can already select the
 	# second gate on the side road, before its first exclusive sector.
-	if road.bit and j==0 and effect.flight.jump<0:
+	if slot==Level.SurfaceGrid.NO_SLOT and road.bit and j==0 and effect.flight.jump<0:
 		target = road.offset+1 if road.points.size()>3 else road.exit
 	var result = course.placement(target,null,0,bodies[i].bounds)
 	if result==null:

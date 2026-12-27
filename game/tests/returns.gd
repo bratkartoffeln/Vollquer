@@ -63,6 +63,7 @@ func race(sign_x: float) -> void:
 	check(released==267 and retry==330,"Wartezeit im Pulk %d / %d" % [released,retry])
 	for id in [5,3,1]:
 		var expected := -158 if id==1 else -37
+		check(field.effects[id].flight.steering_slot==expected,"Abschnitt nach Aufsetzen %d" % id)
 		check(field.progress[id]>field.line.length,"Rundenzähler behalten")
 		check(field.line.section(field.progress[id],field.effects[id].mask)==expected,"Rennfortschritt %d" % id)
 		check(field.cars[id].visible and not field.effects[id].returning,"Wieder auf der Straße %d" % id)
@@ -85,6 +86,21 @@ func paired_return(sign_x: float, lead: int, follower: int) -> void:
 		if tick in [38,40]:
 			var y := -62.0 if tick==38 else -76.2
 			check(absf(field.cars[lead].position.y-(y-5)*0.021)<0.0001,"Fallhöhe bei Schritt %d" % tick)
+
+func signed_return() -> void:
+	var field := Field.new()
+	field.setup(drive.level,drive.fleet,5,false,2)
+	# Disagree with both the projected race progress and the last
+	# single wheel. Windows uses the stored rear pair at +0x364.
+	drive.crash_sector = 0
+	for row in [[-34,178],[-156,187],[175,175],[178,176],[0,1]]:
+		var slot: int = row[0]
+		drive.car.flight.steering_slot = slot
+		check(drive._return_path().target==row[1],"Spieler ab Abschnitt %d" % slot)
+		field.effects[1].flight.steering_slot = slot
+		field._crash(1)
+		check(field.effects[1].returning.target==row[1],"Gegner ab Abschnitt %d" % slot)
+	drive.car.flight.steering_slot = Drive.Level.SurfaceGrid.NO_SLOT
 
 func time_trial(sign_x: float) -> void:
 	var car := drive.car
@@ -230,6 +246,7 @@ func landing() -> void:
 	drive.returning = ReturnPath.new(at,at,0,at.origin.y,PackedByteArray())
 	drive.returning.advance(ReturnPath.DROP_START,false)
 	drive._return_step(49.0/72)
+	check(drive.car.flight.steering_slot==1,"Abschnitt des Spielers nach Aufsetzen")
 	check(not drive.returning and is_equal_approx(drive.car.flight.bounce_rate,-1.96),"Spieler federt nach")
 	check(absf(drive.car.position.y-drive.car.height-at.origin.y)<1e-5,"Kein Höhenversatz beim Aufsetzen")
 
@@ -246,6 +263,7 @@ func run() -> void:
 		race(sign_x)
 		paired_return(sign_x,5,3)
 		paired_return(sign_x,3,5)
+		signed_return()
 		time_trial(sign_x)
 		avalanche(sign_x)
 		clearance(sign_x)

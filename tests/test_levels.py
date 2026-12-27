@@ -177,10 +177,10 @@ class LevelTests(unittest.TestCase):
         self.assertEqual(table.forks, [(1, 5, [3, 8])])
         self.assertEqual(table.slot_count, 11)
         self.assertEqual([table.slots[i] for i in table.sections],
-                         [1, 2, 3, 4, 5, 6, 7, 8, 10, 0, -3, -4])
+                         [1, -2, 3, 4, 5, 6, 7, 8, 10, 0, -3, -4])
         self.assertEqual(table.sections, [1, 2, 6, 5, 4, 7, 9, 11, 10, 0, 3, 8])
         self.assertEqual((table.targets[3], table.targets[8]), (7, 7))
-        self.assertEqual((table.targets[11], table.targets[10], table.targets[0]), (0, 0, 2))
+        self.assertEqual((table.targets[11], table.targets[10], table.targets[0]), (10, 0, 2))
         self.assertAlmostEqual(table.yaws[3], -1.57079632679)
 
     def test_navigation_reads_remapped_weights_but_direct_flags(self):

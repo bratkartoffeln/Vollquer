@@ -24,7 +24,19 @@ func run() -> void:
 				var target := level.recovery_ids[j]
 				if j<n:
 					var expected := 1 if j==n-1 else mini(j+2,n-1)
+					if j==n-3 and level.surface_grid.slot_count>n:
+						expected = n-2
 					check(target==expected,"Hauptroute %d" % j)
+				var signed_slot := drive.free_line.return_slot(level,j)
+				var signed_target := drive.free_line.return_target(level,signed_slot,-1)
+				if j<n and signed_slot<0:
+					# All 15 shared entrances have at least two side gates.
+					var fork := 0
+					while fork<level.forks.size() and level.forks[fork]!=j:
+						fork += 4
+					check(fork<level.forks.size() and signed_target==n+level.forks[fork+2]+1,"Einfahrt %d" % j)
+				else:
+					check(signed_target==target,"Bestätigter Abschnitt %d" % j)
 				var pose = level.recovery(j)
 				var p := Vector3.INF
 				if pose==null:
@@ -48,12 +60,14 @@ func run() -> void:
 			var source := level.sector_at(drive.last_contact)
 			# The bus can straddle the start with just the rear axle down.
 			check(source==0 or source==n-1,"Startsektor %d auf Strecke %d" % [source,i])
+			var slot := drive.car.flight.steering_slot
+			check(slot in [0,1],"Hinterachse am Start bei %d" % slot)
 			var before := drive.car.systems.explosions
 			drive.car.systems.wreck("Test")
 			for tick in 400:
 				await physics_frame
 			check(drive.car.visible and drive.car.contacts>=2 and drive.car.systems.explosions==before+1,"Radkontakt")
-			var expected := 2 if source==0 else 1
+			var expected := 2 if slot==1 else 1
 			check(drive.restored_at.distance_to(level.centers[expected])<3.2,"Zwei Abschnitte ab Startbereich")
 			drive.safe = 0
 			drive.restore()
@@ -74,6 +88,8 @@ func divider(source: int) -> void:
 	for slot in 11:
 		drive.spawn(3+slot)
 		drive.last_contact = (road[j]+road[j+1]+road[j+2])/3
+		# Synthetic wheel contact, without a corresponding rear-axle sample.
+		drive.car.flight.steering_slot = Drive.Level.SurfaceGrid.NO_SLOT
 		drive.restore(true)
 		var target := drive.level.centers[drive.level.recovery_ids[source]]
 		check(drive.restored_at.distance_to(target)<5.2,"Tokyo Einmündung %d" % slot)
@@ -105,6 +121,8 @@ func branches(n: int, total: int) -> void:
 				joins += 1
 			else:
 				check(target==j+2,"Zwei Nebenwegabschnitte")
+		# Synthetic wheel contact, without a corresponding rear-axle sample.
+		drive.car.flight.steering_slot = Drive.Level.SurfaceGrid.NO_SLOT
 		drive.restore(true)
 		var gap := drive.restored_at.distance_to(level.centers[target])
 		if gap>3:

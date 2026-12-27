@@ -216,7 +216,7 @@ func drive_lap(drive: Drive) -> void:
 		if tick%4==0 and race.state==race.RUNNING:
 			var speed := car.linear_velocity.slide(Vector3.UP).length()
 			var ahead := race.field.progress[0]+clampf(speed*0.48,8,24)
-			var target := (line.at(ahead)-car.position).slide(Vector3.UP)
+			var target: Vector3 = (line.at(ahead)-car.position).slide(Vector3.UP)
 			var error := (-car.basis.z.slide(Vector3.UP)).signed_angle_to(target,Vector3.UP)
 			pedals(1,0,clampf(-error*3.1+car.angular_velocity.y*0.17,-1,1))
 		await physics_frame
@@ -253,6 +253,9 @@ func run() -> void:
 			check(grid.slots.size()*Grid.STRIDE==grid.strips.size(),"Abschnitte aller Streifen")
 			check(grid.slots.has(0) and grid.slots.has(grid.slot_count-1),"Zielkontakt")
 			check(grid.slots.has(-drive.level.forks[0]-2),"Nebenstrecke")
+			for j in range(0,drive.level.forks.size(),4):
+				var entrance := drive.level.forks[j]+1
+				check(grid.slots.has(-entrance) and not grid.slots.has(entrance),"Vorzeichen an der Einfahrt")
 	var field := Field.new()
 	field.setup(drive.level,drive.fleet,5,false)
 	positions(field)
