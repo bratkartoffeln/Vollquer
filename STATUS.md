@@ -204,6 +204,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.111 · Steigungen und Landungen am Gegenhang](reports/0.0.111/README.md) berücksichtigt die Längs- und Querneigung bei der Fahrt auf gewöhnlichen Straßen. Spieler und Gegner können nach einer Kuppe schon im Steigflug wieder aufsetzen. In Brasilien entfiel dadurch eine fehlerhafte Rücksetzung.
 
+[0.0.112 · Absprung und erster Bodenkontakt](reports/0.0.112/README.md) korrigiert die Fallrate an der Schanzenkante und den ersten Flugschritt. Bei sechs Fahrten mit dem Schulbus in Kanada stimmen Landung oder Absturz mit der Windows-Fassung überein. Ein künstlicher Grenzfall in der Karibik hängt weiter vom Physiktakt ab.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

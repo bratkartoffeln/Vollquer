@@ -14,7 +14,7 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 	var landing := drive.level.landings[k]
 	var direction := (landing-lip).slide(Vector3.UP).normalized()
 	var aim := direction.rotated(Vector3.UP,angle)
-	var approach := lip-aim*(8 if (speed==43 or speed==50) and angle==0 else 4)
+	var approach := lip-aim*(8 if (gas or speed==43) and angle==0 else 4)
 	var ray := PhysicsRayQueryParameters3D.create(approach+Vector3.UP*4,approach-Vector3.UP*4,1)
 	var hit := car.get_world_3d().direct_space_state.intersect_ray(ray)
 	var name := "%s %d Modell %d Spiegel %s Tempo %s Winkel %s" % [Level.FILES[drive.index],k,slot,mirror,speed,angle]
@@ -43,6 +43,11 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 		return 0
 	if not drive.level.contact_ids.is_empty():
 		check(drive.upper_deck,"Obere Fahrbahn "+name)
+	# The first frozen frame already includes a full tick of free travel
+	# plus the part of the preceding tick beyond the sampled launch.
+	var dt := 1.0/Engine.physics_ticks_per_second
+	check(drive.elapsed_time>=dt-1e-8 and drive.elapsed_time<2*dt+1e-8,"Flugzeit am Übergang "+name)
+	check((car.position-drive.takeoff).slide(Vector3.UP).length()>0.05,"Vortrieb beim Abheben "+name)
 	var phase := car.systems.classic_turbo.phase
 	var ticks := 0
 	var refill := car.systems.refill_rate*car.systems.factor(3)/Drive.Systems.Turbo.RATE
@@ -58,17 +63,21 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 		ticks += 1
 		# Compare the interpolated trajectory against discrete 72 Hz steps
 		# before Jolt starts moving the car on the ground again.
-		if drive.jump>=0 and not sampled and is_equal_approx(drive.elapsed_time,0.25):
+		if drive.jump>=0 and not sampled and drive.elapsed_time>=0.25-1e-8:
 			sampled = true
 			for i in 18:
 				down += 0.2
 				height -= down*0.021
+			var extra := maxf(0,drive.elapsed_time*72-18)
+			check(extra<1,"Zeitpunkt der Flugmessung "+name)
+			height -= (down+0.1*(1+extra))*extra*0.021
 			var offset := Vector3.ZERO
-			for i in range(1,19):
+			for i in range(1,20):
+				var fraction := extra if i==19 else 1.0
 				var front := Vector3.FORWARD.rotated(Vector3.UP,car.flight.yaw+car.flight.spin*i/72.0)
 				var grade := front*tan(car.flight.pitch+0.01*i)+Vector3(front.z,0,front.x)*tan(car.flight.bank)
-				offset.x += drive.flight_velocity.x*cos(atan(grade.x))*21.76*0.045/72
-				offset.z += drive.flight_velocity.z*cos(atan(grade.z))*21.76*0.045/72
+				offset.x += drive.flight_velocity.x*cos(atan(grade.x))*21.76*0.045/72*fraction
+				offset.z += drive.flight_velocity.z*cos(atan(grade.z))*21.76*0.045/72*fraction
 			check(absf(car.position.y-height)<0.001,"Fallhöhe "+name)
 			if drive.flight_hits==0:
 				check((car.position-drive.takeoff).slide(Vector3.UP).distance_to(offset)<0.001,"Flugweite "+name)
@@ -81,31 +90,40 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 	var delta := car.position-drive.takeoff
 	var distance := delta.slide(Vector3.UP).length()
 	check(sampled,"Flugphase "+name)
-	var cycles := floori(phase+ticks*Drive.Systems.Turbo.RATE/120+1e-8)
+	# Systems.power advances by one fixed race tick per input.
+	var cycles := floori(phase+ticks*Drive.Systems.Turbo.RATE/Drive.Systems.HZ+1e-8)
 	var expected := minf(100,charge+cycles*refill)
 	check(is_equal_approx(car.systems.energy,expected),"Turbo lädt im Flug "+name)
 	check(car.gear==car.handling.gear and car.gear in [1,2],"Fluggang "+name)
 	# At the two short uphill approaches the original can still hit
 	# the cliff around 40 m/s. A short attempt must end in one recovery.
 	var narrow := (drive.index==4 and k==0) or (drive.index==5 and k==1)
+	if gas and not high and drive.index==2 and k==1 and speed==42.9:
+		check(car.systems.wreck_reason=="Ins Wasser gefallen","Knapp vor der Landekante "+name)
 	if speed==43 and angle==0 and not miss:
-		runs += 1
+		if Engine.physics_ticks_per_second==120:
+			runs += 1
 		# A synthetic start eight metres from the lip in LO gives the
 		# Coop negative engine pull. Compare with a discrete 72 Hz run.
-		# The reflected beach approach just clears the water.
+		# At the beach the 72 Hz run only clears the reflected edge.
+		# At 120 Hz the motor brakes a little less and both clear it.
 		if gas and not high and slot==0 and (drive.index==1 or (drive.index==2 and k==1)):
 			var desert := drive.index==1
 			var expected_speed := 37.389 if desert else 37.493
 			var expected_drop := -2.817 if desert else (-2.808 if mirror else -2.401)
 			check(absf(drive.flight_velocity.length()-expected_speed)<0.25,"Abhebetempo "+name)
 			check(absf(initial_drop-expected_drop)<0.2,"Fallrate beim Absprung "+name)
-			miss = desert or not mirror
+			miss = desert or (not mirror and Engine.physics_ticks_per_second==72)
+			if not desert and not mirror:
+				var target := 37.472 if Engine.physics_ticks_per_second==72 else 37.697
+				check(absf(drive.flight_velocity.length()-target)<0.05,"Tempo an der Wasserkante "+name)
 			if miss:
 				var reason := "Am Felsen abgestürzt" if desert else "Ins Wasser gefallen"
 				check(car.systems.wreck_reason==reason,"Aufprallort "+name)
 		if miss or (car.systems.landings==before and (coasting or (narrow and car.systems.wreck_reason=="Am Felsen abgestürzt"))):
 			check(not car.systems.wreck_reason.is_empty() or drive.flight_hits>0,"Aufprall vor dem Rücksetzen "+name)
-			short_jumps += 1
+			if Engine.physics_ticks_per_second==120:
+				short_jumps += 1
 			miss = true
 			print("Zu kurz | ",name," | ",car.systems.wreck_reason)
 	if miss:
@@ -251,6 +269,19 @@ func run() -> void:
 			if i==2:
 				drive.spawn(3)
 				await physics_frame
+				if not coasting:
+					if not mirror:
+						await trial(1,0,mirror,42.9,0.0,true,true)
+					# Finish the current batch of physics steps before changing
+					# the clock. At 15 fps it may still contain seven old steps.
+					var rate := Engine.physics_ticks_per_second
+					await process_frame
+					Engine.physics_ticks_per_second = 72
+					await physics_frame
+					await trial(1,0,mirror,43.0,0.0,false,true)
+					await process_frame
+					Engine.physics_ticks_per_second = rate
+					await physics_frame
 				await trial(1,0,mirror,43.0,0.0,true)
 				# Both outer edges of the crossed ramps guide an oblique jump.
 				for k in 2:
