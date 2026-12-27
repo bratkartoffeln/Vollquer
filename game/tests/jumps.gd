@@ -238,6 +238,52 @@ func comparisons() -> void:
 	await reference(5,5,Vector3(77.562832,15.934666,-86.157083),-1.442403,0.098642,-0.042747,
 		Vector3(36.117649,0,29.54679),35,Vector2(16.816504,13.877879),"")
 
+# Drive the bus off the second ramp on Cape Thor. Vary only the line
+# and the start time, so both contacts happen during normal flight.
+func volcano(mirror: bool, clock: int, ball: int) -> void:
+	var car := drive.car
+	var lip := drive.level.lips[1]
+	var aim := (drive.level.landings[1]-lip).slide(Vector3.UP).normalized()
+	var approach := lip-aim*8
+	if ball==0:
+		approach += aim.cross(Vector3.UP)*(-2.5 if mirror else 2.5)
+	var ray := PhysicsRayQueryParameters3D.create(approach+Vector3.UP*4,approach-Vector3.UP*4,1)
+	var hit := car.get_world_3d().direct_space_state.intersect_ray(ray)
+	check(not hit.is_empty(),"Anfahrt am Vulkan")
+	if hit.is_empty():
+		return
+	drive.restore()
+	drive.level.clock = clock/36.0
+	drive.place_on_road(hit.position,hit.normal,atan2(-aim.x,-aim.z),50)
+	car.handling.gear = 2
+	car.systems.shield_until = 0
+	var rocks := drive.level.actors.filter(func(a): return a.kind==300)
+	var before := [rocks[0].hits,rocks[1].hits]
+	var crashes := car.systems.explosions
+	var landings := car.systems.landings
+	pedals(1,0,0)
+	var airborne := false
+	for tick in 160:
+		await physics_frame
+		if drive.jump==1:
+			airborne = true
+			pedals(0,0,0)
+		elif airborne:
+			break
+	pedals(0,0,0)
+	check(airborne and drive.jump<0 and not drive.flipping,"Vulkansprung ohne Geysir-Salto")
+	for i in 2:
+		check(rocks[i].hits-before[i]==int(i==ball),"Kontakt mit Vulkankugel %d" % i)
+	if ball<0:
+		check(car.systems.landings==landings+1 and car.systems.explosions==crashes,"Freie Landung über dem Krater")
+		return
+	check(car.systems.explosions==crashes+1 and drive.returning!=null,"Explosion im Flug")
+	for tick in 480:
+		await physics_frame
+		if not drive.returning and car.visible and car.contacts>=2:
+			break
+	check(not drive.returning and car.visible and car.contacts>=2,"Rückkehr nach Vulkantreffer")
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	coasting = "--coast" in args
@@ -292,6 +338,13 @@ func run() -> void:
 						check(drive.flight_hits>0,"Fangbande über dem Wasser")
 			if i==0 and folder.is_empty():
 				await waterfall(mirror)
+			if i==5 and folder.is_empty() and not coasting:
+				drive.weather.enabled = true
+				drive.spawn(8)
+				await physics_frame
+				await volcano(mirror,10,-1)
+				await volcano(mirror,31,0)
+				await volcano(mirror,31,1)
 		if runs:
 			print(Level.FILES[i]," | 43 m/s insgesamt ",runs," | zu kurz ",short_jumps)
 	if folder.is_empty():

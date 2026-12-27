@@ -319,6 +319,7 @@ var phase := 0.0
 var pull := 0.0
 var previous_speed := NAN
 var half_speed := NAN
+var command_speed := 0.0
 var launch_kick := 0.0
 var previous_rear := Vector3.INF
 
@@ -341,6 +342,7 @@ func reset() -> void:
 	pull = 0
 	previous_speed = NAN
 	half_speed = NAN
+	command_speed = 0.0
 	launch_kick = 0
 	previous_rear = Vector3.INF
 
@@ -375,6 +377,8 @@ func advance(dt: float, speed: float, gas: float, upright := true, turbo: Turbo 
 		if is_finite(half_speed):
 			speed = half_speed
 			half_speed = NAN
+		# 0x44276f and 0x44224a both read body +0x98.
+		command_speed = speed
 		# The recorded force still uses the previous gear on a shift.
 		var high := gear==2
 		if gas<0:
