@@ -398,7 +398,7 @@ func airborne_controls() -> void:
 	pedals(0,0,0)
 	check(drive.jump==0 and drive.flight_velocity==velocity and is_equal_approx(car.flight.spin,-0.000127),
 		"Kein Antrieb oder Einlenken in der Luft")
-	check(is_equal_approx(s.energy,1.6) and absf(motor.pull+29.61)<0.02 and motor.pending_angle>0,
+	check(is_equal_approx(s.energy,1.6) and absf(motor.pull+29.61)<0.02 and motor.lock_angle>0,
 		"Nachladen, Motorbremse und Lenkwunsch vor der Landung")
 	print("Wasserfall | Restladung ",s.energy," | Motor ",motor.pull," | Tempo ",drive.flight_velocity.length())
 
@@ -486,7 +486,6 @@ func powered_bus(i: int) -> void:
 	h.grade = row[3]
 	h.gear = 2
 	h.pull = row[5]
-	h.pending_angle = row[6]
 	h.lock_angle = row[6]
 	h.extra = row[7]
 	h.weak_steps = row[8]
@@ -531,9 +530,13 @@ func powered_bus(i: int) -> void:
 	var targets := [Vector2(-92.837831,-2.942417),Vector2(-91.724118,-4.486221),
 			Vector2(-91.077494,-7.504355),Vector2(-87.890241,-26.760730),
 			Vector2(-56.973047,184.089849),Vector2(-73.460522,198.787451)]
-	var gap := Vector2(car.position.x,car.position.z).distance_to(targets[i])
+	# In the last three runs Windows recorded the actual touchdown.
+	# Jolt has already advanced the unfrozen car by another frame.
+	# The close crossing (i==2) was sampled one step after contact.
+	var at := drive.last_contact if i>=3 else car.position
+	var gap := Vector2(at.x,at.z).distance_to(targets[i])
 	print(name," | Aufprall ",gap," m")
-	check(gap<0.5,name+" Aufprallort")
+	check(gap<0.25,name+" Aufprallort")
 
 func run() -> void:
 	projected_travel()

@@ -33,7 +33,6 @@ var steering_rows := PackedVector3Array()
 var steering_length := 1.0
 var rival_steering := Vector2(40,90)
 var lock_angle := 0.0
-var pending_angle := 0.0
 var wheel_display := 0.0
 
 func set_rival_steering(row: Vector2) -> bool:
@@ -58,10 +57,9 @@ func steer(dt: float, input: float, speed: float, surface: float) -> void:
 	# wheels use their own response, independent of the effective angle.
 	var ticks := floori(phase+dt*Turbo.RATE+1e-8)
 	for i in ticks:
-		# The chassis consumes the previous command before the
-		# input routine prepares the angle for the next pair of steps.
-		lock_angle = pending_angle
-		pending_angle += (target-pending_angle)/delay
+		# 0x444e66 writes the same angle read by the very next
+		# movement at 0x40e615. There is no second input buffer.
+		lock_angle += (target-lock_angle)/delay
 		wheel_display = lerpf(wheel_display,input,0.1)
 
 # Windows 0x40e560. Vertical load affects both the available tyre
@@ -73,9 +71,9 @@ func traction(surface: float) -> float:
 # Resolve gravity in the new heading. Locked wheels oppose the previous
 # direction of motion, rolling tyres cancel slip across the new heading.
 func motion(dt: float, velocity: Vector3, forward: Vector3, spin: float, drive: float,
-		limit: float, locked: bool, surface: float, braking := 1.0) -> Vector3:
+		limit: float, locked: bool, surface: float, braking := 1.0, angle: float = lock_angle) -> Vector3:
 	var desired := velocity.dot(forward.cross(Vector3.UP))*0.2 if locked else \
-			-tan(lock_angle)*velocity.dot(forward)/steering_length
+			-tan(angle)*velocity.dot(forward)/steering_length
 	var change := limit*rows[slot][1]/8000.0*(2 if locked else 3)
 	var yaw := move_toward(spin,desired,dt*change)
 	var nose := forward.rotated(Vector3.UP,yaw*dt)
@@ -333,7 +331,6 @@ func reset() -> void:
 	engine_load = 0
 	dial = 0
 	lock_angle = 0
-	pending_angle = 0
 	wheel_display = 0
 	weak_steps = 0
 	extra = 0

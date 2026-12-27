@@ -30,6 +30,7 @@ var ratings := Vector4.ZERO
 var shell: Node3D
 var slide := 0.0
 var before_velocity: Vector3
+var spin_projection := 0.0
 var road_projection := Vector3.ONE
 var before_spin: Vector3
 var before_position: Vector3
@@ -163,6 +164,7 @@ func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 	global_transform = Transform3D(Basis(Vector3.UP, yaw), at)
 	before_position = at
 	road_projection = Vector3.ONE
+	spin_projection = 0.0
 	spring_time = -1
 	if systems:
 		slide = 0.0
@@ -526,6 +528,7 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	if contacts < 2 and not rear_support:
 		skid_ticks = 0
 		return
+	var prior_angle := handling.lock_angle
 	handling.steer(dt,steering,speed,surface_mean)
 	var support := systems.lateral()*(1.0 if rear_support or flight.grid else contacts/4.0)
 	if systems.tick < systems.grip_until:
@@ -561,9 +564,27 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	update_skid(dt,speed,velocity.dot(forward.cross(Vector3.UP)),not locked and drive>=traction and drive>0,
 			(locked and speed>2) or (gas>0 and backward_slide) or (handbrake and speed< -2))
 	var launched := velocity+forward*handling.launch_kick
-	var target := handling.motion(motor_dt,launched,forward,angular_velocity.y,drive,traction,
-			locked,surface_mean,systems.factor(2))
-	apply_torque(Vector3.UP*inertia.y*(target.y-angular_velocity.y)/dt)
+	# When the rack moves partway through a tick, the old and new
+	# commands have different headings. A mean force alone won't do.
+	var target: Vector3
+	if not locked and prior_angle!=handling.lock_angle:
+		var first := minf(motor_dt,to_sample)
+		target = handling.motion(first,launched,forward,angular_velocity.y,prior_pull*factor,traction,
+				false,surface_mean,1.0,prior_angle)
+		if motor_dt>first+1e-8:
+			var spin := target.y
+			target.y = 0
+			var nose := forward.rotated(Vector3.UP,spin*first)
+			target = handling.motion(motor_dt-first,target,nose,spin,handling.pull*factor,
+					traction,false,surface_mean)
+	else:
+		target = handling.motion(motor_dt,launched,forward,angular_velocity.y,drive,traction,
+				locked,surface_mean,systems.factor(2))
+	# While sliding, the tyres also accelerate yaw continuously.
+	# Use the same end-of-step correction as for travel below.
+	if locked and dt<flight.STEP:
+		spin_projection = 0.5*(flight.STEP/dt-1)*(target.y-angular_velocity.y)
+	apply_torque(Vector3.UP*inertia.y*(target.y+spin_projection-angular_velocity.y)/dt)
 	# 0x40e98c projects the travel after yaw on every slope. Keep the
 	# unprojected speed for the next motor step in _integrate_forces.
 	if handling.grade!=Vector2.ZERO:
@@ -572,10 +593,12 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	# acceleration a, the mean travel speed therefore includes a*h/2.
 	# Restore the difference between h=1/72 and Jolt's shorter tick.
 	# Avoid dividing by a near-zero speed at rest or during reversal.
-	if dt<flight.STEP and not locked and speed>1:
-		var end_speed := target.dot(forward)
-		if end_speed>1:
-			var scale_xz := 1.0+0.5*(flight.STEP/dt-1)*(end_speed-speed)/end_speed
+	if dt<flight.STEP:
+		# Locked wheels slow along the slide, even across the nose.
+		var start_speed := velocity.length() if locked else speed
+		var end_speed := target.slide(Vector3.UP).length() if locked else target.dot(forward)
+		if start_speed>1 and end_speed>1:
+			var scale_xz := 1.0+0.5*(flight.STEP/dt-1)*(end_speed-start_speed)/end_speed
 			road_projection *= Vector3(scale_xz,1,scale_xz)
 	target *= road_projection
 	target.y = 0
@@ -658,6 +681,9 @@ func approach_at(point: Vector3) -> Vector3:
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	# Recover the motor velocity from Jolt's actual displacement speed.
 	# A component stopped by a collision must stay zero.
+	if spin_projection!=0:
+		state.angular_velocity.y -= spin_projection
+		spin_projection = 0
 	if road_projection!=Vector3.ONE:
 		state.linear_velocity /= road_projection
 		road_projection = Vector3.ONE

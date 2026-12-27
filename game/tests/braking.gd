@@ -117,7 +117,6 @@ func manoeuvre(drive: Drive, model: int, marks: Array) -> void:
 		car.angular_velocity = Vector3.DOWN*1.7575611
 		motor.lock_angle = 0.2297173
 		motor.pull = -18.8086355
-	motor.pending_angle = motor.lock_angle
 	pedals(0,1,1)
 	var next := 0
 	var reverse_tick := 0
@@ -135,6 +134,9 @@ func manoeuvre(drive: Drive, model: int, marks: Array) -> void:
 		var angle := absf(rad_to_deg(angle_difference(car.rotation.y,ORIGIN_YAW-r[1])))
 		print("Tick ",tick," | m ",distance," | m/s ",speed," | Grad ",angle," | zurück ",car.reversing)
 		check(distance<0.5 and speed<0.85 and angle<1.5,"Manöver bei Schritt %d" % tick)
+		# Exactly 24 original steps, without rounding to a nearby frame.
+		if tick==40:
+			check(distance<0.001,"Bremsweg mit blockierten Rädern nach einer Drittelsekunde")
 		if not folder.is_empty() and tick==40:
 			capture("bremsen-%d" % model)
 		next += 1
