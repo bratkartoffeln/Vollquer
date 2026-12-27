@@ -26,9 +26,7 @@ class Source:
 			return actor.position
 		# Sample the emitter at the effects tick, not at the later
 		# physics frame that happens to present it.
-		var phase := fmod(motion*actor.frames_per_second,actor.route.size())
-		var i := int(phase)
-		return actor.route[i].lerp(actor.route[mini(i+1,actor.route.size()-1)],phase-i)
+		return actor.route_position(actor.route_phase(motion))
 
 	# 0x42ac79 and following. Draw a new threshold on every attempt.
 	func due(sample: float) -> bool:

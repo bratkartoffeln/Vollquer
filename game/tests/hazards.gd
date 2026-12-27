@@ -4,6 +4,27 @@ const Drive = preload("../tracks/drive.gd")
 const Moving = preload("../tracks/moving.gd")
 var drive: Drive
 
+func check_loop(actor: Moving) -> void:
+	var size := actor.route.size()
+	var source := preload("../tracks/mist.gd").Source.new(actor.kind,actor.rest,actor)
+	for hz: int in [36,120]:
+		var elapsed := 0.0
+		# At 120 Hz some wraps fall between physics steps. Every
+		# third wrap lands on a shared 36 Hz and 120 Hz boundary.
+		var steps := size*hz
+		for i in range(1,steps/12+1):
+			elapsed += 1.0/hz
+			if (i*36)%steps!=0:
+				continue
+			actor.move(elapsed,1.0/hz)
+			check(actor.position==actor.route[0] and source.point(elapsed)==actor.route[0],
+				"Bahnanfang bei %d Hz, Länge %d, Schritt %d" % [hz,size,i])
+	actor.move((size-0.01)/Moving.FPS,0.0)
+	check(actor.position==actor.route[-1],"Kein vorzeitiger Sprung zum Bahnanfang")
+	actor.move((size+0.5)/Moving.FPS,0.0)
+	check(actor.position.is_equal_approx(actor.route[0].lerp(actor.route[1],0.5)),
+		"Interpolation nach dem Umlauf")
+
 func ticks(n: int) -> void:
 	for i in n:
 		await physics_frame
@@ -56,6 +77,7 @@ func run() -> void:
 				check(is_equal_approx(before.length(),(rotation*before).length()),"Starre Drehung")
 			if a.route.size():
 				animated += 1
+				check_loop(a)
 				a.move(1.0,0.0)
 				check(a.position.is_equal_approx(a.route[36]),"36 POS-Schritte pro Sekunde")
 				check(a.route[0].is_equal_approx(a.rest),"Start am PLC-Ursprung")

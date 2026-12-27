@@ -194,6 +194,19 @@ func _support_rock() -> void:
 		# The shader projects the model origin in terrain units.
 		(get_child(0) as MeshInstance3D).position = basis.inverse()*Vector3.UP*rock_offset
 
+# Accumulated physics time can miss a complete POS cycle by a few
+# ulps. At a discontinuous loop that would keep the old endpoint.
+func route_phase(time: float) -> float:
+	var frame := time*frames_per_second
+	var nearest := roundf(frame)
+	if absf(frame-nearest)<0.000001:
+		frame = nearest
+	return fmod(frame,route.size())
+
+func route_position(sample: float) -> Vector3:
+	var i := int(sample)
+	return route[i].lerp(route[mini(i+1,route.size()-1)],sample-i)
+
 func move(time: float, dt: float) -> void:
 	if shared_prop:
 		transform = shared_prop.transform
@@ -204,10 +217,9 @@ func move(time: float, dt: float) -> void:
 			get_child(0).position = shared_prop.get_child(0).position
 		return
 	if not route.is_empty():
-		var phase := fmod(time*frames_per_second,route.size())
+		var phase := route_phase(time)
 		var i := int(phase)
-		var j := mini(i+1,route.size()-1)
-		position = route[i].lerp(route[j],phase-i)
+		position = route_position(phase)
 		# 0x435710 advances the position but uses the departing angle.
 		var a := angles[i-1]
 		var b := angles[i]
