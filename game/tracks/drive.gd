@@ -1098,7 +1098,21 @@ func _advance_course(dt: float, grid: bool) -> void:
 	var motion := race.motion_time()
 	for actor in level.actors:
 		actor.move(motion,dt)
-	weather.advance(car,level.clock,storm_slots)
+	# 0x43410e updates live fragments before 0x434224 emits exhaust
+	# and 0x434232 visits the funnel. Use the same clock during the grid.
+	var next := floori(level.clock*Moving.FPS+0.00001)
+	if next<weather.frame or (weather.replicated and next-weather.frame>weather.mist.LONGEST):
+		# Let Weather bound the work after a large network correction.
+		weather.advance(car,level.clock,storm_slots,motion,trails.show_smoke)
+	for tick in range(weather.frame+1,next+1):
+		var time := tick/Moving.FPS
+		var sample_time := time
+		if grid:
+			sample_time = minf(time,race.grid_motion)
+		elif race.state!=Competition.FREE:
+			sample_time = maxf(race.grid_motion,motion-(level.clock-time))
+		trails.explosions.advance(1.0/Moving.FPS,trails.show_smoke)
+		weather.advance(car,time,storm_slots,sample_time,trails.show_smoke)
 	if weather.replicated:
 		slot = weather.precipitation.section
 	elif race.field and race.focus>0 and race.focus<race.field.racers.size():
@@ -1129,7 +1143,7 @@ func knockout(i: int, point: Vector3) -> void:
 func _finish_course(dt: float) -> void:
 	car.systems.tick += 1
 	_advance_course(dt,false)
-	trails.advance(dt)
+	trails.advance_tracks(dt)
 	if race.moving_rivals():
 		race.field.hazards(level,weather,trails,car.systems.tick)
 	var i := race.focus
@@ -1291,7 +1305,7 @@ func _update_drive(dt: float) -> void:
 	_release()
 	_advance_course(dt,false)
 	var vulnerable := car.visible and not returning and not flipping and not snow and s.tick >= s.shield_until
-	trails.advance(dt)
+	trails.advance_tracks(dt)
 	if vulnerable and jump<0 and weather.hit(car.transform.translated_local(Vector3.DOWN*car.height),footprint):
 		weather.struck += 1
 		_strike()

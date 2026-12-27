@@ -19,8 +19,16 @@ class Source:
 		origin = point
 		actor = moving
 
-	func point() -> Vector3:
-		return actor.position if actor else origin
+	func point(motion := NAN) -> Vector3:
+		if not actor:
+			return origin
+		if not is_finite(motion) or actor.route.is_empty():
+			return actor.position
+		# Sample the emitter at the effects tick, not at the later
+		# physics frame that happens to present it.
+		var phase := fmod(motion*actor.frames_per_second,actor.route.size())
+		var i := int(phase)
+		return actor.route[i].lerp(actor.route[mini(i+1,actor.route.size()-1)],phase-i)
 
 	# 0x42ac79 and following. Draw a new threshold on every attempt.
 	func due(sample: float) -> bool:
@@ -107,14 +115,18 @@ func setup(level: Level) -> void:
 		if id in [351,353,358,359]:
 			sources.append(Source.new(id,level.sources[i]))
 	for actor in level.actors:
-		if actor.kind in [302,304,351]:
+		if actor.kind in [304,351]:
+			sources.append(Source.new(actor.kind,actor.rest,actor))
+	# Type 302 is in a separate pass after all regular PLC emitters.
+	for actor in level.actors:
+		if actor.kind==302:
 			sources.append(Source.new(actor.kind,actor.rest,actor))
 
 # Draw in Windows order. Random.fixed truncates signed velocities
 # toward zero. Offsets added before truncating a map coordinate use floor.
-func emit(source: Source) -> Puff:
+func emit(source: Source, motion := NAN) -> Puff:
 	var puff := Puff.new(source.kind)
-	puff.origin = source.point()
+	puff.origin = source.point(motion)
 	match source.kind:
 		302:
 			puff.offset = Vector3i(int(random.sample()*150)-75,0,int(random.sample()*150)-75)*1024
@@ -171,7 +183,7 @@ func lightning(at: Vector3, rise: int) -> void:
 	puff.rate = 153
 	clouds.append(puff)
 
-func advance(first: int, last: int, driver: Vector3, enabled: bool) -> void:
+func advance(first: int, last: int, driver: Vector3, enabled: bool, motion := NAN, smoke := true) -> void:
 	if sources.is_empty() and clouds.is_empty():
 		return
 	if last<first or last-first>LONGEST:
@@ -186,14 +198,17 @@ func advance(first: int, last: int, driver: Vector3, enabled: bool) -> void:
 		for source in sources:
 			if source.actor and (not source.actor.visible or not enabled):
 				continue
+			# 0x42ac56 and 0x42aeaa skip even the counter and RNG draw.
+			if not smoke and source.kind in [304,351]:
+				continue
 			if source.due(random.sample()):
-				var cloud := emit(source)
+				var cloud := emit(source,motion)
 				# 0x434360 checks a square around the driver, irrespective of height.
 				var d := cloud.point()-driver
 				if absf(d.x)<REACH and absf(d.z)<REACH and clouds.size()<CAPACITY:
 					clouds.append(cloud)
 			if source.kind==302:
-				_whirlwind(source.point())
+				_whirlwind(source.point(motion))
 
 func obscured(at: Vector3) -> bool:
 	for puff in clouds:

@@ -276,7 +276,7 @@ func hit(pose: Transform3D, box: AABB) -> bool:
 			return true
 	return false
 
-func advance(car: Car, clock: float, sections: PackedInt32Array) -> void:
+func advance(car: Car, clock: float, sections: PackedInt32Array, motion := NAN, smoke := true) -> void:
 	var next := floori(clock*Moving.FPS+0.00001)
 	if next==frame:
 		return
@@ -285,7 +285,7 @@ func advance(car: Car, clock: float, sections: PackedInt32Array) -> void:
 		_smoke(next)
 	frame = next
 	if not bolt or next<first or not enabled:
-		mist.advance(first,next,car.position,enabled)
+		mist.advance(first,next,car.position,enabled,motion,smoke)
 	if not bolt:
 		return
 	if not enabled or next<first:
@@ -302,7 +302,7 @@ func advance(car: Car, clock: float, sections: PackedInt32Array) -> void:
 		mist.clear()
 		marks.clear()
 	for tick in range(first,next):
-		mist.advance(tick,tick+1,car.position,true)
+		mist.advance(tick,tick+1,car.position,true,motion,smoke)
 		for i in range(marks.size()-1,-1,-1):
 			marks[i].w += 1
 			if marks[i].w>=MARK_FRAMES:
