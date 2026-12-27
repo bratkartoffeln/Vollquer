@@ -703,12 +703,15 @@ func _advance_flight(dt: float) -> void:
 		var normal: Vector3 = road.normal
 		car.position = road.position
 		car.global_basis = Flight.landing_basis(yaw,normal)
-		car.position.y += car.height/normal.y
+		car.position.y += car.height if car.handling and car.flight.landed_on_grid else car.height/normal.y
 		car.freeze = false
 		car.linear_velocity = flight_velocity*(TRAVEL if car.handling else 1.0)
 		if car.handling:
 			var nose := NAN if flipping else car.flight.nose_at(steps)
-			car.flight.touchdown(car.position.y,drop+GRAVITY*steps,nose)
+			car.flight.touchdown(car.position.y,drop+GRAVITY*steps,nose,car.flight.landed_on_grid)
+			car.handling.road_phase = 1.0
+			if is_finite(nose):
+				car.handling.grade = Vector2(nose,car.flight.bank)
 			car.linear_velocity.y = -car.flight.bounce_rate*UNIT/STEP
 		else:
 			# The regular suspension already supplies its own rebound.
@@ -905,6 +908,12 @@ func _release() -> void:
 	pressed(car.position,true)
 
 func _rail(dt: float) -> void:
+	# The flight already checked barriers up to the landing point.
+	if car.flight.landing_remainder>=0:
+		dt = car.flight.landing_remainder
+		car.flight.landing_remainder = -1
+		if dt<=1e-8:
+			return
 	# The road probes use a world-vertical offset even on a banked road.
 	var road := car.position-Vector3.UP*car.height
 	var yaw := atan2(car.basis.z.x,car.basis.z.z)
@@ -1012,7 +1021,7 @@ func _run_out(dt: float) -> void:
 	var s := car.systems
 	_finish_course(dt)
 	if jump>=0:
-		_fly(dt)
+		_physics_flight(dt)
 		return
 	if car.contacts>=2:
 		last_contact = car.position-car.basis.y*car.height
@@ -1189,7 +1198,7 @@ func _physics_process(dt: float) -> void:
 		if jump >= 0:
 			_drive_flight(dt)
 			return
-	elif car.handling:
+	elif car.handling and car.flight.landing_remainder<0:
 		car.flight.reset_hill()
 	if car.handling and not car.freeze:
 		_rail(dt)
@@ -1202,9 +1211,17 @@ func _physics_process(dt: float) -> void:
 # tick. Once frozen, the car must travel the next tick in flight.
 func _drive_flight(dt: float) -> void:
 	# Motor and turbo keep their 36 Hz clock even during a strike.
+	var frame: Frame
 	if car.handling:
-		_drive_input(dt,false)
+		frame = _drive_input(dt,false)
+	_physics_flight(dt,frame)
+
+func _physics_flight(dt: float, frame: Frame = null) -> void:
+	var end := elapsed_time+dt
 	_fly(dt)
+	if jump<0 and car.handling and not car.freeze and air==0 and not car.systems.wrecked:
+		var locked := frame!=null and (frame.handbrake or (frame.brake>0.5 and not car.reversing))
+		car.finish_landing(dt,maxf(0,end-elapsed_time),locked)
 
 func _drive_input(dt: float, grounded: bool) -> Frame:
 	var s := car.systems

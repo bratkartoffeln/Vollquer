@@ -399,7 +399,8 @@ func player_jump(model: int, from: Vector3, flight: Flight, landing := Vector3.I
 		check(delta<2 and drive.flight_hits>0,"Landepunkt nach Flugkontakt mit 120 Hz")
 	check(drive.jump<0 and not car.freeze and car.systems.landings==int(not crest)
 			and car.systems.wreck_reason.is_empty(),"Spieler landet")
-	var point := car.position-Vector3.UP*car.height/car.basis.y.y
+	var offset := car.height if car.flight.landed_on_grid else car.height/car.basis.y.y
+	var point := car.position-Vector3.UP*offset
 	drive.spawn(previous)
 	drive.car.hide()
 	drive.car.freeze = true

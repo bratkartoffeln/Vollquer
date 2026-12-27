@@ -142,10 +142,11 @@ func _advance_flight(level: Level, node: Node3D, dt: float) -> int:
 
 func rejoin(node: Node3D, pose: Transform3D, yaw_offset := 0.0) -> void:
 	var landed := jump>=0
+	var sampled := landed_on_grid
 	var nose := nose_at(elapsed/STEP) if landed and not somersault else NAN
 	clear(landed)
 	if landed:
-		touchdown(node.position.y,drop+GRAVITY*elapsed/STEP,nose)
+		touchdown(node.position.y,drop+GRAVITY*elapsed/STEP,nose,sampled)
 	offset = node.position-pose.origin
 	facing = node.basis.rotated(Vector3.UP,-yaw_offset)
 	recovery = 1

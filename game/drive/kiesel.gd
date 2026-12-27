@@ -37,6 +37,7 @@ var desired_rate := 0.0
 var spin_projection := 0.0
 var road_projection := Vector3.ONE
 var travel_correction := Vector3.ZERO
+var landing_velocity := Vector3.INF
 var boundary_motion := Vector3.INF
 var boundary_yaw := 0.0
 var rail_drive := 0.0
@@ -177,6 +178,7 @@ func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 	boundary_motion = Vector3.INF
 	road_projection = Vector3.ONE
 	travel_correction = Vector3.ZERO
+	landing_velocity = Vector3.INF
 	ride_rate = NAN
 	desired_yaw = NAN
 	spin_projection = 0.0
@@ -446,7 +448,9 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 		else:
 			wheel.last_collider = null
 		wheel.process_suspension(0,dt)
-	var riding := supported and is_finite(flight.hill_ground)
+	# On the first tick after landing, the grid already supports the
+	# chassis even though the wheel rays have not yet been refreshed.
+	var riding := is_finite(flight.hill_ground) and (supported or flight.landed_on_grid)
 	var ride := NAN
 	if flight.grid and contacts>=2:
 		var heading := atan2(global_basis.z.x,global_basis.z.z)
@@ -674,6 +678,48 @@ func _travel_offset(start: Vector3, target: Vector3, forward: Vector3, locked: b
 		return (target.slide(Vector3.UP)-start)*(0.5*(flight.STEP/dt-1))
 	return Vector3.ZERO
 
+# The flight solver has already moved the car up to touchdown. Jolt
+# still integrates a full tick, so only give it the remaining travel.
+func finish_landing(dt: float, remaining: float, locked: bool) -> void:
+	flight.landing_remainder = remaining
+	before_position = position
+	before_velocity = linear_velocity
+	before_spin = angular_velocity
+	boundary_motion = Vector3.INF
+	var yaw := atan2(basis.z.x,basis.z.z)
+	var spin := angular_velocity.y
+	var travel := Vector3.ZERO
+	landing_velocity = linear_velocity
+	if remaining>1e-8:
+		var forward := Vector3.FORWARD.rotated(Vector3.UP,yaw)
+		var velocity := linear_velocity.slide(Vector3.UP)/Handling.TRAVEL
+		var road := position-Vector3.UP*height
+		if flight.grid:
+			flight.tyres(handling,road,yaw,velocity.dot(forward),remaining)
+			surface_mean = handling.road_mean
+			rear_surface = handling.rear_code
+		var traction := handling.traction(surface_mean)*systems.lateral()
+		var result := handling.motion(remaining,velocity,forward,spin,handling.pull*systems.factor(0),
+				traction,locked,surface_mean,systems.factor(2))
+		spin = result.y
+		result.y = 0
+		yaw += handling.yaw_travel
+		var projected := flight.projection(forward.rotated(Vector3.UP,handling.yaw_travel),handling.grade)
+		travel = (result+_travel_offset(velocity,result,forward,locked,remaining))*Handling.TRAVEL*projected*remaining
+		landing_velocity = result*Handling.TRAVEL+Vector3.UP*linear_velocity.y
+		travel.y = linear_velocity.y*remaining
+		if flight.bounce_time>=0:
+			travel.y = flight.bounce(position.y,remaining)-position.y
+		elif flight.landed_on_grid:
+			var ride := flight.ride_height(true,handling.road_phase,road.y)
+			if is_finite(ride):
+				travel.y = ride-road.y
+				landing_velocity.y = -flight.hill_rate*flight.UNIT/flight.STEP
+	linear_velocity = travel/dt-current_gravity*dt
+	angular_velocity = Vector3.UP*angle_difference(atan2(basis.z.x,basis.z.z),yaw)/dt
+	desired_rate = spin
+	desired_yaw = yaw
+
 func resume_after_rail(velocity: Vector3, spin: float, dt: float) -> void:
 	# Restart lateral grip from the reflected velocity. Jolt already
 	# integrated the vertical suspension over the whole tick.
@@ -763,6 +809,10 @@ func approach_at(point: Vector3) -> Vector3:
 	return before_velocity+before_spin.cross(point-before_position)
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	if landing_velocity.is_finite():
+		if state.get_contact_count()==0:
+			state.linear_velocity = landing_velocity
+		landing_velocity = Vector3.INF
 	# A suspension correction must not become a launch impulse at an edge.
 	if is_finite(ride_rate):
 		if state.get_contact_count()==0:

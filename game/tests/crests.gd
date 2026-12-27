@@ -142,7 +142,7 @@ func trial(slot: int, distance: float, boost_at := 0.0) -> void:
 	if turbo:
 		check(car.systems.launches==1,name+" Turbo")
 		check(hills>0 and returned,"Mit Turbo über die Kuppe und wieder landen")
-		if boost_at==101:
+		if boost_at==106:
 			check(hill_hits>0,"An der Bande im Flug abprallen")
 		else:
 			check(car.systems.impacts>0,"Bandenkontakt auf der Fahrbahn")
@@ -217,7 +217,73 @@ func suspension() -> void:
 		for row: Dictionary in BRIDGE:
 			await bridge_approach(hz,row)
 		await sideways_crest(hz)
+		await spinning_landing(hz,0)
+		if hz==120:
+			for skip in [1,2]:
+				await spinning_landing(hz,skip)
 	Engine.physics_ticks_per_second = original
+
+# Independent restart at the next Windows sample after the Enforcer
+# hit. Ground acceleration in the recording reaches the tyre limit.
+# Offset the first Jolt frame to test all three landing phases at 120 Hz.
+func spinning_landing(hz: int, skip: int) -> void:
+	drive.spawn(8)
+	await physics_frame
+	drive.restore()
+	var car := drive.car
+	var point := Vector3(12.695653,2.219345,-193.929755)
+	var yaw := 0.56488353
+	var sensor := car.flight
+	var motor := car.handling
+	drive.takeoff = point+Vector3.UP*car.height
+	car.reset_at(drive.takeoff,25.148682/3.6,yaw)
+	motor.select_class(2)
+	motor.gear = 2
+	motor.pull = 50
+	motor.grade = Vector2(-0.10878,-0.22116132)
+	sensor.hill_ground = point.y-0.53687
+	sensor.next_footprint_kmh = 25.148682
+	sensor.start(yaw,3.837068745,-0.03878028,-0.22116132,true)
+	drive.drop = 1.66001795
+	drive._depart(Drive.Flight.CREST,Vector3(-10.030495,0,-2.379867))
+	drive._fly(Drive.STEP*skip)
+	await landing_checks(hz,skip,true)
+
+func landing_checks(hz: int, skip: int, isolated: bool) -> void:
+	var car := drive.car
+	var sensor := car.flight
+	var motor := car.handling
+	var tolerance := 0.001 if isolated or hz==72 else 0.02
+	pedals(1,0,0)
+	var landing := Vector3(11.071678,1.545508,-194.313026)
+	var next := Vector3(10.08336,1.464556,-194.50941)
+	var previous := car.position-Vector3.UP*car.height
+	for tick in range(1,ceili((18-skip)*hz/72.0)+1):
+		await physics_frame
+		var step := skip+tick*72.0/hz
+		var at := car.position-Vector3.UP*car.height
+		if step<12:
+			check(drive.jump==Drive.Flight.CREST,"Flug bis zum zwölften Schritt")
+		elif step<12+72.0/hz-0.0001:
+			var rest := (step-12)*Drive.STEP
+			check(drive.jump<0 and drive.last_contact.distance_to(landing)<tolerance,"Aufsetzpunkt nach Fahrzeugtreffer")
+			check(absf(sensor.landing_remainder-rest)<0.00001,"Restzeit nach dem Bodenkontakt")
+			check(absf(sensor.bounce_rate-2.030009)<0.0001,"Halbierte Fallrate bei weicher Landung")
+			check(absf(car.before_spin.y-3.837069)<tolerance,"Drehrate am Aufsetzpunkt")
+			check((at-drive.last_contact).length()<=11*rest+0.001,"Keine doppelte Fahrt beim Aufsetzen")
+			if skip==0:
+				check(absf(car.rotation.y-1.204395)<tolerance,"Keine doppelte Drehung")
+				check(motor.grade.distance_to(Vector2(0.08122,-0.221161))<tolerance,"Neigung am Aufsetzpunkt")
+		else:
+			check(car.contacts==4 and drive.jump<0,"Bodenkontakt nach dem Seitentreffer")
+		if step>=18:
+			var measured := at.lerp(previous,(step-18)*hz/72.0)
+			var error := measured.distance_to(next)
+			print("Nach der Landung | ",hz," Hz | isoliert ",isolated," | Versatz ",skip," | Abstand ",error," m")
+			var limit := (0.0001 if hz==72 else 0.002) if isolated else tolerance
+			check(error<limit,"Sechs Schritte mit Bodenhaftung")
+		previous = at
+	pedals(0,0,0)
 
 # Section 18, immediately after the first rail contact. Gear and pedal
 # are inferred from the speed changes before the car-to-car impact.
@@ -277,7 +343,16 @@ func sideways_crest(hz: int) -> void:
 	var turn := absf(bus.spin-3.837069)
 	print("Treffer im Flug | ",hz," Hz | m/s ",after," | rad/s ",turn)
 	check(after<0.10 and turn<0.05,"Geschwindigkeit und Drehung nach Fahrzeugkontakt")
-	pedals(0,0,0)
+	# Apply the resolved impulse as in competition.gd. Keep the actual
+	# trajectory through landing, including any error from the approach.
+	var before := car.position
+	car.position = bus.pose.origin+Vector3.UP*car.height
+	drive.flight_path += car.position-before
+	drive.flight_velocity = bus.velocity.slide(Vector3.UP)/Drive.TRAVEL
+	car.flight.redirect(bus.spin,drive.elapsed_time)
+	drive._fly(Drive.STEP)
+	car.handling.pull = 50
+	await landing_checks(hz,0,false)
 
 # Moosejaw Falls, uphill along the rail into section 77. The recorded
 # longitudinal acceleration reaches the tyre limit and the lateral

@@ -221,7 +221,9 @@ func trial(row: Array, mirror: bool, airborne := false) -> void:
 		check(drive.flight_velocity.distance_to(expected)<(0.005 if airborne else 0.8),"Ablenkung "+name)
 		check(absf(car.flight.spin-target.z)<(0.005 if airborne else 0.06),"Drehung "+name)
 		if row[9]=="":
-			check(absf(car.angular_velocity.y-car.flight.spin)<0.001,"Drehung bei Bodenkontakt "+name)
+			# The tyres can already slow the spin in the rest of the tick.
+			check(absf(car.before_spin.y-car.flight.spin)<0.001,"Drehung bei Bodenkontakt "+name)
+			check(absf(car.angular_velocity.y)<=absf(car.flight.spin)+0.001,"Haftung nach der Landung "+name)
 	var impact_error := Vector2(car.position.x,car.position.z).distance_to(Vector2(sign_x*row[10],row[11]))
 	if airborne:
 		max_air_error = maxf(max_air_error,impact_error)
@@ -238,8 +240,7 @@ func trial(row: Array, mirror: bool, airborne := false) -> void:
 	if row[0]==3 and row[9]=="":
 		await downhill(sign_x,airborne)
 
-# The player resumes Jolt motion immediately on landing. Read the
-# horizontal endpoint of the flight before that extra ground movement.
+# Read the endpoint before the remaining fraction of the ground step.
 func measured_contact(row: Array, ramp: int, label: String) -> void:
 	var car := drive.car
 	var landed: bool = row[9]==""
@@ -275,21 +276,38 @@ func measured_contact(row: Array, ramp: int, label: String) -> void:
 	check(node.position.distance_to(end)<0.001,"Gleicher Aufprall bei 72 und 120 Hz "+label)
 	node.free()
 
-# The Coop lands, bounces down the slope, then makes brief contact again.
-# Windows samples 151..189 contain the two contacts and the peak between.
+# Interpolate the two Jolt frames around the first 72 Hz step on solid
+# ground. The Windows time trial sometimes skips the touchdown itself.
+func first_ground_step() -> Vector3:
+	var time := drive.car.flight.landing_remainder
+	var dt := 1.0/Engine.physics_ticks_per_second
+	while time<Drive.STEP-1e-8:
+		var start := drive.car.position
+		await physics_frame
+		if time+dt>=Drive.STEP-1e-8:
+			return start.lerp(drive.car.position,(Drive.STEP-time)/dt)
+		time += dt
+	return drive.car.position
+
+# The first Windows sample is one step into the bounce (rate -3.81112,
+# preceding road height -7.07682). The second is at contact itself.
 func downhill(sign_x: float, airborne: bool) -> void:
 	var car := drive.car
-	var first := car.position.y
+	var first := await first_ground_step()
+	if airborne:
+		check(absf(first.y-car.height+6.99679)<0.002,"Erste Höhe nach der Landung in Brasilien")
 	var peak := 0.0
 	var lifted := false
 	for tick in range(1,145):
 		await physics_frame
-		peak = maxf(peak,car.position.y-first)
+		peak = maxf(peak,car.position.y-first.y)
 		if drive.jump==Drive.Flight.CREST:
 			lifted = true
 		elif lifted and drive.jump<0:
 			var expected := Vector2(142.94929*sign_x,-118.54506)
-			var error := Vector2(car.position.x,car.position.z).distance_to(expected)
+			var error := Vector2(drive.last_contact.x,drive.last_contact.z).distance_to(expected)
+			if airborne:
+				check(absf(peak+first.y-car.height+6.27439)<0.002,"Scheitelhöhe am Gefälle")
 			check(absf(peak-0.723)<0.05 and absi(tick-128)<=5,"Höhe und Dauer des Rückpralls")
 			check(error<(1.0 if airborne else 0.5),"Zweiter Bodenkontakt in Brasilien")
 			check(absf(car.flight.bounce_rate+2.317776)<0.05,"Zweiter Rückstoß")
@@ -303,13 +321,19 @@ func downhill(sign_x: float, airborne: bool) -> void:
 # Windows samples span twelve 72 Hz steps and a rise of 0.256 m.
 func second_rebound(sign_x: float) -> void:
 	var car := drive.car
-	var start := car.position.y
+	var start := drive.last_contact.y+car.height
+	var fraction := car.flight.landing_remainder*Engine.physics_ticks_per_second
+	var point := car.position
 	var peak := 0.0
 	for tick in 20:
+		var before := car.position
 		await physics_frame
-		peak = maxf(peak,car.position.y-start)
+		# The final frame ends the same fraction past step twelve as
+		# the landing frame did past the second impact.
+		point = car.position.lerp(before,fraction) if tick==19 else car.position
+		peak = maxf(peak,point.y-start)
 	var expected := Vector2(142.753*sign_x,-112.964)
-	var error := Vector2(car.position.x,car.position.z).distance_to(expected)
+	var error := Vector2(point.x,point.z).distance_to(expected)
 	print("Brasilien | zweiter Rückprall ",peak," m | Abstand ",error," m")
 	check(absf(peak-0.256)<0.04 and error<0.7,"Zweiter Rückprall am Gefälle")
 	check(drive.jump==Drive.Flight.CREST and car.systems.landings==1 and not car.systems.wrecked,
@@ -530,10 +554,10 @@ func powered_bus(i: int) -> void:
 	var targets := [Vector2(-92.837831,-2.942417),Vector2(-91.724118,-4.486221),
 			Vector2(-91.077494,-7.504355),Vector2(-87.890241,-26.760730),
 			Vector2(-56.973047,184.089849),Vector2(-73.460522,198.787451)]
-	# In the last three runs Windows recorded the actual touchdown.
-	# Jolt has already advanced the unfrozen car by another frame.
 	# The close crossing (i==2) was sampled one step after contact.
 	var at := drive.last_contact if i>=3 else car.position
+	if i==2:
+		at = await first_ground_step()
 	var gap := Vector2(at.x,at.z).distance_to(targets[i])
 	print(name," | Aufprall ",gap," m")
 	check(gap<0.25,name+" Aufprallort")
