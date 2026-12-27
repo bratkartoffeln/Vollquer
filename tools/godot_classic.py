@@ -172,7 +172,7 @@ def option_data(source):
         raise ValueError("Ungültige Optionsrahmen")
     palette = selection_palette((menu / "Menu.col").read_bytes()[8:], (menu / "Menu.tab").read_bytes())
     result = bytearray(struct.pack("<I", len(info))+info+palette+frame+frame.translate(import_overlay.BLUE_FRAME))
-    for title in ("red_dark", "red_lite", "bluedark", "bluelite"):
+    for title in ("red_dark", "red_lite", "bluedark", "bluelite", "red_grey"):
         font = (menu / (title+".lft")).read_bytes()
         for code in range(33, 127):
             if struct.unpack_from("<i", font, 12+(code-32)*4)[0] < 0:

@@ -3,7 +3,12 @@ extends Control
 const Race = preload("../tracks/competition.gd")
 const Fleet = preload("../tracks/fleet.gd")
 const Showroom = preload("showroom.gd")
-const COURSE_WIDTHS := [177,112,143,117,136,111,149]
+const Art = preload("option_art.gd")
+var course_labels := []
+var course_widths := PackedInt32Array()
+var custom_courses := false
+var course_view := -1
+var course_page: ImageTexture
 enum {HOME, OPTIONS, RECORDS, MODES, MULTI, QUIT, CARS, COURSES, NETWORK}
 var network := false
 var lobby := preload("lan_menu.gd").new()
@@ -98,6 +103,7 @@ void fragment() {
 	visibility_changed.connect(update_preview)
 	clicks.volume_db = -8
 	options.setup(self)
+	setup_courses()
 	var output: TextureRect = $"../../Output"
 	output.texture = get_viewport().get_texture()
 	visibility_changed.connect(func(): output.visible = visible)
@@ -215,7 +221,7 @@ func count() -> int:
 	if page in WIDTHS:
 		return WIDTHS[page].size()
 	if page==COURSES:
-		return COURSE_WIDTHS.size() if free_mode else mini(7,5+race.unlock)
+		return course_widths.size() if free_mode else mini(7,5+race.unlock)
 	return 2
 
 func handle(event: InputEvent) -> void:
@@ -418,15 +424,37 @@ func plate(pic: Texture2D, pos: Vector2, src: Rect2, scale_by := 1.0) -> void:
 		rect = Rect2(rect.get_center()-rect.size*scale_by/2,rect.size*scale_by)
 	draw_texture_rect_region(pic,rect,src)
 
+func setup_courses() -> void:
+	custom_courses = rules.track_names!=PackedStringArray(Fleet.Rules.TRACK_NAMES)
+	course_labels.clear()
+	course_widths.clear()
+	course_view = -1
+	course_page = null
+	for i in rules.track_names.size():
+		var title := Art.name_label(rules.track_names[i])
+		if title.is_empty():
+			title = Fleet.Rules.TRACK_NAMES[i].to_upper()
+		title = options.prefs.art.course_caption(title,i)
+		course_labels.append(title)
+		course_widths.append(options.prefs.art.course_width(title,i))
+
 func draw_selection() -> void:
 	plate(images.front,Vector2.ZERO,Rect2(0,0,320,60))
 	var zoom := SCREEN.size.x/320
 	if page==COURSES:
 		plate(images.course_maps,Vector2(193,78),Minimap.region(row))
 		var index: int = [0,5,11][count()-5]+row
-		plate(images.courses,Vector2.ZERO,Rect2(0,index*200,320,200))
+		if not custom_courses:
+			plate(images.courses,Vector2.ZERO,Rect2(0,index*200,320,200))
+		else:
+			if index!=course_view:
+				var art := options.prefs.art
+				var sheet := art.column(34,51,course_labels,row,false,-1,count())
+				course_page = ImageTexture.create_from_image(art.picture(sheet))
+				course_view = index
+			draw_texture_rect(course_page,SCREEN,false)
 		for i in count():
-			boxes.append(Rect2(SCREEN.position+Vector2(21,59+i*19)*zoom,Vector2(COURSE_WIDTHS[i]+29,19)*zoom))
+			boxes.append(Rect2(SCREEN.position+Vector2(21,59+i*19)*zoom,Vector2(course_widths[i]+29,19)*zoom))
 		return
 	plate(images.ratings,Vector2(67,59),Rect2(0,61*preview.badge(),186,61),preview.badge_scale())
 	plate(images.Car_sel,Vector2(32,122),Rect2(0,0,255,74))

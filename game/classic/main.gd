@@ -13,6 +13,8 @@ func _ready() -> void:
 		front.hide()
 		hud.info = "Bitte das konvertierte Projekt öffnen"
 		return
+	var title := fleet.rules.game_title.strip_edges()
+	get_window().title = title if title else str(ProjectSettings.get_setting("application/config/name"))
 	race.track = starting_track-1
 	race.slot = starting_car-1
 	race.include_loading = true

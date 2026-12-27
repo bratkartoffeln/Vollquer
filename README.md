@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.184 · [Eigene Streckennamen und Rennvorgaben](reports/0.0.184/README.md)** – Die Kurswahl zeigt geänderte Namen in der Originalschrift. Die Rundenvorgabe aus Godot gilt auch nach dem Zurücksetzen.
+
 **0.0.183 · [Windows-Installer für Vollquer Classic](packaging/windows/README.md)** – [Release für Windows x64](https://github.com/bratkartoffeln/Vollquer/releases/tag/0.0.183). Das Setup erzeugt das spielbare Godot-Projekt aus deiner lokalen Windows-Spielkopie. Wähle den Ordner mit `Blei_win.exe`.
 
 **0.0.182 · [Getriebe pro Fahrzeug](reports/0.0.182/README.md)** – Mit **Use Vehicle Gears** nutzt ein Wagen seine eigenen Gangkurven auch im Sechserfeld. **Shift Delay Ticks** bestimmt, wie lange die Automatik vor dem Gangwechsel wartet.
