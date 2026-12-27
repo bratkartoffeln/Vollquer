@@ -208,6 +208,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.113 · Motorkraft und Anfahrt zur Schanze](reports/0.0.113/README.md) gleicht den Zeitpunkt der Motorberechnung für Spieler und Gegner an die Windows-Fassung an. Der Karibik-Test ergibt jetzt bei 72 und 120 Hz denselben Ausgang. Auf der gespiegelten USA-Strecke liegt ein Aufsetzpunkt 1,30 m vom gespiegelten Messwert entfernt.
 
+[0.0.114 · Polizeisirene](reports/0.0.114/README.md) ergänzt beim Enforcer die zweite Stimme mit 22.100 Hz und einer Wiederholung. Der Pegel beider Stimmen zusammen ist auf die bisherige Lautstärke eines Nitroeffekts begrenzt.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

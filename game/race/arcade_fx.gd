@@ -43,8 +43,7 @@ var muted := false:
 				channel.volume_linear = 0
 			for player in impacts:
 				player.stop()
-			for player in specials:
-				player.stop()
+			_stop_all_nitro()
 			boost_sample.stop()
 			gauge.stop()
 			ghost_voice.stop()
@@ -55,6 +54,10 @@ var boost_sample := AudioStreamPlayer.new()
 var gauge := AudioStreamPlayer.new()
 var nitro: Array[AudioStreamWAV] = []
 var specials: Array[AudioStreamPlayer] = []
+const ENFORCER := 3
+const SIREN_GAIN := 0.875
+var siren_clip: AudioStreamPlaylist
+var sirens: Dictionary[int,AudioStreamPlayer] = {}
 var active_nitro := {}
 var vehicle := -1
 var crash_sample: AudioStreamWAV
@@ -203,19 +206,67 @@ func _skid(i: int, surface: int, kmh: float, slipping: bool, dt: float, gain: fl
 		player.stream = clip
 		player.play()
 
+func _stop_nitro(driver: int) -> void:
+	if driver<specials.size():
+		specials[driver].stop()
+	if sirens.has(driver):
+		sirens[driver].stop()
+
+func _stop_all_nitro() -> void:
+	for channel in specials:
+		channel.stop()
+	for channel in sirens.values():
+		channel.stop()
+
+func _nitro_gain(driver: int, gain: float) -> void:
+	# Keep the pair within the same peak budget as the other vehicles.
+	var level := gain*0.65
+	if sirens.has(driver) and sirens[driver].playing:
+		level /= 1.0+SIREN_GAIN
+		sirens[driver].volume_linear = level*SIREN_GAIN
+	if driver<specials.size() and specials[driver].playing:
+		specials[driver].volume_linear = level
+
+func _siren(driver: int, elapsed: float) -> void:
+	# Windows 0x4434cf. 03_siren and 07_cop have identical audio. The
+	# extra voice uses the PAT rate and repeats once, even past boost end.
+	if not siren_clip:
+		# Godot 4.8 playlists ignore the player's pitch_scale.
+		var sample := nitro[ENFORCER].duplicate() as AudioStreamWAV
+		sample.mix_rate = 22100
+		siren_clip = AudioStreamPlaylist.new()
+		siren_clip.shuffle = false
+		siren_clip.loop = false
+		siren_clip.fade_time = 0
+		siren_clip.stream_count = 2
+		for i in 2:
+			siren_clip.set_list_stream(i,sample)
+	if elapsed>=siren_clip.get_length():
+		return
+	if not sirens.has(driver):
+		var channel := AudioStreamPlayer.new()
+		channel.stream = siren_clip
+		add_child(channel)
+		sirens[driver] = channel
+	if not sirens[driver].playing:
+		sirens[driver].play(elapsed)
+
 func play_nitro(driver: int, slot: int, gain: float, elapsed := 0.0) -> void:
 	if muted or gain<=0 or slot<0 or slot>=nitro.size() or not nitro[slot]:
 		return
-	if elapsed>=nitro[slot].get_length():
-		return
-	while specials.size()<=driver:
-		var next := AudioStreamPlayer.new()
-		add_child(next)
-		specials.append(next)
-	var channel := specials[driver]
-	channel.stream = nitro[slot]
-	channel.volume_linear = gain*0.65
-	channel.play(elapsed)
+	if slot==ENFORCER:
+		_siren(driver,elapsed)
+	elif sirens.has(driver):
+		sirens[driver].stop()
+	if elapsed<nitro[slot].get_length():
+		while specials.size()<=driver:
+			var next := AudioStreamPlayer.new()
+			add_child(next)
+			specials.append(next)
+		var channel := specials[driver]
+		channel.stream = nitro[slot]
+		channel.play(elapsed)
+	_nitro_gain(driver,gain)
 
 func motor(fleet: Voice.Fleet, slot: int) -> void:
 	vehicle = slot
@@ -230,8 +281,7 @@ func motor(fleet: Voice.Fleet, slot: int) -> void:
 		old.queue_free()
 	onset_left.resize(1)
 	active_nitro.clear()
-	for channel in specials:
-		channel.stop()
+	_stop_all_nitro()
 	boost_sample.stop()
 	gauge.stop()
 	launches = 0
@@ -285,13 +335,16 @@ func mix_motors(car: Car, field: Field, returning: bool, dt := 1.0/36, target :=
 	var listener := field.cars[focus].position if focus else car.position
 	local_gain = Voice.distance_gain(car.position-listener)
 	var audible := not muted and car.visible and not returning
+	if audible:
+		_nitro_gain(0,local_gain)
+	else:
+		_stop_nitro(0)
 	motors[0].update(car.handling.engine_load if car.handling else 0.0,local_gain if audible else 0.0)
 	for i in range(1,motors.size()):
 		if muted or not field or i<field.first_cpu or i not in field.order or not field.cars[i].visible or field.effects[i].returning:
 			motors[i].update(0,0)
 			skids[i].stop()
-			if i<specials.size():
-				specials[i].stop()
+			_stop_nitro(i)
 			active_nitro.erase(i)
 			if bank and i==focus:
 				_roll(-1,0)
@@ -303,8 +356,7 @@ func mix_motors(car: Car, field: Field, returning: bool, dt := 1.0/36, target :=
 		if not focus and field.first_cpu==2 and is_instance_valid(field.duel_car):
 			gain = maxf(gain,Voice.distance_gain(node.position-field.duel_car.position))
 		var pulse := effect.turbo
-		if i<specials.size() and specials[i].playing:
-			specials[i].volume_linear = gain*0.65
+		_nitro_gain(i,gain)
 		if i==focus:
 			focus_speed = field.bodies[i].velocity.length()
 			focus_boost = pulse

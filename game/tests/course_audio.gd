@@ -9,6 +9,44 @@ var signals := 0
 func count() -> void:
 	signals += 1
 
+func police(fx: Effects) -> void:
+	fx.play_nitro(0,3,1)
+	var first := fx.specials[0]
+	var second := fx.sirens[0]
+	var clip := fx.siren_clip
+	check(first.playing and second.playing and first.stream==fx.nitro[3],"Beide Polizeistimmen")
+	check(not clip.loop and clip.stream_count==2 and absf(clip.get_length()-1.4278)<0.001,"Genau eine Wiederholung")
+	check(is_equal_approx(second.volume_linear,first.volume_linear*0.875),"Sirenenpegel")
+	# Check the rendered signal. Setting pitch_scale on a playlist alone
+	# leaves the two voices identical in Godot 4.8.
+	var a := first.stream.instantiate_playback()
+	var b := clip.instantiate_playback()
+	a.start()
+	b.start()
+	var frames := int(AudioServer.get_mix_rate()*0.1)
+	var primary := a.mix_audio(1,frames)
+	var siren := b.mix_audio(1,frames)
+	check(primary!=siren and fx.nitro[3].mix_rate==22000,"Abweichende Tonhöhe")
+	b.start(0.9)
+	var peak := 0.0
+	for point in b.mix_audio(1,frames):
+		peak = maxf(peak,absf(point.x))
+	check(peak>0.01,"Zweiter Durchlauf hörbar")
+	fx._nitro_gain(0,0.5)
+	check(is_equal_approx(first.volume_linear+second.volume_linear,0.325),"Abstand beider Stimmen")
+	fx.play_nitro(2,3,1,0.9)
+	check(fx.sirens[2].playing and (fx.specials.size()<=2 or not fx.specials[2].playing),"Später Kamerawechsel")
+	fx._stop_nitro(2)
+	check(not fx.sirens[2].playing and second.playing,"Getrennte Sirenen")
+	fx.play_nitro(2,3,1,1.5)
+	check(not fx.sirens[2].playing,"Keine Sirene nach Ablauf")
+	fx.muted = true
+	check(not first.playing and not second.playing,"Beide Polizeistimmen stumm")
+	fx.muted = false
+	fx.play_nitro(0,5,1)
+	check(first.playing and not second.playing and is_equal_approx(first.volume_linear,0.65),"Schulbus ohne Sirene")
+	fx._stop_nitro(0)
+
 func gauge(drive: Drive) -> void:
 	var fx := drive.fx
 	if not fx:
@@ -67,6 +105,7 @@ func gauge(drive: Drive) -> void:
 	check(fx.ghost_voice.playing and is_equal_approx(fx.ghost_voice.volume_linear,35000/65536.0),"Geist")
 	fx.ghost_sound(Vector3.RIGHT*68,true)
 	check(not fx.ghost_voice.playing,"Geist außer Reichweite")
+	police(fx)
 	if not drive.fx:
 		fx.queue_free()
 
