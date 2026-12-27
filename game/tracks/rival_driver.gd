@@ -222,14 +222,14 @@ func engine_step(dt: float, speed: float, backwards := false) -> float:
 	if not backing:
 		reverse_gear = false
 	var pedal := -brake*0.01 if reverse_gear else throttle
-	var drive := motor.advance(dt,speed,pedal,true,turbo,backwards)
+	var drive := motor.advance(dt,speed,pedal,not backwards,turbo)
 	# 0x442178 applies the old gear's force first. 0x44224a releases
 	# the brake at 2 m/s and reapplies it if a shove accelerates the
 	# car forward, even while reverse remains selected.
-	if sample and backing and brake>5 and speed<=2:
+	if sample and backing and brake>5 and not motor.brake_before_reverse():
 		reverse_gear = true
 	if sample or not reverse_gear:
-		locked = brake>50 and (not reverse_gear or speed>2)
+		locked = brake>50 and (not reverse_gear or motor.brake_before_reverse())
 	return drive
 
 # XZ carry velocity in m/s. Y returns spin, with the same sign as Godot yaw.

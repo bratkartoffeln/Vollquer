@@ -16,7 +16,6 @@ const ADVANCED := "Advanced"
 const Systems = preload("../race/systems.gd")
 var systems: Systems
 const Handling = preload("../tracks/handling.gd")
-const REVERSE_SPEED := 2.0
 var handling: Handling
 var road_grip := 1.0
 var surface_mean := 0.0
@@ -249,12 +248,12 @@ func selected_gear() -> int:
 
 # Windows 0x44224a. Automatic reverse stays engaged when both pedals
 # are released. Read the old gear for this sample before selecting the next.
-func select_classic(gas: float, brake: float, speed: float) -> void:
+func select_classic(gas: float, brake: float, brake_first := false) -> void:
 	if handling.manual:
 		reversing = handling.manual_reverse
 	elif gas>0.5:
 		reversing = false
-	elif brake>0.05 and speed<=REVERSE_SPEED:
+	elif brake>0.05 and not brake_first:
 		reversing = true
 	if reversing:
 		handling.gear = 1
@@ -268,15 +267,23 @@ func _front_wheels() -> void:
 
 # The controls and engine sample at 36 Hz in midair too. Do not pass
 # their output to motion() until the tyres have support again.
-func flight_input(dt: float, speed: float, gas: float, brake: float, steer: float, handbrake: bool) -> void:
+func flight_input(dt: float, velocity: Vector3, elapsed: float, gas: float, brake: float,
+		steer: float, handbrake: bool) -> void:
+	var forward := flight.horizontal_forward(elapsed)
+	var speed := velocity.dot(forward)
+	var backwards := handling.rearward(global_position-forward*wheels[2].position.z,forward,speed,flight.reflected)
 	if handling.manual:
-		select_classic(gas,brake,0)
+		select_classic(gas,brake)
 	steering = steer
+	var sample := handling.phase+dt*Handling.Turbo.RATE>=1-1e-8
 	var pedal := gas
 	if reversing:
 		pedal = -gas if handling.manual else -brake
-	handling.advance(dt,speed,0.0 if handbrake else pedal,true,systems.classic_turbo,
-			false,steering,handling.road_mean)
+	handling.advance(dt,speed,0.0 if handbrake else pedal,not backwards,systems.classic_turbo,
+			steering,handling.road_mean)
+	if sample and not handling.manual:
+		automatic_brake = handling.brake_before_reverse()
+		select_classic(gas,brake,automatic_brake)
 	_front_wheels()
 	gear = handling.gear
 	shift_left = handling.requests
@@ -284,13 +291,15 @@ func flight_input(dt: float, speed: float, gas: float, brake: float, steer: floa
 func drive_input(dt: float, gas: float, brake: float, steer: float, handbrake: bool) -> void:
 	if handling:
 		if handling.manual:
-			select_classic(gas,brake,0)
+			select_classic(gas,brake)
 			step(dt,-gas if reversing else gas,brake,steer,handbrake)
 		else:
 			var sample := handling.phase+dt*Handling.Turbo.RATE>=1-1e-8
-			step(dt,-brake if reversing else gas,0.0 if reversing else brake,steer,handbrake)
+			# Keep the brake input available in R. A shove can restore
+			# forward motion before the next 36 Hz command.
+			step(dt,-brake if reversing else gas,brake,steer,handbrake)
 			if sample and contacts>=2:
-				select_classic(gas,brake,handling.command_speed)
+				select_classic(gas,brake,automatic_brake)
 		return
 	var forward := -linear_velocity.dot(global_basis.z)
 	if reversing:
@@ -576,7 +585,7 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	var forward := -global_basis.z.slide(Vector3.UP).normalized()
 	var velocity := linear_velocity.slide(Vector3.UP)/Handling.TRAVEL
 	var speed := velocity.dot(forward)
-	var backwards := handling.rearward(global_position-forward*wheels[2].position.z,forward,speed)
+	var backwards := handling.rearward(global_position-forward*wheels[2].position.z,forward,speed,flight.reflected)
 	var last_surface := surface_mean
 	# The suspension would cancel the release impulse before the wheels
 	# leave the road. Follow the measured arc until we descend onto ground.
@@ -612,7 +621,7 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	elif not flight.grid:
 		handling.grade = Vector2.ZERO
 	var traction := handling.traction(surface_mean)*support
-	var stopping := handling.manual or gas<=0.5 or automatic_brake
+	var stopping := handling.manual or (not reversing and gas<=0.5) or automatic_brake
 	var locked := (brake>0.5 and stopping) or handbrake
 	driving_forward = gas>0 and (brake==0 or not stopping) and not handbrake
 	# 0x442178 updates engine force before 0x442e00 locks the wheels.
@@ -621,13 +630,13 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	var turbo := systems.classic_turbo if systems.boosting else null
 	var prior_pull := handling.pull
 	var to_sample := (1-handling.phase)/Handling.Turbo.RATE
-	handling.advance(dt,speed,throttle,global_basis.y.y>0,turbo,backwards,steering,surface_mean)
+	handling.advance(dt,speed,throttle,not backwards,turbo,steering,surface_mean)
 	_front_wheels()
 	# The motor still uses the old gear. Only the part after the
 	# command can roll freely when the automatic releases the brake.
 	var next_locked := locked
 	if not handling.manual and to_sample<=dt+1e-8:
-		automatic_brake = handling.command_speed>REVERSE_SPEED
+		automatic_brake = handling.brake_before_reverse()
 		next_locked = (brake>0.5 and automatic_brake) or handbrake
 	var motor_dt := minf(dt,flight.STEP-flight.phase) if on_ramp and flight.released else dt
 	# 0x422862 consumes the stored force before 0x4234cc updates it.

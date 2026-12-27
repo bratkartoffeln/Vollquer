@@ -382,6 +382,7 @@ var previous_speed := NAN
 var half_speed := NAN
 var incoming_speed := NAN
 var command_speed := 0.0
+var command_forward := true
 var launch_kick := 0.0
 var previous_rear := Vector3.INF
 
@@ -433,6 +434,7 @@ func reset() -> void:
 	incoming_speed = NAN
 	half_speed = NAN
 	command_speed = 0.0
+	command_forward = true
 	launch_kick = 0
 	previous_rear = Vector3.INF
 
@@ -444,12 +446,21 @@ func shift(direction: int) -> void:
 
 # 0x4231be..0x42334c uses the displacement of the rear axle.
 # After a side impact this can oppose the longitudinal velocity.
-func rearward(rear: Vector3, forward: Vector3, speed: float) -> bool:
-	var backwards := speed<0
-	if previous_rear.is_finite():
-		backwards = (rear-previous_rear).dot(forward)<0
+const AXLE_TURN := 6.2831853071796 # 0x423329
+
+func rearward(rear: Vector3, forward: Vector3, speed: float, mirrored := false) -> bool:
+	var previous := previous_rear
 	previous_rear = rear
-	return backwards
+	if not previous.is_finite():
+		return speed<0
+	var motion := rear-previous
+	# 0x4232db sets the bearing to zero when both components vanish.
+	# Undo the mirrored map before comparing with the original yaw.
+	var sign_x := -1.0 if mirrored else 1.0
+	var bearing := 0.0 if motion.x==0 and motion.z==0 else atan2(motion.z,sign_x*motion.x)
+	var yaw := fposmod(atan2(forward.z,sign_x*forward.x),AXLE_TURN)
+	var angle := fposmod(bearing-yaw,AXLE_TURN)
+	return angle>=AXLE_TURN/4 and angle<=3*AXLE_TURN/4
 
 # 0x442845 reads the saved km/h, after checking the rear axle direction.
 static func backward_slide(backwards: bool, speed: float) -> bool:
@@ -465,8 +476,15 @@ func before_impact(speed: float, offset: float) -> void:
 	elif phase+offset*Turbo.RATE>0.5+1e-8:
 		half_speed = speed
 
-func automatic_gear(speed: float, upright: bool) -> int:
-	if not upright:
+# 0x4421f5..0x44226c. Only a forward-moving rear axle and more
+# than 2 m/s of signed speed keep the automatic brake engaged.
+func brake_before_reverse() -> bool:
+	return command_forward and command_speed>2.0
+
+# 0x42334c stores the rear axle direction relative to yaw at +0x90.
+# 0x444f17 tests that angle, independently of body pitch and roll.
+func automatic_gear(speed: float, forward_motion: bool) -> int:
+	if not forward_motion:
 		return 1
 	# 0x444ef3 uses the first pair and unscaled km/h for every model.
 	# Edited gearboxes can compare the same knots that supply torque.
@@ -475,8 +493,8 @@ func automatic_gear(speed: float, upright: bool) -> int:
 	var kmh := curve_index(speed*3.6) if local else mini(199,int(absf(speed)*3.6))
 	return 2 if curves[first][kmh]<=curves[first+1][kmh] else 1
 
-func advance(dt: float, speed: float, gas: float, upright := true, turbo: Turbo = null,
-		backwards := false, steering := NAN, surface := 4.0) -> float:
+func advance(dt: float, speed: float, gas: float, forward_motion := true, turbo: Turbo = null,
+		steering := NAN, surface := 4.0) -> float:
 	launch_kick = 0
 	# 0x40e60d stores the speed before the second of two 72 Hz steps.
 	# 0x44276f uses it for the next command. At 120 Hz the midpoint
@@ -495,6 +513,7 @@ func advance(dt: float, speed: float, gas: float, upright := true, turbo: Turbo 
 			half_speed = NAN
 		# 0x44276f and 0x44224a both read body +0x98.
 		command_speed = speed
+		command_forward = forward_motion
 		if is_finite(steering):
 			_steer(steering,surface)
 		# The player retains the previous curve for this command. For
@@ -504,7 +523,7 @@ func advance(dt: float, speed: float, gas: float, upright := true, turbo: Turbo 
 			gear = 1
 			requests = 0
 		elif not manual:
-			var desired := automatic_gear(speed,upright)
+			var desired := automatic_gear(speed,forward_motion)
 			requests = requests+1 if desired!=gear else 0
 			# 0x41948b initializes the delay. 0x444fb1 waits through equality.
 			var delay := 30 if shift_delays.is_empty() else shift_delays[slot]
@@ -520,7 +539,7 @@ func advance(dt: float, speed: float, gas: float, upright := true, turbo: Turbo 
 		else:
 			# 0x44281f. When sliding backwards under power use the
 			# first knot of the selected curve, not the current speed.
-			var lookup_speed := 0.0 if gas>0 and backward_slide(backwards,speed) else speed
+			var lookup_speed := 0.0 if gas>0 and backward_slide(not forward_motion,speed) else speed
 			pull = lerpf(pull,gas*acceleration(lookup_speed,high,gas<0,true),0.2)
 		# The original stores BOTH forces in body +0xd8. Retain the
 		# combined value for the next motor sample, even after expiry.

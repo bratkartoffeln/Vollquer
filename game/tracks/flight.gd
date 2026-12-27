@@ -863,8 +863,11 @@ func redirect(rate_after: float, elapsed: float) -> void:
 
 # 0x40e5be..0x40e60d projects the velocity onto the yaw axis only.
 # The mesh's forward vector points backwards halfway through a flip.
+func horizontal_forward(time: float) -> Vector3:
+	return Vector3.FORWARD.rotated(Vector3.UP,yaw+spin*time)
+
 func forward_speed(velocity: Vector3, time: float) -> float:
-	return velocity.dot(Vector3.FORWARD.rotated(Vector3.UP,yaw+spin*time))
+	return velocity.dot(horizontal_forward(time))
 
 func start(heading: float, rotation_rate: float, nose: float, roll: float, hill := false) -> void:
 	var road_y := hill_ground

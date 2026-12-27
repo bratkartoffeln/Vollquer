@@ -714,7 +714,7 @@ func _heading(i: int, node: Node3D) -> Vector3:
 	if i>=first_cpu:
 		var flight := effects[i].flight
 		if flight.jump>=0:
-			return Vector3.FORWARD.rotated(Vector3.UP,flight.yaw+flight.spin*flight.elapsed)
+			return flight.horizontal_forward(flight.elapsed)
 	return -node.basis.z.slide(Vector3.UP).normalized()
 
 func aim_driver(i: int, driver: Driver, car: Car, difficulty: int, speed_mps: float, motion: Vector3) -> void:
@@ -821,7 +821,7 @@ func _command(i: int, dt: float, decide: bool, level: Level, car: Car, skill: in
 	# when the saved speed still describes forward travel.
 	var facing := _heading(i,node)
 	var rear := node.position-facing*axles[models[i]].y
-	var backwards := driver.motor.rearward(rear,facing,effect.measured_speed)
+	var backwards := driver.motor.rearward(rear,facing,effect.measured_speed,level.reflected)
 	driver.engine_step(dt,effect.measured_speed,backwards)
 	# 0x43d6f6 transforms the two front groups in the horizontal plane.
 	var turn := Basis(Vector3.UP,-driver.motor.wheel_display*deg_to_rad(40) if effect.flat<=0 else 0.0)
