@@ -314,6 +314,22 @@ func boards(index: int, mirror: bool) -> void:
 	check(sides.size()==3*(drive.level.layers.faces+seams),"Anzahl Geländeflächen")
 	if index==2:
 		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		# The roof apex and cliff corners need a closed fan, including the join
+		# to the long bottom edge of the parapet.
+		for tip: Vector3 in [Vector3(192.96,-24.675,-5.67),Vector3(219.87,-26.481,-11.88),
+				Vector3(223.29,-27.342,-21.51),Vector3(208.44,-29.274,-41.175),
+				Vector3(202.905,-17.619,-21.825)]:
+			if mirror and not Level.native():
+				tip.x *= -1
+			var neighbors := {}
+			for j in points.size():
+				if not points[j].is_equal_approx(tip):
+					continue
+				for step in [1,2]:
+					var other := points[j-j%3+(j+step)%3]
+					neighbors[other] = neighbors.get(other,0)+1
+			check(neighbors.size()>=3 and neighbors.values().all(func(n): return n==2),
+					"Geschlossene Inselnaht %s, Spiegel %s" % [tip,mirror])
 		# The Long Way / Short Way gantry has two different diagonals
 		# per panel, three top heights and a leaning outside edge.
 		var approach := Vector2(-0.89 if mirror else 0.89,-0.46).normalized()

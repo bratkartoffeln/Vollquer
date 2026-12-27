@@ -494,12 +494,35 @@ func _solid_black(arrays: Array, course: int) -> void:
 			sides[j+k] = SOLID_BLACK
 	arrays[Mesh.ARRAY_TEX_UV2] = sides
 
+# Four cliff joints and one roof joint at the lighthouse have different
+# top corners. Weld the render vertices before counting open edges so
+# seal() can close the remaining triangles against the parapet.
+static func _island_seams(points: PackedVector3Array) -> void:
+	var joins := {
+		Vector3(199.26,-18.438,-21.24): Vector3(199.215,-18.438,-21.24),
+		Vector3(193.05,-24.675,-5.49): Vector3(192.96,-24.675,-5.67),
+		Vector3(219.915,-26.481,-11.835): Vector3(219.87,-26.481,-11.88),
+		Vector3(223.335,-27.3,-21.51): Vector3(223.29,-27.342,-21.51),
+		Vector3(208.395,-29.274,-41.175): Vector3(208.44,-29.274,-41.175),
+	}
+	for i in points.size():
+		var p := points[i]
+		if absf(p.x)<192.0 or absf(p.x)>224.0 or p.z < -42.0 or p.z > -5.0:
+			continue
+		var side := Vector3(signf(p.x),1,1)
+		for tip: Vector3 in joins:
+			if p.is_equal_approx(tip*side):
+				points[i] = joins[tip]*side
+				break
+
 # Join three unmatched edges only when the missing face is a narrow seam.
 # Reuse the longest edge's UVs. No changes to SRF, jumps or road barriers.
 func seal(arrays: Array, solid: PackedInt32Array, course := -1) -> int:
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var coords: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	var sides: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	if course==2:
+		_island_seams(points)
 	var vertex := {}
 	var unique := {}
 	var edges := {}
