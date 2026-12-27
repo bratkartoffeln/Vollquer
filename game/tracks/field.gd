@@ -1345,7 +1345,6 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 				for prop in level.actors:
 					if prop.kind>=150 and prop.kind<=154 and prop.position.distance_squared_to(node.position)<100:
 						if prop.scatter(node.transform,box,bodies[i].velocity,bodies[i].spin):
-							bodies[i].velocity -= prop.recoil
 							bodies[i].spin += prop.yaw_impulse
 			if not flying and weather.enabled and weather.hit(node.transform,box):
 				react(i,301 if weather.bolt else 305)

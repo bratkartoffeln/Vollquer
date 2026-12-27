@@ -53,8 +53,21 @@ func cascade(active: PackedVector3Array) -> void:
 		tested += 1
 	check(tested==14,"Beide Seiten des zweiten Wasserfalls")
 
+# Four consecutive short edges below the elevated road in Gold Rush.
+func gold_rush(axis: Vector3) -> void:
+	var chain := [Vector3(-141.3,9.891,-74.475),Vector3(-137.7,9.954,-71.73),
+		Vector3(-135.18,9.954,-69.795),Vector3(-131.805,9.933,-67.32),Vector3(-128.79,9.996,-64.665)]
+	for i in chain.size()-1:
+		var a: Vector3 = chain[i]*axis
+		var b: Vector3 = chain[i+1]*axis
+		var outward := (b-a).cross(Vector3.UP).normalized()*axis.x
+		check(marked(drive.level.guardrails.repairs,a,b),"Gold Rush am Fels "+str(a))
+		for angle in [-15,0,15]:
+			var row := await trial(a,b,outward,angle,20)
+			check(row.result=="rail","Gold Rush %s bei %s Grad" % [a,angle])
+
 func rock_wall() -> void:
-	drive.spawn(3) # School bus turning back towards the jump.
+	drive.spawn(8) # Entry 3 + School Bus (slot 5).
 	for step in 10:
 		await physics_frame
 	var tested := 0
@@ -69,6 +82,18 @@ func rock_wall() -> void:
 			check(row.result=="rail","Bus vor der Felswand %s bei %s Grad" % [p,angle])
 			tested += 1
 	check(tested==9,"Drei Abschnitte der Felswand")
+
+func waterfall_landing(axis: Vector3) -> void:
+	var a := Vector3(-53.865,-5.271,173.475)*axis
+	var b := Vector3(-44.055,-5.271,176.67)*axis
+	var side := Vector3(0.309677,0,-0.950842)*axis
+	check(marked(drive.level.guardrails.repairs,a,b),"Kante vor dem kanadischen Wasserfall")
+	drive.spawn(8)
+	for step in 10:
+		await physics_frame
+	for angle in [-15,0,15]:
+		var row := await trial(a,b,side,angle,20)
+		check(row.result=="rail","Bus vor dem kanadischen Wasserfall "+str(angle)+" "+row.result)
 
 func run() -> void:
 	drive = Drive.new()
@@ -104,6 +129,10 @@ func run() -> void:
 					check(row.recovered,"Rückkehr "+label)
 				break
 			check(found,"Kante "+str(i))
+			if i==0:
+				await waterfall_landing(axis)
+			if i==1:
+				await gold_rush(axis)
 			if i==3:
 				await rock_wall()
 	drive.queue_free()

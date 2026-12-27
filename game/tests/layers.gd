@@ -126,6 +126,66 @@ func composite(index: int) -> void:
 	material.set_shader_parameter("indices",original)
 	material.set_shader_parameter("shades",palette)
 
+func light_blend() -> void:
+	var trails := drive.trails
+	trails.set_process(false)
+	var material := trails.flashes
+	var camera := drive.camera
+	camera.position = Vector3(0,2000,0)
+	camera.rotation = Vector3.ZERO
+	camera.reset_physics_interpolation()
+	var scene := trails.composite
+	await process_frame
+	await process_frame
+	var size := Vector2(root.get_texture().get_image().get_size())
+	var scale := root.get_visible_rect().size/size
+	var center := size*0.5
+	var tiles := [56,57,58,62,66,67,68]
+	var positions: Array[Vector2i] = []
+	for i in tiles.size():
+		positions.append(Vector2i(center)+Vector2i(34*(i-3),0))
+	var images: Array[Image] = []
+	# Capture the background, the Windows lookup, then the game setting.
+	for step in 3:
+		trails.batch.clear_surfaces()
+		if step>0:
+			material.set_shader_parameter("light_background",0.0 if step==1 else null)
+			scene.begin(camera)
+			for i in tiles.size():
+				var p := camera.project_position(Vector2(positions[i])*scale,10)
+				var width := camera.project_position((Vector2(positions[i])+Vector2.RIGHT*33)*scale,10).distance_to(p)
+				scene.add(p,width,tiles[i])
+			scene.draw(trails.batch,material)
+		await process_frame
+		await process_frame
+		RenderingServer.force_draw()
+		images.append(root.get_texture().get_image())
+	for i in positions.size():
+		var changes := 0
+		var errors := 0
+		var police := i in [2,3]
+		for y in range(-7,7):
+			for x in range(-7,7):
+				var p := positions[i]+Vector2i(x,y)
+				var behind := images[0].get_pixelv(p)
+				var raw := images[1].get_pixelv(p)
+				var pixel := images[2].get_pixelv(p)
+				if raw!=pixel:
+					changes += 1
+				if police:
+					continue
+				var expected := raw.lerp(behind,0.18)
+				# Near black the captured raw channel can already be clipped.
+				for channel in 3:
+					var tolerance := 0.035 if raw[channel]==0 else 0.015
+					if absf(pixel[channel]-expected[channel])>tolerance:
+						errors += 1
+		var center_pixel := positions[i]
+		check(images[1].get_pixelv(center_pixel)!=images[0].get_pixelv(center_pixel),"Lichtkern "+str(i))
+		check(errors==0 and (changes==0 if police else changes>20),"Lichtmischung "+str(i))
+	trails.batch.clear_surfaces()
+	trails.set_process(true)
+
 func mixed(index: int) -> void:
 	var trails := drive.trails
 	trails.set_process(false)
@@ -363,6 +423,8 @@ func run() -> void:
 				await picture(i)
 				await composite(i)
 				await mixed(i)
+				if i in [0,3]:
+					await light_blend()
 	if drive.fx and drive.fleet.physical:
 		drive.spawn(3)
 		check(not drive.classic_cutaway,"Klassik ohne Sichtfenster")

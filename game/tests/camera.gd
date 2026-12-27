@@ -151,11 +151,44 @@ func heights() -> void:
 	check(rival.get_child(0).position.is_equal_approx(mount),"Zurück zur Kartenansicht")
 	rival.free()
 
+func uneven_road() -> void:
+	var level := drive.level
+	var a := level.centers[76]
+	var b := level.centers[77]
+	var axes := Basis.looking_at((b-a).slide(Vector3.UP))
+	var steps := ceili((b-a).slide(Vector3.UP).length()/0.2)
+	var previous := Vector3.ZERO
+	var peak := 0.0
+	for k in steps+1:
+		var p := a.lerp(b,float(k)/steps)
+		var sample := level.surface_grid.contact(p,level.reflected,true)
+		if sample.x<0 or sample.x>=30 or absf(sample.y-p.y)>0.7:
+			previous = Vector3.ZERO
+			continue
+		p.y = sample.y
+		var grounded := Chase.alignment(level,p,axes)
+		var up := (axes*grounded.basis).y
+		if previous!=Vector3.ZERO:
+			peak = maxf(peak,rad_to_deg(previous.angle_to(up)))
+		previous = up
+		if k==0:
+			var gap := Drive.Flight.CLEARANCE
+			var hop := Chase.alignment(level,p+Vector3.UP*gap*0.5,axes)
+			var free := Chase.alignment(level,p+Vector3.UP*(gap+0.01),axes)
+			check(up.angle_to(Vector3.UP)>0.3,"Steile Bodenwelle")
+			check(absf(hop.basis.get_rotation_quaternion().get_angle()-
+					grounded.basis.get_rotation_quaternion().get_angle()*0.5)<0.001,"Neigung beim Abheben")
+			check(hop.origin.is_zero_approx() and free.is_equal_approx(Transform3D.IDENTITY),"Freie Fluglage")
+	print("Regenwald | größte Änderung auf 20 cm ",peak)
+	check(peak>0 and peak<10,"Sanfter Neigungswechsel über die Fahrbahnkante")
+
 func routes() -> void:
 	for mirror in [false,true]:
 		for i in 7:
 			check(drive.choose(i,mirror),"Strecke")
 			var level := drive.level
+			if i==3:
+				uneven_road()
 			var grid := drive.free_line.pose(0,0)
 			var views := drive.hud.panel.instruments.cameras if drive.hud.panel.instruments else PackedFloat32Array()
 			for page in 3:

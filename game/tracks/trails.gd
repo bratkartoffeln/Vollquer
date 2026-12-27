@@ -173,6 +173,7 @@ func bind_palette(shade: ShaderMaterial, remap: Image) -> void:
 	if sparks_map:
 		spark_shader = ShaderMaterial.new()
 		spark_shader.shader = preload("spark.gdshader")
+		spark_shader.set_shader_parameter("light_background",0.18)
 		spark_shader.set_shader_parameter("indices",sparks_map)
 		for key in ["cube","shades"]:
 			spark_shader.set_shader_parameter(key,shade.get_shader_parameter(key))

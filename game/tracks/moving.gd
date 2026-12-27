@@ -25,7 +25,6 @@ var thrown := false
 var phase := 0.0
 var tumble := 0.0
 var launch_rng := RandomNumberGenerator.new()
-var recoil := Vector3.ZERO
 var yaw_impulse := 0.0
 var rock_vertices := PackedVector3Array()
 var rock_offset := 0.0
@@ -303,7 +302,10 @@ func scatter(pose: Transform3D, box: AABB, velocity: Vector3, spin: float) -> bo
 		normal = frame.normal
 		nearest = frame.point
 	var arm := (nearest-delta).cross(normal).y/Grid.XZ
-	var closing := (velocity+Vector3.UP.cross(nearest)*spin).dot(normal)/(FPS*Grid.XZ)
+	# 0x427ce0 averages the two axle displacements of one driving step.
+	# The solver reads the yaw rate directly from the driving model.
+	var lever := nearest.cross(normal).y/Grid.XZ
+	var closing := velocity.dot(normal)*Car.Handling.MOVE_STEP/Grid.XZ+lever*spin
 	if closing<=0:
 		return false
 	var weight := 25.0 if kind==152 else (2.0 if kind==153 else 0.3)
@@ -312,9 +314,10 @@ func scatter(pose: Transform3D, box: AABB, velocity: Vector3, spin: float) -> bo
 	travel = normal*(10*impulse/(1+arm*arm*weight/inertia))
 	travel.y = launch_rng.randf_range(2,4)
 	tumble = 5*travel.dot(normal)*arm*weight/inertia*(-1 if mirror else 1)
-	var lever := nearest.cross(normal).y/Grid.XZ
-	recoil = normal*(weight*impulse*FPS*Grid.XZ/(1+lever*lever*10/4000))
-	yaw_impulse = -recoil.dot(normal)*lever*10/(Grid.XZ*4000)
+	# 0x429dad copies back spin, but skips the two temporary displacement
+	# values. Applying them to the drivetrain would stop the car.
+	var turn := lever*10/4000
+	yaw_impulse = -weight*impulse*turn/(1+lever*turn)
 	thrown = true
 	phase = 0
 	hits += 1
@@ -462,9 +465,8 @@ func contact(car: Car, box: AABB) -> bool:
 		return false
 	var loose := kind >= 150 and kind <= 154
 	if loose:
-		if not scatter(car.transform.translated_local(Vector3.DOWN*car.height),box,car.linear_velocity,car.angular_velocity.y):
+		if not scatter(car.transform.translated(Vector3.DOWN*car.height),box,car.linear_velocity,car.angular_velocity.y):
 			return false
-		car.linear_velocity -= recoil
 		car.angular_velocity.y += yaw_impulse
 		return true
 	if kind not in [300,302,303,304,357]:

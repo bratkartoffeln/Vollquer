@@ -3,6 +3,7 @@ render_mode unshaded, cull_disabled, fog_disabled, depth_draw_never, depth_test_
 #include "palette.gdshaderinc"
 
 uniform bool beacon = false;
+uniform float light_background = 0.0;
 instance uniform float beacon_frame = 0.0;
 
 void vertex() {
@@ -20,5 +21,5 @@ void fragment() {
 		discard;
 	}
 	ALBEDO = lookup_shade(mask, SCREEN_UV);
-	ALPHA = 1.0;
+	ALPHA = beacon ? 1.0 : 1.0 - light_background;
 }
