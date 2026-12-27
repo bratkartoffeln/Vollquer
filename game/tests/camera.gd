@@ -151,10 +151,10 @@ func heights() -> void:
 	check(rival.get_child(0).position.is_equal_approx(mount),"Zurück zur Kartenansicht")
 	rival.free()
 
-func uneven_road() -> void:
+func uneven_road(section: int) -> void:
 	var level := drive.level
-	var a := level.centers[76]
-	var b := level.centers[77]
+	var a := level.centers[section]
+	var b := level.centers[section+1]
 	var axes := Basis.looking_at((b-a).slide(Vector3.UP))
 	var steps := ceili((b-a).slide(Vector3.UP).length()/0.2)
 	var previous := Vector3.ZERO
@@ -166,29 +166,46 @@ func uneven_road() -> void:
 			previous = Vector3.ZERO
 			continue
 		p.y = sample.y
-		var grounded := Chase.alignment(level,p,axes)
+		var grounded := drive.camera.alignment(level,p,axes)
 		var up := (axes*grounded.basis).y
 		if previous!=Vector3.ZERO:
 			peak = maxf(peak,rad_to_deg(previous.angle_to(up)))
 		previous = up
-		if k==0:
+		if k==0 and drive.index==3 and section==76:
 			var gap := Drive.Flight.CLEARANCE
-			var hop := Chase.alignment(level,p+Vector3.UP*gap*0.5,axes)
-			var free := Chase.alignment(level,p+Vector3.UP*(gap+0.01),axes)
+			var hop := drive.camera.alignment(level,p+Vector3.UP*gap*0.5,axes)
+			var free := drive.camera.alignment(level,p+Vector3.UP*(gap+0.01),axes)
 			check(up.angle_to(Vector3.UP)>0.3,"Steile Bodenwelle")
 			check(absf(hop.basis.get_rotation_quaternion().get_angle()-
 					grounded.basis.get_rotation_quaternion().get_angle()*0.5)<0.001,"Neigung beim Abheben")
 			check(hop.origin.is_zero_approx() and free.is_equal_approx(Transform3D.IDENTITY),"Freie Fluglage")
-	print("Regenwald | größte Änderung auf 20 cm ",peak)
-	check(peak>0 and peak<10,"Sanfter Neigungswechsel über die Fahrbahnkante")
+	print(drive.index," / ",section," | größte Änderung auf 20 cm ",peak)
+	check(peak>0 and peak<4,"Sanfter Neigungswechsel über die Fahrbahnkante")
+
+func stacked_roads() -> void:
+	var cam := Chase.new()
+	var level := Chase.Level.new()
+	level.surface_grid = Chase.Level.SurfaceGrid.new()
+	level.sectors = PackedInt32Array([0,1])
+	level.surfaces = PackedByteArray([11,21])
+	for sign_y: int in [1,-1]:
+		for corner: Vector2 in [Vector2(-4,-4),Vector2(4,-4),Vector2(0,4)]:
+			level.road.append(Vector3(corner.x,sign_y*(0.6+corner.x*0.1),corner.y))
+	cam.bind_course(level)
+	for sign_y: int in [1,-1]:
+		var aligned := cam.alignment(level,Vector3.UP*0.6*sign_y,Basis.IDENTITY)
+		var expected := Vector3(-sign_y*0.1*Chase.UNIT/Chase.MAP_Y,1,0).normalized()
+		check(aligned.basis.y.is_equal_approx(expected),"Keine Neigung der Gegenebene")
+	cam.free()
+	level.free()
 
 func routes() -> void:
 	for mirror in [false,true]:
 		for i in 7:
 			check(drive.choose(i,mirror),"Strecke")
 			var level := drive.level
-			if i==3:
-				uneven_road()
+			for section: int in {0:[85],1:[85,86],3:[75,76,77],4:[57]}.get(i,[]):
+				uneven_road(section)
 			var grid := drive.free_line.pose(0,0)
 			var views := drive.hud.panel.instruments.cameras if drive.hud.panel.instruments else PackedFloat32Array()
 			for page in 3:
@@ -232,6 +249,7 @@ func run() -> void:
 	explosion()
 	projection()
 	heights()
+	stacked_roads()
 	routes()
 	shadows()
 	drive.race.track = 0

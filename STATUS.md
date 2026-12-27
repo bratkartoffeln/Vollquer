@@ -296,6 +296,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.157 · Bodenwellen und lose Steine](reports/0.0.157/README.md) korrigiert die Fahrzeugneigung, den Drehstoß an losen Gegenständen und die Wasserkante in Kanada. Die vier Randstücke neben den Steinen in Gold Rush sind mit dem Bus in beiden Spiegelvarianten geprüft. Bei Warnlichtern und Sternen scheint mehr vom Hintergrund durch.
 
+[0.0.158 · Steintreffer und Bodenwellen](reports/0.0.158/README.md) vergleicht sieben Flugbahnen aus Gold Rush mit der Windows-Fassung. Die losen Felsen reagieren auf Folgetreffer und drehen sich beim Abflug. Für die sichtbare Neigung berücksichtigt das Spiel benachbarte Dreiecke derselben Fahrbahnebene.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

@@ -46,52 +46,90 @@ func scenery(enabled: bool) -> void:
 		terrain.basis.y.y = UNIT/MAP_Y
 		terrain.origin.y = ground_y*(1-UNIT/MAP_Y)
 
-# Sample a chord through the axle area. A single triangle normal changes
-# instantly at its edge. The two ends of the chord cross it gradually.
-static func _slope(level: Level, center: Vector3, offset: Vector3, fallback: float) -> float:
-	var grid := level.surface_grid
-	var a := grid.contact(center-offset,level.reflected,true)
-	var b := grid.contact(center+offset,level.reflected,true)
-	var distance := offset.length()
-	# Fade a steep or disconnected end out instead of snapping from
-	# a two-sided measurement to the opposite end at one threshold.
-	var left := 0.0
-	var right := 0.0
-	if a.x>=0 and a.x<30:
-		left = 1.0-smoothstep(0.55,0.85,absf(a.y-center.y)/distance)
-	if b.x>=0 and b.x<30:
-		right = 1.0-smoothstep(0.55,0.85,absf(b.y-center.y)/distance)
-	if left+right<=0:
-		return fallback
-	var rise := (center.y-a.y)*left if left>0 else 0.0
-	if right>0:
-		rise += (b.y-center.y)*right
-	return rise*UNIT/((left+right)*distance*MAP_Y)
+# A wheel can straddle two faces even when the centre probe hits a
+# barrier. For display only, blend road slopes using the signed distance
+# to each of their edges. Never sample the pitch of a guardrail.
+const RADIUS := 2.6 # Blend over roughly half a bus length.
+var edges := PackedVector3Array()
+var planes := PackedVector3Array()
+var limits := PackedVector4Array()
 
-# Local transform around the underside, before shifting the model into
-# camera space. The surface strips use the original (uniform) model
-# units and can have either winding. Blend out above the landing.
-static func alignment(level: Level, center: Vector3, axes: Basis) -> Transform3D:
-	var grid := level.surface_grid
-	if not grid or axes.y.y<0.45:
+func _index_plane(road: PackedVector3Array, j: int) -> void:
+	var a := road[j]
+	var normal := (road[j+1]-a).cross(road[j+2]-a)
+	# Ignore near-vertical lips just as the four wheel rays do.
+	if absf(normal.normalized().y)<=0.45:
+		return
+	var plane := Vector3(-normal.x,-normal.z,normal.dot(a))/normal.y
+	planes[j/3] = plane
+	for i in 3:
+		var p := road[j+i]
+		var side := road[j+(i+1)%3]-p
+		var inward := Vector2(side.z,-side.x).normalized()*signf(normal.y)
+		edges[j+i] = Vector3(inward.x,inward.y,-inward.dot(Vector2(p.x,p.z)))
+
+func alignment(level: Level, center: Vector3, axes: Basis) -> Transform3D:
+	if not level.surface_grid or axes.y.y<0.45 or edges.size()!=level.road.size():
 		return Transform3D.IDENTITY
-	var road := grid.contact(center,level.reflected,true)
-	var gap := center.y-road.y
-	if road.x<0 or road.x>=30 or gap< -35*MAP_Y or gap>=LIFTOFF:
+	var key := Vector2i(floori(center.x/CELL),floori(center.z/CELL))
+	var point := Vector3(center.x,center.z,1)
+	var gap := INF
+	# The SRF raster truncates X/Z to whole map units at a seam.
+	var margin := UNIT*sqrt(2.0)
+	var deck := 0
+	var layered := level.surfaces.size()==level.sectors.size()
+	var faces: Array = cells.get(key,[])
+	for i: int in faces:
+		var j := i*3
+		if edges[j]==Vector3.ZERO:
+			continue
+		var outside := -minf(edges[j].dot(point),minf(edges[j+1].dot(point),edges[j+2].dot(point)))
+		if outside>margin:
+			continue
+		var distance := center.y-planes[i].dot(point)
+		if absf(distance)<absf(gap) or (outside<=0 and margin>0):
+			gap = distance
+			margin = maxf(outside,0)
+			deck = level.surfaces[i]/10 if layered else 0
+	if gap< -35*MAP_Y or gap>=LIFTOFF:
 		return Transform3D.IDENTITY
-	var normal := grid.face_normal(center,level.reflected)
-	normal *= signf(normal.y)
-	if normal.y<0.45:
-		normal = Vector3.UP
-	# Render interpolation can shorten the basis vectors in a turn.
+	var sum := Vector2.ZERO
+	var total := 0.0
+	for i: int in faces:
+		var j := i*3
+		if edges[j]==Vector3.ZERO:
+			continue
+		if deck==1 and level.surfaces[i]/10==2 or deck==2 and level.surfaces[i]/10==1:
+			continue
+		var a := edges[j].dot(point)
+		if a<=-RADIUS:
+			continue
+		var b := edges[j+1].dot(point)
+		var c := edges[j+2].dot(point)
+		if minf(b,c)<=-RADIUS:
+			continue
+		# Two extended edges can meet far beyond the actual tip of
+		# a thin triangle. Fade it before its index cell ends.
+		var rect := limits[i]
+		var dx := maxf(rect.x-center.x,center.x-rect.z)
+		var dz := maxf(rect.y-center.z,center.z-rect.w)
+		var plane := planes[i]
+		var height := center.y-gap-plane.dot(point)
+		var weight := smoothstep(-RADIUS,RADIUS,a)*smoothstep(-RADIUS,RADIUS,b)*smoothstep(-RADIUS,RADIUS,c)
+		# Fade out a surface on another level using distance to its plane.
+		var slope := Vector2(plane.x,plane.y)
+		var cosine := 1.0/sqrt(1+slope.length_squared())
+		weight *= 1.0-smoothstep(0.0,RADIUS,maxf(dx,dz))
+		weight *= cosine*(1.0-smoothstep(1.0,2.0,absf(height)*cosine))
+		total += weight
+		sum += weight*slope
+	if total<=0:
+		return Transform3D.IDENTITY
 	axes = axes.orthonormalized()
+	var grade := sum*(UNIT/(MAP_Y*total))
+	var normal := Vector3(-grade.x,1,-grade.y).normalized()
 	var forward := -axes.z.slide(Vector3.UP).normalized()
-	var right := forward.cross(Vector3.UP)
-	var at := Vector3(center.x,road.y,center.z)
-	var grade := _slope(level,at,forward*1.65,-forward.dot(normal)/normal.y)
-	var bank := _slope(level,at,right*0.9,-right.dot(normal)/normal.y)
-	normal = (Vector3.UP-forward*grade-right*bank).normalized()
-	forward.y = grade
+	forward.y = forward.x*grade.x+forward.z*grade.y
 	var target := Basis.looking_at(forward,normal)
 	# Release the pitch and roll during small hops, before the flight
 	# controller takes over. Never pull a lifted car down to the road.
@@ -166,18 +204,27 @@ func _snapshot() -> void:
 # settings under a bridge or on the adjacent arm of a fork.
 func bind_course(level: Level) -> void:
 	cells.clear()
+	edges.clear()
+	planes.clear()
+	limits.clear()
 	if level.sectors.size()*3!=level.road.size():
 		return
+	edges.resize(level.road.size())
+	planes.resize(level.sectors.size())
+	limits.resize(level.sectors.size())
 	for i in level.sectors.size():
 		if level.sectors[i]<0:
 			continue
 		var j := i*3
+		_index_plane(level.road,j)
 		var lo := level.road[j].min(level.road[j+1]).min(level.road[j+2])/CELL
 		var hi := level.road[j].max(level.road[j+1]).max(level.road[j+2])/CELL
 		if hi.x-lo.x>32 or hi.z-lo.z>32:
 			continue
-		for x in range(floori(lo.x),floori(hi.x)+1):
-			for z in range(floori(lo.z),floori(hi.z)+1):
+		limits[i] = Vector4(lo.x,lo.z,hi.x,hi.z)*CELL
+		var margin := RADIUS/CELL
+		for x in range(floori(lo.x-margin),floori(hi.x+margin)+1):
+			for z in range(floori(lo.z-margin),floori(hi.z+margin)+1):
 				var key := Vector2i(x,z)
 				if not cells.has(key):
 					cells[key] = []

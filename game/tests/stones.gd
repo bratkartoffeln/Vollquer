@@ -60,7 +60,13 @@ func car_response() -> void:
 		car.reset_at(Vector3.UP*car.height,26)
 		car.linear_velocity = incoming
 		car.angular_velocity = Vector3.ZERO
+		for tick in 3:
+			rock.move(0,1.0/120)
+			check(not rock.contact(car,box),"Kontakt wartet auf den 36-Hz-Schritt")
+		rock.move(0,1.0/120)
 		check(rock.contact(car,box),"Stein am Bus")
+		if side==0:
+			check(rock.tumble==40,"Auch mittige Treffer drehen den Stein")
 		check(car.linear_velocity==incoming,"Kein Bremsimpuls am Antrieb")
 		# At 10 cm overlap the chord joins the middle of the front
 		# bumper to a point 10 cm down the corresponding side.
@@ -75,6 +81,38 @@ func car_response() -> void:
 		check(not rock.contact(car,box),"Ein Stoß pro Stein")
 		rock.free()
 
+# Two successive Windows hits on the same stone. Use the measured
+# contact frame and vertical velocity so the random toss is repeatable.
+func replay(mirror: bool, fps: int) -> void:
+	var rock := Moving.new()
+	rock.kind = 152
+	rock.grid = drive.level.surface_grid
+	rock.mirror = mirror
+	var sign_x := -1 if mirror else 1
+	rock.position = Vector3(sign_x*(21989-Grid.ORIGIN)*Grid.XZ,567*Grid.Y,(23276-Grid.ORIGIN)*Grid.XZ)
+	for hit: Array in [
+		[Vector2(0.4781579,-0.8782739),-4.9952741,-6.3187151,Vector2(14.265422,3.106656),-0.8955549,
+			Vector3(1.8537505,3.4240723,-3.4049436),45,Vector3(22099.208,502.303,23244.015)],
+		[Vector2(0.4131144,0.9106791),12.6051436,-18.7094168,Vector2(3.367235,3.502988),-4.4335652,
+			Vector3(12.575667,3.6696777,20.230703),450,Vector3(22558.539,488.737,23971.503)]
+	]:
+		var normal := Vector3(sign_x*hit[0].x,0,hit[0].y)
+		var step := Vector3(sign_x*hit[3].x,0,hit[3].y)
+		check(rock._launch(normal,sign_x*hit[1],sign_x*hit[2],step,sign_x*hit[4]),"Wiederholter Anstoß")
+		var launch: Vector3 = hit[5]*Vector3(sign_x,1,1)
+		rock.travel.y = launch.y
+		check(rock.travel.distance_to(launch)<0.001 and rock.tumble==hit[6],"Abflug und Drehung")
+		var angle := rock.rock_angle
+		for i in 4*fps:
+			rock.move(0,1.0/fps)
+			if i==ceili(fps/36.0)-1:
+				check(absf(angle_difference(angle,rock.rock_angle)-hit[6]*PI/1800)<0.0001,"Erste Drehung")
+			if not rock.thrown:
+				break
+		var goal: Vector3 = (hit[7]-Vector3(Grid.ORIGIN,0,Grid.ORIGIN))*Vector3(sign_x*Grid.XZ,Grid.Y,Grid.XZ)
+		check(not rock.thrown and rock.position.distance_to(goal)<0.002,"Ruheposition nach Stoß %d bei %d Hz" % [rock.hits,fps])
+	rock.free()
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty():
@@ -88,6 +126,8 @@ func run() -> void:
 		check(drive.choose(1,mirror),"USA")
 		drive.spawn(8)
 		car_response()
+		for fps in [36,120]:
+			replay(mirror,fps)
 		drive.car.hide()
 		var count := 0
 		for actor in drive.level.actors:
@@ -107,9 +147,10 @@ func run() -> void:
 			check(absf(actor.yaw_impulse)<0.23,"Begrenzte Drehung beim Steinkontakt")
 			var bounced := false
 			for i in 1200:
-				var previous := actor.travel.y
+				# Gravity acts before impact, even on a short hop.
+				var incoming := actor.travel.y-0.4
 				actor.move(0,1.0/36)
-				bounced = bounced or (previous<0 and actor.travel.y>0)
+				bounced = bounced or (incoming<0 and actor.travel.y>0)
 				if not actor.thrown:
 					break
 			var end := actor.position
