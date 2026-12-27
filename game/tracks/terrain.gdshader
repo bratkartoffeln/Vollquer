@@ -21,6 +21,12 @@ uniform vec3 driver;
 uniform bool night = false;
 uniform bool tokyo = false;
 uniform vec4 headlights[8];
+uniform int craft_count = 0;
+uniform vec4 craft_fronts[4];
+uniform vec2 craft_axes[4];
+uniform vec3 island_tower;
+uniform vec2 island_axis = vec2(0.0);
+uniform vec4 pad_lamps[8];
 uniform int warning_count = 0;
 uniform vec4 warnings[12];
 uniform int beacon_count = 0;
@@ -186,10 +192,18 @@ void fragment() {
 			}
 			unlit = ambient;
 			float illumination = 0.0;
-			for (int i=0; i<rear_count; i++) {
-				vec4 lamp = headlights[i];
+			// Keep the four hovercraft independent of the racing grid.
+			for (int i=0; i<rear_count+craft_count; i++) {
+				vec4 lamp;
+				vec2 axis;
+				if (i<rear_count) {
+					lamp = headlights[i];
+					axis = -rear_axes[i].xy;
+				} else {
+					lamp = craft_fronts[i-rear_count];
+					axis = craft_axes[i-rear_count];
+				}
 				vec3 delta = world-lamp.xyz;
-				vec2 axis = -rear_axes[i].xy;
 				if (follow_road) {
 					axis = normalize(axis);
 				}
@@ -221,6 +235,23 @@ void fragment() {
 				texel.rgb += house_light(uv,world,road,moving,face)*(tokyo ? 0.36 : 1.0);
 				if (!vehicle && moving && (cabins[0].w>0.0 || cabins[1].w>0.0)) {
 					texel.rgb += vec3(1.0,0.68,0.29)*texture(window_mask,uv).r;
+				}
+			}
+			if (dot(island_axis,island_axis)>0.5) {
+				vec3 tower_delta = world-island_tower;
+				float d = abs(dot(tower_delta.xz,island_axis));
+				float cross_beam = dot(tower_delta.xz,vec2(-island_axis.y,island_axis.x));
+				float width = 0.9+0.14*min(d,65.0)+0.035*d;
+				float edge = 1.0-smoothstep(0.25,1.0,abs(cross_beam)/width);
+				float vertical = 1.0-smoothstep(0.8,4.0+0.85*min(d,65.0)+0.14*d,abs(tower_delta.y));
+				float beam = edge*vertical/(1.0+0.003*d);
+				texel.rgb += vec3(1.0,0.91,0.65)*(0.48+0.64*road)*beam*incidence(face,tower_delta);
+				if (distance(world,pad_lamps[0].xyz)<13.0) {
+					for (int i=0; i<8; i++) {
+						vec3 offset = world-pad_lamps[i].xyz;
+						float fade = max(0.0,1.0-dot(offset,offset)/3.24);
+						texel.rgb += vec3(0.61,0.033,0.01)*fade*fade*pad_lamps[i].w*incidence(face,offset);
+					}
 				}
 			}
 			for (int i=0; i<warning_count; i++) {

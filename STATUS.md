@@ -334,6 +334,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.176 · Aufprall auf der unteren Straße](reports/0.0.176/README.md) prüft die Vulkanfahrt mit dem Spielerwagen. Bei 120 Hz entfällt der Rücksprung von 31,3 cm mit Spielerwerten und 33,5 cm mit Gegnerwerten. Der Aufprall bleibt im 67. Originalschritt.
 
+[0.0.221 · Inselbeleuchtung](reports/0.0.221/README.md) ergänzt die Karibik in Eigen bei Nacht um die rotierende Doppellinse, acht Dachlichter, 37 Laternen und vier Scheinwerferpaare.
+
 [0.0.220 · Blinkhütchen bei Nacht](reports/0.0.220/README.md) korrigiert die Überlagerung mit dem Nebel im Eigenmodus.
 
 [0.0.219 · Höhennebel](reports/0.0.219/README.md) ersetzt in Eigen 104 weitere flache Wolkenflächen durch bewegten 3D-Nebel.
