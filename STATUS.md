@@ -234,6 +234,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.126 · Wegwahl vor Abkürzungen](reports/0.0.126/README.md) prüft den geplanten Weg beim nächsten Fahrbefehl. In einer kanadischen Windows-Fahrt änderte sich bei neun von 15 wiederholten Entscheidungen die Wahl. Auf Island sind Salto am Geysir und Explosion bei Kontakt mit einer Vulkankugel erneut in beiden Streckenrichtungen geprüft.
 
+[0.0.127 · Lenken nach Fahrzeugkontakten](reports/0.0.127/README.md) trennt die Bewegung der Gegner vom nächsten Lenkbefehl. In 193 von 214 kurzen Vergleichsfahrten in Kanada lag der Lenkfehler unter einem Punkt. Zuvor waren es 156.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

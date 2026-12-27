@@ -71,7 +71,8 @@ func slope() -> void:
 	var before := node.position
 	effect.driver.motor.grade = grade
 	field.speed[1] = 28
-	field._drive(1,Field.STEP,false,drive.level,car,2)
+	field._move_ground(1,Field.STEP,drive.level)
+	field._command(1,Field.STEP,false,drive.level,car,2)
 	var axes := field._road_pose(1).basis
 	var facing := -node.basis.z.slide(Vector3.UP).normalized()
 	var along := -axes.z.slide(Vector3.UP).normalized()
