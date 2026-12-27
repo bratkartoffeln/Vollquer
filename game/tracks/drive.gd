@@ -686,14 +686,8 @@ func _advance_flight(dt: float) -> void:
 	elif elapsed_time>=1.4 and vertical<0:
 		# The road can descend beyond the far marker. Finish the arc
 		# over that road instead of handing it to the suspension midair.
-		if car.handling:
-			# Between 72 Hz samples the body can already be just below the mesh.
-			# Finish the pending landing before switching to an unsupported fall.
-			if absf(car.flight.landing_mean-bottom.y)<=STEP_UP and car.flight.awaiting_landing(bottom.y,elapsed_time):
-				return
-			var ray := PhysicsRayQueryParameters3D.create(bottom,bottom-Vector3.UP*40,1)
-			if get_world_3d().direct_space_state.intersect_ray(ray):
-				return
+		if car.handling and car.flight.road_below(get_world_3d().direct_space_state,bottom,elapsed_time):
+			return
 		# Continue as an ordinary fall, including the road probes in _fell.
 		car.freeze = false
 		car.linear_velocity = flight_velocity*(TRAVEL if car.handling else 1.0)+Vector3.UP*vertical
@@ -712,7 +706,7 @@ func _strike(funnel: Moving = null) -> void:
 	takeoff = car.position
 	upper_deck = false
 	flipping = true
-	hud.info = "Wirbelsturm!" if tornado else ("Blitztreffer!" if weather.bolt else "Lavatreffer!")
+	hud.info = "Wirbelsturm!" if tornado else ("Blitztreffer!" if weather.bolt else "Geysir!")
 	_depart(Flight.CREST,car.linear_velocity.slide(Vector3.UP)/(TRAVEL if car.handling else 1.0))
 
 func _avalanche(actor: Moving) -> void:
@@ -1012,15 +1006,19 @@ func _physics_process(dt: float) -> void:
 	s.tick += 1
 	_release()
 	_advance_course(dt,false)
-	var vulnerable := car.visible and not returning and jump < 0 and not flipping and not snow and s.tick >= s.shield_until
+	var vulnerable := car.visible and not returning and not flipping and not snow and s.tick >= s.shield_until
 	trails.advance(dt)
-	if vulnerable and weather.hit(car.transform.translated_local(Vector3.DOWN*car.height),footprint):
+	if vulnerable and jump<0 and weather.hit(car.transform.translated_local(Vector3.DOWN*car.height),footprint):
 		weather.struck += 1
 		_strike()
 	for actor in level.actors:
+		if jump>=0 and not actor.rolling_rock:
+			continue
 		if (weather.enabled or actor.kind < 200) and vulnerable and not flipping and not snow and not s.wrecked and s.tick >= s.shield_until:
 			if actor.contact(car,footprint):
-				if actor.kind == 302:
+				if actor.rolling_rock:
+					jump = -1
+				elif actor.kind == 302:
 					_strike(actor)
 				elif actor.kind in [304,357] and actor.route.size() > 1:
 					_avalanche(actor)

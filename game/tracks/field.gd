@@ -992,16 +992,20 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 			if tick%4==0 and effect.returning.sparkling():
 				trails.recovery(node.transform,box)
 			continue
-		if finish_times[i]<0 and guard[i]<=0 and node.visible and effect.airtime<=0 and effect.flight.jump<0:
-			for prop in level.actors:
-				if prop.kind>=150 and prop.kind<=154 and prop.position.distance_squared_to(node.position)<100:
-					if prop.scatter(node.transform,box,bodies[i].velocity,bodies[i].spin):
-						bodies[i].velocity -= prop.recoil
-						bodies[i].spin += prop.yaw_impulse
-			if weather.enabled and weather.hit(node.transform,box):
+		var flying := effect.flight.jump>=0
+		if finish_times[i]<0 and guard[i]<=0 and node.visible and effect.airtime<=0:
+			if not flying:
+				for prop in level.actors:
+					if prop.kind>=150 and prop.kind<=154 and prop.position.distance_squared_to(node.position)<100:
+						if prop.scatter(node.transform,box,bodies[i].velocity,bodies[i].spin):
+							bodies[i].velocity -= prop.recoil
+							bodies[i].spin += prop.yaw_impulse
+			if not flying and weather.enabled and weather.hit(node.transform,box):
 				react(i,301 if weather.bolt else 305)
-			elif weather.enabled:
+			elif weather.enabled and (not flying or level.course_index==5):
 				for actor in level.actors:
+					if flying and not actor.rolling_rock:
+						continue
 					if actor.kind not in [300,302,303,304,357] or (actor.kind!=302 and actor.position.distance_squared_to(node.position)>1600):
 						continue
 					if actor.vehicle_contact(node,node.transform,box):
