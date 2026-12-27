@@ -23,6 +23,9 @@ var rules: Rules
 var places := PackedInt32Array([10,7,5,3,2,1])
 var names := PackedStringArray(NAMES)
 var paints: Array[Material] = []
+# Per view. Never edit the materials shared by the imported car scenes.
+var lighting: ShaderMaterial
+var car_atlas: Texture2D
 var sounds: Array[AudioStreamWAV] = []
 var engine_curves: Array[PackedByteArray] = []
 
@@ -427,12 +430,28 @@ func _tandem_parts(i: int) -> Array[Dictionary]:
 		parts.append({vertices=vertices,uv=uv,axle=axle})
 	return parts
 
+func bind_lighting(paint: ShaderMaterial) -> void:
+	lighting = paint
+	var stock := (material if paints.is_empty() else paints[0]) as StandardMaterial3D
+	car_atlas = stock.albedo_texture if stock else null
+	lighting.set_shader_parameter("car_atlas",car_atlas)
+
+func _paint(part: MeshInstance3D, source: Material) -> void:
+	var stock := source as StandardMaterial3D
+	if not lighting or not stock or (stock.albedo_texture and stock.albedo_texture!=car_atlas):
+		part.material_override = source
+		return
+	part.material_override = lighting
+	part.set_instance_shader_parameter("vehicle",true)
+	part.set_instance_shader_parameter("paint_colour",stock.albedo_color)
+	part.set_instance_shader_parameter("paint_texture",stock.albedo_texture!=null)
+
 func tandem(i: int) -> Node3D:
 	var pivot := Node3D.new()
 	for part in _tandem_parts(i):
 		var tyre := MeshInstance3D.new()
 		tyre.mesh = _mesh(part.vertices,part.uv)
-		tyre.material_override = material if paints.is_empty() else paints[i]
+		_paint(tyre,material if paints.is_empty() else paints[i])
 		tyre.position.z = part.axle
 		pivot.add_child(tyre)
 	return pivot
@@ -484,7 +503,10 @@ func part(i: int) -> MeshInstance3D:
 		preload("nitro.gd").attach(mesh,i/5)
 		if physical and ARCH_HEIGHTS.has(i/5):
 			mesh.set_meta("wheel_tops",_wheel_tops(i,ARCH_HEIGHTS[i/5]))
-	mesh.material_override = material if paints.is_empty() else paints[i]
+	_paint(mesh,material if paints.is_empty() else paints[i])
+	if lighting and mesh.has_meta("stacks"):
+		for pipe: MeshInstance3D in mesh.get_children():
+			_paint(pipe,pipe.material_override)
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mesh
 

@@ -5,7 +5,7 @@ uniform bool houses = false;
 uniform sampler2D window_mask : filter_linear_mipmap, repeat_disable;
 uniform sampler2D window_grid : filter_nearest, repeat_disable;
 
-float window_visibility(vec3 source, vec3 ray, float reach) {
+float window_visibility(vec3 source, vec3 ray, float reach, bool moving) {
 	vec2 direction = ray.xz/reach;
 	vec2 across = vec2(direction.y,-direction.x);
 	float visibility = 1.0;
@@ -17,6 +17,14 @@ float window_visibility(vec3 source, vec3 ray, float reach) {
 			continue;
 		}
 		vec4 bounds = shadow_bounds[j];
+		// Do not put the receiving car in its own projected shadow.
+		if (moving) {
+			vec2 local = source.xz+ray.xz-car.xy;
+			vec2 axes = vec2(dot(local,car.zw),dot(local,vec2(car.w,-car.z)));
+			if (all(lessThanEqual(abs(axes),bounds.xy+vec2(0.35)))) {
+				continue;
+			}
+		}
 		float road = bounds.z*elevation.x+elevation.y;
 		float height = source.y+ray.y*min(1.0,along/reach)-road;
 		if (height< -0.5 || height>2.1) {
@@ -31,8 +39,8 @@ float window_visibility(vec3 source, vec3 ray, float reach) {
 	return visibility;
 }
 
-vec3 house_light(vec2 uv, vec3 point, vec3 surface) {
-	vec2 mask = texture(window_mask,uv).rg;
+vec3 house_light(vec2 uv, vec3 point, vec3 surface, bool moving, vec3 face) {
+	vec2 mask = moving ? vec2(0.0) : texture(window_mask,uv).rg;
 	vec3 glow = vec3(1.0,0.65,0.26)*(1.25*mask.r+0.19*mask.g);
 	ivec2 size = textureSize(window_grid,0);
 	int stride = size.x/size.y;
@@ -47,7 +55,7 @@ vec3 house_light(vec2 uv, vec3 point, vec3 surface) {
 	for (int j=0; j<2; j++) {
 		if (cabins[j].w>0.0) {
 			vec3 delta = point-cabins[j].xyz;
-			pools += 0.48*(1.0-smoothstep(1.0,7.0,length(delta.xz)))
+			pools += 0.48*incidence(face,delta)*(1.0-smoothstep(1.0,7.0,length(delta.xz)))
 					*(1.0-smoothstep(3.0,16.0,abs(delta.y)))*step(delta.y,0.0);
 		}
 	}
@@ -63,8 +71,8 @@ vec3 house_light(vec2 uv, vec3 point, vec3 surface) {
 		if (lamp.w>4.0) {
 			float d = sqrt(r2);
 			float falloff = 1.0-smoothstep(0.5,8.8,d);
-			pools += falloff*(1.0-smoothstep(6.0,13.0,-ray.y))
-					*window_visibility(source,ray,max(d,0.001));
+			pools += incidence(face,ray)*falloff*(1.0-smoothstep(6.0,13.0,-ray.y))
+					*window_visibility(source,ray,max(d,0.001),moving);
 			continue;
 		}
 		vec2 normal = vec2(cos(lamp.w),sin(lamp.w));
@@ -84,7 +92,7 @@ vec3 house_light(vec2 uv, vec3 point, vec3 surface) {
 			vec2 sample_uv = (pane.xy+local*pane.zw)/vec2(textureSize(window_mask,0));
 			float glass = textureLod(window_mask,sample_uv,0.12*depth).r;
 			float transmission = mix(0.63,1.2,glass);
-			spill += beam*fade*transmission*window_visibility(source,ray,sqrt(r2));
+			spill += incidence(face,ray)*beam*fade*transmission*window_visibility(source,ray,sqrt(r2),moving);
 		}
 	}
 	glow += vec3(1.0,0.72,0.39)*(0.31+0.56*surface)*min(pools,1.15);

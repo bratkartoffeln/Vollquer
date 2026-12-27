@@ -228,6 +228,7 @@ func choose(i: int, mirror := false) -> bool:
 		level.free()
 	level = next
 	if rear_lights:
+		fleet.bind_lighting(level.paint)
 		rear_lights.night = night_course(i)
 		level.paint.set_shader_parameter("tokyo",Level.FILES[i]=="japan")
 		level.paint.set_shader_parameter("night",rear_lights.night)
