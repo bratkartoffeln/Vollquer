@@ -590,6 +590,44 @@ func _command(i: int, dt: float, decide: bool, level: Level, car: Car, skill: in
 	for wheel in [1,2]:
 		node.get_child(wheel).basis = turn
 
+# A contact or a late turn can send the body down the other road.
+# The shared entrance is still a choice. Beyond it the two rear SRF
+# probes identify the occupied arm, even if the driver planned another.
+func _follow_branch(i: int, point: Vector3) -> void:
+	var effect := effects[i]
+	var flight := effect.flight
+	var slot := flight.steering_slot
+	if slot==Level.SurfaceGrid.NO_SLOT or flight.road_slots.size()!=4 or flight.landing_samples>0:
+		return
+	if flight.road_slots[0]!=slot or flight.road_slots[1]!=slot:
+		return
+	for road in line.roads:
+		if not road.bit or absi(slot)<=road.first+1 or absi(slot)>road.exit:
+			continue
+		if (slot<0)==bool(effect.mask & road.bit):
+			return
+		var sector := slot-1
+		if slot<0:
+			sector = road.offset+absi(slot)-road.first-2
+			if sector>=road.offset+road.points.size()-2:
+				return
+			effect.mask |= road.bit
+		else:
+			effect.mask &= ~road.bit
+		progress[i] = line.distance_at(sector,point,progress[i])
+		return
+
+# The racing gates describe the driver's view. A wide bend can still
+# support all four tyres well beyond a gate. Only fall back to the
+# route width when the road samples cannot establish a drivable plane.
+func _road_height(flight: RivalFlight, prior_y: float, forward: float) -> float:
+	if not flight.grid or flight.ramp>=0:
+		return NAN
+	var height := flight.hill_mean()
+	if absf(height-prior_y)>RivalFlight.height_range(absf(forward)*3.6):
+		return NAN
+	return height
+
 # Resolve the driven body in the horizontal plane. The route supplies
 # progress, road height and the usable width, not the steering angle.
 func _move_ground(i: int, dt: float, level: Level) -> void:
@@ -626,32 +664,35 @@ func _move_ground(i: int, dt: float, level: Level) -> void:
 	var center := _lane_point(progress[i],effect.mask)
 	step += clampf((prior-center).dot(along),-absf(step),absf(step))
 	_move_progress(i,step)
+	var height := _road_height(effect.flight,prior.y,effect.measured_speed)
+	if is_finite(height):
+		_follow_branch(i,goal)
 	var pose := _road_pose(i)
 	var ahead := -pose.basis.z.slide(Vector3.UP).normalized()
 	var right := pose.basis.x
 	var side := (goal-pose.origin).dot(right)
-	var local := fposmod(progress[i],line.length)
-	var road := line.road_at(local,effect.mask)
-	var j := road.segment(local)
-	var next := road.exit if j+2==road.points.size() else road.sector(j+1)
-	var from_width := level.gate_edges[road.sector(j)].slide(Vector3.UP).length()
-	var to_width := level.gate_edges[next].slide(Vector3.UP).length()
-	var weight := inverse_lerp(road.lengths[j],road.lengths[j+1],local)
-	var limit := maxf(2,lerpf(from_width,to_width,weight)-0.45)
 	speed[i] = result.dot(ahead)
 	lateral[i] = result.dot(right)*motion_scale
-	# Slide at the outside of the road strip. A narrowing gate must not
-	# snap a vehicle longitudinally or undo a contact separation.
-	var edge := clampf(side,-limit,limit)
-	# On a rebound the actual rail can lie beyond the racing gate.
-	# Clipping here would remove the sideways speed before the impact.
-	if edge!=side and not effect.flight.on_rebound():
-		var correction := clampf(edge-side,-dt*5,dt*5)
-		if lateral[i]*side>0:
-			correction = move_toward(correction,edge-side,dt*absf(lateral[i]))
-			lateral[i] = 0
-		goal += right*correction
-		side += correction
+	if is_finite(height):
+		if effect.flight.recovery<=0 and effect.spring_time<0 and not effect.flight.on_rebound():
+			pose.origin.y = height
+	elif not effect.flight.on_rebound():
+		var local := fposmod(progress[i],line.length)
+		var road := line.road_at(local,effect.mask)
+		var j := road.segment(local)
+		var next := road.exit if j+2==road.points.size() else road.sector(j+1)
+		var from_width := level.gate_edges[road.sector(j)].slide(Vector3.UP).length()
+		var to_width := level.gate_edges[next].slide(Vector3.UP).length()
+		var weight := inverse_lerp(road.lengths[j],road.lengths[j+1],local)
+		var limit := maxf(2,lerpf(from_width,to_width,weight)-0.45)
+		var edge := clampf(side,-limit,limit)
+		if edge!=side:
+			var correction := clampf(edge-side,-dt*5,dt*5)
+			if lateral[i]*side>0:
+				correction = move_toward(correction,edge-side,dt*absf(lateral[i]))
+				lateral[i] = 0
+			goal += right*correction
+			side += correction
 	lane[i] = side
 	effect.yaw_offset = wrapf(ahead.signed_angle_to(facing,Vector3.UP)+body.spin*dt,-PI,PI)
 	pose.origin.x = goal.x

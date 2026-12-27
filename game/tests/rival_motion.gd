@@ -135,9 +135,75 @@ func release(drive: Drive) -> void:
 	print("Freigefahren | Rückweg ",-deepest," | vorwärts ",forward)
 	check(deepest< -1.0 and forward,"Nach dem Freifahren wieder beschleunigen")
 
+# Two steps in the wide bend in Canada. Windows slot five passes the
+# nominal gate edge with four tyre contacts. Mirror the reference in X.
+func wide_bend(drive: Drive, mirror: bool) -> void:
+	check(drive.choose(0,mirror),"Kanada")
+	drive.car.hide()
+	drive.car.freeze = true
+	var field := Field.new()
+	field.setup(drive.level,drive.fleet,5,false,2)
+	var i := 5
+	field.order.assign([i])
+	var effect := field.effects[i]
+	var node := field.cars[i]
+	var sign_x := -1.0 if mirror else 1.0
+	var point := Vector3(-72.762033*sign_x,-4.799779,200.006480)
+	var velocity := Vector3(-43.856047*sign_x,0,32.779679)
+	node.transform = Transform3D(Basis(Vector3.UP,2.19179118*sign_x),point)
+	field.progress[i] = field.line.project(point,field.line.lengths[87])
+	var pose := field._road_pose(i)
+	var along := -pose.basis.z.slide(Vector3.UP).normalized()
+	field.lane[i] = (point-pose.origin).dot(pose.basis.x)
+	field.speed[i] = along.dot(velocity)
+	field.lateral[i] = pose.basis.x.dot(velocity)*field.motion_scale
+	effect.yaw_offset = along.signed_angle_to(-node.basis.z,Vector3.UP)
+	effect.flight.steering_slot = 88
+	effect.driver.motor.lock_angle = 0.308*sign_x
+	effect.driver.motor.pull = 1.32351952
+	effect.driver.throttle = 0.8
+	field.advance(2*Field.STEP,drive.level,drive.car,2,false)
+	var target := Vector3(-73.964719*sign_x,-4.733679,200.866146)
+	var axes := field._lane_axes(i)
+	var motion := -axes.z.slide(Vector3.UP).normalized()*field.speed[i]+axes.x*field.lateral[i]/field.motion_scale
+	var error := motion.distance_to(Vector3(-44.713361*sign_x,0,31.560604))
+	print("Kanada | Spiegel ",mirror," | Kurve ",node.position-target," | m/s ",error)
+	check((node.position-target).slide(Vector3.UP).length()<0.01,"Freie Fahrt über die Torbreite hinaus")
+	check(absf(node.position.y-target.y)<0.04,"Höhe der Fahrbahn unter den Reifen")
+	check(error<0.1,"Seitliche Geschwindigkeit in der Kurve")
+
+func fork_contact(drive: Drive, mirror: bool) -> void:
+	check(drive.choose(1,mirror),"USA")
+	var field := Field.new()
+	field.setup(drive.level,drive.fleet,5,false,2)
+	var effect := field.effects[2]
+	var flight := effect.flight
+	var fork := field.line.roads[1]
+	var later := field.line.roads[2].bit
+	for road: Field.Line.Road in [fork,field.line.main]:
+		var j := 2 if road.bit else fork.first+2
+		var point := road.points[j].lerp(road.points[j+1],0.5)
+		var heading := Basis.looking_at(road.points[j+1]-road.points[j])
+		flight.measure(point+Vector3.UP*(5*flight.UNIT),atan2(heading.z.x,heading.z.z),1,true)
+		var slot := flight.steering_slot
+		check(slot!=Field.Level.SurfaceGrid.NO_SLOT and (slot<0)==bool(road.bit),"Messpunkte am Abzweig")
+		effect.mask = later | (0 if road.bit else fork.bit)
+		field.progress[2] = fork.lengths[0]
+		var planned := effect.mask
+		flight.road_slots[1] = -slot
+		field._follow_branch(2,point)
+		check(effect.mask==planned,"Uneinige Hinterräder ändern die Route nicht")
+		flight.road_slots[1] = slot
+		field._follow_branch(2,point)
+		check(effect.mask==(later | road.bit),"Befahrenen Weg übernehmen und spätere Wahl behalten")
+		check(field.line.at(field.progress[2],effect.mask).distance_to(point)<1,"Position am Abzweig")
+
 func run() -> void:
 	var drive := Drive.new()
 	root.add_child(drive)
+	for mirror in [false,true]:
+		wide_bend(drive,mirror)
+		fork_contact(drive,mirror)
 	drive.race.track = 0
 	drive.race.skill = 2
 	drive.race.start()

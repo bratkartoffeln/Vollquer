@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.131 · [Breite Kurven und Abzweige](reports/0.0.131/README.md)** – Die Gegner können auf breiten Fahrbahnen über die berechnete Torbreite hinaus driften. Die Höhe kommt bei durchgehendem Bodenkontakt aus den vier Messpunkten. An Gabelungen zählt für die Wegzuordnung der tatsächlich befahrene Arm.
+
 **0.0.130 · [Leitplanken beim Fahren](reports/0.0.130/README.md)** – Auf den sieben Klassikstrecken können Spieler und Gegner bei Bodenkontakt alle 1/72 Sekunden an der Bande abprallen. Auf Island werfen aktive Geysire die Wagen in einen Salto. Die aufsteigenden Kugeln im Vulkan lösen bei Berührung eine Explosion aus.
 
 **0.0.129 · [Landung und Bandenkontakt](reports/0.0.129/README.md)** – Die Gegner behalten nach dem Aufsetzen für vier Bodenmessungen ihren bisherigen Streckenabschnitt für die Lenkung. Beim Nachfedern können sie bis zur Leitplanke rutschen und dort abprallen.
