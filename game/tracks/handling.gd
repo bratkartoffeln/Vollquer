@@ -4,6 +4,7 @@ extends RefCounted
 # Internal m/s to Godot units/s. The course importer uses 0.045 per
 # map unit and the original integrates 21.76 map units per metre.
 const TRAVEL := 21.76*0.045
+const SUSPENSION_TRAVEL := 0.25 # Metres on imported vehicles.
 const Turbo = preload("turbo.gd")
 const MOVE_STEP := 0.5/Turbo.RATE
 const ALIGN_RATE := 0.1 # Per axis and 72 Hz tyre sample (0x425c3b).

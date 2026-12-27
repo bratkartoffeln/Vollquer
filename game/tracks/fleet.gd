@@ -456,11 +456,32 @@ func tread_points(slot: int) -> PackedVector3Array:
 			points.append(foot)
 	return points
 
+# Cache the top tyre corners in the shell's rest frame. The bus and
+# Vegas have low, flat arch roofs, measured in model units above the sill.
+const ARCH_HEIGHTS := {5: Vector2(13,12),9: Vector2(8,10)}
+
+func _wheel_tops(base: int, heights: Vector2) -> PackedVector4Array:
+	var tops := PackedVector4Array()
+	for i in range(1,5):
+		var roof := meshes[base].get_aabb().position.y+0.045*(heights.x if i<=2 else heights.y)
+		var offset := visual_mount(base+i)-visual_mount(base)
+		var vertices: PackedVector3Array = meshes[base+i].surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var top := meshes[base+i].get_aabb().end.y
+		for point in vertices:
+			if is_equal_approx(point.y,top):
+				var corner := point+offset
+				var sample := Vector4(corner.x,corner.y,corner.z,roof)
+				if not tops.has(sample):
+					tops.append(sample)
+	return tops
+
 func part(i: int) -> MeshInstance3D:
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = meshes[i]
 	if i%5==0:
 		preload("nitro.gd").attach(mesh,i/5)
+		if physical and ARCH_HEIGHTS.has(i/5):
+			mesh.set_meta("wheel_tops",_wheel_tops(i,ARCH_HEIGHTS[i/5]))
 	mesh.material_override = material if paints.is_empty() else paints[i]
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mesh

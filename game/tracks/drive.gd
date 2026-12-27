@@ -910,23 +910,25 @@ func _rev(dt: float) -> void:
 # Leave the wheel rays, original pitch, contact box and flight arc alone.
 func _seat_model() -> void:
 	var pose := Transform3D.IDENTITY
-	var tilt := Basis.IDENTITY
+	var tilt := Transform3D.IDENTITY
 	if not (overview or returning or snow or flipping or car.flattened() or car.flight.somersault):
 		var base := car.position-Vector3.UP*car.height
 		var lift := car.flight.ride_lift(car.handling.road_phase)
 		if jump==Flight.CREST and is_finite(car.flight.landing_mean):
 			lift = maxf(0,base.y-car.flight.landing_mean)
-		pose = camera.alignment(level,base,car.basis,lift,car.get_meta("tread_points"),car.handling.tyre_grade)
+		var treads: PackedVector3Array = car.get_meta("tread_points")
+		pose = camera.alignment(level,base,car.basis,lift,treads,car.handling.tyre_grade)
 		pose.origin += (pose.basis.y-car.basis.transposed().y)*car.height
-		tilt = camera.shell_rotation(car.basis*pose.basis,car.handling.shell_grade)
+		tilt = camera.shell_pose(car.basis*pose.basis,car.handling.shell_grade,treads,car.shell)
 	_model_pose(pose,tilt)
 
-func _model_pose(pose: Transform3D, tilt := Basis.IDENTITY) -> void:
+func _model_pose(pose: Transform3D, tilt := Transform3D.IDENTITY) -> void:
 	var flat := car.flattened()
 	var base := (model-3)*5
 	var mount := fleet.visual_mount(base)
 	mount.y = _shell_height(flat)
-	car.shell.transform = pose*Transform3D(tilt*Basis.from_scale(shell_scale*Squash.SCALE if flat else shell_scale),mount)
+	var size := shell_scale*Squash.SCALE if flat else shell_scale
+	car.shell.transform = pose*Transform3D(tilt.basis*Basis.from_scale(size),mount+tilt.origin)
 	for i in car.rims.size():
 		var wheel := car.wheels[i]
 		var hub := fleet.visual_mount(base+i+1)-Vector3.UP*car.height

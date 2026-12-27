@@ -129,6 +129,24 @@ func tread_clearance(drive: Drive, positions: Array) -> void:
 		print(Fleet.NAMES[slot]," | Strecke ",drive.index," | Kleinster Radabstand ",low)
 		check(absf(low-expected)<0.02,"Radabstand "+Fleet.NAMES[slot])
 
+func place_pair(drive: Drive, rival: Node3D, row: Array) -> void:
+	var car := drive.car
+	var p: Vector3 = row[0]
+	car.position = p+Vector3.UP*car.height
+	car.rotation = Vector3(0,row[1],0)
+	car.handling.suspend(Vector2.INF,0)
+	car.handling.suspend(row[2],0)
+	car.handling.shell_grade = row[3]
+	car.flight.hill_ground = p.y
+	car.flight.hill_y = p.y+row[4]
+	drive._seat_model()
+	drive.camera.ground_y = p.y
+	drive.camera.scenery(true)
+	rival.position = p
+	rival.basis = car.basis
+	rival.reset_physics_interpolation()
+	drive.camera.vehicle(rival,p,drive.level,car.handling,1.0,row[4])
+
 # Two consecutive pairs from Redneck driving across the second drop at
 # 120 Hz. The leading wheel reaches the lip, then the rear leaves it.
 func step_motion(drive: Drive) -> void:
@@ -144,21 +162,7 @@ func step_motion(drive: Drive) -> void:
 		[Vector3(-299.0051,-7.391222,-25.71147),0.437084,Vector2(0.427573,0.017735),Vector2(0.362315,0.030574),0.0],
 		[Vector3(-299.1548,-7.429650,-26.01890),0.431396,Vector2(0.415081,0.018627),Vector2(0.366678,0.029586),0.0]
 	]:
-		var p: Vector3 = row[0]
-		car.position = p+Vector3.UP*car.height
-		car.rotation = Vector3(0,row[1],0)
-		car.handling.suspend(Vector2.INF,0)
-		car.handling.suspend(row[2],0)
-		car.handling.shell_grade = row[3]
-		car.flight.hill_ground = p.y
-		car.flight.hill_y = p.y+row[4]
-		drive._seat_model()
-		drive.camera.ground_y = p.y
-		drive.camera.scenery(true)
-		rival.position = p
-		rival.basis = car.basis
-		rival.reset_physics_interpolation()
-		drive.camera.vehicle(rival,p,drive.level,car.handling,1.0,row[4])
+		place_pair(drive,rival,row)
 		var actual := car.rims[0].global_basis.orthonormalized().get_rotation_quaternion()
 		var expected := Basis.from_euler(Vector3(-row[2].x,row[1],-row[2].y)).get_rotation_quaternion()
 		check(actual.angle_to(expected)<0.126,"Radneigung an der Stufe")
@@ -176,6 +180,48 @@ func step_motion(drive: Drive) -> void:
 			check(not hit.is_empty() and foot.y>=(drive.camera.terrain*hit.position).y-0.001,"Rad an der Stufe")
 	rival.free()
 
+# Coop, two Windows samples after landing on the second drop in Lost
+# Ruins. The shell still pitches down when the wheels have levelled off.
+func landing_angles(drive: Drive) -> void:
+	drive.spawn(3)
+	var car := drive.car
+	var rival := preload("../tracks/field.gd").vehicle(drive.fleet,0)
+	drive.add_child(rival)
+	for row in [
+		[Vector3(-300.96068,-7.655684,-28.346408),0.521311,Vector2(0.235038,0.291119),Vector2(0.366073,0.104922),0.240760,2.0],
+		[Vector3(-301.40163,-7.751202,-29.158269),0.490315,Vector2(0.091408,0.091119),Vector2(0.297407,0.101471),0.356769,0.6]
+	]:
+		place_pair(drive,rival,row)
+		for shell: Node3D in [car.shell,rival.get_child(0)]:
+			var shown := shell.global_basis.orthonormalized().get_euler()
+			var error := rad_to_deg(Vector2(-shown.x,-shown.z).distance_to(row[3]))
+			check(error<row[5],"Coop nach dem Aufsetzen, Abweichung in Grad "+str(error))
+	rival.free()
+
+# Exercise both diagonals, including the last axle of the lorry.
+func spring_limits(drive: Drive, slot: int) -> void:
+	var fleet := drive.fleet
+	var shell := drive.car.shell
+	var base := slot*5
+	var treads := fleet.tread_points(slot)
+	for pitch in [-0.26,0.26]:
+		for roll in [-0.12,0.12]:
+			var pose := drive.camera.shell_pose(Basis.IDENTITY,Vector2(pitch,roll),treads,shell)
+			for foot in treads:
+				check(absf((pose*foot).y)<=drive.car.travel+0.001,"Federweg am Rad "+Fleet.NAMES[slot])
+			if slot not in [5,9]:
+				continue
+			var inverse := pose.affine_inverse()
+			var heights := Vector2(13,12) if slot==5 else Vector2(8,10)
+			for i in range(1,5):
+				var roof := fleet.meshes[base].get_aabb().position.y+0.045*(heights.x if i<=2 else heights.y)
+				var offset := fleet.visual_mount(base+i)-fleet.visual_mount(base)
+				var vertices: PackedVector3Array = fleet.meshes[base+i].surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+				var high := -INF
+				for point in vertices:
+					high = maxf(high,(inverse*(point+offset)).y)
+				check(high<roof+0.0001,"Reifen unter dem Kotflügel "+Fleet.NAMES[slot])
+
 # Compare the visible tread against a separate ray through the road
 # mesh, including a steep descent immediately before touchdown.
 func landing_treads(drive: Drive) -> void:
@@ -186,11 +232,13 @@ func landing_treads(drive: Drive) -> void:
 	await physics_frame
 	drop_treads(drive)
 	step_motion(drive)
+	landing_angles(drive)
 	var level := drive.level
 	var cam := drive.camera
 	var space := drive.get_world_3d().direct_space_state
 	for slot in Fleet.ORDER.size():
 		drive.spawn(slot+3)
+		spring_limits(drive,slot)
 		var car := drive.car
 		var rival := preload("../tracks/field.gd").vehicle(drive.fleet,slot)
 		drive.add_child(rival)

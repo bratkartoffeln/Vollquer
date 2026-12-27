@@ -113,7 +113,7 @@ func setup(candidate: String, stock: Dictionary) -> void:
 		height = radius+0.12
 		front_load = 0.5
 		sag = 0.09
-		travel = 0.25
+		travel = Handling.SUSPENSION_TRAVEL
 		var turn_mass: float = mass*(stock.length*stock.length+track_width*track_width)/12.0
 		inertia = Vector3(turn_mass,turn_mass,mass*0.48)
 	center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
