@@ -30,8 +30,15 @@ class Plume:
 	func tile(age: int) -> int:
 		return (age*399)>>10
 
-	func size_at(age: int) -> float:
-		return (width+growth*age)*0.045/1024
+	# The first draw uses the initial position and width on the next tick.
+	func draw_age(frame: int) -> int:
+		return frame-born-1
+
+	func point(age: int) -> Vector3:
+		return origin+drift*age
+
+	func map_width(age: int) -> float:
+		return (width+growth*age)/1024.0
 
 var plumes: Array[Plume] = []
 var precipitation := preload("precipitation.gd").new()
@@ -116,7 +123,7 @@ func setup(level: Level, index: int) -> void:
 		add_child(crack)
 	else:
 		storm.clear()
-	if bolt or not vents.is_empty():
+	if bolt:
 		var marker := MeshInstance3D.new()
 		marker.mesh = mesh
 		marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -196,32 +203,30 @@ func advance(car: Car, clock: float, _dt: float, drivers: PackedVector3Array) ->
 	if not vents.is_empty():
 		_smoke(next)
 	frame = next
-	if not bolt and vents.is_empty():
+	if not bolt:
 		return
 	if not enabled:
 		remaining = 0
-		if bolt:
-			bolt.hide()
+		bolt.hide()
 		mesh.clear_surfaces()
 		return
-	if bolt:
-		remaining = maxi(0,remaining-1)
-		bolt.visible = remaining>0
-		if remaining==0:
-			for driver in drivers:
-				var i := sector(driver)
-				if i<FIRST or i>LAST or random.randi_range(0,199)!=0:
-					continue
-				var point := storm[i+random.randi_range(0,3)]
-				point.x += random.randf_range(-4.5,4.5)
-				point.z += random.randf_range(-4.5,4.5)
-				var ray := PhysicsRayQueryParameters3D.create(point+Vector3.UP*3,point-Vector3.UP*3,1)
-				var ground := get_world_3d().direct_space_state.intersect_ray(ray)
-				if ground:
-					strike(ground.position)
-					break
-		if remaining:
-			bolt.rotation_degrees = Vector3(random.randf_range(0,5),random.randf_range(0,360),0)
+	remaining = maxi(0,remaining-1)
+	bolt.visible = remaining>0
+	if remaining==0:
+		for driver in drivers:
+			var i := sector(driver)
+			if i<FIRST or i>LAST or random.randi_range(0,199)!=0:
+				continue
+			var point := storm[i+random.randi_range(0,3)]
+			point.x += random.randf_range(-4.5,4.5)
+			point.z += random.randf_range(-4.5,4.5)
+			var ray := PhysicsRayQueryParameters3D.create(point+Vector3.UP*3,point-Vector3.UP*3,1)
+			var ground := get_world_3d().direct_space_state.intersect_ray(ray)
+			if ground:
+				strike(ground.position)
+				break
+	if remaining:
+		bolt.rotation_degrees = Vector3(random.randf_range(0,5),random.randf_range(0,360),0)
 	_draw_strike()
 
 func _quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
@@ -231,34 +236,16 @@ func _quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void
 
 func _draw_strike() -> void:
 	mesh.clear_surfaces()
-	var drawing := remaining>0
-	if drawing:
-		mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,paint)
-		var t := 1.0-remaining/float(BOLT_FRAMES)
-		if bolt.marked.is_empty():
-			var side := Vector3.RIGHT*0.25
-			_quad(target-side,target+side,target+side+Vector3.UP*19,target-side+Vector3.UP*19,Color.WHITE)
-		for j in 8:
-			var dir := Vector3.RIGHT.rotated(Vector3.UP,j*TAU/8)
-			var p := target+dir*(0.6+3*t)+Vector3.UP*(0.4+t*(j%3+1))
-			var w := dir.cross(Vector3.UP)*0.14
-			_quad(p-w,p+w,p+w+dir,p-w+dir,Color("fff699"))
-	for i in vents.size():
-		var age := phase(i)
-		if not vents[i].visible or age<FIRST_HOT-7:
-			continue
-		if not drawing:
-			mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,paint)
-			drawing = true
-		var center := vents[i].position+Vector3.UP*0.14
-		var heat := clampf((age-FIRST_HOT+7)/8.0,0,1)
-		for j in 18:
-			var dir := Vector3.RIGHT.rotated(Vector3.UP,j*TAU/18)
-			var side := dir.cross(Vector3.UP)
-			var t := fmod(frame*0.085+j*0.37,1.0)
-			var p := center+dir*(0.55+t*2.2)+Vector3.UP*(t*(1-t)*heat*13)
-			var tip := p+(dir+Vector3.UP*(1-2*t)*4)*heat*0.36
-			_quad(p-side*0.12,p+side*0.12,tip+side*0.05,tip-side*0.05,
-				Color("dc3612").lerp(Color("ffcd35"),1-t))
-	if drawing:
-		mesh.surface_end()
+	if remaining<=0:
+		return
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,paint)
+	var t := 1.0-remaining/float(BOLT_FRAMES)
+	if bolt.marked.is_empty():
+		var side := Vector3.RIGHT*0.25
+		_quad(target-side,target+side,target+side+Vector3.UP*19,target-side+Vector3.UP*19,Color.WHITE)
+	for j in 8:
+		var dir := Vector3.RIGHT.rotated(Vector3.UP,j*TAU/8)
+		var p := target+dir*(0.6+3*t)+Vector3.UP*(0.4+t*(j%3+1))
+		var w := dir.cross(Vector3.UP)*0.14
+		_quad(p-w,p+w,p+w+dir,p-w+dir,Color("fff699"))
+	mesh.surface_end()

@@ -76,8 +76,8 @@ class Puff:
 	func point() -> Vector3:
 		return origin+Vector3(offset)*SCALE/1024
 
-	func size() -> float:
-		return width*(0.045/4096)
+	func map_width() -> float:
+		return width/1024.0
 
 	func step() -> void:
 		age += 1

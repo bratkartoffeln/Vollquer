@@ -530,7 +530,7 @@ func _process(_dt: float) -> void:
 				continue
 			var frame := int(lamp.get_instance_shader_parameter("beacon_frame"))
 			var mount := lamp.get_parent_node_3d().get_global_transform_interpolated()*lamp.position
-			composite.add(mount,300*Nitro.UNIT*0.25,SpriteBatch.LAMP+frame)
+			composite.effect(mount,300,SpriteBatch.LAMP+frame)
 		composite.draw(batch,flashes)
 	elif weather and weather.enabled and not weather.vents.is_empty() and gold.albedo_texture:
 		_eruptions(camera)
@@ -549,18 +549,18 @@ func _draw_player(source, camera: Camera3D) -> void:
 	for cloud: Cloud in source.clouds:
 		var age := (time-cloud.time)*36
 		var tile := cloud.base+((int(age)*cloud.rate)>>10)
-		var width := (cloud.width+age*cloud.growth)*Nitro.UNIT*0.25
-		composite.add(terrain*cloud.point(age),width,32+tile,true)
+		var width := cloud.width+age*cloud.growth
+		composite.effect(terrain*cloud.point(age),width,32+tile,true)
 	for puff: Star in source.puffs:
 		var age := time-puff.time
 		var t := age/SMOKE_LIFE
 		var tile := clampi(int(t*8),0,7)
-		composite.add(terrain*(puff.at+puff.drift*age),2+3*t,48+tile,true)
+		composite.add(terrain*(puff.at+puff.drift*age),2+3*t,48+tile,true,0.0,1.0)
 	for star: Star in source.stars:
 		var age := time-star.time
 		var tile := SpriteBatch.RECOVERY if star.recovery else SpriteBatch.STAR
-		var size := (150+age*36)*Nitro.UNIT*0.25
-		composite.add(terrain*(star.at+star.drift*age),size,tile,true)
+		var size := 150+age*36
+		composite.effect(terrain*(star.at+star.drift*age),size,tile,true)
 
 func _atmosphere() -> void:
 	if not weather:
@@ -574,31 +574,31 @@ func _atmosphere() -> void:
 			# keeping the center and sorting depth at the PLC position.
 			var clearance := maxf(0,composite.camera.global_basis.z.y)*32*terrain.basis.y.y*Level.SurfaceGrid.Y+0.05
 			for point in weather.flares:
-				composite.add(terrain*point,500*Nitro.UNIT*0.25,SpriteBatch.WARNING,true,clearance)
+				composite.effect(terrain*point,500,SpriteBatch.WARNING,true,clearance)
 		for i in cones.size():
 			var frame := warning_frame(weather.frame,i)
 			var cone := cones[i]
 			if frame>=0 and cone.is_visible_in_tree():
 				var at := cone.get_global_transform_interpolated().origin+Vector3.UP*(20*Level.SurfaceGrid.Y)
-				composite.add(terrain*at,400*Nitro.UNIT*0.25,SpriteBatch.WARNING+frame,true)
+				composite.effect(terrain*at,400,SpriteBatch.WARNING+frame,true)
 	for puff in weather.mist.clouds:
-		composite.add(terrain*puff.point(),puff.size(),(puff.page>>4)+puff.tile(),true)
+		composite.effect(terrain*puff.point(),puff.map_width(),(puff.page>>4)+puff.tile(),true)
 	if weather.enabled:
 		for plume in weather.plumes:
-			if plume.vent.visible:
-				var age := weather.frame-plume.born
-				composite.add(terrain*(plume.origin+plume.drift*age),plume.size_at(age),40+plume.tile(age),true)
+			var age := plume.draw_age(weather.frame)
+			if age>=0 and plume.vent.visible:
+				composite.effect(terrain*plume.point(age),plume.map_width(age),40+plume.tile(age),true)
 
 func _collect(pool: Explosion) -> void:
 	for puff in pool.sprites:
 		var age := pool.clock-puff.born
-		var width := (puff.width+puff.growth*age)*Explosion.SCALE.x*0.25
+		var width := puff.width+puff.growth*age
 		var tile := puff.tile(age)
 		if puff.kind==Explosion.EMBER:
 			tile += 16
 		elif puff.kind==Explosion.DARK:
 			tile += 48
-		composite.add(terrain*puff.point(age),width,tile)
+		composite.effect(terrain*puff.point(age),width,tile)
 
 func _draw_bursts(pool: Explosion, camera: Camera3D) -> void:
 	if pool.count()==0 or not gold.albedo_texture:
@@ -646,10 +646,8 @@ func _draw_bursts(pool: Explosion, camera: Camera3D) -> void:
 				corner.y += 768 if smoke else (256 if puff.kind==Explosion.EMBER else 0)
 			elif not smoke:
 				corner += Vector2(768,256 if puff.kind==Explosion.EMBER else 0)
-			var width := (puff.width+puff.growth*age)*Explosion.SCALE.x*0.25
-			for uv: Vector2 in UV:
-				batch.surface_set_uv((corner+Vector2(0.5,0.5)+uv*63)/atlas)
-				batch.surface_add_vertex(point+camera.basis*Vector3(uv.x-0.5,(0.5-uv.y)*1.2,0)*width)
+			var size := SpriteBatch.effect_size(camera,puff.width+puff.growth*age)
+			_sprite(camera,puff.point(age),corner+Vector2(0.5,0.5),63,size,atlas)
 		if drawing:
 			batch.surface_end()
 
@@ -668,7 +666,7 @@ func _draw_clouds(items: Array[Cloud], time: float, camera: Camera3D) -> void:
 			drawing = true
 		var tile := cloud.base+((int(age)*cloud.rate)>>10)
 		var origin := Vector2(tile%4,tile>>2)*64+Vector2(0.5,512.5)
-		var size := (cloud.width+age*cloud.growth)*0.045*0.25
+		var size := SpriteBatch.effect_size(camera,cloud.width+age*cloud.growth)
 		batch.surface_set_color(Color(1,1,1,1-smoothstep(0.55,1,age/cloud.life)))
 		_sprite(camera,point,origin,63,size,MASK_SIZE)
 	if drawing:
@@ -759,24 +757,21 @@ func _draw_trails(lines: Array[Mark], sparks: Array[Star], time: float, camera: 
 			# The EXE entries at 0x4983c0 and 0x4983d0 point to two
 			# different 33x33 masks, each with a transparent index zero.
 			var xy := Vector2(33,84) if star.recovery else Vector2(0,148)
-			var size := (150+age*36)*0.045*0.25
-			for uv: Vector2 in UV:
-				var offset := (uv-Vector2(0.5,0.5))*size
-				batch.surface_set_uv((xy+Vector2(0.5,0.5)+uv*32)/256)
-				batch.surface_add_vertex(terrain*p+camera.basis*Vector3(offset.x,-offset.y*1.2,0))
+			var size := SpriteBatch.effect_size(camera,150+age*36)
+			_sprite(camera,p,xy+Vector2(0.5,0.5),32,size,Vector2(256,256))
 			continue
 		var frame := clampi(int(age/SPARK*5),0,4)
 		var origin := Vector2(544+33*frame,360 if star.recovery else 320)
 		batch.surface_set_color(Color(1,1,1,1-smoothstep(0.28,SPARK,age)))
-		_sprite(camera,p,origin,33,1.14)
+		_sprite(camera,p,origin,33,Vector2.ONE*1.14)
 	if drawing:
 		batch.surface_end()
 
-func _sprite(camera: Camera3D, p: Vector3, origin: Vector2, width: float, size: float, atlas := Vector2(1024,512)) -> void:
+func _sprite(camera: Camera3D, p: Vector3, origin: Vector2, width: float, size: Vector2, atlas := Vector2(1024,512)) -> void:
 	p = terrain*p
 	for uv: Vector2 in UV:
 		batch.surface_set_uv((origin+uv*width)/atlas)
-		batch.surface_add_vertex(p+camera.basis*Vector3(uv.x-0.5,0.5-uv.y,0)*size)
+		batch.surface_add_vertex(p+camera.basis*Vector3((uv.x-0.5)*size.x,(0.5-uv.y)*size.y,0))
 
 # SMOKE and DARKSMOK contain indices into the current track's SHD table.
 # Draw in world space with the same depth and elevation as the scenery.
@@ -793,23 +788,23 @@ func _draw_mist(camera: Camera3D) -> void:
 			drawing = true
 		var tile := puff.tile()
 		var corner := Vector2(tile%4*64,puff.page+(tile>>2)*64)+Vector2(0.5,0.5)
-		_sprite(camera,point,corner,63,puff.size(),MASK_SIZE)
+		_sprite(camera,point,corner,63,SpriteBatch.effect_size(camera,puff.map_width()),MASK_SIZE)
 	if drawing:
 		batch.surface_end()
 
 func _eruptions(camera: Camera3D) -> void:
 	var drawing := false
 	for plume in weather.plumes:
-		if not plume.vent.visible or plume.origin.distance_squared_to(camera.position)>6400:
+		var age := plume.draw_age(weather.frame)
+		if age<0 or not plume.vent.visible or plume.origin.distance_squared_to(camera.position)>6400:
 			continue
 		if not drawing:
 			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,smoke_shader if smoke_shader else gold)
 			drawing = true
-		var age := weather.frame-plume.born
 		var tile := plume.tile(age)
 		batch.surface_set_color(Color.WHITE)
 		var corner := Vector2(tile%4*64,(tile>>2)*64+(640 if smoke_shader else 384))
 		var atlas := MASK_SIZE if smoke_shader else Vector2(1024,512)
-		_sprite(camera,plume.origin+plume.drift*age,corner,64,plume.size_at(age),atlas)
+		_sprite(camera,plume.point(age),corner,64,SpriteBatch.effect_size(camera,plume.map_width(age)),atlas)
 	if drawing:
 		batch.surface_end()

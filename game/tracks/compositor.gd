@@ -4,6 +4,9 @@ extends RefCounted
 const CELL := 64
 const ROW := 256
 const ASPECT := 1.2
+const ClassicCamera = preload("classic_camera.gd")
+# 0x43e3a3 and 0x43e3b9, at the three original display resolutions.
+const SCALES := [Vector2i(65535,65535),Vector2i(131070,157284),Vector2i(163837,196605)]
 const STAR := 56
 const RECOVERY := 57
 const LAMP := 58
@@ -31,7 +34,21 @@ func begin(view: Camera3D) -> void:
 	layers.clear()
 	references = 0
 
-func add(point: Vector3, width: float, tile: int, occlude := false, clearance := 0.0) -> void:
+# 0x42e38f and 0x42e649 truncate each factor separately. The renderer
+# divides the product by 1024 and camera depth in map units. Express the
+# result in world units so Godot supplies the depth and viewport scaling.
+static func effect_size(view: Camera3D, width: float) -> Vector2:
+	var mode := (view as ClassicCamera).resolution if view is ClassicCamera else 2
+	var scale: Vector2i = SCALES[mode]
+	var extent := Vector2i(scale.x>>5,scale.y>>5)*int(width*32)
+	return Vector2(extent)*(ClassicCamera.UNIT/(1024.0*ClassicCamera.FOCAL_Y[mode]))
+
+func effect(point: Vector3, width: float, tile: int, occlude := false, clearance := 0.0) -> void:
+	var size := effect_size(camera,width)
+	if size.x>0:
+		add(point,size.x,tile,occlude,clearance,size.y/size.x)
+
+func add(point: Vector3, width: float, tile: int, occlude := false, clearance := 0.0, aspect := ASPECT) -> void:
 	var delta := point-camera.global_position
 	var depth := -camera.global_basis.z.dot(delta)
 	if depth<=camera.near or depth>=camera.far or delta.length_squared()>6400 or width<=0:
@@ -40,7 +57,6 @@ func add(point: Vector3, width: float, tile: int, occlude := false, clearance :=
 	var size := camera.unproject_position(point+camera.global_basis.x*width).x-center.x
 	if size<=0:
 		return
-	var aspect := 1.0 if tile>=32 and tile<STAR and occlude else ASPECT
 	var extent := Vector2(1,aspect)*(size*0.5)
 	var low := Vector2i((center-extent).floor())
 	var rect := Rect2i(low,Vector2i((center+extent).ceil())-low).intersection(screen)

@@ -64,13 +64,15 @@ func vent_clock() -> void:
 	for tick in 55:
 		var phase := (35+tick)%55
 		check(w.phase(0)==phase and rock.position==at,"Getrennte Uhren für Felsen und Lava")
+		check(w.mesh.get_surface_count()==0,"Dampf ohne zusätzliche Funken")
 		for cloud in w.plumes:
 			var age := w.frame-cloud.born
+			check(cloud.draw_age(w.frame)==age-1,"Erstes Dampfbild einen Schritt nach dem Ausstoß")
 			check(age>=0 and age<20 and cloud.tile(age)==[0,0,0,1,1,1,2,2,3,3,3,4,4,5,5,5,6,6,7,7][age],"Rauchbild")
 			if cloud.vent==w.vents[0] and age==0:
 				emitted += 1
 				check(phase==40+2*emitted and is_equal_approx(cloud.drift.y,0.21),"Ausstoß und Aufstieg")
-				check(cloud.size_at(0)>=4.5 and cloud.size_at(0)<11.25 and cloud.size_at(19)>cloud.size_at(0),"Rauchgröße")
+				check(cloud.map_width(0)>=100 and cloud.map_width(0)<250 and cloud.map_width(18)>cloud.map_width(0),"Rauchgröße")
 		check(w.hit(pose,drive.footprint)==(phase>40),"Kontakt in Phase %d" % phase)
 		advance(1)
 	check(emitted==7,"Sieben Rauchwolken je Ausbruch")
