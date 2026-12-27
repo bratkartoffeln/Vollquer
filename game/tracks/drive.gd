@@ -161,7 +161,7 @@ func _ready() -> void:
 		model = 3+Fleet.ORDER[0]
 		hud.fleet = true
 	if fleet.rules and imported:
-		race.laps = fleet.rules.default_laps
+		race.laps = clampi(fleet.rules.default_laps,1,9)
 		hud.titles = fleet.rules.track_names
 		if ResourceLoader.exists(Preferences.PATH):
 			if fx and seat!=2:

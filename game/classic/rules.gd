@@ -1,6 +1,6 @@
 extends Resource
 ## Project-wide tuning. Individual vehicle parameters live in cars/*.tscn.
-@export var game_title := "VOLLQUER"
+@export var game_title := "Vollquer Klassik"
 @export_range(1,9) var default_laps := 3
 const START_SECONDS := 200.0/36
 @export_range(0.5,8,0.001) var countdown_seconds := START_SECONDS
@@ -18,7 +18,8 @@ const START_SECONDS := 200.0/36
 @export var return_curve := PackedByteArray()
 @export var rival_engine := PackedFloat32Array()
 @export var drivers := PackedFloat32Array()
-@export var track_names := PackedStringArray(["Moosejaw Falls","Gold Rush","Snake Island","Lost Ruins","Yodel Peaks","Cape Thor","Tokyo Bullet"])
+const TRACK_NAMES := ["Moosejaw Falls","Gold Rush","Snake Island","Lost Ruins","Yodel Peaks","Cape Thor","Tokyo Bullet"]
+@export var track_names := PackedStringArray(TRACK_NAMES)
 @export var car_scenes: Array[PackedScene] = []
 @export_storage var bus_reference: PackedFloat32Array
 @export_storage var widths: PackedInt32Array

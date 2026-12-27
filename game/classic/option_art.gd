@@ -18,7 +18,9 @@ func read_file(path: String) -> bool:
 	colors = file.get_buffer(1024)
 	for i in 2:
 		frames.append(file.get_buffer(0x9358))
-	for i in 4:
+	for i in 5:
+		if i==4 and file.get_position()==file.get_length():
+			break # Earlier conversions only embedded the four option fonts.
 		var font := {}
 		for code in range(33,127):
 			var w := file.get_8()
@@ -28,6 +30,27 @@ func read_file(path: String) -> bool:
 				font[String.chr(code)] = file.get_buffer(15*w)
 		fonts.append(font)
 	return file.get_position()==file.get_length() and file.get_error()==OK
+
+# The German menu font stores accented letters in lower-case slots.
+static func name_label(text: String) -> String:
+	return text.strip_edges().replace("ß","SS").to_upper().replace("Ä","b").replace("Ü","h").replace("Ö","c")
+
+# At x=34 leave room for the end cap and the curved map edge at x=193.
+const COURSE_LIMITS := [177,150,143,141,142,150,170]
+
+func course_width(text: String, row: int) -> int:
+	return clampi(width(text),1,COURSE_LIMITS[row])
+
+func course_caption(text: String, row: int) -> String:
+	var limit := int(COURSE_LIMITS[row]*1.4)
+	if width(text)<=limit:
+		return text
+	var short := ""
+	for c in text:
+		if width(short+c+"...")>limit:
+			break
+		short += c
+	return short.strip_edges()+"..."
 
 func width(text: String) -> int:
 	var size := 0
@@ -68,14 +91,14 @@ func corner(sheet: PackedByteArray, frame: PackedByteArray, x: int, y: int, offs
 			if pixel and x+i>=0 and x+i<320:
 				sheet[dest+i] = pixel
 
-func column(x: int, y: int, titles: Array, selected: int, blue: bool, blank := -1) -> PackedByteArray:
+func column(x: int, y: int, titles: Array, selected: int, blue: bool, blank := -1, unlocked := -1) -> PackedByteArray:
 	var sheet := PackedByteArray()
 	sheet.resize(320*205)
 	var frame := frames[int(blue)]
 	var left := PackedInt32Array()
 	var right := PackedInt32Array()
 	for row in titles.size():
-		var w := clampi(width(titles[row]),1,304-x)
+		var w := course_width(titles[row],row) if unlocked>=0 else clampi(width(titles[row]),1,304-x)
 		var start := x if x else 160-w/2
 		left.append(start)
 		right.append(start+w)
@@ -109,7 +132,10 @@ func column(x: int, y: int, titles: Array, selected: int, blue: bool, blank := -
 	corner(sheet,frame,right[-1],y+19*titles.size(),0x390)
 	for i in titles.size():
 		if i!=blank:
-			caption(sheet,left[i],y+12+i*19,titles[i],fonts[2*int(blue)+int(i==selected or selected<0)],right[i])
+			var ink := 2*int(blue)+int(i==selected or selected<0)
+			if unlocked>=0 and i>=unlocked:
+				ink = 4 if fonts.size()>4 else 0
+			caption(sheet,left[i],y+12+i*19,titles[i],fonts[ink],right[i])
 	sheet.resize(64000)
 	return sheet
 

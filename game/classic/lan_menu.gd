@@ -1,5 +1,6 @@
 extends RefCounted
 const Link = preload("lan.gd")
+const Art = preload("option_art.gd")
 const Fleet = preload("../tracks/fleet.gd")
 var link: Link
 var hosting := true
@@ -90,9 +91,9 @@ func draw(menu, zoom: float) -> void:
 		note = "WARTE AUF SPIELER" if hosting else "VERBINDE MIT HOST..."
 		if link.joined:
 			var grid := link.grid
-			rows = [menu.rules.track_names[grid[0]].to_upper()+"  "+str(grid[3])+" R.",
-				link.players[0]+"  "+Fleet.NAMES[Fleet.ORDER[grid[1]]].to_upper(),
-				link.players[1]+"  "+Fleet.NAMES[Fleet.ORDER[grid[2]]].to_upper()]
+			rows = [menu.course_labels[grid[0]]+"  "+str(grid[3])+" R.",
+				link.players[0]+"  "+Art.name_label(menu.host.fleet.names[Fleet.ORDER[grid[1]]]),
+				link.players[1]+"  "+Art.name_label(menu.host.fleet.names[Fleet.ORDER[grid[2]]])]
 			note = "ENTER ZUM STARTEN" if hosting else "WARTE AUF HOST"
 		if link.failure:
 			rows = ["NETZWERKSPIEL"]

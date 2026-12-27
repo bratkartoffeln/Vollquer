@@ -109,7 +109,7 @@ func reset(race) -> void:
 	names = PackedStringArray(["PL1","PL2"])
 	neutral = [Vector2.ZERO,Vector2.ZERO]
 	race.skill = 0
-	race.laps = 3
+	race.laps = clampi(race.host.fleet.rules.default_laps,1,9)
 	save(race)
 
 func clear_ghosts(race) -> void:

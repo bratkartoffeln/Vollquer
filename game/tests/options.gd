@@ -56,6 +56,76 @@ func sound_levels() -> void:
 	keypress(KEY_LEFT)
 	check(is_equal_approx(AudioServer.get_bus_volume_linear(0),master) and prefs.values.volume==10,"Gesamtpegel unverändert")
 
+func course_pages(art: Main.Menu.Art) -> void:
+	if art.fonts.size()<5:
+		return # Older projects use the original atlas for locked rows.
+	var atlas := Image.new()
+	check(atlas.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/menu/courses.png"))==OK,"Kursatlas")
+	var labels := Main.Fleet.Rules.TRACK_NAMES.map(Main.Menu.Art.name_label)
+	var index := 0
+	for unlocked in range(5,8):
+		for row in unlocked:
+			var page := art.picture(art.column(34,51,labels,row,false,-1,unlocked))
+			var original := atlas.get_region(Rect2i(0,200*index,320,200))
+			check(page.get_data()==original.get_data(),"Kursatlas Seite "+str(index))
+			index += 1
+	var maps := Image.new()
+	check(maps.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/menu/course_maps.png"))==OK,"Kartenstreifen")
+	for i in 7:
+		labels[i] = art.course_caption("W".repeat(60),i)
+	var longest := art.picture(art.column(34,51,labels,0,false,-1,7))
+	var overlap := 0
+	for y in 99:
+		for x in 115:
+			if longest.get_pixel(193+x,78+y).a>0:
+				for course in 7:
+					if maps.get_pixel(x,course*99+y).a>0:
+						overlap += 1
+	check(overlap==0,"Auch die breitesten Rahmen lassen alle sieben Karten frei")
+
+func edited_rules(seed: ConfigFile) -> void:
+	var rules := load("res://classic/rules.tres") as Main.Fleet.Rules
+	var title := rules.game_title
+	var laps := rules.default_laps
+	var names := rules.track_names.duplicate()
+	rules.game_title = "Testserie"
+	rules.default_laps = 6
+	rules.track_names[0] = "Ölstraße"
+	rules.track_names[1] = "Über den längsten Berg der Welt"
+	start()
+	var race := game.race
+	var menu := game.front
+	course_pages(panel.prefs.art)
+	check(game.get_window().title=="Testserie" and race.laps==6,"Titel und Runden aus den Regeln")
+	check(menu.course_labels[0]=="cLSTRASSE" and menu.course_labels[1].begins_with("hBER DEN Lb"),"LFT-Umlaute")
+	check(menu.course_widths[0]<177 and menu.course_widths[1]==150 and menu.course_labels[1].ends_with("..."),"Angepasste Rahmenbreiten")
+	menu.page = Main.Menu.COURSES
+	menu.row = 0
+	await shot("eigene-strecken")
+	check(menu.course_page!=null and menu.boxes.size()==7,"Eigene Kursliste")
+	check(is_equal_approx(menu.boxes[0].size.x,(menu.course_widths[0]+29)*menu.SCREEN.size.x/320),"Mausbereich des neuen Namens")
+	click(menu.boxes[1].get_center())
+	check(race.track==1 and race.state==Race.GRID and race.field.lap_limit==6,"Maus startet umbenannte Strecke")
+	race.laps = 2
+	panel.prefs.save(race)
+	game.queue_free()
+	await process_frame
+	start()
+	race = game.race
+	check(race.laps==2,"Gespeicherte Wahl hat Vorrang")
+	panel.prefs.reset(race)
+	check(race.laps==6,"Eigene Rundenvorgabe wiederhergestellt")
+	var saved := ConfigFile.new()
+	check(saved.load(SAVE)==OK and saved.get_value("options","laps")==6,"Eigene Vorgabe gespeichert")
+	race.start()
+	check(race.field.lap_limit==6,"Rundenzahl im Rennen")
+	game.queue_free()
+	await process_frame
+	rules.game_title = title
+	rules.default_laps = laps
+	rules.track_names = names
+	seed.save(SAVE)
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size():
@@ -72,6 +142,7 @@ func run() -> void:
 	seed.set_value("records","keep",123)
 	seed.set_value("1-0-0","ghost",PackedVector4Array([Vector4.ZERO]))
 	seed.save(SAVE)
+	await edited_rules(seed)
 	start()
 	var prefs := panel.prefs
 	var race := game.race
@@ -291,6 +362,7 @@ func run() -> void:
 	keypress(KEY_ENTER)
 	keypress(KEY_UP)
 	keypress(KEY_ENTER)
+	check(race.laps==3,"Drei Runden im unveränderten Projekt")
 	check(prefs.values.volume==10 and prefs.values.music_volume==5 and prefs.values.resolution==0 and race.obstacles and race.skill==0 and race.unlock>=2,"Standardwerte und Fortschritt")
 	check(race.config.has_section("1-0-0"),"Geister separat")
 	var tape := Race.Trial.new()
