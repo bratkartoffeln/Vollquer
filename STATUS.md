@@ -332,6 +332,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.175 · Federung in Kanada](reports/0.0.175/README.md) reduziert beim Schulbus die größte Neigungsänderung im Messabschnitt von 11,55° auf 1,25° pro Schritt. Die zusätzliche Dämpfung ist eine Anpassung der Darstellung. Der Bericht hält die Vergleichswerte aller elf Wagen sowie die Nitro- und Tonprüfungen fest.
 
+[0.0.176 · Aufprall auf der unteren Straße](reports/0.0.176/README.md) prüft die Vulkanfahrt mit dem Spielerwagen. Bei 120 Hz entfällt der Rücksprung von 31,3 cm mit Spielerwerten und 33,5 cm mit Gegnerwerten. Der Aufprall bleibt im 67. Originalschritt.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

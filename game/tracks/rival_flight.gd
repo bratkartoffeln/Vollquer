@@ -97,6 +97,13 @@ func _advance_flight(level: Level, node: Node3D, dt: float) -> int:
 	node.position.y = height-fall(drop,steps)
 	var heading := yaw+spin*elapsed
 	node.rotation = Vector3(-nose_at(steps),heading,-bank)
+	if jump!=CREST:
+		var stop := crossing_stop(drop,steps,node.position.y)
+		if stop.is_finite():
+			node.position = stop
+			if absf(steps-roundf(steps))>1e-8:
+				return FLYING
+			return WATER if over_water else MISSED
 	if jump==CREST:
 		var hit := hill_rail(level,prior,node.position,velocity,elapsed,mass,dt)
 		if hit:

@@ -683,6 +683,18 @@ static func clears_lip(level: Level, at: Vector3, basis: Basis, axle_z: float, k
 	var edge := level.get_world_3d().direct_space_state.intersect_ray(ray)
 	return not edge.is_empty() and edge.normal.y>0.45 and level.deck_at(edge.position)==10
 
+# 0x423ac2 resolves the fall before horizontal travel. If the sampled
+# crossing stops this step, shorter physics frames must not show the
+# car passing through the surface and snapping back at the 72 Hz tick.
+# Return the stop position while keeping the impact clock unchanged.
+func crossing_stop(initial_drop: float, steps: float, bottom: float) -> Vector3:
+	if not crossing_point.is_finite() or not is_finite(landing_origin_y):
+		return Vector3.INF
+	var down := initial_drop+GRAVITY*ceilf(steps-1e-8)
+	if down<=0 or landing_origin_y-down*UNIT>=crossing_point.y:
+		return Vector3.INF
+	return Vector3(crossing_point.x,maxf(bottom,crossing_point.y),crossing_point.z)
+
 func awaiting_landing(y: float, elapsed: float) -> bool:
 	return is_finite(landing_mean) and (absf(elapsed/STEP-roundf(elapsed/STEP))>1e-8 or y>=landing_mean)
 

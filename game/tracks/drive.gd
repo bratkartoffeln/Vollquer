@@ -653,6 +653,15 @@ func _missed(reason: String, water := false) -> void:
 	car.systems.wreck(reason,water)
 	jump = -1
 
+func _missed_crossing() -> void:
+	var sensor := car.flight
+	if sensor.over_water:
+		_missed("Ins Wasser gefallen",true)
+	elif sensor.codes[0]>=20 and sensor.codes[0]<30:
+		_missed("Sprung verfehlt")
+	else:
+		_missed("Am Felsen abgestürzt")
+
 func _fly(dt: float) -> void:
 	# A wall impulse changes the velocity at the original 72 Hz sample.
 	# Travel the remainder of this Godot frame with the new velocity.
@@ -683,6 +692,14 @@ func _advance_flight(dt: float) -> void:
 		flight_path += flight_velocity*TRAVEL*dt
 		car.rotation = Vector3(clampf(atan2(vertical,flight_velocity.length()),-0.45,0.45),yaw,0)
 	car.position = takeoff+flight_path-Vector3.UP*fall
+	if car.handling and upper_deck:
+		var stop := car.flight.crossing_stop(drop,steps,car.position.y-car.height)
+		if stop.is_finite():
+			car.position = stop+Vector3.UP*car.height
+			camera.ground_y = stop.y
+			if absf(steps-roundf(steps))<=1e-8:
+				_missed_crossing()
+			return
 	camera.ground_y = car.position.y-car.height
 	_flight_contact(previous,car.position-Vector3.UP*car.height)
 	if jump<0:
@@ -712,11 +729,9 @@ func _advance_flight(dt: float) -> void:
 			var crossing := car.flight.crossing_point
 			if crossing.is_finite():
 				car.position = crossing+Vector3.UP*car.height
-				if car.flight.over_water:
-					_missed("Ins Wasser gefallen",true)
-					return
-			var lower := crossing.is_finite() and car.flight.codes[0]>=20 and car.flight.codes[0]<30
-			_missed("Sprung verfehlt" if lower else "Am Felsen abgestürzt")
+				_missed_crossing()
+			else:
+				_missed("Am Felsen abgestürzt")
 			return
 	var road := car.flight.landing_road(get_world_3d().direct_space_state,previous,bottom,elapsed_time)
 	var caught := jump==Flight.CREST and car.handling and car.flight.uphill_contact(bottom.y,elapsed_time)
