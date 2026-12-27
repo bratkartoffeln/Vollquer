@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.128 · [Gegner im Flug und Vulkansprung](reports/0.0.128/README.md)** – Gegner berechnen im Flug weiter Gas und Fahrbahnseite. Auf Island prüft der Schulbus beide Vulkankugeln beim Aufstieg und die freie Landung zwischen ihnen.
+
 **0.0.127 · [Lenken nach Fahrzeugkontakten](reports/0.0.127/README.md)** – Gegner beurteilen die Positionen nach der Bewegung und den Zusammenstößen des gesamten Feldes. Der neue Lenkwinkel wirkt erst im folgenden Bewegungsschritt.
 
 **0.0.126 · [Wegwahl vor Abkürzungen](reports/0.0.126/README.md)** – Gegner können sich vor einer Gabelung noch umentscheiden. Am gemeinsamen Eingang zählt die zuletzt gemessene Fahrbahnseite, solange die Strecke keinen festen Weg vorgibt. Das gilt auch für die automatische Ehrenrunde.

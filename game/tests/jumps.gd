@@ -263,12 +263,16 @@ func volcano(mirror: bool, clock: int, ball: int) -> void:
 	var landings := car.systems.landings
 	pedals(1,0,0)
 	var airborne := false
+	var rise := 0.0
 	for tick in 160:
+		var previous_y: float = rocks[ball].position.y if ball>=0 else 0.0
 		await physics_frame
 		if drive.jump==1:
 			airborne = true
 			pedals(0,0,0)
 		elif airborne:
+			if ball>=0:
+				rise = rocks[ball].position.y-previous_y
 			break
 	pedals(0,0,0)
 	check(airborne and drive.jump<0 and not drive.flipping,"Vulkansprung ohne Geysir-Salto")
@@ -277,6 +281,8 @@ func volcano(mirror: bool, clock: int, ball: int) -> void:
 	if ball<0:
 		check(car.systems.landings==landings+1 and car.systems.explosions==crashes,"Freie Landung über dem Krater")
 		return
+	print("Vulkankugel ",ball," | Spiegel ",mirror," | Höhenänderung beim Treffer ",rise)
+	check(rise>0,"Treffer beim Aufstieg der Vulkankugel")
 	check(car.systems.explosions==crashes+1 and drive.returning!=null,"Explosion im Flug")
 	for tick in 480:
 		await physics_frame

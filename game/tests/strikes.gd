@@ -121,6 +121,8 @@ func geysers(mirror: bool) -> void:
 				drive._drive_flight(1.0/120)
 			if flight.jump>=0 and flight.elapsed+Flight.STEP<=tick/120.0+1e-8:
 				field._air_step(slot,drive.level,Flight.STEP)
+				if not field.effects[slot].returning:
+					field._command(slot,Flight.STEP,false,drive.level,drive.car,2)
 			if tick==67:
 				check(node.basis.y.y< -0.98 and car.basis.y.y< -0.98,"Beide kopfüber")
 				check(is_equal_approx(effect.driver.motor.previous_speed,8)
