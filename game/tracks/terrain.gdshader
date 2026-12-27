@@ -12,6 +12,12 @@ uniform bool affine = false;
 varying vec3 linear_uv;
 uniform vec2 elevation = vec2(1.0,0.0);
 uniform vec3 driver;
+uniform int beacon_count = 0;
+uniform vec4 beacon_lights[6];
+uniform int rear_count = 0;
+uniform vec4 rear_lamps[6];
+uniform vec4 rear_axes[6];
+uniform float rear_intensity;
 uniform int shadow_count = 0;
 uniform vec4 shadow_axes[6];
 uniform vec4 shadow_bounds[6];
@@ -103,6 +109,30 @@ void fragment() {
 					texel.rgb *= 1.0-clamp((45.0-mask)*0.13,0.0,0.65)*(1.0-smoothstep(26.0,50.0,mark.w));
 				}
 			}
+		}
+		for (int i=0; i<beacon_count; i++) {
+			vec4 beacon = beacon_lights[i];
+			vec3 delta = world-beacon.xyz;
+			float fade = max(0.0,1.0-dot(delta,delta)/30.25);
+			vec3 flash = beacon.w<0.0 ? vec3(1.0,0.025,0.015) : vec3(0.03,0.34,1.0);
+			texel.rgb += flash*abs(beacon.w)*fade*fade*rear_intensity*(0.5+0.5*texel.rgb);
+		}
+		for (int i=0; i<rear_count; i++) {
+			vec4 lamp = rear_lamps[i];
+			vec3 delta = world-lamp.xyz;
+			if (dot(delta,delta)>25.0) {
+				continue;
+			}
+			vec4 axis = rear_axes[i];
+			float along = dot(delta.xz,axis.xy);
+			float across = abs(dot(delta.xz,vec2(axis.y,-axis.x)));
+			float height = 1.0-smoothstep(0.55,2.1,abs(delta.y));
+			float sweep = smoothstep(-0.25,0.3,along)*height;
+			vec2 red = vec2((across-lamp.w)/1.25,along/2.5);
+			vec2 white = vec2(across/2.4,along/4.7);
+			vec3 light = vec3(1.0,0.045,0.01)*axis.z*max(0.0,1.0-length(red));
+			light += vec3(0.58,0.68,0.8)*axis.w*max(0.0,1.0-length(white));
+			texel.rgb += light*sweep*rear_intensity*(0.45+0.55*texel.rgb);
 		}
 	}
 	ALBEDO = texel.rgb;

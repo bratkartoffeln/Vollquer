@@ -1,0 +1,152 @@
+extends RefCounted
+## Eigen only. Lens centres and half sizes in shell space, measured at
+## 80 pixels per Godot unit. The last two values centre the pair and
+## exclude the front and sides of the car from the projection.
+const LENSES := [
+	[Vector4(55,-21,7,7),Vector4(54,-6,7,6),-3,1.30], # Coop
+	[Vector4(55,-9,11,4),Vector4(38,-10,5,4),0,1.74], # Banana
+	[Vector4(53,-12,7,14),Vector4(53,-34,6,6),-4,1.80], # Evac
+	[Vector4(54,1,13,4),Vector4(27,1,8,4),-3,1.58], # Enforcer
+	[Vector4(47,1,10,5),Vector4(31,1,5,5),0,1.58], # Redneck
+	[Vector4(66,-2,8,8),Vector4(46,-2,8,8),1,3.70], # School Bus
+	[Vector4(64,2,9,7),Vector4(64,16,8,5),-2,2.04], # Monster
+	[Vector4(52,6,6,4),Vector4(40,5,5,4),1,1.19], # Bug
+	[Vector4(49,-37,17,5),Vector4(24,-37,6,5),1,3.80], # Smoke
+	[Vector4(51,7,13,4),Vector4(25,7,8,4),-2,1.58], # Vegas
+	[Vector4(53,9,8,6),Vector4(39,9,5,6),0,1.47], # Ignition
+]
+const OFF := -1
+const BRAKE := 1
+const REVERSE := 2
+var materials := {}
+var glows := {}
+var sources: Array[Node3D] = []
+var night := false
+var quad := QuadMesh.new()
+var pedal := false
+var remote := PackedInt32Array()
+
+# In automatic mode one pedal serves as brake and reverse throttle.
+func input(frame, reverse: bool, manual: bool, automatic_brake: bool) -> void:
+	pedal = frame.handbrake or (frame.brake>0.5 and (manual or automatic_brake or (not reverse and frame.gas<=0.5)))
+
+func player(reverse: bool) -> int:
+	return int(pedal)*BRAKE | int(reverse)*REVERSE
+
+func rival(field, i: int) -> int:
+	var effect = field.effects[i]
+	if effect.returning or effect.snow:
+		return OFF
+	if not remote.is_empty():
+		return remote[i]
+	if effect.driver:
+		return int(effect.driver.locked)*BRAKE | int(effect.driver.reverse_gear)*REVERSE
+	return int(effect.braking)*BRAKE
+
+func show_on(shell: MeshInstance3D, model: int, state: int) -> void:
+	if not shell or model<0 or model>=LENSES.size():
+		return
+	var pair := shell.get_node_or_null("RearLights") as Node3D
+	if state==OFF:
+		if pair:
+			pair.hide()
+			shell.material_overlay = null
+		return
+	if not pair:
+		pair = _attach(shell,model)
+	elif pair.visible and pair.get_meta("state")==state:
+		return
+	pair.show()
+	pair.set_meta("state",state)
+	for i in 4:
+		var lamp := pair.get_child(i) as MeshInstance3D
+		lamp.visible = i<2 or bool(state&REVERSE)
+		lamp.material_override = _glow(REVERSE if i>=2 else state&BRAKE)
+	var key := model*4+state
+	if not materials.has(key):
+		var lens: Array = LENSES[model]
+		var paint := ShaderMaterial.new()
+		paint.shader = preload("rear_lights.gdshader")
+		paint.set_shader_parameter("brake_lens",lens[0])
+		paint.set_shader_parameter("reverse_lens",lens[1])
+		paint.set_shader_parameter("centre",float(lens[2]))
+		paint.set_shader_parameter("rear",lens[3])
+		paint.set_shader_parameter("braking",bool(state&BRAKE))
+		paint.set_shader_parameter("reversing",bool(state&REVERSE))
+		materials[key] = paint
+	if shell.material_overlay!=materials[key]:
+		shell.material_overlay = materials[key]
+
+func _glow(mode: int) -> ShaderMaterial:
+	if not glows.has(mode):
+		var paint := ShaderMaterial.new()
+		paint.shader = preload("rear_glow.gdshader")
+		paint.set_shader_parameter("colour",Vector3(0.75,0.88,1) if mode==REVERSE else Vector3(1,0.045,0.012))
+		paint.set_shader_parameter("diameter",[0.87,1.42,1.02][mode])
+		paint.set_shader_parameter("intensity",[0.41,0.95,0.86][mode]*(1.25 if night else 1.0))
+		glows[mode] = paint
+	return glows[mode]
+
+func _attach(shell: MeshInstance3D, model: int) -> Node3D:
+	var pair := Node3D.new()
+	pair.name = "RearLights"
+	shell.add_child(pair)
+	sources.append(pair)
+	var faces := shell.mesh.get_faces()
+	for kind in 2:
+		var rect: Vector4 = LENSES[model][kind]
+		for sign_x in [-1,1]:
+			var lamp := MeshInstance3D.new()
+			lamp.mesh = quad
+			lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var from := Vector3((LENSES[model][2]+sign_x*rect.x)/80.0,rect.y/80.0,shell.mesh.get_aabb().end.z+1)
+			var depth: float = LENSES[model][3]
+			for i in range(0,faces.size(),3):
+				var hit = Geometry3D.ray_intersects_triangle(from,Vector3.FORWARD,faces[i],faces[i+1],faces[i+2])
+				if hit!=null:
+					depth = maxf(depth,hit.z)
+			lamp.position = Vector3(from.x,from.y,depth+0.045)
+			pair.add_child(lamp)
+	return pair
+
+# The road is unshaded. Supply each viewport with its own visible
+# light sources in the same height space as the rendered scenery.
+func project(paint: ShaderMaterial) -> void:
+	var beacons := PackedVector4Array()
+	var lamps := PackedVector4Array()
+	var axes := PackedVector4Array()
+	for i in range(sources.size()-1,-1,-1):
+		var pair := sources[i]
+		if not is_instance_valid(pair):
+			sources.remove_at(i)
+			continue
+		if not pair.is_visible_in_tree() or lamps.size()>=6:
+			continue
+		var shell := pair.get_parent_node_3d()
+		var pose := shell.get_global_transform_interpolated()
+		# The original roof sprite already supplies the side and blink
+		# phase. Use its mount even when drawn by the indexed compositor.
+		var beacon := shell.get_node_or_null("Beacons") as MeshInstance3D
+		if beacon and beacon.visible:
+			var point := pose*beacon.position
+			var frame := int(beacon.get_instance_shader_parameter("beacon_frame"))
+			var pulse: float = [0.55,0.9,1.0,0.7][frame%4]
+			beacons.append(Vector4(point.x,point.y,point.z,-pulse if frame<4 else pulse))
+		var a: Vector3 = pair.get_child(0).position
+		var b: Vector3 = pair.get_child(1).position
+		var p := pose*((a+b)*0.5)
+		var axis := pose.basis.z.normalized()
+		var state: int = pair.get_meta("state")
+		lamps.append(Vector4(p.x,p.y,p.z,absf(a.x-b.x)*0.5))
+		axes.append(Vector4(axis.x,axis.z,1.05 if state&BRAKE else 0.24,1.25 if state&REVERSE else 0.0))
+	paint.set_shader_parameter("beacon_count",beacons.size())
+	if beacons.size():
+		beacons.resize(6)
+		paint.set_shader_parameter("beacon_lights",beacons)
+	paint.set_shader_parameter("rear_count",lamps.size())
+	if lamps.size():
+		lamps.resize(6)
+		axes.resize(6)
+		paint.set_shader_parameter("rear_lamps",lamps)
+		paint.set_shader_parameter("rear_axes",axes)
+		paint.set_shader_parameter("rear_intensity",1.0 if night else 0.24)

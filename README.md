@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.208 · [Fahrzeugbeleuchtung in Eigen](reports/0.0.208/README.md)** – Rückleuchten, Bremslichter, Rückfahrlicht und das Polizeiblaulicht beleuchten die Umgebung. Nachts ist der Lichtschein stärker.
+
 **0.0.207 · [Blaue Sterne bei der Rückkehr](reports/0.0.207/README.md)** – Nach Explosion, Wasserunfall oder Lawine folgen zehn Sterne dem Wagen für rund 1,67 Sekunden.
 
 **0.0.206 · [Ausrichtung nach einem Unfall](reports/0.0.206/README.md)** – Classic übernimmt die Drehung der Windows-Fassung. In Eigen kann sich der Wagen beim Absetzen stets an der Straße ausrichten.

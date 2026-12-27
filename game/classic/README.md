@@ -37,6 +37,10 @@ Mit `"original_return_heading": false` dreht sich der Wagen bei der Rückkehr au
 
 Die Farbstimmung gilt für die einzelne Rennansicht. Im geteilten Bild bleibt die Farbüberlagerung aus. Minimap und Instrumente behalten ihre Farben. Niederschlag und Farbfilter ändern weder die Haftung noch Streckenhindernisse wie Blitze. Die Tageszeit wechselt während der Fahrt nicht.
 
+### Fahrzeugbeleuchtung in Eigen
+
+Alle elf Fahrzeuge haben rote Rückleuchten. Beim Bremsen oder mit der Handbremse leuchten sie heller. Im Rückwärtsgang schalten sich weiße Leuchten hinzu. Beim Polizeiwagen wechselt der Lichtschein auf der Strecke mit den roten und blauen Blinkphasen auf dem Dach. Mit `"time_of_day": "night"` in `eigen.json` leuchten die Fahrzeuge die Umgebung stärker aus. Classic verwendet weiterhin die ursprüngliche Darstellung.
+
 ### Eigene Strecken und Fahrzeuge vorbereiten
 
 Beim Start mit Eigen entstehen neben `eigen.json` die Ordner `eigen/Strecken` und `eigen/Fahrzeuge`. Für andere Varianten gilt der jeweilige Variantenname. Eine kleine Datei wie `eigen/Strecken/hafen.json` mit dem Inhalt `{"name":"Hafen"}` reserviert einen Eintrag im lokalen Katalog. Verwende Kleinbuchstaben, Ziffern und Unterstriche für den Dateinamen und beginne mit einem Buchstaben. Der Katalog liest höchstens 64 KiB pro Datei. Er führt keine Skripte aus.

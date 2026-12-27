@@ -4,6 +4,8 @@ const Weather = preload("weather.gd")
 var weather: Weather
 const Preferences = preload("../classic/preferences.gd")
 var preferences: Preferences
+const RearLights = preload("rear_lights.gd")
+var rear_lights: RearLights
 var variants := preload("../classic/variants.gd").new()
 const Music = preload("../classic/music.gd")
 var music: Music
@@ -170,6 +172,9 @@ func _ready() -> void:
 		hud.fleet = true
 	if fleet.rules and imported:
 		fleet.rules = variants.apply(fleet.rules)
+		if variants.active=="eigen":
+			rear_lights = RearLights.new()
+			rear_lights.night = variants.extras.time_of_day=="night"
 		race.laps = clampi(fleet.rules.default_laps,1,9)
 		hud.titles = fleet.rules.track_names
 		if ResourceLoader.exists(Preferences.PATH):
@@ -1180,6 +1185,8 @@ func _run_out(dt: float) -> void:
 	# Lock the wheels without engaging automatic reverse at low speed.
 	var field := race.field
 	frame.handbrake = field.finish_brake(0,race.finish_age)
+	if rear_lights:
+		rear_lights.pedal = frame.handbrake
 	frame.gas = 0.0 if frame.handbrake else 1.0
 	parade_distance = field.line.project(car.position,parade_distance)
 	frame.steer = field.line.run_out_steer(car.transform,parade_distance,field.line.player_mask,
@@ -1252,6 +1259,8 @@ func _follow_route(frame: Frame) -> void:
 func _physics_process(dt: float) -> void:
 	if not car:
 		return
+	if rear_lights and race.state!=Competition.PAUSED:
+		rear_lights.pedal = false
 	_update_drive(dt)
 	if car and car.handling and not inspect_car:
 		var target := Vector2.INF
@@ -1464,6 +1473,8 @@ func _drive_input(dt: float, grounded: bool) -> Frame:
 				s.steering_for(frame.steer),frame.handbrake)
 	else:
 		frame.apply(car,dt)
+	if rear_lights and car.handling:
+		rear_lights.input(frame,car.reversing,car.handling.manual,car.automatic_brake)
 	if fx and car.handling and previous!=car.selected_gear() and not race.celebration():
 		fx.gear_change()
 	return frame
@@ -1517,6 +1528,12 @@ func course_tint() -> Color:
 		return variants.extras.tint.blend(storm)
 	return storm
 
+func rear_state() -> int:
+	if not rear_lights or not car.visible or returning or snow or flipping or inspect_car \
+			or race.state in [Competition.MENU,Competition.GRID]:
+		return RearLights.OFF
+	return rear_lights.player(car.reversing)
+
 func _process(dt: float) -> void:
 	if not car:
 		return
@@ -1538,6 +1555,13 @@ func _process(dt: float) -> void:
 		return
 	# The pause key can arrive before the first frame of a new grid.
 	frame_ready = true
+	if rear_lights:
+		rear_lights.show_on(car.shell,model-3,rear_state())
+		var field := race.field
+		if field and field.course==level:
+			for i in range(field.first_cpu,field.cars.size()):
+				var state := rear_lights.rival(field,i) if race.state!=Competition.GRID else RearLights.OFF
+				rear_lights.show_on(field.cars[i].get_child(0),field.models[i],state)
 	var render_fraction := Engine.get_physics_interpolation_fraction()
 	var fraction := render_fraction if race.state==Competition.RUNNING or race.focus>0 else 1.0
 	if inspect_car:
@@ -1609,6 +1633,8 @@ func _process(dt: float) -> void:
 						race.field.display_motor(i),fraction,race.field.display_lift(i,fraction),dt)
 			if is_instance_valid(race.ghost):
 				camera.vehicle(race.ghost,Vector3.INF,level)
+		if rear_lights:
+			rear_lights.project(level.paint)
 		level.paint.set_shader_parameter("cutaway",(model<3 or classic_cutaway) and not snow and not returning)
 		level.paint.set_shader_parameter("driver",pose.origin)
 		level.paint.set_shader_parameter("overview",overview)

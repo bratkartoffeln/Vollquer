@@ -181,6 +181,8 @@ func _sync() -> void:
 		copy.transform = car.transform
 		copy.position = car.position-Vector3.UP*car.height
 		Squash.model(copy,car.flattened())
+		if players[i].rear_lights:
+			players[i].rear_lights.show_on(copy.get_child(0),field.models[1-i],players[1-i].rear_state())
 		players[i].trails.lights(copy.get_child(0),car.systems.boosting,car.systems.energy)
 		for wheel in 4:
 			copy.get_child(wheel+1).basis = car.wheels[wheel].basis
@@ -198,6 +200,9 @@ func _sync() -> void:
 		Squash.model(copy,effect.flat>0)
 		for wheel in range(1,5):
 			copy.get_child(wheel).set_meta("steering",source.get_child(wheel).get_meta("steering",Basis.IDENTITY))
+		if second.rear_lights:
+			var state := second.rear_lights.rival(field,id) if second.race.state!=Race.GRID else Drive.RearLights.OFF
+			second.rear_lights.show_on(copy.get_child(0),field.models[id],state)
 		if field.models[id]==3:
 			var turbo := effect.driver.turbo if effect.driver else effect.spare_turbo
 			second.trails.lights(copy.get_child(0),effect.turbo and effect.flat<=0,turbo.charge)

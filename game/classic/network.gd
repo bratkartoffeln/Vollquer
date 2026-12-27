@@ -85,6 +85,8 @@ func _receive(packet: PackedByteArray) -> bool:
 		if packet[0]!=Link.SNAPSHOT or not replica.accept(packet.slice(1)):
 			return false
 		replica.apply(self)
+		if players[1].rear_lights:
+			_remote_lights()
 		ready_to_race = true
 		return true
 	if not ready_to_race:
@@ -101,6 +103,26 @@ func _receive(packet: PackedByteArray) -> bool:
 	if packet[4]&4 and players[1].race.state==Race.RUNNING:
 		players[1].set_meta("reset_requested",true)
 	return true
+
+# The existing LAN frame carries the two human gears, but no brake
+# switches or CPU gears. Estimate other cars from consecutive samples.
+func _remote_lights() -> void:
+	var lamps := players[1].rear_lights
+	var dt := (replica.frame[State.TICK]-replica.previous[State.TICK])/Engine.physics_ticks_per_second
+	lamps.remote.resize(6)
+	for i in 6:
+		var j := State.VEHICLES+i*State.BODY
+		var v := Vector2(replica.frame[j+State.VX],replica.frame[j+State.VZ])
+		var before := Vector2(replica.previous[j+State.VX],replica.previous[j+State.VZ])
+		var yaw := replica.frame[j+State.RY]
+		var speed := -v.dot(Vector2(sin(yaw),cos(yaw)))
+		var braking := dt>0 and before.length()-v.length()>10.0*dt
+		if i==0:
+			players[0].rear_lights.pedal = braking
+		elif i==1:
+			lamps.input(input,players[1].car.reversing,not players[1].preferences.values.auto0,speed>2)
+		else:
+			lamps.remote[i] = int(braking)*Drive.RearLights.BRAKE | int(speed< -0.5)*Drive.RearLights.REVERSE
 
 func _physics_process(dt: float) -> void:
 	if ending:
