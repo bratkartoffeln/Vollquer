@@ -400,7 +400,8 @@ func advance(dt: float, speed: float, gas: float, upright := true, turbo: Turbo 
 		command_speed = speed
 		if is_finite(steering):
 			_steer(steering,surface)
-		# The recorded force still uses the previous gear on a shift.
+		# The player retains the previous curve for this command. For
+		# a CPU the shift at 0x423483 precedes both paths to 0x442178.
 		var high := gear==2
 		if gas<0:
 			gear = 1
@@ -412,6 +413,8 @@ func advance(dt: float, speed: float, gas: float, upright := true, turbo: Turbo 
 			requests = requests+1 if desired!=gear else 0
 			if requests>30:
 				gear = desired
+				if cpu:
+					high = gear==2
 		if gas==0:
 			pull = -500.0*speed/rows[slot][1]
 		elif gas<0 and speed>0:
