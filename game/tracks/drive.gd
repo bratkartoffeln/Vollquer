@@ -251,6 +251,8 @@ func choose(i: int, mirror := false) -> bool:
 			if fx:
 				actor.clatter.connect(_clatter)
 		actor.setup_model()
+	if rear_lights:
+		trails.configure_volume(i,rear_lights.night,level.paint)
 	trails.bind_palette(level.shade,level.layers.remap if level.layers else null)
 	trails.fragment_colors = level.layers.colors if level.layers else null
 	hud.panel.bind(i,level.shade)
