@@ -47,7 +47,7 @@ Alle elf Fahrzeuge haben rote Rückleuchten. Beim Bremsen oder mit der Handbrems
 
 Bei Nacht bleiben die Fahrzeuglichter auch beim Springen, beim Salto und im Plattmodus an. In Kanada strahlen die Blinkhütchen gelborange und die Warnzeichen am Bahnübergang rot. Zug und Traktor beleuchten die Strecke vorne weiß und hinten rot.
 
-In Kanada fällt nachts warmes Licht aus den Häusern. Die Fenstersprossen zeichnen sich im Lichtschein ab. Fährst du durch den Lichtkegel, wirft dein Wagen einen weichen Schatten. Die Beleuchtung folgt auch der gespiegelten Strecke.
+Im Eigenmodus entfällt nachts auf allen Strecken der feste Schatten direkt unter den Fahrzeugen. In Kanada fällt nachts warmes Licht aus den Häusern. Die Fenstersprossen zeichnen sich im Lichtschein ab. Fährst du durch den Lichtkegel, wirft dein Wagen einen weichen Schatten. Die Beleuchtung folgt auch der gespiegelten Strecke.
 
 In Kanada folgen die Scheinwerfer nachts auch steilen Straßen. Bei einer Explosion blitzt die Umgebung hell auf und glüht orange nach. Nitro hinterlässt eine goldene Lichtspur. Bei der Wiederbelebung wandert blaues Licht mit den Sternen um den Wagen.
 

@@ -108,7 +108,9 @@ void fragment() {
 		// Moving meshes have a scaled up axis. Project onto static scenery only.
 		vec3 up = MODEL_MATRIX[1].xyz;
 		if (dot(up,up)<2.0) {
-			for (int i=0; i<shadow_count; i++) {
+			// At night the same bounds still occlude window light.
+			int contact_shadows = night ? 0 : shadow_count;
+			for (int i=0; i<contact_shadows; i++) {
 				vec4 pose = shadow_axes[i];
 				vec2 delta = world.xz - pose.xy;
 				vec4 bounds = shadow_bounds[i];
