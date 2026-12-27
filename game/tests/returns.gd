@@ -56,6 +56,7 @@ func race(sign_x: float) -> void:
 			check(not field.cars[3].visible and field.cars[5].visible,"Besetztes Ziel")
 		if tick==351:
 			check(not field.effects[5].returning,"Landung des ersten Wagens")
+			check(field.effects[5].flight.bounce_rate<0,"Gegner federt nach")
 	check(released==267 and retry>=324 and retry<=338,"Wartezeit im Pulk %d / %d" % [released,retry])
 	for id in [5,3,1]:
 		var expected := -158 if id==1 else -37
@@ -167,6 +168,44 @@ func blocked_driver() -> void:
 	other.free()
 	snow.free()
 
+# Windows 0x423a10, flat road at different heights relative to
+# the section centre. Each row gives contact tick and rebound rate.
+func landing() -> void:
+	var cases := [[0,49,-1.96],[-9,50,-2.0],[30,46,-1.84],[50,44,-1.76],[100,38,3.8],[240,7,0.7]]
+	for row in cases:
+		var road := Transform3D(Basis.IDENTITY,Vector3.UP*(row[0]*0.021))
+		for hz in [36,72,120]:
+			var path := ReturnPath.new(road,road,0,0,PackedByteArray())
+			path.advance(ReturnPath.DURATION,false)
+			var frames := ceili(row[1]*hz/72.0)
+			for frame in frames:
+				check(not path.landed(),"Zu frühe Landung bei %d Hz" % hz)
+				path.advance(1.0/hz,false)
+			check(path.landed() and path.landing_tick==row[1],"Aufsetzen bei %d Hz" % hz)
+			var flight := ReturnPath.Flight.new()
+			path.touchdown(flight,road.origin.y)
+			check(is_equal_approx(flight.bounce_rate,row[2]),"Federung bei Höhe %d" % row[0])
+			if row[0]==0:
+				var samples := {1:1.76,9:8.64,18:1.08,19:0.0}
+				for tick in range(1,20):
+					var y := flight.bounce(0,flight.STEP)
+					if samples.has(tick):
+						check(absf(y-samples[tick]*flight.UNIT)<1e-6,"Federweg bei Schritt %d" % tick)
+	for height in [-193,0,100,152,200,300,600]:
+		var y: float = height*0.021
+		var road := Transform3D(Basis.IDENTITY,Vector3.UP*y)
+		var path := ReturnPath.new(road,road,0,road.origin.y,PackedByteArray())
+		var tick := 50 if height in [152,200,600] else 49
+		check(path.landing_tick==tick,"Ebene Fahrbahn bei Höhe %d" % height)
+	# Exercise the driver's actual reset, including flight.reset().
+	var at := drive._return_path().road
+	at.origin.y = 0
+	drive.returning = ReturnPath.new(at,at,0,at.origin.y,PackedByteArray())
+	drive.returning.advance(ReturnPath.DURATION,false)
+	drive._return_step(49.0/72)
+	check(not drive.returning and is_equal_approx(drive.car.flight.bounce_rate,-1.96),"Spieler federt nach")
+	check(absf(drive.car.position.y-drive.car.height-at.origin.y)<1e-5,"Kein Höhenversatz beim Aufsetzen")
+
 func run() -> void:
 	drive = Drive.new()
 	root.add_child(drive)
@@ -181,6 +220,7 @@ func run() -> void:
 		time_trial(sign_x)
 		avalanche(sign_x)
 		clearance(sign_x)
+	landing()
 	retries()
 	blocked_driver()
 	print("Rückkehr nach Windows-Messung | Fehler ",failures)

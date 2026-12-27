@@ -1286,6 +1286,7 @@ func _return_step(i: int, car: Car, dt: float) -> void:
 		var pose := line.pose(progress[i],0,effect.mask)
 		lane[i] = clampf((node.position-pose.origin).dot(pose.basis.x),-3.5,3.5)
 		effect.flight.rejoin(node,line.pose(progress[i],lane[i],effect.mask))
+		path.touchdown(effect.flight,node.position.y)
 		effect.returning = null
 		guard[i] = 1.0
 
