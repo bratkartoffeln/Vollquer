@@ -965,6 +965,9 @@ func _finish_course(dt: float) -> void:
 func _run_out(dt: float) -> void:
 	var s := car.systems
 	_finish_course(dt)
+	if jump>=0:
+		_fly(dt)
+		return
 	if car.contacts>=2:
 		last_contact = car.position-car.basis.y*car.height
 	if car.handling:
@@ -1005,7 +1008,7 @@ func _parade_input(frame: Frame, dt: float) -> void:
 	# Keep the normal player steering and gearbox between decisions.
 	if field.decisions(dt) & 1:
 		parade_distance = line.project(car.position,parade_distance)
-		var section := line.section(parade_distance,line.player_mask)
+		var section := line.steering_section(car.flight.steering_slot,parade_distance,line.player_mask)
 		var motion := flight_velocity if jump>=0 else car.linear_velocity
 		parade_driver.bearings(level,line,section,line.player_mask)
 		field.aim_driver(0,parade_driver,car,race.skill,speed,motion)

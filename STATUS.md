@@ -226,6 +226,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.122 · Ehrenrunde](reports/0.0.122/README.md) nutzt während der Siegerehrung im Einzelspieler die Streckentore und Tempovorgaben der Gegnersteuerung. Der Schulbus erreicht in Österreich wieder das gemessene Spitzentempo. Bei engen Kurven weicht der Lenkeinschlag noch ab.
 
+[0.0.123 · Kurven und Sprünge über das Ziel](reports/0.0.123/README.md) nutzt die hinteren Kontaktpunkte für die automatische Wegwahl. Bei 185 von 199 aufgezeichneten Befehlen stimmt der Abschnitt mit der Windows-Fassung überein. In Brasilien zählen auch Zieleinläufe während des Sprungs.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

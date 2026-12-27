@@ -125,6 +125,21 @@ func section(distance: float, mask: int) -> int:
 		return (j+1)%(points.size()-1)
 	return -(road.first+j+1)
 
+# The surface table pads its last gate. All padding belongs to the
+# last section before slot zero, which is the start/finish strip.
+func steering_section(slot: int, distance: float, mask: int) -> int:
+	if slot==Level.SurfaceGrid.NO_SLOT:
+		return section(distance,mask)
+	return mini(slot,points.size()-2)
+
+# The sign identifies the occupied arm after a fork. Keep the chosen
+# approach to future forks, including the shared entrance gate.
+func steering_mask(slot: int, mask: int) -> int:
+	for road in roads:
+		if road.bit and absi(slot)>road.first+1 and absi(slot)<=road.exit:
+			return mask | road.bit if slot<0 else mask & ~road.bit
+	return mask
+
 # Local steps (wheel travel, contact correction, sight distance) can straddle
 # either end of a fork. Keep the portion beyond the fork in main-road metres.
 func move(distance: float, step: float, mask: int) -> float:

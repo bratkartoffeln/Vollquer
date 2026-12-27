@@ -140,6 +140,60 @@ func catch_up(drive: Drive) -> void:
 	race.start()
 	check(motor.place_bonus==0 and motor.sampled_at==0,"Wechsel zum Zeitfahren")
 
+func airborne_finish(drive: Drive) -> void:
+	# A crest after the long Brazilian jump can carry the car over the
+	# whole finish strip. No wheel touches the road while passing slot 0.
+	var race := drive.race
+	race.mode = race.TRIAL
+	race.track = 3
+	race.laps = 1
+	race.slot = 0
+	race.start()
+	race.countdown = 0
+	race.step(1.0/120)
+	var racer := race.field.racers[0]
+	racer.quarters = 3
+	racer.last_probe = 207
+	racer.section = 207
+	var car := drive.car
+	var origin := Vector3(149,-10.71,-16)
+	drive.place_on_road(origin,Vector3.UP,PI,45)
+	drive.takeoff = car.position
+	drive.drop = -3
+	car.flight.hill_ground = origin.y
+	car.flight.start(PI,0,0,0,true)
+	drive._depart(drive.Flight.CREST,Vector3.BACK*45)
+	drive.set_physics_process(true)
+	for tick in 42:
+		await physics_frame
+	check(drive.jump>=0 and race.rolling() and racer.laps==1 and racer.section==207,"Brasilien im Flug gewertet")
+	var finish := race.time
+	for tick in 60:
+		await physics_frame
+	check(drive.jump<0 and not car.freeze and car.position.z>0,"Landung nach der Ziellinie")
+	check(racer.laps==1 and race.time==finish and race.field.finish_times[0]==finish,"Keine doppelte Zeitnahme")
+	drive.set_physics_process(false)
+	# Repeat on the opponent's independent 72 Hz clock. The finish
+	# can be reached with a single front corner before landing.
+	var field := Field.new()
+	field.lap_limit = 1
+	field.setup(drive.level,drive.fleet,5,false,2)
+	var other := field.racers[1]
+	other.quarters = 3
+	other.last_probe = 207
+	other.section = 207
+	field.progress[1] = field.line.length-16
+	var node := field.cars[1]
+	node.position = origin
+	var flight := field.effects[1].flight
+	flight.hill_ground = origin.y
+	flight.launch(flight.CREST,node,Vector3.BACK*45,-3,PI,0,0)
+	for step in 24:
+		field.race_clock += Field.STEP
+		field._air_step(1,drive.level,Field.STEP)
+	check(flight.jump>=0 and field.finish_times[1]>0 and other.finished==1,"Gegner im Flug platziert")
+	check(field.placed==1 and other.laps==1 and other.section==207,"Ein Zielkontakt ohne Bodenwechsel")
+
 func drive_lap(drive: Drive) -> void:
 	var race := drive.race
 	race.save_path = "user://test-standing.cfg"
@@ -206,6 +260,7 @@ func run() -> void:
 	if args.size():
 		replay(args[0])
 	catch_up(drive)
+	await airborne_finish(drive)
 	await drive_lap(drive)
 	drive.queue_free()
 	await process_frame

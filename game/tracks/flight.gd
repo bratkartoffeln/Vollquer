@@ -17,6 +17,7 @@ var somersault := false
 var corners := PackedVector3Array()
 var rear_contacts := PackedVector3Array()
 var road_slots := PackedInt32Array()
+var steering_slot := Level.SurfaceGrid.NO_SLOT
 var grid: Level.SurfaceGrid
 var reflected := false
 var previous_road := Vector3.INF
@@ -140,6 +141,7 @@ func configure(box: AABB, level: Level = null) -> void:
 
 func reset() -> void:
 	previous_road = Vector3.INF
+	steering_slot = Level.SurfaceGrid.NO_SLOT
 	rear_contacts.clear()
 	road_slots.clear()
 	somersault = false
@@ -174,9 +176,11 @@ static func height_range(kmh: float) -> float:
 # SRF codes 10..19 enter the upper route. An ordinary road clears
 # the flag only within 20 height units. Crossing a low road (20..29)
 # cannot switch a jumping car onto it. The two passes share this flag.
-func measure(at: Vector3, heading: float, scale: float, track_rear := false, support := false) -> bool:
+func measure(at: Vector3, heading: float, scale: float, track_rear := false, support := false,
+		track_finish := false) -> bool:
 	if track_rear:
 		rear_contacts.clear()
+	if track_rear or track_finish:
 		road_slots.clear()
 	var axes := Basis(Vector3.UP,heading)
 	var compact := false
@@ -185,7 +189,7 @@ func measure(at: Vector3, heading: float, scale: float, track_rear := false, sup
 		for i in 4:
 			var point := at+axes*corners[i]*scale
 			var sample := grid.contact(point,reflected,support)
-			if track_rear and pass_index==0 and grid.slot_count:
+			if (track_rear or track_finish) and pass_index==0 and grid.slot_count:
 				road_slots.append(int(sample.z))
 			var code := int(sample.x)
 			codes[i] = code
@@ -234,6 +238,10 @@ func _read_tyres(motor: Handling, road: Vector3, heading: float, speed: float) -
 	var kmh := absf(speed)*3.6
 	var scale := 1+kmh/220
 	var compact := measure(road+Vector3.UP*(5*UNIT),heading,scale,true)
+	# 0x425097..0x425140. Save the full rear footprint before the next
+	# decision. The standings stop observing the car after the finish.
+	if road_slots.size()==4 and road_slots[0]==road_slots[1] and road_slots[0]!=Level.SurfaceGrid.NO_SLOT:
+		steering_slot = road_slots[0]
 	upper = deck
 	motor.read_road(codes)
 	# A barrier or a road on another level must not tilt the car.
@@ -409,7 +417,7 @@ func sample_landing(at: Vector3, velocity: Vector3, elapsed: float, drop: float)
 	if corners.size()!=4:
 		return
 	var deck := upper
-	measure(at+Vector3.UP*(5*UNIT),yaw+spin*elapsed,scale)
+	measure(at+Vector3.UP*(5*UNIT),yaw+spin*elapsed,scale,false,false,true)
 	upper = deck
 	landing_rail_contact = rail_contact
 	if deck and _sample_crossing(at,prior,drop+GRAVITY*roundf(elapsed/STEP)):

@@ -64,6 +64,24 @@ func parade(drive: Drive) -> void:
 		check(roundi(frame.gas*100)==66 and frame.steer== -1,"Befehl bis zum nächsten Einsatz halten")
 	drive._parade_input(frame,1.0/36)
 	check(roundi(frame.gas*100)==79 and roundi(frame.steer*100)== -1 and not frame.brake,"Ehrenrunde auf der Geraden")
+	# The centre is already inside the 110 km/h zone. The Windows bus
+	# still commands 65% throttle until the rear probes leave slot 99.
+	field.decision_slot = 0
+	drive.parade_distance = field.line.lengths[98]
+	car.position = Vector3(-34.96965,-16.11571,-25.51488)
+	car.rotation.y = -4.647513
+	car.linear_velocity = Vector3(-31.38553,0,-0.606529)
+	car.flight._read_tyres(car.handling,car.position-car.linear_velocity/72-Vector3.UP*0.105,car.rotation.y,34.00226)
+	drive._parade_input(frame,1.0/36)
+	check(field.line.section(drive.parade_distance,0)==100 and drive.parade_driver.cached_section==99,"Hinterachse vor der Bremszone")
+	check(roundi(frame.gas*100)==65 and roundi(frame.steer*100)== -79 and not frame.brake,"Gas bis zum hinteren Kontakt")
+	var line := field.line
+	check(line.steering_section(205,0,0)==203 and line.steering_section(0,0,0)==0,"Letztes Tor vor der Ziellinie")
+	var driver := field.effects[1].driver
+	driver.bearings(field.course,line,-53,2)
+	check(driver.cached_mask==3 and driver.gates.size()==6,"Tatsächlicher Nebenweg vor geplanter Abzweigung")
+	driver.bearings(field.course,line,64,3)
+	check(driver.cached_mask==2 and driver.gates.size()==6,"Hauptweg am Ende des kurzen Arms")
 
 func run() -> void:
 	var drive := Drive.new()
