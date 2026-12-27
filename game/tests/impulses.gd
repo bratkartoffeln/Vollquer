@@ -38,6 +38,35 @@ func replay(drive: Drive, pairs: Array) -> void:
 			check(error[error.max_axis_index()]<0.001,"Abweichung %s bei %s" % [error,row.slice(0,4)])
 	print(pairs.size()," Kontakte | größte Abweichung in m, m/s und rad/s ",worst)
 
+func axle_motion(drive: Drive) -> void:
+	var fleet := drive.fleet
+	var turned := false
+	for model in fleet.names.size():
+		var body := Contact.Body.new(fleet,model)
+		var rear := fleet.mount(5*model+3).z
+		var front := fleet.mount(5*model+1).z
+		var start := Transform3D(Basis(Vector3.UP,0.2),Vector3(-3,2,7))
+		var finish := Transform3D(Basis(Vector3.UP,0.7),Vector3(-2,4,6))
+		body.pose = start
+		body.sample_axles()
+		check(body.axle_step==Vector3.ZERO,"Keine Vorgeschichte vor der ersten Messung")
+		body.pose = finish
+		body.sample_axles()
+		var delta := Vector3.ZERO
+		for z: float in [front,rear]:
+			var hub := Vector3.BACK*z
+			delta += finish*hub-start*hub
+		var expected := delta.slide(Vector3.UP)/(2*0.045)
+		check(body.axle_step.distance_to(expected)<0.0001,"Mittlere Achsbewegung "+fleet.names[model])
+		turned = turned or (expected*0.045).distance_to(Vector3(1,0,-1))>0.01
+		body.active = false
+		body.sample_axles()
+		body.pose = start
+		body.active = true
+		body.sample_axles()
+		check(body.axle_step==Vector3.ZERO,"Kein Sprung nach der Rückkehr")
+	check(turned,"Drehung bei ungleichen Achsabständen")
+
 func race_contact(drive: Drive) -> void:
 	var race := drive.race
 	race.slot = 4
@@ -61,13 +90,28 @@ func race_contact(drive: Drive) -> void:
 	# Measure the visible turn from its own heading before impact.
 	var facing := field.cars[1].basis.z.slide(Vector3.UP).normalized()
 	drive.trails.random.seed = 7
+	# Two different incoming axle steps, unrelated to the outgoing impulse.
+	field.bodies[0].axle_step = Vector3(5.1875,0,1.25)
+	field.bodies[1].axle_step = Vector3(-0.4375,0,1.375)
+	drive.trails.explosions.collision_random.seed = 1
 	field._collide(car)
 	var spin := field.bodies[1].spin
 	print("Drehgeschwindigkeit Spieler und KI ",car.angular_velocity.y," / ",spin)
 	check(absf(car.angular_velocity.y)>0.01 and absf(spin)>0.01,"Seitlich versetzter Stoß")
 	var pool := drive.trails.explosions
 	check(pool.pieces.size()==6,"Sechs Splitter nach hartem Stoß")
-	for piece in pool.pieces:
+	# Windows 0x4242ef, first six particles for seed 1. The last three
+	# numbers are angular increments in 1/1024 of a tenth of a degree.
+	var samples := [
+		[-624,3462,647,12025,-33793,47075],[3664,5504,2238,-700,-15543,22306],
+		[1946,3155,2007,-48131,-32481,23437],[1170,4091,4274,40075,-26812,-50243],
+		[-530,5393,-1339,-36625,-30362,-29256],[1402,4073,3811,20912,-39518,-29150]]
+	for i in mini(pool.pieces.size(),samples.size()):
+		var piece := pool.pieces[i]
+		var row: Array = samples[i]
+		check(piece.origin.is_equal_approx(field.bodies[0].point),"Start am Kontaktpunkt")
+		check(piece.velocity*1024==Vector3(row[0],row[1],row[2]),"Splittergeschwindigkeit %d" % i)
+		check((piece.spin*1800/PI*1024).round()==Vector3(row[3],row[4],row[5]),"Drehung %d" % i)
 		check(piece.life==15 and piece.gravity==614 and not piece.burning,"Kurze Flugbahn ohne Feuer")
 	if drive.fx:
 		var fx := drive.fx
@@ -156,6 +200,7 @@ func motor_sample(drive: Drive) -> void:
 func run() -> void:
 	var drive := Drive.new()
 	root.add_child(drive)
+	axle_motion(drive)
 	replay(drive,PAIRS)
 	for arg in OS.get_cmdline_user_args():
 		if arg.ends_with(".json"):

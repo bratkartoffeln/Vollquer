@@ -344,6 +344,7 @@ func start(first_frame_ms := -1) -> void:
 	host.weather.enabled = obstacles or mode==CUP
 	var seed_value: int = host.weather.Random.grid_seed(grid.origin.x)
 	field.route_random.seed = seed_value
+	host.trails.explosions.collision_random.seed = seed_value
 	if not duel:
 		host.weather.random.seed = seed_value
 		host.weather.mist.random.seed = seed_value

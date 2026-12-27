@@ -24,7 +24,7 @@ signal restart_sound(at: Vector3)
 signal rail_sound(at: Vector3, closing: float)
 signal hazard_sound(at: Vector3, kind: int)
 signal pressed(at: Vector3, released: bool)
-signal bump(at: Vector3, closing: float, drift: Vector3)
+signal bump(at: Vector3, closing: float, axle_step: Vector3)
 signal impact(at: Vector3, water: bool)
 # Nominal racing-line progress for the initial rows and older imports.
 const FIRST_ROW := -330*0.045
@@ -1388,7 +1388,7 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 			if not flying:
 				for prop in level.actors:
 					if prop.kind>=150 and prop.kind<=154 and prop.position.distance_squared_to(node.position)<100:
-						if prop.scatter(node.transform,bodies[i].hull,bodies[i].velocity,bodies[i].spin):
+						if prop.scatter(node.transform,bodies[i].hull,bodies[i].velocity,bodies[i].spin,bodies[i].axle_step):
 							bodies[i].spin += prop.yaw_impulse
 			if not flying and weather.enabled and weather.hit(node.transform,box):
 				react(i,301 if weather.bolt else 305)
@@ -1495,7 +1495,7 @@ func _collide(car: Car, player_flight := Vector3.INF, dt := RivalFlight.RAIL_STE
 				var pinned := Contact.pinned(bodies[i],bodies[j]) if iteration==0 else null
 				if Contact.resolve(bodies[i],bodies[j],iteration==0):
 					if bodies[i].impact>0:
-						bump.emit(bodies[i].point,bodies[i].impact,(bodies[i].velocity+bodies[j].velocity)*0.5)
+						bump.emit(bodies[i].point,bodies[i].impact,(bodies[i].axle_step+bodies[j].axle_step)*0.5)
 					changed |= (1<<i)|(1<<j)
 				if pinned:
 					pinned.active = false
@@ -1524,6 +1524,9 @@ func _collide(car: Car, player_flight := Vector3.INF, dt := RivalFlight.RAIL_STE
 				speed[i] = flight.velocity.length()
 				continue
 			_project(i)
+	# 0x4231be and 0x4231e2 include separation from all contacts.
+	for body in bodies:
+		body.sample_axles()
 	if second_hit:
 		second_contact.emit(bodies[1])
 	if player_hit:
