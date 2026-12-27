@@ -200,11 +200,7 @@ func choose(i: int, mirror := false) -> bool:
 		preferences.graphics(get_viewport(),level.paint,trails)
 		camera.resolution = mini(preferences.values.resolution,Preferences.CLASSIC_WIDTHS.size()-1)
 	trails.cones.clear()
-	trails.funnel = null
 	for actor in level.actors:
-		if actor.kind==302 and seat!=2:
-			# Both views draw the first driver's weather debris.
-			trails.funnel = actor
 		if actor.kind==154:
 			trails.cones.append(actor)
 		if actor.kind in [150,152,153,154]:
@@ -225,6 +221,8 @@ func choose(i: int, mirror := false) -> bool:
 	level.add_child(weather)
 	weather.original_centres = centres
 	weather.setup(level,index)
+	if seat!=2:
+		weather.mist.debris.connect(trails.explosions.whirlwind)
 	if fx and seat!=2:
 		ambience.bind(fx,level)
 	trails.weather = weather

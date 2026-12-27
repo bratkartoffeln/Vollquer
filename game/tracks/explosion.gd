@@ -75,7 +75,7 @@ func _sprite(kind: int, point: Vector3, velocity: Vector3, width: float, growth:
 func _draw_value(span: int, start: int) -> float:
 	return int((random.randf()*span+start)*1024)/1024.0
 
-func _piece(center: Vector3, velocity: Vector3, life: int, gravity: int, burning := false, color := 0) -> void:
+func _piece(center: Vector3, velocity: Vector3, life: int, gravity: int, burning := false, color := 0, spin := Vector3.INF) -> void:
 	if count()>=CAPACITY:
 		return
 	var piece := Piece.new()
@@ -86,7 +86,7 @@ func _piece(center: Vector3, velocity: Vector3, life: int, gravity: int, burning
 	piece.gravity = gravity
 	piece.burning = burning
 	piece.color_index = color
-	piece.spin = Vector3(_draw_value(100,-50),_draw_value(100,-50),_draw_value(100,-50))*PI/1800
+	piece.spin = spin if spin.is_finite() else Vector3(_draw_value(100,-50),_draw_value(100,-50),_draw_value(100,-50))*PI/1800
 	piece.triangle = PackedVector3Array([
 		Vector3(random.randi_range(8,12),0,0),
 		Vector3(-random.randi_range(4,8),0,-random.randi_range(4,8)),
@@ -106,13 +106,8 @@ func collision(at: Vector3, drift: Vector3) -> void:
 		var velocity := Vector3(_draw_value(6,-3),_draw_value(3,3),_draw_value(6,-3))
 		_piece(at+Vector3.UP*5*SCALE.y,step+velocity,15,614)
 
-# 0x42b734. The funnel ejects debris independently of vehicle hits.
-func whirlwind(at: Vector3) -> void:
-	if random.randi_range(0,9)!=1:
-		return
-	var offset := Vector3(random.randi_range(-50,49),random.randi_range(200,299),random.randi_range(-50,49))
-	var velocity := Vector3(_draw_value(20,-10),_draw_value(5,5),_draw_value(20,-10))
-	_piece(at+offset*SCALE,velocity,60,460,false,random.randi_range(4,10))
+func whirlwind(at: Vector3, velocity: Vector3, spin: Vector3, color: int) -> void:
+	_piece(at,velocity,60,460,false,color,spin)
 
 func impact(at: Vector3, water: bool) -> void:
 	if water or count()>=CAPACITY:

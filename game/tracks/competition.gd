@@ -293,6 +293,10 @@ func start() -> void:
 	host.camera.ground_y = grid.origin.y
 	host.restored_at = grid.origin
 	host.weather.enabled = obstacles or mode==CUP
+	if not duel:
+		var seed_value: int = host.weather.Random.grid_seed(grid.origin.x)
+		host.weather.random.seed = seed_value
+		host.weather.mist.random.seed = seed_value
 	for actor in host.level.actors:
 		if actor.kind in [300,302,303,304,305,357]:
 			actor.visible = host.weather.enabled

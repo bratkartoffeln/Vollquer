@@ -159,29 +159,41 @@ func wind() -> void:
 	var funnel := drive.level.actors.filter(func(a): return a.kind==302)[0] as Drive.Moving
 	var trails := drive.trails
 	var pool := trails.explosions
-	pool.random.seed = 116
-	check(trails.funnel==funnel,"Wirbelsturm als Staubquelle")
-	for i in 90:
-		trails.advance(1.0/36)
-	check(trails.clouds.size()==15 and trails.clouds.all(func(c): return c.life==30 and c.rate==271),
-		"Staub alle zwei Schritte")
-	check(not pool.pieces.is_empty(),"Trümmer im Sturm")
-	for piece in pool.pieces:
-		check(piece.color_index in range(4,11) and piece.life==60 and piece.gravity==460
-			and not piece.burning,"Farbige Trümmer im Sturm")
-	check(not pool.sprites.is_empty() and pool.sprites.all(func(p): return p.kind==pool.DUST),"Helle Staubspur")
-	trails.clear()
-	trails.show_smoke = false
-	pool.random.seed = 116
-	for i in 90:
-		trails.advance(1.0/36)
-	check(not pool.pieces.is_empty() and trails.clouds.is_empty() and pool.sprites.is_empty(),"Sturm ohne Rauch")
+	var weather := drive.weather
+	var mist := weather.mist
+	var first := PackedVector3Array()
+	for smoke in [true,false]:
+		trails.clear()
+		mist.clear()
+		mist.random.seed = 193
+		pool.random.seed = 116
+		trails.show_smoke = smoke
+		for i in 90:
+			weather.advance(drive.car,(weather.frame+1)/36.0,PackedInt32Array())
+			trails.advance(1.0/36)
+		var dust := mist.clouds.filter(func(p): return p.kind==302)
+		check(dust.size()==15 and dust.all(func(p): return p.life==30 and p.rate==271),
+			"Eine Staubwolke alle zwei Schritte")
+		check(trails.clouds.is_empty(),"Kein zweiter Ausstoß über die Reifenspuren")
+		check(not pool.pieces.is_empty(),"Trümmer im Sturm")
+		var points := PackedVector3Array()
+		for piece in pool.pieces:
+			check(piece.color_index in range(4,11) and piece.life==60 and piece.gravity==460
+				and not piece.burning,"Farbige Trümmer im Sturm")
+			points.append(piece.point(pool.clock-piece.born))
+		if smoke:
+			first = points
+			check(not pool.sprites.is_empty() and pool.sprites.all(func(p): return p.kind==pool.DUST),"Helle Staubspur")
+		else:
+			check(first==points and pool.sprites.is_empty(),"Unveränderte Trümmer bei abgeschaltetem Rauch")
 	trails.show_smoke = true
 	trails.clear()
-	drive.weather.enabled = false
+	mist.clear()
+	weather.enabled = false
+	weather.advance(drive.car,(weather.frame+36)/36.0,PackedInt32Array())
 	trails.advance(1)
-	check(pool.count()==0 and trails.clouds.is_empty(),"Kein Sturm bei abgeschalteten Hindernissen")
-	drive.weather.enabled = true
+	check(pool.count()==0 and not mist.clouds.any(func(p): return p.kind==302),"Kein Sturm bei abgeschalteten Hindernissen")
+	weather.enabled = true
 	for sample in [[130,1817,192,1430,504],[199,2003,148,1159,2448]]:
 		funnel.move(sample[0]/36.0,0)
 		var point := Vector3(sample[1]*0.045,sample[2]*0.021,sample[3]*0.045)

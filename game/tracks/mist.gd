@@ -70,6 +70,11 @@ class Puff:
 				rate = 40
 				life = 150
 
+	# 0x42ac56 and 0x42aeaa gate exhaust and avalanche dust.
+	# The funnel at 0x42b540 and the mist sources have no such gate.
+	func visible(smoke: bool) -> bool:
+		return smoke or kind not in [301,304,351]
+
 	func tile() -> int:
 		return tile_start+((age*rate)>>10)
 
@@ -91,7 +96,8 @@ class Puff:
 
 var sources: Array[Source] = []
 var clouds: Array[Puff] = []
-var random := RandomNumberGenerator.new()
+signal debris(at: Vector3, velocity: Vector3, spin: Vector3, color: int)
+var random := preload("classic_random.gd").new()
 var mirror := 1
 
 func setup(level: Level) -> void:
@@ -104,33 +110,42 @@ func setup(level: Level) -> void:
 		if actor.kind in [302,304,351]:
 			sources.append(Source.new(actor.kind,actor.rest,actor))
 
-func _value(low: int, high: int) -> int:
-	return random.randi_range(low*1024,high*1024-1)
-
+# Draw in Windows order. Random.fixed truncates signed velocities
+# toward zero. Offsets added before truncating a map coordinate use floor.
 func emit(source: Source) -> Puff:
 	var puff := Puff.new(source.kind)
 	puff.origin = source.point()
-	puff.width = _value(150,300) if source.kind in [302,358,359] else _value(100,200)
-	puff.growth = _value(2,3) if source.kind in [358,359] else _value(2,4)
 	match source.kind:
 		302:
-			puff.offset = Vector3i(random.randi_range(-75,74),0,random.randi_range(-75,74))*1024
-			puff.velocity.y = random.randi_range(512,1023)
-			puff.growth = _value(3,6)
+			puff.offset = Vector3i(int(random.sample()*150)-75,0,int(random.sample()*150)-75)*1024
+			puff.velocity.y = random.fixed(0.5,0.5)
 		304,351:
 			var rise := 1 if source.kind==304 else 2
-			puff.velocity = Vector3i(random.randi_range(-511,511),_value(rise,rise+2),random.randi_range(-511,511))
+			puff.velocity = Vector3i(random.fixed(-0.5,1),random.fixed(rise,2),random.fixed(-0.5,1))
 		353:
-			puff.velocity = Vector3i(_value(0,2),_value(3,4),_value(-9,-7))
+			puff.velocity = Vector3i(random.fixed(0,2),random.fixed(3,1),random.fixed(-9,2))
 		358:
-			puff.offset = Vector3i(_value(0,40),_value(0,10),_value(0,40))
-			puff.velocity.y = _value(2,3)
+			puff.offset = Vector3i(random.fixed(0,40),random.fixed(0,10),random.fixed(0,40))
+			puff.velocity.y = random.fixed(2,1)
 		359:
-			puff.offset = Vector3i(_value(-75,75),_value(0,10),_value(-75,75))
-			puff.velocity.y = _value(1,2)
+			puff.offset = Vector3i(int(random.sample()*150*1024)-75*1024,random.fixed(0,10),
+				int(random.sample()*150*1024)-75*1024)
+			puff.velocity.y = random.fixed(1,1)
+	puff.width = random.fixed(150,150) if source.kind in [302,358,359] else random.fixed(100,100)
+	puff.growth = random.fixed(3,3) if source.kind==302 else random.fixed(2,1 if source.kind in [358,359] else 2)
 	puff.offset.x *= mirror
 	puff.velocity.x *= mirror
 	return puff
+
+# 0x42b734 tests for a fragment even on ticks without a dust cloud.
+# Consume its draws in both views. Only one view owns the physical piece.
+func _whirlwind(at: Vector3) -> void:
+	if int(random.sample()*10)!=1:
+		return
+	var offset := Vector3((int(random.sample()*100)-50)*mirror,200+int(random.sample()*100),int(random.sample()*100)-50)
+	var velocity := Vector3(random.fixed(-10,20)*mirror,random.fixed(5,5),random.fixed(-10,20))/1024
+	var spin := Vector3(random.fixed(-50,100),random.fixed(-50,100),random.fixed(-50,100))/1024
+	debris.emit(at+offset*SCALE,velocity,spin*PI/1800,4+int(random.sample()*7))
 
 func clear() -> void:
 	clouds.clear()
@@ -165,13 +180,14 @@ func advance(first: int, last: int, driver: Vector3, enabled: bool) -> void:
 		for source in sources:
 			if source.actor and (not source.actor.visible or not enabled):
 				continue
-			if not source.due(random.randf()):
-				continue
-			var cloud := emit(source)
-			# 0x434360 checks a square around the driver, irrespective of height.
-			var d := cloud.point()-driver
-			if absf(d.x)<REACH and absf(d.z)<REACH and clouds.size()<CAPACITY:
-				clouds.append(cloud)
+			if source.due(random.sample()):
+				var cloud := emit(source)
+				# 0x434360 checks a square around the driver, irrespective of height.
+				var d := cloud.point()-driver
+				if absf(d.x)<REACH and absf(d.z)<REACH and clouds.size()<CAPACITY:
+					clouds.append(cloud)
+			if source.kind==302:
+				_whirlwind(source.point())
 
 func obscured(at: Vector3) -> bool:
 	for puff in clouds:
