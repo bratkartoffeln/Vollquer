@@ -260,10 +260,55 @@ func collisions(mirror: bool) -> void:
 		field.hazards(drive.level,drive.weather,drive.trails,1)
 		check(field.effects[1].returning!=null,"Gegner nach Treffer %d" % i)
 
+func gold_rush() -> void:
+	# Two 351 exhaust sources followed by the 302 funnel, seed 1988.
+	for smoke in [false,true]:
+		var expected := {
+			3: [398189458,0,0] if smoke else [1392685281,1,1],
+			200: [573837018,5,15] if smoke else [1745824034,12,21],
+			600: [3662755645,8,61] if smoke else [897105324,7,61],
+			1201: [1382254928,5,122] if smoke else [1383866201,8,120],
+		}
+		for hz in [36,120]:
+			drive.choose(1)
+			drive.race.state = Race.FREE
+			drive.trails.show_smoke = smoke
+			var mist := drive.weather.mist
+			var pool := drive.trails.explosions
+			mist.random.seed = 1988
+			var count := 0
+			var step := 0
+			for i in ceili(1201.0*hz/36):
+				drive._advance_course(1.0/hz,false)
+				if drive.weather.frame==step:
+					continue
+				step = drive.weather.frame
+				if pool.pieces and pool.pieces.back().born==pool.clock:
+					count += 1
+					if count==1:
+						var origin: Vector3 = (pool.pieces.back().origin/mist.SCALE).round()+Vector3(25600,0,25600)
+						check(origin==(Vector3(27694,391,27621) if smoke else Vector3(27737,358,27619)),
+							"Position des ersten Trümmerstücks bei %d Hz" % hz)
+				if step in expected:
+					check([mist.random.seed,pool.pieces.size(),count]==expected[step],
+						"Gold Rush bei %d Hz, Schritt %d, Rauch %s" % [hz,step,smoke])
+			check(step==1201,"Vollständiger Umlauf")
+	drive.trails.show_smoke = true
+	drive.race.track = 1
+	drive.race.mode = Race.TRIAL
+	drive.race.skill = 0
+	for delay in [0,3000]:
+		drive.race.start(delay)
+		drive.weather.mist.random.seed = 1988
+		advance(200-roundi(delay*0.036))
+		check(drive.weather.frame==200 and drive.weather.mist.random.seed==573837018
+			and drive.trails.explosions.pieces.size()==5,"Trümmer bei Grün nach %d ms Ladezeit" % delay)
+
 func run() -> void:
 	drive = Drive.new()
 	root.add_child(drive)
 	drive.set_physics_process(false)
+	gold_rush()
 	train_clock()
 	vent_draws()
 	vent_clock()

@@ -141,7 +141,7 @@ func _present(game: Drive, dt: float) -> void:
 	var grid := race.state==Race.GRID
 	# Keep particles and the start lights moving between two network frames.
 	game._advance_course(dt,grid)
-	game.trails.advance(dt)
+	game.trails.advance_tracks(dt)
 	if car.visible and not grid:
 		if game.returning and game.returning.sparkling():
 			game.trails.recovery(car.transform.translated(Vector3.DOWN*car.height),game.footprint)

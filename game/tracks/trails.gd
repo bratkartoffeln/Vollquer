@@ -251,6 +251,9 @@ func clear() -> void:
 
 func advance(dt: float) -> void:
 	explosions.advance(dt,show_smoke)
+	advance_tracks(dt)
+
+func advance_tracks(dt: float) -> void:
 	now += dt
 	for i in range(clouds.size()-1,-1,-1):
 		if (now-clouds[i].time)*36>=clouds[i].life-1e-8:
