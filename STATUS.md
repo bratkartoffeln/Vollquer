@@ -218,6 +218,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.118 · Vulkansprung und Rückwärtsgang](reports/0.0.118/README.md) prüft in beiden Streckenrichtungen den Sprung über den Vulkan. Bei 22 von 60 Anfahrten traf der Schulbus eine Kugel und kehrte nach der Explosion auf alle vier Räder zurück. Motor und Automatik nutzen bei der Richtungswahl denselben Geschwindigkeitswert.
 
+[0.0.119 · Lenkung beim Richtungswechsel](reports/0.0.119/README.md) gleicht die Drehung und den Weg beim Rückwärtsrollen an die Windows-Fassung an. Die neuen Fahrtests prüfen je fünf Messpunkte für Schulbus und Monstertruck sowie die sichtbaren Radwinkel am Bus. Beim längeren Bremsversuch bleibt eine größere Abweichung beim Monstertruck.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
