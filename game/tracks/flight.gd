@@ -709,11 +709,12 @@ func forward_speed(velocity: Vector3, time: float) -> float:
 
 func start(heading: float, rotation_rate: float, nose: float, roll: float, hill := false) -> void:
 	var road_y := hill_ground
+	var takeoff_kmh := next_footprint_kmh if hill else NAN
 	reset(true)
 	landing_step = 0
 	landing_mean = NAN
 	landing_origin_y = NAN
-	prior_kmh = NAN
+	prior_kmh = takeoff_kmh
 	landing_rail_contact = false
 	upper = not hill
 	if hill:
@@ -836,7 +837,7 @@ func hill_rail(level: Level, prior: Vector3, at: Vector3, velocity: Vector3,
 	if not is_finite(ground):
 		return null
 	at.y = ground
-	return rail(level,prior,at,velocity,elapsed,mass,dt,true)
+	return rail(level,prior,at,velocity,elapsed,mass,dt)
 
 # At speed a jump may clear the marked deck before touchdown. The
 # Windows wall check still follows the rail on the road beyond it.
@@ -844,7 +845,7 @@ func hill_rail(level: Level, prior: Vector3, at: Vector3, velocity: Vector3,
 func landing_rail(level: Level, index: int, prior: Vector3, at: Vector3, velocity: Vector3,
 		elapsed: float, mass: float, dt: float, rising := false) -> Impact:
 	if not level.guardrails.guides.is_empty():
-		var guide := rail(level,prior,at,velocity,elapsed,mass,dt,false,true)
+		var guide := rail(level,prior,at,velocity,elapsed,mass,dt,true)
 		if guide:
 			return guide
 	if rising:
@@ -866,10 +867,10 @@ func landing_rail(level: Level, index: int, prior: Vector3, at: Vector3, velocit
 # At a landing the nose can already have brushed a rail while the
 # centre of the body is clear. The velocity changes before touchdown.
 func rail(level: Level, prior: Vector3, road: Vector3, velocity: Vector3,
-		elapsed: float, mass: float, dt: float, hill := false, over_gap := false) -> Impact:
-	# A landing rail can strike on consecutive half-steps. Hill and
-	# gap guides keep the previous 36 Hz phase.
-	var interval := STEP if grid and not hill and not over_gap else RAIL_STEP
+		elapsed: float, mass: float, dt: float, over_gap := false) -> Impact:
+	# Each 72 Hz movement checks its pre-travel obstacle flag,
+	# including flights over ordinary crests. Gap guides have no grid.
+	var interval := STEP if grid and not over_gap else RAIL_STEP
 	var sample := STEP+floorf((elapsed-STEP+1e-8)/interval)*interval
 	if sample<=elapsed-dt+1e-8:
 		return null
@@ -880,7 +881,7 @@ func rail(level: Level, prior: Vector3, road: Vector3, velocity: Vector3,
 	if over_gap:
 		var kmh := absf(velocity.dot(Vector3.FORWARD.rotated(Vector3.UP,heading)))*3.6
 		hit = level.guardrails.strike(at,heading,corners,mass,velocity*TRAVEL,spin,kmh,true)
-	elif grid and not hill:
+	elif grid:
 		# The original flags the obstacle before travel and applies
 		# the impulse at the advanced position, with the same hull scale.
 		if landing_rail_contact:
@@ -889,8 +890,7 @@ func rail(level: Level, prior: Vector3, road: Vector3, velocity: Vector3,
 		var speed := absf(velocity.dot(Vector3.FORWARD.rotated(Vector3.UP,heading)))*3.6
 		var kmh := rail_kmh if is_finite(rail_kmh) else speed
 		rail_kmh = speed
-		if not grid or sample_rail(at,heading,kmh):
-			hit = level.guardrails.strike(at,heading,corners,mass,velocity*TRAVEL,spin,kmh)
+		hit = level.guardrails.strike(at,heading,corners,mass,velocity*TRAVEL,spin,kmh)
 	if hit:
 		var side := hit.normal.dot(Vector3.RIGHT.rotated(Vector3.UP,heading))
 		rail_side |= 2 if side>0 else 1

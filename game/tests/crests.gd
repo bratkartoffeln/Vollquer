@@ -2,6 +2,7 @@ extends "res://tests/course.gd"
 ## Follow the imported racing line using the normal controls, never changing
 ## the car's pose after the start. The first Canadian hill used to launch
 ## the bus through a wall. Real crest flights must keep road barriers.
+const Contact = preload("../tracks/contact.gd")
 const Drive = preload("../tracks/drive.gd")
 const Fleet = preload("../tracks/fleet.gd")
 const Field = preload("../tracks/field.gd")
@@ -141,10 +142,12 @@ func trial(slot: int, distance: float, boost_at := 0.0) -> void:
 	if turbo:
 		check(car.systems.launches==1,name+" Turbo")
 		check(hills>0 and returned,"Mit Turbo über die Kuppe und wieder landen")
-		if boost_at==98 or boost_at==101:
-			check(car.systems.impacts>0,"Bandenkontakt auf der Fahrbahn")
-		else:
+		if boost_at==101:
 			check(hill_hits>0,"An der Bande im Flug abprallen")
+		else:
+			check(car.systems.impacts>0,"Bandenkontakt auf der Fahrbahn")
+		if boost_at in [96,97,108]:
+			check(longest<=2,"Radkontakt beim Querrutschen nach dem zweiten Stoß")
 		check(car.systems.jumps==0 and car.systems.landings==0,"Kuppen zählen nicht als Rampen")
 	if distance>=line.length:
 		check(hills>0 and returned,"Kuppen auf der Runde")
@@ -213,7 +216,68 @@ func suspension() -> void:
 			pedals(0,0,0)
 		for row: Dictionary in BRIDGE:
 			await bridge_approach(hz,row)
+		await sideways_crest(hz)
 	Engine.physics_ticks_per_second = original
+
+# Section 18, immediately after the first rail contact. Gear and pedal
+# are inferred from the speed changes before the car-to-car impact.
+func sideways_crest(hz: int) -> void:
+	drive.spawn(8)
+	await physics_frame
+	drive.restore()
+	var car := drive.car
+	var point := Vector3(14.862489,2.325190,-194.747895)
+	var yaw := 0.36117655
+	var ray := PhysicsRayQueryParameters3D.create(point+Vector3.UP*2,point-Vector3.UP*2,1)
+	var hit := drive.get_world_3d().direct_space_state.intersect_ray(ray)
+	check(not hit.is_empty(),"Straße unter dem rutschenden Bus")
+	if hit.is_empty():
+		return
+	car.reset_at(point+Vector3.UP*car.height,180.350494/3.6,yaw)
+	car.basis = Drive.Flight.landing_basis(yaw,hit.normal)
+	car.linear_velocity = Vector3(-15.856868,0,8.409121)*Drive.TRAVEL
+	car.angular_velocity.y = 2.12735939
+	car.handling.grade = Vector2(-0.154676,-0.372094)
+	car.handling.select_class(2)
+	car.handling.gear = 2
+	car.handling.pull = -0.5
+	car.flight.next_footprint_kmh = 180.350494
+	car.flight.hill_rate = -1.139982
+	car.flight.hill_ground = point.y-0.323756
+	car.flight.hill_y = point.y
+	car.flight.hill_compact = true
+	car.linear_velocity.y = -car.flight.hill_rate*Drive.UNIT/Drive.STEP
+	car.contacts = 4
+	pedals(0.5,0,0)
+	for tick in roundi(12.0*hz/72):
+		await physics_frame
+		if tick+1==roundi(6.0*hz/72):
+			check(car.contacts>=2 and drive.jump<0,"Reifenkontakt vor der Kuppe")
+			check(absf(car.position.y-car.height-2.380628)<0.001,"Höhe vor dem Abheben")
+	var offset := car.position-Vector3.UP*car.height-Vector3(12.945622,2.284866,-193.729579)
+	var speed_error := drive.flight_velocity.distance_to(Vector3(-10.998249,0,5.565238))
+	var spin_error := absf(car.flight.spin-0.43759268)
+	print("Querrutschen | ",hz," Hz | m ",offset," | m/s ",speed_error," | rad/s ",spin_error)
+	check(drive.jump==Drive.Flight.CREST and absf(drive.elapsed_time/Drive.STEP-5)<0.001,
+			"Sieben Schritte am Boden und fünf im Flug")
+	check(absf(offset.y)<0.001 and offset.length()<0.012,"Flug nach dem Abprall")
+	check(speed_error<0.035 and spin_error<0.006,"Fahrt und Drehung beim Abheben")
+	# Reproduce the next collision in isolation. Slot 4 is the Enforcer.
+	# Its intermediate pose and speed are estimated from the two
+	# neighbouring Windows samples. They are not independent measurements.
+	drive._fly(Drive.STEP)
+	var bus := Contact.Body.new(drive.fleet,5)
+	bus.read_player(car,drive.flight_velocity*Drive.TRAVEL,drive.elapsed_time)
+	var other := Contact.Body.new(drive.fleet,3)
+	other.pose = Transform3D(Basis(Vector3.UP,1.449588),Vector3(12.628,1.31,-189.0292))
+	other.velocity = Vector3(-39.0311,0,-23.75946)*Drive.TRAVEL
+	other.spin = 2.254389
+	check(Contact.resolve(bus,other),"Seitlicher Treffer am fliegenden Bus")
+	var after := (bus.velocity/Drive.TRAVEL).distance_to(Vector3(-10.030495,0,-2.379867))
+	var turn := absf(bus.spin-3.837069)
+	print("Treffer im Flug | ",hz," Hz | m/s ",after," | rad/s ",turn)
+	check(after<0.10 and turn<0.05,"Geschwindigkeit und Drehung nach Fahrzeugkontakt")
+	pedals(0,0,0)
 
 # Moosejaw Falls, uphill along the rail into section 77. The recorded
 # longitudinal acceleration reaches the tyre limit and the lateral
@@ -318,11 +382,10 @@ func run() -> void:
 		quit(1)
 		return
 	drive.weather.enabled = false
-	# With full grip the 101 m run now brushes the rail on the road.
-	# Starting five metres later still puts the impact in flight.
-	await trial(5,235,101)
-	await trial(5,235,98)
-	await trial(5,235,106)
+	# Check both airborne and grounded strikes, including the three
+	# sideways runs that previously lost the wheel rays after impact.
+	for start in [101,98,106,108,97,96]:
+		await trial(5,235,start)
 	for slot in Fleet.ORDER:
 		await trial(slot,drive.free_line.length if slot==5 else 235)
 	await slope()

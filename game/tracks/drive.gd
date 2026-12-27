@@ -537,9 +537,16 @@ func _launch(dt: float) -> void:
 		takeoff = car.position.lerp(car.before_position,remainder/dt)
 		takeoff.y = sensor.hill_y+car.height
 		var grade := car.handling.grade
-		sensor.start(heading-spin*remainder,spin,grade.x,grade.y,true)
+		var planar := car.linear_velocity.slide(Vector3.UP)/TRAVEL
+		var yaw := heading-spin*remainder
+		if remainder>1e-8 and car.boundary_motion.is_finite() and car.get_contact_count()==0:
+			# Tyre forces end at takeoff, even midway through a Jolt tick.
+			yaw = car.boundary_yaw
+			spin = car.boundary_motion.y
+			planar = car.boundary_motion.slide(Vector3.UP)
+		sensor.start(yaw,spin,grade.x,grade.y,true)
 		car.position = takeoff
-		_depart(Flight.CREST,car.linear_velocity.slide(Vector3.UP)/TRAVEL)
+		_depart(Flight.CREST,planar)
 		if remainder>0:
 			_fly(remainder)
 
@@ -911,9 +918,9 @@ func _rail(dt: float) -> void:
 	var rate := spin
 	var acceleration := Vector3.ZERO
 	if car.flight.grid and late>1e-8 and late<dt and car.get_contact_count()==0:
-		if car.rail_motion.is_finite():
-			incoming = car.rail_motion.slide(Vector3.UP)*TRAVEL+Vector3.UP*velocity.y
-			rate = car.rail_motion.y
+		if car.boundary_motion.is_finite():
+			incoming = car.boundary_motion.slide(Vector3.UP)*TRAVEL+Vector3.UP*velocity.y
+			rate = car.boundary_motion.y
 			acceleration = (incoming-car.before_velocity).slide(Vector3.UP)/(dt-late)
 		else:
 			incoming = velocity.lerp(car.before_velocity,late/dt)
@@ -922,7 +929,7 @@ func _rail(dt: float) -> void:
 		late = 0.0
 	var hit := car.flight.guardrail(level,prior,road,yaw,car.mass,incoming,rate,dt,acceleration)
 	if hit:
-		if late>0 and car.rail_motion.is_finite():
+		if late>0 and car.boundary_motion.is_finite():
 			car.resume_after_rail(hit.velocity,hit.spin,late)
 		else:
 			car.position -= hit.normal*hit.SEPARATION

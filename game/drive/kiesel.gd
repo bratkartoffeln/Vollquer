@@ -37,7 +37,8 @@ var desired_rate := 0.0
 var spin_projection := 0.0
 var road_projection := Vector3.ONE
 var travel_correction := Vector3.ZERO
-var rail_motion := Vector3.INF
+var boundary_motion := Vector3.INF
+var boundary_yaw := 0.0
 var rail_drive := 0.0
 var rail_limit := 0.0
 var rail_locked := false
@@ -173,7 +174,7 @@ func setup(candidate: String, stock: Dictionary) -> void:
 func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 	global_transform = Transform3D(Basis(Vector3.UP, yaw), at)
 	before_position = at
-	rail_motion = Vector3.INF
+	boundary_motion = Vector3.INF
 	road_projection = Vector3.ONE
 	travel_correction = Vector3.ZERO
 	ride_rate = NAN
@@ -413,7 +414,10 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 	if flight.bounce_time>=0:
 		reach += flight.bounce_gap
 	if supported:
-		reach += smoothstep(5,35,absf(speed))*0.48
+		# A sideways car crosses the slope even at zero forward speed.
+		# Only extend the Jolt rays. The original probes keep using speed.
+		var planar_speed := linear_velocity.slide(Vector3.UP).length()/Handling.TRAVEL
+		reach += smoothstep(5,35,planar_speed)*0.48
 	contacts = 0
 	road_grip = 0
 	surface_mean = 0
@@ -529,7 +533,7 @@ func squash() -> void:
 		systems.squash(Squash.TICKS)
 
 func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
-	rail_motion = Vector3.INF
+	boundary_motion = Vector3.INF
 	before_velocity = linear_velocity
 	before_spin = angular_velocity
 	before_position = global_position
@@ -608,16 +612,18 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	update_skid(dt,speed,velocity.dot(forward.cross(Vector3.UP)),not locked and drive>=traction and drive>0,
 			(locked and speed>2) or sliding_back or (handbrake and speed< -2))
 	var launched := velocity+forward*handling.launch_kick
-	# A rail strike can split this tick. Preserve the incoming motion
+	# A rail strike or crest can split this tick. Keep the incoming motion
 	# and the controls for the remainder without ticking the engine twice.
 	var part := flight.STEP-flight.rail_phase
-	if flight.grid and flight.rail_contact and not on_ramp and part>1e-8 and part<dt-1e-8:
+	var split := flight.rail_contact or flight.hill_lift()>flight.CLEARANCE
+	if flight.grid and split and not on_ramp and part>1e-8 and part<dt-1e-8:
 		rail_limit = traction
 		rail_drive = handling.pull*factor
 		rail_locked = next_locked
 		rail_braking = systems.factor(2)
-		rail_motion = handling.motion(part,launched,forward,angular_velocity.y,prior_pull*factor,
+		boundary_motion = handling.motion(part,launched,forward,angular_velocity.y,prior_pull*factor,
 				traction,locked,surface_mean,rail_braking,prior_angle)
+		boundary_yaw = atan2(-forward.x,-forward.z)+handling.yaw_travel
 	# Both steering and wheel lock can change midway through a tick.
 	# A mean force alone cannot reproduce a change of heading or grip.
 	var yaw_travel := 0.0

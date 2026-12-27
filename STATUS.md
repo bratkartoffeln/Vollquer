@@ -258,6 +258,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.138 · Reifenhaftung nach dem Abprall](reports/0.0.138/README.md) trennt die Arcade-Schäden von der Klassikfassung. Bei den 51 längeren Brückenmessungen sank der mittlere horizontale Abstand zur Windows-Aufzeichnung bei 120 Hz von 25,01 auf 3,48 mm. Offen bleibt der längere Verlust des Radkontakts bei einzelnen frühen Nitrostarts in Kanada. Die Geysire und beide aufsteigenden Vulkankugeln auf Island wurden in beiden Richtungen geprüft.
 
+[0.0.139 · Querrutschen und Kuppenflug](reports/0.0.139/README.md) korrigiert die drei auffälligen Nitrofahrten aus 0.0.138. Auf der kanadischen Startgeraden blieb der Bus bei 16 Nitrostartpunkten normal und gespiegelt außerhalb der berechneten Flüge höchstens einen Physikschritt ohne ausreichenden Radkontakt. Ein weiterer Test vergleicht den Abprall, das anschließende Abheben und den Treffer durch den Enforcer mit einer Windows-Aufzeichnung. Die genaue Eingabe und der Zwischenzustand des Gegners sind geschätzt.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
