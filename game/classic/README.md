@@ -2,7 +2,15 @@
 
 Öffne project.godot in Godot 4.8 und starte mit F5. Die Startszene ist classic/main.tscn. Steuere das Menü mit den Pfeiltasten und Enter. Im Rennen lenkst du mit den Pfeiltasten oder WASD. Shift zündet den Turbo. Antippen genügt. Drücke die Taste im ersten Viertel einer Sekunde nach Grün für einen besonders kräftigen Start. Hältst du sie schon vor Grün, bekommst du den normalen Schub. Die Anzeige sinkt während des Schubs und füllt sich danach je nach Fahrzeug unterschiedlich schnell. Für den nächsten Impuls Shift loslassen und bei voller Anzeige erneut drücken. Die Leertaste zieht die Handbremse. R setzt den Wagen zurück.
 
-Unter „Einzelspieler“ stehen Meisterschaft, Einzelrennen, Zeitrennen, Verfolgermodus und „Freie Fahrt“. Mit ↑ springst du vom ersten direkt zum letzten Eintrag. In diesem Untermenü führen auch F und am Controller Y zur freien Fahrt. Wähle erst den Wagen und dann die Strecke. Esc führt aus der freien Fahrt zurück zur Streckenauswahl. Unter „Mehrspieler“ → „Split-Screen“ stehen die vier Rennmodi zur Wahl. Das Netzwerkspiel ist noch nicht verfügbar.
+Unter „Einzelspieler“ stehen Meisterschaft, Einzelrennen, Zeitrennen, Verfolgermodus und „Freie Fahrt“. Mit ↑ springst du vom ersten direkt zum letzten Eintrag. In diesem Untermenü führen auch F und am Controller Y zur freien Fahrt. Wähle erst den Wagen und dann die Strecke. Esc führt aus der freien Fahrt zurück zur Streckenauswahl. Unter „Mehrspieler“ → „Split-Screen“ stehen die vier Rennmodi zur Wahl.
+
+Unter „Mehrspieler“ → „Netzwerkspiel“ fahren zwei Personen und vier Computergegner ein Einzelrennen. Beide Rechner benötigen dieselbe Klassikversion im selben vertrauenswürdigen lokalen Netz.
+
+1. Wähle auf dem ersten Rechner „Spiel hosten“. Mit ← und → wählst du die lokale IPv4-Adresse. Bestätige mit Enter und wähle Wagen und Strecke. Stufe, Runden und Hindernisse stammen aus den Optionen dieses Rechners.
+2. Wähle auf dem zweiten Rechner „Beitreten“, tippe die angezeigte Adresse ein und bestätige mit Enter. Wähle deinen Wagen. 127.0.0.1 ist nur für zwei Spielinstanzen am selben Rechner geeignet.
+3. Sobald beide Kürzel und Wagen erscheinen, startet der Gastgeber mit Enter. Jeder steuert mit seiner eigenen Belegung für Spieler 1. Esc beendet die Verbindung für beide. Die lokalen Rekorde bleiben unverändert.
+
+Der Gastgeber wartet auf der gewählten Adresse auf TCP-Port 34142. Das Spiel verwendet keine Anmeldung und keine Verschlüsselung. Es verbindet sich nur mit der Godot-Fassung.
 
 Mit ← und → wechselst du den Wagen. Enter bestätigt ihn. Im Duell wählt danach Spieler 2. Mit ↑ und ↓ blätterst du durch die Strecken. Die Meisterschaft beginnt je nach Klasse in Kanada, Brasilien, Österreich oder auf dem gespiegelten Kurs in Island. Unter „Optionen“ → „Spiel-Optionen“ wählst du die Stufe, den Geist, die Hindernisse und die Rundenzahl. Mit ↑ und ↓ wählst du die Zeile, mit ← und → änderst du den Wert. „Runden“ lässt sich von 1 bis 9 einstellen. Zu Beginn stehen sieben Wagen und fünf Strecken bereit. In der freien Fahrt sind alle elf Wagen und sieben Strecken verfügbar.
 

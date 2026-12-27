@@ -1,0 +1,242 @@
+extends "res://tests/course.gd"
+## Launch twice with -- --host PORT and -- --guest PORT. Only binds loopback.
+const Main = preload("../classic/main.gd")
+const Network = preload("../classic/network.gd")
+const Race = Network.Race
+const Link = Network.Link
+var host := false
+var deadline := 0
+
+func press(menu, code: Key, character := 0) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.unicode = character
+	event.pressed = true
+	menu.handle(event)
+
+func reject() -> void:
+	check(Link.local("127.0.0.1") and Link.local("192.168.10.5") and Link.local("172.16.0.3"),"LAN-Adressen")
+	check(not Link.local("8.8.8.8") and not Link.local("10.0.300.2") and not Link.local(""),"Fremde Adressen")
+	var socket := Link.new()
+	socket.hosting = true
+	socket.lobby_packet(PackedByteArray([Link.HELLO,Link.VERSION,11,65]))
+	check(not socket.joined and not socket.failure.is_empty(),"Unbekannter Wagen")
+	var state := Network.State.new()
+	check(not state.accept(PackedByteArray([0,1])),"Kurzes Paket")
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	reject()
+	if args.size()<2:
+		quit(int(failures!=0))
+		return
+	host = args[0]=="--host"
+	var port := int(args[1])
+	var full := args.has("--lap")
+	var abort := args.has("--abort")
+	var island := args.has("--island")
+	if args.size()>2 and not args[2].begins_with("--"):
+		folder = args[2]
+	change_scene_to_file("res://classic/main.tscn")
+	await scene_changed
+	var game := current_scene as Main
+	game.race.laps = 1
+	game.race.obstacles = island
+	if island:
+		game.race.unlock = 2
+		game.race.track = 5
+	game.race.skill = 2
+	game.preferences.names[0] = "BUS" if host else "CAR"
+	game.race.slot = 0 if host else 4
+	var menu := game.front
+	menu.lobby.port = port
+	for code in [KEY_DOWN,KEY_ENTER,KEY_DOWN,KEY_ENTER]:
+		press(menu,code)
+	check(menu.page==menu.NETWORK,"Netzwerkmenü")
+	if host:
+		menu.lobby.address = "127.0.0.1"
+	else:
+		press(menu,KEY_DOWN)
+		for c in "127.0.0.1":
+			press(menu,c.unicode_at(0),c.unicode_at(0))
+	await process_frame
+	await process_frame
+	capture("auswahl")
+	press(menu,KEY_ENTER)
+	check(menu.network and menu.page==menu.CARS,"Fahrzeugwahl")
+	press(menu,KEY_ENTER)
+	if host:
+		check(menu.page==menu.COURSES,"Streckenwahl")
+		press(menu,KEY_ENTER)
+	var link: Link = menu.lobby.link
+	print("WARTEN ",link.address," ",port," ",link.failure)
+	deadline = Time.get_ticks_msec()+15000
+	while not link.joined and not link.failure and Time.get_ticks_msec()<deadline:
+		await process_frame
+	if not link.joined:
+		printerr("LOBBY ",link.failure)
+		quit(1)
+		return
+	check(link.players==PackedStringArray(["BUS","CAR"]),"Beide Namen")
+	check(link.grid==[5 if island else 0,0,4,1,island,2,Race.SINGLE],"Wagen, Strecke, Runden und Gegnerklasse")
+	if host:
+		await create_timer(0.3).timeout
+		capture("lobby")
+		press(menu,KEY_ENTER)
+	await scene_changed
+	var pair := current_scene as Network
+	if not pair:
+		quit(1)
+		return
+	var seat := int(not host)
+	var player := pair.players[seat]
+	check(pair.local_seat==seat and pair.players.size()==2 and pair.field.cars.size()==6,"Sechs Fahrzeuge")
+	check(pair.views[seat].size==Vector2i(1280,720) and not player.hud.panel.split,"Volles Sichtfeld")
+	var initial := pair.players[1].car.position
+	var line := pair.field.line
+	var progress := Network.Field.FIRST_ROW
+	var max_dist := 0.0
+	var seen := 0
+	var next_report := 10
+	var last_progress := 0.0
+	var check_at := 6.0
+	var sample := false
+	var forced := false
+	var boosted := false
+	var flipped := false
+	var exploded := false
+	var placed := false
+	var captured := false
+	var moved := false
+	deadline = Time.get_ticks_msec()+(270000 if full else 45000)
+	while is_instance_valid(pair) and Time.get_ticks_msec()<deadline:
+		await physics_frame
+		if not is_instance_valid(pair) or pair.ending:
+			break
+		if not pair.ready_to_race:
+			continue
+		if not island and not full and not abort and not moved and player.race.time>1:
+			for prop in pair.players[0].level.actors:
+				if prop.kind==154:
+					if host and not placed:
+						placed = true
+						prop.thrown = true
+						prop.travel = Vector3(8,12,4)
+					moved = prop.position.distance_to(prop.rest)>0.5
+					break
+		if island and player.race.state==Race.RUNNING:
+			if host and not placed and player.race.time>2.2:
+				place_island(pair)
+				placed = true
+			flipped = flipped or (pair.players[0].flipping and pair.players[0].car.systems.explosions==0
+					and pair.players[0].hud.info=="Geysir!")
+			exploded = exploded or (pair.players[1].returning!=null and pair.players[1].car.systems.explosions==1
+					and pair.players[1].hud.info=="Vulkankugel getroffen")
+			if not captured and flipped and exploded and player.race.time>=2.55:
+				captured = true
+				capture("geysir" if host else "vulkan")
+		if full and pair.field.race_clock>=next_report:
+			print("ZEIT ",next_report," Distanz ",roundi(progress)," von ",roundi(line.length)," | ",player.car.position," | ",pair.field.finish_times)
+			next_report += 10
+		max_dist = maxf(max_dist,pair.players[1].car.position.distance_to(initial))
+		if pair.players[1].car.systems.launches>0:
+			boosted = true
+		if player.race.state==Race.RUNNING and pair.clock%2==0:
+			var car := player.car
+			progress = line.project(car.position,progress)
+			if full and player.race.time>=check_at:
+				if progress<last_progress+5:
+					print("R bei ",progress)
+					var reset := InputEventKey.new()
+					reset.pressed = true
+					reset.physical_keycode = KEY_R
+					pair._unhandled_input(reset)
+				last_progress = progress
+				check_at += 5
+			var ahead := progress+clampf(car.linear_velocity.slide(Vector3.UP).length()*0.48,8,24)
+			var target := (line.at(ahead)-car.position).slide(Vector3.UP)
+			var error := (-car.basis.z.slide(Vector3.UP)).signed_angle_to(target,Vector3.UP)
+			pedals(1,0,clampf(-error*3.1+car.angular_velocity.y*0.17,-1,1))
+			seen |= 1<<clampi(int(progress*4/line.length),0,3)
+			if (not full and not host and player.race.time<0.25) or (full and player.race.time>5 and car.systems.energy>=100 and absf(error)<0.18):
+				Input.action_press("boost")
+			else:
+				Input.action_release("boost")
+			if not sample and player.race.time>2:
+				sample = true
+				if host:
+					var state := Network.State.new()
+					var packet := Network.State.encode(pair,pair.clock)
+					check(state.accept(packet) and not state.accept(packet),"Doppelter Rennstand")
+					check(not pair._receive(PackedByteArray([Link.CONTROL,255,255,255,255,255])),"Ungültige Eingabe")
+				capture("fahrt")
+				print("FAHRT ",player.car.position," ",pair.field.order," ",pair.players[1].car.systems.launches)
+				if host and abort:
+					pair._leave()
+					break
+			if not full and host and not forced and player.race.time>(6 if island else 4):
+				forced = true
+				pair.field.order.assign([1,0,2,3,4,5])
+				for i in 6:
+					pair.field.finish_times[i] = 4.1+i*0.1
+				for i in [1,0]:
+					pair.players[i].race.time = 4.1-i*0.1
+					pair.players[i].race.complete_lap()
+		if pair.results.visible and pair.board.age>5.7:
+			break
+	pedals(0,0,0)
+	Input.action_release("boost")
+	if abort:
+		check(not is_instance_valid(pair) or pair.ending,"Abbruch im Rennen")
+		if not current_scene is Main:
+			await scene_changed
+		await verify_menu(link)
+		return
+	if not is_instance_valid(pair) or not pair.results.visible:
+		printerr("KEIN ZIEL ",link.failure," ",max_dist," ",seen," ",progress)
+		quit(1)
+		return
+	check(sample and max_dist>20,"Gast fährt")
+	check(full or boosted,"Nitro des Gasts")
+	if island:
+		print("ISLAND Salto ",flipped," Explosion ",exploded)
+		check(flipped and exploded,"Geysir und Vulkankugel auf beiden Rechnern")
+	elif not full:
+		check(moved,"Bewegtes Hütchen auf beiden Rechnern")
+	check(not full or seen==15,"Vier Streckenviertel")
+	check(pair.field.finish_times[0]>0 and pair.field.finish_times[1]>0,"Beide Zieleinfahrten")
+	print("ZIEL ",pair.field.order," ",pair.field.finish_times.slice(0,2))
+	capture("ziel")
+	if host:
+		await create_timer(0.4).timeout
+		pair._leave()
+	await scene_changed
+	await verify_menu(link)
+
+func verify_menu(link: Link) -> void:
+	check(current_scene is Main,"Rückkehr ins Menü")
+	if not host:
+		check(current_scene.front.page==Main.Menu.NETWORK and not link.failure.is_empty(),"Verbindungsende")
+	unload_current_scene()
+	await create_timer(0.35).timeout
+	print("Netzwerk | Fehler ",failures)
+	quit(1 if failures else 0)
+
+func place_island(pair: Network) -> void:
+	# Stage two simultaneous contacts. The regular physics step determines both outcomes.
+	var first := pair.players[0]
+	var second := pair.players[1]
+	first.last_contact = first.weather.vents[0].position
+	first.car.reset_at(first.last_contact+Vector3.UP*first.car.height,8)
+	first.car.systems.shield_until = 0
+	first.level.clock = 41.0/36-1.0/Engine.physics_ticks_per_second
+	for rock in second.level.actors:
+		if rock.kind!=300:
+			continue
+		rock.move(second.race.motion_time(),0)
+		second.car.reset_at(rock.position+Vector3.UP*second.car.height)
+		second.car.systems.shield_until = 0
+		second.last_contact = second.level.lips[1]
+		second.takeoff = second.car.position
+		second._depart(1,Vector3.FORWARD*50)
+		break

@@ -27,6 +27,11 @@ func _ready() -> void:
 	front.setup(self)
 	if open_menu:
 		enter_menu()
+		if get_tree().has_meta("lan_failure"):
+			front.page = Menu.NETWORK
+			front.lobby.link = front.lobby.Link.new()
+			front.lobby.link.failure = get_tree().get_meta("lan_failure")
+			get_tree().remove_meta("lan_failure")
 	else:
 		go(true)
 
