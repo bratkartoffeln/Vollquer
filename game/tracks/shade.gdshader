@@ -3,6 +3,7 @@ render_mode world_vertex_coords, unshaded, cull_disabled, fog_disabled, depth_dr
 #include "tiles.gdshaderinc"
 
 #include "palette.gdshaderinc"
+uniform bool tokyo_day = false;
 uniform vec2 elevation = vec2(1.0,0.0);
 varying flat float side;
 
@@ -26,4 +27,14 @@ void fragment() {
 	}
 	ALBEDO = lookup_shade(mask, SCREEN_UV);
 	ALPHA = 1.0;
+	if (tokyo_day && UV.y>=0.0 && UV.y<1.0/16.0) {
+		// In JAPAN the lamp halo and the cutout fence use adjacent tiles.
+		int tile = int(floor(UV.x*16.0));
+		if (tile==8) {
+			discard;
+		}
+		if (tile==9) {
+			ALPHA = 0.56;
+		}
+	}
 }

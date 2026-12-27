@@ -12,6 +12,9 @@ uniform bool affine = false;
 varying vec3 linear_uv;
 uniform vec2 elevation = vec2(1.0,0.0);
 uniform vec3 driver;
+uniform bool night = false;
+uniform bool tokyo = false;
+uniform vec4 headlights[6];
 uniform int beacon_count = 0;
 uniform vec4 beacon_lights[6];
 uniform int rear_count = 0;
@@ -42,6 +45,23 @@ void vertex() {
 	linear_uv = vec3(UV, 1.0) * (PROJECTION_MATRIX * VIEW_MATRIX * vec4(VERTEX, 1.0)).w;
 }
 
+// Tokyo has amber light pools painted into the asphalt and buildings.
+// Neutralise that cast while preserving the saturated sign colours.
+vec3 tokyo_day(vec3 rgb, vec3 normal) {
+	float y = dot(rgb,vec3(0.30,0.59,0.11));
+	float chroma = max(rgb.r,max(rgb.g,rgb.b))-min(rgb.r,min(rgb.g,rgb.b));
+	float sign_colour = smoothstep(0.21,0.53,chroma);
+	float upward = abs(normal.y);
+	float sun = abs(dot(normal,normalize(vec3(0.45,0.85,-0.27))));
+	vec3 concrete = mix(vec3(0.14,0.18,0.24),vec3(0.31,0.34,0.36),upward);
+	float amber = max(0.0,rgb.r-rgb.b);
+	float neutral = max(0.0,y-0.58*amber);
+	vec3 surface = concrete + vec3(1.02,0.99,0.94)*neutral;
+	surface += (rgb-y)*vec3(0.32,0.41,0.45);
+	vec3 ink = rgb*0.92+vec3(0.10,0.11,0.12);
+	return mix(surface,ink,sign_colour)*(0.78+0.29*sun);
+}
+
 void fragment() {
 	if (side < 0.0) {
 		discard;
@@ -70,6 +90,10 @@ void fragment() {
 			discard;
 		}
 		texel.rgb = vec3(0.0);
+	}
+	if (tokyo && !night) {
+		vec3 normal = normalize(cross(dFdx(world),dFdy(world)));
+		texel.rgb = tokyo_day(texel.rgb,normal);
 	}
 	if (!overview) {
 		// Cut a sight line through roofs and upper road decks.
@@ -109,6 +133,34 @@ void fragment() {
 					texel.rgb *= 1.0-clamp((45.0-mask)*0.13,0.0,0.65)*(1.0-smoothstep(26.0,50.0,mark.w));
 				}
 			}
+		}
+		if (night) {
+			vec3 road = texel.rgb;
+			vec3 ambient = road * vec3(0.22,0.31,0.46) + vec3(0.019,0.035,0.08);
+			// Tokyo already includes street lamps, shop windows and neon.
+			if (tokyo) {
+				ambient = road*vec3(0.88,0.86,0.91)+vec3(0.035,0.046,0.074);
+			}
+			float illumination = 0.0;
+			for (int i=0; i<rear_count; i++) {
+				vec4 lamp = headlights[i];
+				vec3 delta = world-lamp.xyz;
+				vec2 axis = -rear_axes[i].xy;
+				float ahead = dot(delta.xz,axis);
+				if (ahead< -0.15 || ahead>19.0) {
+					continue;
+				}
+				float across = abs(dot(delta.xz,vec2(axis.y,-axis.x)));
+				float width = 0.6+0.29*ahead;
+				float edge = abs(across-lamp.w-0.045*ahead)/width;
+				float cone = 1.0-smoothstep(0.14,1.15,edge);
+				float height = 1.0-smoothstep(1.0,2.4+ahead*0.19,abs(delta.y+0.55));
+				float beam = cone*height*smoothstep(-0.15,0.4,ahead)*(1.0-smoothstep(3.0,19.0,ahead));
+				// Keep road markings legible when cones overlap on the grid.
+				illumination += (1.0-illumination)*beam;
+			}
+			vec3 lit = vec3(1.0,0.955,0.84) * (road*0.74+0.32);
+			texel.rgb = mix(ambient,max(ambient,lit),illumination);
 		}
 		for (int i=0; i<beacon_count; i++) {
 			vec4 beacon = beacon_lights[i];

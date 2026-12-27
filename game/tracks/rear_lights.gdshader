@@ -5,6 +5,7 @@ uniform vec4 brake_lens;
 uniform vec4 reverse_lens;
 uniform float centre;
 uniform float rear;
+uniform float tail = 0.46;
 uniform bool braking;
 uniform bool reversing;
 varying vec3 shell;
@@ -25,7 +26,7 @@ float lens(vec2 p, vec4 rect) {
 
 void fragment() {
 	vec2 p = vec2(abs(shell.x * 80.0 - centre), shell.y * 80.0);
-	float red = lens(p, brake_lens) * (braking ? 1.0 : 0.46);
+	float red = lens(p, brake_lens) * (braking ? 1.0 : tail);
 	float white = reversing ? lens(p, reverse_lens) : 0.0;
 	float power = max(red, white);
 	if (facing < -0.15 || shell.z < rear || power < 0.01) {
