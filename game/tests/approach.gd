@@ -118,6 +118,27 @@ func probe_spacing() -> void:
 	sensor.approach(space,1,prior,prior,-0.117119,43.77821,0.0)
 	sensor.approach(space,1,point,prior,-0.117119,43.120018,Drive.STEP)
 	check(sensor.shortened and absf(sensor.ground-7.208094)<0.0001,"Messabstand an der kanadischen Kante")
+	# Hold the same valid footprint and vary only the clearance after
+	# gravity. The air flag must not require all four probes to miss.
+	for gap in [24.9,25.1]:
+		sensor.reset()
+		sensor.approach(space,1,prior,prior,-0.117119,43.77821,0.0)
+		sensor.rate = -Drive.GRAVITY
+		sensor.bottom = sensor.ground+gap*Drive.UNIT
+		var lifted := sensor.approach(space,1,prior,prior,-0.117119,43.77821,Drive.STEP)
+		check(lifted==(gap>25) and not sensor.released,"Abstand zur Rampe %s" % gap)
+
+# Canadian bus at full throttle. These are one-step displacements from
+# the Windows car, paired with the engine velocity in the same sample.
+func projected_travel() -> void:
+	for row in [
+		[4.9127487,7.2815172,-35.8542923,-0.2623557,-0.0058474,0.0989161,-0.4716964],
+		[4.9531722,10.0057886,-40.7486796,0.0334031,-0.0042665,0.1360687,-0.5538719],
+		[4.9590031,10.5663304,-41.9731648,0.1376789,-0.0621282,0.1430694,-0.5645568]]:
+		var forward := Vector3(cos(row[0]),0,sin(row[0]))
+		var scale := Drive.Flight.projection(forward,Vector2(row[3],row[4]))
+		var delta := Vector3(row[1],0,row[2])*scale*Drive.TRAVEL*Drive.STEP
+		check(delta.distance_to(Vector3(row[5],0,row[6]))<0.000001,"Weg an der Schanze %s" % row[0])
 
 func trial(row: Array, mirror: bool, airborne := false) -> void:
 	var sign_x := -1.0 if mirror else 1.0
@@ -408,7 +429,79 @@ func beginner_bus() -> void:
 	bus_jump("Schräge Landefläche",0,Vector3(-33.14129,6.457286,161.3916),Vector3(-30.10479,0,25.11777),
 		2.265813,-0.038090,0.098984,-0.097168,0.419193,Vector2(-59.55876,184.0481))
 
+# Beginner bus, Canadian crossing followed by waterfall. Each row gives
+# position, yaw/spin, pitch/bank, horizontal velocity, last engine pull,
+# steering, bonus and weak counter. Input times count 72 Hz steps.
+# Targets are the first Windows airborne sample, not the HUD reading.
+const POWERED := [
+	[Vector2(-101.670358,34.656194),-0.213131,-0.000219,Vector2(-0.196037,0.005955),
+		Vector2(7.748896,-35.804994),1.182013,0.000031,3,17,-1,28,Vector2(-98.2935,19.4774),36.718,-0.648,100],
+	[Vector2(-101.689848,34.547062),-0.19754,-0.000276,Vector2(-0.197581,0.002808),
+		Vector2(7.210601,-36.025657),0.912027,0.000055,3,25,24,14,Vector2(-98.4747,20.2224),39.488,-1.051,90],
+	[Vector2(-100.818257,30.569324),-0.20036,-0.0001,Vector2(-0.262356,-0.005847),
+		Vector2(7.281517,-35.854292),1.155023,0.00002,3,28,10,12,Vector2(-98.3928,19.6172),43.283,-0.85,85],
+	[Vector2(-104.57611,49.798288),-0.19651,-0.059625,Vector2(-0.022514,0.001745),
+		Vector2(7.165919,-35.995079),0.000917,0.008479,2,30,8,49,Vector2(-98.055,18.1418),60.13,-2.833,42.5],
+	[Vector2(-22.926681,151.935735),2.325253,-0.0045,Vector2(0.017059,0.039183),
+		Vector2(-26.849645,25.237398),0.011739,0.000638,2,25,-1,-1,Vector2(-33.1535,161.5435),36.977,0.341,100],
+	[Vector2(-14.790262,143.26806),2.335099,-0.130334,Vector2(0.02381,0.021443),
+		Vector2(-26.537917,25.441157),0.135719,0.018504,2,12,6,-1,Vector2(-34.604,161.9506),59.23,0.068,50]
+]
+
+func powered_bus(i: int) -> void:
+	var row: Array = POWERED[i]
+	drive.spawn(8)
+	await physics_frame
+	drive.restore()
+	var car := drive.car
+	var h := car.handling
+	h.select_class(0)
+	var point := Vector3(row[0].x,0,row[0].y)
+	var ray := PhysicsRayQueryParameters3D.create(point+Vector3.UP*15,point-Vector3.UP*8,1)
+	var hit := drive.get_world_3d().direct_space_state.intersect_ray(ray)
+	check(not hit.is_empty(),"Anfahrt mit Gas %d" % i)
+	if hit.is_empty():
+		return
+	drive.place_on_road(hit.position,hit.normal,row[1],row[4].length())
+	car.linear_velocity = Vector3(row[4].x,0,row[4].y)*Drive.TRAVEL
+	car.angular_velocity.y = row[2]
+	h.grade = row[3]
+	h.gear = 2
+	h.pull = row[5]
+	h.pending_angle = row[6]
+	h.lock_angle = row[6]
+	h.extra = row[7]
+	h.weak_steps = row[8]
+	var boost: int = row[9]
+	var turn: int = row[10]
+	for tick in 110:
+		var step := floori((tick+1)*0.3+1e-8)*2
+		pedals(1,0,float(turn>0 and step>=turn and step<turn+4))
+		if boost>0 and step==boost-2 and step>floori(tick*0.3+1e-8)*2:
+			Input.action_press("boost")
+		else:
+			Input.action_release("boost")
+		await physics_frame
+		if drive.jump>=0:
+			break
+	pedals(0,0,0)
+	Input.action_release("boost")
+	var name := "Schulbus mit Gas %d" % i
+	var speed := drive.flight_velocity.length()
+	var error := Vector2(drive.takeoff.x,drive.takeoff.z).distance_to(row[11])
+	print(name," | Tempo ",speed," | Abstand ",error," | Fallrate ",drive.drop," | Nitro ",car.systems.energy)
+	check(drive.jump==(1 if i<4 else 0),name+" Schanze")
+	check(absf(speed-row[12])<0.3 and error<0.9,name+" Absprung")
+	check(absf(drive.drop-row[13])<0.22 and absf(car.systems.energy-row[14])<=5,name+" Flugbeginn")
+	for tick in 200:
+		await physics_frame
+		if drive.jump<0:
+			break
+	check(drive.jump<0 and car.systems.landings==int(i>=2),name+" Landung")
+	check(car.systems.wreck_reason==("Am Felsen abgestürzt" if i<2 else ""),name+" Gegenhang")
+
 func run() -> void:
+	projected_travel()
 	drive = Drive.new()
 	root.add_child(drive)
 	for mirror in [false,true]:
@@ -423,6 +516,8 @@ func run() -> void:
 		max_speed_error = 0
 		max_distance_error = 0
 	await beginner_bus()
+	for i in POWERED.size():
+		await powered_bus(i)
 	drive.queue_free()
 	await process_frame
 	print("Anfahrten | Fehler ",failures)
