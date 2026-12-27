@@ -59,6 +59,13 @@ func mounts(drive: Drive, model: int) -> void:
 			var arch := arches.x if part<=2 else arches.y
 			var sill := car.shell.position.y+car.height+fleet.meshes[base].get_aabb().position.y
 			check(mesh.end.y<sill+arch*0.045,"Freier Radkasten "+label)
+		if model==6:
+			if part==0:
+				expected.y += 9.5*0.045
+			else:
+				expected.y = -fleet.meshes[base+part].get_aabb().position.y
+				check(is_zero_approx(actual.y+car.height+fleet.meshes[base+part].get_aabb().position.y),
+					"Lauffläche auf Fahrbahnhöhe "+label)
 		actual.y += car.height
 		check(actual.is_equal_approx(expected),"Spieler "+label)
 		for copy: Node3D in [rival,ghost]:

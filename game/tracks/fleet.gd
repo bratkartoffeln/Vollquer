@@ -294,8 +294,22 @@ const HUB_HEIGHT := 5*0.045
 # Keep the original hub, collision volume and flattened pose.
 const BODY_LIFT := [2,2,4,4,2,4,2,3,3,5,2]
 
+# Monster's front and rear tyres extend 16 and 13 units below the
+# common pivot. Seat each tread on the road and carry the shell by the
+# mean axle correction. Keep the original mount for collision queries.
+func visual_lift(index: int) -> float:
+	if not physical or index/5!=6:
+		return 0.0
+	if index%5:
+		return maxf(0,-meshes[index].get_aabb().position.y-HUB_HEIGHT)
+	var lift := 0.0
+	for j in 4:
+		lift += visual_lift(index+j+1)*0.25
+	return lift
+
 func visual_mount(index: int) -> Vector3:
 	var point := mount(index)
+	point.y += visual_lift(index)
 	if physical and index%5==0:
 		point.y += BODY_LIFT[index/5]*0.045
 	return point
@@ -442,7 +456,7 @@ func body(car: Car, i: int) -> void:
 		wheel.set_meta("tread",tread(n+j+1))
 		wheel.add_child(rim)
 		car.rims.append(rim)
-		var offset := mount(n+j+1)
+		var offset := visual_mount(n+j+1)
 		rim.position.y = offset.y-car.height-wheel.position.y if physical else car.sag-car.travel
 		wheel.position.x = offset.x
 		wheel.position.z = offset.z

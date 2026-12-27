@@ -239,6 +239,22 @@ func select_classic(gas: float, brake: float, speed: float) -> void:
 		handling.requests = 0
 	gear = handling.gear
 
+# The controls and engine sample at 36 Hz in midair too. Do not pass
+# their output to motion() until the tyres have support again.
+func flight_input(dt: float, speed: float, gas: float, brake: float, steer: float, handbrake: bool) -> void:
+	if handling.manual:
+		select_classic(gas,brake,0)
+	steering = steer
+	handling.steer(dt,steering,speed,handling.road_mean)
+	for i in 2:
+		wheels[i].steer(-handling.wheel_display if not flattened() else 0.0,deg_to_rad(40))
+	var pedal := gas
+	if reversing:
+		pedal = -gas if handling.manual else -brake
+	handling.advance(dt,speed,0.0 if handbrake else pedal,true,systems.classic_turbo)
+	gear = handling.gear
+	shift_left = handling.requests
+
 func drive_input(dt: float, gas: float, brake: float, steer: float, handbrake: bool) -> void:
 	if handling:
 		if handling.manual:

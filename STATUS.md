@@ -188,6 +188,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.103](reports/0.0.103/README.md) lässt den Rennsound während der Kamerafahrt nach dem Ziel weiterlaufen. Auch beim Wechsel von zwei Ansichten zur gemeinsamen Kamera bleiben die Motoren hörbar. Der Test misst die Tonspur des jeweils gezeigten Fahrzeugs und prüft das Verstummen in der Übersicht.
 
+[0.0.104 · Regenwaldschanze und Sicht auf den Wagen](reports/0.0.104/README.md) vergleicht zwei Anfahrten und beide Rückpralle in Brasilien mit der Windows-Fassung. Im Flug laufen Motor und Nitro für Spieler und Gegner weiter. Neue Grafikprüfungen decken schräge Tafeln, die Radaufhängung des Monstertrucks und die optionale Sichtöffnung in Klassik ab.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

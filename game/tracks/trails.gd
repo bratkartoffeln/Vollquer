@@ -173,7 +173,6 @@ func bind_palette(shade: ShaderMaterial, remap: Image) -> void:
 	flashes.render_priority = 1
 	smoke_shader = ShaderMaterial.new()
 	smoke_shader.shader = preload("shade.gdshader")
-	smoke_shader.set_shader_parameter("cutaway",false)
 	for material in [smoke_shader,flashes]:
 		material.set_shader_parameter("indices",masks)
 		for key in ["cube","shades"]:

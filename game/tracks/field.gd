@@ -99,12 +99,12 @@ var effects: Array[Reaction] = [null]
 
 static func vehicle(fleet: Fleet, slot: int, ghost := false) -> Node3D:
 	var node := Node3D.new()
-	node.set_meta("hub_height",Fleet.HUB_HEIGHT if fleet.physical else fleet.spec(slot).radius)
+	node.set_meta("hub_height",Fleet.HUB_HEIGHT+fleet.visual_lift(slot*5) if fleet.physical else fleet.spec(slot).radius)
 	for j in 5:
 		var part := fleet.part(slot*5+j)
 		part.position = fleet.visual_mount(slot*5+j)
 		if j==0:
-			part.set_meta("flat_base",fleet.mount(slot*5))
+			part.set_meta("flat_base",fleet.mount(slot*5)+Vector3.UP*fleet.visual_lift(slot*5))
 		if j>0:
 			part.set_meta("tread",fleet.tread(slot*5+j))
 		part.set_meta("mount",part.position)
@@ -379,6 +379,14 @@ func _air_step(i: int, level: Level, dt: float) -> void:
 	var effect := effects[i]
 	var flight := effect.flight
 	var prior := node.position
+	if effect.driver:
+		var driver := effect.driver
+		driver.turbo.advance(dt,false,driver.motor.refill_rate()/Driver.Turbo.RATE,driver.motor.phase)
+		effect.turbo = driver.turbo.active
+		driver.engine_step(dt,flight.velocity.dot(-node.basis.z.slide(Vector3.UP).normalized()))
+	elif effect.spare_turbo:
+		effect.spare_turbo.advance(dt,false,0.4)
+		effect.turbo = effect.spare_turbo.active
 	var outcome := flight.fly(level,node,dt)
 	speed[i] = flight.velocity.length()
 	var direction := line.direction(progress[i],effect.mask).slide(Vector3.UP).normalized()

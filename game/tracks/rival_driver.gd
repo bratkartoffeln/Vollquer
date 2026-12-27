@@ -256,9 +256,7 @@ func steer(speed: float) -> void:
 	motor.lock_angle = input*gain*5/maxf(0.01,motor.road_mean)
 	motor.wheel_display = lerpf(motor.wheel_display,input,0.1)
 
-# XZ carry velocity in m/s. Y returns spin, with the same sign as Godot yaw.
-func integrate(dt: float, velocity: Vector3, facing: Vector3, spin: float, pace: float) -> Vector3:
-	var speed := velocity.dot(facing)
+func engine_step(dt: float, speed: float) -> float:
 	var sample := motor.phase+dt*Turbo.RATE>=1-1e-8
 	if sample:
 		steer(speed)
@@ -269,4 +267,9 @@ func integrate(dt: float, velocity: Vector3, facing: Vector3, spin: float, pace:
 	var drive := motor.advance(dt,speed,pedal,true,turbo)
 	if sample and backing and brake>5 and speed<=2:
 		reverse_gear = true
+	return drive
+
+# XZ carry velocity in m/s. Y returns spin, with the same sign as Godot yaw.
+func integrate(dt: float, velocity: Vector3, facing: Vector3, spin: float, pace: float) -> Vector3:
+	var drive := engine_step(dt,velocity.dot(facing))
 	return motor.motion(dt,velocity,facing,spin,drive*pace,traction(),locked,motor.road_mean)

@@ -54,9 +54,11 @@ func read(path: String) -> bool:
 func frame_at(seconds: float) -> int:
 	return floori(seconds*36/maxi(1,ticks_per_frame)+1e-6)%frames.get_height()
 
-# The two faces of a sign can use opposite diagonals. Match the four
-# corners of a vertical rectangle, never just a pair of triangles.
-static func sign_normals(points: PackedVector3Array, pose: Transform3D, mirrored: bool) -> PackedVector2Array:
+# A sign may have a sloping top or a leaning post. Pair triangles by
+# their shared diagonal, then require exactly the same four vertices on
+# the reverse side. The two sides need not use the same diagonal.
+func sign_normals(points: PackedVector3Array, uv: PackedVector2Array, pose: Transform3D, mirrored: bool) -> PackedVector2Array:
+	var halves := {}
 	var panels := {}
 	var normals := PackedVector2Array()
 	normals.resize(points.size())
@@ -64,49 +66,78 @@ static func sign_normals(points: PackedVector3Array, pose: Transform3D, mirrored
 		var a := points[i]
 		var b := points[i+1]
 		var c := points[i+2]
-		var lo := minf(a.y,minf(b.y,c.y))
-		var hi := maxf(a.y,maxf(b.y,c.y))
-		if hi==lo or (a.y!=lo and a.y!=hi) or (b.y!=lo and b.y!=hi) or (c.y!=lo and c.y!=hi):
+		var cross := (b-a).cross(c-a)
+		if cross.is_zero_approx() or absf(cross.y)>0.08*cross.length():
 			continue
-		var p := Vector2(a.x,a.z)
-		var q := Vector2(b.x,b.z)
-		var r := Vector2(c.x,c.z)
-		if p==q:
-			q = r
-		elif p!=r and q!=r:
-			continue
-		if p==q:
-			continue
-		var key := [p,q,lo,hi] if p<q else [q,p,lo,hi]
-		if not panels.has(key):
-			panels[key] = []
-		panels[key].append(i)
-	for ids: Array in panels.values():
-		if ids.size()!=4:
+		for j in 3:
+			var corner := points[i+j]
+			var p := points[i+(j+1)%3]
+			var q := points[i+(j+2)%3]
+			var u := p-corner
+			var v := q-corner
+			if absf(u.y)<absf(v.y):
+				u = q-corner
+				v = p-corner
+			if Vector2(u.x,u.z).length()>0.10*absf(u.y) or absf(v.y)>0.10*minf(absf(u.y),v.length()):
+				continue
+			var diagonal := [p,q] if p<q else [q,p]
+			for other: int in halves.get(diagonal,[]):
+				var start := other-other%3
+				var n := (points[start+1]-points[start]).cross(points[start+2]-points[start])
+				if n.normalized().dot(cross.normalized())<0.99 or points[other]==corner:
+					continue
+				var key := [p,q,corner,points[other]]
+				key.sort()
+				if not panels.has(key):
+					panels[key] = []
+				panels[key].append([start,i])
+			if not halves.has(diagonal):
+				halves[diagonal] = []
+			halves[diagonal].append(i+j)
+			break
+	var scale := Vector2(masks.get_size())/64
+	for corners: Array in panels:
+		var pairs: Array = panels[corners]
+		if pairs.size()!=2 or not _sign_faces(corners,pairs,uv,scale):
 			continue
 		var directions := PackedVector2Array()
-		var sum := Vector2.ZERO
-		var corners := [{},{}]
-		for i: int in ids:
-			var a := pose.basis*(points[i+1]-points[i])
-			var b := pose.basis*(points[i+2]-points[i])
-			var cross := a.cross(b)
-			var n := Vector2(cross.x,cross.z).normalized()
-			if mirrored:
-				n = -n
-			var face := 0 if directions.is_empty() or n.dot(directions[0])>0 else 1
-			for corner in 3:
-				corners[face][points[i+corner]] = true
-			sum += n
-			directions.append(n)
-		if corners[0].size()!=4 or corners[1].size()!=4:
+		for pair: Array in pairs:
+			var sum := Vector3.ZERO
+			for i: int in pair:
+				var a := pose.basis*(points[i+1]-points[i])
+				var b := pose.basis*(points[i+2]-points[i])
+				sum += a.cross(b)
+			var n := Vector2(sum.x,sum.z).normalized()
+			directions.append(-n if mirrored else n)
+		if directions[0].is_zero_approx() or not (directions[0]+directions[1]).is_zero_approx():
 			continue
-		if not sum.is_zero_approx() or directions.has(Vector2.ZERO):
-			continue
-		for j in 4:
-			for corner in 3:
-				normals[ids[j]+corner] = directions[j]
+		for j in 2:
+			for i: int in pairs[j]:
+				for corner in 3:
+					normals[i+corner] = directions[j]
 	return normals
+
+# Keep existing rectangular panels. Accept skewed ones only if each
+# face has its own single atlas tile. This excludes waves and foliage.
+static func _sign_faces(corners: Array, pairs: Array, uv: PackedVector2Array, scale: Vector2) -> bool:
+	var heights := {}
+	var columns := {}
+	for p: Vector3 in corners:
+		heights[p.y] = true
+		columns[Vector2(p.x,p.z)] = true
+	if heights.size()==2 and columns.size()==2:
+		return true
+	var tiles := []
+	for pair: Array in pairs:
+		var tile := Vector2i(uv[pair[0]]*scale)
+		if tile.x<0 or tile in tiles:
+			return false
+		for i: int in pair:
+			for j in 3:
+				if Vector2i(uv[i+j]*scale)!=tile:
+					return false
+		tiles.append(tile)
+	return true
 
 # At the Canadian fork two adjacent rock triangles end one map height
 # unit apart under a longer fence edge. Only move isolated tips when both
@@ -591,7 +622,8 @@ func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, 
 		traffic := false, terrain := false, mirrored := false, course := -1) -> void:
 	var arrays := node.mesh.surface_get_arrays(0)
 	if terrain:
-		arrays[Mesh.ARRAY_TEX_UV2] = sign_normals(arrays[Mesh.ARRAY_VERTEX],node.transform,mirrored)
+		arrays[Mesh.ARRAY_TEX_UV2] = sign_normals(arrays[Mesh.ARRAY_VERTEX],
+				arrays[Mesh.ARRAY_TEX_UV],node.transform,mirrored)
 	var actor := node.get_parent() as Moving
 	if traffic and actor and actor.tractor:
 		# Omit just the collision plate. Flat tyre tread triangles stay opaque.

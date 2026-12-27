@@ -381,8 +381,7 @@ func setup_layers(index: int) -> void:
 func update_layers() -> void:
 	if not shade:
 		return
-	for key in ["driver","overview","elevation","cutaway"]:
-		shade.set_shader_parameter(key,paint.get_shader_parameter(key))
+	shade.set_shader_parameter("elevation",paint.get_shader_parameter("elevation"))
 	var frame := layers.frame_at(clock)
 	if frame!=texture_frame and layers.frames.get_height()>1:
 		texture_frame = frame
