@@ -22,6 +22,8 @@ func replay(first: int, mirror: bool) -> void:
 	end.x *= sign_x
 	flight.hill_rate = 0.048573653
 	flight.strike((heading-spin*first*Flight.STEP)*sign_x,spin*sign_x,Vector2(0.01030858,0.006958493*sign_x))
+	var ahead := Vector3.FORWARD.rotated(Vector3.UP,heading*sign_x)
+	check(is_equal_approx(flight.forward_speed(-ahead*12,first*Flight.STEP),-12),"Rückwärts trotz Drehung")
 	var point := start+flight.travel(velocity,first*Flight.STEP,last*Flight.STEP)
 	point.y += Flight.fall(flight.rate,first)-Flight.fall(flight.rate,last)
 	print("Salto ",first," bis ",last," | Spiegel ",mirror," | Abstand in m ",point.distance_to(end))
@@ -73,8 +75,66 @@ func moving(mirror: bool) -> void:
 		if flight.jump<0:
 			break
 	print("Gegner | Spiegel ",mirror," | Distanz ",node.position.distance_to(prior)," | Dauer ",flight.elapsed)
-	check(flight.jump<0 and not field.effects[1].returning and node.position.distance_to(prior)>25,"Lava mit Anfahrt")
-	check(field.speed[1]>35 and not flight.somersault,"Weiterfahrt nach Lava")
+	check(flight.jump<0 and not field.effects[1].returning and node.position.distance_to(prior)>25,"Geysir mit Anfahrt")
+	check(field.speed[1]>35 and not flight.somersault,"Weiterfahrt nach Geysir")
+
+func geysers(mirror: bool) -> void:
+	drive.choose(5,mirror)
+	var field := Field.new()
+	field.setup(drive.level,drive.fleet,5,false,2)
+	var weather := drive.weather
+	check(weather.vents.size()==5,"Alle fünf Geysire")
+	for i in weather.vents.size():
+		drive.spawn(8)
+		var car := drive.car
+		var slot := i+1
+		var node := field.cars[slot]
+		var effect := field.effects[slot]
+		var flight := effect.flight
+		var at := weather.vents[i].position
+		var nearest := 0
+		for j in field.line.points.size():
+			if field.line.points[j].distance_squared_to(at)<field.line.points[nearest].distance_squared_to(at):
+				nearest = j
+		field.progress[slot] = field.line.project(at,field.line.lengths[nearest])
+		var pose := field.line.pose(field.progress[slot],0)
+		var yaw := atan2(pose.basis.z.x,pose.basis.z.z)
+		node.transform = Transform3D(Basis(Vector3.UP,yaw),at)
+		field.speed[slot] = 8
+		weather.frame = 40-i*8
+		field.hazards(drive.level,weather,drive.trails,1)
+		check(flight.jump<0,"Ruhephase am Geysir %d" % i)
+		weather.frame += 1
+		field.hazards(drive.level,weather,drive.trails,2)
+		check(flight.somersault and flight.drop== -8,"Gegner am aktiven Geysir %d" % i)
+		car.reset_at(at+Vector3.UP*car.height,8,yaw)
+		drive.last_contact = at
+		car.systems.power(true,true,28.8)
+		drive._strike()
+		effect.driver.turbo.advance(0,true,0.4)
+		# Compare the AI at step 40 of 72 Hz with the closest 120 Hz frame.
+		for tick in range(1,151):
+			if drive.jump>=0:
+				drive._drive_flight(1.0/120)
+			if flight.jump>=0 and flight.elapsed+Flight.STEP<=tick/120.0+1e-8:
+				field._air_step(slot,drive.level,Flight.STEP)
+			if tick==67:
+				check(node.basis.y.y< -0.98 and car.basis.y.y< -0.98,"Beide kopfüber")
+				check(is_equal_approx(effect.driver.motor.previous_speed,8)
+					and is_equal_approx(car.handling.previous_speed,8),"Vorwärts trotz Salto")
+				check(car.systems.energy==50 and effect.driver.turbo.charge==50,"Nitro läuft weiter")
+				drive.race.field = field
+				drive.race.focus = slot
+				drive.watched = slot
+				drive.camera.reset(yaw)
+				drive.camera.step(yaw,node.position.y,0.1,28.8,yaw,0,false,false)
+				drive._finish_course(1.0/36)
+				check(absf(angle_difference(yaw,drive.camera.azimuth))<0.001
+					and drive.camera.last_pitch==0.1,"Stabile Zielkamera beim Salto")
+				drive.race.focus = -1
+				drive.race.field = null
+		check(flight.jump<0 and not effect.returning and not flight.somersault,"Gegner landet")
+		check(drive.jump<0 and not drive.flipping and not car.systems.wrecked,"Spieler landet")
 
 func wind() -> void:
 	# Two 14-bit draws recovered from the pre/post-hit velocity samples.
@@ -111,6 +171,7 @@ func run() -> void:
 		replay(42,mirror)
 		replay(68,mirror)
 		moving(mirror)
+		geysers(mirror)
 		await process_frame
 	wind()
 	print("Salto und Sturm | Fehler ",failures)

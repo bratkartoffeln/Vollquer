@@ -210,6 +210,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.114 · Polizeisirene](reports/0.0.114/README.md) ergänzt beim Enforcer die zweite Stimme mit 22.100 Hz und einer Wiederholung. Der Pegel beider Stimmen zusammen ist auf die bisherige Lautstärke eines Nitroeffekts begrenzt.
 
+[0.0.115 · Antrieb und Kamera beim Salto](reports/0.0.115/README.md) korrigiert die Geschwindigkeitsmessung der Gegner, den Nitroverbrauch des Spielers und die Kameraführung. Der Test umfasst alle fünf Geysire auf Island, jeweils normal und gespiegelt.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

@@ -19,6 +19,7 @@ var timer := 0.0
 var elevation := 400.0
 var adjustment := 0.0
 var tilt := 0.0
+var last_pitch := 0.0
 var accident := 0.0
 var distance_units := 400
 var pivot := 0.0
@@ -65,6 +66,7 @@ func reset(yaw: float) -> void:
 	adjustment = 0
 	accident = 0
 	tilt = 0
+	last_pitch = 0
 	distance_units = 400
 	azimuth = yaw
 	arm = yaw
@@ -127,6 +129,7 @@ static func offset(code: int) -> float:
 func step(yaw: float, y: float, nose: float, kmh: float, road: float, code: int,
 		starting: bool, crash: bool) -> void:
 	_snapshot()
+	last_pitch = nose
 	arm = azimuth
 	behind = distance_units*0.5
 	azimuth = lerp_angle(azimuth,yaw,0.125)
