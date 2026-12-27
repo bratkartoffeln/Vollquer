@@ -13,6 +13,11 @@ extends Node3D
 @export var revs: AudioStreamWAV
 @export var engine_curve := PackedByteArray()
 @export_range(0.01,5,0.01) var turbo_charge := 0.4
+## Use this vehicle's forward curves for power and automatic shifts in every race.
+## Off keeps the original shared engine and model 0 shift comparison.
+@export var use_vehicle_gears := false
+## Number of 36 Hz requests to wait before shifting. Zero shifts on the first request.
+@export_range(0,180,1) var shift_delay_ticks := 30
 @export var reverse_gear := PackedVector2Array()
 @export var low_gear := PackedVector2Array()
 @export var high_gear := PackedVector2Array()

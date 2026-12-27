@@ -129,6 +129,66 @@ func automatic() -> void:
 	motor.advance(1.0/36,0,1)
 	check(motor.extra==0,"Kraftreserve nach Anfahren")
 
+# Repack a modified bus in memory, then exercise the normal scene loader.
+# The shared rules resource must be restored before the next race.
+func edited_gears() -> void:
+	var rules := drive.fleet.rules
+	if not rules:
+		return
+	var original := rules.car_scenes[5]
+	var bus := original.instantiate() as Drive.Fleet.Vehicle
+	check(not bus.use_vehicle_gears and bus.shift_delay_ticks==30,"Originalgetriebe als Vorgabe")
+	bus.use_vehicle_gears = true
+	bus.shift_delay_ticks = 2
+	bus.speed_scale = 0.75
+	bus.low_gear = PackedVector2Array([Vector2(0,24),Vector2(40,12),Vector2(90,0),Vector2(199,-40)])
+	bus.high_gear = PackedVector2Array([Vector2(0,3),Vector2(40,42),Vector2(145,0),Vector2(199,-20)])
+	var scene := PackedScene.new()
+	var packed := scene.pack(bus)
+	bus.free()
+	check(packed==OK,"Fahrzeugszene packen")
+	if packed!=OK:
+		return
+	var fleet := Drive.Fleet.new()
+	rules.car_scenes[5] = scene
+	var loaded := fleet.native_fleet()
+	rules.car_scenes[5] = original
+	check(loaded,"Eigene Fahrzeugwerte einlesen")
+	if not loaded:
+		return
+	var human := fleet.handling
+	human.prepare(6)
+	human.slot = 5
+	human.select_class(2)
+	var rival := Driver.new()
+	rival.setup(human,5,drive.level)
+	rival.motor.select_class(2)
+	for motor: Handling in [human,rival.motor]:
+		var speed := 39.1/3.6
+		check(motor.own_gears() and not motor.shared_curve(),"Fahrzeugkurven im Sechserfeld")
+		check(motor.lookup(speed,false,false)==12 and motor.lookup(speed,true,false)==42,"Beide Stützstellen")
+		check(is_equal_approx(motor.max_speed(),145*motor.scale()/3.6),"Drehzahlgrenze aus hohem Gang")
+		check(motor.automatic_gear(speed,true)==2 and motor.automatic_gear(speed,false)==1,"Schaltpunkt mit Tempofaktor")
+		motor.advance(1.0/36,speed,1)
+		motor.advance(1.0/36,speed,1)
+		check(motor.gear==1 and motor.requests==2,"Eigene Wartezeit")
+		var prior := motor.pull
+		var force := motor.advance(1.0/36,speed,1)
+		var expected := motor.acceleration(speed,motor.cpu)
+		check(motor.gear==2 and is_equal_approx(force,lerpf(prior,expected,0.2)),"Kraft und Schaltreihenfolge")
+		motor.rev(1.0/36,speed,1,false,false)
+		check(is_equal_approx(motor.engine_load,40.0/145*66),"Drehzahl für eigenen Gang")
+		motor.manual = true
+		motor.shift(-1)
+		for step in 4:
+			motor.advance(1.0/36,speed,1)
+		check(motor.gear==1,"Handschaltung behält den gewählten Gang")
+	human.slot = 4
+	check(human.shared_curve() and human.automatic_gear(39.1/3.6,true)==1,"Nachbarfahrzeug unverändert")
+	human.slot = 5
+	human.prepare(6,2)
+	check(not human.shared_curve() and human.lookup(0,false,false)==24,"Fahrzeugkurven im Duell")
+
 func grid() -> void:
 	drive.race.track = 0
 	drive.race.skill = 2
@@ -319,6 +379,7 @@ func run() -> void:
 	drive = Drive.new()
 	root.add_child(drive)
 	automatic()
+	edited_gears()
 	force_samples()
 	place_samples()
 	await bus(false)

@@ -172,6 +172,8 @@ func native_fleet() -> bool:
 		handling.rows.append(row)
 		handling.acceleration_scales.append(template.acceleration_scale)
 		handling.speed_scales.append(template.speed_scale)
+		handling.vehicle_gears.append(int(template.use_vehicle_gears))
+		handling.shift_delays.append(clampi(template.shift_delay_ticks,0,180))
 		names[i] = template.display_name
 		engine_curves.append(template.engine_curve if valid_curve(template.engine_curve) else PackedByteArray())
 		sounds.append(template.idle)
