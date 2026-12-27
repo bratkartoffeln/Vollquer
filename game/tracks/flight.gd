@@ -27,7 +27,8 @@ var previous_forward := 0.0
 var upper := false
 var rail_contact := false
 var rail_upper := false
-var rail_pending := false
+var rail_start := Vector3.INF
+var rail_heading := 0.0
 var codes := PackedInt32Array([-1,-1,-1,-1])
 var elevations := PackedFloat64Array([0,0,0,0])
 var ramp := -1
@@ -157,7 +158,7 @@ func reset(keep_section := false) -> void:
 	upper = false
 	rail_contact = false
 	rail_upper = false
-	rail_pending = false
+	rail_start = Vector3.INF
 	released = false
 	ramp = -1
 	shortened = false
@@ -707,40 +708,47 @@ func missed_landing(space: PhysicsDirectSpaceState3D, at: Vector3, heading: floa
 			return false
 	return hit
 
-# The Windows tick sizes the hull before updating the velocity. A car
-# sliding sideways has a shorter probe than one driving at the same speed.
-func guardrail(level: Level, road: Vector3, heading: float, mass: float, velocity: Vector3,
-		yaw_rate: float, dt: float) -> Impact:
-	var first := rail_phase<STEP-1e-8
+# 0x4226c6 samples the road before travel. 0x422ce9 consumes that flag
+# after travel on every movement step, before the 36 Hz command gate.
+func guardrail(level: Level, prior: Vector3, road: Vector3, heading: float, mass: float,
+		velocity: Vector3, yaw_rate: float, dt: float) -> Impact:
+	if dt<=0 or not prior.is_finite():
+		return null
+	var interval := STEP if grid else RAIL_STEP
+	var start_heading := heading-yaw_rate*dt
+	if rail_phase==0 or not rail_start.is_finite():
+		# Include displacements from car-to-car contacts between steps.
+		rail_start = prior
+		rail_heading = start_heading
+		if not is_finite(rail_kmh):
+			rail_kmh = absf(velocity.dot(Vector3.FORWARD.rotated(Vector3.UP,start_heading)))*3.6/TRAVEL
 	rail_phase += dt
-	# 0x424ec3 sets the obstacle flag on either 72 Hz pass. The wall
-	# routine consumes it at 36 Hz. Preserve the ramp's own deck state.
-	var due := rail_phase>=RAIL_STEP-1e-8
-	if not due and (not grid or not first or rail_phase<STEP-1e-8):
-		return null
-	var forward := Vector3.FORWARD.rotated(Vector3.UP,heading)
-	var speed := absf(velocity.dot(forward))*3.6/TRAVEL
-	var kmh := rail_kmh if is_finite(rail_kmh) else speed
-	if not due:
-		sample_rail(road,heading,kmh)
-		return null
-	rail_phase = maxf(0,rail_phase-floorf((rail_phase+1e-8)/RAIL_STEP)*RAIL_STEP)
-	rail_kmh = speed
-	if grid:
-		sample_rail(road,heading,kmh)
-		var blocked := rail_pending
-		rail_pending = false
-		if not blocked:
-			return null
-	return level.guardrails.strike(road,heading,corners,mass,velocity,yaw_rate,kmh)
+	while rail_phase>=interval-1e-8:
+		rail_phase = maxf(0,rail_phase-interval)
+		# A Jolt frame can extend past the next 72 Hz boundary.
+		var t := clampf(1-rail_phase/dt,0,1)
+		var at := prior.lerp(road,t)
+		var angle := lerp_angle(start_heading,heading,t)
+		var kmh := rail_kmh
+		var blocked := not grid or sample_rail(rail_start,rail_heading,kmh)
+		rail_start = at
+		rail_heading = angle
+		rail_kmh = absf(velocity.dot(Vector3.FORWARD.rotated(Vector3.UP,angle)))*3.6/TRAVEL
+		if blocked:
+			var hit := level.guardrails.strike(at,angle,corners,mass,velocity,yaw_rate,kmh)
+			if hit:
+				rail_start -= hit.normal*Impact.SEPARATION
+				rail_kmh = absf(hit.velocity.dot(Vector3.FORWARD.rotated(Vector3.UP,angle)))*3.6/TRAVEL
+				return hit
+	return null
 
-func sample_rail(road: Vector3, heading: float, kmh: float) -> void:
+func sample_rail(road: Vector3, heading: float, kmh: float) -> bool:
 	var deck := upper
 	upper = rail_upper
 	measure(road+Vector3.UP*(5*UNIT),heading,1+kmh/220)
 	rail_upper = upper
 	upper = deck
-	rail_pending = rail_pending or rail_contact
+	return rail_contact
 
 # Ordinary crests keep the barriers of the underlying road even when
 # the car is several metres above them. Track the same deck through
@@ -805,7 +813,11 @@ func rail(level: Level, prior: Vector3, road: Vector3, velocity: Vector3,
 		if landing_rail_contact:
 			hit = level.guardrails.strike(at,heading,corners,mass,velocity*TRAVEL,spin,landing_kmh)
 	else:
-		hit = guardrail(level,at,heading,mass,velocity*TRAVEL,spin,RAIL_STEP)
+		var speed := absf(velocity.dot(Vector3.FORWARD.rotated(Vector3.UP,heading)))*3.6
+		var kmh := rail_kmh if is_finite(rail_kmh) else speed
+		rail_kmh = speed
+		if not grid or sample_rail(at,heading,kmh):
+			hit = level.guardrails.strike(at,heading,corners,mass,velocity*TRAVEL,spin,kmh)
 	if hit:
 		var side := hit.normal.dot(Vector3.RIGHT.rotated(Vector3.UP,heading))
 		rail_side |= 2 if side>0 else 1

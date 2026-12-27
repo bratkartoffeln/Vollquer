@@ -240,6 +240,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.129 · Landung und Bandenkontakt](reports/0.0.129/README.md) korrigiert die Lenkung nach dem Aufsetzen und das seitliche Rutschen der Gegner bis zur Bande. Bei zehn Landungen in Kanada stimmt der Abschnitt an allen 34 verglichenen Messpunkten mit der Windows-Aufzeichnung überein.
 
+[0.0.130 · Leitplanken beim Fahren](reports/0.0.130/README.md) prüft den Straßenrand vor der Bewegung und berechnet den Stoß nach der Bewegung im selben Schritt. Der Vergleich umfasst 102 einzelne Treffer aus Kanada und den USA. Die getrennten Reaktionen auf die fünf Geysire und beide Vulkankugeln wurden in beiden Streckenrichtungen bestätigt.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

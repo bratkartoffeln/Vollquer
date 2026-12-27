@@ -154,10 +154,10 @@ func settle(node: Node3D, dt: float, prior_y := NAN) -> void:
 func on_rebound() -> bool:
 	return grid!=null and bounce_time>=0
 
-func ground_rail(level: Level, at: Vector3, heading: float, motion: Vector3,
+func ground_rail(level: Level, prior: Vector3, at: Vector3, heading: float, motion: Vector3,
 		angular: float, forward: float, dt: float) -> Impact:
 	if not on_rebound():
-		return guardrail(level,at,heading,mass,motion,angular,dt)
+		return guardrail(level,prior,at,heading,mass,motion,angular,dt)
 	# Like the landing itself, the rebound uses the flag from the
 	# footprint before travel and the position after travel (0x422ce9).
 	if not rail_contact:
