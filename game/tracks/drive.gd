@@ -10,6 +10,8 @@ const CanadaLights = preload("canada_lights.gd")
 var canada_lights: CanadaLights
 const AustriaLights = preload("austria_lights.gd")
 var austria_lights: AustriaLights
+const AlpineFog = preload("alpine_fog.gd")
+var alpine_fog: AlpineFog
 var variants := preload("../classic/variants.gd").new()
 const Music = preload("../classic/music.gd")
 var music: Music
@@ -236,6 +238,11 @@ func choose(i: int, mirror := false) -> bool:
 	for actor in level.actors:
 		actor.prepare_contacts(i,centres)
 	level.setup_layers(i)
+	alpine_fog = null
+	if rear_lights and level.shade and Level.FILES[i]=="austria":
+		alpine_fog = AlpineFog.new()
+		level.add_child(alpine_fog)
+		alpine_fog.bind(level,rear_lights.night)
 	if rear_lights and level.shade and Level.FILES[i]=="japan":
 		level.shade.set_shader_parameter("tokyo_day",not rear_lights.night)
 	if i==0 and trails.masks:
@@ -1653,6 +1660,8 @@ func _process(dt: float) -> void:
 				level.show_footprint(pose.origin-Vector3.UP*car.height,atan2(pose.basis.z.x,pose.basis.z.z),
 						car.flight.corners,kmh if is_finite(kmh) else 0.0)
 		level.paint.set_shader_parameter("elevation",Vector2(view.basis.y.y,view.origin.y))
+		if alpine_fog:
+			alpine_fog.project(camera,view,level.clock,overview)
 		weather.transform = view
 		trails.terrain = view
 		for i in splashes.active:

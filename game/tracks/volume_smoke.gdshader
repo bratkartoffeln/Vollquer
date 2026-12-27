@@ -3,6 +3,8 @@ render_mode unshaded, cull_front, depth_draw_never, depth_test_disabled, fog_dis
 
 uniform sampler3D density_field : filter_linear, repeat_enable;
 uniform sampler2D scene_depth : hint_depth_texture, filter_nearest, repeat_disable;
+uniform bool alpine_fog = false;
+uniform vec3 wind;
 uniform int car_count = 0;
 uniform vec4 headlights[8];
 uniform vec4 rear_lamps[8];
@@ -66,18 +68,28 @@ void fragment() {
 	float first = max(0.0,(-b-sqrt(disc))/a);
 	float last = min(limit,(-b+sqrt(disc))/a);
 	if (last<=first) { discard; }
-	float step_length = (last-first)/8.0;
+	int steps = alpine_fog ? 16 : 8;
+	float step_length = (last-first)/float(steps);
 	vec3 p = start+dir*(first+0.5*step_length);
 	vec3 motion = vec3(phase.y,-0.42*phase.x,0.31*phase.y);
 	float density = 0.0;
 	float lit = 0.0;
-	for (int i=0; i<8; i++) {
-		float n = textureLod(density_field,p*0.53+motion,0.0).r;
+	vec3 sample_pos = p*0.53+motion;
+	vec3 increment = dir*step_length*0.53;
+	if (alpine_fog) {
+		// Adjacent volumes share a continuous field in world coordinates.
+		vec3 eye_pos = origin+ray*(first+0.5*step_length);
+		sample_pos = ((INV_VIEW_MATRIX*vec4(eye_pos,1.0)).xyz+wind)/26.0;
+		increment = mat3(INV_VIEW_MATRIX)*ray*step_length/26.0;
+	}
+	for (int i=0; i<steps; i++) {
+		float n = textureLod(density_field,sample_pos,0.0).r;
+		sample_pos += increment;
 		float sample_density = smoothstep(0.25,0.72,n)*(1.0-smoothstep(0.12,1.0,dot(p,p)));
 		density += sample_density;
 		lit += sample_density*(0.75+0.4*n+0.18*p.y);
 		p += dir*step_length;
 	}
 	ALBEDO = tint.rgb*lit/max(0.001,density);
-	ALPHA = 1.0-exp(-tint.a*density*step_length/radius);
+	ALPHA = 1.0-exp(-tint.a*density*step_length/(alpine_fog ? 1.0 : radius));
 }
