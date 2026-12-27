@@ -968,7 +968,7 @@ func _run_out(dt: float) -> void:
 		_rail(dt)
 	var frame := Frame.new(s.tick,0)
 	# Lock the wheels without engaging automatic reverse at low speed.
-	frame.handbrake = race.finish_age>=Competition.Field.RUN_OUT
+	frame.handbrake = race.field.finish_brake(0,race.finish_age)
 	frame.gas = 0.0 if frame.handbrake else 1.0
 	if car.handling and car.visible and not returning:
 		car.handling.rev(dt,car.classic_speed(),frame.gas,false,car.skidding,car.reversing)

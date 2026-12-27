@@ -17,7 +17,7 @@ var lap_limit := 3
 var placed := 0
 var race_clock := 0.0
 var finish_times := PackedFloat64Array([-1,-1,-1,-1,-1,-1])
-const RUN_OUT := 16.0/36
+const RUN_OUT_PER_CAR := 0.4
 const ReturnPath = preload("return_path.gd")
 signal landing_sound(at: Vector3, rebound: float)
 signal restart_sound(at: Vector3)
@@ -514,6 +514,17 @@ func _decide(i: int, level: Level, car: Car, difficulty: int, direction: Vector3
 		driver.steering *= -1
 	driver.manoeuvre(effect.section,forward,cars.size(),false,level.reflected)
 
+# 0x4427b3 and 0x442e23 cut throttle and apply full brake only after
+# the deadline. The second viewport keeps its own clock but shares rank.
+func finish_brake(i: int, elapsed: float) -> bool:
+	if duel_field:
+		return duel_field.finish_brake(1,elapsed)
+	# _drive can run in the same step as _observe, before _rank sorts order.
+	var place := racers[i].finished if not racers.is_empty() else 0
+	if place==0:
+		place = order.find(i)+1
+	return elapsed>RUN_OUT_PER_CAR*(order.size()-place)+1e-9
+
 # Resolve the driven body in the horizontal plane. The route supplies
 # progress, road height and the usable width, not the steering angle.
 func _drive(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int) -> void:
@@ -529,7 +540,7 @@ func _drive(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int)
 	if finish_times[i]>=0:
 		driver.backing = false
 		driver.steering = 0
-		driver.brake = 100 if race_clock-time_left-finish_times[i]>=RUN_OUT else 0
+		driver.brake = 100 if finish_brake(i,race_clock-time_left-finish_times[i]) else 0
 		driver.throttle = 0.0 if driver.brake else 1.0
 	elif decide:
 		_decide(i,level,car,skill,along)
