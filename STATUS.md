@@ -292,6 +292,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.155 · Eisrampe und Kollisionsanzeige](reports/0.0.155/README.md) korrigiert die Reibung am Unterboden der Klassikfahrzeuge. Die Debuganzeige wertet die Fahrbahnebene aus. Am Wasserfall in Brasilien stimmen die zwölf getesteten Randstücke in beiden Spiegelvarianten mit den Fahrversuchen überein. Ergänzte Begrenzungen wirken auch auf zurückspringende Gegner.
 
+[0.0.156 · Felswand und Kreuzungen](reports/0.0.156/README.md) ergänzt elf Randstücke in Brasilien, den USA, Österreich und Island. Zwei Wasserfallpassagen sind normal und gespiegelt geprüft.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

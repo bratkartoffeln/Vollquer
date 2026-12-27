@@ -27,6 +27,7 @@ var previous_heading := 0.0
 var previous_forward := 0.0
 var upper := false
 var rail_contact := false
+var contact_upper := false
 var rail_upper := false
 var rail_start := Vector3.INF
 var rail_heading := 0.0
@@ -199,6 +200,7 @@ func reset(keep_section := false) -> void:
 	reset_hill()
 	upper = false
 	rail_contact = false
+	contact_upper = false
 	rail_upper = false
 	rail_start = Vector3.INF
 	released = false
@@ -270,6 +272,9 @@ func measure(at: Vector3, heading: float, scale: float, track_rear := false, sup
 		if not compact:
 			break
 		scale *= 0.5
+	# Tyre and rebound callers restore the flight state after sampling.
+	# Keep the deck belonging to this contact alongside its flag.
+	contact_upper = upper
 	return compact
 
 # Grounded cars share the flight probes, including the half-size pass.
@@ -849,7 +854,7 @@ func guardrail(level: Level, prior: Vector3, road: Vector3, heading: float, mass
 		rail_heading = angle
 		rail_kmh = absf(velocity.dot(Vector3.FORWARD.rotated(Vector3.UP,angle)))*3.6/TRAVEL
 		if blocked or not level.guardrails.repairs.is_empty():
-			var hit := level.guardrails.strike(at,angle,corners,mass,velocity,yaw_rate,kmh,false,not blocked)
+			var hit := level.guardrails.strike(at,angle,corners,mass,velocity,yaw_rate,kmh,false,not blocked,rail_upper)
 			if hit:
 				rail_rebound = true
 				rail_start -= hit.normal*Impact.SEPARATION
@@ -874,6 +879,13 @@ func hill_rail(level: Level, prior: Vector3, at: Vector3, velocity: Vector3,
 		return null
 	var point := grid.probe(at+Vector3.UP*(5*UNIT),reflected)
 	if point.x>=0 and point.x<30 and (not is_finite(ground) or absf(point.y-ground)<height_range(velocity.length()*3.6)):
+		# A probe just beyond a crest can already see the lower road.
+		# Honour a flagged contact on the previous deck before dropping.
+		if landing_rail_contact and is_finite(ground) and ground-point.y>level.guardrails.HEIGHT:
+			var previous := Vector3(at.x,ground,at.z)
+			var hit := rail(level,prior,previous,velocity,elapsed,mass,dt)
+			if hit:
+				return hit
 		ground = point.y
 	if not is_finite(ground):
 		return null
@@ -897,18 +909,18 @@ func landing_rail(level: Level, index: int, prior: Vector3, at: Vector3, velocit
 		var point := grid.probe(at+Vector3.UP*(5*UNIT),reflected)
 		if point.x>=0 and point.x<20 and absf(point.y-landing.y)<reach and at.y>=point.y-STEP_UP:
 			at.y = point.y
-			return rail(level,prior,at,velocity,elapsed,mass,dt)
+			return rail(level,prior,at,velocity,elapsed,mass,dt,false,point.x>=10)
 	var space := level.get_world_3d().direct_space_state
 	var deck := space.intersect_ray(PhysicsRayQueryParameters3D.create(
 		at+Vector3.UP*0.12,at-Vector3.UP*reach,Level.DECK))
 	if deck and deck.collider.get_meta("contact_code")==10:
-		return rail(level,prior,deck.position,velocity,elapsed,mass,dt)
+		return rail(level,prior,deck.position,velocity,elapsed,mass,dt,false,true)
 	return null
 
 # At a landing the nose can already have brushed a rail while the
 # centre of the body is clear. The velocity changes before touchdown.
 func rail(level: Level, prior: Vector3, road: Vector3, velocity: Vector3,
-		elapsed: float, mass: float, dt: float, over_gap := false) -> Impact:
+		elapsed: float, mass: float, dt: float, over_gap := false, on_upper := upper) -> Impact:
 	# Each 72 Hz movement checks its pre-travel obstacle flag,
 	# including flights over ordinary crests. Gap guides have no grid.
 	var interval := STEP if grid and not over_gap else RAIL_STEP
@@ -929,9 +941,9 @@ func rail(level: Level, prior: Vector3, road: Vector3, velocity: Vector3,
 		# deck. High over the road the probes can still see scenery,
 		# so check that deck's rails directly throughout the descent.
 		if landing_rail_contact:
-			hit = level.guardrails.strike(at,heading,corners,mass,velocity*TRAVEL,spin,landing_kmh)
+			hit = level.guardrails.strike(at,heading,corners,mass,velocity*TRAVEL,spin,landing_kmh,false,false,on_upper)
 		if not hit:
-			hit = level.guardrails.contact(at,heading,corners,mass,velocity*TRAVEL,spin)
+			hit = level.guardrails.contact(at,heading,corners,mass,velocity*TRAVEL,spin,on_upper)
 	else:
 		var speed := absf(velocity.dot(Vector3.FORWARD.rotated(Vector3.UP,heading)))*3.6
 		var kmh := rail_kmh if is_finite(rail_kmh) else speed

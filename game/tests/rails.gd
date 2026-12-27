@@ -12,6 +12,8 @@ const ROWS := [
 	[0,0,1.78517194,3.96854629,-37.68464894,-29.95226879,3.06425103,[64.77159508,-3.82950003,-54.32502084],-0.07211258,0.23937371,-44.36030996,-7.79278289,0.74993198],
 	[0,1,1.79889483,4.77187664,-7.30217931,-49.37387754,2.39212577,[18.37822681,-3.92166794,-82.40612415],0.2498557,0.00849293,4.35809817,-48.97752907,2.0283013],
 	[1,5,1.54324265,-1.02463935,8.65213145,-35.11879742,0.0,[89.58281226,1.79444208,102.34475715],-0.24968077,-0.01262977,2.0997454,-35.45024107,-0.65607635],
+	# The centre probe already sees a lower surface at the crest.
+	[1,5,1.75547395,-1.49986738,13.68144695,-44.48368884,-3.6319527,[96.51934655,4.73752467,50.13765714],-0.24109681,-0.0661236,-3.1237312,-49.09270394,-1.88937693],
 	# Only the pre-travel footprint sees the rail on this USA contact.
 	[1,9,1.8772200724,-11.2702815861,14.60766463,51.83132197,0.46779493,[-74.86514053,1.029,-97.26460358],0.24062616,-0.06781631,14.73473891,51.79550829,0.46541832]
 ]
@@ -89,7 +91,7 @@ func repairs(drive: Drive) -> void:
 	var rails := level.guardrails
 	var probe := Flight.new()
 	probe.configure(drive.fleet.meshes[25].get_aabb(),level)
-	check(rails.repairs.size()==2*[0,0,2,8,0,3,3][drive.index],"Ergänzte Randstücke "+str(drive.index))
+	check(rails.repairs.size()==2*[0,4,2,11,1,6,3][drive.index],"Ergänzte Randstücke "+str(drive.index))
 	if OS.is_debug_build():
 		var active := rails._active_edges(level.surface_grid,level.reflected)
 		var points := active.size()+rails.repairs.size()
@@ -117,6 +119,9 @@ func repairs(drive: Drive) -> void:
 		var yaw := atan2(-normal.x,-normal.z)
 		var center := a.lerp(b,0.5)
 		var at_edge := center-normal*0.5
+		if rails.open_above(a,b):
+			check(not rails.contact(at_edge,yaw,probe.corners,drive.car.mass,normal*10,0,true),
+					"Freier Überflug bei "+str(center))
 		rival.reset()
 		rival.touchdown(center.y,18)
 		rival.rail_kmh = 36
@@ -157,6 +162,9 @@ func landing_sides(drive: Drive) -> void:
 				for k in range(0,pairs.size(),2):
 					var a := pairs[k]
 					var b := pairs[k+1]
+					# Shared crossing edges are open on this upper deck.
+					if level.guardrails.open_above(a,b):
+						continue
 					var mid := a.lerp(b,0.5)
 					var delta := mid-land
 					var t := delta.dot(forward)
@@ -181,6 +189,23 @@ func landing_sides(drive: Drive) -> void:
 				var hit := probe.landing_rail(level,j,prior,at,v,Flight.STEP,drive.car.mass,Flight.STEP)
 				check(hit!=null and hit.velocity.dot(normal)<v.dot(normal),"Flugkontakt %s bei %s" % [height,target])
 
+func open_landing(drive: Drive) -> void:
+	var level := drive.level
+	var axis := Vector3(-1,1,1) if level.reflected else Vector3.ONE
+	var target := Vector3(-138.375,21.9975,-59.625)*axis
+	var normal := Vector3(0.226514,0,-0.974008)*axis
+	var tangent := Vector3(11.61,0,2.7).normalized()*axis
+	var probe := Flight.new()
+	probe.configure(drive.fleet.meshes[25].get_aabb(),level)
+	for height: float in [0.2,3.0,6.0]:
+		probe.start(atan2(-tangent.x,-tangent.z),0,0,0)
+		var v := normal*15+tangent*24
+		var at := target-normal*0.6+Vector3.UP*height
+		var prior := at-v*Flight.STEP
+		probe.sample_landing(prior,v,0,4)
+		check(not probe.landing_rail(level,0,prior,at,v,Flight.STEP,drive.car.mass,Flight.STEP),
+				"Offene obere Fahrbahn bei "+str(at))
+
 func tracks(drive: Drive) -> void:
 	for i in drive.level.FILES.size():
 		for mirror in [false,true]:
@@ -188,6 +213,8 @@ func tracks(drive: Drive) -> void:
 			drive.spawn(8)
 			repairs(drive)
 			landing_sides(drive)
+			if i==1:
+				open_landing(drive)
 			drive.spawn(3)
 			var car := drive.car
 			var level := drive.level
@@ -313,7 +340,18 @@ func corner_contacts(drive: Drive, mirror: bool) -> void:
 		print("Kanada ",row.section," | Spiegel ",mirror," | m ",distance," | m/s ",error)
 		check(distance<row.limits.x and error<row.limits.y,"Fahrt an der Bande "+str(row.section))
 
+func projected_edges() -> void:
+	var a := Vector3(12,1,-12)
+	var b := Vector3(20,1,-12)
+	for units in [15,16]:
+		var offset := Vector3(units*0.045,-8,-units*0.045)
+		var rails := preload("../tracks/rails.gd").new()
+		rails.bridge_edges({10: PackedVector3Array([a,b,a+Vector3.BACK*5]),
+				110: PackedVector3Array([b+offset,a+offset,a+offset+Vector3.FORWARD*5])})
+		check(rails.open_above(a,b)==(units<16),"Toleranz an der Kreuzung "+str(units))
+
 func run() -> void:
+	projected_edges()
 	var drive := Drive.new()
 	root.add_child(drive)
 	replay(drive,ROWS)
