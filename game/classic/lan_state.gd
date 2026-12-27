@@ -205,7 +205,7 @@ func apply(game) -> void:
 				var pose := Transform3D(car.basis,origin)
 				player.returning = Drive.ReturnPath.new(pose,pose,-1,origin.y,player.fleet.return_curve)
 				player.returning.water = bool(frame[j+WATER])
-				player.trails.explosions.impact(origin,player.returning.water)
+				player.returning.blast = player.trails.explosions.impact(origin,player.returning.water)
 			player.returning.elapsed = frame[j+RETURN_TIME]
 			player.returning.released = frame[VEHICLES+BODY*i+VISIBLE]!=0
 		s.explosions = int(frame[j+CRASHES])

@@ -17,7 +17,7 @@ func flight() -> void:
 
 func sequence() -> void:
 	var pool := Explosion.new()
-	pool.random.seed = 1988
+	pool.collision_random.seed = 1988
 	pool.impact(Vector3.ZERO,true)
 	check(pool.count()==0,"Kein Feuer im Wasser")
 	pool.impact(Vector3.ZERO,false)
@@ -63,7 +63,7 @@ func sequence() -> void:
 
 func fragments() -> void:
 	var pool := Explosion.new()
-	pool.random.seed = 116
+	pool.collision_random.seed = 116
 	pool.strike(Vector3.ZERO)
 	var shard := pool.pieces[0]
 	check(pool.count()==1 and shard.origin.is_equal_approx(Vector3.UP*0.105),"Ein Splitter über dem Wagen")
@@ -87,7 +87,37 @@ func fragments() -> void:
 		check(pool.pieces.size()==expected,"Getrennte Flugzeiten bei gleichzeitigen Treffern")
 		pool.advance(15*Explosion.STEP,false)
 
+# Isolated Windows events, seed 1. Check the next draw too, since
+# loose props and later collisions share the same random sequence.
+func windows_sequence() -> void:
+	for smoke in [false,true]:
+		var pool := Explosion.new()
+		var sounds := []
+		pool.tiny.connect(func(at): sounds.append(at))
+		var source := pool.impact(Vector3.ZERO,false)
+		var first := pool.pieces[0]
+		check(first.velocity*1024==Vector3(-6113,5770,-1393),"Erster brennender Splitter")
+		check(source.lift[0]==489.959716796875,"Erster Kamerastoß")
+		for i in 80:
+			pool.advance(Explosion.STEP,smoke)
+			if i==0:
+				check(first.triangle==PackedVector3Array([Vector3(10,0,0),Vector3(-7,0,-5),Vector3(-5,0,8)]),"Form des ersten Splitters")
+				check(pool.collision_random.seed==976059841,"Zufallsfolge nach erstem Feuerstoß")
+		check(source.lift.size()==21 and source.lift[19]==8.99505615234375 and source.lift[20]==0,"Letzter Kamerastoß")
+		check(sounds.size()==11 and pool.collision_random.seed==2042318610,"Kleine Explosionen")
+		check(pool.collision_random.sample()*16384==299,"Nächster Wurf nach dem Feuer")
+		pool.clear()
+		pool.collision_random.seed = 1
+		pool.strike(Vector3.ZERO)
+		var shard := pool.pieces[0]
+		check(shard.velocity*1024==Vector3(-2037,3462,-464),"Blitzsplitter")
+		pool.advance(30*Explosion.STEP,smoke)
+		check(shard.triangle==PackedVector3Array([Vector3(11,0,0),Vector3(-7,0,-7),Vector3(-6,0,5)]),"Form nach Blitz")
+		check(pool.sprites.is_empty()!=smoke,"Sichtbarkeit der Rauchspur")
+		check(pool.collision_random.sample()*16384==1289,"Nächster Wurf nach dem Blitz")
+
 func run() -> void:
+	windows_sequence()
 	flight()
 	sequence()
 	fragments()

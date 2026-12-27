@@ -166,7 +166,7 @@ func wind() -> void:
 		trails.clear()
 		mist.clear()
 		mist.random.seed = 193
-		pool.random.seed = 116
+		pool.collision_random.seed = 116
 		trails.show_smoke = smoke
 		for i in 90:
 			weather.advance(drive.car,(weather.frame+1)/36.0,PackedInt32Array())
