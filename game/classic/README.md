@@ -60,7 +60,7 @@ Im Duell gelten die Tastaturbelegungen beider Spieler. In der Standardbelegung f
 
 Beim Zugtreffer fliegen 15 Splitter vom Aufprallort weg. Die Splitter hinterlassen kleine Feuerbälle. Aus dem Zentrum steigt Rauch auf. Die Farben an den Rändern hängen von der jeweiligen Strecke und dem Hintergrund ab. Im Wasser entsteht eine Fontäne.
 
-Vor Grün setzen die Wagen mit angezogener Bremse auf der Fahrbahn auf. Das Gefälle und Kontakte mit der Leitplanke können sie dabei leicht versetzen. In den letzten 30 Ampelschritten bereiten die Gegner ihre Fahrbefehle vor. Bei Grün erhalten alle gleichzeitig Antrieb und können Nitro zünden. Dann beginnt die Rennzeit.
+Im Einzelspieler läuft die Ampel schon beim Laden der Strecke. Bei der üblichen Startdauer bleiben mindestens 1,5 Sekunden sichtbar. Im Duell beginnt die Ampel für beide Spieler gemeinsam nach dem Laden. Vor Grün setzen die Wagen mit angezogener Bremse auf der Fahrbahn auf. Das Gefälle und Kontakte mit der Leitplanke können sie dabei leicht versetzen. In den letzten 30 Ampelschritten bereiten die Gegner ihre Fahrbefehle vor. Bei Grün erhalten alle gleichzeitig Antrieb und können Nitro zünden. Dann beginnt die Rennzeit.
 
 Während der Startampel fahren Zug und andere bewegliche Streckenteile an. Bei Grün bleiben sie kurz stehen, bis die Rennuhr ihren Vorsprung eingeholt hat. Beim Zug genügt die Berührung mit der Fahrzeugkante. Der Schatten unter dem Zug löst keinen Treffer aus. Auf Island laufen die fünf Geysire unabhängig davon weiter. Der aufsteigende Rauch ist auch noch zu sehen, wenn der Geysir schon wieder ungefährlich ist.
 

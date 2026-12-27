@@ -202,14 +202,22 @@ func wheel_angles(hz: int) -> void:
 	pedals(0,0,0)
 
 func coast_test() -> void:
+	drive.race.track = 0
+	drive.race.skill = 2
+	drive.race.mode = drive.race.TRIAL
 	drive.race.slot = drive.fleet.ORDER.find(1)
 	drive.race.start()
 	drive.race.countdown = 0.01
 	var car := drive.car
-	var grid := car.global_transform
 	await drive_for(10,0,0)
+	# The Windows sample starts on the road. The initial formation
+	# is still falling and would skip drag until the first landing.
+	check(car.contacts==4,"Vier Radkontakte vor dem Ausrollen")
+	var grid := car.global_transform
 	car.reset_at(grid.origin,152.91/3.6,grid.basis.get_euler().y)
-	await drive_for(60,0,0)
+	await drive_for(4,0,0)
+	check(car.contacts==4,"Ausrollen beginnt auf der Fahrbahn")
+	await drive_for(56,0,0)
 	var halfway := car.classic_speed()*3.6
 	await drive_for(36,0,0)
 	var end := car.classic_speed()*3.6
