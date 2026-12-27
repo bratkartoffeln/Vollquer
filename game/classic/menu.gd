@@ -9,6 +9,8 @@ var course_widths := PackedInt32Array()
 var custom_courses := false
 var course_view := -1
 var course_page: ImageTexture
+var night_button := Rect2()
+var night_labels := {}
 enum {HOME, OPTIONS, RECORDS, MODES, MULTI, QUIT, CARS, COURSES, NETWORK}
 var network := false
 var lobby := preload("lan_menu.gd").new()
@@ -242,6 +244,11 @@ func handle(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed:
 			if event.button_index==MOUSE_BUTTON_RIGHT:
 				code = KEY_ESCAPE
+		if page==COURSES and host.rear_lights and night_button.has_point(event.position) and code==KEY_NONE:
+			if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+				select(1)
+				queue_redraw()
+			return
 		for i in (boxes.size() if code==KEY_NONE else 0):
 			if boxes[i].has_point(event.position):
 				if page==CARS:
@@ -298,7 +305,11 @@ func select(delta: int) -> void:
 	if page==CARS:
 		set_car(preview.step(delta))
 	elif page==COURSES:
-		return
+		if not host.rear_lights:
+			return
+		race.config.set_value("night",str(row),not host.night_course(row))
+		if race.config.save(race.save_path)!=OK:
+			push_warning("Nachtmodus konnte nicht gespeichert werden")
 	elif page==RECORDS:
 		if row==0:
 			record_track = posmod(record_track+delta,7)
@@ -438,6 +449,24 @@ func setup_courses() -> void:
 		course_labels.append(title)
 		course_widths.append(options.prefs.art.course_width(title,i))
 
+func draw_night_button(zoom: float) -> void:
+	var enabled: bool = host.night_course(row)
+	if not night_labels.has(enabled):
+		var art := options.prefs.art
+		var text := "NACHT" if enabled else "  TAG  "
+		var image := art.picture(art.column(0,0,[text],0,true))
+		night_labels[enabled] = ImageTexture.create_from_image(image.get_region(image.get_used_rect()))
+	var label: Texture2D = night_labels[enabled]
+	var left := maxf(207,course_widths[6]+51)
+	var center := SCREEN.position+Vector2((left+301)*0.5,184)*zoom
+	var button_size := Vector2(301-left-16,20)*zoom
+	night_button = Rect2(SCREEN.position+Vector2(left,174)*zoom,Vector2(301-left,20)*zoom)
+	draw_texture_rect(label,Rect2(center-button_size*0.5,button_size),false)
+	for side in [-1,1]:
+		var edge := center+Vector2(side*(button_size.x*0.5+2*zoom),0)
+		draw_colored_polygon(PackedVector2Array([edge+Vector2(side*6,0)*zoom,
+				edge+Vector2(0,-5)*zoom,edge+Vector2(0,5)*zoom]),GOLD)
+
 func draw_selection() -> void:
 	plate(images.front,Vector2.ZERO,Rect2(0,0,320,60))
 	var zoom := SCREEN.size.x/320
@@ -453,6 +482,8 @@ func draw_selection() -> void:
 				course_page = ImageTexture.create_from_image(art.picture(sheet))
 				course_view = index
 			draw_texture_rect(course_page,SCREEN,false)
+		if host.rear_lights:
+			draw_night_button(zoom)
 		for i in count():
 			boxes.append(Rect2(SCREEN.position+Vector2(21,59+i*19)*zoom,Vector2(course_widths[i]+29,19)*zoom))
 		return

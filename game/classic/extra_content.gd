@@ -12,6 +12,7 @@ var vehicles := {}
 var weather := "original"
 var time_of_day := "original"
 var tint := Color.TRANSPARENT
+var filter := Color.TRANSPARENT
 
 func _init(folder: String, data: Dictionary) -> void:
 	tracks = _catalog(folder.path_join("Strecken"))
@@ -28,6 +29,7 @@ func _init(folder: String, data: Dictionary) -> void:
 		if color is String and color.length()==9 and color.begins_with("#") and Color.html_is_valid(color):
 			var overlay := Color.html(color)
 			overlay.a = minf(overlay.a,0.6)
+			filter = overlay
 			tint = tint.blend(overlay)
 
 # New entries have their own IDs. Classic's numbered slots remain reserved.

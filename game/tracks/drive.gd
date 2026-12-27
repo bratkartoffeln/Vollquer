@@ -174,7 +174,6 @@ func _ready() -> void:
 		fleet.rules = variants.apply(fleet.rules)
 		if variants.active=="eigen":
 			rear_lights = RearLights.new()
-			rear_lights.night = variants.extras.time_of_day=="night"
 		race.laps = clampi(fleet.rules.default_laps,1,9)
 		hud.titles = fleet.rules.track_names
 		if ResourceLoader.exists(Preferences.PATH):
@@ -194,6 +193,13 @@ func _ready() -> void:
 
 func _resize_view() -> void:
 	preferences.scale_view(get_viewport())
+
+func night_course(track: int) -> bool:
+	if not rear_lights:
+		return false
+	var time := variants.extras.time_of_day
+	var default_night: bool = time=="night" or (time=="original" and Level.FILES[track]=="japan")
+	return race.config.get_value("night",str(track),default_night)==true
 
 func choose(i: int, mirror := false) -> bool:
 	var next: Level
@@ -215,6 +221,10 @@ func choose(i: int, mirror := false) -> bool:
 	if level:
 		level.free()
 	level = next
+	if rear_lights:
+		rear_lights.night = night_course(i)
+		level.paint.set_shader_parameter("tokyo",Level.FILES[i]=="japan")
+		level.paint.set_shader_parameter("night",rear_lights.night)
 	level.course_index = i
 	level.original_return_heading = fleet.rules==null or fleet.rules.original_return_heading
 	level.setup_surfaces(i)
@@ -222,6 +232,8 @@ func choose(i: int, mirror := false) -> bool:
 	for actor in level.actors:
 		actor.prepare_contacts(i,centres)
 	level.setup_layers(i)
+	if rear_lights and level.shade and Level.FILES[i]=="japan":
+		level.shade.set_shader_parameter("tokyo_day",not rear_lights.night)
 	if i==0 and trails.masks:
 		level.paint.set_shader_parameter("mark_masks",trails.masks)
 	if preferences:
@@ -1524,13 +1536,19 @@ func _ground_effects(pose: Transform3D, fraction: float) -> void:
 
 func course_tint() -> Color:
 	var storm := weather.tint()
+	if rear_lights:
+		if rear_lights.night:
+			# Ambient road lighting is applied before the weather overlay.
+			return Color("08153533").blend(variants.extras.filter).blend(storm)
+		if variants.extras.time_of_day=="night":
+			return variants.extras.filter.blend(storm)
 	if variants.extras and variants.extras.tint.a>0:
 		return variants.extras.tint.blend(storm)
 	return storm
 
 func rear_state() -> int:
 	if not rear_lights or not car.visible or returning or snow or flipping or inspect_car \
-			or race.state in [Competition.MENU,Competition.GRID]:
+			or race.state==Competition.MENU or (race.state==Competition.GRID and not rear_lights.night):
 		return RearLights.OFF
 	return rear_lights.player(car.reversing)
 
@@ -1560,7 +1578,7 @@ func _process(dt: float) -> void:
 		var field := race.field
 		if field and field.course==level:
 			for i in range(field.first_cpu,field.cars.size()):
-				var state := rear_lights.rival(field,i) if race.state!=Competition.GRID else RearLights.OFF
+				var state := rear_lights.rival(field,i) if race.state!=Competition.GRID else rear_lights.grid_state()
 				rear_lights.show_on(field.cars[i].get_child(0),field.models[i],state)
 	var render_fraction := Engine.get_physics_interpolation_fraction()
 	var fraction := render_fraction if race.state==Competition.RUNNING or race.focus>0 else 1.0

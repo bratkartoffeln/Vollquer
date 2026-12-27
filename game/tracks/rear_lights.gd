@@ -15,13 +15,24 @@ const LENSES := [
 	[Vector4(51,7,13,4),Vector4(25,7,8,4),-2,1.58], # Vegas
 	[Vector4(53,9,8,6),Vector4(39,9,5,6),0,1.47], # Ignition
 ]
+# Front lens spacing, height and horizontal centre, same scale as LENSES.
+const FRONT := [
+	Vector3(46,-2,-3),Vector3(56,4,0),Vector3(27,5,-3),Vector3(45,-15,-3),
+	Vector3(52,-2,0),Vector3(37,-3,2),Vector3(63,20,-2),Vector3(56,7,0),
+	Vector3(64,-12,2),Vector3(50,-28,-2),Vector3(48,2,1)
+]
+const HEADLIGHT := 3
 const OFF := -1
 const BRAKE := 1
 const REVERSE := 2
 var materials := {}
 var glows := {}
 var sources: Array[Node3D] = []
-var night := false
+var night := false:
+	set(value):
+		if night!=value:
+			glows.clear()
+		night = value
 var quad := QuadMesh.new()
 var pedal := false
 var remote := PackedInt32Array()
@@ -29,6 +40,9 @@ var remote := PackedInt32Array()
 # In automatic mode one pedal serves as brake and reverse throttle.
 func input(frame, reverse: bool, manual: bool, automatic_brake: bool) -> void:
 	pedal = frame.handbrake or (frame.brake>0.5 and (manual or automatic_brake or (not reverse and frame.gas<=0.5)))
+
+func grid_state() -> int:
+	return 0 if night else OFF
 
 func player(reverse: bool) -> int:
 	return int(pedal)*BRAKE | int(reverse)*REVERSE
@@ -54,15 +68,20 @@ func show_on(shell: MeshInstance3D, model: int, state: int) -> void:
 		return
 	if not pair:
 		pair = _attach(shell,model)
-	elif pair.visible and pair.get_meta("state")==state:
+	elif pair.visible and pair.get_meta("state")==state and pair.get_meta("night")==night:
 		return
 	pair.show()
 	pair.set_meta("state",state)
+	pair.set_meta("night",night)
+	if night and pair.get_child_count()==4:
+		_headlights(shell,pair,model)
+	for i in range(4,pair.get_child_count()):
+		pair.get_child(i).visible = night
 	for i in 4:
 		var lamp := pair.get_child(i) as MeshInstance3D
 		lamp.visible = i<2 or bool(state&REVERSE)
 		lamp.material_override = _glow(REVERSE if i>=2 else state&BRAKE)
-	var key := model*4+state
+	var key := model*8+state+4*int(night)
 	if not materials.has(key):
 		var lens: Array = LENSES[model]
 		var paint := ShaderMaterial.new()
@@ -71,6 +90,7 @@ func show_on(shell: MeshInstance3D, model: int, state: int) -> void:
 		paint.set_shader_parameter("reverse_lens",lens[1])
 		paint.set_shader_parameter("centre",float(lens[2]))
 		paint.set_shader_parameter("rear",lens[3])
+		paint.set_shader_parameter("tail",0.7 if night else 0.46)
 		paint.set_shader_parameter("braking",bool(state&BRAKE))
 		paint.set_shader_parameter("reversing",bool(state&REVERSE))
 		materials[key] = paint
@@ -81,9 +101,10 @@ func _glow(mode: int) -> ShaderMaterial:
 	if not glows.has(mode):
 		var paint := ShaderMaterial.new()
 		paint.shader = preload("rear_glow.gdshader")
-		paint.set_shader_parameter("colour",Vector3(0.75,0.88,1) if mode==REVERSE else Vector3(1,0.045,0.012))
-		paint.set_shader_parameter("diameter",[0.87,1.42,1.02][mode])
-		paint.set_shader_parameter("intensity",[0.41,0.95,0.86][mode]*(1.25 if night else 1.0))
+		var colour := Vector3(0.75,0.88,1) if mode==REVERSE else Vector3(1,0.045,0.012)
+		paint.set_shader_parameter("colour",Vector3(1,0.94,0.76) if mode==HEADLIGHT else colour)
+		paint.set_shader_parameter("diameter",[1.16 if night else 0.87,1.42,1.02,1.31][mode])
+		paint.set_shader_parameter("intensity",[0.62 if night else 0.41,0.95,0.86,0.88][mode]*(1.25 if night else 1.0))
 		glows[mode] = paint
 	return glows[mode]
 
@@ -109,9 +130,28 @@ func _attach(shell: MeshInstance3D, model: int) -> Node3D:
 			pair.add_child(lamp)
 	return pair
 
+func _headlights(shell: MeshInstance3D, pair: Node3D, model: int) -> void:
+	var lens: Vector3 = FRONT[model]
+	var faces := shell.mesh.get_faces()
+	for side in [-1,1]:
+		var origin := Vector3((lens.z+side*lens.x)/80.0,lens.y/80.0,shell.mesh.get_aabb().position.z-1)
+		var depth := INF
+		for i in range(0,faces.size(),3):
+			var hit = Geometry3D.ray_intersects_triangle(origin,Vector3.BACK,faces[i],faces[i+1],faces[i+2])
+			if hit!=null:
+				depth = minf(depth,hit.z)
+		var lamp := MeshInstance3D.new()
+		lamp.mesh = quad
+		lamp.material_override = _glow(HEADLIGHT)
+		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		lamp.rotation.y = PI
+		lamp.position = Vector3(origin.x,origin.y,(depth if is_finite(depth) else origin.z+1)-0.055)
+		pair.add_child(lamp)
+
 # The road is unshaded. Supply each viewport with its own visible
 # light sources in the same height space as the rendered scenery.
 func project(paint: ShaderMaterial) -> void:
+	var fronts := PackedVector4Array()
 	var beacons := PackedVector4Array()
 	var lamps := PackedVector4Array()
 	var axes := PackedVector4Array()
@@ -120,7 +160,7 @@ func project(paint: ShaderMaterial) -> void:
 		if not is_instance_valid(pair):
 			sources.remove_at(i)
 			continue
-		if not pair.is_visible_in_tree() or lamps.size()>=6:
+		if not pair.is_visible_in_tree() or pair.get_meta("night")!=night or lamps.size()>=6:
 			continue
 		var shell := pair.get_parent_node_3d()
 		var pose := shell.get_global_transform_interpolated()
@@ -135,10 +175,20 @@ func project(paint: ShaderMaterial) -> void:
 		var a: Vector3 = pair.get_child(0).position
 		var b: Vector3 = pair.get_child(1).position
 		var p := pose*((a+b)*0.5)
+		if night:
+			var left: Vector3 = pair.get_child(4).position
+			var right: Vector3 = pair.get_child(5).position
+			var front := pose*((left+right)*0.5)
+			fronts.append(Vector4(front.x,front.y,front.z,absf(left.x-right.x)*0.5))
 		var axis := pose.basis.z.normalized()
 		var state: int = pair.get_meta("state")
 		lamps.append(Vector4(p.x,p.y,p.z,absf(a.x-b.x)*0.5))
-		axes.append(Vector4(axis.x,axis.z,1.05 if state&BRAKE else 0.24,1.25 if state&REVERSE else 0.0))
+		var tail := 0.59 if night else 0.24
+		axes.append(Vector4(axis.x,axis.z,1.05 if state&BRAKE else tail,1.25 if state&REVERSE else 0.0))
+	paint.set_shader_parameter("night",night)
+	if not fronts.is_empty():
+		fronts.resize(6)
+		paint.set_shader_parameter("headlights",fronts)
 	paint.set_shader_parameter("beacon_count",beacons.size())
 	if beacons.size():
 		beacons.resize(6)

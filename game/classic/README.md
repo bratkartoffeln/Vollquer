@@ -27,19 +27,23 @@ Mit `"original_return_heading": false` dreht sich der Wagen bei der Rückkehr au
 
 ### Wetter und Darstellung in Eigen
 
-Ändere die Werte in `eigen.json` und starte das Spiel neu. Das Beispiel oben zeigt Schnee und eine kühle Nachtstimmung. Bestehende Dateien bleiben erhalten. Ohne die neuen Felder sieht die Strecke wie bisher aus.
+Ändere die Werte in `eigen.json` und starte das Spiel neu. Das Beispiel oben zeigt Schnee und eine kühle Nachtstimmung. Bestehende Dateien bleiben erhalten. Die Auswahl im Spiel hat Vorrang vor der Vorgabe für die Tageszeit.
 
 | Feld | Werte | Wirkung |
 | --- | --- | --- |
 | `weather` | `original`, `clear`, `rain`, `snow` | Streckenwetter beibehalten, Niederschlag ausblenden oder durchgehend Regen bzw. Schnee anzeigen. |
-| `time_of_day` | `original`, `day`, `dawn`, `dusk`, `night` | Originalfarben oder eine feste Farbstimmung für Morgen, Abend oder Nacht. `day` verwendet die Originalfarben. |
+| `time_of_day` | `original`, `day`, `dawn`, `dusk`, `night` | Vorgabe für Strecken ohne gespeicherte Wahl. Bei `original` startet Tokio nachts und die übrigen Strecken bei Tag. `dawn` und `dusk` färben die Tagesansicht ein. |
 | `effects.tint` | `#RRGGBBAA` | Zusätzlicher Farbfilter. Die letzten zwei Stellen bestimmen die Deckkraft, höchstens 60 Prozent. `#00000000` schaltet den Filter aus. |
 
 Die Farbstimmung gilt für die einzelne Rennansicht. Im geteilten Bild bleibt die Farbüberlagerung aus. Minimap und Instrumente behalten ihre Farben. Niederschlag und Farbfilter ändern weder die Haftung noch Streckenhindernisse wie Blitze. Die Tageszeit wechselt während der Fahrt nicht.
 
+### Tageszeit bei der Kartenauswahl
+
+Markiere in **Eigen** eine Strecke und wechsle mit **← / →**, dem Steuerkreuz oder einem Klick auf den blauen Schalter unter der Karte zwischen **Tag** und **Nacht**. Mit **Enter** startest du wie gewohnt. Das Spiel speichert die Wahl pro Strecke lokal. Sie gilt auch für die Spiegelrichtung. In Tokio kannst du so bei Tageslicht mit ausgeschalteten Straßenlampen fahren.
+
 ### Fahrzeugbeleuchtung in Eigen
 
-Alle elf Fahrzeuge haben rote Rückleuchten. Beim Bremsen oder mit der Handbremse leuchten sie heller. Im Rückwärtsgang schalten sich weiße Leuchten hinzu. Beim Polizeiwagen wechselt der Lichtschein auf der Strecke mit den roten und blauen Blinkphasen auf dem Dach. Mit `"time_of_day": "night"` in `eigen.json` leuchten die Fahrzeuge die Umgebung stärker aus. Classic verwendet weiterhin die ursprüngliche Darstellung.
+Alle elf Fahrzeuge haben rote Rückleuchten. Beim Bremsen oder mit der Handbremse leuchten sie heller. Im Rückwärtsgang schalten sich weiße Leuchten hinzu. Beim Polizeiwagen wechselt der Lichtschein auf der Strecke mit den roten und blauen Blinkphasen auf dem Dach. Bei Nacht schalten sich die Frontscheinwerfer ein. Die Rückleuchten werfen auch ohne Bremsen einen schwächeren roten Lichtschein auf die Straße. Classic verwendet weiterhin die ursprüngliche Darstellung.
 
 ### Eigene Strecken und Fahrzeuge vorbereiten
 

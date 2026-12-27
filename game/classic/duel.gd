@@ -201,7 +201,7 @@ func _sync() -> void:
 		for wheel in range(1,5):
 			copy.get_child(wheel).set_meta("steering",source.get_child(wheel).get_meta("steering",Basis.IDENTITY))
 		if second.rear_lights:
-			var state := second.rear_lights.rival(field,id) if second.race.state!=Race.GRID else Drive.RearLights.OFF
+			var state := second.rear_lights.rival(field,id) if second.race.state!=Race.GRID else second.rear_lights.grid_state()
 			second.rear_lights.show_on(copy.get_child(0),field.models[id],state)
 		if field.models[id]==3:
 			var turbo := effect.driver.turbo if effect.driver else effect.spare_turbo
