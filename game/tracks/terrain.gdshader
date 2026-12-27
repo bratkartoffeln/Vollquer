@@ -3,6 +3,12 @@ render_mode world_vertex_coords, unshaded, cull_disabled, fog_disabled;
 
 #include "tiles.gdshaderinc"
 uniform sampler2D atlas : source_color, filter_nearest_mipmap, repeat_disable;
+// Cars share the light uniforms of this viewport, but keep their own
+// atlas, perspective UVs and already projected vehicle coordinates.
+uniform sampler2D car_atlas : source_color, filter_nearest, repeat_enable;
+instance uniform bool vehicle = false;
+instance uniform bool paint_texture = false;
+instance uniform vec4 paint_colour : source_color = vec4(1.0);
 uniform bool mipmaps = false;
 // The hovercraft's solid faces (21) use palette index zero as black.
 // The fan and its supports (23) still use the separate shade pass.
@@ -34,16 +40,27 @@ uniform bool overview;
 uniform bool cutaway = false;
 varying vec3 world;
 varying flat float side;
+// The imported shells have no reliable vertex normals. Use the visible
+// side of each painted triangle and keep a little diffuse fill on edges.
+float incidence(vec3 normal, vec3 from_light) {
+	if (!vehicle) {
+		return 1.0;
+	}
+	return 0.30+0.70*max(0.0,dot(normal,-from_light)/max(length(from_light),0.001));
+}
+
 #include "windows.gdshaderinc"
 #include "night_effects.gdshaderinc"
 
 void vertex() {
 	map_y = VERTEX.y;
-	VERTEX.y = projected_height(VERTEX.y, MODEL_MATRIX, elevation);
+	if (!vehicle) {
+		VERTEX.y = projected_height(VERTEX.y, MODEL_MATRIX, elevation);
+	}
 	world = VERTEX;
 	solid_black = UV2.x > 1.5 ? 1.0 : 0.0;
-	side = solid_black > 0.5 ? 0.0 : dot(UV2, CAMERA_POSITION_WORLD.xz - world.xz);
-	if (UV.x >= 0.0) {
+	side = vehicle || solid_black > 0.5 ? 0.0 : dot(UV2, CAMERA_POSITION_WORLD.xz - world.xz);
+	if (!vehicle && UV.x >= 0.0) {
 		UV = frame_uv(UV, textureSize(atlas, 0));
 	}
 	linear_uv = vec3(UV, 1.0) * (PROJECTION_MATRIX * VIEW_MATRIX * vec4(VERTEX, 1.0)).w;
@@ -70,7 +87,7 @@ void fragment() {
 	if (side < 0.0) {
 		discard;
 	}
-	bool water = UV.x < 0.0;
+	bool water = !vehicle && UV.x < 0.0;
 	vec2 uv = affine ? linear_uv.xy / linear_uv.z : UV;
 	if (water) {
 		uv.x += 2.0;
@@ -82,7 +99,15 @@ void fragment() {
 		float span = max(length(dFdx(pixel)), length(dFdy(pixel)));
 		lod = clamp(floor(log2(max(1.0,span))+0.5), 0.0, 5.0);
 	}
-	vec4 texel = textureLod(atlas, uv, lod);
+	vec4 texel;
+	if (vehicle) {
+		texel = vec4(paint_colour.rgb,1.0);
+		if (paint_texture) {
+			texel.rgb *= texture(car_atlas,UV).rgb;
+		}
+	} else {
+		texel = textureLod(atlas,uv,lod);
+	}
 	if (water) {
 		float wave = sin(1.7*world.x + 2.4*world.z - 2.0*TIME) * 0.08;
 		float detail = dot(texel.rgb, vec3(0.3,0.5,0.2));
@@ -95,19 +120,27 @@ void fragment() {
 		}
 		texel.rgb = vec3(0.0);
 	}
-	if (tokyo && !night) {
+	if (!vehicle && tokyo && !night) {
 		vec3 normal = normalize(cross(dFdx(world),dFdy(world)));
 		texel.rgb = tokyo_day(texel.rgb,normal);
 	}
+	vec3 face = vec3(0.0);
+	if (vehicle) {
+		face = normalize(cross(dFdx(world),dFdy(world)));
+		if (dot(face,CAMERA_POSITION_WORLD-world)<0.0) {
+			face = -face;
+		}
+	}
+	vec3 unlit = texel.rgb;
 	if (!overview) {
 		// Cut a sight line through roofs and upper road decks.
 		vec3 rel = world - driver;
-		if (cutaway && covers_driver(rel, CAMERA_POSITION_WORLD - driver)) {
+		if (!vehicle && cutaway && covers_driver(rel, CAMERA_POSITION_WORLD - driver)) {
 			discard;
 		}
 		// Moving meshes have a scaled up axis. Project onto static scenery only.
 		vec3 up = MODEL_MATRIX[1].xyz;
-		if (dot(up,up)<2.0) {
+		if (!vehicle && dot(up,up)<2.0) {
 			// At night the same bounds still occlude window light.
 			int contact_shadows = night ? 0 : shadow_count;
 			for (int i=0; i<contact_shadows; i++) {
@@ -147,6 +180,11 @@ void fragment() {
 			if (tokyo) {
 				ambient = road*vec3(0.88,0.86,0.91)+vec3(0.035,0.046,0.074);
 			}
+			// Preserve the painted vehicle detail under moonlight.
+			if (vehicle) {
+				ambient = road*(tokyo ? vec3(0.78,0.82,0.91) : vec3(0.57,0.64,0.76))+vec3(0.012,0.018,0.035);
+			}
+			unlit = ambient;
 			float illumination = 0.0;
 			for (int i=0; i<rear_count; i++) {
 				vec4 lamp = headlights[i];
@@ -168,7 +206,7 @@ void fragment() {
 						: 1.0-smoothstep(1.0,2.4+ahead*0.19,abs(delta.y+0.55));
 				float beam = cone*height*smoothstep(-0.15,0.4,ahead)*(1.0-smoothstep(3.0,19.0,ahead));
 				// Keep road markings legible when cones overlap on the grid.
-				illumination += (1.0-illumination)*beam;
+				illumination += (1.0-illumination)*beam*incidence(face,delta);
 			}
 			vec3 lit = vec3(1.0,0.955,0.84) * (road*0.74+0.32);
 			texel.rgb = mix(ambient,max(ambient,lit),illumination);
@@ -179,9 +217,9 @@ void fragment() {
 				texel.rgb += star_light(world,road);
 			}
 			if (houses) {
-				if (dot(up,up)<2.0) {
-					texel.rgb += house_light(uv,world,road);
-				} else if (cabins[0].w>0.0 || cabins[1].w>0.0) {
+				bool moving = vehicle || dot(up,up)>=2.0;
+				texel.rgb += house_light(uv,world,road,moving,face);
+				if (!vehicle && moving && (cabins[0].w>0.0 || cabins[1].w>0.0)) {
 					texel.rgb += vec3(1.0,0.68,0.29)*texture(window_mask,uv).r;
 				}
 			}
@@ -193,7 +231,7 @@ void fragment() {
 				delta.y *= signal_red ? 0.36 : 1.0;
 				float fade = max(0.0,1.0-dot(delta,delta)/(signal_red ? 25.0 : 12.25));
 				vec3 tint = signal_red ? vec3(1.0,0.023,0.01) : vec3(1.0,0.48,0.035);
-				texel.rgb += tint*abs(lamp.w)*fade*fade*(0.5+0.5*texel.rgb);
+				texel.rgb += tint*incidence(face,delta)*abs(lamp.w)*fade*fade*(0.5+0.5*texel.rgb);
 			}
 		}
 		for (int i=0; i<beacon_count; i++) {
@@ -201,7 +239,7 @@ void fragment() {
 			vec3 delta = world-beacon.xyz;
 			float fade = max(0.0,1.0-dot(delta,delta)/30.25);
 			vec3 flash = beacon.w<0.0 ? vec3(1.0,0.025,0.015) : vec3(0.03,0.34,1.0);
-			texel.rgb += flash*abs(beacon.w)*fade*fade*rear_intensity*(0.5+0.5*texel.rgb);
+			texel.rgb += flash*incidence(face,delta)*abs(beacon.w)*fade*fade*rear_intensity*(0.5+0.5*texel.rgb);
 		}
 		for (int i=0; i<rear_count; i++) {
 			vec4 lamp = rear_lamps[i];
@@ -218,8 +256,13 @@ void fragment() {
 			vec2 white = vec2(across/2.4,along/4.7);
 			vec3 light = vec3(1.0,0.045,0.01)*axis.z*max(0.0,1.0-length(red));
 			light += vec3(0.58,0.68,0.8)*axis.w*max(0.0,1.0-length(white));
-			texel.rgb += light*sweep*rear_intensity*(0.45+0.55*texel.rgb);
+			texel.rgb += light*incidence(face,delta)*sweep*rear_intensity*(0.45+0.55*texel.rgb);
 		}
+	}
+	if (vehicle) {
+		// Dark tyres and body trim absorb more light than bright paint.
+		float reflectance = 0.55+0.45*max(unlit.r,max(unlit.g,unlit.b));
+		texel.rgb = unlit+reflectance*(texel.rgb-unlit);
 	}
 	ALBEDO = texel.rgb;
 }
