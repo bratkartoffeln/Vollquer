@@ -224,6 +224,41 @@ func road_at(d: float, mask: int) -> Road:
 				return road
 	return main
 
+# 0x4358ad reads the last confirmed rear-axle slot, including its
+# sign at a shared entrance. Retain the geometric fallback for imports
+# without slot data and for unnumbered surfaces.
+func return_target(level: Level, slot: int, fallback: int) -> int:
+	if slot!=Level.SurfaceGrid.NO_SLOT and level.surface_grid and absi(slot)<level.surface_grid.slot_count:
+		if slot>=0:
+			return level.recovery_target(level.route.size()-1 if slot==0 else mini(slot-1,level.route.size()-2))
+		for road in roads:
+			if not road.bit:
+				continue
+			var j := -slot-road.first-1
+			if j==0:
+				return road.sector(2) if road.points.size()>3 else road.exit
+			if j>0 and j<road.points.size()-1:
+				return level.recovery_target(road.sector(j))
+	return level.recovery_target(fallback)
+
+# 0x43652b restores the destination slot before the next tyre sample.
+func return_slot(level: Level, sector: int) -> int:
+	if sector<0 or not level.surface_grid or not level.surface_grid.slot_count:
+		return Level.SurfaceGrid.NO_SLOT
+	for road in roads:
+		if not road.bit:
+			continue
+		if sector==road.first:
+			return -(road.first+1)
+		var j := sector-road.offset+1
+		if j>0 and j<road.points.size()-1:
+			return -(road.first+1+j)
+	if sector==level.route.size()-1:
+		return 0
+	if sector==level.route.size()-2:
+		return level.surface_grid.slot_count-1
+	return sector+1 if sector<level.route.size() else Level.SurfaceGrid.NO_SLOT
+
 func ramp_sector(index: int) -> int:
 	for road in roads:
 		for j in road.ramps:

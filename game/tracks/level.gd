@@ -361,7 +361,25 @@ func setup_surfaces(index: int) -> void:
 				push_warning("Ungültiges Fahrbahnraster "+file)
 
 	if surface_grid:
+		_upgrade_section_table()
 		guardrails.complete(road,surface_grid,reflected)
+
+# Earlier VQR1 imports assigned the shared fork to the positive column
+# and wrapped at the last unique section instead of the last table slot.
+func _upgrade_section_table() -> void:
+	var n := route.size()
+	if not surface_grid.slot_count or n<3:
+		return
+	if surface_grid.slot_count>n and recovery_ids.size()>=n and recovery_ids[n-3]==n-1:
+		recovery_ids[n-3] = n-2
+	var entrances := {}
+	for i in range(0,forks.size(),4):
+		entrances[forks[i]+1] = true
+	var slots := surface_grid.slots
+	for j in slots.size():
+		if entrances.has(slots[j]):
+			slots[j] = -slots[j]
+	surface_grid.slots = slots
 
 func show_rails(enabled: bool, view: Transform3D, over_gap := false) -> void:
 	if not OS.is_debug_build():

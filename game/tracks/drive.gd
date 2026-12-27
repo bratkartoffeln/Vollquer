@@ -374,7 +374,7 @@ func _shell_height(flat: bool) -> float:
 
 func _return_path() -> ReturnPath:
 	var sector := crash_sector if crash_sector>=0 else level.sector_at(last_contact)
-	var target := level.recovery_target(sector)
+	var target := free_line.return_target(level,car.flight.steering_slot,sector)
 	var pose = level.placement(target,car.chassis,car.height)
 	if pose==null:
 		target = -1
@@ -397,6 +397,8 @@ func _return_step(dt: float) -> void:
 	for spark in returning.take_sparks(car.systems.tick%4==0):
 		trails.recovery(returning.pose(),footprint)
 	if returning.released:
+		if returning.placed():
+			car.flight.steering_slot = free_line.return_slot(level,returning.target)
 		if not car.visible:
 			car.show()
 			car.reset_physics_interpolation()
@@ -443,6 +445,7 @@ func restore(after_crash := false) -> void:
 	var clearance := 0.0 if landing else 0.16
 	car.reset_at(point+Vector3.UP*(car.height+clearance),0,yaw)
 	if landing and car.handling:
+		car.flight.steering_slot = free_line.return_slot(level,landing.target)
 		landing.touchdown(car.flight,car.position.y)
 	_flat_model()
 	car.reset_physics_interpolation()
