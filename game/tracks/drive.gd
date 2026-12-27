@@ -799,7 +799,7 @@ func _camera_step(dt: float) -> void:
 	var yaw := car.rotation.y
 	if jump>=0:
 		kmh = flight_velocity.length()*3.6/Car.Handling.TRAVEL
-		nose = 0.0 if car.flight.somersault else -car.rotation.x
+		nose = camera.last_pitch if car.flight.somersault else -car.rotation.x
 		yaw = car.flight.yaw+car.flight.spin*elapsed_time
 	elif returning:
 		kmh = 0
@@ -942,10 +942,13 @@ func _finish_course(dt: float) -> void:
 	var i := race.focus
 	if i>0:
 		var rival := race.field.cars[i]
-		var yaw := atan2(rival.basis.z.x,rival.basis.z.z)
+		var flight := race.field.effects[i].flight
+		var yaw := flight.yaw+flight.spin*flight.elapsed if flight.somersault else atan2(rival.basis.z.x,rival.basis.z.z)
 		if watched!=i:
 			camera.reset(yaw)
-		camera.advance(dt,level,rival.position,yaw,rival.position.y,-rival.rotation.x,
+		# 0x43cb00 and 0x43cc64 skip the camera pitch update during a flip.
+		var nose := camera.last_pitch if flight.somersault else -rival.rotation.x
+		camera.advance(dt,level,rival.position,yaw,rival.position.y,nose,
 			absf(race.field.speed[i])*3.6,false,race.field.effects[i].returning!=null)
 	watched = i
 
@@ -1110,7 +1113,8 @@ func _physics_process(dt: float) -> void:
 # The takeoff probes use the movement completed by the preceding Jolt
 # tick. Once frozen, the car must travel the next tick in flight.
 func _drive_flight(dt: float) -> void:
-	if car.handling and not flipping:
+	# Motor and turbo keep their 36 Hz clock even during a strike.
+	if car.handling:
 		_drive_input(dt,false)
 	_fly(dt)
 
@@ -1147,8 +1151,8 @@ func _drive_input(dt: float, grounded: bool) -> Frame:
 	grid_boost = false
 	var previous := car.selected_gear()
 	if jump>=0:
-		var forward := -car.basis.z.slide(Vector3.UP).normalized()
-		car.flight_input(dt,flight_velocity.dot(forward),frame.gas,frame.brake,s.steering_for(frame.steer),frame.handbrake)
+		var speed := car.flight.forward_speed(flight_velocity,elapsed_time)
+		car.flight_input(dt,speed,frame.gas,frame.brake,s.steering_for(frame.steer),frame.handbrake)
 	else:
 		frame.apply(car,dt)
 	if fx and car.handling and previous!=car.selected_gear() and not race.celebration():

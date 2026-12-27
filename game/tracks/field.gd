@@ -392,7 +392,7 @@ func _air_step(i: int, level: Level, dt: float) -> void:
 		var driver := effect.driver
 		driver.turbo.advance(dt,false,driver.motor.refill_rate()/Driver.Turbo.RATE,driver.motor.phase)
 		effect.turbo = driver.turbo.active
-		driver.engine_step(dt,flight.velocity.dot(-node.basis.z.slide(Vector3.UP).normalized()))
+		driver.engine_step(dt,flight.forward_speed(flight.velocity,flight.elapsed))
 	elif effect.spare_turbo:
 		effect.spare_turbo.advance(dt,false,0.4)
 		effect.turbo = effect.spare_turbo.active
@@ -681,7 +681,7 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 			var flying := effect.flight.jump>=0 or effect.airtime>0
 			var forward := speed[i]*cos(effect.yaw_offset)-lateral[i]*sin(effect.yaw_offset)/motion_scale
 			if effect.flight.jump>=0:
-				forward = effect.flight.velocity.dot(-node.basis.z.slide(Vector3.UP).normalized())
+				forward = effect.flight.forward_speed(effect.flight.velocity,effect.flight.elapsed)
 			if flying and due & (1<<i):
 				driver.heading_error = 0
 				driver.manoeuvre(effect.section,forward,cars.size(),true,level.reflected)
