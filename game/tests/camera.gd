@@ -199,11 +199,34 @@ func stacked_roads() -> void:
 	cam.free()
 	level.free()
 
+# Vegas at the Canadian crossing. The mesh used to stop correcting the
+# displayed height in one frame as the centre crossed the lip.
+func ramp_exit(mirror: bool) -> void:
+	var axis := -1.0 if mirror else 1.0
+	var camera := drive.camera
+	var before := Vector3(-100.2106*axis,7.414686,24.5379)
+	var after := Vector3(-99.94904*axis,7.533286,23.53825)
+	var prior := -INF
+	for tick in 17:
+		var fraction := tick/16.0
+		var center := before.lerp(after,fraction)
+		var lift := lerpf(0.147908,0.206810,fraction)
+		var correction := camera.alignment(drive.level,center,Basis.IDENTITY,lift)
+		var y := center.y*Chase.UNIT/Chase.MAP_Y+correction.origin.y
+		check(y>=prior-0.01,"Gleichmäßiger Übergang an der Schanzenkante")
+		prior = y
+	check(camera.alignment(drive.level,after,Basis.IDENTITY).origin.y>0.2,"Hinterachse noch über der Kante")
+	var free := Vector3(-99.41621*axis,7.757886,21.49947)
+	check(camera.alignment(drive.level,free,Basis.IDENTITY).origin.is_zero_approx(),"Keine Resthöhe im Flug")
+
 func routes() -> void:
 	for mirror in [false,true]:
 		for i in 7:
 			check(drive.choose(i,mirror),"Strecke")
 			var level := drive.level
+			check(drive.camera.ramp_edges.size()==[2,1,3,1,2,3,2][i],"Schanzenkanten auf Strecke %d" % i)
+			if i==0:
+				ramp_exit(mirror)
 			for section: int in {0:[85],1:[85,86],3:[75,76,77],4:[57]}.get(i,[]):
 				uneven_road(section)
 			var grid := drive.free_line.pose(0,0)

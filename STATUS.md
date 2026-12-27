@@ -304,6 +304,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.161 · Federung vor dem Absprung](reports/0.0.161/README.md) verbindet die Höhenberechnung der Rampe mit der Bewegung des Spielerwagens. Der Vergleich mit der Windows-Fassung umfasst eine Bodenwelle und eine Schanze in Japan bei 72 und 120 Hz. Die Streckenangabe zur Messfahrt in 0.0.159 und 0.0.160 ist berichtigt.
 
+[0.0.162 · Radkontakt auf Schanzen und beim Rückprall](reports/0.0.162/README.md) berücksichtigt den Bodenabstand der Gegner auf Rampen und beim Nachspringen. Die Prüfung umfasst die Schanzenkanten aller sieben Strecken in beiden Varianten, zwei japanische Vergleichsfahrten und den Rückprall in Brasilien.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
