@@ -20,6 +20,7 @@ var camera := preload("classic_camera.gd").new()
 var watched := -1
 const Driver = preload("rival_driver.gd")
 var parade_driver: Driver
+var parade_plan := Competition.Field.RoutePlan.new()
 var parade_distance := 0.0
 var paused_audio := false
 var frame_ready := false
@@ -985,6 +986,7 @@ func _run_out(dt: float) -> void:
 # 0x439ac9 hands the winner back to automatic control. Follow the
 # imported route with the player's own car, separate from timed progress.
 func begin_parade() -> void:
+	parade_plan = Competition.Field.RoutePlan.new()
 	parade_distance = race.field.line.project(car.position,race.field.progress[0])
 	parade_driver = race.field.make_driver(fleet,race.field.models[0],race.skill)
 	if parade_driver:
@@ -1010,7 +1012,8 @@ func _parade_input(frame: Frame, dt: float) -> void:
 		parade_distance = line.project(car.position,parade_distance)
 		var section := line.steering_section(car.flight.steering_slot,parade_distance,line.player_mask)
 		var motion := flight_velocity if jump>=0 else car.linear_velocity
-		parade_driver.bearings(level,line,section,line.player_mask)
+		field.plan_route(parade_plan,section,parade_driver.profile[4])
+		parade_driver.bearings(level,line,section,parade_plan.mask,parade_plan.lock_choice)
 		field.aim_driver(0,parade_driver,car,race.skill,speed,motion)
 		parade_driver.zone_command(field.speed_zone(level,section),speed)
 		parade_driver.manoeuvre(section,speed,field.cars.size(),jump>=0,level.reflected)

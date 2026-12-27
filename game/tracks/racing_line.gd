@@ -11,6 +11,7 @@ class Road:
 	var offset := 0
 	var bit := 0
 	var side := 0.0
+	var entry_split := 0
 	var scale := 1.0
 
 	func segment(d: float) -> int:
@@ -171,6 +172,8 @@ func _init(route: PackedVector3Array, level: Level = null) -> void:
 			continue
 		var road := Road.new()
 		road.bit = 1 << (roads.size()-1)
+		if not level.gate_splits.is_empty():
+			road.entry_split = level.gate_splits[first]
 		road.first = first
 		road.exit = end
 		road.offset = route.size()+offset
@@ -239,12 +242,19 @@ func steering_section(slot: int, distance: float, mask: int) -> int:
 		return section(distance,mask)
 	return mini(slot,points.size()-2)
 
-# The sign identifies the occupied arm after a fork. Keep the chosen
-# approach to future forks, including the shared entrance gate.
-func steering_mask(slot: int, mask: int) -> int:
+# Until the shared entrance the plan controls the split sight gates.
+# At the entrance the Windows driver (0x41345c) reads the side measured
+# on the previous decision. Once the arms separate, the slot sign wins.
+func steering_mask(slot: int, mask: int, previous_side: float, locked: bool) -> int:
 	for road in roads:
-		if road.bit and absi(slot)>road.first+1 and absi(slot)<=road.exit:
-			return mask | road.bit if slot<0 else mask & ~road.bit
+		if not road.bit or absi(slot)<road.first+1 or absi(slot)>road.exit:
+			continue
+		var alternate := slot<0
+		if absi(slot)==road.first+1 and road.entry_split:
+			if locked:
+				return mask
+			alternate = previous_side<0 if road.entry_split==1 else previous_side>0
+		return mask | road.bit if alternate else mask & ~road.bit
 	return mask
 
 # Local steps (wheel travel, contact correction, sight distance) can straddle

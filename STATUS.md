@@ -232,6 +232,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.125 · Rückkehr auf die Hauptstrecke](reports/0.0.125/README.md) gleicht die Streckentore aller sieben Kurse mit der Windows-Fassung ab. Auf den beiden kanadischen Nebenwegen sank der mittlere absolute Lenkfehler bei 185 Einzelbefehlen von 12,50 auf 1,68 Punkte.
 
+[0.0.126 · Wegwahl vor Abkürzungen](reports/0.0.126/README.md) prüft den geplanten Weg beim nächsten Fahrbefehl. In einer kanadischen Windows-Fahrt änderte sich bei neun von 15 wiederholten Entscheidungen die Wahl. Auf Island sind Salto am Geysir und Explosion bei Kontakt mit einer Vulkankugel erneut in beiden Streckenrichtungen geprüft.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

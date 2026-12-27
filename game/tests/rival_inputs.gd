@@ -22,7 +22,50 @@ func sample(field: Field, r: Array, mask := 0) -> Driver:
 			r[7]*Driver.UNIT,Vector2(r[8],r[9])*Driver.UNIT,r[10])
 	return driver
 
+func entrances(field: Field) -> void:
+	# Windows at the two shared entrances. Last columns are the branch
+	# in use and the previous side measurement. Start with the other plan.
+	var rows := [
+		[4,-34,22152.604485,22030.861412,3.179995,-3.103212,189.074721,793.900255,-492.770961,-568.855123,-1.342703,76,-61.686252,-2.624807,1,-2.745143],
+		[3,-34,22103.064027,21626.61269,3.448705,-2.834163,190.632682,1101.590207,-407.964352,561.388835,1.168464,97,6.574242,1.758583,0,2.390546],
+		[2,-156,30022.463485,23888.065595,0.925133,0.925134,187.797727,501.272169,-459.635741,-295.94491,1.757711,45,83.895279,1.484874,2,1.339845]]
+	var sign_x := -1 if field.course.reflected else 1
+	for r: Array in rows:
+		var driver := field.effects[r[0]].driver
+		driver.side = r[15]*sign_x
+		sample(field,r,r[14] ^ (1 if r[1]==-34 else 2))
+		check(driver.cached_mask==r[14] and roundi(driver.throttle*100)==r[11],"Weg und Gas am Eingang %d" % r[1])
+		check(absf(driver.steering-sign_x*r[12])<(0.1 if r[1]==-156 else 0.005),"Lenkung am Eingang %d" % r[1])
+	var cpu := field.effects[1].driver
+	cpu.side = -2*sign_x
+	cpu.bearings(field.course,field.line,33,2)
+	check(cpu.cached_mask==2,"Vor dem Eingang gilt die Planung")
+	cpu.bearings(field.course,field.line,-34,2,true)
+	check(cpu.cached_mask==2,"Gesperrte Wahl bleibt bestehen")
+	cpu.bearings(field.course,field.line,-34,2)
+	check(cpu.cached_mask==3,"Freie Wahl berücksichtigt die vorherige Seite")
+	cpu.side = 0
+	cpu.bearings(field.course,field.line,-34,2)
+	check(cpu.cached_mask==2,"Neue Seitenmessung im selben Abschnitt")
+
+func planning(field: Field, car: Drive.Car) -> void:
+	var level := field.course
+	var effect := field.effects[2]
+	var original := level.decisions.duplicate()
+	# Two competing records at the same slot. Only the first applies.
+	level.decisions = PackedInt32Array([2,100,1,2,0,0])
+	effect.flight.steering_slot = 2
+	field.navigate(2,level)
+	check(effect.section==2 and effect.mask==0 and not effect.lock_choice,"Tor ohne Fahrbefehl")
+	field._decide(2,level,car,2,Vector3.FORWARD)
+	check(effect.mask==3 and effect.lock_choice,"Erster passender Eintrag")
+	level.decisions[1] = 0
+	field._decide(2,level,car,2,Vector3.FORWARD)
+	check(effect.mask==0 and effect.lock_choice,"Erneute Wahl im gleichen Abschnitt")
+	level.decisions = original
+
 func approaches(field: Field) -> void:
+	entrances(field)
 	# Both Canadian forks, including the two merges. The last columns
 	# give the pending route mask and the sight distance in slots.
 	var rows := [
@@ -127,6 +170,10 @@ func parade(drive: Drive) -> void:
 	check(driver.cached_mask==3 and driver.gates.size()==6,"Tatsächlicher Nebenweg vor geplanter Abzweigung")
 	driver.bearings(field.course,line,64,3)
 	check(driver.cached_mask==2 and driver.gates.size()==6,"Hauptweg am Ende des kurzen Arms")
+	field.decision_slot = 0
+	car.flight.steering_slot = 5
+	drive._parade_input(frame,1.0/36)
+	check(drive.parade_plan.mask==7 and line.player_mask==0,"Ehrenrunde plant die nächste Abzweigung separat")
 
 func run() -> void:
 	var drive := Drive.new()
@@ -189,6 +236,7 @@ func run() -> void:
 	for path in OS.get_cmdline_user_args():
 		replay(field,path)
 	approaches(field)
+	planning(field,drive.car)
 	drive.race.menu()
 	drive.choose(0,true)
 	var mirrored := Field.new()
