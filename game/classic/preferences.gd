@@ -6,7 +6,9 @@ const CLASSIC_WIDTHS := [320,640,800]
 const HD_WIDTHS := [1280,1600,1920,2560]
 # Keep the original indices stable even when the window changes screens.
 const MONITOR := 7
+const SFX := &"SFX"
 const DEFAULTS := {
+	"music_volume":preload("music.gd").DEFAULT_VOLUME,
 	"volume":10,"cd":1,"track":0,"size":3,"resolution":0,"mipmap":0,"perspective":0,
 	"marks":1,"smoke":1,"debug_rails":0,"ghost":1,"hazards":1,"auto0":1,"auto1":1,
 	"device0":0,"device1":0,"gas0":0,"gas1":0
@@ -41,7 +43,7 @@ func setup(race, index: int) -> void:
 	split = index>0
 	for key in DEFAULTS:
 		var value: int = int(race.config.get_value("options",key,art.settings.get(key,DEFAULTS[key])))
-		var limit: int = {"volume":10,"track":7,"resolution":resolution_count()-1,"size":3,"device0":2,"device1":2}.get(key,1)
+		var limit: int = {"volume":10,"music_volume":10,"track":7,"resolution":resolution_count()-1,"size":3,"device0":2,"device1":2}.get(key,1)
 		values[key] = clampi(value,-1 if key=="track" else 0,limit)
 	# Track 1 is the data portion of the CD.
 	if values.track==1:
@@ -62,16 +64,31 @@ func setup(race, index: int) -> void:
 	race.laps = clampi(int(race.config.get_value("options","laps",race.laps)),1,9)
 	apply(race)
 
+# All effect voices, including those created during a race, share a
+# separate bus. The CD player stays on Master, even with muted SFX.
+static func route_sfx(node: Node) -> void:
+	if node is AudioStreamPlayer or node is AudioStreamPlayer3D:
+		node.bus = SFX
+
+static func effects_bus() -> int:
+	var index := AudioServer.get_bus_index(SFX)
+	if index<0:
+		index = AudioServer.bus_count
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(index,SFX)
+	return index
+
 func apply(race) -> void:
 	race.obstacles = bool(values.hazards)
 	race.show_ghost = bool(values.ghost)
 	race.random_cd = values.track==-1
 	if race.host.music:
+		race.host.music.volume_linear = values.music_volume*0.1
 		race.host.music.configure(bool(values.cd),values.track)
 	race.records.initials = names.duplicate()
 	var panel = race.host.hud.panel
 	panel.board.set_initials(panel.instruments,art,names[seat])
-	AudioServer.set_bus_volume_linear(0,values.volume*0.1)
+	AudioServer.set_bus_volume_linear(effects_bus(),values.volume*0.1)
 
 func save(race) -> void:
 	apply(race)

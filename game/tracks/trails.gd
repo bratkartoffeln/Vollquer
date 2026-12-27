@@ -319,10 +319,16 @@ func sample(car: Car, input: Frame, box: AABB) -> void:
 		dust(road,box,input.tick,car.rear_surface,velocity.slide(Vector3.UP).length()*3.6/Car.Handling.TRAVEL,
 			car.flight.landing_dust,input.tick==car.systems.kicked_at,car.shell)
 		car.flight.landing_dust = false
+	sample_nitro(car,box,velocity)
+
+# The airborne chassis is frozen in Jolt. Use its flight velocity for
+# particle drift and keep the beacon on the same clock as the gauge.
+func sample_nitro(car: Car, box: AABB, velocity: Vector3) -> void:
+	var active := car.systems.boosting and car.visible and not car.systems.wrecked
 	if car.shell:
-		lights(car.shell,car.systems.boosting,car.systems.energy)
-	if car.systems.boosting:
-		turbo(car.transform.translated_local(Vector3.DOWN*car.height),box,input.tick,car.shell,velocity)
+		lights(car.shell,active,car.systems.energy)
+	if active:
+		turbo(car.transform.translated_local(Vector3.DOWN*car.height),box,car.systems.tick,car.shell,velocity)
 
 func contact(id: int, p: Vector3, normal: Vector3, wheel: Node3D, axis: Vector3,
 		tick: int, code: int, other_code: int, smoke: bool) -> void:
@@ -451,7 +457,7 @@ func turbo(pose: Transform3D, box: AABB, tick: int, shell: Node3D, velocity: Vec
 		stars.append(star)
 		if stars.size()>320:
 			stars.pop_front()
-	if shell and shell.has_meta("stacks"):
+	if show_smoke and shell and shell.has_meta("stacks"):
 		# Scenery is projected in map heights. Vehicle models already
 		# use uniform units, so convert the exhaust height only once.
 		for mouth: Vector3 in shell.get_meta("stacks"):

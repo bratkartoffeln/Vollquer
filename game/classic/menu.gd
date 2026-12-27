@@ -80,6 +80,7 @@ void fragment() {
 	boards = images.boards.get_image()
 	for title in ["0_sel","1_flip","2_no"]:
 		sfx[title] = load("res://assets/menu/"+title+".wav")
+	Options.Preferences.route_sfx(clicks)
 	add_child(clicks)
 	visibility_changed.connect(update_preview)
 	clicks.volume_db = -8

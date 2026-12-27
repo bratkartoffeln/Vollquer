@@ -330,6 +330,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.174 · Seitlicher Absprung auf Island](reports/0.0.174/README.md) korrigiert die seitliche Bewegung der Gegner auf vermessenen Rampen. Der zweite Gegner erreicht im Vergleichsversuch die untere Straße und wird zurückgesetzt. Alle 35 Gegner beendeten die separate Rundenprüfung auf sieben Kursen.
 
+[0.0.175 · Federung in Kanada](reports/0.0.175/README.md) reduziert beim Schulbus die größte Neigungsänderung im Messabschnitt von 11,55° auf 1,25° pro Schritt. Die zusätzliche Dämpfung ist eine Anpassung der Darstellung. Der Bericht hält die Vergleichswerte aller elf Wagen sowie die Nitro- und Tonprüfungen fest.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

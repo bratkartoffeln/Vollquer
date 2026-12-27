@@ -8,6 +8,20 @@ const Fleet = preload("../tracks/fleet.gd")
 const Field = preload("../tracks/field.gd")
 var drive: Drive
 
+# SceneTree.physics_frame precedes Drive._physics_process. Measure the
+# rendered parts only after the new chassis and wheel poses agree.
+class PoseProbe extends Node:
+	signal ready_to_sample
+	var progress := 0.0
+	var last_grade := Vector2.INF
+	var peak := 0.0
+	var lowest := INF
+	var clear_ticks := 0
+
+	func _physics_process(_dt: float) -> void:
+		ready_to_sample.emit()
+
+
 # School Bus before the Canadian waterfall, still on ordinary road.
 # Heading, grade, engine velocity and one measured 72 Hz displacement.
 func slope() -> void:
@@ -185,6 +199,23 @@ func check_treads(slot: int) -> void:
 		check(not hit.is_empty() and foot.y-base-(hit.position.y-base)*0.045/Drive.UNIT>0.02,
 				"Freie Lauffläche an der Kuppe bei 420 m, Rad "+str(k))
 
+# Independent of the alignment grid. Test each rendered tyre, including
+# both rear axles of the truck, against the projected road mesh.
+func rain_clearance() -> float:
+	var car := drive.car
+	var base := car.position.y-car.height
+	var space := drive.get_world_3d().direct_space_state
+	var lowest := INF
+	for rim in car.rims:
+		for wheel: MeshInstance3D in ([rim] if rim is MeshInstance3D else rim.get_children()):
+			var foot := wheel.global_transform*(Vector3.UP*wheel.mesh.get_aabb().position.y)
+			var ray := PhysicsRayQueryParameters3D.create(foot+Vector3.UP*3,foot-Vector3.UP*3,1)
+			var hit := space.intersect_ray(ray)
+			if not hit.is_empty():
+				var road: float = base+(hit.position.y-base)*drive.camera.UNIT/drive.camera.MAP_Y
+				lowest = minf(lowest,foot.y-road)
+	return lowest
+
 func steer_to_line(progress: float) -> float:
 	var car := drive.car
 	var line := drive.free_line
@@ -193,6 +224,20 @@ func steer_to_line(progress: float) -> float:
 	var error := (-car.basis.z.slide(Vector3.UP)).signed_angle_to(target,Vector3.UP)
 	pedals(1,0,clampf(-error*3.1+car.angular_velocity.y*0.17,-1,1))
 	return speed
+
+func sample_pose(probe: PoseProbe, slot: int) -> void:
+	var car := drive.car
+	var progress := probe.progress
+	if progress>=480 and progress<560:
+		probe.lowest = minf(probe.lowest,rain_clearance())
+		var pose := car.shell.global_basis.orthonormalized().get_euler()
+		var grade := Vector2(pose.x,pose.z)
+		if probe.last_grade.is_finite():
+			probe.peak = maxf(probe.peak,rad_to_deg(grade.distance_to(probe.last_grade)))
+		probe.last_grade = grade
+	if slot==5 and progress>415 and progress<435 and drive.jump<0 and car.flight.hill_lift()>0.1:
+		check_treads(slot)
+		probe.clear_ticks += 1
 
 func trial(slot: int, distance: float, boost_at := 0.0) -> void:
 	var turbo := boost_at>0
@@ -205,7 +250,10 @@ func trial(slot: int, distance: float, boost_at := 0.0) -> void:
 		await physics_frame
 	var progress := 0.0
 	var longest := 0
-	var clear_ticks := 0
+	var probe := PoseProbe.new()
+	probe.process_physics_priority = drive.process_physics_priority+1
+	probe.ready_to_sample.connect(sample_pose.bind(probe,slot))
+	drive.add_child(probe)
 	var unsupported := 0
 	var elapsed := 0
 	var summit_speed := 0.0
@@ -228,10 +276,8 @@ func trial(slot: int, distance: float, boost_at := 0.0) -> void:
 				Input.action_press("boost")
 			else:
 				Input.action_release("boost")
+		probe.progress = progress
 		await physics_frame
-		if slot==5 and progress>415 and progress<435 and drive.jump<0 and car.flight.hill_lift()>0.1:
-			check_treads(slot)
-			clear_ticks += 1
 		if drive.jump==Drive.Flight.CREST:
 			if not flying:
 				hills += 1
@@ -261,6 +307,15 @@ func trial(slot: int, distance: float, boost_at := 0.0) -> void:
 		if boost_at in [96,97,108]:
 			check(longest<=2,"Radkontakt beim Querrutschen nach dem zweiten Stoß")
 		check(car.systems.jumps==0 and car.systems.landings==0,"Kuppen zählen nicht als Rampen")
+	var clear_ticks := probe.clear_ticks
+	var peak := probe.peak
+	var lowest := probe.lowest
+	probe.set_physics_process(false)
+	probe.queue_free()
+	if distance>=560:
+		print(name," | Beginn des Regens | größte Winkeländerung ° ",peak," | Mindestabstand m ",lowest)
+		check(is_finite(lowest) and lowest> -0.01,name+" Reifen am Regenbeginn")
+		check(peak>0 and peak<(1.6 if slot==5 else 4.5),name+" gedämpfte Neigung am Regenbeginn")
 	if distance>=line.length:
 		check(clear_ticks>=10,"Bus hebt an der Bodenwelle sichtbar ab")
 		check(hills>0 and returned,"Kuppen auf der Runde")
@@ -948,7 +1003,7 @@ func run() -> void:
 	for start in [101,98,106,108,97,96]:
 		await trial(5,235,start)
 	for slot in Fleet.ORDER:
-		await trial(slot,drive.free_line.length if slot==5 else 235)
+		await trial(slot,drive.free_line.length if slot==5 else 560)
 	await slope()
 	await suspension()
 	await japan()

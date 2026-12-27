@@ -200,18 +200,18 @@ func _sync() -> void:
 			var turbo := effect.driver.turbo if effect.driver else effect.spare_turbo
 			second.trails.lights(copy.get_child(0),effect.turbo and effect.flat<=0,turbo.charge)
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
 	if players.size()!=2 or paused or results.visible:
 		return
 	var camera := players[1].camera
 	var fraction := Engine.get_physics_interpolation_fraction()
 	var motor := players[0].car.handling
 	camera.vehicle(others[1],Vector3.INF,players[1].level,motor,fraction,
-			players[0].car.flight.ride_lift(motor.road_phase) if motor else 0.0)
+			players[0].car.flight.ride_lift(motor.road_phase) if motor else 0.0,dt)
 	for j in rivals.size():
 		var slot := j+field.first_cpu
 		camera.vehicle(rivals[j],field.display_position(slot,fraction),players[1].level,
-				field.display_motor(slot),fraction,field.display_lift(slot,fraction))
+				field.display_motor(slot),fraction,field.display_lift(slot,fraction),dt)
 
 func _physics_process(dt: float) -> void:
 	if players.size()!=2 or paused:
