@@ -1,10 +1,11 @@
 extends "res://tests/course.gd"
 const Drive = preload("../tracks/drive.gd")
+const COUNTS := [12,0,0,56,45,36,0]
 var original: Array[Transform3D] = []
 
 func inspect(game: Drive, mirror: bool, dark: bool) -> void:
 	var fog := game.alpine_fog
-	check(fog.panels.size()==45 and fog.night==dark,"15 dreiteilige Nebelbänke")
+	check(fog.panels.size()==COUNTS[fog.course] and fog.night==dark,"Nebelvolumen auf Karte %d" % fog.course)
 	check(game.level.shade.get_shader_parameter("alpine_fog")==true,"Alte Flächen ausgeblendet")
 	var view := Transform3D(Basis.from_scale(Vector3(1,0.045/0.021,1)),Vector3.UP*8)
 	for i in fog.panels.size():
@@ -45,15 +46,16 @@ func run() -> void:
 		root.add_child(game)
 		game.set_physics_process(false)
 		game.set_process(false)
-		for dark in [false,true]:
-			game.race.config.set_value("night","4",dark)
-			for mirror in [false,true]:
-				check(game.choose(4,mirror),"Österreich")
-				if mode=="eigen":
-					inspect(game,mirror,dark)
-				else:
-					check(not game.alpine_fog and game.level.shade.get_shader_parameter("alpine_fog")!=true,"Classic")
-		check(game.choose(5) and not game.alpine_fog,"Streckenwechsel")
+		for index in COUNTS.size():
+			for dark in [false,true]:
+				game.race.config.set_value("night",str(index),dark)
+				for mirror in [false,true]:
+					check(game.choose(index,mirror),"Strecke laden")
+					if mode=="eigen" and COUNTS[index]>0:
+						inspect(game,mirror,dark)
+					else:
+						check(not game.alpine_fog and game.level.shade.get_shader_parameter("alpine_fog")!=true,"Originaldarstellung")
+					await process_frame
 		game.queue_free()
 		await process_frame
 	print("Höhennebel | Fehler ",failures)
