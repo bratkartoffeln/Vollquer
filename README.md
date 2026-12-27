@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.181 · [Geisterwagen im Originaltakt](reports/0.0.181/README.md)** – Das Zeitrennen speichert die Position zum jeweiligen 72-Hz-Zeitpunkt. Auf drei Runden in Kanada sank der mittlere Abstand der gespeicherten Punkte zur eigenen Fahrspur von 13,7 auf 3,4 cm.
+
 **0.0.180 · [Zielkameras und Ergebnistabelle](reports/0.0.180/README.md)** – Nach dem Rennen wechselt **Tab** die Kamera. Mit **^** blendest du die Tabelle aus und ein. Die Minimap bleibt sichtbar.
 
 **0.0.179 · [Steigungswechsel auf Schanzen](reports/0.0.179/README.md)** – Beim geraden Anfahren wirkt die neue Neigung ab dem Messzeitpunkt des Originals. In den 25 ungespiegelten Vergleichen liegt der Median des Aufprallfehlers bei 1,7 mm.

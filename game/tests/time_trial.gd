@@ -2,6 +2,44 @@ extends "res://tests/competition.gd"
 const Trial = preload("../tracks/time_trial.gd")
 const PROFILE := "user://test-trial.cfg"
 
+# Constant velocity and constant yaw rate give independent references
+# for each GST timestamp, including the turn through +/- PI.
+func sample_clock() -> void:
+	var start := Vector3(-21.17,0.51,13.07)
+	var speed := Vector3(44,3,-23)
+	for hz: int in [30,72,120,144]:
+		for mirror in [false,true]:
+			var tape := Trial.new()
+			tape.begin(PROFILE,0,1,mirror)
+			for i in range(hz+1):
+				var t := float(i)/hz
+				tape.record(t,start+speed*t,Vector3(0,wrapf(3.0+t,-PI,PI),0),true,7)
+			check(tape.count==Trial.HZ,"Anzahl der GST-Schritte bei %d Hz" % hz)
+			tape.saved = tape.recording
+			var worst := Vector3.ZERO
+			var turn := 0.0
+			for i in Trial.HZ:
+				var t := float(i+1)/Trial.HZ
+				var sample := tape.pose(i)
+				worst = worst.max((sample.origin-(start+speed*t)).abs())
+				turn = maxf(turn,absf(angle_difference(sample.basis.get_euler().y,3.0+t)))
+			check(worst.x<=0.04501 and worst.z<=0.04501 and worst.y<=0.02101,
+					"GST-Koordinaten bei %d Hz, Spiegel %s" % [hz,mirror])
+			check(turn<0.00098,"GST-Winkel bei %d Hz" % hz)
+	var jump := Trial.new()
+	jump.begin(PROFILE,0,1,false)
+	jump.record(0,Vector3.ZERO,Vector3.ZERO,true,0)
+	jump.record(0.02,Vector3.RIGHT*4,Vector3.ZERO,false,1)
+	jump.record(0.03,Vector3.RIGHT*8,Vector3.ZERO,true,2)
+	jump.cut()
+	jump.record(0.05,Vector3.RIGHT*12,Vector3.ZERO,true,3)
+	jump.record(0.06,Vector3.RIGHT*80,Vector3.ZERO,true,4)
+	jump.saved = jump.recording
+	for i in 4:
+		var at := jump.pose(i).origin
+		check(absf(at.x-[4,8,12,80][i])<0.046 and (at.y>100)==(i==0),"Keine Zwischenposition beim Versetzen")
+		check(jump.place(i,i)==2 and jump.place(i,i+1)==1,"Abschnitt bleibt ganzzahlig")
+
 func codec() -> void:
 	var track := 4
 	var tape := Trial.new()
@@ -50,6 +88,28 @@ func codec() -> void:
 		check(Trial.read_file(long_run.path+".invalid",track).is_empty(),"Ungültiger Geisterwagen")
 		DirAccess.remove_absolute(long_run.path+".invalid")
 
+# Compare the actual file with the car poses at the start of each
+# running tick. GST step one is due at 1/72 s. At green the car rests.
+func check_trace(path: String, trace: PackedVector3Array) -> void:
+	var replay := Trial.new()
+	replay.saved = Trial.read_file(path,0)
+	if replay.saved.is_empty():
+		check(false,"Gespeicherte Zeitfahrt lesen")
+		return
+	var maximum := Vector3.ZERO
+	var total := 0.0
+	for i in race.trial.count:
+		var step := (i+1)*Engine.physics_ticks_per_second
+		var frame := ceili(float(step)/Trial.HZ)-1
+		var late := float((frame+1)*Trial.HZ-step)/Trial.HZ
+		var target := trace[frame].lerp(trace[maxi(0,frame-1)],late)
+		var diff := (replay.pose(i).origin-target).abs()
+		maximum = maximum.max(diff)
+		total += Vector2(diff.x,diff.z).length()
+	print("GST | größte Abstände je Achse ",maximum," | Mittel XZ ",total/race.trial.count)
+	check(maximum.x<=0.0451 and maximum.z<=0.0451 and maximum.y<=0.0211,
+			"Alle drei Runden innerhalb einer GST-Einheit pro Achse")
+
 func target_table() -> void:
 	race.finish_age = Race.FINISH_SECONDS+2
 	drive._process(0)
@@ -65,6 +125,7 @@ func run() -> void:
 	if args.size():
 		folder = args[0]
 	Trial.clear(PROFILE)
+	sample_clock()
 	codec()
 	drive = Drive.new()
 	drive.race.save_path = PROFILE
@@ -82,9 +143,12 @@ func run() -> void:
 	check(not race.ghost and race.trial.rank==0,"Erste Fahrt ohne Gegner")
 	var car := drive.car
 	var seen := 0
+	var trace := PackedVector3Array()
 	for tick in 36000:
 		if race.state==Race.RESULTS:
 			break
+		if race.state==Race.RUNNING:
+			trace.append(car.position-Vector3.UP*car.height)
 		if race.state==Race.RUNNING and tick%4==0:
 			seen |= 1<<race.field.completed
 			var speed := car.linear_velocity.slide(Vector3.UP).length()
@@ -101,6 +165,8 @@ func run() -> void:
 	var seconds := race.time
 	var path := race.trial.path
 	check(race.state==Race.RESULTS and race.trial.count==floori(seconds*72+1e-6),"Gesamtes Rennen aufgezeichnet")
+	if race.trial.count>0:
+		check_trace(path,trace)
 	print("GST ",ProjectSettings.globalize_path(path)," | ",seconds," s | ",race.trial.count," Schritte")
 	var board := drive.hud.panel.board
 	check(race.show_finish() and not race.results_view(),"Erst ausrollen")

@@ -397,6 +397,8 @@ func place_on_road(point: Vector3, normal: Vector3, yaw: float, speed: float, cl
 	car.reset_physics_interpolation()
 
 func restore(after_crash := false) -> void:
+	if race.trial:
+		race.trial.cut()
 	tipped = 0
 	snow = null
 	flipping = false
