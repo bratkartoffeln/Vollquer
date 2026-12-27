@@ -13,6 +13,8 @@ var rows: Array[PackedFloat32Array] = []
 var slot := 0
 var bus_reference := PackedFloat32Array()
 var speed_scales := PackedFloat32Array()
+var vehicle_gears := PackedByteArray()
+var shift_delays := PackedInt32Array()
 var acceleration_scales := PackedFloat32Array()
 
 var rival_engine := PackedFloat32Array()
@@ -268,10 +270,13 @@ func prepare(count: int, humans := 1) -> void:
 		curves.append(sample(rival_engine,1))
 		curves.append(sample(rival_engine,9))
 
+func own_gears() -> bool:
+	return not vehicle_gears.is_empty() and vehicle_gears[slot]!=0
+
 # Table construction checks the driver at the table index. During a race
 # the lookup uses the model index, even when the player is driving it.
 func shared_curve() -> bool:
-	return slot>=human_count and slot<field_size and not rival_engine.is_empty()
+	return slot>=human_count and slot<field_size and not rival_engine.is_empty() and not own_gears()
 
 func scale() -> float:
 	return class_speed*(1.0 if speed_scales.is_empty() else speed_scales[slot])
@@ -351,7 +356,7 @@ func rev(dt: float, speed: float, throttle: float, free: bool, slip: bool, rever
 		var index := curve_index(kmh)
 		var row := rows[slot]
 		var limit := row[15 if gear==2 else 7]
-		if cpu and not rival_engine.is_empty():
+		if cpu and not rival_engine.is_empty() and not own_gears():
 			limit = rival_engine[13 if gear==2 else 5]
 		elif reverse and row.size()==28:
 			limit = row[23]
@@ -460,6 +465,16 @@ func before_impact(speed: float, offset: float) -> void:
 	elif phase+offset*Turbo.RATE>0.5+1e-8:
 		half_speed = speed
 
+func automatic_gear(speed: float, upright: bool) -> int:
+	if not upright:
+		return 1
+	# 0x444ef3 uses the first pair and unscaled km/h for every model.
+	# Edited gearboxes can compare the same knots that supply torque.
+	var local := own_gears()
+	var first := 3*slot if local else 0
+	var kmh := curve_index(speed*3.6) if local else mini(199,int(absf(speed)*3.6))
+	return 2 if curves[first][kmh]<=curves[first+1][kmh] else 1
+
 func advance(dt: float, speed: float, gas: float, upright := true, turbo: Turbo = null,
 		backwards := false, steering := NAN, surface := 4.0) -> float:
 	launch_kick = 0
@@ -489,11 +504,11 @@ func advance(dt: float, speed: float, gas: float, upright := true, turbo: Turbo 
 			gear = 1
 			requests = 0
 		elif not manual:
-			# The automatic compares the first pair without a class factor.
-			var kmh := mini(199,int(absf(speed)*3.6))
-			var desired := 2 if upright and curves[0][kmh]<=curves[1][kmh] else 1
+			var desired := automatic_gear(speed,upright)
 			requests = requests+1 if desired!=gear else 0
-			if requests>30:
+			# 0x41948b initializes the delay. 0x444fb1 waits through equality.
+			var delay := 30 if shift_delays.is_empty() else shift_delays[slot]
+			if requests>delay:
 				gear = desired
 				if cpu:
 					high = gear==2

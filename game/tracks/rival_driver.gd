@@ -43,6 +43,8 @@ func setup(source: Handling, model: int, level: Level) -> void:
 	motor.cpu = true
 	motor.surfaces = source.surfaces
 	motor.speed_scales = source.speed_scales
+	motor.vehicle_gears = source.vehicle_gears
+	motor.shift_delays = source.shift_delays
 	motor.acceleration_scales = source.acceleration_scales
 	profile = level.driving_profiles.slice(9*model,9*model+9)
 	track = level.course_index

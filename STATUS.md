@@ -334,6 +334,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.176 · Aufprall auf der unteren Straße](reports/0.0.176/README.md) prüft die Vulkanfahrt mit dem Spielerwagen. Bei 120 Hz entfällt der Rücksprung von 31,3 cm mit Spielerwerten und 33,5 cm mit Gegnerwerten. Der Aufprall bleibt im 67. Originalschritt.
 
+[0.0.182 · Getriebe pro Fahrzeug](reports/0.0.182/README.md) ergänzt eigene Gangkurven und Schaltzeiten für Spieler und KI. In der Standardkonfiguration stimmen 7.000 Zugkraftwerte und 10.584 Schaltfälle mit den emulierten Windows-Routinen überein.
+
 [0.0.181 · Geisterwagen im Originaltakt](reports/0.0.181/README.md) prüft 10.092 Fahrpunkte einer vollständigen Drei-Runden-Aufzeichnung. Die emulierten Windows-Routinen und Godot stimmen bei 21.600 Posen einschließlich der Wiederholungen am Ziel und bei 64.800 Platzvergleichen überein.
 
 [0.0.180 · Zielkameras und Ergebnistabelle](reports/0.0.180/README.md) ergänzt die beiden Tasten aus der deutschen Original-Readme. Alle 21 festen Kameras sind auch auf den gespiegelten Kursen auswählbar. Im Netzwerk wechselt jeder die Ansicht unabhängig.
