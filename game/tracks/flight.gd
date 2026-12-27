@@ -683,6 +683,19 @@ func uphill_contact(y: float, elapsed: float) -> bool:
 			return false
 	return true
 
+# On steep descents the extended rear probes can hold the mean above
+# the centre ray's usual reach. Only accept the lower hit on the same
+# ordinary road, between the measured heights and inside a sampled sector.
+func _descending_road(hit: Vector3, lowest: float) -> bool:
+	if upper or not grid or hit.y>=landing_mean or hit.y<lowest:
+		return false
+	for code in codes:
+		if code<0 or code>=10:
+			return false
+	var sample := grid.contact(hit,reflected)
+	return sample.x>=0 and sample.x<10 and absf(sample.y-hit.y)<0.12 \
+			and sample.z!=Level.SurfaceGrid.NO_SLOT and road_slots.has(int(sample.z))
+
 func landing_road(space: PhysicsDirectSpaceState3D, prior: Vector3, at: Vector3, elapsed: float) -> Dictionary:
 	landed_on_grid = false
 	# Wait for the next grid sample when a rear corner still lies
@@ -691,6 +704,7 @@ func landing_road(space: PhysicsDirectSpaceState3D, prior: Vector3, at: Vector3,
 		return {}
 	var top := Vector3(at.x,prior.y+STEP_UP,at.z)
 	var bottom := at
+	var lowest := INF
 	if is_finite(landing_mean):
 		# The chassis may cross the sampled height between two 72 Hz ticks.
 		# Keep the entire support band in reach until that tick finishes,
@@ -698,11 +712,14 @@ func landing_road(space: PhysicsDirectSpaceState3D, prior: Vector3, at: Vector3,
 		if prior.y < landing_mean and landing_mean-maxf(prior.y,landing_origin_y) <= STEP_UP:
 			top.y = landing_mean+STEP_UP
 		bottom.y -= STEP_UP
+		if not upper and at.y<landing_mean:
+			lowest = minf(minf(elevations[0],elevations[1]),minf(elevations[2],elevations[3]))
+			bottom.y = minf(bottom.y,lowest-UNIT)
 	var road := space.intersect_ray(PhysicsRayQueryParameters3D.create(top,bottom,1))
 	if road.is_empty() or road.normal.y<=0.45:
 		return {}
 	# Only use the grid on the same road as the physical support.
-	if is_finite(landing_mean) and absf(road.position.y-landing_mean)<=STEP_UP:
+	if is_finite(landing_mean) and (absf(road.position.y-landing_mean)<=STEP_UP or _descending_road(road.position,lowest)):
 		if awaiting_landing(at.y,elapsed):
 			return {}
 		landing_gap = maxf(0,landing_mean-road.position.y)
@@ -773,6 +790,14 @@ func _rebound(y: float, down: float, nose := NAN) -> void:
 	bounce_gap = 0
 	bounce_rate = rebound(down)
 	bounce_time = 0 if bounce_rate<0 else -1
+
+# The rebound starts at the four-point mean. Keep measuring its
+# clearance from that same surface as long as it stays in reach.
+func rebound_road(prior_y: float, fallback: float) -> float:
+	var road := hill_mean()
+	if is_finite(prior_y) and is_finite(road) and absf(prior_y-road)<=CLEARANCE+STEP_UP:
+		return road
+	return fallback
 
 # Test the moving road against the free arc, so an uphill landing
 # shortens the hop and a downhill landing extends it.

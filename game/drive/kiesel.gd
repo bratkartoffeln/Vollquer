@@ -413,9 +413,10 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 	# At touchdown the four speed-dependent probes can average higher
 	# than the road at the axle. Bridge that gap for the first wheel rays.
 	var reach := 0.18+lift+flight.landing_gap
-	flight.landing_gap = 0.0
 	if flight.bounce_time>=0:
 		reach += flight.bounce_gap
+	else:
+		flight.landing_gap = 0.0
 	if supported:
 		# A sideways car crosses the slope even at zero forward speed.
 		# Only extend the Jolt rays. The original probes keep using speed.
@@ -501,6 +502,8 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 	if flight.bounce_time>=0:
 		# The ordinary damper would absorb the initial upward impulse.
 		var road_y := global_position.y+error/normal.y+climb*dt
+		if flight.landed_on_grid and not flight.upper:
+			road_y = height+flight.rebound_road(global_position.y-height,road_y-height)
 		var target := flight.bounce(road_y,dt)
 		linear_velocity.y = (target-global_position.y)/dt-current_gravity.y*dt
 	elif riding and contacts==4 and is_finite(ride) and within_travel \
@@ -739,7 +742,10 @@ func finish_landing(dt: float, remaining: float, locked: bool) -> void:
 		landing_velocity = result*Handling.TRAVEL+Vector3.UP*linear_velocity.y
 		travel.y = linear_velocity.y*remaining
 		if flight.bounce_time>=0:
-			travel.y = flight.bounce(position.y,remaining)-position.y
+			var floor_y := position.y
+			if flight.landed_on_grid and not flight.upper:
+				floor_y = height+flight.rebound_road(road.y,road.y)
+			travel.y = flight.bounce(floor_y,remaining)-position.y
 		elif flight.landed_on_grid:
 			var ride := flight.ride_height(true,handling.road_phase,road.y)
 			if is_finite(ride):

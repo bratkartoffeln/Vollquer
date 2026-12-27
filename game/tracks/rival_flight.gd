@@ -168,10 +168,7 @@ func settle(node: Node3D, dt: float, prior_y := NAN) -> void:
 	if bounce_time>=0:
 		# Tyres sampled the road before this step. On a slope the route
 		# can be well above those four contacts during the landing blend.
-		var road := hill_mean()
-		if not is_finite(prior_y) or not is_finite(road) or absf(prior_y-road)>CLEARANCE+STEP_UP:
-			road = node.position.y
-		node.position.y = bounce(road,dt)
+		node.position.y = bounce(rebound_road(prior_y,node.position.y),dt)
 
 func on_rebound() -> bool:
 	return grid!=null and bounce_time>=0
