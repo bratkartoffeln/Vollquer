@@ -56,6 +56,7 @@ var edges := PackedVector3Array()
 var planes := PackedVector3Array()
 var limits := PackedVector4Array()
 var ramp_edges := PackedInt32Array()
+const MAX_STEP_TILT := 0.125 # Limit deviation from the sampled tyre angles, in radians.
 const DROP_GRADE := 0.6 # About 52 degrees at display scale.
 var drops := PackedInt32Array()
 
@@ -131,6 +132,24 @@ func _drop_grade(level: Level, deck: int, road: Vector3, axis: Vector3) -> float
 			length += 2*span
 	return slope/length if length>0 else 0.0
 
+# Follow the lip over a short stretch of road. A single high tread
+# would otherwise raise the entire car and release it in one tick.
+# X is the weighted support for pitch, Y the height needed for clearance.
+func _step_support(level: Level, deck: int, center: Vector3, foot: Vector3, axis: Vector3) -> Vector2:
+	var mean := 0.0
+	var peak := 0.0
+	for k in range(-4,5):
+		var z := k*0.45
+		var delta := _tread_delta(level,deck,center,foot+axis*z)
+		if not is_finite(delta) or delta<=0:
+			continue
+		delta *= 1.0-smoothstep(2.5,3.5,delta)
+		# Triangular weights sum to 25. Distant points can guide the
+		# angle, but their influence on clearance falls off faster.
+		mean += delta*(5-absi(k))/25.0
+		peak = maxf(peak,delta-0.1*absf(z)-0.25*z*z)
+	return Vector2(mean,peak)
+
 func _drop_pose(level: Level, deck: int, center: Vector3, axes: Basis, gap: float, lift: float,
 		treads: PackedVector3Array, tracked: bool) -> Transform3D:
 	var flat := -axes.z.slide(Vector3.UP).normalized()
@@ -139,14 +158,37 @@ func _drop_pose(level: Level, deck: int, center: Vector3, axes: Basis, gap: floa
 	var forward := flat+Vector3.UP*_drop_grade(level,deck,road,flat)
 	var right := side+Vector3.UP*_drop_grade(level,deck,road,side)
 	var target := Basis.looking_at(forward,right.cross(forward).normalized())
-	# A step can support just one axle. Give the moving hubs equal
-	# weight with the slope there. Static previews have no tyre history.
+	# A step can support just one axle. Favour the moving hubs over
+	# the slope there. Static previews have no tyre history.
 	var support := 1.0-smoothstep(0,LIFTOFF,maxf(lift,gap-LIFTOFF))
-	var wheels := axes.slerp(target,support*0.5 if tracked else support)
+	var wheels := axes.slerp(target,support*0.3 if tracked else support)
 	# The body already follows its flight arc. The mean under the
 	# physics probes can fall by a whole step before the last tyre
 	# leaves the lip. Adding that distance again would kick the car up.
 	var rise := maxf(0,-gap*UNIT/MAP_Y)
+	var span := treads[2].z-treads[0].z
+	if tracked and span>0:
+		# Sample halfway between the current wheel plane and horizontal
+		# so that a tilted axle still sees the upper side of the lip.
+		var axis := flat.lerp(-wheels.z,0.5)
+		var front := Vector2.ZERO
+		var rear := Vector2.ZERO
+		for i in treads.size():
+			var contact := _step_support(level,deck,center,wheels*treads[i],axis)
+			if i<2:
+				front = front.max(contact)
+			else:
+				rear = rear.max(contact)
+		# Pitch first, then raise only the remaining height. Include
+		# both rear axles in the final check at the rotated positions.
+		var pitch := clampf((front.x-rear.x)/span,-0.15,0.15)
+		var corrected := wheels*Basis(Vector3.RIGHT,atan(pitch*wheels.y.y))
+		var angle := axes.get_rotation_quaternion().angle_to(corrected.get_rotation_quaternion())
+		if angle>MAX_STEP_TILT:
+			corrected = axes.slerp(corrected,MAX_STEP_TILT/angle)
+		var slope_change := wheels.z.y-corrected.z.y
+		wheels = corrected
+		rise = maxf(rise,maxf(front.y+slope_change*treads[0].z,rear.y+slope_change*treads[2].z))
 	for tread in treads:
 		var delta := _tread_delta(level,deck,center,wheels*tread)
 		if is_finite(delta):

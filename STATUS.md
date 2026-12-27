@@ -320,6 +320,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.169 · Coop an der Stufenkante](reports/0.0.169/README.md) prüft zwei Anfahrten aus der Windows-Fassung. Die physikalische Höhe weicht an den untersuchten Punkten um höchstens 0,97 mm ab. Beim sichtbaren Fahrzeugmodell gibt es weiterhin abrupte Höhenänderungen.
 
+[0.0.170 · Ruhigere Karosserie an den Stufen](reports/0.0.170/README.md) verteilt die sichtbare Höhenkorrektur auf Vorder- und Hinterachse. In 66 Fahrten im Regenwald sank die Zahl der Aufwärtsbewegungen über acht Zentimeter pro Physikschritt von 58 auf 10. Die physikalische Position und der Flugzustand stimmten in allen 13.160 Schritten mit der Vorversion überein. Einzelne schnelle Neigungswechsel bleiben messbar.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

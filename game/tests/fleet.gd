@@ -129,6 +129,53 @@ func tread_clearance(drive: Drive, positions: Array) -> void:
 		print(Fleet.NAMES[slot]," | Strecke ",drive.index," | Kleinster Radabstand ",low)
 		check(absf(low-expected)<0.02,"Radabstand "+Fleet.NAMES[slot])
 
+# Two consecutive pairs from Redneck driving across the second drop at
+# 120 Hz. The leading wheel reaches the lip, then the rear leaves it.
+func step_motion(drive: Drive) -> void:
+	const SLOT := 4
+	drive.spawn(3+SLOT)
+	var car := drive.car
+	var rival := preload("../tracks/field.gd").vehicle(drive.fleet,SLOT)
+	drive.add_child(rival)
+	var prior := Vector3.ZERO
+	for row in [
+		[Vector3(-297.4129,-6.752364,-22.68524),0.481895,Vector2(0.266992,0.133688),Vector2(0.211410,0.023390),0.156605],
+		[Vector3(-297.5505,-6.818307,-22.94759),0.478205,Vector2(0.326992,0.173480),Vector2(0.224274,0.035800),0.260666],
+		[Vector3(-299.0051,-7.391222,-25.71147),0.437084,Vector2(0.427573,0.017735),Vector2(0.362315,0.030574),0.0],
+		[Vector3(-299.1548,-7.429650,-26.01890),0.431396,Vector2(0.415081,0.018627),Vector2(0.366678,0.029586),0.0]
+	]:
+		var p: Vector3 = row[0]
+		car.position = p+Vector3.UP*car.height
+		car.rotation = Vector3(0,row[1],0)
+		car.handling.suspend(Vector2.INF,0)
+		car.handling.suspend(row[2],0)
+		car.handling.shell_grade = row[3]
+		car.flight.hill_ground = p.y
+		car.flight.hill_y = p.y+row[4]
+		drive._seat_model()
+		drive.camera.ground_y = p.y
+		drive.camera.scenery(true)
+		rival.position = p
+		rival.basis = car.basis
+		rival.reset_physics_interpolation()
+		drive.camera.vehicle(rival,p,drive.level,car.handling,1.0,row[4])
+		var actual := car.rims[0].global_basis.orthonormalized().get_rotation_quaternion()
+		var expected := Basis.from_euler(Vector3(-row[2].x,row[1],-row[2].y)).get_rotation_quaternion()
+		check(actual.angle_to(expected)<0.126,"Radneigung an der Stufe")
+		var shown := car.shell.global_position
+		check(shown.distance_to(rival.get_child(0).global_position)<0.001,"Stufe für Spieler und Gegner")
+		if prior!=Vector3.ZERO:
+			check(absf(shown.y-prior.y)<0.1,"Kein Höhenruck an der Stufe")
+			prior = Vector3.ZERO
+		else:
+			prior = shown
+		for rim: MeshInstance3D in car.rims:
+			var foot := rim.global_transform*(Vector3.UP*rim.mesh.get_aabb().position.y)
+			var ray := PhysicsRayQueryParameters3D.create(foot+Vector3.UP*3,foot-Vector3.UP*3,1)
+			var hit := drive.get_world_3d().direct_space_state.intersect_ray(ray)
+			check(not hit.is_empty() and foot.y>=(drive.camera.terrain*hit.position).y-0.001,"Rad an der Stufe")
+	rival.free()
+
 # Compare the visible tread against a separate ray through the road
 # mesh, including a steep descent immediately before touchdown.
 func landing_treads(drive: Drive) -> void:
@@ -138,6 +185,7 @@ func landing_treads(drive: Drive) -> void:
 	await physics_frame
 	await physics_frame
 	drop_treads(drive)
+	step_motion(drive)
 	var level := drive.level
 	var cam := drive.camera
 	var space := drive.get_world_3d().direct_space_state
