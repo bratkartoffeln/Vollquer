@@ -162,7 +162,8 @@ func open_above(a: Vector3, b: Vector3) -> bool:
 # A crossing face can span several shorter road edges. Check the
 # lower road on the inside and the crossing surface on the outside.
 # A regular road can also end at the foot of a rock face (Brazil).
-# Water (131) beside ordinary pavement may instead be a takeoff lip.
+# Include the wet landing (6) at the Canadian waterfall. The upper
+# approach stays open, and the one-sided contact lets jumpers enter.
 func _lower_border(grid: LevelGrid, mirrored: bool, a: Vector3, b: Vector3, side: Vector3) -> bool:
 	for t in [0.5,0.2,0.8]:
 		var p := a.lerp(b,t)
@@ -170,7 +171,7 @@ func _lower_border(grid: LevelGrid, mirrored: bool, a: Vector3, b: Vector3, side
 		if road.x<0 or (road.x>=10 and road.x<20) or road.x>=30 or absf(road.y-p.y)>HEIGHT:
 			return false
 		var outside := int(grid.probe(p+side*0.4,mirrored).x)
-		if outside!=110 and not (road.x>=20 and outside==131):
+		if outside!=110 and not ((road.x==6 or road.x>=20) and outside==131):
 			return false
 	return true
 

@@ -14,7 +14,7 @@ Elf ergänzte Stücke verteilen sich auf die USA (4), Brasilien (3), Österreich
 
 ## Prüfung
 
-- Vor der Korrektur stürzte der Bus bei zwei von neun Anfahrten ab. Danach wurden alle neun Anfahrten mit 20 m/s je Streckenrichtung einschließlich Spiegelung abgefangen. Zusätzlich gab es 99 erfolgreiche Anfahrten mit allen elf Wagen bei 32 m/s auf der normalen Strecke.
+- Vor der Korrektur stürzte der Coop bei zwei von neun Anfahrten ab. Danach wurden alle neun Anfahrten mit 20 m/s je Streckenrichtung einschließlich Spiegelung abgefangen. Die frühere Beschriftung als Schulbus war falsch. Der Bus wurde in 0.0.157 separat geprüft. Zusätzlich gab es 99 erfolgreiche Anfahrten mit allen elf Wagen bei 32 m/s auf der normalen Strecke.
 - Die beiden Wasserfalltests vergleichen pro Spiegelvariante 12 und 14 Randstücke mit der Debuganzeige. Bei vier Längsfahrten durch die zweite Gischt gab es keinen Stoß.
 - 102 aufgezeichnete Windows-Kontakte ergaben höchstens 0,000341 m/s Abweichung. Die zusätzlichen Flugschritte sind synthetische Tests. An der US-Kreuzung bleibt die obere Kante offen, während die anschließende geschlossene Leitplanke in drei Höhen greift.
 - 89 Python-Tests und 16 Godot-Prüfungen bestanden. Das lokale ZIP wurde mit allen 927 Dateien verglichen. Originaldaten, Testbilder und Builds bleiben lokal.

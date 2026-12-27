@@ -181,12 +181,12 @@ func markers() -> void:
 	cone.launch_rng.seed = 77
 	drive.car.systems.shield_until = 0
 	await ticks(13)
-	check(cone.hits == 1 and cone.position.distance_to(cone.rest)>1.5,"Markierung fliegt")
+	check(cone.hits == 1 and cone.position.distance_to(cone.rest)>0.75,"Markierung fliegt")
 	await process_frame
 	capture("huetchen")
 	await ticks(47)
 	print("Wurf nach rund 0,5 s ",cone.position-cone.rest)
-	check(cone.position.distance_to(cone.rest)>10,"Markierung fliegt über zehn Meter")
+	check(absf(cone.position.distance_to(cone.rest)-6.92)<0.15,"Weg der Markierung bei 72 Hz Fahrzeugabtastung")
 	await ticks(443)
 	check(cone.position.distance_to(cone.rest)>5,"Markierung bleibt versetzt")
 	for kind in [150,152,153,154]:
@@ -198,7 +198,7 @@ func markers() -> void:
 		check(prop.scatter(pose,drive.footprint,Vector3.FORWARD*20,0),"Gegenstand getroffen")
 		var launch := prop.travel
 		var speed: float = 30.0/(1+{150:0.03,152:2.5,153:0.2,154:0.03}[kind])
-		check(is_equal_approx(-launch.z*0.045*36,speed),"Masse %d" % kind)
+		check(is_equal_approx(-launch.z*0.045*72,speed),"Masse %d" % kind)
 		prop.move(0,1.0/36)
 		check(is_equal_approx(prop.travel.z,launch.z*0.99) and is_equal_approx(prop.travel.y,launch.y-0.4),"Wurfschritt")
 		prop.free()

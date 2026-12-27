@@ -3,6 +3,7 @@ extends "../drive/chase.gd"
 const Level = preload("level.gd")
 const UNIT := 0.045
 const MAP_Y := 0.021
+const LIFTOFF := preload("flight.gd").CLEARANCE
 # Vertical focal lengths and image heights from 0x43dfac, 0x43e0df and
 # 0x43e213. Keep the vertical framing in wide and split viewports.
 const FOCAL_Y := [164.0,425.0,550.0]
@@ -45,6 +46,28 @@ func scenery(enabled: bool) -> void:
 		terrain.basis.y.y = UNIT/MAP_Y
 		terrain.origin.y = ground_y*(1-UNIT/MAP_Y)
 
+# Sample a chord through the axle area. A single triangle normal changes
+# instantly at its edge. The two ends of the chord cross it gradually.
+static func _slope(level: Level, center: Vector3, offset: Vector3, fallback: float) -> float:
+	var grid := level.surface_grid
+	var a := grid.contact(center-offset,level.reflected,true)
+	var b := grid.contact(center+offset,level.reflected,true)
+	var distance := offset.length()
+	# Fade a steep or disconnected end out instead of snapping from
+	# a two-sided measurement to the opposite end at one threshold.
+	var left := 0.0
+	var right := 0.0
+	if a.x>=0 and a.x<30:
+		left = 1.0-smoothstep(0.55,0.85,absf(a.y-center.y)/distance)
+	if b.x>=0 and b.x<30:
+		right = 1.0-smoothstep(0.55,0.85,absf(b.y-center.y)/distance)
+	if left+right<=0:
+		return fallback
+	var rise := (center.y-a.y)*left if left>0 else 0.0
+	if right>0:
+		rise += (b.y-center.y)*right
+	return rise*UNIT/((left+right)*distance*MAP_Y)
+
 # Local transform around the underside, before shifting the model into
 # camera space. The surface strips use the original (uniform) model
 # units and can have either winding. Blend out above the landing.
@@ -54,18 +77,25 @@ static func alignment(level: Level, center: Vector3, axes: Basis) -> Transform3D
 		return Transform3D.IDENTITY
 	var road := grid.contact(center,level.reflected,true)
 	var gap := center.y-road.y
-	if road.x<0 or road.x>=30 or gap< -35*MAP_Y or gap>=1.6:
+	if road.x<0 or road.x>=30 or gap< -35*MAP_Y or gap>=LIFTOFF:
 		return Transform3D.IDENTITY
 	var normal := grid.face_normal(center,level.reflected)
 	normal *= signf(normal.y)
 	if normal.y<0.45:
-		return Transform3D.IDENTITY
+		normal = Vector3.UP
 	# Render interpolation can shorten the basis vectors in a turn.
 	axes = axes.orthonormalized()
-	var forward := -axes.z.slide(Vector3.UP)
-	forward.y = -forward.dot(normal)/normal.y
+	var forward := -axes.z.slide(Vector3.UP).normalized()
+	var right := forward.cross(Vector3.UP)
+	var at := Vector3(center.x,road.y,center.z)
+	var grade := _slope(level,at,forward*1.65,-forward.dot(normal)/normal.y)
+	var bank := _slope(level,at,right*0.9,-right.dot(normal)/normal.y)
+	normal = (Vector3.UP-forward*grade-right*bank).normalized()
+	forward.y = grade
 	var target := Basis.looking_at(forward,normal)
-	var amount := 1.0-smoothstep(0.0,1.6,gap)
+	# Release the pitch and roll during small hops, before the flight
+	# controller takes over. Never pull a lifted car down to the road.
+	var amount := 1.0-smoothstep(0.0,LIFTOFF,gap)
 	var inverse := axes.transposed()
 	var rise := maxf(0,-gap)*UNIT/MAP_Y
 	return Transform3D(inverse*axes.slerp(target,amount),inverse.y*rise)

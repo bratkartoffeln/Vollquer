@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.157 · [Bodenwellen, Steine und Wasserfall](reports/0.0.157/README.md)** – Die Wagen neigen sich sanfter und lösen sich an Kuppen früher sichtbar von der Fahrbahn. Lose Steine bremsen den Wagen beim Anstoß nicht mehr schlagartig ab. In Kanada ist die Landeseite am Wasserfall gesichert.
+
 **0.0.156 · [Felswand hinter der Regenwaldschanze](reports/0.0.156/README.md)** – Die untere Fahrbahn hat vor der Felswand drei neue Kollisionskanten. Die Debugansicht zeigt sie in Pink. Der Sprung über die Querstraße bleibt frei.
 
 **0.0.155 · [Eisrampe und Kollisionsanzeige](reports/0.0.155/README.md)** – Der Schulbus kann von der Eisstraße auf die österreichische Rampe abbiegen, ohne auf der Kuppe festzuhängen. DEBUG lässt die offenen Abstürze am Wasserfall frei und zeigt das geschwindigkeitsabhängige Prüfrechteck des eigenen Wagens.

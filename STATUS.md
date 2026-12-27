@@ -294,6 +294,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.156 · Felswand und Kreuzungen](reports/0.0.156/README.md) ergänzt elf Randstücke in Brasilien, den USA, Österreich und Island. Zwei Wasserfallpassagen sind normal und gespiegelt geprüft.
 
+[0.0.157 · Bodenwellen und lose Steine](reports/0.0.157/README.md) korrigiert die Fahrzeugneigung, den Drehstoß an losen Gegenständen und die Wasserkante in Kanada. Die vier Randstücke neben den Steinen in Gold Rush sind mit dem Bus in beiden Spiegelvarianten geprüft. Bei Warnlichtern und Sternen scheint mehr vom Hintergrund durch.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

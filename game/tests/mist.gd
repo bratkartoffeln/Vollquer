@@ -188,7 +188,10 @@ func lamps() -> void:
 		if blocked:
 			check(color==before.get_pixelv(center),"Verdeckter Lichtkern "+name)
 		else:
-			check(color.v>0.95 and color.s<0.05 and before.get_pixelv(center).v<0.8,"Weißer Lichtkern "+name)
+			var under := before.get_pixelv(center)
+			var expected := Color.WHITE.lerp(under,0.18)
+			check(under.v<0.8 and absf(color.r-expected.r)<0.02 and absf(color.g-expected.g)<0.02
+					and absf(color.b-expected.b)<0.02,"Durchscheinender Lichtkern "+name)
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()

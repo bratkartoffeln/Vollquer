@@ -91,7 +91,7 @@ func repairs(drive: Drive) -> void:
 	var rails := level.guardrails
 	var probe := Flight.new()
 	probe.configure(drive.fleet.meshes[25].get_aabb(),level)
-	check(rails.repairs.size()==2*[0,4,2,11,1,6,3][drive.index],"Ergänzte Randstücke "+str(drive.index))
+	check(rails.repairs.size()==2*[1,4,2,11,1,6,3][drive.index],"Ergänzte Randstücke "+str(drive.index))
 	if OS.is_debug_build():
 		var active := rails._active_edges(level.surface_grid,level.reflected)
 		var points := active.size()+rails.repairs.size()

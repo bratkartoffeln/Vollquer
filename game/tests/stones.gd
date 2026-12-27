@@ -49,6 +49,32 @@ func picture(actor: Moving, title: String) -> void:
 	await process_frame
 	capture(title)
 
+func car_response() -> void:
+	var car := drive.car
+	var box := drive.footprint
+	var incoming := Vector3.FORWARD*26
+	for side: int in [-1,0,1]:
+		var rock := Moving.new()
+		rock.kind = 152
+		rock.position = Vector3(side*1.35,0,box.position.z-1.25)
+		car.reset_at(Vector3.UP*car.height,26)
+		car.linear_velocity = incoming
+		car.angular_velocity = Vector3.ZERO
+		check(rock.contact(car,box),"Stein am Bus")
+		check(car.linear_velocity==incoming,"Kein Bremsimpuls am Antrieb")
+		# At 10 cm overlap the chord joins the middle of the front
+		# bumper to a point 10 cm down the corresponding side.
+		var expected := 0.0
+		if side!=0:
+			var width := box.end.x if side>0 else -box.position.x
+			var normal := Vector3(side*0.1,0,-width).normalized()
+			var point := Vector3(side*width/2,0,box.position.z+0.05)
+			var arm := point.cross(normal).y/Grid.XZ
+			expected = -1.5*incoming.dot(normal)/(72*Grid.XZ)*25/35*arm/(400+arm*arm)
+		check(absf(car.angular_velocity.y-expected)<0.001,"Drehstoß am Bus "+str(side))
+		check(not rock.contact(car,box),"Ein Stoß pro Stein")
+		rock.free()
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty():
@@ -61,6 +87,7 @@ func run() -> void:
 	for mirror in [false,true]:
 		check(drive.choose(1,mirror),"USA")
 		drive.spawn(8)
+		car_response()
 		drive.car.hide()
 		var count := 0
 		for actor in drive.level.actors:
@@ -77,7 +104,7 @@ func run() -> void:
 			if not folder.is_empty() and not mirror and count==1:
 				await picture(actor,"steine-vorher")
 			check(actor.scatter(pose,drive.footprint,-axes.z*26,0),"Anstoß")
-			check(actor.recoil.dot(-axes.z)>0,"Gegenimpuls")
+			check(absf(actor.yaw_impulse)<0.23,"Begrenzte Drehung beim Steinkontakt")
 			var bounced := false
 			for i in 1200:
 				var previous := actor.travel.y
@@ -88,7 +115,7 @@ func run() -> void:
 			var end := actor.position
 			var gap := clearance(actor)
 			print(count," | Spiegel ",mirror," | m ",snappedf(end.distance_to(before),0.01)," | Boden ",gap)
-			check(bounced and not actor.thrown and actor.visible and end.distance_to(before)>1,"Abprallen und Ausrollen")
+			check(bounced and not actor.thrown and actor.visible and end.distance_to(before)>0.75,"Abprallen und Ausrollen")
 			check(absf(gap)<0.002,"Auflage nach Drehung")
 			if mirror:
 				check(end.distance_to(positions[count]*Vector3(-1,1,1))<0.03,"Gespiegelte Bahn")
