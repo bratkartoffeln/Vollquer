@@ -45,6 +45,19 @@ func replay(drive: Drive, rows: Array) -> void:
 		worst = worst.max(error)
 		check(error[error.max_axis_index()]<0.002,"Abweichung %s bei %s" % [error,at])
 		check(not rails.strike(at,heading,probe.corners,kg,hit.velocity,hit.spin,kmh),"Kein zweiter Impuls")
+		# Replay the same movement as the even step of a crest flight.
+		# The road flag and the footprint must both survive to impact.
+		probe.hill_ground = prior.y
+		probe.next_footprint_kmh = kmh
+		probe.start(heading+row[6]*2*Flight.STEP,-row[6],0,0,true)
+		probe.sample_landing(prior,incoming/Impact.TRAVEL,0,0)
+		check(is_equal_approx(probe.landing_kmh,kmh),"Letzte Messbreite beim Abheben")
+		probe.prior_kmh = kmh
+		probe.sample_landing(prior,incoming/Impact.TRAVEL,Flight.STEP,0)
+		var airborne := probe.hill_rail(drive.level,prior,at,incoming/Impact.TRAVEL,
+				2*Flight.STEP,kg,Flight.STEP)
+		check(airborne and airborne.velocity.distance_to(hit.velocity)<0.002 and absf(airborne.spin-hit.spin)<0.002,
+				"Leitplanke im zweiten Flugschritt "+str(at))
 		# At 120 Hz the second frame extends 1/360 s beyond contact.
 		probe.reset()
 		probe.rail_kmh = kmh
