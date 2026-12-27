@@ -202,6 +202,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.110 · Dampf und Effektgrößen](reports/0.0.110/README.md) übernimmt die Größenberechnung der Windows-Fassung für Dampf, Rauch, Nitrosterne, Leuchten und Explosionsbilder. Bei drei Vergleichsaufnahmen des Geysirs wich die sichtbare Breite um höchstens einen Pixel ab.
 
+[0.0.111 · Steigungen und Landungen am Gegenhang](reports/0.0.111/README.md) berücksichtigt die Längs- und Querneigung bei der Fahrt auf gewöhnlichen Straßen. Spieler und Gegner können nach einer Kuppe schon im Steigflug wieder aufsetzen. In Brasilien entfiel dadurch eine fehlerhafte Rücksetzung.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

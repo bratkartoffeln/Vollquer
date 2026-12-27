@@ -40,6 +40,23 @@ func replay(source: Handling, path: String) -> void:
 	print(path.get_file()," | Haftung ",count," / ",rows.size())
 	check(count>0 and count==rows.size(),"Vergleich mit der Windows-Fassung")
 
+# At 120 Hz the second 72 Hz tyre sample lies between ticks 1 and 2.
+# Compare the four heights to a direct sample on the same trajectory.
+func timing(motor: Handling, flight: Flight) -> void:
+	var road := Vector3(25.272208,5.35,94.81604)
+	var yaw := 1.5*PI-2.0995869
+	var delta := Vector3(-0.18604,0.042,0.31307)
+	motor.reset()
+	flight.tyres(motor,road,yaw,28,Flight.STEP)
+	flight.tyres(motor,road+delta,yaw+0.01,27,Flight.STEP)
+	var expected := flight.elevations.duplicate()
+	motor.reset()
+	for tick in 3:
+		var step := tick*0.6
+		flight.tyres(motor,road+delta*step,yaw+step*0.01,28-step,1.0/120)
+	for i in 4:
+		check(absf(flight.elevations[i]-expected[i])<0.00001,"Gleiche Bodenhöhe bei 72 und 120 Hz")
+
 func snow(drive: Drive) -> void:
 	drive.race.track = 4
 	drive.race.mode = drive.race.TRIAL
@@ -68,6 +85,7 @@ func run() -> void:
 		printerr("Kanada, Profi-Feld oder Haftungstabelle fehlt")
 		quit(1)
 		return
+	timing(motor,drive.car.flight)
 	# Canada, mixed road on opposite axles and along one side.
 	sample(motor,drive.car.flight,Vector3(26131.07557,168.26543,22632.36445),
 			3.34559887,1.02139821,[0,0,1,1],5.1,6.63)

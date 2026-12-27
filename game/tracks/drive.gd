@@ -647,7 +647,8 @@ func _advance_flight(dt: float) -> void:
 			_missed("Sprung verfehlt" if lower else "Am Felsen abgestürzt")
 			return
 	var road := car.flight.landing_road(get_world_3d().direct_space_state,previous,bottom,elapsed_time)
-	if vertical<=0 and road and (
+	var caught := jump==Flight.CREST and car.handling and car.flight.uphill_contact(bottom.y,elapsed_time)
+	if (vertical<=0 or caught) and road and (
 			not car.handling or level.deck_at(road.position)==20 or
 			Flight.supported(get_world_3d().direct_space_state,road.position,yaw,car.wheels)):
 		# A lower road (20..29) is drivable from below. Falling onto it

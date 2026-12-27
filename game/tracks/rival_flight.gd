@@ -116,7 +116,7 @@ func _advance_flight(level: Level, node: Node3D, dt: float) -> int:
 			if crossing_point.is_finite():
 				node.position = crossing_point
 			return MISSED
-	if rising:
+	if rising and not uphill_contact(node.position.y,elapsed):
 		return FLYING
 	var road := landing_road(space,prior,node.position,elapsed)
 	if road:

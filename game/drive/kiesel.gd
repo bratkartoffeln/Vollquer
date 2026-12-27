@@ -439,6 +439,7 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 		road_grip /= contacts
 		surface_mean /= contacts
 	if contacts < 2:
+		flight.previous_road = Vector3.INF
 		flight.bounce_time = -1
 		# The road alignment is a suspension correction, not free spin
 		# to carry through a gap when the last supported axle lifts.
@@ -539,6 +540,8 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	# motion() ignores drive while locked, preserving pull for release.
 	var throttle := 0.0 if handbrake else gas
 	var turbo := systems.classic_turbo if systems.boosting else null
+	var prior_pull := handling.pull
+	var to_sample := (1-handling.phase)/Handling.Turbo.RATE
 	var drive := handling.advance(dt,speed,throttle,global_basis.y.y>0,turbo,backward_slide)*systems.factor(0)
 	gear = handling.gear
 	shift_left = handling.requests
@@ -547,14 +550,21 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	update_skid(dt,speed,velocity.dot(forward.cross(Vector3.UP)),not locked and drive>=traction and drive>0,
 			(locked and speed>2) or (gas>0 and backward_slide) or (handbrake and speed< -2))
 	if throttle==0 and not systems.boosting:
-		drive = handling.pull*(0.7 if systems.tick<systems.wind_until else 1.0)
+		# The 36 Hz motor can switch from propulsion to coasting partway
+		# through a Jolt step. Apply drag only for the remaining fraction.
+		drive = handling.pull
+		if prior_pull>0 and to_sample<=dt+1e-8:
+			drive = lerpf(drive,prior_pull,minf(1,to_sample/dt))
+		if systems.tick<systems.wind_until:
+			drive *= 0.7
 	var launched := velocity+forward*handling.launch_kick
 	var motor_dt := minf(dt,flight.STEP-flight.phase) if on_ramp and flight.released else dt
 	var target := handling.motion(motor_dt,launched,forward,angular_velocity.y,drive,traction,
 			locked,surface_mean,systems.factor(2))
 	apply_torque(Vector3.UP*inertia.y*(target.y-angular_velocity.y)/dt)
-	# 0x40e98c projects both axes after yaw, with or without throttle.
-	if on_ramp:
+	# 0x40e98c projects the travel after yaw on every slope. Keep the
+	# unprojected speed for the next motor step in _integrate_forces.
+	if handling.grade!=Vector2.ZERO:
 		road_projection = flight.projection(forward.rotated(Vector3.UP,target.y*motor_dt),handling.grade)
 		target *= road_projection
 	target.y = 0
