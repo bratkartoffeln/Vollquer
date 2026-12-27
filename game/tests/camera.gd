@@ -238,7 +238,17 @@ func routes() -> void:
 			for page in 3:
 				drive.camera.results(grid,level,grid.origin.y,views,page)
 				check(drive.camera.transform.is_finite(),"Zielansicht %d auf Strecke %d" % [page,i])
-				if page==0:
+				if views.size()==105:
+					var j := (3*i+page)*5
+					var side := -1.0 if mirror else 1.0
+					var cam := drive.camera
+					var eye: Vector3 = cam.position-cam.basis.z*(Chase.DEPTH[cam.resolution]*Chase.UNIT)
+					var point: Vector3 = cam.terrain.affine_inverse()*eye
+					var expected := Vector2((views[j]-25600)*side,views[j+2]-25600)*Chase.UNIT
+					check(Vector2(point.x,point.z).distance_to(expected)<0.001,"Original-Standort %d/%d" % [i,page])
+					var angles := Vector3(-views[j+3],(views[j+4]-PI)*side,0)
+					check(cam.basis.is_equal_approx(Basis.from_euler(angles)),"Original-Blickwinkel %d/%d" % [i,page])
+				elif page==0:
 					check(drive.camera.is_position_in_frustum(grid.origin),"Ziel im Bild auf Strecke %d" % i)
 			var marked := 0
 			for c in level.camera_codes:

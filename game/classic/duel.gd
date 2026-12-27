@@ -258,10 +258,18 @@ func _show_results() -> void:
 	_quiet(players[1])
 
 func _draw_results() -> void:
-	board.draw(results)
+	if not players.is_empty() and not players[0].race.table_hidden:
+		board.draw(results)
+
+func _result_input(event: InputEvent) -> bool:
+	if results.visible and event is InputEventKey and players[0].race.result_key(Race.result_code(event)):
+		results.queue_redraw()
+		return true
+	return false
 
 func _advance_cup() -> void:
 	var race := players[0].race
+	race.advance_results()
 	match page:
 		Race.TIMES:
 			race._score_cup()
@@ -340,7 +348,7 @@ func _input(event: InputEvent) -> void:
 			players[index].preferences.shift_down = event.pressed
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_echo() or not event.is_pressed():
+	if event.is_echo() or not event.is_pressed() or _result_input(event):
 		return
 	var key: Key = KEY_NONE
 	if event is InputEventKey:

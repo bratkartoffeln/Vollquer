@@ -195,6 +195,32 @@ func run() -> void:
 	var rival := field.cars[4]
 	check((drive.camera.position-rival.position).dot(-rival.basis.z)>0,"Kamera vor dem Wagen")
 	check(drive.camera.basis.z.dot(-rival.basis.z)>0.5,"Blick gegen die Fahrtrichtung")
+	var key_event := InputEventKey.new()
+	key_event.pressed = true
+	key_event.physical_keycode = KEY_QUOTELEFT
+	drive._unhandled_input(key_event)
+	drive._process(0)
+	check(race.table_hidden and drive.hud.panel.show_points and not race.show_table(),"Tabelle mit physischer Taste aus")
+	check(drive.hud.focused==4,"Markierung bleibt ohne Tabelle")
+	key_event.echo = true
+	drive._unhandled_input(key_event)
+	check(race.table_hidden,"Keine Tastenwiederholung")
+	key_event.echo = false
+	key_event.keycode = KEY_TAB
+	key_event.physical_keycode = KEY_TAB
+	for view in 3:
+		drive._unhandled_input(key_event)
+		race._update_focus()
+		drive._process(0)
+		check(race.result_camera==view and race.focus<0 and drive.hud.focused<0,"Feste Kamera %d" % view)
+		check(race.table_hidden and race.cup_page==Race.TIMES,"Ansicht unabhängig von der Tabelle")
+		await snap("fest%d"%view)
+	drive._unhandled_input(key_event)
+	drive._process(0)
+	check(race.focus==4 and drive.hud.focused==4,"Zurück zum fahrenden Wagen")
+	race.input_key(KEY_ASCIICIRCUM)
+	drive._process(0)
+	check(not race.table_hidden and not drive.hud.panel.show_points and race.show_table(),"Tabelle wieder da")
 	# Let the AI actually drive while the player's clock stays stopped.
 	var before := rival.position
 	for tick in 720:
@@ -223,7 +249,12 @@ func run() -> void:
 		for pair in fx.motors:
 			check(pair.settings.y==0 and pair.settings.w==0,"Motoren in der Übersicht stumm")
 	check(board.reveal(5)==320 and field.order==[2,1,3,5,0,4],"Vollständige Wertung")
+	for view in [1,2,0]:
+		race.input_key(KEY_TAB)
+		check(race.result_camera==view and race.focus<0,"Ohne Fahrer nur drei Ansichten")
+	race.input_key(KEY_QUOTELEFT)
 	race.input_key(KEY_J)
+	check(not race.table_hidden and race.result_camera==Race.FOLLOW,"Neustart setzt Zielansicht zurück")
 	check(race.focus<0 and race.state==Race.GRID,"Neustart")
 	race.mode = Race.CUP
 	race.start()
@@ -288,8 +319,12 @@ func run() -> void:
 	check(not second.finish_brake(0,1.2) and second.finish_brake(0,1.21),
 		"Zweite Ansicht nutzt Platz drei im gemeinsamen Feld")
 	await snap("zeiten")
+	race.input_key(KEY_TAB)
+	race.input_key(KEY_ASCIICIRCUM)
+	check(race.cup_page==Race.TIMES and race.fixed_camera()==1,"Tab vergibt keine Punkte")
 	race.input_key(KEY_ENTER)
 	drive._process(0)
+	check(not race.table_hidden and race.fixed_camera()==2,"Punkteseite schaltet weiter")
 	check(board.scores==race.heat and board.ranking.is_empty(),"Streckenpunkte")
 	await snap("streckenpunkte")
 	race.input_key(KEY_ENTER)

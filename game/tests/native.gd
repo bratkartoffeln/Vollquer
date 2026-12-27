@@ -174,6 +174,13 @@ func duel() -> void:
 	check(pair.results.visible and pair.views[0].size==Vector2i(1280,720) and not pair.views[1].get_parent().visible,"Gemeinsame Zielkamera")
 	var watched := first.race.focus
 	check(watched>=2 and watched==first.race.next_racer(),"Kamera folgt nachkommendem Gegner")
+	duel_key(pair,KEY_ASCIICIRCUM)
+	duel_key(pair,KEY_TAB)
+	check(pair.results.visible and first.race.table_hidden and first.race.focus<0,"Duell ohne Ergebnistafel")
+	for i in 3:
+		duel_key(pair,KEY_TAB)
+	duel_key(pair,KEY_ASCIICIRCUM)
+	check(first.race.focus==watched and not first.race.table_hidden,"Duell zurück zur Verfolgung")
 	if watched>=2:
 		if first.fx:
 			await process_frame

@@ -61,7 +61,7 @@ func _input(_event: InputEvent) -> void:
 	pass # Each computer uses its own single-player bindings.
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_pressed() or event.is_echo():
+	if not event.is_pressed() or event.is_echo() or _result_input(event):
 		return
 	var accept := event.is_action_pressed("ui_accept")
 	if event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel") or (results.visible and accept):

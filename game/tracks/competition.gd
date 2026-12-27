@@ -59,7 +59,15 @@ var ghost: Node3D
 var last_lap := 0.0
 var lap_times := PackedFloat64Array()
 var finish_age := 0.0
-var focus := -1
+# Keep tracking the next finisher while a fixed camera is selected.
+# LAN transmits the automatic target, independent of each screen.
+const FOLLOW := 3
+var result_camera := FOLLOW
+var table_hidden := false
+var auto_focus := -1
+var focus: int:
+	get: return auto_focus if result_camera==FOLLOW else -1
+	set(value): auto_focus = value
 var cup_scored := false
 var cup_page := TIMES
 var retries := RETRIES
@@ -170,6 +178,34 @@ func resume_race() -> void:
 	host.car.linear_velocity = held_velocity
 	host.car.angular_velocity = held_spin
 
+# Scan code 0x29 is the physical key left of 1 (German dead key ^).
+static func result_code(event: InputEventKey) -> Key:
+	return KEY_ASCIICIRCUM if event.physical_keycode==KEY_QUOTELEFT else event.keycode
+
+func fixed_camera() -> int:
+	return 0 if result_camera==FOLLOW else result_camera
+
+func next_camera() -> void:
+	# 0x4214e1 cycles 0..3. 0x437306 falls back to the first fixed
+	# view when the follow camera no longer has a driver.
+	if result_camera==FOLLOW and auto_focus<=0:
+		result_camera = 0
+	result_camera = (result_camera+1) % 4
+	if result_camera==FOLLOW and auto_focus<=0:
+		result_camera = 0
+
+func result_key(code: Key) -> bool:
+	if not standings() or cup_page==DUEL_FINAL or close_age>=0:
+		return false
+	if code==KEY_TAB:
+		next_camera()
+	elif code in [KEY_ASCIICIRCUM,KEY_QUOTELEFT]:
+		table_hidden = not table_hidden
+	else:
+		return false
+	queue_redraw()
+	return true
+
 func input_key(code: Key) -> bool:
 	if close_age>=0:
 		return true
@@ -192,6 +228,8 @@ func input_key(code: Key) -> bool:
 		elif code in [KEY_LEFT,KEY_RIGHT]:
 			select(1 if code == KEY_RIGHT else -1)
 	elif state == RESULTS:
+		if result_key(code):
+			return true
 		if retry_menu() and retries>0 and code in [KEY_UP,KEY_DOWN]:
 			quit_selected = not quit_selected
 		elif mode==CUP and code==KEY_ENTER:
@@ -246,6 +284,8 @@ func start(first_frame_ms := -1) -> void:
 	if mode==CUP:
 		track = cup_track(cup_round)
 	focus = -1
+	result_camera = FOLLOW
+	table_hidden = false
 	cup_scored = false
 	cup_page = TIMES
 	quit_selected = false
@@ -423,6 +463,8 @@ func standings() -> bool:
 	return results_view() and (mode!=CUP or cup_page!=REVIEW)
 
 func show_table() -> bool:
+	if standings() and table_hidden:
+		return false
 	if celebration():
 		return host.hud.panel.paint!=null and host.hud.panel.board.ceremony.trophies!=null
 	if retry_menu():
@@ -465,11 +507,11 @@ func _pursuit_focus(dt: float) -> void:
 		focus_delay = 0
 		return
 	var target: int = field.order.back()
-	if focus==target:
+	if auto_focus==target:
 		focus_delay = 0
 		return
 	focus_delay += dt
-	if not field.order.has(focus) or focus_delay>=21.0/36-1e-8:
+	if not field.order.has(auto_focus) or focus_delay>=21.0/36-1e-8:
 		focus = target
 		focus_delay = 0
 
@@ -482,8 +524,8 @@ func _update_focus() -> void:
 		return
 	# The board and points update immediately. Hold the watched driver
 	# for two seconds even if another car crosses during that interval.
-	if focus>0:
-		var crossed := field.finish_times[focus]
+	if auto_focus>0:
+		var crossed := field.finish_times[auto_focus]
 		if crossed<0 or field.race_clock-crossed<FINISH_SECONDS-1e-8:
 			return
 	focus = target
@@ -569,7 +611,13 @@ func _complete_series() -> void:
 		config.set_value("cup","selected",next)
 	config.save(save_path)
 
+func advance_results() -> void:
+	table_hidden = false
+	if cup_page in [TIMES,HEAT]:
+		next_camera()
+
 func _advance_cup() -> void:
+	advance_results()
 	match cup_page:
 		TIMES:
 			# Enter accepts the running order for unplaced rivals (0x42142e).
@@ -798,7 +846,7 @@ func _draw() -> void:
 		if close_age>=0:
 			_close_picture()
 			return
-		if show_finish() or show_table():
+		if show_finish() or show_table() or (standings() and table_hidden):
 			return
 		if mode==CUP and cup_page!=TIMES:
 			_cup_table()

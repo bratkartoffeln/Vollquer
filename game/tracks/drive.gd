@@ -438,8 +438,10 @@ func restore(after_crash := false) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if seat or event.is_echo():
 		return
-	if event is InputEventKey and event.pressed and race.input_key(event.keycode):
-		return
+	if event is InputEventKey and event.pressed:
+		var code: Key = Competition.result_code(event) if race.state==Competition.RESULTS else event.keycode
+		if race.input_key(code):
+			return
 	if event.is_action_pressed("pause") or (event is InputEventKey and event.pressed and event.keycode in [KEY_8,KEY_ESCAPE]):
 		get_tree().set_meta("back_to_menu",true)
 		get_tree().change_scene_to_file("res://scenes/start.tscn")
@@ -1503,7 +1505,7 @@ func _process(dt: float) -> void:
 	elif race.results_view() and not race.celebration():
 		var data := hud.panel.instruments
 		camera.results(race.finish_grid,level,car.position.y-car.height,
-			data.cameras if data else PackedFloat32Array(),mini(race.cup_page,Competition.TOTAL))
+			data.cameras if data else PackedFloat32Array(),race.fixed_camera())
 	elif not overview and model>=3:
 		camera.present(car.get_global_transform_interpolated().origin-Vector3.UP*car.height,
 			not race.celebration() and (preferences.rear(seat==0) if preferences else not seat and Input.is_action_pressed("look_back")),
@@ -1609,7 +1611,8 @@ func _process(dt: float) -> void:
 		panel.timer = race.time if hud.racing else level.clock
 		panel.lap_time = race.time-race.lap_start if hud.racing else level.clock
 		panel.completed_times = race.lap_times if hud.racing else PackedFloat64Array()
-		panel.show_points = race.close_age>=0 or (race.results_view() and race.cup_page==Competition.REVIEW and not race.show_table())
+		panel.show_points = race.close_age>=0 or (race.standings() and race.table_hidden) \
+				or (race.results_view() and race.cup_page==Competition.REVIEW and not race.show_table())
 		panel.finished = race.state==Competition.RESULTS and race.mode!=Competition.PURSUIT
 		panel.award_scale = race.award_scale()
 		if race.records and not panel.notices:
