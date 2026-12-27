@@ -47,6 +47,8 @@ var next_footprint_kmh := NAN
 var rail_side := 0 # Same bit order as the two rear probes.
 var landing_step := 0
 var landing_mean := NAN
+var rear_over_gap := false
+var over_water := false
 var landing_compact := false
 var landed_on_grid := false
 var landing_remainder := -1.0
@@ -189,6 +191,8 @@ func reset(keep_section := false) -> void:
 	crossing_point = Vector3.INF
 	exit_point = Vector3.INF
 	landing_gap = 0.0
+	rear_over_gap = false
+	over_water = false
 	landed_on_grid = false
 	landing_remainder = -1.0
 	bounce_time = -1
@@ -495,6 +499,8 @@ func sample_landing(at: Vector3, velocity: Vector3, elapsed: float, drop: float)
 	crossing_point = Vector3.INF
 	exit_point = Vector3.INF
 	landing_mean = NAN
+	rear_over_gap = false
+	over_water = false
 	landing_origin_y = at.y
 	if corners.size()!=4:
 		return
@@ -503,6 +509,15 @@ func sample_landing(at: Vector3, velocity: Vector3, elapsed: float, drop: float)
 	upper = deck
 	landing_rail_contact = rail_contact
 	if deck and _sample_crossing(at,prior,drop+GRAVITY*roundf(elapsed/STEP)):
+		return
+	# All four probes over the same hazard. Resolve the height before
+	# horizontal travel, then classify rock or water (0x423b90, 0x423c65).
+	if deck and codes[0] in [110,131] and codes.count(codes[0])==4:
+		var down := drop+GRAVITY*(roundf(elapsed/STEP)+1)
+		var surface := (elevations[0]+elevations[1]+elevations[2]+elevations[3])*0.25
+		over_water = codes[0]==131
+		if down>0 and at.y-down*UNIT<surface:
+			crossing_point = Vector3(at.x,surface,at.z)
 		return
 	# A cliff without a lower road has no crossing history. The last
 	# landing probe already sampled this position, including extrapolated
@@ -513,6 +528,10 @@ func sample_landing(at: Vector3, velocity: Vector3, elapsed: float, drop: float)
 		if down>0 and at.y-down*UNIT<ground:
 			crossing_point = Vector3(at.x,ground,at.z)
 			return
+		# The centre can already intersect the bank while the two
+		# rear probes still see rock. Keep the pre-motion result even
+		# when the end-of-step probe has just cleared the lip.
+		rear_over_gap = true
 	var total := 0.0
 	for i in 4:
 		# Keep the separate crossing, rock and missing-road checks at gaps.
@@ -615,7 +634,7 @@ func landing_road(space: PhysicsDirectSpaceState3D, prior: Vector3, at: Vector3,
 	landed_on_grid = false
 	# Wait for the next grid sample when a rear corner still lies
 	# below the lip. The centre ray alone can already hit the road.
-	if crossing_point.is_finite() or (exit_point.is_finite() and (rocks & 3)!=0):
+	if rear_over_gap or crossing_point.is_finite() or (exit_point.is_finite() and (rocks & 3)!=0):
 		return {}
 	var top := Vector3(at.x,prior.y+STEP_UP,at.z)
 	var bottom := at

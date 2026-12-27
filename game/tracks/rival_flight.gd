@@ -106,7 +106,8 @@ func _advance_flight(level: Level, node: Node3D, dt: float) -> int:
 			clear_lip = clears_lip(level,node.position,node.basis,axle.position.z,velocity.length()*3.6)
 		var bank := code==110 and not wall and not crossing_point.is_finite()
 		var defer_rock := code==110 and ground_before_wall(drop,elapsed)
-		if not defer_rock and ((wall and not clear_lip) or (not rising and (code==131 or bank))):
+		var water := code==131 and not over_water
+		if not defer_rock and ((wall and not clear_lip) or (not rising and (water or bank))):
 			node.position = face.position
 			return WATER if code==131 else MISSED
 	if jump!=CREST:
@@ -123,6 +124,8 @@ func _advance_flight(level: Level, node: Node3D, dt: float) -> int:
 		if missed_landing(space,at,heading,velocity.length(),tick,drop+GRAVITY*tick,level.landings[jump].y):
 			if crossing_point.is_finite():
 				node.position = crossing_point
+				if over_water:
+					return WATER
 			return MISSED
 	if rising and not uphill_contact(node.position.y,elapsed):
 		return FLYING

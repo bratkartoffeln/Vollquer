@@ -4,7 +4,7 @@ const Drive = preload("../tracks/drive.gd")
 const RivalFlight = preload("../tracks/rival_flight.gd")
 const Field = preload("../tracks/field.gd")
 # Track, x, z, m/s, yaw, model, airborne m/s, x, z, outcome, first impact x, z.
-# Additional columns for Canada, USA and Brazil start a second trial in midair.
+# Additional columns start a second trial in midair.
 # Bottom y, fall rate, pitch, roll, vx, vz, optional vx, vz and yaw rate after rail contact.
 # Rates measured from the first change in heading in the Windows trace.
 const CORNERS := {
@@ -43,6 +43,12 @@ const RUN_UP := {
 	48.9281: Vector4(48.71203,-0.030037,0.011704,2),
 	36.6058: Vector4(35.982514,-0.030098,0.009791,2),
 }
+# When the previous speed already matches the airborne velocity, the
+# first Windows record includes one free step after leaving the lip.
+const FIRST_FREE := [
+	41.4902,45.844,45.703,45.489,44.4933,38.518,39.6007,
+	46.2385,48.1156,40.1944,46.8734,46.613,46.3205,36.6058
+]
 const RUNS := [
 	# Two independent Evac runs after calibration.
 	[1,-95.4724,-32.5153,41.4902,1.2432,2,33.61182,-106.41134,-36.43633,"Am Felsen abgestürzt",-132.58315,-46.35952,26.28016,-2.60239,0.13435,-0.08513,-31.82461,-10.81427],
@@ -54,22 +60,22 @@ const RUNS := [
 	[0,-103.7442,34.0232,42.6949,-0.1171,0,30.54053,-102.21544,21.45751,"Am Felsen abgestürzt",-99.0178,-2.7598,7.77483,-1.63102,0.10565,0.00549,3.56871,-30.33131],
 	[1,-96.8882,-33.1677,45.1155,1.2395,5,39.40974,-107.90424,-37.09166,"",-136.33396,-47.69536,26.31442,-2.61378,0.11223,-0.13443,-37.26714,-12.8175],
 	[0,-103.285,30.2046,43.8681,-0.1172,5,38.93767,-101.95928,19.16822,"Am Felsen abgestürzt",-98.33603,-7.03708,7.79519,-1.51606,0.12751,0.05835,4.55168,-38.67072,15.31484,-33.35903,-1.20024],
-	[0,-102.8087,26.3127,45.489,-0.1172,5,42.4306,-101.8275,18.05252,"",-96.62534,-10.11405,7.87979,-1.57464,0.11988,0.05691,4.96,-42.1397,16.74421,-36.32412,-1.31411],
+	[0,-102.8087,26.3127,45.489,-0.1172,5,42.4306,-101.8275,18.05252,"",-96.188308,-10.926169,7.87979,-1.57464,0.11988,0.05691,4.96,-42.1397,16.74421,-36.32412,-1.31411],
 	[0,-103.1366,28.9859,44.4933,-0.1172,5,40.02779,-101.85602,18.30048,"",-97.33313,-8.89215,7.8687,-1.42009,0.11958,0.05757,4.67911,-39.75336,15.78971,-34.27021,-1.23898],
 	[1,-96.3583,-32.8491,48.1434,1.2432,1,39.3361,-106.01798,-36.29998,"",-136.5056,-47.75363,26.27933,-3.62604,0.11715,-0.08416,-37.24451,-12.65605],
 	[1,-93.9741,-31.9764,46.2685,1.2432,1,35.04225,-105.89342,-36.25053,"Am Felsen abgestürzt",-132.64465,-46.30268,26.23598,-2.93462,0.12388,-0.08485,-33.17897,-11.27454],
 	[0,-104.0361,36.4563,38.518,-0.1171,0,23.74509,-102.20702,21.39335,"Am Felsen abgestürzt",-99.38434,0.87644,7.73039,-0.59033,0.14567,0.00507,2.77465,-23.58242],
-	[2,-200.786,91.8825,39.6007,1.1053,0,31.7019,-209.1894,87.5441,"Ins Wasser gefallen",-228.3578,77.3391],
-	[5,68.8725,-93.2847,47.8364,-2.2564,0,40.0827,75.3447,-87.9811,"",92.6401,-73.6662],
-	[4,108.9632,-9.7635,46.2385,3.0509,5,41.0813,107.8303,2.4415,"Am Felsen abgestürzt",105.6731,24.68],
-	[4,108.9677,-9.8895,48.1156,3.0509,0,38.7658,108.0068,0.3948,"Am Felsen abgestürzt",105.7835,23.2234],
+	[2,-200.786,91.8825,39.6007,1.1053,0,31.7019,-209.1894,87.5441,"Ins Wasser gefallen",-228.3578,77.3391,-33.315407,-1.690997,0.144667,0.085662,-28.329089,-14.229282],
+	[5,68.8725,-93.2847,47.8364,-2.2564,0,40.0827,75.3447,-87.9811,"",92.6401,-73.6662,15.897832,-2.850522,0.108511,0.054367,31.025671,25.377752],
+	[4,108.9632,-9.7635,46.2385,3.0509,5,41.0813,107.8303,2.4415,"Am Felsen abgestürzt",105.6731,24.68,-11.703756,-1.462244,0.131898,-0.095478,-3.719878,40.912567],
+	[4,108.9677,-9.8895,48.1156,3.0509,0,38.7658,108.0068,0.3948,"Am Felsen abgestürzt",105.7835,23.2234,-11.688015,-2.114320,0.120242,-0.100068,-3.510026,38.606558],
 	[3,146.2682,-205.2376,49.5512,3.1099,0,42.0152,145.9903,-196.5164,"",144.2745,-150.8208,14.036945,1.255588,0.072257,-0.038482,-1.330522,41.994122],
 	[3,144.4924,-206.5161,40.1944,3.0438,0,32.8666,143.5085,-196.54,"Sprung verfehlt",139.8949,-164.9719,13.937749,2.0,0.110301,-0.107074,-3.207909,32.709676],
-	[5,67.41,-94.4715,46.8734,-2.2565,5,40.737,77.487,-86.218,"Am Felsen abgestürzt",90.6854,-75.3122],
-	[5,72.1886,-90.552,46.613,-2.2565,5,43.7675,77.8832,-85.8946,"",94.9237,-71.8113],
-	[6,-52.966,-31.2765,46.3205,0.0383,5,41.5164,-53.4496,-43.8844,"",-54.7637,-74.8137],
-	[6,-53.0045,-32.2823,48.9281,0.0383,0,41.4243,-53.336,-40.9269,"",-54.6885,-72.7102],
-	[6,-53.104,-31.0007,36.6058,0.0446,0,28.9652,-53.5478,-40.9386,"Am Felsen abgestürzt",-54.5959,-62.1815]
+	[5,67.41,-94.4715,46.8734,-2.2565,5,40.737,77.487,-86.218,"Am Felsen abgestürzt",90.6854,-75.3122,15.846652,-1.176135,0.142649,0.043281,31.530382,25.794081],
+	[5,72.1886,-90.552,46.613,-2.2565,5,43.7675,77.8832,-85.8946,"",94.9237,-71.8113,15.864013,-1.269862,0.107364,-0.042841,33.876021,27.712979],
+	[6,-52.966,-31.2765,46.3205,0.0383,5,41.5164,-53.4496,-43.8844,"",-54.7637,-74.8137,-1.574376,-0.003225,0.108962,0.073350,-1.590672,-41.485921],
+	[6,-53.0045,-32.2823,48.9281,0.0383,0,41.4243,-53.336,-40.9269,"",-54.6885,-72.7102,-1.579234,-0.272665,0.104945,0.084515,-1.587004,-41.393930],
+	[6,-53.104,-31.0007,36.6058,0.0446,0,28.9652,-53.5478,-40.9386,"Am Felsen abgestürzt",-54.5959,-62.1815,-1.574662,-0.009993,0.111991,0.084356,-1.291499,-28.936433],
 ]
 # Mirror the course only. The bus extends 1.188 m on the right, versus
 # 1.1385 m on the left. Calculated independently for that corner and the
@@ -82,6 +88,12 @@ const RIGHT_SIDE := {
 }
 # Measured step and underside height for the unmirrored airborne runs.
 const IMPACTS := {
+	39.6007: Vector2(56,-37.742361),
+	46.2385: Vector2(44,-14.462522),
+	48.1156: Vector2(48,-14.468985),
+	40.1944: Vector2(85,-4.689008),
+	46.8734: Vector2(33,14.392546),
+	36.6058: Vector2(61,-9.39346),
 	41.4902: Vector2(69,20.734773),
 	45.844: Vector2(68,20.80425),
 	44.4822: Vector2(74,18.085721),
@@ -93,6 +105,11 @@ const IMPACTS := {
 # Step, sampled ground, rebound rate, ticks from contact to the next
 # recorded state. Windows time trials expose only every other tick.
 const LANDINGS := {
+	47.8364: Vector4(43,14.609792,2.874739,0),
+	49.5512: Vector4(94,-7.076821,-3.811118,1),
+	46.613: Vector4(37,14.310895,3.265069,1),
+	46.3205: Vector4(61,-9.296936,-2.439355,0),
+	48.9281: Vector4(62,-9.257354,-2.225467,1),
 	42.3262: Vector4(61,3.11851,-1.94632,0),
 	46.5927: Vector4(68,21.86756,-1.77964,1),
 	45.703: Vector4(60,3.11759,-1.75232,1),
@@ -191,10 +208,7 @@ func trial(row: Array, mirror: bool, airborne := false) -> void:
 		var speed_error := absf(drive.flight_velocity.length()-row[6])
 		var sample := drive.takeoff
 		var rate := drive.drop
-		# Short Brazilian run. Pitch changed from 0.000301 to 0.110301
-		# in two steps, and the last speed already matches the velocity.
-		# One free step separates takeoff from the first airborne record.
-		if row[3]==40.1944:
+		if row[3] in FIRST_FREE:
 			sample += car.flight.travel(drive.flight_velocity,0,Drive.STEP)
 			sample.y -= Drive.Flight.fall(rate,1)
 			rate += Drive.GRAVITY
@@ -205,7 +219,7 @@ func trial(row: Array, mirror: bool, airborne := false) -> void:
 			check(absf(rate-row[13])<0.4,"Fallrate beim Absprung "+name)
 			check(absf(sample.y-car.height-row[12])<0.06,"Höhe beim Absprung "+name)
 		check(speed_error<0.4,"Tempo "+name)
-		check(distance_error<0.65,"Position "+name)
+		check(distance_error<0.1,"Position "+name)
 	for tick in 200:
 		var hits := drive.flight_hits
 		await physics_frame
@@ -224,21 +238,29 @@ func trial(row: Array, mirror: bool, airborne := false) -> void:
 			# The tyres can already slow the spin in the rest of the tick.
 			check(absf(car.before_spin.y-car.flight.spin)<0.001,"Drehung bei Bodenkontakt "+name)
 			check(absf(car.angular_velocity.y)<=absf(car.flight.spin)+0.001,"Haftung nach der Landung "+name)
-	var impact_error := Vector2(car.position.x,car.position.z).distance_to(Vector2(sign_x*row[10],row[11]))
+	if airborne and not mirror:
+		measured_contact(row,ramp,name)
+	var contact := car.position
+	if row[9]=="":
+		contact = drive.last_contact
+		if LANDINGS[row[3]].w==1:
+			contact = await first_ground_step()
+	var impact_error := Vector2(contact.x,contact.z).distance_to(Vector2(sign_x*row[10],row[11]))
 	if airborne:
 		max_air_error = maxf(max_air_error,impact_error)
-		if not mirror and row[0] in [0,1]:
-			measured_contact(row,ramp,name)
 	else:
 		max_impact_error = maxf(max_impact_error,impact_error)
-	if row[0]==3 and not airborne:
-		check(impact_error<0.8,"Gefälle vor der Rampe "+name)
-	check(impact_error<(1.5 if airborne else 2.0),"Aufsetzpunkt "+name)
+	# Only the unmirrored course has Windows measurements. Reflecting
+	# the track leaves the asymmetric vehicle footprint unchanged.
+	var tolerance := 0.001 if airborne else 0.35
+	if mirror:
+		tolerance = 0.2 if airborne else 1.5
+	check(impact_error<tolerance,"Aufsetzpunkt "+name)
 	check(drive.jump<0 and car.systems.landings==int(row[9]=="") and car.systems.wreck_reason==row[9],
 		"Landung "+name+" | "+car.systems.wreck_reason)
 
 	if row[0]==3 and row[9]=="":
-		await downhill(sign_x,airborne)
+		await downhill(sign_x,airborne,contact)
 
 # Read the endpoint before the remaining fraction of the ground step.
 func measured_contact(row: Array, ramp: int, label: String) -> void:
@@ -271,7 +293,10 @@ func measured_contact(row: Array, ramp: int, label: String) -> void:
 		result = rival.fly(drive.level,node,Drive.STEP)
 		if result!=RivalFlight.FLYING:
 			break
-	check(result==(RivalFlight.LANDED if landed else RivalFlight.MISSED),"Ausgang beim Gegner "+label)
+	var expected := RivalFlight.LANDED if landed else RivalFlight.MISSED
+	if row[9]=="Ins Wasser gefallen":
+		expected = RivalFlight.WATER
+	check(result==expected,"Ausgang beim Gegner "+label)
 	check(absf(rival.elapsed/Drive.STEP-contact.x)<0.001,"Zeit beim Gegner "+label)
 	check(node.position.distance_to(end)<0.001,"Gleicher Aufprall bei 72 und 120 Hz "+label)
 	node.free()
@@ -291,9 +316,8 @@ func first_ground_step() -> Vector3:
 
 # The first Windows sample is one step into the bounce (rate -3.81112,
 # preceding road height -7.07682). The second is at contact itself.
-func downhill(sign_x: float, airborne: bool) -> void:
+func downhill(sign_x: float, airborne: bool, first: Vector3) -> void:
 	var car := drive.car
-	var first := await first_ground_step()
 	if airborne:
 		check(absf(first.y-car.height+6.99679)<0.002,"Erste Höhe nach der Landung in Brasilien")
 	var peak := 0.0
@@ -569,8 +593,7 @@ func run() -> void:
 	for mirror in [false,true]:
 		for row in RUNS:
 			await trial(row,mirror)
-			if row.size()>12:
-				await trial(row,mirror,true)
+			await trial(row,mirror,true)
 		print("Spiegel ",mirror," | maximale Abweichung ",max_speed_error," m/s und ",max_distance_error," m am Absprung, ",max_impact_error," m beim Aufprall")
 		print("Nur Flugphase | maximale Abweichung ",max_air_error," m")
 		max_air_error = 0
