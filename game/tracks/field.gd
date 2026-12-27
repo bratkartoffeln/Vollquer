@@ -256,7 +256,7 @@ static func speed_zone(level: Level, section: int) -> int:
 
 func navigate(i: int, level: Level) -> void:
 	var effect := effects[i]
-	var section := line.section(progress[i],effect.mask)
+	var section := line.steering_section(effect.flight.steering_slot,progress[i],effect.mask)
 	if section==effect.section:
 		return
 	effect.section = section
@@ -390,7 +390,7 @@ func _run_up(i: int, level: Level, prior: Vector3, dt: float) -> void:
 	if flight.jump>=0:
 		effects[i].yaw_offset = 0
 
-func _air_step(i: int, level: Level, dt: float) -> void:
+func _air_step(i: int, level: Level, dt: float, pursuit := false) -> void:
 	var node := cars[i]
 	var effect := effects[i]
 	var flight := effect.flight
@@ -404,6 +404,8 @@ func _air_step(i: int, level: Level, dt: float) -> void:
 		effect.spare_turbo.advance(dt,false,0.4)
 		effect.turbo = effect.spare_turbo.active
 	var outcome := flight.fly(level,node,dt)
+	if not racers.is_empty():
+		_observe(i,flight.road_slots,true,pursuit,true)
 	speed[i] = flight.velocity.length()
 	var direction := line.direction(progress[i],effect.mask).slide(Vector3.UP).normalized()
 	var step := (node.position-prior).dot(direction)
@@ -637,17 +639,17 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 			track_player(distance)
 		else:
 			progress[0] = distance
-			if not player_flight.is_finite() and time_left<STEP-1e-9:
-				_observe(0,car.flight.road_slots,false,pursuit)
+			if time_left<STEP-1e-9:
+				_observe(0,car.flight.road_slots,false,pursuit,player_flight.is_finite())
 	if cars.size()==1:
-		if not racers.is_empty() and car.visible and not player_flight.is_finite() and time_left>=STEP-1e-9:
-			_observe(0,car.flight.road_slots,true,pursuit)
+		if not racers.is_empty() and car.visible and time_left>=STEP-1e-9:
+			_observe(0,car.flight.road_slots,true,pursuit,player_flight.is_finite())
 		time_left = fposmod(time_left,STEP)
 		return player_flight
 	if first_cpu==2 and duel_car.visible:
 		progress[1] = line.project(duel_car.position,progress[1])
-		if not racers.is_empty() and not second_velocity.is_finite() and time_left<STEP-1e-9:
-			_observe(1,duel_car.flight.road_slots,false,pursuit)
+		if not racers.is_empty() and time_left<STEP-1e-9:
+			_observe(1,duel_car.flight.road_slots,false,pursuit,second_velocity.is_finite())
 	# A player can cross the finish line between two rival updates.
 	if time_left<STEP-1e-9 and car.visible:
 		_rank(pursuit)
@@ -685,10 +687,10 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 	var dt := STEP
 	var now := physics_ticks*STEP
 	var due := decisions(dt)
-	if not racers.is_empty() and car.visible and not player_flight.is_finite():
-		_observe(0,car.flight.road_slots,true,pursuit)
-	if first_cpu==2 and not racers.is_empty() and duel_car.visible and not second_velocity.is_finite():
-		_observe(1,duel_car.flight.road_slots,true,pursuit)
+	if not racers.is_empty() and car.visible:
+		_observe(0,car.flight.road_slots,true,pursuit,player_flight.is_finite())
+	if first_cpu==2 and not racers.is_empty() and duel_car.visible:
+		_observe(1,duel_car.flight.road_slots,true,pursuit,second_velocity.is_finite())
 	# Racing position changes during overtaking. Body updates still
 	# visit the original grid slots in order (0x42262f..0x4228f4).
 	for i in range(first_cpu,cars.size()):
@@ -739,7 +741,7 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 			continue
 		var flight := effect.flight
 		if flight.jump>=0:
-			_air_step(i,level,dt)
+			_air_step(i,level,dt,pursuit)
 			continue
 		# Section decisions resume after touchdown.
 		navigate(i,level)
@@ -802,9 +804,9 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 	_rank(pursuit)
 	return player_flight
 
-func _observe(i: int, probes: PackedInt32Array, tick: bool, pursuit: bool) -> void:
+func _observe(i: int, probes: PackedInt32Array, tick: bool, pursuit: bool, airborne := false) -> void:
 	var racer := racers[i]
-	racer.observe(probes,tick)
+	racer.observe(probes,tick,airborne)
 	if not pursuit and not racer.finished and racer.laps>=lap_limit:
 		placed += 1
 		racer.finished = placed

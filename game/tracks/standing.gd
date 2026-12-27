@@ -15,7 +15,7 @@ func _init(slots: int) -> void:
 
 # 0x424965 checks every corner before the two rear probes confirm the
 # next section at 0x425097. The front can cross while the rear still trails.
-func observe(probes: PackedInt32Array, tick: bool) -> void:
+func observe(probes: PackedInt32Array, tick: bool, airborne := false) -> void:
 	if finished or probes.size()!=4:
 		return
 	for slot in probes:
@@ -25,6 +25,10 @@ func observe(probes: PackedInt32Array, tick: bool) -> void:
 			laps += 1
 			quarters = 0
 		last_probe = slot
+	# 0x4250bc retains the grounded section while flying. The finish
+	# transition at 0x424965 has already run for every corner.
+	if airborne:
+		return
 	if probes[0]!=Grid.NO_SLOT and probes[0]==probes[1] and probes[0]!=section:
 		section = probes[0]
 		age = 0

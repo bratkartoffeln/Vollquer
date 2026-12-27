@@ -379,7 +379,7 @@ func show_finish() -> bool:
 	return data!=null and data.laurels!=null
 
 func rolling() -> bool:
-	return show_finish() and mode in [SINGLE,CUP,TRIAL] and not host.car.freeze
+	return show_finish() and mode in [SINGLE,CUP,TRIAL] and (host.jump>=0 or not host.car.freeze)
 
 func results_view() -> bool:
 	if duel:

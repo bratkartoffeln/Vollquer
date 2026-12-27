@@ -54,6 +54,7 @@ func setup(source: Handling, model: int, level: Level) -> void:
 # Follow the chosen arm through the common gate. Skip the empty slots in
 # the short column and continue on the main road after the merge.
 func bearings(level: Level, line: Line, section: int, mask: int) -> void:
+	mask = line.steering_mask(section,mask)
 	if section==cached_section and mask==cached_mask:
 		return
 	cached_section = section
