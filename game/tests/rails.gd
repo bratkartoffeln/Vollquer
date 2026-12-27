@@ -5,6 +5,7 @@ extends "res://tests/course.gd"
 const Drive = preload("../tracks/drive.gd")
 const Field = preload("../tracks/field.gd")
 const Flight = preload("../tracks/flight.gd")
+const RivalFlight = preload("../tracks/rival_flight.gd")
 const Impact = preload("../tracks/impact.gd")
 const ROWS := [
 	[0,5,1.05016311,4.91133179,0.80669009,-4.0012131,0.00003214,[12.21250223,1.95672751,-196.37848454],0.00830743,0.24986194,0.96003185,0.6108353,-0.20462098],
@@ -90,17 +91,39 @@ func repairs(drive: Drive) -> void:
 	probe.configure(drive.fleet.meshes[25].get_aabb(),level)
 	check(rails.repairs.size()==2*[0,0,2,8,0,3,3][drive.index],"Ergänzte Randstücke "+str(drive.index))
 	if OS.is_debug_build():
-		var points := rails.debug_edges.size()+rails.repairs.size()+rails.guides.size()
+		var active := rails._active_edges(level.surface_grid,level.reflected)
+		var points := active.size()+rails.repairs.size()
+		check(active.size()>rails.debug_edges.size()*0.9 and active.size()<rails.debug_edges.size(),
+				"Feste Kanten ohne offene Übergänge")
 		level.show_rails(true,drive.camera.terrain)
 		var display := level.debug_rails
-		check(display and display.visible and display.mesh.surface_get_array_len(0)==points*9,"Alle Kanten sichtbar")
+		check(display and display.visible and display.mesh.surface_get_array_len(0)==points*9,"Wirksame Kanten sichtbar")
+		level.show_footprint(Vector3.ZERO,0,probe.corners,110)
+		check((level.debug_footprint.transform*Vector3(-1,0,-1)).is_equal_approx(probe.corners[3]*1.5),
+				"Prüfrechteck bei 110 km/h")
+		if not rails.guides.is_empty():
+			check(not display.get_node("Guides").visible,"Keine Fanglinien am Boden")
+			level.show_rails(true,drive.camera.terrain,true)
+			check(display.get_node("Guides").visible,"Fanglinien im Sprung")
 		level.show_rails(false,Transform3D.IDENTITY)
 		check(not display.visible,"Anzeige ausgeschaltet")
+	var rival := RivalFlight.new()
+	rival.configure(drive.fleet.meshes[25].get_aabb(),level)
+	rival.mass = drive.car.mass
 	for k in rails.outward.size():
 		var a := rails.repairs[2*k]
 		var b := rails.repairs[2*k+1]
 		var normal := rails.outward[k]
 		var yaw := atan2(-normal.x,-normal.z)
+		var center := a.lerp(b,0.5)
+		var at_edge := center-normal*0.5
+		rival.reset()
+		rival.touchdown(center.y,18)
+		rival.rail_kmh = 36
+		rival.rail_contact = false
+		var rebound := rival.ground_rail(level,at_edge-normal*10*Flight.STEP,at_edge,yaw+PI/3,
+				normal*10,0,5,Flight.STEP)
+		check(rebound and rebound.velocity.dot(normal)<10,"KI beim Rücksprung an "+str(center))
 		for speed: float in [10.0,55.0]:
 			var velocity := normal*speed
 			for t in [0.15,0.5,0.85]:

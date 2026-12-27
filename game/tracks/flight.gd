@@ -257,7 +257,7 @@ func measure(at: Vector3, heading: float, scale: float, track_rear := false, sup
 			# corner sees a lower road and the other sees its cliff. The
 			# probe order must not turn that cliff into a mirrored rail.
 			var leaving_deck := i>=2 and codes[0]>=10 and codes[0]<20 and codes[1]>=10 and codes[1]<20
-			if code==80 or code==90 or (not upper and not leaving_deck and code in [110,131]):
+			if Level.SurfaceGrid.blocks_car(code,upper or leaving_deck):
 				rail_contact = true
 		# 0x425097 and 0x426f91 check the full footprint. A smaller
 		# suspension pass must not turn a cliff into a new steering gate.

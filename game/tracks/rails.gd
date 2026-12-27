@@ -2,6 +2,7 @@ extends RefCounted
 ## Runtime index of the lower edges of the imported guardrail quads.
 const Impact = preload("impact.gd")
 const CELL := 12.0
+const HEIGHT := 1.4
 var map_origin := Vector3(-1152,0,-1152) # 25600 map units along each axis.
 var cells := {}
 var endpoints := {}
@@ -37,7 +38,7 @@ func bridge_edges(groups: Dictionary) -> void:
 					guides.append(a)
 					guides.append(b)
 
-func add(a: Vector3, b: Vector3, repair := false) -> void:
+func add(a: Vector3, b: Vector3, repair := -1) -> void:
 	var start := Vector2i(floori(minf(a.x,b.x)/CELL),floori(minf(a.z,b.z)/CELL))
 	var end := Vector2i(floori(maxf(a.x,b.x)/CELL),floori(maxf(a.z,b.z)/CELL))
 	# Record every segment once per nearby cell, so a car spanning a cell
@@ -47,8 +48,10 @@ func add(a: Vector3, b: Vector3, repair := false) -> void:
 			var key := Vector2i(x,z)
 			if not cells.has(key):
 				cells[key] = PackedVector3Array()
-			if repair:
-				extended[key] = true
+			if repair>=0:
+				if not extended.has(key):
+					extended[key] = PackedInt32Array()
+				extended[key].append(repair)
 			cells[key].append(a)
 			cells[key].append(b)
 
@@ -99,7 +102,7 @@ func complete(road: PackedVector3Array, grid: LevelGrid, mirrored: bool) -> void
 			repairs.append(a)
 			repairs.append(b)
 			outward.append(side)
-			add(a,b,true)
+			add(a,b,outward.size()-1)
 	endpoints.clear()
 
 const LevelGrid = preload("surface_grid.gd")
@@ -122,34 +125,98 @@ func _border(grid: LevelGrid, mirrored: bool, a: Vector3, b: Vector3, side: Vect
 				return false
 	return confirmed>=3
 
-# Draw each indexed segment once, before cell duplication. The ribbon
-# indicates the collision line, not a ceiling on airborne contacts.
-func overlay() -> MeshInstance3D:
+# The imported quads also include open lips. Sample across the rail
+# from the drivable side, on its own deck, before building debug meshes.
+func _blocks_at(grid: LevelGrid, mirrored: bool, at: Vector3, side: Vector3) -> bool:
+	var height := at.y
+	at.y += 5*LevelGrid.Y
+	for signum: int in [-1,1]:
+		var step := side*signum
+		var road := grid.probe(at-step*1.25,mirrored)
+		if road.x<0 or road.x>=30 or absf(road.y-height)>HEIGHT:
+			road = grid.probe(at-step*0.4,mirrored)
+			if road.x<0 or road.x>=30 or absf(road.y-height)>HEIGHT:
+				continue
+		var upper := road.x>=10 and road.x<20
+		for distance in [0.2,0.6,1.0]:
+			var code := int(grid.probe(at+step*distance,mirrored).x)
+			if LevelGrid.blocks_car(code,upper):
+				return true
+			if code in [110,131]:
+				break
+	return false
+
+func _active_edges(grid: LevelGrid, mirrored: bool) -> PackedVector3Array:
+	if not grid:
+		return debug_edges
+	var active := PackedVector3Array()
+	for i in range(0,debug_edges.size(),2):
+		var a := debug_edges[i]
+		var b := debug_edges[i+1]
+		var side := (b-a).cross(Vector3.UP).normalized()
+		if side.is_zero_approx():
+			continue
+		if _blocks_at(grid,mirrored,a.lerp(b,0.5),side) or (
+				_blocks_at(grid,mirrored,a.lerp(b,0.25),side) and
+				_blocks_at(grid,mirrored,a.lerp(b,0.75),side)):
+			active.append(a)
+			active.append(b)
+	return active
+
+func overlay(grid: LevelGrid = null, mirrored := false) -> MeshInstance3D:
 	if not OS.is_debug_build() or debug_edges.is_empty():
 		return null
+	var display := _walls([_active_edges(grid,mirrored),repairs],[Color("21f6ff"),Color("ff46dd")])
+	display.name = "DebugRails"
+	if not guides.is_empty():
+		var jump := _walls([guides],[Color("ffbc27")])
+		jump.name = "Guides"
+		jump.visible = false
+		display.add_child(jump)
+	return display
+
+func _walls(groups: Array, colors: Array) -> MeshInstance3D:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var colors := [Color("21f6ff"),Color("ff46dd"),Color("ffbc27")]
-	var groups := [debug_edges,repairs,guides]
 	for group in groups.size():
 		var edges: PackedVector3Array = groups[group]
 		var color: Color = colors[group]
 		for i in range(0,edges.size(),2):
 			var a := edges[i]
 			var b := edges[i+1]
-			_strip(surface,a,b,0.03,0.72,Color(color,0.28))
-			_strip(surface,a,b,0.72,0.81,color)
-			_strip(surface,a,b,0.03,0.09,color)
+			_strip(surface,a,b,-HEIGHT,HEIGHT-0.08,Color(color,0.28))
+			_strip(surface,a,b,HEIGHT-0.08,HEIGHT,color)
+			_strip(surface,a,b,0,0.08,color)
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.vertex_color_use_as_albedo = true
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var display := MeshInstance3D.new()
-	display.name = "DebugRails"
 	display.mesh = surface.commit()
 	display.material_override = material
 	display.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return display
+
+# The body test is a horizontal rectangle. Height is checked on the
+# wall, so draw only the four sides of the footprint, even under roofs.
+func footprint() -> MeshInstance3D:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_LINES)
+	var points := [Vector3(-1,0,1),Vector3(1,0,1),Vector3(1,0,-1),Vector3(-1,0,-1)]
+	for i in 4:
+		surface.add_vertex(points[i])
+		surface.add_vertex(points[(i+1)%4])
+	var display := MeshInstance3D.new()
+	display.mesh = surface.commit()
+	display.name = "DebugFootprint"
+	display.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = Color("99ff3c")
+	material.no_depth_test = true
+	material.render_priority = 1
+	display.material_override = material
 	return display
 
 func _strip(surface: SurfaceTool, a: Vector3, b: Vector3, low: float, high: float, color: Color) -> void:
@@ -165,6 +232,8 @@ func _strip(surface: SurfaceTool, a: Vector3, b: Vector3, low: float, high: floa
 # origin, including its reflection on the mirrored route.
 func strike(position: Vector3, heading: float, corners: PackedVector3Array, mass: float,
 		velocity: Vector3, spin: float, kmh: float, over_gap := false, unmarked := false) -> Impact:
+	if unmarked and repairs.is_empty():
+		return null
 	var at := position+(position-map_origin).slide(Vector3.UP)*(Impact.UNIT/Impact.TRAVEL-1)
 	return _strike(position,at,heading,corners,mass,velocity,spin,kmh,over_gap,unmarked)
 
@@ -180,18 +249,20 @@ func _strike(position: Vector3, at: Vector3, heading: float, corners: PackedVect
 	if not over_gap and (not cells.has(key) or (unmarked and not extended.has(key))):
 		return null
 	var edges: PackedVector3Array = guides if over_gap else cells[key]
-	var hull := PackedVector2Array()
 	var axes := Basis(Vector3.UP,heading)
 	var reach := 1+kmh/220
+	if not over_gap and extended.has(key):
+		var low := corners[3]*reach-Vector3.UP*HEIGHT
+		var high := corners[1]*reach+Vector3.UP*HEIGHT
+		var repair := _repair_hit(extended[key],position,axes,AABB(low,high-low),mass,velocity,spin)
+		if repair or unmarked:
+			return repair
+	var hull := PackedVector2Array()
 	var radius := 0.0
 	for corner in corners:
 		var p := axes*corner*reach
 		hull.append(Vector2(p.x,p.z))
 		radius = maxf(radius,maxf(absf(p.x),absf(p.z)))
-	if not over_gap and extended.has(key):
-		var repair := _repair_hit(position,hull,mass,velocity,spin)
-		if repair or unmarked:
-			return repair
 	var hits := crossings(at,edges,hull,radius,over_gap)
 	if hits.size()<2 or hits.size()>8:
 		return null
@@ -204,27 +275,47 @@ func _strike(position: Vector3, at: Vector3, heading: float, corners: PackedVect
 		return null
 	return hit
 
-# Repaired edges have a known road side. A short piece can fit inside
-# the footprint without producing the two intersections of a long wall.
-func _repair_hit(at: Vector3, hull: PackedVector2Array, mass: float, velocity: Vector3, spin: float) -> Impact:
-	for i in outward.size():
+# Clip the rail to the oriented footprint. Its contact point is the
+# midpoint of the chord, including when a short rail ends inside it.
+# Projecting the centre onto the wall would always give zero torque.
+func _repair_hit(indices: PackedInt32Array, at: Vector3, axes: Basis, box: AABB,
+		mass: float, velocity: Vector3, spin: float) -> Impact:
+	var inverse := axes.transposed()
+	var point := Vector3.ZERO
+	var normal := Vector3.ZERO
+	var length := 0.0
+	for i in indices:
 		var a := repairs[2*i]-at
 		var b := repairs[2*i+1]-at
-		var along := (b-a).slide(Vector3.UP)
-		var t := -a.dot(along)/along.length_squared()
-		if t<0 or t>1:
+		if a.dot(outward[i])<0:
 			continue
-		var contact := a.lerp(b,t)
-		if absf(contact.y)>1.4 or contact.dot(outward[i])<0:
+		var start := inverse*a
+		var end := inverse*b
+		var first = box.intersects_segment(start,end)
+		if first==null:
 			continue
-		if not Geometry2D.is_point_in_polygon(Vector2(contact.x,contact.z),hull):
+		var last = box.intersects_segment(end,start)
+		if last==null:
 			continue
-		var hit := Impact.new()
-		hit.normal = outward[i]
-		hit.point = contact.slide(Vector3.UP)
-		if hit.wall(mass,velocity,spin):
-			return hit
-	return null
+		var span: float = first.distance_to(last)
+		if span<1e-6:
+			continue
+		var midpoint: Vector3 = (first+last)*0.5
+		var center := (axes*midpoint).slide(Vector3.UP)
+		# Adjacent pieces of the same girder must act as one wall.
+		if length>0 and normal.dot(outward[i])>0.999 and absf((center-point).dot(normal))<0.05:
+			point = point.lerp(center,span/(span+length))
+			length += span
+		elif span>length:
+			normal = outward[i]
+			point = center
+			length = span
+	if length<=0:
+		return null
+	var hit := Impact.new()
+	hit.normal = normal
+	hit.point = point
+	return hit if hit.wall(mass,velocity,spin) else null
 
 func crossings(at: Vector3, edges: PackedVector3Array, hull: PackedVector2Array,
 		radius: float, over_gap := false) -> PackedVector2Array:
@@ -245,7 +336,7 @@ func crossings(at: Vector3, edges: PackedVector3Array, hull: PackedVector2Array,
 			var t := diff.cross(u)/divisor
 			# Test height at the crossing to exclude rails on other decks.
 			var height := lerpf(a.y,b.y,t)
-			if t<0 or t>1 or height>1.4 or (not over_gap and height< -1.4):
+			if t<0 or t>1 or height>HEIGHT or (not over_gap and height< -HEIGHT):
 				continue
 			var s := diff.cross(v)/divisor
 			if s>=0 and s<=1:

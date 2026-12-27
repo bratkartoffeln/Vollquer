@@ -169,9 +169,9 @@ class GridBody:
 			position.z += dz
 			dx -= position.x-prior.x
 			dz -= position.z-prior.z
-			if flight.rail_contact:
+			if flight.rail_contact or not level.guardrails.repairs.is_empty():
 				var hit := level.guardrails.strike(position,heading,flight.corners,mass,
-						velocity*Flight.TRAVEL,spin,flight.rail_kmh)
+						velocity*Flight.TRAVEL,spin,flight.rail_kmh,false,not flight.rail_contact)
 				if hit:
 					position -= hit.normal*Contact.SEPARATION
 					velocity = hit.velocity/Flight.TRAVEL
