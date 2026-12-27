@@ -13,11 +13,32 @@ Beim ersten Wechsel zu Eigen legt das Spiel die Vorlage `eigen.json` im Ordner `
   "default_laps": 1,
   "countdown_seconds": 2.5,
   "rival_speed": 1.15,
-  "original_obstacle_centres": false
+  "original_obstacle_centres": false,
+  "weather": "snow",
+  "time_of_day": "night",
+  "effects": {"tint": "#6054ff10"}
 }
 ```
 
-Der Dateiname vor `.json` darf bis zu zwölf ASCII-Kleinbuchstaben, Ziffern oder Unterstriche enthalten und darf nicht mit einer Ziffer beginnen. `classic` ist reserviert. Die vier Felder steuern die Rundenvorgabe (1–9), den Countdown (0,5–8 Sekunden), das KI-Tempo (Faktor 0,4–1,8) und die Mittelpunktprüfung bei Hindernissen. Eine bereits gespeicherte Rundenzahl hat Vorrang. Die Vorlage führt keinen Programmcode aus. Fehlt eine zusätzliche Variante beim Start, öffnet sich Classic.
+Der Dateiname vor `.json` darf bis zu zwölf ASCII-Kleinbuchstaben, Ziffern oder Unterstriche enthalten und darf nicht mit einer Ziffer beginnen. `classic` ist reserviert. Die ersten vier Felder steuern die Rundenvorgabe (1–9), den Countdown (0,5–8 Sekunden), das KI-Tempo (Faktor 0,4–1,8) und die Mittelpunktprüfung bei Hindernissen. Eine bereits gespeicherte Rundenzahl hat Vorrang. Die Vorlage führt keinen Programmcode aus. Fehlt eine zusätzliche Variante beim Start, öffnet sich Classic.
+
+### Wetter und Darstellung in Eigen
+
+Ändere die Werte in `eigen.json` und starte das Spiel neu. Das Beispiel oben zeigt Schnee und eine kühle Nachtstimmung. Bestehende Dateien bleiben erhalten. Ohne die neuen Felder sieht die Strecke wie bisher aus.
+
+| Feld | Werte | Wirkung |
+| --- | --- | --- |
+| `weather` | `original`, `clear`, `rain`, `snow` | Streckenwetter beibehalten, Niederschlag ausblenden oder durchgehend Regen bzw. Schnee anzeigen. |
+| `time_of_day` | `original`, `day`, `dawn`, `dusk`, `night` | Originalfarben oder eine feste Farbstimmung für Morgen, Abend oder Nacht. `day` verwendet die Originalfarben. |
+| `effects.tint` | `#RRGGBBAA` | Zusätzlicher Farbfilter. Die letzten zwei Stellen bestimmen die Deckkraft, höchstens 60 Prozent. `#00000000` schaltet den Filter aus. |
+
+Die Farbstimmung gilt für die einzelne Rennansicht. Im geteilten Bild bleibt die Farbüberlagerung aus. Minimap und Instrumente behalten ihre Farben. Niederschlag und Farbfilter ändern weder die Haftung noch Streckenhindernisse wie Blitze. Die Tageszeit wechselt während der Fahrt nicht.
+
+### Eigene Strecken und Fahrzeuge vorbereiten
+
+Beim Start mit Eigen entstehen neben `eigen.json` die Ordner `eigen/Strecken` und `eigen/Fahrzeuge`. Für andere Varianten gilt der jeweilige Variantenname. Eine kleine Datei wie `eigen/Strecken/hafen.json` mit dem Inhalt `{"name":"Hafen"}` reserviert einen Eintrag im lokalen Katalog. Verwende Kleinbuchstaben, Ziffern und Unterstriche für den Dateinamen und beginne mit einem Buchstaben. Der Katalog liest höchstens 64 KiB pro Datei. Er führt keine Skripte aus.
+
+Die Kataloge sind für den späteren Import vorbereitet. Neue Modelle oder Strecken lassen sich damit noch nicht fahren. Classic liest diese Kataloge nicht. Seine sieben Strecken und elf Fahrzeuge behalten ihre bisherigen Nummern.
 
 Unter „Einzelspieler“ stehen Meisterschaft, Einzelrennen, Zeitrennen, Verfolgermodus und „Freie Fahrt“. Mit ↑ springst du vom ersten direkt zum letzten Eintrag. In diesem Untermenü führen auch F und am Controller Y zur freien Fahrt. Wähle erst den Wagen und dann die Strecke. Esc führt aus der freien Fahrt zurück zur Streckenauswahl. Unter „Mehrspieler“ → „Split-Screen“ stehen die vier Rennmodi zur Wahl.
 

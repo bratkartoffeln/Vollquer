@@ -242,7 +242,7 @@ func choose(i: int, mirror := false) -> bool:
 	weather.original_centres = centres
 	weather.child_entered_tree.connect(Preferences.route_sfx)
 	weather.precipitation.child_entered_tree.connect(Preferences.route_sfx)
-	weather.setup(level,index)
+	weather.setup(level,index,variants.extras.weather if variants.extras else "original")
 	# A solo race advances the atmosphere once. Split-screen uses two
 	# synchronized copies and must not consume the same draws twice.
 	if seat==0:
@@ -1506,6 +1506,12 @@ func _ground_effects(pose: Transform3D, fraction: float) -> void:
 			marks.resize(Weather.MAX_MARKS)
 			level.paint.set_shader_parameter("marks",marks)
 
+func course_tint() -> Color:
+	var storm := weather.tint()
+	if variants.extras and variants.extras.tint.a>0:
+		return variants.extras.tint.blend(storm)
+	return storm
+
 func _process(dt: float) -> void:
 	if not car:
 		return
@@ -1610,7 +1616,7 @@ func _process(dt: float) -> void:
 				or (race.state==Competition.RESULTS and not live_finish)
 		weather.precipitation.draw_weather(camera,not overview and not inspect_car)
 		# 0x434961 and 0x43056e change the palette only for one view.
-		weather_tint.color = weather.tint()
+		weather_tint.color = course_tint()
 		weather_tint.visible = (not seat or race.network or race.duel_overview) and weather_tint.color.a>0 \
 				and not overview and not inspect_car and race.state!=Competition.MENU
 		weather.precipitation.mix(fx.muted or seat==2,paused)

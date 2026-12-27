@@ -1,7 +1,9 @@
 extends RefCounted
 ## Startup choices are shared, results and ghosts belong to one ruleset.
 const Rules = preload("rules.gd")
+const ExtraContent = preload("extra_content.gd")
 const FOLDER := "user://Varianten"
+var extras: ExtraContent
 var choices := PackedStringArray(["classic","eigen"])
 var active := "classic"
 var selected := "classic"
@@ -10,6 +12,11 @@ var path: String
 var settings := {}
 
 func setup(profile: String) -> String:
+	extras = null
+	settings.clear()
+	choices = PackedStringArray(["classic","eigen"])
+	intro = true
+	selected = "classic"
 	path = profile.get_basename()+"-start.cfg"
 	var config := ConfigFile.new()
 	if config.load(path)==OK:
@@ -42,12 +49,17 @@ func save() -> bool:
 	return false
 
 func apply(base: Rules) -> Rules:
+	extras = null
 	if active=="classic":
 		return base
 	if active=="eigen" and not FileAccess.file_exists(FOLDER.path_join("eigen.json")):
 		_write_example(base)
 	var rules := base.duplicate() as Rules
+	# Keep the original numbered slots intact even if a variant extends its list.
+	rules.car_scenes = base.car_scenes.duplicate()
+	rules.track_names = base.track_names.duplicate()
 	var data: Dictionary = settings.get(active,{})
+	extras = ExtraContent.new(FOLDER.path_join(active),data)
 	for key in ["countdown_seconds","rival_speed","default_laps"]:
 		var value = data.get(key)
 		if (value is float or value is int) and is_finite(value):
@@ -72,5 +84,8 @@ func _write_example(base: Rules) -> void:
 		"default_laps":base.default_laps,
 		"countdown_seconds":base.countdown_seconds,
 		"rival_speed":base.rival_speed,
-		"original_obstacle_centres":base.original_obstacle_centres
+		"original_obstacle_centres":base.original_obstacle_centres,
+		"weather":"original",
+		"time_of_day":"original",
+		"effects":{"tint":"#00000000"}
 	},"\t",true,true))
