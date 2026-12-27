@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.154 · [Begrenzungen sichtbar machen](reports/0.0.154/README.md)** – In Debugversionen blendet „Spieloptionen → DEBUG“ die Kollisionskanten ein. An beiden Brücken und am Tor im Regenwald greifen die seitlichen Begrenzungen wieder. Die Räder aller elf Wagen folgen der sichtbaren Fahrbahn.
+
 **0.0.153 · [Einschlagspuren, Fahrzeugschatten und Kamera](reports/0.0.153/README.md)** – Blitze hinterlassen kurz eine dunkle Spur. Die Schatten folgen den Abmessungen der einzelnen Wagen. Bei der eigenen Explosion erschüttert es kurz die Kamera.
 
 **0.0.152 · [Gas an Abzweigungen](reports/0.0.152/README.md)** – Die Gegner schätzen die Steigung auf ihrer aktuellen Spur ein, während sie bereits zur nächsten Abzweigung lenken. Auf Island nehmen sie in der engen Kurve an Tor 84 stärker Gas weg.

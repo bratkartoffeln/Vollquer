@@ -815,6 +815,7 @@ func _command(i: int, dt: float, decide: bool, level: Level, car: Car, skill: in
 	# 0x43d6f6 transforms the two front groups in the horizontal plane.
 	var turn := Basis(Vector3.UP,-driver.motor.wheel_display*deg_to_rad(40) if effect.flat<=0 else 0.0)
 	for wheel in [1,2]:
+		node.get_child(wheel).set_meta("steering",turn)
 		node.get_child(wheel).basis = turn
 
 # A contact or a late turn can send the body down the other road.

@@ -288,6 +288,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.153 · Gewitter und Kamera](reports/0.0.153/README.md) bestätigt Blitze auch nach beiden Sprüngen in Kanada. Die Kamera übernimmt den vertikalen Stoß der Explosion. Die Startmessung über sieben Kurse ergab nach zwei Sekunden im Mittel 8 cm Abweichung für die 35 Gegner. Das gemeldete gelegentliche Ruckeln während der Fahrt bleibt offen.
 
+[0.0.154 · Begrenzungen und Landung](reports/0.0.154/README.md) ergänzt 16 Randstücke auf vier der sieben Kurse. Die Debuganzeige unterscheidet importierte und ergänzte Kanten. Für alle elf Modelle wurden die Radpositionen an der Landung im Regenwald geprüft. Die Kamera berücksichtigt die Zeit zwischen Physikschritten. Wie flüssig sich die Fahrt auf unterschiedlichen Rechnern anfühlt, bleibt im Spiel zu prüfen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

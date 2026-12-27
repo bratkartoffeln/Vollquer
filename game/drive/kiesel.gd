@@ -467,7 +467,9 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 	if contacts < 2:
 		flight.previous_road = Vector3.INF
 		flight.reset_hill()
-		flight.bounce_time = -1
+		if flight.bounce_time>=0:
+			var target := flight.bounce(NAN,dt)
+			linear_velocity.y = (target-global_position.y)/dt-current_gravity.y*dt
 		# The road alignment is a suspension correction, not free spin
 		# to carry through a gap when the last supported axle lifts.
 		if supported:

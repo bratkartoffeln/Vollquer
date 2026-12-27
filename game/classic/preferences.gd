@@ -6,7 +6,7 @@ const CLASSIC_WIDTHS := [320,640,800]
 const HD_WIDTHS := [1280,1600,1920,2560]
 const DEFAULTS := {
 	"volume":10,"cd":1,"track":0,"size":3,"resolution":0,"mipmap":0,"perspective":0,
-	"marks":1,"smoke":1,"ghost":1,"hazards":1,"auto0":1,"auto1":1,
+	"marks":1,"smoke":1,"debug_rails":0,"ghost":1,"hazards":1,"auto0":1,"auto1":1,
 	"device0":0,"device1":0,"gas0":0,"gas1":0
 }
 const KEYS := [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN,KEY_SLASH,KEY_PERIOD,KEY_SHIFT,KEY_APOSTROPHE,

@@ -50,7 +50,7 @@ func rock() -> void:
 	check(s.squashes==1 and car.flattened(),"Fels trifft Schulbus")
 	check(car.steering<0 and car.shell.scale.is_equal_approx(Vector3(1.6,0.2,1.2)),"Platt und vertauscht")
 	var bottom := car.shell.position.y+car.height+(car.shell as MeshInstance3D).mesh.get_aabb().position.y*Squash.SCALE.y
-	check(is_equal_approx(bottom,5*0.045),"Unterkante des platten Busses bleibt auf Nabenhöhe")
+	check(is_equal_approx(bottom,drive.fleet.visual_mount(26).y),"Unterkante des platten Busses bleibt auf Nabenhöhe")
 	check(is_equal_approx(car.rims[0].position.x,car.wheels[0].position.x*0.5),"Rad nach außen")
 	await ticks(16)
 	stone.hide()
@@ -71,7 +71,7 @@ func rock() -> void:
 	await ticks(1)
 	print("Lenkung nach ",s.tick-start," Schritten ",car.steering)
 	check(not car.flattened() and car.steering>0 and car.shell.scale.is_equal_approx(Vector3.ONE),"Lenkung nach 332 Schritten")
-	check(car.rims[0].position.x==0 and s.squashes==1,"Rad zurück")
+	check(is_equal_approx(car.shell.to_local(car.rims[0].global_position).x,car.wheels[0].position.x) and s.squashes==1,"Rad zurück")
 	pedals(0,0,0)
 	var peak := 0.0
 	for i in 120:

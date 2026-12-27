@@ -314,6 +314,8 @@ func _inspect() -> void:
 	if car.handling:
 		_inspection_height(inspect_car)
 	if not inspect_car:
+		if car.handling:
+			_seat_model()
 		camera.reset(car.rotation.y)
 		camera.ground_y = car.position.y-car.height
 
@@ -323,6 +325,7 @@ func _inspection_height(active: bool) -> void:
 	var base := (model-3)*5
 	var lift := 0.0
 	if active:
+		_model_pose(Transform3D.IDENTITY)
 		for i in car.rims.size():
 			var index := base+i+1
 			lift = maxf(lift,-fleet.visual_mount(index).y-fleet.meshes[index].get_aabb().position.y)
@@ -897,6 +900,30 @@ func _rev(dt: float) -> void:
 	var free := race.state==Competition.GRID or jump>=0 or flipping
 	car.handling.rev(dt,speed,throttle,free,car.skidding and not free,car.reversing)
 
+# Physics uses compressed map heights, but the road shader restores
+# the vertical scale. Align the artwork as a rigid unit near touchdown.
+# Leave the wheel rays, original pitch, contact box and flight arc alone.
+func _seat_model() -> void:
+	var pose := Transform3D.IDENTITY
+	if not (overview or returning or snow or flipping or car.flattened() or car.flight.somersault):
+		var base := car.position-Vector3.UP*car.height
+		pose = camera.alignment(level,base,car.basis)
+		pose.origin += (pose.basis.y-car.basis.transposed().y)*car.height
+	_model_pose(pose)
+
+func _model_pose(pose: Transform3D) -> void:
+	var flat := car.flattened()
+	var base := (model-3)*5
+	var mount := fleet.visual_mount(base)
+	mount.y = _shell_height(flat)
+	car.shell.transform = pose*Transform3D(Basis.from_scale(shell_scale*Squash.SCALE if flat else shell_scale),mount)
+	for i in car.rims.size():
+		var wheel := car.wheels[i]
+		var hub := fleet.visual_mount(base+i+1)-Vector3.UP*car.height
+		if flat:
+			hub.x *= 1.5
+		car.rims[i].transform = wheel.transform.affine_inverse()*pose*Transform3D(wheel.basis,hub)
+
 func _flat_model() -> void:
 	var flat := car.flattened()
 	car.shell.scale = shell_scale*Squash.SCALE if flat else shell_scale
@@ -1113,6 +1140,11 @@ func _follow_route(frame: Frame) -> void:
 func _physics_process(dt: float) -> void:
 	if not car:
 		return
+	_update_drive(dt)
+	if car and car.handling and not inspect_car:
+		_seat_model()
+
+func _update_drive(dt: float) -> void:
 	if race.state!=Competition.RESULTS:
 		watched = -1
 	_camera_step(dt)
@@ -1201,7 +1233,8 @@ func _physics_process(dt: float) -> void:
 		return
 	if not car.visible:
 		return
-	if car.spring_time<0 and car.flight.bounce_time>=0 and car.flight.bounce_gap>Flight.CLEARANCE:
+	var lost_support := not grounded and car.flight.landing_remainder<0
+	if car.spring_time<0 and car.flight.bounce_time>=0 and (lost_support or car.flight.bounce_gap>Flight.CLEARANCE):
 		# A hard landing can send the body above the crest threshold
 		# again. Continue its existing arc without scoring another ramp.
 		var sensor := car.flight
@@ -1353,7 +1386,8 @@ func _process(dt: float) -> void:
 		return
 	# The pause key can arrive before the first frame of a new grid.
 	frame_ready = true
-	var fraction := Engine.get_physics_interpolation_fraction() if race.state==Competition.RUNNING or race.focus>0 else 1.0
+	var render_fraction := Engine.get_physics_interpolation_fraction()
+	var fraction := render_fraction if race.state==Competition.RUNNING or race.focus>0 else 1.0
 	if inspect_car:
 		orbit += dt*0.42
 		var distance := 9.0 if model >= 3 and (car.shell as MeshInstance3D).mesh.get_aabb().size.z > 5 else 6.7
@@ -1369,10 +1403,11 @@ func _process(dt: float) -> void:
 	elif race.focus>0:
 		# Physics and the player's mesh keep their original height. Use the
 		# same projection for the camera centre and all the rival meshes.
-		camera.ground_y = car.position.y-car.height
+		var reference := car.get_global_transform_interpolated().origin.y-car.height
+		camera.ground_y = reference
 		camera.scenery(true)
-		camera.present(camera.terrain*race.field.display_position(race.focus,fraction),true)
-		camera.ground_y = car.position.y-car.height
+		camera.present(camera.terrain*race.field.display_position(race.focus,fraction),true,0,render_fraction)
+		camera.ground_y = reference
 	elif race.retry_menu():
 		camera.retry(race.finish_grid)
 	elif race.results_view() and not race.celebration():
@@ -1382,7 +1417,7 @@ func _process(dt: float) -> void:
 	elif not overview and model>=3:
 		camera.present(car.get_global_transform_interpolated().origin-Vector3.UP*car.height,
 			not race.celebration() and (preferences.rear(seat==0) if preferences else not seat and Input.is_action_pressed("look_back")),
-			returning.camera_lift() if returning and shake_enabled else 0.0)
+			returning.camera_lift() if returning and shake_enabled else 0.0,render_fraction)
 	elif not overview:
 		camera.surge = 1.0 if car.systems.boosting else 0.0
 		var velocity := flight_velocity if jump>=0 else car.linear_velocity
@@ -1400,6 +1435,8 @@ func _process(dt: float) -> void:
 		_ground_effects(pose,fraction)
 		camera.scenery(model>=3 and not overview and not inspect_car)
 		var view := camera.terrain
+		if OS.is_debug_build() and preferences:
+			level.show_rails(preferences.values.debug_rails==1 and race.state!=Competition.MENU,view)
 		level.paint.set_shader_parameter("elevation",Vector2(view.basis.y.y,view.origin.y))
 		weather.transform = view
 		trails.terrain = view
@@ -1411,9 +1448,9 @@ func _process(dt: float) -> void:
 				pose = race.field.cars[race.focus].get_global_transform_interpolated()
 				pose.origin = view*race.field.display_position(race.focus,fraction)
 			for i in range(1,race.field.cars.size()):
-				camera.vehicle(race.field.cars[i],race.field.display_position(i,fraction))
+				camera.vehicle(race.field.cars[i],race.field.display_position(i,fraction),level)
 			if is_instance_valid(race.ghost):
-				camera.vehicle(race.ghost)
+				camera.vehicle(race.ghost,Vector3.INF,level)
 		level.paint.set_shader_parameter("cutaway",(model<3 or classic_cutaway) and not snow and not returning)
 		level.paint.set_shader_parameter("driver",pose.origin)
 		level.paint.set_shader_parameter("overview",overview)
