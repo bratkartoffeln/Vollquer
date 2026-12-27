@@ -256,6 +256,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.137 · Lenkung am Hang und Abprall](reports/0.0.137/README.md) trennt die Lenkrichtung von der Neigung der Karosserie. In Kanada sank der mittlere Höhenfehler bei 120 Hz an den 38 bisherigen Messpunkten auf 0,76 mm. Bei 51 zusätzlichen Messpunkten mit längerer Anfahrt und angenommener Nitro-Ladung lag er bei 12,24 mm. Der gespiegelte Karibiksprung besteht den Test bei beiden Physikraten.
 
+[0.0.138 · Reifenhaftung nach dem Abprall](reports/0.0.138/README.md) trennt die Arcade-Schäden von der Klassikfassung. Bei den 51 längeren Brückenmessungen sank der mittlere horizontale Abstand zur Windows-Aufzeichnung bei 120 Hz von 25,01 auf 3,48 mm. Offen bleibt der längere Verlust des Radkontakts bei einzelnen frühen Nitrostarts in Kanada. Die Geysire und beide aufsteigenden Vulkankugeln auf Island wurden in beiden Richtungen geprüft.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
