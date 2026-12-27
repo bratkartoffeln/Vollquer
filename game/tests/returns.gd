@@ -3,6 +3,7 @@ extends "res://tests/course.gd"
 const Drive = preload("../tracks/drive.gd")
 const Field = preload("../tracks/field.gd")
 const ReturnPath = preload("../tracks/return_path.gd")
+const Trails = preload("../tracks/trails.gd")
 const STEP := 1.0/120
 var drive: Drive
 
@@ -152,7 +153,7 @@ func avalanche(sign_x: float) -> void:
 	for tick in range(32,81):
 		var cue := path.advance(1.0/36,false)
 		check(cue==(tick==61),"Lawinensignal bei %d" % tick)
-		check(path.take_sparks(false)==(10 if tick==61 else 0) and path.take_sparks(true)==0,
+		check(path.take_burst()==(tick==61) and not path.take_burst(),
 			"Zehn Rückkehrsterne einmalig bei Schritt 61")
 		check(path.released==(tick==80),"Freigabe nach der Lawine bei %d" % tick)
 		if probes.has(tick):
@@ -187,6 +188,39 @@ func clearance(sign_x: float) -> void:
 		check(not path.placed() and path.pose().origin.distance_to(last)<0.0001,"Fall noch gesperrt")
 		path.advance(1.0/72,false)
 		check(path.placed() and path.pose().origin.distance_to(path.top)<0.0001,"Absetzen nach Freigabe")
+
+func recovery_stars() -> void:
+	for mode in 3:
+		var path := ReturnPath.new(Transform3D.IDENTITY,Transform3D.IDENTITY,0,0,drive.fleet.return_curve)
+		path.water = mode==1
+		if mode==2:
+			path.after_avalanche(31.0/36,0)
+		for tick in range(32 if mode==2 else 1,81):
+			check(path.advance(ReturnPath.STEP,false)==(tick==61),"Neustartton %d bei %d" % [mode,tick])
+			check(path.take_burst()==(tick==61) and not path.take_burst(),"Einmalige Sterne %d bei %d" % [mode,tick])
+	var trails := Trails.new()
+	var anchor := Node3D.new()
+	trails.explosions.collision_random.seed = 1988
+	trails.recovery(anchor,0.5,false,0)
+	check(trails.stars.size()==10 and trails.explosions.collision_random.seed==1427931736,"Zehn Sterne mit je zwei Zufallswinkeln")
+	var star := trails.stars[0] as Trails.RecoveryStar
+	var roll := {0:2369,1:2469,25:1269,59:1069}
+	for n: int in roll:
+		check(star.angles(n)==Vector3i(0,1430,roll[n]) and star.radius(n)==maxi(50,250-8*n),"Sternbahn bei %d" % n)
+	anchor.position = Vector3(0,0.5,0)
+	var first := star.point(1)
+	anchor.position.x += 4.5
+	check((star.point(1)-first).is_equal_approx(Vector3.RIGHT*4.5),"Sterne folgen dem Wagen")
+	trails.stars.append(Trails.Star.new())
+	trails.advance_tracks(59.0/36)
+	check(trails.stars.size()==10 and star.width(1)==150,"Goldene Sterne laufen früher ab")
+	trails.advance_tracks(1.0/36)
+	check(trails.stars.is_empty(),"60 Schritte mit blauen Sternen")
+	trails.recovery(anchor,0.5,false,0)
+	anchor.free()
+	trails.advance_tracks(STEP)
+	check(trails.stars.is_empty(),"Entfernter Wagen ohne Sterne")
+	trails.free()
 
 func retries() -> void:
 	for hz: int in [36,72,120]:
@@ -290,6 +324,7 @@ func run() -> void:
 		avalanche(sign_x)
 		clearance(sign_x)
 	landing()
+	recovery_stars()
 	retries()
 	blocked_driver()
 	print("Rückkehr nach Windows-Messung | Fehler ",failures)

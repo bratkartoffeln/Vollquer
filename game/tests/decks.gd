@@ -35,7 +35,7 @@ func jump(k: int, speed: float, reason: String) -> void:
 		if not folder.is_empty() and speed==19 and tick in [82,164,258]:
 			await process_frame
 			capture("rueckkehr-%d" % tick)
-		if car.visible and car.systems.explosions>crashes:
+		if car.visible and car.systems.explosions>crashes and drive.returning and drive.returning.placed():
 			break
 	check(car.visible and car.freeze and drive.returning!=null,"Rückkehr in der Luft "+name)
 	if k==1:
@@ -59,9 +59,7 @@ func jump(k: int, speed: float, reason: String) -> void:
 	if speed==19 and not folder.is_empty():
 		await process_frame
 		capture("rueckkehr")
-	# Last blue star is emitted just before the shield expires.
-	var remaining := maxi(0,drive.sparkle_until-car.systems.tick)
-	for tick in remaining+ceili(drive.trails.SPARK*Engine.physics_ticks_per_second)+1:
+	for tick in ceili(drive.trails.RECOVERY_LIFE*Engine.physics_ticks_per_second)+1:
 		await physics_frame
 	check(drive.trails.stars.is_empty(),"Sterne abgelaufen "+name)
 

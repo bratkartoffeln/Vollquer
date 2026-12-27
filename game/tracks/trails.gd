@@ -13,6 +13,7 @@ var show_marks := true
 const Car = preload("../drive/kiesel.gd")
 const Frame = preload("../race/input_frame.gd")
 const LIFE := 8.0
+const RECOVERY_LIFE := 60.0/36
 const SPARK := 26.0/36.0
 const Nitro = preload("nitro.gd")
 var cone_map: Texture2D
@@ -39,6 +40,45 @@ class Star:
 	var drift: Vector3
 	var recovery := false
 	var time: float
+
+	func point(age: float) -> Vector3:
+		return at+drift*age
+
+	func width(age: float) -> float:
+		return 150+age*36
+
+	func expired(age: float) -> bool:
+		return age>=SPARK
+
+# Type 11 (0x432b20) reads the car centre again on every effect step.
+class RecoveryStar extends Star:
+	var anchor: Node3D
+	var height: float
+	var sign_x: int
+	var azimuth: int
+	var phase: int
+
+	func expired(age: float) -> bool:
+		return age>=RECOVERY_LIFE-1e-8 or not is_instance_valid(anchor)
+
+	func width(_age: float) -> float:
+		return 150
+
+	func angles(step: int) -> Vector3i:
+		return Vector3i(0,azimuth*10/1024,((phase+step*10240)%(360*1024))*10/1024)
+
+	func radius(step: int) -> int:
+		return maxi(50,250-8*step)
+
+	func center() -> Vector3i:
+		var p := anchor.position
+		return Vector3i(int(25600+sign_x*p.x/0.045),int(5+(p.y-height)/0.021),int(25600+p.z/0.045))
+
+	func point(age: float) -> Vector3:
+		var step := clampi(floori(age*36+1e-8),0,59)
+		var rotation := Vector3(angles(step))*Vector3(0,-1,1)*(PI/1800)
+		var offset := Basis.from_euler(rotation).x*radius(step)
+		return (Vector3(center()-Vector3i(25600,5,25600))+offset)*Vector3(sign_x*0.045,0.021,0.045)
 
 class Cloud:
 	var at: Vector3
@@ -264,8 +304,9 @@ func advance_tracks(dt: float) -> void:
 		spray.pop_front()
 	while marks and now-marks[0].time>=LIFE:
 		marks.pop_front()
-	while stars and now-stars[0].time>=SPARK:
-		stars.pop_front()
+	for i in range(stars.size()-1,-1,-1):
+		if stars[i].expired(now-stars[i].time):
+			stars.remove_at(i)
 
 func soot(at: Vector3, tick: int) -> void:
 	if not show_smoke or not dark.albedo_texture or (tick*3)%5>=3 or random.randi_range(0,5)!=0:
@@ -360,18 +401,20 @@ func track(id: int, p: Vector3, side: Vector3) -> void:
 	last[id] = p
 	edges[id] = side
 
-func recovery(pose: Transform3D, box: AABB) -> void:
-	if not gold.albedo_texture:
-		return
-	var star := Star.new()
-	star.recovery = true
-	star.at = pose*Vector3(random.randf_range(box.position.x,box.end.x),box.end.y,
-			random.randf_range(box.position.z,box.end.z))
-	star.drift = Vector3.UP*random.randf_range(0.5,2.0)
-	star.time = now
-	stars.append(star)
-	if stars.size()>320:
-		stars.pop_front()
+func recovery(node: Node3D, height: float, mirrored: bool, age: float) -> void:
+	var rng := explosions.collision_random
+	for i in 10:
+		var star := RecoveryStar.new()
+		star.recovery = true
+		star.anchor = node
+		star.height = height
+		star.sign_x = -1 if mirrored else 1
+		star.azimuth = rng.fixed(0,359)
+		star.phase = rng.fixed(0,359)
+		star.time = now-maxf(0,age)
+		stars.append(star)
+		if stars.size()>320:
+			stars.pop_front()
 
 func add_cloud(cloud: Cloud) -> void:
 	if not show_smoke:
@@ -550,8 +593,8 @@ func _draw_player(source, camera: Camera3D) -> void:
 	for star: Star in source.stars:
 		var age := time-star.time
 		var tile := SpriteBatch.RECOVERY if star.recovery else SpriteBatch.STAR
-		var size := 150+age*36
-		composite.effect(terrain*(star.at+star.drift*age),size,tile,true)
+		if not star.expired(age):
+			composite.effect(terrain*star.point(age),star.width(age),tile,true)
 
 func _atmosphere() -> void:
 	if not weather:
@@ -744,7 +787,9 @@ func _draw_trails(lines: Array[Mark], sparks: Array[Star], time: float, camera: 
 	drawing = false
 	for star in sparks:
 		var age := time-star.time
-		var p := star.at+star.drift*age
+		if star.expired(age):
+			continue
+		var p := star.point(age)
 		if p.distance_squared_to(camera.position)>6400:
 			continue
 		if not drawing:
@@ -754,12 +799,13 @@ func _draw_trails(lines: Array[Mark], sparks: Array[Star], time: float, camera: 
 			# The EXE entries at 0x4983c0 and 0x4983d0 point to two
 			# different 33x33 masks, each with a transparent index zero.
 			var xy := Vector2(33,84) if star.recovery else Vector2(0,148)
-			var size := SpriteBatch.effect_size(camera,150+age*36)
+			var size := SpriteBatch.effect_size(camera,star.width(age))
 			_sprite(camera,p,xy+Vector2(0.5,0.5),32,size,Vector2(256,256))
 			continue
-		var frame := clampi(int(age/SPARK*5),0,4)
+		var life := RECOVERY_LIFE if star.recovery else SPARK
+		var frame := clampi(int(age/life*5),0,4)
 		var origin := Vector2(544+33*frame,360 if star.recovery else 320)
-		batch.surface_set_color(Color(1,1,1,1-smoothstep(0.28,SPARK,age)))
+		batch.surface_set_color(Color(1,1,1,1-smoothstep(0.28,life,age)))
 		_sprite(camera,p,origin,33,Vector2.ONE*1.14)
 	if drawing:
 		batch.surface_end()

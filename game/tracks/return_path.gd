@@ -19,8 +19,8 @@ const CLEAR_Y := 120*Flight.UNIT
 var water := false
 var avalanche := false
 var avalanche_y := 0.0
-var snow_burst := false
-const SNOW_CUE := 61.0/36-1e-8
+var burst_sent := false
+const CUE := 61*STEP
 var elapsed := 0.0
 var released := false
 var landing_tick: int
@@ -96,15 +96,13 @@ func camera_lift() -> float:
 	var tick := floori(elapsed*36+1e-8)
 	return blast.lift[mini(tick,blast.lift.size()-1)] if tick>=0 and tick<20 else 0.0
 
-# Effect 10 creates ten type-11 sprites together. Consume the burst
-# only once, even if several display frames show the same race tick.
-func take_sparks(regular: bool) -> int:
-	if not avalanche:
-		return int(regular and elapsed>=68.0/36)
-	if elapsed<SNOW_CUE or snow_burst:
-		return 0
-	snow_burst = true
-	return 10
+# Counter 60 in all three routines, after 61 completed steps.
+# Network frames can present the same event several times.
+func take_burst() -> bool:
+	if elapsed<CUE-1e-8 or burst_sent:
+		return false
+	burst_sent = true
+	return true
 
 # 0x42f9e1, 0x431a54 and 0x43290e compare the last hidden pose
 # before moving the car to the final, possibly offset road position.
@@ -143,10 +141,9 @@ func pose() -> Transform3D:
 		return Transform3D(facing,_point(t))
 	return Transform3D(origin.basis.orthonormalized().slerp(road.basis,t),_point(t))
 
-# The restart sound and ten type-11 particles are triggered at
-# counter 60 in effect 10 (0x4323ad). Report the crossing only once.
+# Restart sound at 0x42f562, 0x4315d2 and 0x432498.
 func advance(dt: float, occupied: bool) -> bool:
-	var cue := SNOW_CUE if avalanche else 40.0/36-1e-8
+	var cue := CUE-1e-8
 	var before := elapsed
 	elapsed += dt
 	if not released and elapsed>=DURATION-1e-8:
