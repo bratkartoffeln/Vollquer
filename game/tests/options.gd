@@ -54,11 +54,59 @@ func run() -> void:
 	keypress(KEY_DOWN)
 	keypress(KEY_LEFT)
 	keypress(KEY_PAGEUP)
+	check(race.laps==3,"Bild auf ändert die Rundenzahl nicht")
+	joy(JOY_BUTTON_DPAD_DOWN)
+	check(game.front.row==3,"Runden unter Hindernisse")
+	keypress(KEY_PAGEDOWN)
+	check(race.laps==3,"Bild ab bleibt auch in der Rundenzeile ohne Wirkung")
+	for i in 3:
+		keypress(KEY_LEFT)
+	check(race.laps==9,"Rückwärts von einer auf neun Runden")
+	joy(JOY_BUTTON_DPAD_RIGHT)
+	check(race.laps==1,"Vorwärts von neun auf eine Runde")
+	keypress(KEY_ENTER)
+	keypress(KEY_RIGHT)
+	await snap("runden")
+	check(game.front.boxes.size()==4 and panel.labels()[3]=="3","Rundenzahl als vierte Menüzeile")
+	var box: Rect2 = game.front.boxes[3]
+	click(box.get_center()-Vector2(40,0))
+	check(race.laps==2,"Links klicken verringert die Rundenzahl")
+	click(box.get_center()+Vector2(40,0))
+	joy(JOY_BUTTON_A)
+	keypress(KEY_DOWN)
+	check(game.front.row==0,"Von Runden zur Stufe")
+	keypress(KEY_UP)
+	check(game.front.row==3,"Von der Stufe zu Runden")
 	check(not race.obstacles and not race.show_ghost and race.laps==4,"Eigene Renneinstellungen")
 	keypress(KEY_ESCAPE)
 	await shot("optionen-spiel")
 	click(game.front.boxes[1].get_center())
 	await snap("grafik")
+	for width in [1280,1600,1920,2560]:
+		keypress(KEY_RIGHT)
+		var title := "%dX%d" % [width,width*9/16]
+		check(panel.labels()[0]==title,"Auflösung "+title)
+		await snap("grafik-"+str(width))
+		check(game.front.boxes[0].end.x<=game.front.SCREEN.end.x,"Rahmen für "+title)
+	keypress(KEY_RIGHT)
+	check(prefs.values.resolution==0,"Nach WQHD folgt 320 × 200")
+	keypress(KEY_LEFT)
+	var loaded := Options.Preferences.new()
+	loaded.setup(race,0)
+	check(loaded.resolution_label()=="2560X1440","WQHD aus dem Profil")
+	var view := SubViewport.new()
+	view.size = Vector2i(640,720)
+	for i in Options.Preferences.HD_WIDTHS.size():
+		loaded.values.resolution = 3+i
+		loaded.graphics(view,game.level.paint,game.trails)
+		check(is_equal_approx(view.scaling_3d_scale,[1.0,1.25,1.5,2.0][i]),"3D-Skalierung im Duell")
+	view.free()
+	if DisplayServer.get_name()!="headless":
+		var atlas: Texture2D = game.level.paint.get_shader_parameter("atlas")
+		check(atlas.get_image().has_mipmaps() and game.level.paint.get_shader_parameter("mipmaps"),
+			"Texturatlas besitzt kleinere Detailstufen")
+	for i in 4:
+		keypress(KEY_LEFT)
 	for i in 6:
 		keypress(KEY_LEFT)
 		if i<5:

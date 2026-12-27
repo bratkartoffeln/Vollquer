@@ -2,6 +2,8 @@ extends RefCounted
 ## Imported options seed a local ConfigFile. None of the writes target the original game.
 const Art = preload("option_art.gd")
 const PATH := "res://assets/menu/options.res"
+const CLASSIC_WIDTHS := [320,640,800]
+const HD_WIDTHS := [1280,1600,1920,2560]
 const DEFAULTS := {
 	"volume":10,"cd":1,"track":0,"size":3,"resolution":0,"mipmap":0,"perspective":0,
 	"marks":1,"smoke":1,"ghost":1,"hazards":1,"auto0":1,"auto1":1,
@@ -36,7 +38,7 @@ func setup(race, index: int) -> void:
 	split = index>0
 	for key in DEFAULTS:
 		var value: int = int(race.config.get_value("options",key,art.settings.get(key,DEFAULTS[key])))
-		var limit: int = {"volume":10,"track":7,"resolution":2,"size":3,"device0":2,"device1":2}.get(key,1)
+		var limit: int = {"volume":10,"track":7,"resolution":resolution_count()-1,"size":3,"device0":2,"device1":2}.get(key,1)
 		values[key] = clampi(value,-1 if key=="track" else 0,limit)
 	keys = PackedInt32Array(KEYS)
 	var scans: Array = art.settings.get("keys",[])
@@ -93,15 +95,49 @@ func clear_ghosts(race) -> void:
 			race.config.erase_section(section)
 	save(race)
 
+static func resolution_count() -> int:
+	return CLASSIC_WIDTHS.size()+HD_WIDTHS.size()
+
+func resolution_label() -> String:
+	var index: int = values.resolution
+	if index<CLASSIC_WIDTHS.size():
+		return art.words[10][index]
+	var width: int = HD_WIDTHS[index-CLASSIC_WIDTHS.size()]
+	return "%dX%d" % [width,width*9/16]
+
+func scale_view(view: Viewport) -> void:
+	var index: int = values.resolution
+	var factor: float = [0.625,0.75,0.875,1.0][values.size]
+	if index<CLASSIC_WIDTHS.size():
+		view.scaling_3d_scale = clampf(CLASSIC_WIDTHS[index]*factor/maxf(1,view.get_visible_rect().size.x),0.1,1.0)
+		return
+	# Canvas units stay at 1280x720. In split screen each player has half
+	# the width but the full height. Godot supports up to 2x supersampling.
+	var height := 720.0
+	if view is Window and DisplayServer.get_name()!="headless":
+		height = minf(view.size.y,view.size.x*9.0/16)
+	elif view is SubViewport:
+		height = view.size.y
+	var width: int = HD_WIDTHS[index-CLASSIC_WIDTHS.size()]
+	view.scaling_3d_scale = clampf(width*9.0/16*factor/maxf(1,height),0.1,2.0)
+
 func graphics(view: Viewport, terrain: ShaderMaterial, trails) -> void:
 	trails.show_marks = bool(values.marks)
 	trails.show_smoke = bool(values.smoke)
 	terrain.set_shader_parameter("affine",not values.perspective)
-	terrain.set_shader_parameter("mipmaps",bool(values.mipmap))
-	# Keep the driver's view and HUD widescreen. Scale only the 3D framebuffer.
-	var width: int = [320,640,800][values.resolution]
-	var factor: float = [0.625,0.75,0.875,1.0][values.size]
-	view.scaling_3d_scale = clampf(width*factor/maxf(1,view.get_visible_rect().size.x),0.1,1.0)
+	# Imported PNG atlases may only contain the base level. Generate the
+	# pyramid for this course's material without changing the source asset.
+	var enabled := bool(values.mipmap)
+	if enabled:
+		var atlas: Texture2D = terrain.get_shader_parameter("atlas")
+		var image := atlas.get_image() if atlas else null
+		enabled = image!=null and not image.is_empty()
+		if enabled and not image.has_mipmaps():
+			enabled = image.generate_mipmaps()==OK
+			if enabled:
+				terrain.set_shader_parameter("atlas",ImageTexture.create_from_image(image))
+	terrain.set_shader_parameter("mipmaps",enabled)
+	scale_view(view)
 
 func controller() -> int:
 	var pads := Input.get_connected_joypads()

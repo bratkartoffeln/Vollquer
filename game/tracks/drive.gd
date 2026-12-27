@@ -149,6 +149,7 @@ func _ready() -> void:
 		if ResourceLoader.exists(Preferences.PATH):
 			preferences = Preferences.new()
 			preferences.setup(race,seat)
+			get_viewport().size_changed.connect(_resize_view)
 	if data.load_files().is_empty():
 		for i in Level.FILES.size():
 			if (Level.native() or FileAccess.file_exists(Level.path(i))) and choose(i):
@@ -156,6 +157,9 @@ func _ready() -> void:
 					race.menu()
 				return
 	hud.info = "Import fehlt oder ist beschädigt"
+
+func _resize_view() -> void:
+	preferences.scale_view(get_viewport())
 
 func choose(i: int, mirror := false) -> bool:
 	var next: Level
@@ -185,7 +189,7 @@ func choose(i: int, mirror := false) -> bool:
 	level.setup_layers(i)
 	if preferences:
 		preferences.graphics(get_viewport(),level.paint,trails)
-		camera.resolution = preferences.values.resolution
+		camera.resolution = mini(preferences.values.resolution,Preferences.CLASSIC_WIDTHS.size()-1)
 	trails.cones.clear()
 	for actor in level.actors:
 		if actor.kind==154:

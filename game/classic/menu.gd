@@ -113,8 +113,6 @@ func handle(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed:
 			if event.button_index==MOUSE_BUTTON_RIGHT:
 				code = KEY_ESCAPE
-			elif page==OPTIONS and options.section==Options.GAME and Options.LAPS.has_point(event.position) and event.button_index==MOUSE_BUTTON_LEFT:
-				code = KEY_PAGEDOWN if event.position.x<640 else KEY_PAGEUP
 			elif event.button_index==MOUSE_BUTTON_LEFT and page==HOME and FREE_BUTTON.has_point(event.position):
 				code = KEY_F
 		for i in (boxes.size() if code==KEY_NONE else 0):
