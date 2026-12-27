@@ -126,7 +126,9 @@ func _advance_flight(level: Level, node: Node3D, dt: float) -> int:
 			node.position = road.position
 			node.basis = landing_basis(heading,road.normal)
 			return LANDED
-	if elapsed>2.5 or (jump!=CREST and node.position.y<level.landings[jump].y-8):
+	if elapsed>2.5:
+		return MISSED
+	if jump!=CREST and node.position.y<level.landings[jump].y-8 and not road_below(space,node.position,elapsed):
 		return MISSED
 	return FLYING
 

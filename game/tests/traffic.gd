@@ -82,12 +82,55 @@ func vent_clock() -> void:
 		check(not rock.touches(rock.transform.translated(axis*(limit+0.01)),drive.footprint),"Stein knapp außerhalb")
 	rock.original_centres = false
 	var box := drive.fleet.footprint(5)
-	var at_rock := Transform3D(Basis.IDENTITY,rock.position+Vector3.BACK*(30*0.045-box.position.z-0.03))
+	var at_rock := Transform3D(Basis.IDENTITY,rock.position+Vector3.BACK*(rock.rock_radius-box.position.z-0.03))
 	check(rock.touches(at_rock,box) and not rock.touches(at_rock.translated(Vector3.BACK*0.06),box),"Stein an der Busfront")
 	w.frame += (42-w.phase(0)+55)%55
 	var at_vent := Transform3D(Basis.IDENTITY,w.vents[0].position+Vector3.RIGHT*(w.EXTENT-box.position.x-0.03))
 	check(w.hit(at_vent,box) and not w.hit(at_vent.translated(Vector3.RIGHT*0.06),box),"Krater an der Busseite")
 	check(not drive.car.systems.wrecked and drive.car.systems.explosions==0,"Startfeld bleibt frei")
+
+func volcano(mirror: bool) -> void:
+	for i in 2:
+		start(5,mirror)
+		var rock := traffic()[i]
+		for vent in drive.weather.vents:
+			if vent.get_child_count():
+				check(vent.visible and not vent.get_child(0).visible,"Geysir ohne sichtbare Kontaktplatte")
+		var tick := 32 if i==0 else 90
+		rock.move(tick/36.0,0)
+		check(rock.rock_radius>1.9 and rock.rock_radius<2.2,"Kugelradius aus dem Modell")
+		var scale_y := Moving.Grid.Y/Moving.Grid.XZ
+		for model in 11:
+			var box := drive.fleet.footprint(model)
+			var roof := (box.end.y+rock.rock_radius)*scale_y
+			var pose := Transform3D(Basis(Vector3.UP,0.27*model),rock.position-Vector3.UP*roof)
+			check(rock.touches(pose.translated(Vector3.UP*0.03),box),"Dachkontakt")
+			check(not rock.touches(pose.translated(Vector3.DOWN*0.03),box),"Kugel über dem Dach")
+		var car := drive.car
+		var at := rock.position-Vector3.UP*(drive.footprint.end.y+rock.rock_radius-0.2)*scale_y
+		car.reset_at(at+Vector3.UP*car.height)
+		car.systems.shield_until = 0
+		drive.race.state = Race.FREE
+		drive.level.clock = (tick-1)/36.0
+		drive.last_contact = drive.level.lips[1]
+		if i==0:
+			drive._depart(1,Vector3.FORWARD*50)
+		advance(1)
+		check(rock.hits==1 and car.systems.explosions==1 and drive.returning!=null and drive.jump<0,
+			"Explosion am Vulkanstein %d" % i)
+		check(drive.hud.info=="Vulkankugel getroffen","Ursache am Vulkan")
+		var field := preload("../tracks/field.gd").new()
+		field.setup(drive.level,drive.fleet,0,false,2)
+		var node := field.cars[1]
+		node.position = rock.position
+		if i==0:
+			field.effects[1].flight.launch(1,node,Vector3.FORWARD*50,0,0,0,0)
+		drive.weather.enabled = false
+		field.hazards(drive.level,drive.weather,drive.trails,1)
+		check(node.visible,"Kugeln bei abgeschalteten Hindernissen")
+		drive.weather.enabled = true
+		field.hazards(drive.level,drive.weather,drive.trails,2)
+		check(not node.visible and field.effects[1].returning!=null,"Gegnertreffer am Vulkanstein %d" % i)
 
 func train_contacts(mirror: bool) -> void:
 	start(0,mirror)
@@ -184,6 +227,7 @@ func run() -> void:
 	train_clock()
 	vent_clock()
 	for mirror in [false,true]:
+		volcano(mirror)
 		train_contacts(mirror)
 		collisions(mirror)
 		boundaries(mirror)

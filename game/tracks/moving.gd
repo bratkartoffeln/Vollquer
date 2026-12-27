@@ -4,6 +4,7 @@ const Car = preload("../drive/kiesel.gd")
 const FPS := 36.0
 const Grid = preload("surface_grid.gd")
 var rolling_rock := false
+var rock_radius := 0.0
 var tractor := false
 var original_centres := false
 var body_faces := PackedVector3Array()
@@ -118,6 +119,9 @@ func prepare_contacts(course: int, centres: bool) -> void:
 		return
 	rolling_rock = course==5
 	if rolling_rock:
+		# The two Cape Thor boulders rotate around their POS origin.
+		# Average the three diameters in the model's uniform units.
+		rock_radius = (bounds.size.x+bounds.size.z+bounds.size.y*Grid.XZ/Grid.Y)/6
 		return
 	if not marked.is_empty():
 		body_faces = marked
@@ -154,6 +158,10 @@ func setup_model() -> void:
 	var model := get_child(0) as MeshInstance3D if get_child_count() else null
 	if model:
 		model.scale.y = Grid.XZ/Grid.Y
+		# The five Iceland vents are already painted on the road. Their
+		# flat two-triangle triggers carry a placeholder rock texture.
+		if kind==305 and bounds.size.y==0 and model.mesh.get_faces().size()==6:
+			model.hide()
 	if kind==152 and grid:
 		var faces := model.mesh.get_faces() if model else triangles
 		for point in faces:
@@ -416,8 +424,12 @@ func touches(pose: Transform3D, box: AABB) -> bool:
 		if original_centres:
 			return _traffic(pose.origin,faces)
 		if rolling_rock:
-			return absf((pose.origin.y-position.y)/Grid.Y+5)<30 \
-				and square_normal(planar(pose),box,position-pose.origin,30*Grid.XZ)!=Vector3.ZERO
+			# Test the whole rising or falling ball against the oriented
+			# vehicle, including the roof, in the same units as the models.
+			var delta := position-pose.origin
+			delta.y *= Grid.XZ/Grid.Y
+			var center := pose.basis.inverse()*delta
+			return center.distance_squared_to(center.clamp(box.position,box.end))<=rock_radius*rock_radius
 		return _projected(pose,box,body_faces)
 	var local := pose.affine_inverse()*transform
 	if not box.intersects(local*bounds):
@@ -470,6 +482,6 @@ func contact(car: Car, box: AABB) -> bool:
 			return false
 		car.squash()
 	else:
-		car.systems.wreck("Hindernis getroffen")
+		car.systems.wreck("Vulkankugel getroffen" if rolling_rock else "Hindernis getroffen")
 	hits += 1
 	return true

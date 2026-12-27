@@ -472,6 +472,14 @@ static func clears_lip(level: Level, at: Vector3, basis: Basis, axle_z: float, k
 func awaiting_landing(y: float, elapsed: float) -> bool:
 	return is_finite(landing_mean) and (absf(elapsed/STEP-roundf(elapsed/STEP))>1e-8 or y>=landing_mean)
 
+# A long jump can reach a downhill section well below the landing marker.
+# Between grid samples the underside may already be just inside the road.
+func road_below(space: PhysicsDirectSpaceState3D, at: Vector3, elapsed: float) -> bool:
+	if absf(landing_mean-at.y)<=STEP_UP and awaiting_landing(at.y,elapsed):
+		return true
+	var ray := PhysicsRayQueryParameters3D.create(at,at-Vector3.UP*40,1)
+	return not space.intersect_ray(ray).is_empty()
+
 func landing_road(space: PhysicsDirectSpaceState3D, prior: Vector3, at: Vector3, elapsed: float) -> Dictionary:
 	# Wait for the next grid sample when a rear corner still lies
 	# below the lip. The centre ray alone can already hit the road.

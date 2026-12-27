@@ -250,10 +250,10 @@ func weather() -> void:
 	await ticks(28)
 	await process_frame
 	capture("lava")
-	check(w.struck==1 and drive.flipping and drive.car.systems.explosions==0,"Lava schleudert hoch")
-	check(drive.hud.info == "Lavatreffer!","Ursache Lava")
+	check(w.struck==1 and drive.flipping and drive.car.systems.explosions==0,"Geysir schleudert hoch")
+	check(drive.hud.info == "Geysir!","Ursache Geysir")
 	await ticks(150)
-	check(not drive.flipping and drive.car.contacts>=2 and w.struck==1,"Landung nach Lava")
+	check(not drive.flipping and drive.car.contacts>=2 and w.struck==1,"Landung nach Geysir")
 	drive.choose(3)
 	check(drive.weather.mist.sources.size()==25,"Alle brasilianischen Quellen")
 	park(nearest(drive.weather.mist.sources[6].point()))

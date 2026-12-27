@@ -130,7 +130,7 @@ func downhill(mirror: bool) -> void:
 	print("Brasilien | zweiter Rückprall ",delta," m")
 	check(flight.jump==Flight.CREST and delta<0.08,"Zweiter Rückprall am Gefälle")
 
-func player_jump(model: int, from: Vector3, flight: Flight, landing: Vector3) -> Vector3:
+func player_jump(model: int, from: Vector3, flight: Flight, landing := Vector3.INF) -> Vector3:
 	var previous := drive.model
 	# Replay the same jump with the player controller at its actual 120 Hz.
 	drive.spawn(3+model)
@@ -151,15 +151,40 @@ func player_jump(model: int, from: Vector3, flight: Flight, landing: Vector3) ->
 		drive._fly(1.0/120)
 		if drive.jump<0:
 			break
-	var delta := (car.position-Vector3.UP*car.height).distance_to(landing)
-	print("Spielersprung Modell ",model," | ",drive.flight_hits," Kontakte | Abstand ",delta)
-	check(delta<2,"Landepunkt mit 120 Hz")
-	check(drive.flight_hits>0 and car.systems.landings==1 and car.systems.wreck_reason.is_empty(),"Spieler landet nach Flugkontakt")
+	if landing.is_finite():
+		var delta := (car.position-Vector3.UP*car.height).distance_to(landing)
+		print("Spielersprung Modell ",model," | ",drive.flight_hits," Kontakte | Abstand ",delta)
+		check(delta<2 and drive.flight_hits>0,"Landepunkt nach Flugkontakt mit 120 Hz")
+	check(car.systems.landings==1 and car.systems.wreck_reason.is_empty(),"Spieler landet")
 	var point := car.position-Vector3.UP*car.height/car.basis.y.y
 	drive.spawn(previous)
 	drive.car.hide()
 	drive.car.freeze = true
 	return point
+
+# Godot rival_clock, Brazil, seed 2604. All five flights used to end
+# one to four steps early, eight metres below the far ramp marker.
+func fast_downhill(field: Field, mirror: bool) -> void:
+	var axis := -1.0 if mirror else 1.0
+	var launches := [
+		[148.7405,14.16274,-194.2935,-3.317928,87.56714,0.455385,3.103721,0.043563,-0.105392,0.0],
+		[149.2899,14.30048,-195.0211,-2.739312,72.23479,-0.089600,3.103688,0.038955,-0.103305,0.0],
+		[148.8796,14.22196,-194.8450,-3.515248,82.22400,0.140570,3.098867,0.042377,-0.104642,0.070939],
+		[148.6779,13.98042,-195.2857,-2.397315,72.97376,2.134226,3.108753,0.081273,-0.098335,0.0],
+		[148.7453,14.20052,-195.5468,-2.609950,74.91525,0.206976,3.106768,0.045444,-0.103921,0.063611]]
+	for slot in range(1,6):
+		var a: Array = launches[slot-1]
+		var node := field.cars[slot]
+		var flight := field.effects[slot].flight
+		node.position = Vector3(axis*a[0],a[1],a[2])
+		flight.launch(0,node,Vector3(axis*a[3],0,a[4]),a[5],axis*a[6],a[7],axis*a[8],axis*a[9])
+		var player := player_jump(field.models[slot],node.position,flight)
+		var result := flight.fly(drive.level,node,2.0)
+		var gap := node.position.distance_to(player)
+		print("Brasilien | Wagen ",slot," | Spiegel ",mirror," | Abstand ",gap)
+		check(result==Flight.LANDED and node.position.y<drive.level.landings[0].y-8,"Landung im unteren Gefälle")
+		check(gap<0.001,"Gleicher Aufsetzpunkt im Gefälle")
+		flight.clear()
 
 # Moosejaw Falls, first ramp. Reconstruct the initial velocities and
 # tilt from the unobstructed part of each Windows flight. Check against
@@ -448,6 +473,7 @@ func run() -> void:
 				replay(field,track,mirror)
 			if track==3:
 				downhill(mirror)
+				fast_downhill(field,mirror)
 			for road in field.line.roads:
 				for j in road.ramps:
 					for dt in [1.0/120,1.0/30]:

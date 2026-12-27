@@ -198,6 +198,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.108 · Freie Fahrt im Einzelspielermenü](reports/0.0.108/README.md) ersetzt den Zusatzknopf im Hauptmenü durch eine fünfte Zeile unter „Einzelspieler“. Die freie Fahrt verwendet die Fahrzeug- und Streckenauswahl der Rennmodi.
 
+[0.0.109 · Island und Regenwaldschanze](reports/0.0.109/README.md) blendet die fünf Kontaktflächen über den Geysiren aus und prüft beide Vulkankugeln auch im Flug. In Brasilien erreichen im Vergleichslauf alle fünf Gegner den Boden ohne vorzeitige Explosion.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
