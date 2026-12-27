@@ -138,6 +138,53 @@ func flight_between_steps() -> void:
 		check(car.flight.spin== -0.8 and car.flight.yaw==0.5,"Keine alte Drehung im Flug übernehmen")
 		check(velocity==Vector3.RIGHT*35,"Geschwindigkeit ohne Luftkontakt")
 
+# School bus, pro class, no player inputs. The five force readings
+# precede the first movement. Turbo charge drops on the next sample.
+func green_light() -> void:
+	var race := drive.race
+	race.mode = race.SINGLE
+	race.track = 0
+	race.slot = 0
+	race.skill = 2
+	var forces := [7200,17600,15400,15200,15400]
+	var turns := [2,-2,3,-7,-3]
+	var nitro := [[2,3,5],[],[2,3,4,5],[],[4],[],[1,2,3,4]]
+	var positions := [Vector2(109.9244,-30.6475),Vector2(119.1296,-33.1561),
+			Vector2(117.3131,-28.0718),Vector2(126.7493,-30.4983),Vector2(124.9670,-25.4007)]
+	for rate in [36,72,120]:
+		race.start()
+		var field := race.field
+		race.step(170.0/36)
+		for i in range(1,6):
+			check(field.effects[i].driver.throttle==0,"Kein Befehl bis Ampelschritt 170")
+		while race.countdown>1.0/rate+1e-8:
+			race.step(1.0/rate)
+		for i in range(1,6):
+			var cpu := field.effects[i].driver
+			check(cpu.throttle==1 and not cpu.turbo.active and cpu.motor.pull==0,"Gas vorgemerkt, Bremse hält")
+		race.step(race.countdown)
+		check(race.state==race.RUNNING and field.physics_ticks==0,"Freigabe vor erster Bewegung")
+		for i in range(1,6):
+			var cpu := field.effects[i].driver
+			check(int(cpu.steering)==turns[i-1] and cpu.stuck==(36 if i==2 else 30),"Einschlag und erster Befehl bei Grün")
+			check(cpu.turbo.active==(i in nitro[0]) and cpu.turbo.charge==100,"Nitrowahl bei Grün")
+			check(absf(cpu.motor.pull*field.bodies[i].mass-forces[i-1])<1,"Zugkraft bei Grün")
+		for t in int(rate/6.0):
+			field.advance(1.0/rate,drive.level,drive.car,2,false)
+		for i in range(1,6):
+			var p := field.cars[i].position
+			check(Vector2(p.x,p.z).distance_to(positions[i-1])<0.005,"Startplatz %d nach 1/6 s bei %d Hz" % [i,rate])
+	for track in range(1,7):
+		race.track = track
+		race.start()
+		race.step(race.duration)
+		for i in range(1,6):
+			var cpu := race.field.effects[i].driver
+			var boost: bool = i in nitro[track]
+			check(cpu.turbo.active==boost,"Nitro bei Grün auf Strecke %d, Wagen %d" % [track,i])
+			if track==4 and i==5:
+				check(int(cpu.steering)==10,"Lenkbefehl auf der österreichischen Steigung")
+
 func run() -> void:
 	drive = Drive.new()
 	root.add_child(drive)
@@ -159,5 +206,6 @@ func run() -> void:
 	finish_between_steps()
 	flight_between_steps()
 	steering_timing()
+	green_light()
 	print("Gegnertakt | Fehler ",failures)
 	quit(0 if failures==0 else 1)

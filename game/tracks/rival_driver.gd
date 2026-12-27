@@ -13,6 +13,7 @@ var steering := 0.0
 var throttle := 0.0
 var track := -1
 const UNIT := Line.Gate.UNIT
+const DRIVER_PI := 3.141596 # 0x4795b0
 var origin: Line.Gate
 var gates: Array[Line.Gate] = []
 var side := 0.0
@@ -104,9 +105,18 @@ func aim(position: Vector3, forward: Vector3, level: Level, skill: int, speed: f
 	throttle = int(percent)*0.01
 	reverse_pressure = mini(100,int(percent*1.5))
 	var facing := Vector2(forward.x,forward.z)
-	var slip := facing.angle_to(Vector2(motion.x,motion.z))
-	if absf(slip)<=PI/4:
-		facing = facing.rotated(slip*0.15)
+	# 0x413f91 wraps the signed drift for steering. 0x414033 tests the
+	# unwrapped magnitude separately, subtracting it from a turn once.
+	# Avoid inventing a direction for an exactly stationary Godot body.
+	if motion.x!=0 or motion.z!=0:
+		var sign_x := -1.0 if level.reflected else 1.0
+		var heading := fposmod(atan2(forward.z,sign_x*forward.x),TAU)
+		var drift := atan2(motion.z,sign_x*motion.x)-heading
+		var difference := absf(drift)
+		if minf(difference,2*DRIVER_PI-difference)<=DRIVER_PI/4:
+			if drift< -DRIVER_PI:
+				drift += 2*DRIVER_PI
+			facing = facing.rotated(sign_x*drift*0.15)
 	heading_error = angle_difference(facing.angle(),origin.heading)
 	steering = facing.angle_to(ray)*75*(1+0.25*(curve-1))
 	if motor.slot in [5,8]:
@@ -203,11 +213,15 @@ func engine_step(dt: float, speed: float) -> float:
 		steer(speed)
 	if not backing:
 		reverse_gear = false
-	locked = brake>50 and not reverse_gear
 	var pedal := -brake*0.01 if reverse_gear else throttle
 	var drive := motor.advance(dt,speed,pedal,true,turbo)
+	# 0x442178 applies the old gear's force first. 0x44224a releases
+	# the brake at 2 m/s and reapplies it if a shove accelerates the
+	# car forward, even while reverse remains selected.
 	if sample and backing and brake>5 and speed<=2:
 		reverse_gear = true
+	if sample or not reverse_gear:
+		locked = brake>50 and (not reverse_gear or speed>2)
 	return drive
 
 # XZ carry velocity in m/s. Y returns spin, with the same sign as Godot yaw.

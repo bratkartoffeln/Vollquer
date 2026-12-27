@@ -619,7 +619,7 @@ func step(dt: float) -> bool:
 	if state == GRID:
 		countdown -= dt
 		var elapsed := duration-maxf(countdown,0)
-		field.settle_grid(host.car,elapsed)
+		field.settle_grid(host.car,elapsed,duration,skill)
 		_sample_place(elapsed)
 		var stage := mini(3,floori(4*(1.0-countdown/duration)+1e-8)-1)
 		if light!=stage:
@@ -629,7 +629,7 @@ func step(dt: float) -> bool:
 		if countdown<=1e-8:
 			state = RUNNING
 			host.car.freeze = false
-			field.release_grid(host.car)
+			field.release_grid(host.car,skill)
 			# The first motor command is sampled at green.
 			if host.car.handling:
 				host.car.handling.phase = maxf(0,1.0-dt*Turbo.RATE)

@@ -276,6 +276,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.147 · Startampel](reports/0.0.147/README.md) berechnet die Bewegung der Wagen bei angezogener Bremse in Schritten von 1/72 Sekunde. Bei 42 Messpunkten während der Startampel betrug die größte horizontale Abweichung zur Windows-Fassung 8,34 mm.
 
+[0.0.148 · Rennstart der Gegner](reports/0.0.148/README.md) gleicht die ersten Fahrbefehle mit der Windows-Fassung ab. Die Nitrowahl stimmt bei 35 von 35 Gegnern, der ganzzahlige Lenkeinschlag bei 31. Beim stehenden Schulbus in Brasilien fällt das Rangiermanöver nach einem Auffahrstoß noch anders aus.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

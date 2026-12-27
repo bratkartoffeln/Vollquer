@@ -68,6 +68,14 @@ func timer(driver: Driver) -> void:
 		if step==0:
 			check(driver.locked and not driver.reverse_gear,"Erst bremsen")
 	check(driver.reverse_gear and v.x<0,"Aus dem Stand zurücksetzen")
+	# The Canadian start with the player stopped. Forward speed rises
+	# again during the manoeuvre with turbo still active.
+	driver.engine_step(1.0/36,2.13)
+	check(driver.reverse_gear and driver.locked,"Erneut bremsen trotz Rückwärtsgang")
+	driver.engine_step(1.0/72,1.9)
+	check(driver.locked,"Bremse hält bis zum Motorschritt")
+	driver.engine_step(1.0/72,1.63)
+	check(driver.reverse_gear and not driver.locked,"Bremse im selben Motorschritt lösen")
 	driver.manoeuvre(10,8,6)
 	driver.zone_command(500,8)
 	driver.engine_step(1.0/36,v.x)
