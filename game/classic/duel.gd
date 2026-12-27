@@ -25,6 +25,7 @@ var retries := Race.RETRIES
 var page := Race.TIMES
 var winner := -1
 var paused := false
+var local_seat := -1
 const Squash = preload("../tracks/squash.gd")
 const Contact = preload("../tracks/contact.gd")
 var options := [0,0,1,3,true]
@@ -218,22 +219,30 @@ func _physics_process(dt: float) -> void:
 		return
 	if not results.visible:
 		# 0x420d74 returns to one camera after both finish animations.
-		views[1].get_parent().hide()
-		views[1].render_target_update_mode = SubViewport.UPDATE_DISABLED
-		var frame := views[0].get_parent() as SubViewportContainer
-		frame.position = Vector2.ZERO
-		frame.size = Vector2(1280,720)
-		views[0].size = Vector2i(frame.size)
-		first.duel_overview = true
-		results.show()
-		for player in players:
-			player.hud.panel.hide()
-		# The first view keeps the shared field and its running audio loops.
-		_quiet(players[1])
+		_show_results()
 	board.age += dt
 	if page==Race.REVIEW:
 		board.review_age += dt
 	results.queue_redraw()
+
+func _full_view(seat: int) -> void:
+	views[1-seat].get_parent().hide()
+	views[1-seat].render_target_update_mode = SubViewport.UPDATE_DISABLED
+	var frame := views[seat].get_parent() as SubViewportContainer
+	frame.show()
+	frame.position = Vector2.ZERO
+	frame.size = Vector2(1280,720)
+	views[seat].size = Vector2i(frame.size)
+	views[seat].render_target_update_mode = SubViewport.UPDATE_ALWAYS
+
+func _show_results() -> void:
+	_full_view(0)
+	players[0].race.duel_overview = true
+	results.show()
+	for player in players:
+		player.hud.panel.hide()
+	# The first view keeps the shared field and its running audio loops.
+	_quiet(players[1])
 
 func _draw_results() -> void:
 	board.draw(results)
@@ -378,13 +387,15 @@ func _label(x: float, y: float, title: String, size: int, color := Color.WHITE) 
 	overlay.draw_string(ThemeDB.fallback_font,Vector2(x,y),title,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
 
 func _display() -> void:
-	if not results.visible:
+	var single := results.visible or local_seat>=0
+	if not single:
 		overlay.draw_rect(Rect2(638,0,4,720),INK)
-	for i in (1 if results.visible else 2):
+	for j_view in (1 if single else 2):
+		var i := local_seat if local_seat>=0 else j_view
 		var game := players[i]
 		var race := game.race
-		var x := 640*(1-i)
-		var frame := Rect2(1045,18,212,182) if results.visible else Rect2(x+489,12,138,119)
+		var x := 320 if single else 640*(1-i)
+		var frame := Rect2(1045,18,212,182) if single else Rect2(x+489,12,138,119)
 		var minimap := game.hud.minimap
 		if minimap.track>=0:
 			minimap.draw(overlay,frame)
@@ -399,7 +410,7 @@ func _display() -> void:
 					continue
 				var pos := minimap.project(players[j].car.position,frame)
 				overlay.draw_circle(pos,6,INK)
-				overlay.draw_circle(pos,4,COLORS[j])
+				overlay.draw_circle(pos,4,COLORS[int(j!=i) if local_seat>=0 else j])
 		if results.visible:
 			continue
 		if (race.previous if paused else race.state)==Race.RESULTS and winner<0:

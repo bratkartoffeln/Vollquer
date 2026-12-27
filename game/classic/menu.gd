@@ -4,7 +4,9 @@ const Race = preload("../tracks/competition.gd")
 const Fleet = preload("../tracks/fleet.gd")
 const Showroom = preload("showroom.gd")
 const COURSE_WIDTHS := [177,112,143,117,136,111,149]
-enum {HOME, OPTIONS, RECORDS, MODES, MULTI, QUIT, CARS, COURSES}
+enum {HOME, OPTIONS, RECORDS, MODES, MULTI, QUIT, CARS, COURSES, NETWORK}
+var network := false
+var lobby := preload("lan_menu.gd").new()
 const Options = preload("options.gd")
 const Film = preload("menu_film.gd")
 const ORDER := [Race.CUP,Race.SINGLE,Race.TRIAL,Race.PURSUIT]
@@ -70,6 +72,10 @@ func update_preview() -> void:
 func _process(delta: float) -> void:
 	if not rules or not is_visible_in_tree():
 		return
+	if page==NETWORK:
+		lobby.advance(self)
+		if not is_inside_tree():
+			return
 	if page==CARS:
 		preview.advance(delta)
 		if preview.progress<1:
@@ -121,6 +127,10 @@ func handle(event: InputEvent) -> void:
 				if page==OPTIONS and options.editing:
 					break
 				if row!=i:
+					if page==NETWORK:
+						if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+							lobby.handle(self,KEY_DOWN,event)
+						return
 					options.dirty = true
 					row = i
 					queue_redraw()
@@ -135,6 +145,9 @@ func handle(event: InputEvent) -> void:
 						code = KEY_ENTER
 				break
 	if code == KEY_NONE:
+		return
+	if page==NETWORK:
+		lobby.handle(self,code,event)
 		return
 	if page==OPTIONS:
 		options.handle(code,event)
@@ -175,6 +188,10 @@ func back() -> void:
 		row = 1
 	elif page==COURSES or (page==CARS and player==1):
 		choose_car(1 if page==COURSES and duel else 0)
+	elif page==CARS and network:
+		page = NETWORK
+		row = int(not lobby.hosting)
+		network = false
 	elif page==CARS:
 		page = MODES
 		row = ORDER.size() if free_mode else ORDER.find(race.mode)
@@ -235,9 +252,11 @@ func activate() -> void:
 			page = MODES
 			row = 0
 		else:
-			sound("2_no")
+			lobby.open(self)
 	elif page==CARS:
-		if duel and player==0:
+		if network and not lobby.hosting:
+			lobby.wait_for_player(self)
+		elif duel and player==0:
 			choose_car(1)
 		elif race.mode==Race.CUP:
 			race.track = race.cup_track(0)
@@ -252,7 +271,9 @@ func activate() -> void:
 		back()
 
 func start_race() -> void:
-	if duel:
+	if network:
+		lobby.wait_for_player(self)
+	elif duel:
 		get_tree().set_meta("duel",[race.track,race.slot,second,race.laps,race.obstacles,race.skill,race.mode])
 		get_tree().change_scene_to_file("res://classic/duel.tscn")
 	else:
@@ -302,6 +323,9 @@ func draw_front() -> void:
 		draw_texture_rect(movie,SCREEN,false)
 	draw_corners()
 	var zoom := SCREEN.size.x/320
+	if page==NETWORK:
+		lobby.draw(self,zoom)
+		return
 	if page==OPTIONS:
 		options.paint(zoom)
 		return
@@ -334,11 +358,6 @@ func draw_front() -> void:
 		var origin := SCREEN.position+Vector2(LEFT[page],68+i*19)*zoom
 		var width: int = FREE_WIDTH if page==MODES and i==ORDER.size() else WIDTHS[page][i]
 		boxes.append(Rect2(origin,Vector2(width+29,19)*zoom))
-	if page==MULTI:
-		var hint := "Lokales Duell" if row==0 else "Netzwerkspiel noch nicht verfügbar"
-		var box := Rect2(419,647,442,48)
-		draw_rect(box,Color("08080aca"))
-		draw_string(ThemeDB.fallback_font,box.position+Vector2(0,32),hint,HORIZONTAL_ALIGNMENT_CENTER,box.size.x,21,GOLD)
 
 func _draw() -> void:
 	if not rules:

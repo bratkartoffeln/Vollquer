@@ -264,6 +264,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.141 · Landung am Kraterrand](reports/0.0.141/README.md) korrigiert die Landung auf Island und den Zeitpunkt von Fels- und Wasserkontakten. In 25 Windows-Vergleichen auf sieben Strecken beträgt der größte horizontale Abstand beim Aufprall mit Anfahrt 28 cm. Die gespiegelten Gegenproben sind abgeleitet und weichen bis zu 1,19 m ab.
 
+[0.0.142 · Netzwerkrennen](reports/0.0.142/README.md) ergänzt das Einzelrennen für zwei Spieler im LAN mit vier KI-Fahrzeugen. Zwei lokale Prozesse beendeten eine vollständige Kanada-Runde mit identischen Ergebnissen. In Island wurden der Salto am Geysir und die Explosion an der Vulkankugel gleichzeitig geprüft. Ein Test auf zwei getrennten Rechnern steht aus.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

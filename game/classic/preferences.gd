@@ -23,6 +23,7 @@ var seat := 0
 var split := false
 var shifting := 0
 var shift_down := false
+var remote := PackedByteArray()
 var neutral := [Vector2.ZERO,Vector2.ZERO]
 
 func decode(scan: int, fallback: int) -> int:
@@ -150,16 +151,23 @@ func held(action: int) -> bool:
 	return Input.is_physical_key_pressed(key)
 
 func rear(single: bool) -> bool:
+	single = single or not split
 	if values["device"+str(seat)] and controller()!=-1:
 		return Input.is_joy_button_pressed(controller(),JOY_BUTTON_LEFT_SHOULDER)
 	return held(7) or (single and keys[7]==KEYS[7] and Input.is_action_pressed("look_back"))
 
 func braking(single: bool) -> float:
+	single = single or not split
+	if not remote.is_empty():
+		return remote[1]/255.0
 	if values["device"+str(seat)] and controller()!=-1:
 		return maxf(0,Input.get_joy_axis(controller(),JOY_AXIS_TRIGGER_LEFT))
 	return Input.get_action_strength("brake") if single and keys[3]==KEYS[3] else float(held(3))
 
 func throttle(single: bool, brake: float) -> float:
+	single = single or not split
+	if not remote.is_empty():
+		return remote[0]/255.0
 	if values["gas"+str(seat)] and brake==0:
 		return 1.0
 	if values["device"+str(seat)] and controller()!=-1:
@@ -168,7 +176,15 @@ func throttle(single: bool, brake: float) -> float:
 		return Input.get_action_strength("accelerate")
 	return float(held(2))
 
-func control(frame, car, single: bool) -> bool:
+func sample(frame, single: bool) -> int:
+	single = single or not split
+	if not remote.is_empty():
+		frame.gas = remote[0]/255.0
+		frame.brake = remote[1]/255.0
+		frame.steer = (remote[2]-127)/127.0
+		frame.handbrake = bool(remote[3]&1)
+		frame.boost = bool(remote[3]&2)
+		return remote[4]-1
 	var device: int = values["device"+str(seat)]
 	var pad := controller() if device else -1
 	var boost := false
@@ -188,9 +204,14 @@ func control(frame, car, single: bool) -> bool:
 		shift = int(held(4))-int(held(5))
 	frame.brake = braking(single)
 	frame.gas = throttle(single,frame.brake)
+	frame.boost = boost
+	return shift
+
+func control(frame, car, single: bool) -> bool:
+	var shift := sample(frame,single)
 	if car.handling:
 		car.handling.manual = not values["auto"+str(seat)]
 		if car.handling.manual and shift and shift!=shifting:
 			car.handling.shift(shift)
 		shifting = shift
-	return boost
+	return frame.boost

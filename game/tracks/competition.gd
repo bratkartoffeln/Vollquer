@@ -49,6 +49,7 @@ var unlock := 0
 var config := ConfigFile.new()
 var save_path := "user://serie.cfg"
 var duel := false
+var network := false
 var duel_place := 1
 var duel_overview := false
 var second_model := -1
@@ -339,7 +340,7 @@ func ghost_step() -> void:
 func update_records() -> void:
 	# The original tables cover completed three-lap races, not elimination
 	# or custom distances. The ghost remains specific to the trial settings.
-	if not records or mode==PURSUIT or laps!=3:
+	if network or not records or mode==PURSUIT or laps!=3:
 		return
 	if last_lap<fastest_lap:
 		fastest_lap = last_lap
