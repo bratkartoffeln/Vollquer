@@ -79,6 +79,7 @@ class Gate:
 
 var main_gates: Array[Gate] = []
 var side_gates: Array[Gate] = []
+var padding_heights: Dictionary[int,int] = {}
 var skip_canada_exit := false
 
 # The original numbers both arms in parallel. Padding on the short arm
@@ -118,17 +119,37 @@ func _build_gates(level: Level) -> void:
 			id -= 1
 		for j in range(1,road.points.size()-1):
 			side_gates[road.first+1+j] = Gate.new(level,road.sector(j),road.points[j],road.bit)
+		for slot in range(road.first+road.points.size(),road.exit+1):
+			padding_heights[slot] = 0
+	# 0x41581a packs missing gates as consecutive single bytes of value 1.
+	# The grade lookup still reads four bytes at offset 6. Reproduce the
+	# observed zero-filled tail without reading outside a gate record.
+	var remaining := padding_heights.size()
+	for slot in padding_heights:
+		var ones := clampi(remaining-6,0,4)
+		padding_heights[slot] = -(0x01010101 & ((1<<(8*ones))-1))
+		remaining -= 1
 	for slot in count:
 		for gate: Gate in [main_gates[slot],side_gates[slot]]:
 			if gate:
 				var ahead := _target_slot((slot+1)%count,gate.bit)
 				gate.heading = (_gate(ahead,gate.bit).mid-gate.mid).angle()
 
-func sight_gate(section: int, ahead: int, mask: int) -> Gate:
+func _origin_slot(section: int) -> int:
 	var slot := absi(section)
 	# The last driving section owns the last copy of the padded gate.
-	if slot==points.size()-2:
-		slot = main_gates.size()-1
+	return main_gates.size()-1 if slot==points.size()-2 else slot
+
+# 0x413aaa and 0x413bcc measure grade in the current road column,
+# before redirecting sight past a merge or towards the next fork.
+func grade_height(section: int, ahead: int, origin: Gate) -> float:
+	var slot := (_origin_slot(section)+ahead)%main_gates.size()
+	if origin.bit and padding_heights.has(slot):
+		return padding_heights[slot]
+	return _gate(slot,-1 if origin.bit else 0).height
+
+func sight_gate(section: int, ahead: int, mask: int) -> Gate:
+	var slot := _origin_slot(section)
 	if ahead:
 		# Inside a fork, all six lookups start in the occupied column.
 		# The next junction may already be visible across the merge.

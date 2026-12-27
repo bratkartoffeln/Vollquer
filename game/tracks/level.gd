@@ -148,7 +148,7 @@ func read_navigation(pathname: String) -> bool:
 			var z := file.get_float()
 			var surface := file.get_float()
 			var edge := Vector3(x,surface,z)
-			if not edge.is_finite() or edge.length_squared()>800 or surface<0 or surface>9:
+			if not edge.is_finite() or edge.length_squared()>800 or (surface<0 and surface!=-21) or surface>9:
 				return false
 			gate_edges.append(edge)
 			if version!="VQI2":

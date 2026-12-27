@@ -169,6 +169,25 @@ func replay(field: Field, path: String) -> void:
 	print(path.get_file()," | Gas ",gas," | Lenkung ",turn," / ",rows.size(),
 			" | bei gleichem Seitenverhältnis ",aligned_gas," und ",aligned_turn," / ",aligned)
 
+func iceland(drive: Drive) -> void:
+	# Windows, Profi. The approach to each split looks down the side
+	# road but measures the gradient on the main road. Gate 84 carries
+	# a negative marker on the main road only.
+	var rows := [
+		[2,75,22900.006717,23489.747593,5.241796,-1.041405,189.61982,732.103107,-769.918291,55.238432,-1.15059,64,12.492019,1],
+		[3,84,22465.038074,22120.84407,3.539434,-2.743706,116.69211,1008.935793,981.488623,-325.341153,1.011871,32,92.086187,0],
+		[2,113,26271.196289,22769.871803,0.526781,0.53477,222.993496,1752.06194,-1783.197135,-114.842451,-2.633914,86,8.666596,2]]
+	for mirror in [false,true]:
+		check(drive.choose(5,mirror),"Cape Thor laden")
+		var field := Field.new()
+		field.setup(drive.level,drive.fleet,5,false,2)
+		for r: Array in rows:
+			var driver := sample(field,r,r[13])
+			check(roundi(driver.throttle*100)==r[11],"Gas an Tor %d" % r[1])
+			check(absf(driver.steering-(-r[12] if mirror else r[12]))<0.005,"Lenkung an Tor %d" % r[1])
+			check(driver.surface==0,"Reifen behalten den Fahrbahnbelag")
+		check(field.line.side_gates[84].surface==0,"Keine Sonderkennung auf der Nebenstrecke")
+
 func parade(drive: Drive) -> void:
 	drive.race.mode = drive.race.CUP
 	drive.race.reset_series()
@@ -304,6 +323,7 @@ func run() -> void:
 	for r: Array in rows:
 		var driver := sample(mirrored,r)
 		check(roundi(driver.throttle*100)==r[11] and absf(driver.steering+r[12])<0.005,"Gespiegelte Kurve")
+	iceland(drive)
 	parade(drive)
 	print("Gegnersteuerung | Fehler ",failures)
 	quit(0 if failures==0 else 1)

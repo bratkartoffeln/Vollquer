@@ -16,6 +16,7 @@ const UNIT := Line.Gate.UNIT
 const DRIVER_PI := 3.141596 # 0x4795b0
 var origin: Line.Gate
 var gates: Array[Line.Gate] = []
+var grades := PackedFloat64Array()
 var side := 0.0
 var brake := 0
 var heading_error := 0.0
@@ -54,12 +55,14 @@ func bearings(level: Level, line: Line, section: int, mask: int, lock_choice := 
 	cached_section = section
 	cached_mask = mask
 	gates.clear()
+	grades.clear()
 	# Resolve each lookahead offset independently. Several offsets may
 	# select the same gate, including its precomputed outgoing heading.
 	origin = line.sight_gate(section,0,mask)
-	surface = origin.surface
+	surface = maxi(0,origin.surface)
 	for step in level.lookahead:
 		gates.append(line.sight_gate(section,step,mask))
+		grades.append((line.grade_height(section,step,origin)-origin.height)/(40*step))
 
 func aim(position: Vector3, forward: Vector3, level: Level, skill: int, speed: float,
 		motion: Vector3, gap := INF, axle_delta := Vector2.ZERO, other_side := 0.0) -> void:
@@ -94,9 +97,12 @@ func aim(position: Vector3, forward: Vector3, level: Level, skill: int, speed: f
 	for i in count:
 		var delta := angle_difference(gates[i].heading,gates[i+1].heading)
 		bend += delta*delta
-	var roughness := maxf(0,(8-motor.surfaces[surface])*0.125)
+	# 0x413ad9 reads a signed byte. The -21 lookup on Cape Thor is
+	# effectively zero for cornering only. Never index tyre data with it.
+	var grip := 0.0 if origin.surface==-21 else motor.surfaces[surface]
+	var roughness := maxf(0,(8-grip)*0.125)
 	curve = 1+(0.8+roughness)*bend*(0.6+0.4*profile[6])*1.6/count
-	var grade := (gates[k].height-origin.height)/(40*sight)
+	var grade := grades[k]
 	var uphill := sqrt(maxf(1,1+grade*profile[7]*1.1))
 	var setting: float = profile[0]*[1.0,0.7,0.4,0.4][skill]
 	var power := (0.8+0.5*setting)*uphill/(1+profile[2]*6/(k*3+6))/(1+0.4*(curve-1))
