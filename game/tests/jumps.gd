@@ -51,7 +51,8 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 	var captured := false
 	var sampled := false
 	var height := drive.takeoff.y
-	var down := drive.drop
+	var initial_drop := drive.drop
+	var down := initial_drop
 	for tick in 210:
 		await physics_frame
 		ticks += 1
@@ -89,7 +90,20 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 	var narrow := (drive.index==4 and k==0) or (drive.index==5 and k==1)
 	if speed==43 and angle==0 and not miss:
 		runs += 1
-		if car.systems.landings==before and (coasting or (narrow and car.systems.wreck_reason=="Am Felsen abgestürzt")):
+		# A synthetic start eight metres from the lip in LO gives the
+		# Coop negative engine pull. Compare with a discrete 72 Hz run.
+		# The reflected beach approach just clears the water.
+		if gas and not high and slot==0 and (drive.index==1 or (drive.index==2 and k==1)):
+			var desert := drive.index==1
+			var expected_speed := 37.389 if desert else 37.493
+			var expected_drop := -2.817 if desert else (-2.808 if mirror else -2.401)
+			check(absf(drive.flight_velocity.length()-expected_speed)<0.25,"Abhebetempo "+name)
+			check(absf(initial_drop-expected_drop)<0.2,"Fallrate beim Absprung "+name)
+			miss = desert or not mirror
+			if miss:
+				var reason := "Am Felsen abgestürzt" if desert else "Ins Wasser gefallen"
+				check(car.systems.wreck_reason==reason,"Aufprallort "+name)
+		if miss or (car.systems.landings==before and (coasting or (narrow and car.systems.wreck_reason=="Am Felsen abgestürzt"))):
 			check(not car.systems.wreck_reason.is_empty() or drive.flight_hits>0,"Aufprall vor dem Rücksetzen "+name)
 			short_jumps += 1
 			miss = true

@@ -526,6 +526,8 @@ func _drive(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int)
 				level.preferences[models[i]])
 	driver.turbo.advance(dt,fire,driver.motor.refill_rate()/Driver.Turbo.RATE,driver.motor.phase)
 	effect.turbo = driver.turbo.active
+	if effect.flight.ramp>=0:
+		driver.motor.grade = Vector2(effect.flight.pitch,effect.flight.bank)
 	var result := driver.integrate(dt,velocity,facing,body.spin,pace)
 	body.spin = result.y
 	result.y = 0
@@ -535,8 +537,14 @@ func _drive(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int)
 	# needs to blend back to the route after a landing or respawn.
 	if effect.flight.recovery>0:
 		effect.flight.offset = Vector3.UP*effect.flight.offset.y
-	var goal := prior+result*(motion_scale*dt)
-	var step := result.dot(along)*motion_scale*dt
+	# Only the travelled distance is projected. Store the unprojected
+	# velocity for the following drive step and for takeoff.
+	var displacement := result*(motion_scale*dt)
+	if effect.flight.ramp>=0:
+		var nose := facing.rotated(Vector3.UP,body.spin*dt)
+		displacement *= RivalFlight.projection(nose,driver.motor.grade)
+	var goal := prior+displacement
+	var step := displacement.dot(along)
 	# Inside and outside wheels cover different distances on a bend.
 	# Account for the previous step's residual along the centre line.
 	var center := _lane_point(progress[i],effect.mask)

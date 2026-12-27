@@ -1116,7 +1116,7 @@ func _drive_input(dt: float, grounded: bool) -> Frame:
 	# after green gets the special launch. Holding early fires normally.
 	var starting := race.state==Competition.RUNNING and race.time<Systems.Turbo.START_WINDOW-1e-8
 	var phase := car.handling.phase if car.handling else -1.0
-	var supported := car.flight.ramp>=0 and car.flight.shortened
+	var supported := car.flight.ramp>=0 and (car.flight.shortened or car.flight.released)
 	var running := grounded or (car.handling!=null and (starting or supported or jump>=0))
 	s.power(boost,running,car.linear_velocity.length()*3.6,
 			phase,starting and not grid_boost)

@@ -516,10 +516,10 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 		spring_time = -1
 		linear_velocity.y = 0
 	_classic_support(dt,speed,handbrake)
-	# On release the last coast step ends at the next 72 Hz boundary.
-	# Wheel rays may already have lost the road under the rear axle.
-	var coast_ramp := flight.ramp>=0 and gas==0 and brake==0 and not handbrake and not systems.boosting
-	var rear_support := flight.shortened and flight.ramp>=0 and (not flight.released or coast_ramp)
+	# 0x422852 passes the previous air flag to the horizontal step.
+	# Finish it even if the Jolt wheel rays have already lost the ramp.
+	var on_ramp := flight.ramp>=0
+	var rear_support := on_ramp and (flight.shortened or flight.released)
 	if contacts < 2 and rear_support:
 		surface_mean = last_surface
 	if contacts < 2 and not rear_support:
@@ -529,7 +529,7 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	var support := systems.lateral()*(1.0 if rear_support or flight.grid else contacts/4.0)
 	if systems.tick < systems.grip_until:
 		support *= 1.12
-	if flight.ramp>=0:
+	if on_ramp:
 		handling.grade = Vector2(flight.pitch,flight.bank)
 	elif not flight.grid:
 		handling.grade = Vector2.ZERO
@@ -549,15 +549,15 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	if throttle==0 and not systems.boosting:
 		drive = handling.pull*(0.7 if systems.tick<systems.wind_until else 1.0)
 	var launched := velocity+forward*handling.launch_kick
-	var motor_dt := minf(dt,flight.STEP-flight.phase) if coast_ramp and flight.released else dt
+	var motor_dt := minf(dt,flight.STEP-flight.phase) if on_ramp and flight.released else dt
 	var target := handling.motion(motor_dt,launched,forward,angular_velocity.y,drive,traction,
 			locked,surface_mean,systems.factor(2))
 	apply_torque(Vector3.UP*inertia.y*(target.y-angular_velocity.y)/dt)
-	target.y = 0
-	# Only the coast approach is calibrated against measured ramp travel.
-	if coast_ramp:
-		road_projection = flight.projection(forward,handling.grade)
+	# 0x40e98c projects both axes after yaw, with or without throttle.
+	if on_ramp:
+		road_projection = flight.projection(forward.rotated(Vector3.UP,target.y*motor_dt),handling.grade)
 		target *= road_projection
+	target.y = 0
 	apply_central_force((target-velocity)*Handling.TRAVEL*mass/dt)
 
 # Add a ground-limited turning force at the centre of mass. Wheel forces,

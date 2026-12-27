@@ -190,6 +190,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.104 · Regenwaldschanze und Sicht auf den Wagen](reports/0.0.104/README.md) vergleicht zwei Anfahrten und beide Rückpralle in Brasilien mit der Windows-Fassung. Im Flug laufen Motor und Nitro für Spieler und Gegner weiter. Neue Grafikprüfungen decken schräge Tafeln, die Radaufhängung des Monstertrucks und die optionale Sichtöffnung in Klassik ab.
 
+[0.0.105 · Mit Gas über die Schanze](reports/0.0.105/README.md) gleicht die Anfahrt unter Gas und Nitro mit den Bewegungsroutinen der deutschen Windows-Fassung ab. Die Prüfung umfasst sechs aufgezeichnete Schulbusfahrten und die Schanzen aller sieben Strecken. Bei Grenzfällen im niedrigen Gang sind jetzt mehr Anfahrten zu kurz.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

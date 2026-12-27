@@ -356,6 +356,10 @@ func approach(space: PhysicsDirectSpaceState3D, index: int, point: Vector3, prio
 			rate += GRAVITY
 			bottom -= rate*UNIT
 			released = true
+		elif bottom>ground+CLEARANCE:
+			# 0x42288f also sets the air flag on a numbered ramp when
+			# the road is still in probe range but has fallen away.
+			return true
 	previous = point
 	previous_speed = speed
 	return false
