@@ -889,7 +889,8 @@ func _rail(dt: float) -> void:
 	var road := car.position-car.basis.y*car.height
 	var yaw := atan2(car.basis.z.x,car.basis.z.z)
 	var velocity := car.linear_velocity
-	var hit := car.flight.guardrail(level,road,yaw,car.mass,velocity,car.angular_velocity.y,dt)
+	var prior := car.before_position-car.basis.y*car.height
+	var hit := car.flight.guardrail(level,prior,road,yaw,car.mass,velocity,car.angular_velocity.y,dt)
 	if hit:
 		car.position -= hit.normal*hit.SEPARATION
 		car.linear_velocity = hit.velocity
