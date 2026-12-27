@@ -19,6 +19,7 @@ const RECOVERY_LIFE := 60.0/36
 const SPARK := 26.0/36.0
 const Nitro = preload("nitro.gd")
 var cone_map: Texture2D
+var cone_glow: ShaderMaterial
 var cones: Array[Level.Moving] = []
 var sparks_map: Texture2D
 var spark_shader: ShaderMaterial
@@ -288,6 +289,13 @@ func configure_volume(index: int, night: bool, material: ShaderMaterial) -> void
 		volume = Volume.new()
 		add_child(volume)
 	volume.setup(index,night,material)
+	cone_glow = null
+	if night and cone_map and not cones.is_empty():
+		cone_glow = ShaderMaterial.new()
+		cone_glow.shader = preload("cone_glow.gdshader")
+		cone_glow.set_shader_parameter("masks",cone_map)
+		# After terrain overlays, before the smoke and elevated fog at priority 0.
+		cone_glow.render_priority = -1
 
 func clear() -> void:
 	if volume:
@@ -618,6 +626,33 @@ func _draw_player(source, camera: Camera3D) -> void:
 		if not star.expired(age):
 			composite.effect(terrain*star.point(age),star.width(age),tile,true)
 
+func _warning_cones() -> void:
+	var camera := composite.camera
+	var drawing := false
+	var size := SpriteBatch.effect_size(camera,400)
+	for i in cones.size():
+		var frame := warning_frame(weather.frame,i)
+		var cone := cones[i]
+		if frame<0 or not cone.is_visible_in_tree():
+			continue
+		var point := terrain*warning_point(cone)
+		if not cone_glow:
+			composite.effect(point,400,SpriteBatch.WARNING+frame,true)
+			continue
+		if point.distance_squared_to(camera.global_position)>6400 or camera.is_position_behind(point):
+			continue
+		if not drawing:
+			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,cone_glow)
+			drawing = true
+		# Clear the bulb cap while retaining depth testing against scenery.
+		point += camera.global_basis.z*0.27
+		for uv: Vector2 in SpriteBatch.UV:
+			var offset := (uv-Vector2.ONE*0.5)*size
+			batch.surface_set_uv(Vector2((frame+uv.x)/3.0,uv.y))
+			batch.surface_add_vertex(point+camera.global_basis*Vector3(offset.x,-offset.y,0))
+	if drawing:
+		batch.surface_end()
+
 func _atmosphere() -> void:
 	if not weather:
 		return
@@ -631,12 +666,7 @@ func _atmosphere() -> void:
 			var clearance := maxf(0,composite.camera.global_basis.z.y)*32*terrain.basis.y.y*Level.SurfaceGrid.Y+0.05
 			for point in weather.flares:
 				composite.effect(terrain*point,500,SpriteBatch.WARNING,true,clearance)
-		for i in cones.size():
-			var frame := warning_frame(weather.frame,i)
-			var cone := cones[i]
-			if frame>=0 and cone.is_visible_in_tree():
-				var at := warning_point(cone)
-				composite.effect(terrain*at,400,SpriteBatch.WARNING+frame,true)
+		_warning_cones()
 	if volume:
 		return
 	for puff in weather.mist.clouds:
