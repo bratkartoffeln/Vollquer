@@ -916,7 +916,7 @@ func _seat_model() -> void:
 		var lift := car.flight.ride_lift(car.handling.road_phase)
 		if jump==Flight.CREST and is_finite(car.flight.landing_mean):
 			lift = maxf(0,base.y-car.flight.landing_mean)
-		pose = camera.alignment(level,base,car.basis,lift)
+		pose = camera.alignment(level,base,car.basis,lift,car.get_meta("tread_points"))
 		pose.origin += (pose.basis.y-car.basis.transposed().y)*car.height
 		tilt = camera.shell_rotation(car.basis*pose.basis,car.handling.shell_grade)
 	_model_pose(pose,tilt)
