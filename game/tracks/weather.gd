@@ -7,6 +7,9 @@ const Rain = preload("precipitation.gd")
 const Random = preload("classic_random.gd")
 const Grid = Level.SurfaceGrid
 const BOLT_FRAMES := 6
+const MARK_FRAMES := 50
+# At most one new strike every six ticks. Matches terrain.gdshader.
+const MAX_MARKS := 9
 const WHITE := [0.4,0.8,0.4,0.0]
 const STORM_COLOR := Color8(34,34,49)
 const PERIOD := 55
@@ -59,6 +62,8 @@ var road := PackedVector3Array()
 var bolt: Moving
 var target := Vector3.ZERO
 var remaining := 0
+var marks := PackedVector4Array()
+var ground: Grid
 var replicated := false
 var sparks: Array[Spark] = []
 var angles := PackedVector2Array()
@@ -129,6 +134,7 @@ func setup(level: Level, index: int) -> void:
 			if actor.kind == 305:
 				vents.append(actor)
 	if index == 0 and level.route.size()>=Rain.RAIN_LAST+3:
+		ground = level.surface_grid
 		road = level.route
 		if storm.size()!=road.size():
 			# Earlier imports only include the gate positions.
@@ -184,6 +190,16 @@ func tint() -> Color:
 
 func strike(at: Vector3) -> void:
 	target = at
+	# Keep the PLC height for contact. Project the dark trace onto the
+	# road even when the smoke starts below a sloping triangle.
+	var y := at.y
+	if ground:
+		var hit := ground.contact(at,precipitation.mirror<0,true)
+		if hit.x>=0 and hit.x<30 and is_finite(hit.y):
+			y = hit.y
+	if marks.size()==MAX_MARKS:
+		marks.remove_at(0)
+	marks.append(Vector4(at.x,y,at.z,0))
 	remaining = BOLT_FRAMES
 	bolt.position = at
 	bolt.show()
@@ -274,6 +290,7 @@ func advance(car: Car, clock: float, sections: PackedInt32Array) -> void:
 		return
 	if not enabled or next<first:
 		remaining = 0
+		marks.clear()
 		bolt.hide()
 		sparks.clear()
 		mesh.clear_surfaces()
@@ -283,8 +300,13 @@ func advance(car: Car, clock: float, sections: PackedInt32Array) -> void:
 	if next-first>mist.LONGEST:
 		first = next-mist.LONGEST
 		mist.clear()
+		marks.clear()
 	for tick in range(first,next):
 		mist.advance(tick,tick+1,car.position,true)
+		for i in range(marks.size()-1,-1,-1):
+			marks[i].w += 1
+			if marks[i].w>=MARK_FRAMES:
+				marks.remove_at(i)
 		for i in range(sparks.size()-1,-1,-1):
 			var spark := sparks[i]
 			spark.step()

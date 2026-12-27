@@ -179,8 +179,8 @@ class LevelTests(unittest.TestCase):
         parts[5] = (5, ((3, 0.021, -4), (3, 0, 4)), [(3, -0.084, 0)], parts[5][3])
         track = {"tri": bytearray(4+500*len(parts)), "plc": bytearray(4+20*len(parts))}
         track["plc"][11::20] = bytes(range(len(parts)))
-        track["tri"][4+5*500] = 23
-        track["tri"][4+500] = 0xeb
+        for i, marker in enumerate((255, 0xeb, 79, 90, 97, 23)):
+            track["tri"][4+i*500] = marker
         track["tri"][4+2*500+109] = 1
         track["tri"][4+5*500+109] = 46
         exe = bytearray(0x92500)
@@ -197,7 +197,8 @@ class LevelTests(unittest.TestCase):
             self.assertEqual(struct.unpack_from("<3I3f", data, 168)[0:4], (1, 4, 1, 3))
             self.assertAlmostEqual(struct.unpack_from("<f", data, 184)[0], 0.0105)
             self.assertEqual(struct.unpack_from("<6I", data, 192), (1, 3, 5, 6, 8, 10))
-            self.assertEqual(struct.unpack_from("<f", data, 192+420+8), (-21,))
+            surfaces = [struct.unpack_from("<f", data, 192+420+21*i+8)[0] for i in range(len(parts))]
+            self.assertEqual(surfaces, [-21, 79, 90, 97, 0, 0, 3])
             self.assertEqual(data[192+420+21*2-1], 1)
             x, z, surface, height, middle, split = struct.unpack_from("<3fiiB", data, len(data)-21-len(parts))
             self.assertEqual(data[-len(parts):], bytes([1, 2, 3, 4, 6, 0, 5]))

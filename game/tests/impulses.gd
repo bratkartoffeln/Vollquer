@@ -124,8 +124,14 @@ func grid_hits(drive: Drive) -> void:
 		var field := race.field
 		for tick in 120:
 			await physics_frame
+			if race.track==3 and field.physics_ticks==8:
+				check(int(field.effects[4].driver.steering)==-3,"Lenkwinkel an der Rundungsgrenze")
+			if race.track==3 and field.physics_ticks==22:
+				check(absf(field.effects[2].driver.motor.pull*field.bodies[2].mass-86653.98)<1,"Hinterachse nach Kontakt in Brasilien")
 			if field.physics_ticks>=row[5]:
 				break
+		if race.track==1:
+			check(absf(field.effects[2].driver.motor.pull*field.bodies[2].mass-90345.34)<1,"Antrieb nach Kontakt in Gold Rush")
 		check(field.physics_ticks==row[5],"Zeitpunkt des Kontakts auf Kurs %d" % race.track)
 		for i in 2:
 			var p := field.bodies[2*i].pose.origin

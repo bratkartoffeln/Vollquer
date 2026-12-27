@@ -20,6 +20,7 @@ class Body:
 	var down := 0.0
 	var active := true
 	var contact_time := 0.0
+	var projected_change := Vector3.ZERO
 	var impact := 0.0
 	var point := Vector3.ZERO
 
@@ -33,6 +34,7 @@ class Body:
 
 	func read_player(car: Car, airborne := Vector3.INF, elapsed := 0.0, offset := 0.0) -> void:
 		contact_time = 0.0
+		projected_change = Vector3.ZERO
 		active = car.visible and not car.flattened()
 		# Wheel probes and flight both subtract the height along world Y.
 		# A local offset would slide the hull sideways on banked roads.
@@ -53,18 +55,19 @@ class Body:
 				contact_time = offset
 				pose.origin += velocity.slide(Vector3.UP)*contact_time
 				pose.basis = pose.basis.rotated(Vector3.UP,spin*contact_time)
+				projected_change = car.contact_velocity_change(contact_time)
+				velocity += projected_change
 
 	func write_player(car: Car, height: float) -> void:
 		if contact_time>0 and car.handling:
 			car.handling.before_impact(car.classic_speed(),contact_time)
-		# Jolt will integrate the whole tick with the outgoing velocity.
-		# Only the part after contact may contribute to the new travel.
-		# The predicted heading stays local to the collision query.
+		# Apply only the impulse. Jolt still integrates the drive force.
 		var result := pose.origin
+		var outgoing := velocity-projected_change
 		if contact_time>0:
-			result -= velocity.slide(Vector3.UP)*contact_time
+			result -= outgoing.slide(Vector3.UP)*contact_time
 		car.position = result+Vector3.UP*height
-		car.linear_velocity = velocity
+		car.linear_velocity = outgoing
 		car.angular_velocity = Vector3(car.angular_velocity.x,spin,car.angular_velocity.z)
 
 	func flat() -> Basis:

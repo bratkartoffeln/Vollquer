@@ -286,6 +286,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.152 · Gas an Abzweigungen](reports/0.0.152/README.md) trennt die Steigungsberechnung vom Lenkziel. Bei 1.016 einzeln geprüften Fahrsituationen auf Cape Thor stimmen alle Gasbefehle und 1.013 ganzzahlige Lenkeinschläge mit der Windows-Aufnahme überein. Geysire und Vulkankugeln wurden auch über die lokale Netzwerkverbindung geprüft.
 
+[0.0.153 · Gewitter und Kamera](reports/0.0.153/README.md) bestätigt Blitze auch nach beiden Sprüngen in Kanada. Die Kamera übernimmt den vertikalen Stoß der Explosion. Die Startmessung über sieben Kurse ergab nach zwei Sekunden im Mittel 8 cm Abweichung für die 35 Gegner. Das gemeldete gelegentliche Ruckeln während der Fahrt bleibt offen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

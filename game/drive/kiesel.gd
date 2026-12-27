@@ -173,6 +173,7 @@ func setup(candidate: String, stock: Dictionary) -> void:
 		wheels.append(w)
 
 func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
+	rail_limit = 0
 	global_transform = Transform3D(Basis(Vector3.UP, yaw), at)
 	before_position = at
 	boundary_motion = Vector3.INF
@@ -616,15 +617,15 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	update_skid(dt,speed,velocity.dot(forward.cross(Vector3.UP)),not locked and drive>=traction and drive>0,
 			(locked and speed>2) or sliding_back or (handbrake and speed< -2))
 	var launched := velocity+forward*handling.launch_kick
-	# A rail strike or crest can split this tick. Keep the incoming motion
-	# and the controls for the remainder without ticking the engine twice.
+	# Preserve the controls in force at the end of the tick. Both rails
+	# and vehicle contacts can split movement between motor commands.
+	rail_limit = traction
+	rail_drive = handling.pull*factor
+	rail_locked = next_locked
+	rail_braking = systems.factor(2)
 	var part := flight.STEP-flight.rail_phase
 	var split := flight.rail_contact or flight.hill_lift()>flight.CLEARANCE
 	if flight.grid and split and not on_ramp and part>1e-8 and part<dt-1e-8:
-		rail_limit = traction
-		rail_drive = handling.pull*factor
-		rail_locked = next_locked
-		rail_braking = systems.factor(2)
 		boundary_motion = handling.motion(part,launched,forward,angular_velocity.y,prior_pull*factor,
 				traction,locked,surface_mean,rail_braking,prior_angle)
 		boundary_yaw = atan2(-forward.x,-forward.z)+handling.yaw_travel
@@ -667,6 +668,20 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	target *= road_projection
 	target.y = 0
 	apply_central_force((target-velocity)*Handling.TRAVEL*mass/dt)
+
+# The field can reach its next 72 Hz contact before Jolt integrates
+# the player. Predict only the velocity change, without a motor tick.
+func contact_velocity_change(dt: float) -> Vector3:
+	if not handling or contacts<2 or rail_limit<=0:
+		return Vector3.ZERO
+	var forward := -global_basis.z.slide(Vector3.UP).normalized()
+	var start := linear_velocity.slide(Vector3.UP)/Handling.TRAVEL
+	var yaw := handling.yaw_travel
+	var expected := handling.motion(dt,start,forward,angular_velocity.y,rail_drive,
+			rail_limit,rail_locked,surface_mean,rail_braking)
+	handling.yaw_travel = yaw
+	expected.y = 0
+	return (expected-start)*Handling.TRAVEL
 
 func _travel_offset(start: Vector3, target: Vector3, forward: Vector3, locked: bool, dt: float) -> Vector3:
 	if dt>=flight.STEP or dt<=0:

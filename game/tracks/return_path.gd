@@ -1,6 +1,9 @@
 extends RefCounted
 ## Crash effects advance at 36 Hz. Once released, the car falls at 72 Hz.
 const Flight = preload("flight.gd")
+const Random = preload("classic_random.gd")
+const SHAKE_TICKS := 20
+var shake := PackedFloat32Array()
 const DURATION := 80.0/36
 const RISE := 245*Flight.UNIT # 250 map units above the centre minus the body datum.
 const CLEAR_XZ := 120*0.045
@@ -22,6 +25,15 @@ func _init(from: Transform3D, pose: Transform3D, index: int, center_y: float, cu
 	top = Vector3(pose.origin.x,center_y+RISE,pose.origin.z)
 	approach = top
 	samples = curve
+	# 0x42f42d..0x42f466 writes a vertical offset to this driver's
+	# camera. Precompute it so rendering and LAN updates cannot reroll it.
+	var rng := Random.new(hash(from.origin))
+	for tick in SHAKE_TICKS:
+		shake.append((SHAKE_TICKS-tick)*rng.sample()*25.0)
+
+func camera_lift() -> float:
+	var tick := floori(elapsed*36+1e-8)
+	return shake[tick] if not water and tick>=0 and tick<SHAKE_TICKS else 0.0
 
 func sparkling() -> bool:
 	return elapsed>=68.0/36

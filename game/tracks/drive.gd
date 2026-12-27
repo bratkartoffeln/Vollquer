@@ -49,8 +49,12 @@ var restored_at := Vector3.ZERO
 var sparkle_until := 0
 var air := 0.0
 var footprint := AABB()
+const MAX_SHADOWS := 6
+var shadow_axes := PackedVector4Array()
+var shadow_bounds := PackedVector4Array()
 var tipped := 0.0
 var overview := false
+var shake_enabled := not OS.get_cmdline_user_args().has("--ohne-kamerawackeln")
 # The Windows game lets signs and overhead roads obscure the driver.
 var classic_cutaway: bool = ProjectSettings.get_setting("vollquer/classic/cutaway",false)
 var inspect_car := false
@@ -196,6 +200,8 @@ func choose(i: int, mirror := false) -> bool:
 	for actor in level.actors:
 		actor.prepare_contacts(i,centres)
 	level.setup_layers(i)
+	if i==0 and trails.masks:
+		level.paint.set_shader_parameter("mark_masks",trails.masks)
 	if preferences:
 		preferences.graphics(get_viewport(),level.paint,trails)
 		camera.resolution = mini(preferences.values.resolution,Preferences.CLASSIC_WIDTHS.size()-1)
@@ -1283,6 +1289,49 @@ func _drive_input(dt: float, grounded: bool) -> Frame:
 		fx.gear_change()
 	return frame
 
+# Use the individual tyre and body bounds, including the offset of the
+# model origin. All coordinates here are before the camera's Y scaling.
+func _shadow(pose: Transform3D, box: AABB) -> void:
+	var axis := Vector2(pose.basis.z.x,pose.basis.z.z).normalized()
+	if axis==Vector2.ZERO:
+		axis = Vector2(-pose.basis.x.z,pose.basis.x.x).normalized()
+	var offset := box.get_center()
+	var center := Vector2(pose.origin.x,pose.origin.z)+axis*offset.z+Vector2(axis.y,-axis.x)*offset.x
+	var y := pose.origin.y
+	if level.surface_grid:
+		var hit := level.surface_grid.contact(Vector3(center.x,y,center.y),level.reflected,true)
+		if not is_finite(hit.y) or hit.x<0 or hit.x>=40 or hit.y>y+1.0:
+			return
+		y = hit.y
+	shadow_axes.append(Vector4(center.x,center.y,axis.x,axis.y))
+	shadow_bounds.append(Vector4(box.size.z*0.5,box.size.x*0.5,y,0.0))
+
+func _ground_effects(pose: Transform3D, fraction: float) -> void:
+	shadow_axes.clear()
+	shadow_bounds.clear()
+	if car.visible and not returning:
+		_shadow(pose.translated(Vector3.DOWN*car.height),footprint)
+	var field := race.field
+	if field and field.course==level:
+		for i in range(1,mini(field.cars.size(),MAX_SHADOWS)):
+			if not field.cars[i].visible:
+				continue
+			var other := field.cars[i].get_global_transform_interpolated()
+			other.origin = field.display_position(i,fraction)
+			_shadow(other,field.bodies[i].bounds)
+	level.paint.set_shader_parameter("shadow_count",shadow_axes.size())
+	if not shadow_axes.is_empty():
+		shadow_axes.resize(MAX_SHADOWS)
+		shadow_bounds.resize(MAX_SHADOWS)
+		level.paint.set_shader_parameter("shadow_axes",shadow_axes)
+		level.paint.set_shader_parameter("shadow_bounds",shadow_bounds)
+	if weather.bolt and trails.masks:
+		var marks := weather.marks.duplicate()
+		level.paint.set_shader_parameter("mark_count",marks.size())
+		if not marks.is_empty():
+			marks.resize(Weather.MAX_MARKS)
+			level.paint.set_shader_parameter("marks",marks)
+
 func _process(dt: float) -> void:
 	if not car:
 		return
@@ -1332,7 +1381,8 @@ func _process(dt: float) -> void:
 			data.cameras if data else PackedFloat32Array(),mini(race.cup_page,Competition.TOTAL))
 	elif not overview and model>=3:
 		camera.present(car.get_global_transform_interpolated().origin-Vector3.UP*car.height,
-			not race.celebration() and (preferences.rear(seat==0) if preferences else not seat and Input.is_action_pressed("look_back")))
+			not race.celebration() and (preferences.rear(seat==0) if preferences else not seat and Input.is_action_pressed("look_back")),
+			returning.camera_lift() if returning and shake_enabled else 0.0)
 	elif not overview:
 		camera.surge = 1.0 if car.systems.boosting else 0.0
 		var velocity := flight_velocity if jump>=0 else car.linear_velocity
@@ -1347,6 +1397,7 @@ func _process(dt: float) -> void:
 	hud.has_races = race.available()
 	if fx:
 		var pose := car.get_global_transform_interpolated()
+		_ground_effects(pose,fraction)
 		camera.scenery(model>=3 and not overview and not inspect_car)
 		var view := camera.terrain
 		level.paint.set_shader_parameter("elevation",Vector2(view.basis.y.y,view.origin.y))
@@ -1365,7 +1416,6 @@ func _process(dt: float) -> void:
 				camera.vehicle(race.ghost)
 		level.paint.set_shader_parameter("cutaway",(model<3 or classic_cutaway) and not snow and not returning)
 		level.paint.set_shader_parameter("driver",pose.origin)
-		level.paint.set_shader_parameter("heading",Vector2(pose.basis.z.x,pose.basis.z.z).normalized())
 		level.paint.set_shader_parameter("overview",overview)
 		level.update_layers()
 		var shared_audio := seat==1 and not race.duel_overview

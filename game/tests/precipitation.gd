@@ -44,8 +44,19 @@ func storm(mirror: bool) -> void:
 	check(not weather.bolt.visible and weather.sparks.size()==8,"Funken nach Blitzende")
 	weather.advance(car,(start+15)/36.0,PackedInt32Array())
 	check(weather.sparks.is_empty() and smoke[0].map_width()==160 and smoke[0].tile()==2,"Rauch nach Funkenende")
+	check(weather.marks.size()==1 and weather.marks[0].w==15,"Einschlagspur nach Funkenende")
+	weather.advance(car,(start+49)/36.0,PackedInt32Array())
+	check(weather.marks.size()==1 and weather.marks[0].w==49,"Letzter Schritt der Spur")
 	weather.advance(car,(start+50)/36.0,PackedInt32Array())
-	check(not weather.mist.clouds.has(smoke[0]),"Blitzrauch entfernt")
+	check(not weather.mist.clouds.has(smoke[0]) and weather.marks.is_empty(),"Blitzrauch und Spur entfernt")
+	# A strike was recorded on the Windows road after the crossing jump.
+	for slot in [45,46,84,94,106,119,120,-46]:
+		weather.advance(car,0,PackedInt32Array())
+		weather.random.seed = 0 # First sample is 38/16384.
+		weather.advance(car,1.0/36,PackedInt32Array([slot]))
+		check(weather.bolt.visible==Rain.active(0,slot),"Blitzfreigabe in Abschnitt %d" % slot)
+	weather.advance(car,0,PackedInt32Array())
+	check(weather.marks.is_empty(),"Keine Altspuren beim Neustart")
 
 func capture_storm() -> void:
 	var weather := drive.weather

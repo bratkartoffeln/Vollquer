@@ -59,7 +59,7 @@ func bearings(level: Level, line: Line, section: int, mask: int, lock_choice := 
 	# Resolve each lookahead offset independently. Several offsets may
 	# select the same gate, including its precomputed outgoing heading.
 	origin = line.sight_gate(section,0,mask)
-	surface = maxi(0,origin.surface)
+	surface = 0 if origin.surface in Level.AI_MARKERS else origin.surface
 	for step in level.lookahead:
 		gates.append(line.sight_gate(section,step,mask))
 		grades.append((line.grade_height(section,step,origin)-origin.height)/(40*step))
@@ -97,9 +97,9 @@ func aim(position: Vector3, forward: Vector3, level: Level, skill: int, speed: f
 	for i in count:
 		var delta := angle_difference(gates[i].heading,gates[i+1].heading)
 		bend += delta*delta
-	# 0x413ad9 reads a signed byte. The -21 lookup on Cape Thor is
-	# effectively zero for cornering only. Never index tyre data with it.
-	var grip := 0.0 if origin.surface==-21 else motor.surfaces[surface]
+	# 0x413ad9 reads effectively zero for the exceptional TRI codes.
+	# Apply this only to corner planning, never to the wheels.
+	var grip := 0.0 if origin.surface in Level.AI_MARKERS else motor.surfaces[surface]
 	var roughness := maxf(0,(8-grip)*0.125)
 	curve = 1+(0.8+roughness)*bend*(0.6+0.4*profile[6])*1.6/count
 	var grade := grades[k]
@@ -213,14 +213,14 @@ func steer(speed: float) -> void:
 	motor.lock_angle = input*gain*5/maxf(0.01,motor.road_mean)
 	motor.wheel_display = lerpf(motor.wheel_display,input,0.1)
 
-func engine_step(dt: float, speed: float) -> float:
+func engine_step(dt: float, speed: float, backwards := false) -> float:
 	var sample := motor.phase+dt*Turbo.RATE>=1-1e-8
 	if sample:
 		steer(speed)
 	if not backing:
 		reverse_gear = false
 	var pedal := -brake*0.01 if reverse_gear else throttle
-	var drive := motor.advance(dt,speed,pedal,true,turbo)
+	var drive := motor.advance(dt,speed,pedal,true,turbo,backwards)
 	# 0x442178 applies the old gear's force first. 0x44224a releases
 	# the brake at 2 m/s and reapplies it if a shove accelerates the
 	# car forward, even while reverse remains selected.

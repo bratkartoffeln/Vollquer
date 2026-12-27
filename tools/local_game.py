@@ -175,9 +175,15 @@ def navigation(exe, name, track):
             raise ValueError("KI-Tor zu schmal")
         scale = 1-18*levels.XZ/width
         surface = track["tri"][4+500*i]
-        # Cape Thor has one signed AI marker (0xeb). Keep it separate
-        # from tyre materials and retain the fallback for unknown codes.
-        surface = -21 if surface == 0xeb else (surface % 10 if surface < 30 else 0)
+        # 0x415215 copies the first TRI byte for the driver. The first
+        # three groups share grip values. Keep the four exceptional
+        # signed codes found on the seven courses for the steering model.
+        if surface < 30:
+            surface %= 10
+        elif surface == 0xeb:
+            surface = -21
+        elif surface not in (79, 90, 97):
+            surface = 0
         # The Windows AI reads the first TRI edge in the road table's
         # vertical coordinate system, including twice the MSH section origin.
         height = round(a[1]/levels.Y) + 2*table.centers[i][1]

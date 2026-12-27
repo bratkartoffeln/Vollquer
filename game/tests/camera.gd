@@ -46,6 +46,43 @@ func compare() -> void:
 		cam.advance(1.0/120,drive.level,Vector3.INF,0.5,0,0,0,false,false)
 	check(absf(turn-cam.azimuth)<1e-6 and absf(turn-0.5*(1-pow(0.875,36)))<1e-6,"36 Schritte pro Sekunde")
 
+func explosion() -> void:
+	var cam := drive.camera
+	var path := Drive.ReturnPath.new(Transform3D.IDENTITY,Transform3D.IDENTITY,0,0,PackedByteArray())
+	cam.reset(0)
+	for rear in [false,true]:
+		cam.present(Vector3.ZERO,rear)
+		var start := cam.position
+		for i in 21:
+			path.elapsed = float(i)/36
+			var lift := path.camera_lift()
+			check(lift>=0 and lift<=(20-i)*25 and lift==path.camera_lift(),"Abklingender Kamerastoß")
+			cam.present(Vector3.ZERO,rear,lift)
+			check(cam.position.is_equal_approx(start+Vector3.UP*lift*Chase.UNIT),"Nur die Kamerahöhe ändert sich")
+			check(cam.ground_y==0 and cam.pivot==400,"Unveränderte Fahrbahn und Verfolgung")
+	path.elapsed = 0
+	check(path.camera_lift()>0,"Eigene Explosion")
+	path.water = true
+	check(path.camera_lift()==0,"Kein Explosionsstoß bei der Wasserfontäne")
+
+func shadows() -> void:
+	drive.race.track = 0
+	drive.race.mode = Race.SINGLE
+	drive.race.slot = 0
+	drive.race.start()
+	var field := drive.race.field
+	var paint := drive.level.paint
+	drive._ground_effects(drive.car.transform,1)
+	check(paint.get_shader_parameter("shadow_count")==6,"Sechs Schatten in der Startaufstellung")
+	for i in 6:
+		var bounds := drive.shadow_bounds[i]
+		var size := field.bodies[i].bounds.size
+		check(Vector2(bounds.x,bounds.y)*2==Vector2(size.z,size.x),"Schattenmaße Wagen %d" % i)
+	field.cars[1].hide()
+	drive.car.hide()
+	drive._ground_effects(drive.car.transform,1)
+	check(paint.get_shader_parameter("shadow_count")==4,"Keine Schatten unsichtbarer Wagen")
+
 func projection() -> void:
 	var cam := drive.camera
 	var original := cam.resolution
@@ -141,9 +178,11 @@ func run() -> void:
 	drive = Drive.new()
 	root.add_child(drive)
 	compare()
+	explosion()
 	projection()
 	heights()
 	routes()
+	shadows()
 	drive.race.track = 0
 	drive.race.mode = Race.TRIAL
 	drive.race.slot = 1

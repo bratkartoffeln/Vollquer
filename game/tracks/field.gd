@@ -87,6 +87,7 @@ class RoutePlan:
 class Reaction extends RoutePlan:
 	var measured_speed := 0.0
 	var before_tick := Vector3.INF
+	var travel_residual := Vector3.ZERO
 	var before_heading := Vector3.ZERO
 	var view_from := Vector3.INF
 	var view_to := Vector3.INF
@@ -756,7 +757,7 @@ func _decide(i: int, level: Level, car: Car, difficulty: int, grid_motion := Vec
 	elif effect.before_tick.is_finite():
 		# 0x423109..0x42328b measures the path including the shift
 		# at a contact. The outgoing velocity is for the next step.
-		motion = cars[i].position-effect.before_tick
+		motion = cars[i].position-effect.before_tick+effect.travel_residual
 	elif not flying:
 		var axes := _lane_axes(i)
 		motion = -axes.z.slide(Vector3.UP).normalized()*speed[i]*motion_scale+axes.x*lateral[i]
@@ -805,7 +806,12 @@ func _command(i: int, dt: float, decide: bool, level: Level, car: Car, skill: in
 					level.preferences[models[i]])
 	driver.turbo.advance(dt,fire,driver.motor.refill_rate()/Driver.Turbo.RATE,driver.motor.phase)
 	effect.turbo = driver.turbo.active
-	driver.engine_step(dt,effect.measured_speed)
+	# 0x4232f1..0x42334c samples the rear axle after contact, even
+	# when the saved speed still describes forward travel.
+	var facing := _heading(i,node)
+	var rear := node.position-facing*axles[models[i]].y
+	var backwards := driver.motor.rearward(rear,facing,effect.measured_speed)
+	driver.engine_step(dt,effect.measured_speed,backwards)
 	# 0x43d6f6 transforms the two front groups in the horizontal plane.
 	var turn := Basis(Vector3.UP,-driver.motor.wheel_display*deg_to_rad(40) if effect.flat<=0 else 0.0)
 	for wheel in [1,2]:
@@ -879,6 +885,9 @@ func _move_ground(i: int, dt: float, level: Level) -> void:
 		var nose := facing.rotated(Vector3.UP,body.spin*dt)
 		displacement *= RivalFlight.projection(nose,driver.motor.grade)
 	var goal := prior+displacement
+	# Subtracting two float32 world positions loses the direction of
+	# short movements. Retain the low bits before contacts shift the car.
+	effect.travel_residual = displacement-(goal-prior)
 	var step := displacement.dot(along)
 	# Inside and outside wheels cover different distances on a bend.
 	# Account for the previous step's residual along the centre line.
@@ -1004,6 +1013,7 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 			continue
 		var node := cars[i]
 		effects[i].before_tick = node.position if node.visible else Vector3.INF
+		effects[i].travel_residual = Vector3.ZERO
 		effects[i].before_heading = _heading(i,node)
 		guard[i] -= dt
 		var effect := effects[i]

@@ -199,7 +199,7 @@ func results(grid_pose: Transform3D, level: Level, ground: float, data: PackedFl
 	var arm_yaw := grid_pose.basis.get_euler().y+side*0.18
 	_view(grid_pose.origin+offset.rotated(Vector3.UP,arm_yaw),Vector3(-deg_to_rad(63),arm_yaw,0))
 
-func present(center: Vector3, rear: bool) -> void:
+func present(center: Vector3, rear: bool, lift_units := 0.0) -> void:
 	var t := clampf(timer,0,1)
 	var values := previous.lerp(Vector3(pivot,behind,angle),t)
 	var turn := PI if rear else 0.0
@@ -209,5 +209,6 @@ func present(center: Vector3, rear: bool) -> void:
 	# Vehicle meshes use uniform units. Keep the arm in their scale even
 	# though road elevations use a separate scale in the physics scene.
 	height = values.x*UNIT
-	_view(center+Vector3.UP*(height+5*UNIT)+direction*values.y*UNIT,
+	# 0x436db6 / 0x436dfc add the explosion offset to the eye only.
+	_view(center+Vector3.UP*(height+(5+lift_units)*UNIT)+direction*values.y*UNIT,
 			Vector3(-deg_to_rad(values.z),heading+turn,0))

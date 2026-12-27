@@ -188,6 +188,19 @@ func iceland(drive: Drive) -> void:
 			check(driver.surface==0,"Reifen behalten den Fahrbahnbelag")
 		check(field.line.side_gates[84].surface==0,"Keine Sonderkennung auf der Nebenstrecke")
 
+func brazil(drive: Drive) -> void:
+	var rows := [
+		[5,205,28920.232399,25593.427361,1.828233,1.828235,139.420205,117.533142,-92.204945,-36.783351,0.0,57,8.972676],
+		[5,80,18761.878629,24219.070747,5.558882,-0.727563,178.131484,2121.74755,1413.47757,1595.358993,-2.0897,100,8.858294]]
+	for mirror in [false,true]:
+		check(drive.choose(3,mirror),"Lost Ruins laden")
+		var field := Field.new()
+		field.setup(drive.level,drive.fleet,5,false,2)
+		for r: Array in rows:
+			var driver := sample(field,r)
+			check(roundi(driver.throttle*100)==r[11],"Gas an Tor %d" % r[1])
+			check(absf(driver.steering-(-r[12] if mirror else r[12]))<0.005,"Lenkung an Tor %d" % r[1])
+
 func parade(drive: Drive) -> void:
 	drive.race.mode = drive.race.CUP
 	drive.race.reset_series()
@@ -324,6 +337,7 @@ func run() -> void:
 		var driver := sample(mirrored,r)
 		check(roundi(driver.throttle*100)==r[11] and absf(driver.steering+r[12])<0.005,"Gespiegelte Kurve")
 	iceland(drive)
+	brazil(drive)
 	parade(drive)
 	print("Gegnersteuerung | Fehler ",failures)
 	quit(0 if failures==0 else 1)

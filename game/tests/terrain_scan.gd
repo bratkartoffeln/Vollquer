@@ -61,7 +61,6 @@ func run() -> void:
 				view.scenery(true)
 				level.paint.set_shader_parameter("elevation",Vector2(view.terrain.basis.y.y,view.terrain.origin.y))
 				level.paint.set_shader_parameter("driver",p+Vector3.UP*0.5)
-				level.paint.set_shader_parameter("heading",Vector2(sin(yaw),cos(yaw)))
 				level.paint.set_shader_parameter("overview",false)
 				level.paint.set_shader_parameter("cutaway",false)
 				level.update_layers()
