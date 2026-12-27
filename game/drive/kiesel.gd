@@ -31,6 +31,7 @@ var ratings := Vector4.ZERO
 var shell: Node3D
 var slide := 0.0
 var before_velocity: Vector3
+var ride_rate := NAN
 var spin_projection := 0.0
 var road_projection := Vector3.ONE
 var before_spin: Vector3
@@ -165,6 +166,7 @@ func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 	global_transform = Transform3D(Basis(Vector3.UP, yaw), at)
 	before_position = at
 	road_projection = Vector3.ONE
+	ride_rate = NAN
 	spin_projection = 0.0
 	spring_time = -1
 	if systems:
@@ -429,6 +431,7 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 		else:
 			wheel.last_collider = null
 		wheel.process_suspension(0,dt)
+	var riding := supported and is_finite(flight.hill_ground)
 	var ride := NAN
 	if flight.grid and contacts>=2:
 		var heading := atan2(global_basis.z.x,global_basis.z.z)
@@ -456,14 +459,20 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 	# Match road-relative height and pitch without adding horizontal energy.
 	var error := height+lift-(global_position-ground).dot(normal)
 	var climb := -linear_velocity.slide(Vector3.UP).dot(normal)/normal.y
-	# On a steep climb the pre-motion mean may lie below the road at
-	# the axles. Never drive the chassis down through that plane.
+	# Compare the pre-motion mean with the road at the moving axles.
 	var axle_y := global_position.y+(error-lift)/normal.y+climb*dt
 	if flight.bounce_time>=0:
 		# The ordinary damper would absorb the initial upward impulse.
 		var road_y := global_position.y+error/normal.y+climb*dt
 		var target := flight.bounce(road_y,dt)
 		linear_velocity.y = (target-global_position.y)/dt-current_gravity.y*dt
+	elif riding and contacts==4 and is_finite(ride) and absf(height+ride-axle_y)<=travel \
+			and absf(height+ride-global_position.y)<=travel:
+		# Follow the four probes within the available suspension travel.
+		# At a change of footprint the new mean can move even when the
+		# vertical rate is zero. Keep the two quantities independent.
+		linear_velocity.y = (height+ride-global_position.y)/dt-current_gravity.y*dt
+		ride_rate = -flight.hill_rate*flight.UNIT/flight.STEP
 	else:
 		var vertical := climb+clampf(error*24,-8,8)
 		var acceleration := (vertical-linear_velocity.y)*48
@@ -703,6 +712,11 @@ func approach_at(point: Vector3) -> Vector3:
 	return before_velocity+before_spin.cross(point-before_position)
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	# A suspension correction must not become a launch impulse at an edge.
+	if is_finite(ride_rate):
+		if state.get_contact_count()==0:
+			state.linear_velocity.y = ride_rate
+		ride_rate = NAN
 	# Recover the motor velocity from Jolt's actual displacement speed.
 	# A component stopped by a collision must stay zero.
 	if spin_projection!=0:
