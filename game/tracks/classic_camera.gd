@@ -348,14 +348,43 @@ func _align_road(level: Level, center: Vector3, axes: Basis, lift: float,
 # 0x43d65f/0x43d6b1 use the delayed angles for the shell. The hubs
 # at 0x43da24/0x43da70 follow the current road. Limit their relative
 # travel at sharp seams, where the projected mesh and grid can disagree.
-static func shell_rotation(tyres: Basis, grade: Vector2) -> Basis:
+static func shell_pose(tyres: Basis, grade: Vector2, treads: PackedVector3Array, shell: Node3D) -> Transform3D:
 	if not grade.is_finite() or tyres.y.y<0.45:
-		return Basis.IDENTITY
+		return Transform3D.IDENTITY
 	tyres = tyres.orthonormalized()
 	var angles := tyres.get_euler()
 	var lag := Vector2(angles.x,angles.z)+grade
-	lag = lag.limit_length(0.1)
-	return tyres.transposed()*Basis.from_euler(Vector3(angles.x-lag.x,angles.y,angles.z-lag.y))
+	# Bound the arc at each wheel instead of clipping the angle equally
+	# on a short car and a truck. Pitch and roll add on one diagonal.
+	if treads.is_empty():
+		lag = lag.limit_length(0.1)
+	var stroke := 0.0
+	for point in treads:
+		stroke = maxf(stroke,absf(lag.x*point.z-lag.y*point.x))
+	const LIMIT := Handling.SUSPENSION_TRAVEL
+	const SOFT := LIMIT*0.2
+	# Keep room for a small lift at low arches. The tightest one (Vegas,
+	# rear) has only half a model unit to spare at rest.
+	var tops: PackedVector4Array = shell.get_meta("wheel_tops",PackedVector4Array())
+	if not tops.is_empty():
+		var extension := stroke
+		var headroom := 0.01
+		for point in tops:
+			var gap := point.w-point.y
+			var allowance := UNIT if gap<UNIT else 0.01
+			headroom = maxf(headroom,allowance)
+			var compression := lag.y*point.x-lag.x*point.z
+			stroke = maxf(stroke,compression*LIMIT/(gap+allowance))
+		stroke = maxf(stroke,extension*LIMIT/(LIMIT-headroom))
+	if stroke>LIMIT-SOFT:
+		# Ease into the stop with continuous slope.
+		lag *= (LIMIT-SOFT*exp((LIMIT-SOFT-stroke)/SOFT))/stroke
+	var tilt := tyres.transposed()*Basis.from_euler(Vector3(angles.x-lag.x,angles.y,angles.z-lag.y))
+	# Project the actual tyre corners onto the rotated shell's vertical.
+	var rise := 0.0
+	for point in tops:
+		rise = maxf(rise,tilt.y.dot(Vector3(point.x,point.y,point.z))-point.w)
+	return Transform3D(tilt,Vector3.UP*(rise/tilt.y.y))
 
 func vehicle(node: Node3D, center := Vector3.INF, level: Level = null,
 		motor: Handling = null, fraction := 1.0, lift := 0.0) -> void:
@@ -366,11 +395,13 @@ func vehicle(node: Node3D, center := Vector3.INF, level: Level = null,
 		center = pose.origin
 	var delta := pose.basis.inverse()*(terrain*center-pose.origin)
 	var adjustment := Transform3D.IDENTITY
+	var treads: PackedVector3Array = node.get_meta("tread_points",PackedVector3Array())
 	if level and terrain.basis.y.y>1 and node.get_child(0).scale.y>0.5:
 		var tyres := motor.tyres_at(fraction) if motor else Vector2.INF
-		adjustment = alignment(level,center,pose.basis,lift,node.get_meta("tread_points",PackedVector3Array()),tyres)
+		adjustment = alignment(level,center,pose.basis,lift,treads,tyres)
 	var shell := node.get_child(0)
-	var tilt := shell_rotation(pose.basis*adjustment.basis,motor.shell_at(fraction) if motor else Vector2.INF)
+	var grade := motor.shell_at(fraction) if motor else Vector2.INF
+	var tilt := shell_pose(pose.basis*adjustment.basis,grade,treads,shell)
 	for part: Node3D in node.get_children():
 		if part.has_meta("mount"):
 			var mount: Vector3 = part.get_meta("mount")
@@ -379,7 +410,8 @@ func vehicle(node: Node3D, center := Vector3.INF, level: Level = null,
 			var shape := preload("squash.gd").SCALE if part.scale.y<0.5 else Vector3.ONE
 			part.basis = adjustment.basis*steering*Basis.from_scale(shape)
 			if part==shell and shape==Vector3.ONE and terrain.basis.y.y>1:
-				part.basis *= tilt
+				part.position += adjustment.basis*tilt.origin
+				part.basis *= tilt.basis
 
 # 0x44a3eb adds the mode's depth offset before dividing X and Y.
 # Moving the eye back along local Z gives the same projection in front.

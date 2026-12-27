@@ -322,6 +322,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.170 · Ruhigere Karosserie an den Stufen](reports/0.0.170/README.md) verteilt die sichtbare Höhenkorrektur auf Vorder- und Hinterachse. In 66 Fahrten im Regenwald sank die Zahl der Aufwärtsbewegungen über acht Zentimeter pro Physikschritt von 58 auf 10. Die physikalische Position und der Flugzustand stimmten in allen 13.160 Schritten mit der Vorversion überein. Einzelne schnelle Neigungswechsel bleiben messbar.
 
+[0.0.171 · Nachfedern nach der Landung](reports/0.0.171/README.md) berücksichtigt den Federweg an den einzelnen Rädern. An 40 Messpunkten aus zwei Windows-Fahrten mit Coop sank die mittlere Abweichung der sichtbaren Karosserieneigung von 1,40° auf 0,16°. Beim Bus und bei Vegas begrenzen die niedrigen Radkästen die Bewegung stärker. Der physikalische Bodenkontakt bleibt unverändert.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
