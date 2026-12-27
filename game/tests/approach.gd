@@ -488,17 +488,29 @@ func powered_bus(i: int) -> void:
 	Input.action_release("boost")
 	var name := "Schulbus mit Gas %d" % i
 	var speed := drive.flight_velocity.length()
-	var error := Vector2(drive.takeoff.x,drive.takeoff.z).distance_to(row[11])
-	print(name," | Tempo ",speed," | Abstand ",error," | Fallrate ",drive.drop," | Nitro ",car.systems.energy)
+	# In three captures the stored velocity already matches the previous
+	# step and the pitch has advanced by 0.1 + 0.01. The first recorded
+	# airborne state is one free step after the last driven movement.
+	var steps := 1 if i in [0,3,4] else 0
+	var sample := drive.takeoff+car.flight.travel(drive.flight_velocity,0,steps*Drive.STEP)
+	var rate := drive.drop+steps*Drive.GRAVITY
+	var error := Vector2(sample.x,sample.z).distance_to(row[11])
+	print(name," | Tempo ",speed," | Abstand ",error," | Fallrate ",rate," | Nitro ",car.systems.energy)
 	check(drive.jump==(1 if i<4 else 0),name+" Schanze")
-	check(absf(speed-row[12])<0.3 and error<0.9,name+" Absprung")
-	check(absf(drive.drop-row[13])<0.22 and absf(car.systems.energy-row[14])<=5,name+" Flugbeginn")
+	check(absf(speed-row[12])<0.3 and error<(0.6 if i==5 else 0.1),name+" Absprung")
+	check(absf(rate-row[13])<0.065 and absf(car.systems.energy-row[14])<=5,name+" Flugbeginn")
 	for tick in 200:
 		await physics_frame
 		if drive.jump<0:
 			break
 	check(drive.jump<0 and car.systems.landings==int(i>=2),name+" Landung")
 	check(car.systems.wreck_reason==("Am Felsen abgestürzt" if i<2 else ""),name+" Gegenhang")
+	var targets := [Vector2(-92.837831,-2.942417),Vector2(-91.724118,-4.486221),
+			Vector2(-91.077494,-7.504355),Vector2(-87.890241,-26.760730),
+			Vector2(-56.973047,184.089849),Vector2(-73.460522,198.787451)]
+	var gap := Vector2(car.position.x,car.position.z).distance_to(targets[i])
+	print(name," | Aufprall ",gap," m")
+	check(gap<1.0,name+" Aufprallort")
 
 func run() -> void:
 	projected_travel()

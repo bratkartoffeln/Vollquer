@@ -364,8 +364,9 @@ func approach(space: PhysicsDirectSpaceState3D, index: int, point: Vector3, prio
 		var fraction := 1-phase/dt
 		var at := previous.lerp(point,fraction)
 		if released:
-			rate += GRAVITY
-			bottom -= rate*UNIT
+			# The previous probe already integrated height and gravity
+			# for the last driven step (0x42286b). This sample ends its
+			# horizontal travel. The next fall step belongs to flight.
 			return true
 		# The positions use the current sample, the footprint its previous
 		# speed. A shorter baseline can miss the lip one step too early.
@@ -412,6 +413,15 @@ func sample_landing(at: Vector3, velocity: Vector3, elapsed: float, drop: float)
 	landing_rail_contact = rail_contact
 	if deck and _sample_crossing(at,prior,drop+GRAVITY*roundf(elapsed/STEP)):
 		return
+	# A cliff without a lower road has no crossing history. The last
+	# landing probe already sampled this position, including extrapolated
+	# rock heights. Resolve a rear impact before the step clears the lip.
+	if deck and not prior.is_finite() and landing_step>0 and rocks==3 and codes[0]==110 and codes[1]==110 \
+			and codes[2]>=10 and codes[2]<20 and codes[3]>=10 and codes[3]<20:
+		var down := drop+GRAVITY*(landing_step+1)
+		if down>0 and at.y-down*UNIT<ground:
+			crossing_point = Vector3(at.x,ground,at.z)
+			return
 	var total := 0.0
 	for i in 4:
 		# Keep the separate crossing, rock and missing-road checks at gaps.

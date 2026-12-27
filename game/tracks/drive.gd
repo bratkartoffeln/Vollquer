@@ -452,6 +452,7 @@ func _launch(dt: float) -> void:
 		if planar.dot(across)<=0:
 			continue
 		var floor_point := car.position-Vector3.UP*car.height
+		var remainder := 0.0
 		if car.handling:
 			planar /= TRAVEL
 			if sensor.ramp!=i:
@@ -471,9 +472,14 @@ func _launch(dt: float) -> void:
 				sensor.reset()
 				return
 			drop = sensor.rate
-			takeoff = car.position
+			# Jolt may already have crossed the 72 Hz takeoff sample.
+			# Use the same instant for all three axes and carry the rest
+			# of the completed tick into the free arc.
+			remainder = clampf(sensor.phase,0,dt)
+			takeoff = car.position.lerp(car.before_position,remainder/dt)
 			takeoff.y = sensor.bottom+car.height
 			sensor.start(car.rotation.y,car.angular_velocity.y,sensor.pitch,sensor.bank)
+			car.position = takeoff
 		else:
 			if absf(offset.dot(across))>3:
 				continue
@@ -492,6 +498,8 @@ func _launch(dt: float) -> void:
 			takeoff = car.position
 			sensor.start(car.rotation.y,0,0,0)
 		_depart(i,planar)
+		if remainder>0:
+			_fly(remainder)
 		return
 	if sensor.ramp>=0:
 		sensor.reset()
@@ -1038,9 +1046,7 @@ func _physics_process(dt: float) -> void:
 			return
 	_flat_model()
 	if jump >= 0:
-		if car.handling and not flipping:
-			_drive_input(dt,false)
-		_fly(dt)
+		_drive_flight(dt)
 		return
 	var grounded := car.contacts >= 2
 	air = 0.0 if grounded else air+dt
@@ -1081,10 +1087,12 @@ func _physics_process(dt: float) -> void:
 		var nose := sensor.rebound_pitch(-car.rotation.x)
 		sensor.start(car.rotation.y,car.angular_velocity.y,nose,-car.rotation.z,true)
 		_depart(Flight.CREST,car.linear_velocity.slide(Vector3.UP)/TRAVEL)
+		_drive_flight(dt)
 		return
 	if car.spring_time<0 and car.flight.bounce_time<0 and (grounded or car.flight.ramp>=0):
 		_launch(dt)
 		if jump >= 0:
+			_drive_flight(dt)
 			return
 	elif car.handling:
 		car.flight.reset_hill()
@@ -1094,6 +1102,13 @@ func _physics_process(dt: float) -> void:
 	trails.sample(car,frame,footprint)
 	if s.tick<sparkle_until and s.tick%4==0:
 		trails.recovery(car.transform.translated_local(Vector3.DOWN*car.height),footprint)
+
+# The takeoff probes use the movement completed by the preceding Jolt
+# tick. Once frozen, the car must travel the next tick in flight.
+func _drive_flight(dt: float) -> void:
+	if car.handling and not flipping:
+		_drive_input(dt,false)
+	_fly(dt)
 
 func _drive_input(dt: float, grounded: bool) -> Frame:
 	var s := car.systems

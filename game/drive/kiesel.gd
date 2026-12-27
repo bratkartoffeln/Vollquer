@@ -550,10 +550,10 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	update_skid(dt,speed,velocity.dot(forward.cross(Vector3.UP)),not locked and drive>=traction and drive>0,
 			(locked and speed>2) or (gas>0 and backward_slide) or (handbrake and speed< -2))
 	if throttle==0 and not systems.boosting:
-		# The 36 Hz motor can switch from propulsion to coasting partway
-		# through a Jolt step. Apply drag only for the remaining fraction.
+		# The 36 Hz motor updates drag partway through a Jolt tick.
+		# Retain the previous force up to that instant, also when coasting.
 		drive = handling.pull
-		if prior_pull>0 and to_sample<=dt+1e-8:
+		if to_sample<=dt+1e-8:
 			drive = lerpf(drive,prior_pull,minf(1,to_sample/dt))
 		if systems.tick<systems.wind_until:
 			drive *= 0.7
