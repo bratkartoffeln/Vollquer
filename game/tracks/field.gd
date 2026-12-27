@@ -72,7 +72,11 @@ var physics_ticks := 0
 var decision_phase := 0.0
 var decision_slot := 2
 
-class Reaction:
+class RoutePlan:
+	var mask := 0
+	var lock_choice := false
+
+class Reaction extends RoutePlan:
 	var before_tick := Vector3.INF
 	var view_from := Vector3.INF
 	var view_to := Vector3.INF
@@ -91,9 +95,7 @@ class Reaction:
 	var braking := false
 	var slip_time := 0.0
 	var section := -999
-	var mask := 0
 	var zone := 0
-	var lock_choice := false
 
 var effects: Array[Reaction] = [null]
 
@@ -261,20 +263,25 @@ func navigate(i: int, level: Level) -> void:
 		return
 	effect.section = section
 	effect.zone = speed_zone(level,section)
-	if models[i]>=level.preferences.size():
-		return
+	if not effect.driver and models[i]<level.preferences.size():
+		plan_route(effect,section,level.preferences[models[i]])
+
+# 0x4134f8 checks the table on every driving command. A slow car can
+# reconsider its choice, a fast one can skip the decision gate entirely.
+func plan_route(plan: RoutePlan, section: int, preference: float) -> void:
+	var level := course
 	for k in range(0,level.decisions.size()-2,3):
 		if level.decisions[k]!=absi(section):
 			continue
-		effect.lock_choice = level.decisions[k+2]!=0
-		var side := take_side(level.decisions[k+1],level.preferences[models[i]],randi_range(0,32767))
+		plan.lock_choice = level.decisions[k+2]!=0
+		var side := take_side(level.decisions[k+1],preference,randi_range(0,32767))
 		# A decision inside a fork applies only to upcoming junctions.
 		for road in line.roads:
 			if road.bit and road.first+1>absi(section):
 				if side:
-					effect.mask |= road.bit
+					plan.mask |= road.bit
 				else:
-					effect.mask &= ~road.bit
+					plan.mask &= ~road.bit
 		break
 
 # Keep progress and checkpoint numbering on the shared line. Only the
@@ -518,7 +525,8 @@ func _decide(i: int, level: Level, car: Car, difficulty: int, direction: Vector3
 	var driver := effect.driver
 	var facing := -cars[i].basis.z.slide(Vector3.UP).normalized()
 	var motion := direction*speed[i]*motion_scale+_lane_axes(i).x*lateral[i]
-	driver.bearings(level,line,effect.section,effect.mask)
+	plan_route(effect,effect.section,driver.profile[4])
+	driver.bearings(level,line,effect.section,effect.mask,effect.lock_choice)
 	aim_driver(i,driver,car,difficulty,speed[i],motion)
 	driver.motor.class_speed *= pace
 	var forward := motion.dot(facing)/motion_scale

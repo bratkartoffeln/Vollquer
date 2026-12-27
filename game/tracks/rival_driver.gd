@@ -45,8 +45,9 @@ func setup(source: Handling, model: int, level: Level) -> void:
 	profile = level.driving_profiles.slice(9*model,9*model+9)
 	track = level.course_index
 
-func bearings(level: Level, line: Line, section: int, mask: int) -> void:
-	mask = line.steering_mask(section,mask)
+func bearings(level: Level, line: Line, section: int, mask: int, lock_choice := false) -> void:
+	# The road table keeps its original handedness on mirrored courses.
+	mask = line.steering_mask(section,mask,-side if level.reflected else side,lock_choice)
 	if section==cached_section and mask==cached_mask:
 		return
 	cached_section = section
