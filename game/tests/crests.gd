@@ -185,6 +185,15 @@ func check_treads(slot: int) -> void:
 		check(not hit.is_empty() and foot.y-base-(hit.position.y-base)*0.045/Drive.UNIT>0.02,
 				"Freie Lauffläche an der Kuppe bei 420 m, Rad "+str(k))
 
+func steer_to_line(progress: float) -> float:
+	var car := drive.car
+	var line := drive.free_line
+	var speed := car.linear_velocity.slide(Vector3.UP).length()
+	var target := (line.at(progress+clampf(speed*0.48,8,24))-car.position).slide(Vector3.UP)
+	var error := (-car.basis.z.slide(Vector3.UP)).signed_angle_to(target,Vector3.UP)
+	pedals(1,0,clampf(-error*3.1+car.angular_velocity.y*0.17,-1,1))
+	return speed
+
 func trial(slot: int, distance: float, boost_at := 0.0) -> void:
 	var turbo := boost_at>0
 	drive.safe = 0
@@ -212,10 +221,7 @@ func trial(slot: int, distance: float, boost_at := 0.0) -> void:
 			progress = line.project(car.position,progress)
 			if progress >= distance:
 				break
-			var speed := car.linear_velocity.slide(Vector3.UP).length()
-			var target := (line.at(progress+clampf(speed*0.48,8,24))-car.position).slide(Vector3.UP)
-			var error := (-car.basis.z.slide(Vector3.UP)).signed_angle_to(target,Vector3.UP)
-			pedals(1,0,clampf(-error*3.1+car.angular_velocity.y*0.17,-1,1))
+			var speed := steer_to_line(progress)
 			if progress > 125 and progress < 150:
 				summit_speed = maxf(summit_speed,speed)
 			if turbo and progress >= boost_at and progress < boost_at+10:
@@ -590,6 +596,43 @@ func ice_turn(mirror: bool) -> void:
 	check(entered and car.position.z< -267 and car.systems.explosions==crashes,
 			"Bus über die Kuppe der Eisrampe, Spiegel %s bei %s" % [mirror,car.position])
 
+# Smoke used to rotate by almost 11 degrees in a single physics tick
+# when the body landed between the second and third steps in Brazil.
+func rainforest_landing() -> void:
+	check(drive.choose(3),"Regenwald")
+	drive.safe = 0
+	drive.spawn(3+8)
+	var car := drive.car
+	var line := drive.free_line
+	for i in 100:
+		await physics_frame
+	drive.restore()
+	var progress := 980.0
+	var start := line.pose(progress,0)
+	start.origin.y = drive.level.surface_grid.contact(start.origin,false,true).y
+	drive.place_on_road(start.origin,Vector3.UP,start.basis.get_euler().y,22)
+	car.linear_velocity = -start.basis.z*22
+	var landed := false
+	var worst := 0.0
+	for tick in 240:
+		if tick%4==0:
+			progress = line.project(car.position,progress)
+			if progress>=1040:
+				break
+			steer_to_line(progress)
+		var flying := drive.jump==Drive.Flight.CREST
+		var before := car.shell.global_basis.get_euler()
+		await physics_frame
+		if flying and drive.jump<0 and progress>1014 and progress<1021:
+			landed = true
+		if flying or car.flight.landing_samples>0:
+			var change := (car.shell.global_basis.get_euler()-before).abs()
+			worst = maxf(worst,rad_to_deg(maxf(change.x,change.z)))
+	pedals(0,0,0)
+	print("Smoke | Kuppenflug und Aufsetzen | maximale Winkeländerung ° ",worst)
+	check(landed and progress>=1040 and car.systems.explosions==0,"Aufsetzen zwischen den Stufen")
+	check(worst<4,"Karosserie beim Aufsetzen")
+
 func run() -> void:
 	drive = Drive.new()
 	root.add_child(drive)
@@ -610,5 +653,6 @@ func run() -> void:
 	await japan()
 	for mirror in [false,true]:
 		await ice_turn(mirror)
+	await rainforest_landing()
 	print("Kuppen | Fehler ",failures)
 	quit(1 if failures else 0)

@@ -1,5 +1,6 @@
 extends "../drive/chase.gd"
 ## The imported courses use a 36 Hz chase camera with a moving pivot.
+const Handling = preload("handling.gd")
 const Level = preload("level.gd")
 const UNIT := 0.045
 const MAP_Y := 0.021
@@ -131,14 +132,17 @@ func _drop_grade(level: Level, deck: int, road: Vector3, axis: Vector3) -> float
 	return slope/length if length>0 else 0.0
 
 func _drop_pose(level: Level, deck: int, center: Vector3, axes: Basis, gap: float, lift: float,
-		treads: PackedVector3Array) -> Transform3D:
+		treads: PackedVector3Array, tracked: bool) -> Transform3D:
 	var flat := -axes.z.slide(Vector3.UP).normalized()
 	var side := flat.cross(Vector3.UP)
 	var road := center-Vector3.UP*gap
 	var forward := flat+Vector3.UP*_drop_grade(level,deck,road,flat)
 	var right := side+Vector3.UP*_drop_grade(level,deck,road,side)
 	var target := Basis.looking_at(forward,right.cross(forward).normalized())
-	var wheels := axes.slerp(target,1.0-smoothstep(0,LIFTOFF,maxf(lift,gap-LIFTOFF)))
+	# A step can support just one axle. Give the moving hubs equal
+	# weight with the slope there. Static previews have no tyre history.
+	var support := 1.0-smoothstep(0,LIFTOFF,maxf(lift,gap-LIFTOFF))
+	var wheels := axes.slerp(target,support*0.5 if tracked else support)
 	# The body already follows its flight arc. The mean under the
 	# physics probes can fall by a whole step before the last tyre
 	# leaves the lip. Adding that distance again would kick the car up.
@@ -151,9 +155,19 @@ func _drop_pose(level: Level, deck: int, center: Vector3, axes: Basis, gap: floa
 	return Transform3D(axes.transposed()*wheels,axes.transposed().y*rise)
 
 func alignment(level: Level, center: Vector3, axes: Basis, lift := 0.0,
-		treads := PackedVector3Array()) -> Transform3D:
+		treads := PackedVector3Array(), tyres := Vector2.INF) -> Transform3D:
 	if not level.surface_grid or axes.y.y<0.45 or edges.size()!=level.road.size():
 		return Transform3D.IDENTITY
+	if tyres.is_finite():
+		# Keep the physical heading, even when Jolt snaps the other two
+		# angles to the landing triangle before the next tyre sample.
+		axes = axes.orthonormalized()
+		var free := Basis.from_euler(Vector3(-tyres.x,axes.get_euler().y,-tyres.y))
+		return Transform3D(axes.transposed()*free,Vector3.ZERO)*_align_road(level,center,free,lift,treads,true)
+	return _align_road(level,center,axes,lift,treads,false)
+
+func _align_road(level: Level, center: Vector3, axes: Basis, lift: float,
+		treads: PackedVector3Array, tracked: bool) -> Transform3D:
 	# The four-probe mean falls away before the visible lip. Fade its
 	# extra clearance there. While the rear axle is still passing over
 	# the edge, ease out the remaining mesh correction at the lip height.
@@ -204,7 +218,7 @@ func alignment(level: Level, center: Vector3, axes: Basis, lift := 0.0,
 	if not drops.is_empty() and layered and treads.size()>=4 and axle_weight==1:
 		drop_weight = _drop_weight(level,deck,point,gap)
 		if drop_weight>0:
-			drop = _drop_pose(level,deck,center,axes.orthonormalized(),gap,lift,treads)
+			drop = _drop_pose(level,deck,center,axes.orthonormalized(),gap,lift,treads,tracked)
 			if drop_weight==1:
 				return drop
 	if gap>=LIFTOFF:
@@ -301,8 +315,8 @@ static func shell_rotation(tyres: Basis, grade: Vector2) -> Basis:
 	lag = lag.limit_length(0.1)
 	return tyres.transposed()*Basis.from_euler(Vector3(angles.x-lag.x,angles.y,angles.z-lag.y))
 
-func vehicle(node: Node3D, center := Vector3.INF, level: Level = null, grade := Vector2.INF,
-		lift := 0.0) -> void:
+func vehicle(node: Node3D, center := Vector3.INF, level: Level = null,
+		motor: Handling = null, fraction := 1.0, lift := 0.0) -> void:
 	if not is_instance_valid(node) or not node.visible:
 		return
 	var pose := node.get_global_transform_interpolated()
@@ -311,9 +325,10 @@ func vehicle(node: Node3D, center := Vector3.INF, level: Level = null, grade := 
 	var delta := pose.basis.inverse()*(terrain*center-pose.origin)
 	var adjustment := Transform3D.IDENTITY
 	if level and terrain.basis.y.y>1 and node.get_child(0).scale.y>0.5:
-		adjustment = alignment(level,center,pose.basis,lift,node.get_meta("tread_points",PackedVector3Array()))
+		var tyres := motor.tyres_at(fraction) if motor else Vector2.INF
+		adjustment = alignment(level,center,pose.basis,lift,node.get_meta("tread_points",PackedVector3Array()),tyres)
 	var shell := node.get_child(0)
-	var tilt := shell_rotation(pose.basis*adjustment.basis,grade)
+	var tilt := shell_rotation(pose.basis*adjustment.basis,motor.shell_at(fraction) if motor else Vector2.INF)
 	for part: Node3D in node.get_children():
 		if part.has_meta("mount"):
 			var mount: Vector3 = part.get_meta("mount")

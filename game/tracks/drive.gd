@@ -916,7 +916,7 @@ func _seat_model() -> void:
 		var lift := car.flight.ride_lift(car.handling.road_phase)
 		if jump==Flight.CREST and is_finite(car.flight.landing_mean):
 			lift = maxf(0,base.y-car.flight.landing_mean)
-		pose = camera.alignment(level,base,car.basis,lift,car.get_meta("tread_points"))
+		pose = camera.alignment(level,base,car.basis,lift,car.get_meta("tread_points"),car.handling.tyre_grade)
 		pose.origin += (pose.basis.y-car.basis.transposed().y)*car.height
 		tilt = camera.shell_rotation(car.basis*pose.basis,car.handling.shell_grade)
 	_model_pose(pose,tilt)
@@ -1154,9 +1154,12 @@ func _physics_process(dt: float) -> void:
 	if car and car.handling and not inspect_car:
 		var target := Vector2.INF
 		if car.visible and not (overview or returning or snow or flipping or car.flattened() or car.flight.somersault):
-			if jump>=0 or (car.contacts<2 and car.handling.shell_grade.is_finite()):
+			# On touchdown the suspension rays still report the last airborne
+			# tick. The tyre samples already carry the bounded landing angle.
+			var grounded := car.contacts>=2 or car.flight.landing_samples>0
+			if jump>=0 or (not grounded and car.handling.shell_grade.is_finite()):
 				target = Vector2(-car.rotation.x,-car.rotation.z)
-			elif car.contacts>=2 and (car.handling.shell_grade.is_finite() or car.linear_velocity.slide(Vector3.UP).length_squared()>0.01):
+			elif grounded and (car.handling.shell_grade.is_finite() or car.linear_velocity.slide(Vector3.UP).length_squared()>0.01):
 				target = car.handling.grade
 		car.handling.suspend(target,dt)
 		_seat_model()
@@ -1471,7 +1474,7 @@ func _process(dt: float) -> void:
 				pose.origin = view*race.field.display_position(race.focus,fraction)
 			for i in range(1,race.field.cars.size()):
 				camera.vehicle(race.field.cars[i],race.field.display_position(i,fraction),level,
-						race.field.display_grade(i,fraction),race.field.display_lift(i,fraction))
+						race.field.display_motor(i),fraction,race.field.display_lift(i,fraction))
 			if is_instance_valid(race.ghost):
 				camera.vehicle(race.ghost,Vector3.INF,level)
 		level.paint.set_shader_parameter("cutaway",(model<3 or classic_cutaway) and not snow and not returning)
