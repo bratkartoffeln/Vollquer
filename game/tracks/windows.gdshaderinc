@@ -1,5 +1,6 @@
 // The scenery is unshaded. Attenuate only the light arriving from
 // this window, leaving headlights and the other windows independent.
+uniform vec4 cabins[2];
 uniform bool houses = false;
 uniform sampler2D window_mask : filter_linear_mipmap, repeat_disable;
 uniform sampler2D window_grid : filter_nearest, repeat_disable;
@@ -42,6 +43,14 @@ vec3 house_light(vec2 uv, vec3 point, vec3 surface) {
 	cell.x *= stride;
 	int count = int(texelFetch(window_grid,cell,0).r);
 	float spill = 0.0;
+	float pools = 0.0;
+	for (int j=0; j<2; j++) {
+		if (cabins[j].w>0.0) {
+			vec3 delta = point-cabins[j].xyz;
+			pools += 0.48*(1.0-smoothstep(1.0,7.0,length(delta.xz)))
+					*(1.0-smoothstep(3.0,16.0,abs(delta.y)))*step(delta.y,0.0);
+		}
+	}
 	for (int i=1; i<=count; i++) {
 		ivec2 entry = cell+ivec2(2*i-1,0);
 		vec4 lamp = texelFetch(window_grid,entry,0);
@@ -49,6 +58,13 @@ vec3 house_light(vec2 uv, vec3 point, vec3 surface) {
 		vec3 ray = point-source;
 		float r2 = dot(ray.xz,ray.xz);
 		if (r2>=81.0 || ray.y>0.3 || ray.y< -13.0) {
+			continue;
+		}
+		if (lamp.w>4.0) {
+			float d = sqrt(r2);
+			float falloff = 1.0-smoothstep(0.5,8.8,d);
+			pools += falloff*(1.0-smoothstep(6.0,13.0,-ray.y))
+					*window_visibility(source,ray,max(d,0.001));
 			continue;
 		}
 		vec2 normal = vec2(cos(lamp.w),sin(lamp.w));
@@ -71,5 +87,6 @@ vec3 house_light(vec2 uv, vec3 point, vec3 surface) {
 			spill += beam*fade*transmission*window_visibility(source,ray,sqrt(r2));
 		}
 	}
+	glow += vec3(1.0,0.72,0.39)*(0.31+0.56*surface)*min(pools,1.15);
 	return glow+vec3(1.0,0.57,0.21)*(0.29+0.46*surface)*min(spill,1.35);
 }
