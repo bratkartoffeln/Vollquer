@@ -55,6 +55,8 @@ var edges := PackedVector3Array()
 var planes := PackedVector3Array()
 var limits := PackedVector4Array()
 var ramp_edges := PackedInt32Array()
+const DROP_GRADE := 0.6 # About 52 degrees at display scale.
+var drops := PackedInt32Array()
 
 func _index_plane(road: PackedVector3Array, j: int) -> void:
 	var a := road[j]
@@ -73,12 +75,12 @@ func _index_plane(road: PackedVector3Array, j: int) -> void:
 # A hollow can sit entirely below both axles. Find the road at each
 # visible tread, avoiding the other deck of a crossing. Use the same
 # triangle index as the centre probe, also outside the physics step.
-func _tread_rise(level: Level, deck: int, center: Vector3, foot: Vector3) -> float:
+func _tread_delta(level: Level, deck: int, center: Vector3, foot: Vector3) -> float:
 	var point := Vector3(center.x+foot.x,center.z+foot.z,1)
 	var key := Vector2i(floori(point.x/CELL),floori(point.y/CELL))
 	var best := INF
 	if not cells.has(key):
-		return 0.0
+		return INF
 	for i: int in cells[key]:
 		var j := i*3
 		if edges[j]==Vector3.ZERO or edges[j].dot(point)<-0.001 \
@@ -89,10 +91,64 @@ func _tread_rise(level: Level, deck: int, center: Vector3, foot: Vector3) -> flo
 		var delta := (planes[i].dot(point)-center.y)*UNIT/MAP_Y-foot.y
 		if absf(delta)<absf(best):
 			best = delta
+	return best
+
+func _tread_rise(level: Level, deck: int, center: Vector3, foot: Vector3) -> float:
+	var best := _tread_delta(level,deck,center,foot)
 	if not is_finite(best):
 		return 0.0
 	# A large step under just one wheel can be the side of another road.
 	return maxf(0,best)*(1.0-smoothstep(LIFTOFF,2*LIFTOFF,best))
+
+# A steep step can put the centre over the lower road while the rear
+# axle is still above the upper lip. Blend over a vehicle length.
+func _drop_weight(level: Level, deck: int, point: Vector3, gap: float) -> float:
+	var nearest := 5.0
+	for i in drops:
+		var rect := limits[i]
+		var dx := maxf(rect.x-point.x,point.x-rect.z)
+		var dz := maxf(rect.y-point.y,point.y-rect.w)
+		if maxf(dx,dz)>5 or level.surfaces[i]/10!=deck:
+			continue
+		var j := i*3
+		var outside := -minf(edges[j].dot(point),minf(edges[j+1].dot(point),edges[j+2].dot(point)))
+		nearest = minf(nearest,maxf(outside,maxf(dx,dz)))
+	return (1.0-smoothstep(3,5,nearest))*(1.0-smoothstep(2*LIFTOFF,3*LIFTOFF,absf(gap)))
+
+# Sample chords spanning the step instead of extending its near-vertical
+# face under the whole car. Missing pairs cannot bias the slope.
+func _drop_grade(level: Level, deck: int, road: Vector3, axis: Vector3) -> float:
+	var slope := 0.0
+	var length := 0.0
+	# Average over wheelbases from 2.4 to 5.6 metres.
+	for k in range(3,8):
+		var span := k*0.4
+		var a := _tread_delta(level,deck,road,axis*span)
+		var b := _tread_delta(level,deck,road,-axis*span)
+		if is_finite(a) and is_finite(b):
+			slope += a-b
+			length += 2*span
+	return slope/length if length>0 else 0.0
+
+func _drop_pose(level: Level, deck: int, center: Vector3, axes: Basis, gap: float, lift: float,
+		treads: PackedVector3Array) -> Transform3D:
+	var flat := -axes.z.slide(Vector3.UP).normalized()
+	var side := flat.cross(Vector3.UP)
+	var road := center-Vector3.UP*gap
+	var forward := flat+Vector3.UP*_drop_grade(level,deck,road,flat)
+	var right := side+Vector3.UP*_drop_grade(level,deck,road,side)
+	var target := Basis.looking_at(forward,right.cross(forward).normalized())
+	var wheels := axes.slerp(target,1.0-smoothstep(0,LIFTOFF,maxf(lift,gap-LIFTOFF)))
+	# The body already follows its flight arc. The mean under the
+	# physics probes can fall by a whole step before the last tyre
+	# leaves the lip. Adding that distance again would kick the car up.
+	var rise := maxf(0,-gap*UNIT/MAP_Y)
+	for tread in treads:
+		var delta := _tread_delta(level,deck,center,wheels*tread)
+		if is_finite(delta):
+			# The drops can be over two metres tall in display space.
+			rise = maxf(rise,delta*(1.0-smoothstep(2.5,3.5,delta)))
+	return Transform3D(axes.transposed()*wheels,axes.transposed().y*rise)
 
 func alignment(level: Level, center: Vector3, axes: Basis, lift := 0.0,
 		treads := PackedVector3Array()) -> Transform3D:
@@ -141,8 +197,18 @@ func alignment(level: Level, center: Vector3, axes: Basis, lift := 0.0,
 			gap = distance
 			margin = maxf(outside,0)
 			deck = level.surfaces[i]/10 if layered else 0
-	if gap< -35*MAP_Y or gap>=LIFTOFF:
+	var drop := Transform3D.IDENTITY
+	var drop_weight := 0.0
+	if gap< -35*MAP_Y or gap>=3*LIFTOFF:
 		return Transform3D.IDENTITY
+	if not drops.is_empty() and layered and treads.size()>=4 and axle_weight==1:
+		drop_weight = _drop_weight(level,deck,point,gap)
+		if drop_weight>0:
+			drop = _drop_pose(level,deck,center,axes.orthonormalized(),gap,lift,treads)
+			if drop_weight==1:
+				return drop
+	if gap>=LIFTOFF:
+		return Transform3D.IDENTITY.interpolate_with(drop,drop_weight) if drop_weight>0 else Transform3D.IDENTITY
 	var sum := Vector2.ZERO
 	var total := 0.0
 	for i: int in faces:
@@ -220,7 +286,8 @@ func alignment(level: Level, center: Vector3, axes: Basis, lift := 0.0,
 			for point_local in treads:
 				correction = maxf(correction,_tread_rise(level,deck,center,wheels*point_local+offset))
 		rise += correction
-	return Transform3D(inverse*wheels,inverse.y*rise*support)
+	var base := Transform3D(inverse*wheels,inverse.y*rise*support)
+	return base.interpolate_with(drop,drop_weight) if drop_weight>0 else base
 
 # 0x43d65f/0x43d6b1 use the delayed angles for the shell. The hubs
 # at 0x43da24/0x43da70 follow the current road. Limit their relative
@@ -307,6 +374,7 @@ func bind_course(level: Level) -> void:
 	cells.clear()
 	edges.clear()
 	ramp_edges.clear()
+	drops.clear()
 	planes.clear()
 	limits.clear()
 	if level.sectors.size()*3!=level.road.size():
@@ -319,6 +387,13 @@ func bind_course(level: Level) -> void:
 			continue
 		var j := i*3
 		_index_plane(level.road,j)
+		# Over 50 degrees in display space along the course.
+		# Side walls can have the same gradient across the road.
+		var sector := level.sectors[i]
+		if sector<level.centers.size()-1:
+			var dir := (level.centers[sector+1]-level.centers[sector]).slide(Vector3.UP).normalized()
+			if absf(planes[i].x*dir.x+planes[i].y*dir.z)>DROP_GRADE:
+				drops.append(i)
 		var lo := level.road[j].min(level.road[j+1]).min(level.road[j+2])/CELL
 		var hi := level.road[j].max(level.road[j+1]).max(level.road[j+2])/CELL
 		if hi.x-lo.x>32 or hi.z-lo.z>32:

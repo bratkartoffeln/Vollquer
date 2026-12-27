@@ -308,6 +308,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.163 · Radaufstand in Senken](reports/0.0.163/README.md) korrigiert die sichtbare Höhe und Neigung der Wagen bei abrupten Steigungswechseln. Die Messung umfasst alle elf Modelle auf den ersten 500 Metern in Kanada. Die physikalische Bewegung bleibt unverändert.
 
+[0.0.164 · Stufen im Regenwald](reports/0.0.164/README.md) prüft den Radaufstand und die Neigung an den drei Gefällestufen in Brasilien mit allen elf Fahrzeugen. Die Physik blieb in den Vergleichsfahrten gleich. Beim Übergang aus dem freien Flug ist noch ein abrupter Wechsel der Karosserieneigung messbar.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
