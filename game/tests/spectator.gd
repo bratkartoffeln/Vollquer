@@ -128,6 +128,10 @@ func run() -> void:
 	advance(164.81)
 	check(race.rolling(),"Eigener Wagen rollt beim Zieleinlauf weiter")
 	listen(0)
+	advance(165.19)
+	check(drive.car.driving_forward,"Platz fünf behält kurz Gas")
+	advance(165.23)
+	check(not drive.car.driving_forward and not drive.car.reversing,"Platz fünf bremst nach 0,4 s")
 	advance(168.10)
 	check(race.focus<0 and race.show_finish(),"Erst der eigene Zieleinlauf")
 	listen(0)
@@ -169,6 +173,10 @@ func run() -> void:
 	place(0,120)
 	advance(120.1)
 	listen(0)
+	advance(121.98)
+	check(drive.car.driving_forward,"Sieger fährt zwei Sekunden weiter")
+	advance(122.01)
+	check(not drive.car.driving_forward and race.time==120,"Sieger bremst bei fester Zielzeit")
 	advance(124)
 	check(race.focus==1 and not race.cup_scored and race.points[0]==0,"Noch keine Punkte")
 	race.field.order.assign([0,3,1,2,4,5])
@@ -189,6 +197,11 @@ func run() -> void:
 	place(5,127)
 	advance(127)
 	check(race.focus==4 and board.reveal(5)==0,"Zwei Wagen im gleichen Schritt")
+	advance(127.6)
+	var fourth := race.field.effects[2].driver
+	var fifth := race.field.effects[5].driver
+	check(fourth.throttle==1 and not fourth.locked and fifth.throttle==0 and fifth.locked,
+		"Gleichzeitige Zieleinfahrt mit getrennten Bremszeitpunkten")
 	place(4,130)
 	advance(130)
 	advance(132)
@@ -201,6 +214,14 @@ func run() -> void:
 	for row in times.size():
 		check(board.reveal(row)==320 and board.result_time(board.field.order[row])==times[row],
 			"Zielzeit auf Platz %d" % (row+1))
+		var id := race.field.order[row]
+		var delay: float = [2.0,1.6,1.2,0.8,0.4,0.0][row]
+		check(not race.field.finish_brake(id,delay) and race.field.finish_brake(id,delay+1.0/120),
+			"Bremsbeginn auf Platz %d" % (row+1))
+	var second := Race.Field.new()
+	second.duel_field = race.field
+	check(not second.finish_brake(0,1.2) and second.finish_brake(0,1.21),
+		"Zweite Ansicht nutzt Platz drei im gemeinsamen Feld")
 	await snap("zeiten")
 	race.input_key(KEY_ENTER)
 	drive._process(0)

@@ -220,6 +220,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.119 · Lenkung beim Richtungswechsel](reports/0.0.119/README.md) gleicht die Drehung und den Weg beim Rückwärtsrollen an die Windows-Fassung an. Die neuen Fahrtests prüfen je fünf Messpunkte für Schulbus und Monstertruck sowie die sichtbaren Radwinkel am Bus. Beim längeren Bremsversuch bleibt eine größere Abweichung beim Monstertruck.
 
+[0.0.120 · Bremsen nach der Ziellinie](reports/0.0.120/README.md) übernimmt die platzabhängigen Bremszeitpunkte der Windows-Fassung für Spieler und Gegner. Die Tests auf Island bestätigen den Salto am Geysir und die Explosion beim Kontakt mit einer Vulkankugel.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
