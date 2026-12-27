@@ -333,6 +333,7 @@ var phase := 0.0
 var pull := 0.0
 var previous_speed := NAN
 var half_speed := NAN
+var incoming_speed := NAN
 var command_speed := 0.0
 var launch_kick := 0.0
 var previous_rear := Vector3.INF
@@ -356,6 +357,7 @@ func reset() -> void:
 	phase = 0
 	pull = 0
 	previous_speed = NAN
+	incoming_speed = NAN
 	half_speed = NAN
 	command_speed = 0.0
 	launch_kick = 0
@@ -380,6 +382,16 @@ func rearward(rear: Vector3, forward: Vector3, speed: float) -> bool:
 static func backward_slide(backwards: bool, speed: float) -> bool:
 	return backwards and absf(speed)*3.6>2
 
+# A ground contact is resolved before the Jolt tick. The speed at a
+# midpoint already passed cannot include the new collision impulse.
+func before_impact(speed: float, offset: float) -> void:
+	if is_finite(half_speed):
+		return
+	if phase>=0.5-1e-8:
+		incoming_speed = speed
+	elif phase+offset*Turbo.RATE>0.5+1e-8:
+		half_speed = speed
+
 func advance(dt: float, speed: float, gas: float, upright := true, turbo: Turbo = null,
 		backwards := false, steering := NAN, surface := 4.0) -> float:
 	launch_kick = 0
@@ -387,8 +399,10 @@ func advance(dt: float, speed: float, gas: float, upright := true, turbo: Turbo 
 	# 0x44276f uses it for the next command. At 120 Hz the midpoint
 	# usually falls between two readings taken at the start of a tick.
 	var period := dt*Turbo.RATE
-	if phase>=0.5-1e-8 and phase-period<0.5-1e-8 and is_finite(previous_speed):
-		half_speed = lerpf(speed,previous_speed,clampf((phase-0.5)/period,0,1))
+	if not is_finite(half_speed) and phase>=0.5-1e-8 and phase-period<0.5-1e-8 and is_finite(previous_speed):
+		var end_speed := incoming_speed if is_finite(incoming_speed) else speed
+		half_speed = lerpf(end_speed,previous_speed,clampf((phase-0.5)/period,0,1))
+	incoming_speed = NAN
 	previous_speed = speed
 	phase += period
 	while phase>=1-1e-8:

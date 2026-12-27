@@ -102,6 +102,51 @@ func race_contact(drive: Drive) -> void:
 			drive.bump(car.position,20,Vector3.ZERO)
 		check(voices.size()<=12 and pool.count()==pool.CAPACITY,"Begrenzte Effekte")
 
+# Start a stationary bus on Pro. The last five columns are the movement
+# number and the recorded XZ positions of the bus and the second rival.
+func grid_hits(drive: Drive) -> void:
+	var race := drive.race
+	race.slot = 0
+	race.mode = race.SINGLE
+	race.skill = 2
+	for row: Array in [
+			[0,1137,4711,5534,5562,32,110.48509,-36.16964,117.69432,-33.64913],
+			[1,1378,4700,5551,5579,38,36.99483,131.65395,30.20935,131.31186],
+			[2,1311,4706,5551,5579,35,-241.29035,216.20323,-246.25094,220.16754],
+			[3,3671,4718,5535,5565,48,144.65459,1.27482,145.56552,-5.38346],
+			[4,3645,4716,5531,5559,32,-131.21159,-149.01910,-134.50083,-142.41544],
+			[5,3771,4703,5546,5574,30,40.66741,102.53505,45.87429,98.14281],
+			[6,3780,4713,5539,5567,38,-18.59032,160.35264,-23.47017,165.19380]]:
+		race.track = row[0]
+		race.start(row[1])
+		for i in range(2,5):
+			race.step((row[i]-row[i-1])*0.001)
+		var field := race.field
+		for tick in 120:
+			await physics_frame
+			if field.physics_ticks>=row[5]:
+				break
+		check(field.physics_ticks==row[5],"Zeitpunkt des Kontakts auf Kurs %d" % race.track)
+		for i in 2:
+			var p := field.bodies[2*i].pose.origin
+			var target := Vector2(row[6+2*i],row[7+2*i])
+			var distance := Vector2(p.x,p.z).distance_to(target)
+			print("Kurs ",race.track," | Wagen ",2*i," | Abweichung in mm ",distance*1000)
+			check(distance<0.006,"Kontaktposition auf Kurs %d, Wagen %d" % [race.track,2*i])
+
+func motor_sample(drive: Drive) -> void:
+	var motor := drive.car.handling
+	# At 120 Hz, one tick covers 0.3 motor periods. A hit before
+	# the midpoint must already be reflected in the speed reading.
+	for sample: Array in [[0.4,0.05,18.0],[0.4,0.2,6.0],[0.6,0.1,5.0]]:
+		motor.reset()
+		motor.phase = sample[0]
+		motor.previous_speed = 3.0
+		motor.before_impact(6.0,sample[1]/36)
+		for tick in 2:
+			motor.advance(1.0/120,18,0)
+		check(is_equal_approx(motor.command_speed,sample[2]),"Geschwindigkeit zum Messzeitpunkt")
+
 func run() -> void:
 	var drive := Drive.new()
 	root.add_child(drive)
@@ -114,6 +159,8 @@ func run() -> void:
 		else:
 			folder = arg
 	await race_contact(drive)
+	await grid_hits(drive)
+	motor_sample(drive)
 	drive.queue_free()
 	await process_frame
 	OS.delay_msec(300)

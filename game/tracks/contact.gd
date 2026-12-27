@@ -19,6 +19,7 @@ class Body:
 	var spin := 0.0
 	var down := 0.0
 	var active := true
+	var contact_time := 0.0
 	var impact := 0.0
 	var point := Vector3.ZERO
 
@@ -30,11 +31,13 @@ class Body:
 		# parts in bounds for traffic, the recovery checks and the effects.
 		hull = AABB(shell.position*1.1,shell.size*1.1)
 
-	func read_player(car: Car, airborne := Vector3.INF, elapsed := 0.0) -> void:
+	func read_player(car: Car, airborne := Vector3.INF, elapsed := 0.0, offset := 0.0) -> void:
+		contact_time = 0.0
 		active = car.visible and not car.flattened()
+		# Wheel probes and flight both subtract the height along world Y.
+		# A local offset would slide the hull sideways on banked roads.
+		pose = car.transform.translated(Vector3.DOWN*car.height)
 		if airborne.is_finite():
-			# During a jump Drive moves the frozen car around a world-up pivot.
-			pose = car.transform.translated(Vector3.DOWN*car.height)
 			# A flip must not reverse the horizontal contact hull.
 			if car.flight.somersault:
 				pose.basis = Basis(Vector3.UP,car.flight.yaw+car.flight.spin*elapsed)
@@ -43,13 +46,24 @@ class Body:
 			down = car.flight.rate*car.flight.UNIT/car.flight.STEP
 		else:
 			active = active and not car.freeze
-			pose = car.transform.translated_local(Vector3.DOWN*car.height)
 			velocity = car.linear_velocity
 			spin = car.angular_velocity.y
 			down = -velocity.y
+			if active and offset>0:
+				contact_time = offset
+				pose.origin += velocity.slide(Vector3.UP)*contact_time
+				pose.basis = pose.basis.rotated(Vector3.UP,spin*contact_time)
 
-	func write_player(car: RigidBody3D, height: float) -> void:
-		car.position = pose.origin+pose.basis.y*height
+	func write_player(car: Car, height: float) -> void:
+		if contact_time>0 and car.handling:
+			car.handling.before_impact(car.classic_speed(),contact_time)
+		# Jolt will integrate the whole tick with the outgoing velocity.
+		# Only the part after contact may contribute to the new travel.
+		# The predicted heading stays local to the collision query.
+		var result := pose.origin
+		if contact_time>0:
+			result -= velocity.slide(Vector3.UP)*contact_time
+		car.position = result+Vector3.UP*height
 		car.linear_velocity = velocity
 		car.angular_velocity = Vector3(car.angular_velocity.x,spin,car.angular_velocity.z)
 

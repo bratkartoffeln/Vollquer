@@ -282,6 +282,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.150 · Schalten und Ausweichen](reports/0.0.150/README.md) gleicht die Zugkraft beim Gangwechsel und die Lenkung im Startfeld mit der Windows-Fassung ab. Die Positionsabweichung nach zwei Sekunden sank im Vergleichslauf auf allen sieben Strecken. Bei späteren Kontakten weichen die Fahrwege weiterhin ab.
 
+[0.0.151 · Auffahrkontakte](reports/0.0.151/README.md) gleicht die Kontaktzeit von Spieler und Gegnern ab. In den sieben aufgezeichneten Starts lag der mittlere Positionsfehler der Gegner nach zwei Sekunden bei 120 Hz bei 13,7 cm. Auf Island nahm er leicht zu. Spätere Zusammenstöße weichen weiterhin ab.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
