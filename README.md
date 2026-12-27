@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.179 · [Steigungswechsel auf Schanzen](reports/0.0.179/README.md)** – Beim geraden Anfahren wirkt die neue Neigung ab dem Messzeitpunkt des Originals. In den 25 ungespiegelten Vergleichen liegt der Median des Aufprallfehlers bei 1,7 mm.
+
 **0.0.178 · [Lenken an der Schanzenkante](reports/0.0.178/README.md)** – Beim seitlichen Sprung in Cape Thor weicht der Wagen an vier Messpunkten höchstens 3,9 mm von der Windows-Fahrt ab. Zuvor waren es 9,4 cm.
 
 **0.0.177 · [Originalvorspann](reports/0.0.177/README.md)** – Die Klassikfassung spielt beim Start die sechs Originalanimationen mit Ton ab. Eine Taste überspringt den Film. Mit **I** im Hauptmenü siehst du ihn erneut.

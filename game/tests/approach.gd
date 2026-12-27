@@ -123,6 +123,7 @@ var max_speed_error := 0.0
 var max_distance_error := 0.0
 var max_impact_error := 0.0
 var max_air_error := 0.0
+var impacts := PackedFloat64Array()
 
 # Canadian Coop. A 72 Hz sample at the lip still uses the previous
 # 43.778 m/s footprint. The new speed would keep the front probes
@@ -193,15 +194,30 @@ func trial(row: Array, mirror: bool, airborne := false) -> void:
 		if hit.is_empty():
 			return
 		drive.place_on_road(hit.position,hit.normal,sign_x*row[4],row[3])
-		# Estimate the pending motor command from the preceding speed
-		# change, excluding slope gravity. Coast starts on the next sample.
+		# The recorded speed delta gives the force already consumed.
+		# Replay the last full-throttle command in high gear before
+		# coasting. A three-step gap starts halfway through a command.
 		var prior: Vector4 = RUN_UP[row[3]]
-		car.handling.grade = Vector2(prior.y,sign_x*prior.z)
-		car.handling.phase = 1.0-prior.w/2.0
-		car.handling.pull = (row[3]-prior.x)/Drive.STEP-9.81*sin(prior.y)
-		pedals(0,0,0)
+		var motor := car.handling
+		motor.grade = Vector2(prior.y,sign_x*prior.z)
+		motor.gear = 2
+		motor.pull = (row[3]-prior.x)/Drive.STEP-9.81*sin(prior.y)
+		# A traction-limited velocity delta is only a lower bound on
+		# engine force. Retain the measured pull in that case.
+		car.flight.measure(hit.position+Vector3.UP*(5*Drive.UNIT),sign_x*row[4],1+prior.x*3.6/220.0)
+		motor.read_road(car.flight.codes)
+		var limited := motor.pull>=motor.traction(motor.road_mean)
+		motor.phase = 0.5
+		if prior.w==2:
+			if limited:
+				motor.phase = 0.0
+			else:
+				motor.advance(Drive.STEP,prior.x,1.0)
+		pedals(1.0 if prior.w==3 else 0.0,0,0)
 		for tick in 90:
 			await physics_frame
+			if prior.w==3 and motor.phase<0.5:
+				pedals(0,0,0)
 			if drive.jump>=0:
 				break
 		check(drive.jump==ramp,"Absprung "+name)
@@ -218,8 +234,10 @@ func trial(row: Array, mirror: bool, airborne := false) -> void:
 		if row[0]==3:
 			check(absf(rate-row[13])<0.4,"Fallrate beim Absprung "+name)
 			check(absf(sample.y-car.height-row[12])<0.06,"Höhe beim Absprung "+name)
-		check(speed_error<0.4,"Tempo "+name)
-		check(distance_error<0.1,"Position "+name)
+		if not mirror and row[5]==2:
+			check(speed_error<0.001,"Evac am Absprung "+name)
+		check(speed_error<(0.12 if mirror else 0.09),"Tempo "+name)
+		check(distance_error<(0.06 if mirror else 0.03),"Position "+name)
 	for tick in 200:
 		var hits := drive.flight_hits
 		await physics_frame
@@ -250,11 +268,15 @@ func trial(row: Array, mirror: bool, airborne := false) -> void:
 		max_air_error = maxf(max_air_error,impact_error)
 	else:
 		max_impact_error = maxf(max_impact_error,impact_error)
+		impacts.append(impact_error)
+		# Independent Evac runs on the USA and Canadian ramps.
+		if not mirror and row[5]==2:
+			check(impact_error<0.005,"Evac am Hang "+name)
 	# Only the unmirrored course has Windows measurements. Reflecting
 	# the track leaves the asymmetric vehicle footprint unchanged.
-	var tolerance := 0.001 if airborne else 0.35
+	var tolerance := 0.001 if airborne else 0.1
 	if mirror:
-		tolerance = 0.2 if airborne else 1.5
+		tolerance = 0.2 if airborne else 1.35
 	check(impact_error<tolerance,"Aufsetzpunkt "+name)
 	check(drive.jump<0 and car.systems.landings==int(row[9]=="") and car.systems.wreck_reason==row[9],
 		"Landung "+name+" | "+car.systems.wreck_reason)
@@ -596,6 +618,11 @@ func run() -> void:
 			await trial(row,mirror,true)
 		print("Spiegel ",mirror," | maximale Abweichung ",max_speed_error," m/s und ",max_distance_error," m am Absprung, ",max_impact_error," m beim Aufprall")
 		print("Nur Flugphase | maximale Abweichung ",max_air_error," m")
+		impacts.sort()
+		var median := impacts[impacts.size() >> 1]
+		print("Median der Aufprallabstände ",median," m")
+		check(median<(0.04 if mirror else 0.005),"Median der Anfahrten")
+		impacts.clear()
 		max_air_error = 0
 		max_impact_error = 0
 		max_speed_error = 0
