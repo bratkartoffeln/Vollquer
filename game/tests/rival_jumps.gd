@@ -113,7 +113,7 @@ const CAPE_POINTS := {
 
 # Run the same descent through the player vehicle and Jolt. Match the
 # recorded driver's grip and engine only for the telemetry comparison.
-func player_takeoff(mirror: bool, hz: int, recorded: bool) -> void:
+func player_takeoff(mirror: bool, hz: int, recorded: bool) -> Vector3:
 	var axis := -1.0 if mirror else 1.0
 	var flip := Vector3(axis,1,1)
 	var id := drive.fleet.opponent(5,2,CAPE_THOR.slot)
@@ -166,13 +166,15 @@ func player_takeoff(mirror: bool, hz: int, recorded: bool) -> void:
 	check(crash==ceili(67.0*hz/72),"Aufprall am Ende des 67. Bewegungsschritts")
 	check(rollback<0.001,"Kein Zurückspringen beim Aufprall")
 	if recorded:
-		check(worst<(0.001 if hz==72 else 0.1),"Abstand zur Messfahrt am Vulkan")
+		check(worst<(0.001 if hz==72 else 0.01),"Abstand zur Messfahrt am Vulkan")
 	await physics_frame
 	check(drive.returning!=null,"Rückkehr nach Aufprall")
 	motor.cpu = false
 	motor.select_class(2)
+	return prior
 
 func volcano_runs() -> void:
+	var impacts := {}
 	var original := Engine.physics_ticks_per_second
 	for hz: int in [72,120]:
 		Engine.physics_ticks_per_second = hz
@@ -182,7 +184,12 @@ func volcano_runs() -> void:
 			for recorded in [true,false]:
 				check(drive.choose(5,mirror),"Cape Thor")
 				drive.weather.enabled = false
-				await player_takeoff(mirror,hz,recorded)
+				var impact := await player_takeoff(mirror,hz,recorded)
+				if not recorded:
+					if hz==72:
+						impacts[mirror] = impact
+					else:
+						check(impact.distance_to(impacts[mirror])<0.005,"Spieleraufprall bei 72 und 120 Hz")
 	Engine.physics_ticks_per_second = original
 
 func lateral_takeoff(mirror: bool) -> void:

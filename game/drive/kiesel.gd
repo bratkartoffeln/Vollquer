@@ -664,7 +664,14 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	# A mean force alone cannot reproduce a change of heading or grip.
 	var yaw_travel := 0.0
 	var target: Vector3
-	if locked!=next_locked or (not locked and prior_angle!=handling.lock_angle):
+	# Only resample steering. Straight approaches retain the existing slope correction.
+	var sampled := on_ramp and flight.grid!=null and dt<flight.STEP-1e-8 and motor_dt>1e-8 \
+			and (prior_angle!=0 or handling.lock_angle!=0) \
+			and not locked and not next_locked and absf(speed)>1.0
+	if sampled:
+		target = handling.ramp_motion(motor_dt,maxf(0,flight.phase),launched,forward,angular_velocity.y,
+				prior_pull*factor,traction,surface_mean,prior_angle,rail_drive,handling.lock_angle)
+	elif locked!=next_locked or (not locked and prior_angle!=handling.lock_angle):
 		var first := minf(motor_dt,to_sample)
 		target = handling.motion(first,launched,forward,angular_velocity.y,prior_pull*factor,traction,
 				locked,surface_mean,systems.factor(2),prior_angle)
@@ -694,7 +701,10 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	# acceleration a, the mean travel speed therefore includes a*h/2.
 	# Restore the difference between h=1/72 and Jolt's shorter tick.
 	# Skip the correction near rest or during reversal.
-	travel_correction = _travel_offset(velocity,target,forward,locked,dt)
+	if sampled:
+		travel_correction = handling.ramp_speed-target.slide(Vector3.UP)
+	else:
+		travel_correction = _travel_offset(velocity,target,forward,locked,dt)
 	target += travel_correction
 	target *= road_projection
 	target.y = 0

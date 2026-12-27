@@ -81,12 +81,13 @@ var auto_finish := false
 # Resolve gravity in the new heading. Locked wheels oppose the previous
 # direction of motion, rolling tyres cancel slip across the new heading.
 func motion(dt: float, velocity: Vector3, forward: Vector3, spin: float, drive: float,
-		limit: float, locked: bool, surface: float, braking := 1.0, angle: float = lock_angle) -> Vector3:
+		limit: float, locked: bool, surface: float, braking := 1.0, angle: float = lock_angle,
+		sampled := false) -> Vector3:
 	# Rolling tyres steer from the speed at the start of each original
 	# 72 Hz movement. Shorter steps sample accelerating cars later on
 	# average. Offset the sample by half the difference in step lengths.
 	var speed := velocity.dot(forward)
-	var half_gap := 0.5*maxf(0,MOVE_STEP-dt)
+	var half_gap := 0.0 if sampled else 0.5*maxf(0,MOVE_STEP-dt)
 	if not locked and half_gap>0:
 		var offset := minf(drive,limit)*half_gap
 		# A correction must never steer a standing car in reverse.
@@ -120,6 +121,30 @@ func motion(dt: float, velocity: Vector3, forward: Vector3, spin: float, drive: 
 		result -= side*clampf(result.dot(side),-budget,budget)
 	result.y = yaw
 	return result
+
+# On a ramp the 72 Hz tyre clock is known. The original applies the
+# end velocity throughout each movement. A shorter Jolt tick may span
+# two such movements with opposite slip or a new steering command.
+var ramp_speed := Vector3.ZERO
+
+func ramp_motion(dt: float, phase_at_start: float, velocity: Vector3, forward: Vector3,
+		spin: float, drive: float, limit: float, surface: float, angle: float,
+		next_drive: float, next_angle: float) -> Vector3:
+	var remaining := MOVE_STEP-phase_at_start
+	var first := minf(remaining,dt)
+	var target := motion(remaining,velocity,forward,spin,drive,limit,false,surface,1.0,angle,true)
+	var turn := target.y*first
+	ramp_speed = target.slide(Vector3.UP)
+	if first>=dt-1e-8:
+		yaw_travel = turn
+		velocity.y = spin
+		return velocity.lerp(target,first/remaining)
+	var tail := dt-first
+	var next := motion(MOVE_STEP,ramp_speed,forward.rotated(Vector3.UP,turn),target.y,
+			next_drive,limit,false,surface,1.0,next_angle,true)
+	yaw_travel = turn+next.y*tail
+	ramp_speed = ramp_speed.lerp(next.slide(Vector3.UP),tail/dt)
+	return target.lerp(next,tail/MOVE_STEP)
 
 func set_rivals(values: PackedFloat32Array) -> bool:
 	if values.size()!=25 or values[0]<1 or values[0]>1000:
