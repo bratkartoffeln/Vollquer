@@ -306,7 +306,7 @@ func collisions(mirror: bool) -> void:
 			at.z = 0
 		var pose := Transform3D(Basis.IDENTITY,actor.transform*at)
 		if i==1:
-			check(not actor._traffic(pose.origin,actor.triangles),"Wagenmitte liegt noch vor der Lok")
+			check(not actor._traffic(pose.origin),"Wagenmitte liegt noch vor der Lok")
 			var behind := pose.translated(actor.basis.x*-0.4)
 			check(not actor.touches(behind,drive.footprint),"Abstand zur Lok")
 		elif actor.get_child_count():

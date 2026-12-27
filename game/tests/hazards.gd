@@ -423,6 +423,12 @@ func rivals() -> void:
 	if hit.is_empty():
 		return
 	check(not funnel.touches(Transform3D(Basis.IDENTITY,hit.position+Vector3.UP*2),drive.footprint),"Wirbelsturm ignoriert Wagen in der Luft")
+	# The body is five units above the origin. Test the actual road ray
+	# as well as the isolated height comparison in strikes.gd.
+	for height in [49.99,50.0,50.01]:
+		var origin: Vector3 = hit.position+Vector3.UP*((height-5)*0.021)
+		check(funnel.touches(Transform3D(Basis.IDENTITY,origin),drive.footprint)==(height<50),
+			"Wirbelsturm über der Straße bei Höhe %s" % height)
 	park(hit.position)
 	drive.car.systems.shield_until = 0
 	seed(1988)
