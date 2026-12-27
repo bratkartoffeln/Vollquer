@@ -105,19 +105,27 @@ func geysers(mirror: bool) -> void:
 		var pool := drive.trails.explosions
 		field.hazards(drive.level,weather,drive.trails,1)
 		check(flight.jump<0 and pool.count()==0,"Ruhephase am Geysir %d" % i)
+		car.reset_at(at+Vector3.UP*car.height,8,yaw)
+		var pose_on_road := car.transform.translated_local(Vector3.DOWN*car.height)
+		check(not weather.hit(pose_on_road,drive.footprint),"Spieler in der Ruhephase am Geysir %d" % i)
 		weather.frame += 1
 		field.hazards(drive.level,weather,drive.trails,2)
 		check(flight.somersault and flight.drop== -8,"Gegner am aktiven Geysir %d" % i)
 		check(pool.pieces.size()==1 and pool.sources.is_empty(),"Gegner verliert einen Splitter")
-		car.reset_at(at+Vector3.UP*car.height,8,yaw)
 		drive.last_contact = at
 		car.systems.power(true,true,28.8)
-		drive._strike()
+		# Use the actual player contact path on the first active frame.
+		car.systems.shield_until = 0
+		drive.level.clock = weather.frame/36.0-1.0/120
+		var strikes := weather.struck
+		drive._physics_process(1.0/120)
+		check(weather.struck==strikes+1 and drive.flipping and car.flight.somersault
+			and car.systems.explosions==0 and not drive.returning,"Spielersalto am Geysir %d" % i)
 		check(pool.pieces.size()==2 and pool.sources.is_empty(),"Je ein Splitter ohne Explosion")
 		effect.driver.turbo.advance(0,true,0.4)
 		# Compare the AI at step 40 of 72 Hz with the closest 120 Hz frame.
 		for tick in range(1,151):
-			if drive.jump>=0:
+			if tick>1 and drive.jump>=0:
 				drive._drive_flight(1.0/120)
 			if flight.jump>=0 and flight.elapsed+Flight.STEP<=tick/120.0+1e-8:
 				field._air_step(slot,drive.level,Flight.STEP)

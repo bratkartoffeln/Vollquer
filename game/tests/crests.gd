@@ -208,7 +208,57 @@ func suspension() -> void:
 				check(error<0.001,"Höhe am Messpunkt %d bei %d Hz" % [step,hz])
 			print("Schulbus | ",hz," Hz | Start ",row.at," | größte Höhenabweichung ",worst," m")
 			pedals(0,0,0)
+		await bridge_approach(hz)
 	Engine.physics_ticks_per_second = original
+
+# Moosejaw Falls, uphill along the rail into section 77. The recorded
+# longitudinal acceleration reaches the tyre limit and the lateral
+# velocity change corresponds to the 1.3 grip factor.
+func bridge_approach(hz: int) -> void:
+	drive.spawn(8)
+	await physics_frame
+	drive.restore()
+	var car := drive.car
+	var point := Vector3(43.530817,4.491932,91.546997)
+	var heading := 3.44781548
+	var ray := PhysicsRayQueryParameters3D.create(point+Vector3.UP*2,point-Vector3.UP*2,1)
+	var hit := drive.get_world_3d().direct_space_state.intersect_ray(ray)
+	check(not hit.is_empty(),"Anfahrt zur kanadischen Brücke")
+	if hit.is_empty():
+		return
+	car.reset_at(point+Vector3.UP*car.height,112.926917/3.6,heading)
+	car.basis = Drive.Flight.landing_basis(heading,hit.normal)
+	car.handling.select_class(2)
+	car.handling.grade = Vector2(-0.243697,-0.041010)
+	# Keep the requested force above the limit for twelve movement steps.
+	car.handling.pull = 200
+	car.flight.next_footprint_kmh = 112.926917
+	car.flight.hill_rate = -2.049809
+	car.flight.hill_ground = point.y
+	car.flight.hill_y = point.y
+	car.flight.hill_compact = false
+	car.linear_velocity = Vector3(-2.041858,0,34.175259)*Drive.TRAVEL
+	car.linear_velocity.y = -car.flight.hill_rate*Drive.UNIT/Drive.STEP
+	car.contacts = 4
+	pedals(1,0,0)
+	var tick := 0
+	for step: int in [6,12]:
+		# The completed step's rail separation runs before the next
+		# input. Read its final position after that correction.
+		while tick<=roundi(step*hz/72.0):
+			await physics_frame
+			tick += 1
+		var expected := Vector3(43.063404,4.889610,94.258248) if step==6 else Vector3(42.358311,5.116895,97.013456)
+		var delta := car.before_position-Vector3.UP*car.height-expected
+		print("Brücke | ",hz," Hz | Schritt ",step," | Abweichung ",delta)
+		check(car.contacts==4 and drive.jump<0,"Radkontakt an der Brücke")
+		check(absf(delta.y)<0.001,"Höhe auf der Brücke")
+		check(delta.slide(Vector3.UP).length()<(0.002 if hz==72 else 0.04),"Fahrspur an der Leitplanke")
+		if step==6:
+			check(absf(car.before_velocity.y)<0.001,"Kein Aufwärtsimpuls beim Wechsel des Messbereichs")
+		else:
+			check(absf(car.before_velocity.x/Drive.TRAVEL+6.369026)<0.02,"Seitentempo nach dem Stoß")
+	pedals(0,0,0)
 
 func run() -> void:
 	drive = Drive.new()

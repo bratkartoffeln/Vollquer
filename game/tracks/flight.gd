@@ -268,6 +268,9 @@ func tyres(motor: Handling, road: Vector3, heading: float, speed: float, dt: flo
 	var sampled := motor.road_phase>=1-1e-8
 	if sampled:
 		motor.road_phase = maxf(0,motor.road_phase-floorf(motor.road_phase+1e-8))
+		# The first supported tick can follow a reset or a landing.
+		# Start the next rail check at the actual tyre sample boundary.
+		rail_phase = motor.road_phase*STEP
 		if motor.road_phase>0 and previous_road.is_finite() and dt>0:
 			var late := clampf(motor.road_phase*STEP/dt,0,1)
 			_read_tyres(motor,road.lerp(previous_road,late),lerp_angle(heading,previous_heading,late),
@@ -290,6 +293,8 @@ func _read_tyres(motor: Handling, road: Vector3, heading: float, speed: float) -
 	var kmh := next_footprint_kmh if is_finite(next_footprint_kmh) else current
 	next_footprint_kmh = current
 	rail_kmh = kmh
+	rail_start = road
+	rail_heading = heading
 	var scale := 1+kmh/220
 	var compact := measure(road+Vector3.UP*(5*UNIT),heading,scale,true)
 	tyre_compact = compact

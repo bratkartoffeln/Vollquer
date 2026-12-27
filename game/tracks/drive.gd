@@ -898,13 +898,18 @@ func _release() -> void:
 	pressed(car.position,true)
 
 func _rail(dt: float) -> void:
-	var road := car.position-car.basis.y*car.height
+	# The road probes use a world-vertical offset even on a banked road.
+	var road := car.position-Vector3.UP*car.height
 	var yaw := atan2(car.basis.z.x,car.basis.z.z)
 	var velocity := car.linear_velocity
-	var prior := car.before_position-car.basis.y*car.height
+	var prior := car.before_position-Vector3.UP*car.height
 	var hit := car.flight.guardrail(level,prior,road,yaw,car.mass,velocity,car.angular_velocity.y,dt)
 	if hit:
 		car.position -= hit.normal*hit.SEPARATION
+		# Apply the separation at the boundary, in full. Interpolating
+		# this correction as travel can put a probe back inside the rail.
+		if car.flight.previous_road.is_finite():
+			car.flight.previous_road -= hit.normal*hit.SEPARATION
 		car.linear_velocity = hit.velocity
 		car.angular_velocity.y = hit.spin
 		car.systems.impact(level.get_instance_id(),hit.closing,car.basis.inverse()*-hit.normal)

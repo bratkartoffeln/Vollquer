@@ -252,6 +252,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.135 · Federung vor dem Abheben](reports/0.0.135/README.md) vergleicht den Schulbus bei 72 und 120 Hz mit drei kurzen Fahrten in Kanada. An sieben Messpunkten bleibt der Höhenfehler unter einem Millimeter. Bei der separaten Brückenanfahrt bleiben bis zu 15,3 cm Abweichung.
 
+[0.0.136 · Brückenanfahrt und Geysire](reports/0.0.136/README.md) gleicht die Höhenmessung und den Leitplankenkontakt auf der Brücke in Kanada ab. Bei 120 Hz sank der mittlere Höhenfehler an 38 Messpunkten von 15,8 auf 1,4 cm. Die Island-Tests prüfen den Salto an allen fünf Geysiren und die Explosion beim Sprung in eine aufsteigende Vulkankugel.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
