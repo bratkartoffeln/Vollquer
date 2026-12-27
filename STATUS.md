@@ -244,6 +244,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.131 · Breite Kurven und Abzweige](reports/0.0.131/README.md) erhält die Seitwärtsbewegung der Gegner auf befahrbarem Untergrund. In 29 kurzen Fahrsituationen in Kanada, in denen die bisherige Breitenbegrenzung eingriff, sank die mittlere Abweichung in der horizontalen Ebene von 49,3 auf 1,1 cm.
 
+[0.0.132 · Fahrzeugkontur an der Bande](reports/0.0.132/README.md) gleicht die Fahrbahn- und Bandenmessung für Spieler und Gegner ab. Bei 1.759 kurzen Vergleichsfahrten in Kanada sinkt der größte Fehler der horizontalen Geschwindigkeit von 8,82 auf 2,25 m/s. Die drei neuen Tests prüfen in beiden Streckenvarianten auch den Zeitpunkt des Kontakts.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

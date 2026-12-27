@@ -3,6 +3,7 @@ extends "res://tests/course.gd"
 ## Track, model, probe scale, heading, VX/VZ, spin, Godot position,
 ## displacement X/Z in metres, then resulting VX/VZ and spin.
 const Drive = preload("../tracks/drive.gd")
+const Field = preload("../tracks/field.gd")
 const Flight = preload("../tracks/flight.gd")
 const Impact = preload("../tracks/impact.gd")
 const ROWS := [
@@ -125,6 +126,68 @@ func drive_by(drive: Drive) -> void:
 	check(car.systems.explosions==0 and car.contacts>=2 and car.visible,"Weiterfahrt mit Bodenkontakt")
 	check(car.position.distance_to(at)>10,"Am Rand entlanggleiten")
 
+# Two successive 72 Hz steps per Windows observation. The contact is on
+# the first step, neither step or the second step, respectively.
+const BENDS := [
+	{slot=3, section=55, at=Vector3(-168.851771,-4.259035,-22.021192), yaw=3.52396909,
+		v=Vector3(22.406662,0,59.335838), prior=64.004610, spin=1.882104, lock=-0.16114286,
+		pull=-41.458534, throttle=0.86, steering=-47.85701, hit=1,
+		target=Vector3(-167.888838,0,-20.791112), out=Vector3(35.098893,0,45.225325),
+		limits=Vector2(0.003,0.1)},
+	{slot=5, section=72, at=Vector3(12.576923,-3.027121,42.327614), yaw=4.43062169,
+		v=Vector3(56.840244,0,35.644082), prior=64.195439, spin=-2.671559, lock=0.1725,
+		pull=28.183619, throttle=1.0, steering=46.812266, hit=0,
+		target=Vector3(14.090392,0,43.245299), out=Vector3(56.656653,0,33.381769),
+		limits=Vector2(0.06,1.8)},
+	{slot=5, section=73, at=Vector3(21.997212,-1.836599,49.108655), yaw=3.88954329,
+		v=Vector3(44.356860,0,37.219130), prior=58.088510, spin=-2.447159, lock=0.165,
+		pull=-40.947742, throttle=1.0, steering=44.988943, hit=2,
+		target=Vector3(22.983987,0,50.304874), out=Vector3(35.958118,0,44.304722),
+		limits=Vector2(0.008,0.5)}
+]
+
+func corner_contacts(drive: Drive, mirror: bool) -> void:
+	check(drive.choose(0,mirror),"Kanada")
+	drive.car.hide()
+	drive.car.freeze = true
+	var sign_x := -1.0 if mirror else 1.0
+	var flip := Vector3(sign_x,1,1)
+	for row: Dictionary in BENDS:
+		var field := Field.new()
+		field.setup(drive.level,drive.fleet,5,false,2)
+		var i: int = row.slot
+		field.order.assign([0,i])
+		for j in range(1,field.cars.size()):
+			field.cars[j].visible = j==i
+		var effect := field.effects[i]
+		var node := field.cars[i]
+		var point: Vector3 = row.at*flip
+		var velocity: Vector3 = row.v*flip
+		node.transform = Transform3D(Basis(Vector3.UP,row.yaw*sign_x),point)
+		field.progress[i] = field.line.project(point.slide(Vector3.UP),field.line.lengths[row.section-1])
+		var pose := field._road_pose(i)
+		var along := -pose.basis.z.slide(Vector3.UP).normalized()
+		field.lane[i] = (point-pose.origin).dot(pose.basis.x)
+		field.speed[i] = along.dot(velocity)
+		field.lateral[i] = pose.basis.x.dot(velocity)*field.motion_scale
+		field.bodies[i].spin = row.spin*sign_x
+		effect.yaw_offset = along.signed_angle_to(-node.basis.z,Vector3.UP)
+		effect.flight.steering_slot = row.section
+		effect.flight.next_footprint_kmh = row.prior*3.6
+		effect.driver.motor.lock_angle = row.lock*sign_x
+		effect.driver.motor.pull = row.pull
+		effect.driver.throttle = row.throttle
+		effect.driver.steering = row.steering*sign_x
+		var hits: Array[float] = []
+		field.rail_sound.connect(func(_at: Vector3, closing: float): hits.append(closing))
+		for tick in [1,2]:
+			field.advance(Field.STEP,drive.level,drive.car,2,false)
+			check(hits.size()==int(row.hit>0 and tick>=row.hit),"Bandenkontakt %s" % str([row.section,mirror,tick]))
+		var distance := node.position.slide(Vector3.UP).distance_to(row.target*flip)
+		var error := (field.bodies[i].velocity/field.motion_scale).distance_to(row.out*flip)
+		print("Kanada ",row.section," | Spiegel ",mirror," | m ",distance," | m/s ",error)
+		check(distance<row.limits.x and error<row.limits.y,"Fahrt an der Bande "+str(row.section))
+
 func run() -> void:
 	var drive := Drive.new()
 	root.add_child(drive)
@@ -138,6 +201,8 @@ func run() -> void:
 			folder = arg
 	tracks(drive)
 	await drive_by(drive)
+	for mirror in [false,true]:
+		corner_contacts(drive,mirror)
 	drive.queue_free()
 	await process_frame
 	print("Leitplanken | Fehler ",failures)
