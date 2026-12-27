@@ -265,7 +265,29 @@ func frame(title: String) -> void:
 	check(pos.x>0.3 and pos.x<0.7 and pos.y>0.35 and pos.y<0.96,title)
 	capture(title)
 
+func damping() -> void:
+	var target := Vector3(0.25,0.12,-0.1)
+	var reference := Vector3.INF
+	for hz: int in [30,60,120]:
+		var spring := Chase.Suspension.new()
+		var dt := 1.0/hz
+		spring.follow(Vector3.ZERO,Vector3.ZERO,dt)
+		var first := spring.follow(target,Vector3.ZERO,dt)
+		check(first.x>0 and first.x<target.x,"Trägheit bei %d Hz" % hz)
+		for step in range(1,hz/5):
+			spring.follow(target,Vector3.ZERO,dt)
+		check(spring.pose.x>target.x,"Nachschwingen bei %d Hz" % hz)
+		if reference.is_finite():
+			check(spring.pose.distance_to(reference)<0.00001,"Gleiche Antwort nach 200 ms")
+		reference = spring.pose
+		for step in hz:
+			spring.follow(target,Vector3.ZERO,dt)
+		check(spring.pose.is_equal_approx(target),"Federung kommt zur Ruhe")
+		spring.follow(Vector3.ZERO,Vector3.RIGHT*20,dt)
+		check(spring.pose==Vector3.ZERO and spring.rate==Vector3.ZERO,"Keine Restbewegung nach Rücksetzung")
+
 func run() -> void:
+	damping()
 	var args := OS.get_cmdline_user_args()
 	if args.size():
 		folder = args[0]

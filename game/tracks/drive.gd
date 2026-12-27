@@ -139,7 +139,9 @@ func _ready() -> void:
 			child.environment.fog_enabled = false
 			child.environment.background_color = Color("243f50")
 	if DisplayServer.get_name() != "headless":
+		Preferences.effects_bus()
 		fx = Effects.new()
+		fx.child_entered_tree.connect(Preferences.route_sfx)
 		add_child(fx)
 		if Level.native():
 			fx.boost_sample.stream = load("res://assets/boost.wav")
@@ -231,6 +233,8 @@ func choose(i: int, mirror := false) -> bool:
 	weather.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	level.add_child(weather)
 	weather.original_centres = centres
+	weather.child_entered_tree.connect(Preferences.route_sfx)
+	weather.precipitation.child_entered_tree.connect(Preferences.route_sfx)
 	weather.setup(level,index)
 	if seat!=2:
 		weather.mist.debris.connect(trails.explosions.whirlwind)
@@ -914,7 +918,7 @@ func _rev(dt: float) -> void:
 # Physics uses compressed map heights, but the road shader restores
 # the vertical scale. Keep the tyres aligned while the body settles.
 # Leave the wheel rays, original pitch, contact box and flight arc alone.
-func _seat_model() -> void:
+func _seat_model(dt := 0.0) -> void:
 	var pose := Transform3D.IDENTITY
 	var tilt := Transform3D.IDENTITY
 	if not (overview or returning or snow or flipping or car.flattened() or car.flight.somersault):
@@ -923,9 +927,11 @@ func _seat_model() -> void:
 		if jump==Flight.CREST and is_finite(car.flight.landing_mean):
 			lift = maxf(0,base.y-car.flight.landing_mean)
 		var treads: PackedVector3Array = car.get_meta("tread_points")
-		pose = camera.alignment(level,base,car.basis,lift,treads,car.handling.tyre_grade)
+		pose = camera.sprung_alignment(level,base,car.basis,lift,treads,car.handling.tyre_grade,car,dt)
 		pose.origin += (pose.basis.y-car.basis.transposed().y)*car.height
 		tilt = camera.shell_pose(car.basis*pose.basis,car.handling.shell_grade,treads,car.shell)
+	elif car.has_meta("suspension"):
+		car.remove_meta("suspension")
 	_model_pose(pose,tilt)
 
 func _model_pose(pose: Transform3D, tilt := Transform3D.IDENTITY) -> void:
@@ -1088,6 +1094,7 @@ func _run_out(dt: float) -> void:
 	var s := car.systems
 	_finish_course(dt)
 	if jump>=0:
+		s.power(false,car.handling!=null,flight_velocity.length()*3.6)
 		_physics_flight(dt)
 		return
 	if car.contacts>=2:
@@ -1182,7 +1189,7 @@ func _physics_process(dt: float) -> void:
 			elif grounded and (car.handling.shell_grade.is_finite() or car.linear_velocity.slide(Vector3.UP).length_squared()>0.01):
 				target = car.handling.grade
 		car.handling.suspend(target,dt)
-		_seat_model()
+		_seat_model(dt)
 
 func _update_drive(dt: float) -> void:
 	if race.state!=Competition.RESULTS:
@@ -1317,6 +1324,7 @@ func _drive_flight(dt: float) -> void:
 func _physics_flight(dt: float, frame: Frame = null) -> void:
 	var end := elapsed_time+dt
 	_fly(dt)
+	trails.sample_nitro(car,footprint,flight_velocity*TRAVEL)
 	if jump<0 and car.handling and not car.freeze and air==0 and not car.systems.wrecked:
 		var locked := frame!=null and (frame.handbrake or (frame.brake>0.5 and not car.reversing))
 		car.finish_landing(dt,maxf(0,end-elapsed_time),locked)
@@ -1498,7 +1506,7 @@ func _process(dt: float) -> void:
 				pose.origin = view*race.field.display_position(race.focus,fraction)
 			for i in range(1,race.field.cars.size()):
 				camera.vehicle(race.field.cars[i],race.field.display_position(i,fraction),level,
-						race.field.display_motor(i),fraction,race.field.display_lift(i,fraction))
+						race.field.display_motor(i),fraction,race.field.display_lift(i,fraction),dt)
 			if is_instance_valid(race.ghost):
 				camera.vehicle(race.ghost,Vector3.INF,level)
 		level.paint.set_shader_parameter("cutaway",(model<3 or classic_cutaway) and not snow and not returning)

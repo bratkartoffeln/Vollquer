@@ -2,9 +2,9 @@ extends RefCounted
 ## Each column is rebuilt only on input. The movie continues independently.
 const Preferences = preload("preferences.gd")
 enum {LIST, GAME, GRAPHICS, SOUND, PLAYER, KEYS, CONFIRM, CALIBRATE}
-const COUNTS := [7,4,6,3,7,8,2,1]
-const LEFT := [37,24,21,28,33,22,140]
-const RIGHT := [0,180,196,192,180,188,0]
+const COUNTS := [7,4,6,4,7,8,2,1]
+const LEFT := [37,24,21,16,33,22,140]
+const RIGHT := [0,180,196,201,180,188,0]
 const TOP := [52,60,60,60,52,14,103]
 var menu
 var prefs: Preferences
@@ -71,6 +71,8 @@ func titles() -> Array:
 		return ["MONITOR"]+names.slice(1)
 	if section==GAME:
 		return names+(["RUNDEN","DEBUG"] if OS.is_debug_build() else ["RUNDEN"])
+	if section==SOUND:
+		return names+["MUSIK-LAUTST."]
 	return names
 
 func labels() -> Array:
@@ -84,7 +86,7 @@ func labels() -> Array:
 				rows.append(on[v.debug_rails])
 			return rows
 		GRAPHICS: return [prefs.resolution_label(),words[11][v.size],on[v.mipmap],on[v.perspective],on[v.marks],on[v.smoke]]
-		SOUND: return [on[v.cd],str(v.volume),str(v.track) if v.track>0 else words[12][-v.track]]
+		SOUND: return [on[v.cd],str(v.volume),str(v.track) if v.track>0 else words[12][-v.track],str(v.music_volume)]
 		PLAYER:
 			var id := str(owner)
 			return [draft if editing else prefs.names[owner],words[13][v["auto"+id]],
@@ -192,6 +194,7 @@ func adjust(step: int) -> void:
 					if menu.host.music and not menu.host.music.files.is_empty():
 						tracks = [-1,0]+menu.host.music.files.keys()
 					v.track = tracks[posmod(tracks.find(v.track)+step,tracks.size())]
+				3: v.music_volume = posmod(v.music_volume+step,11)
 		PLAYER:
 			if row<1 or row>3:
 				return

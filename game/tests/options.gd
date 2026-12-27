@@ -19,6 +19,43 @@ func start() -> void:
 	keypress(KEY_ENTER)
 	check(game.front.page==Main.Menu.OPTIONS,"Optionen geöffnet")
 
+func sound_levels() -> void:
+	var prefs := panel.prefs
+	var bus := Options.Preferences.effects_bus()
+	var master := AudioServer.get_bus_volume_linear(0)
+	check(game.front.boxes.size()==4 and panel.titles()[3]=="MUSIK-LAUTST.","Eigene Zeile im Tonmenü")
+	check(panel.labels()[3]=="5" and game.front.clicks.bus==Options.Preferences.SFX,"Standard im älteren Profil")
+	if game.fx:
+		for voice in game.fx.get_children()+game.weather.get_children()+game.weather.precipitation.get_children():
+			if voice is AudioStreamPlayer or voice is AudioStreamPlayer3D:
+				check(voice.bus==Options.Preferences.SFX,"Effektkanal "+str(voice.name))
+	# Start on SFX 10. Its next step must mute only the effects.
+	var track := game.music.stream if game.music else null
+	keypress(KEY_RIGHT)
+	check(is_zero_approx(AudioServer.get_bus_volume_linear(bus)) and prefs.values.volume==0,"Effekte stumm")
+	joy(JOY_BUTTON_DPAD_DOWN)
+	joy(JOY_BUTTON_DPAD_DOWN)
+	joy(JOY_BUTTON_DPAD_RIGHT)
+	await snap("musik")
+	check(panel.labels()[3]=="6" and prefs.values.volume==0,"Musik mit Steuerkreuz")
+	if game.music:
+		check(game.music.bus==&"Master" and is_equal_approx(game.music.volume_linear,0.6),"Musik unabhängig von SFX")
+	click(game.front.boxes[3].get_center()+Vector2(40,0))
+	check(prefs.values.music_volume==7,"Musik per Maus")
+	for i in 3:
+		keypress(KEY_RIGHT)
+	check(panel.labels()[3]=="10","Musik voll")
+	keypress(KEY_RIGHT)
+	if game.music:
+		check(is_zero_approx(game.music.volume_linear) and game.music.stream==track,"Musik stumm ohne Titelwechsel")
+	keypress(KEY_LEFT)
+	var saved := ConfigFile.new()
+	check(saved.load(SAVE)==OK and saved.get_value("options","music_volume")==10,"Musiklautstärke gespeichert")
+	keypress(KEY_UP)
+	keypress(KEY_UP)
+	keypress(KEY_LEFT)
+	check(is_equal_approx(AudioServer.get_bus_volume_linear(0),master) and prefs.values.volume==10,"Gesamtpegel unverändert")
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size():
@@ -141,6 +178,7 @@ func run() -> void:
 	keypress(KEY_DOWN)
 	keypress(KEY_ENTER)
 	await snap("sound")
+	await sound_levels()
 	if game.music and game.music.files.size()==6:
 		check(game.music.playing==bool(prefs.values.cd),"CD-Einstellung beim Start")
 		keypress(KEY_UP)
@@ -253,7 +291,7 @@ func run() -> void:
 	keypress(KEY_ENTER)
 	keypress(KEY_UP)
 	keypress(KEY_ENTER)
-	check(prefs.values.volume==10 and prefs.values.resolution==0 and race.obstacles and race.skill==0 and race.unlock>=2,"Standardwerte und Fortschritt")
+	check(prefs.values.volume==10 and prefs.values.music_volume==5 and prefs.values.resolution==0 and race.obstacles and race.skill==0 and race.unlock>=2,"Standardwerte und Fortschritt")
 	check(race.config.has_section("1-0-0"),"Geister separat")
 	var tape := Race.Trial.new()
 	tape.begin(SAVE,0,3,false)

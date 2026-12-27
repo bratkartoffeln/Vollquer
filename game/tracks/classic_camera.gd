@@ -196,8 +196,75 @@ func _drop_pose(level: Level, deck: int, center: Vector3, axes: Basis, gap: floa
 			rise = maxf(rise,delta*(1.0-smoothstep(2.5,3.5,delta)))
 	return Transform3D(axes.transposed()*wheels,axes.transposed().y*rise)
 
+# The chassis in the physics scene uses compressed heights. After
+# projection the wheel plane can rotate sharply at the foot of a hill,
+# pulling even the delayed shell into its travel stop. Give each visible
+# vehicle its own sprung pitch, roll and vertical mesh correction.
+class Suspension:
+	var pose := Vector3.ZERO
+	var rate := Vector3.ZERO
+	var last := Vector3.INF
+	var deck := 0
+	var support := 0.0
+
+	func follow(target: Vector3, center: Vector3, dt: float) -> Vector3:
+		if not last.is_finite() or center.distance_squared_to(last)>100 or dt>0.15:
+			pose = target
+			rate = Vector3.ZERO
+		last = center
+		# Exact step of x'' + 2*d*x' + w²*(x-target) = 0 for constant
+		# support over dt. Retain velocity through changes of slope.
+		const W := 29.0
+		const D := 0.68*W
+		const F := sqrt(W*W-D*D)
+		var decay := exp(-D*dt)
+		var s := sin(F*dt)/F
+		var c := cos(F*dt)
+		var offset := pose-target
+		pose = target+decay*((c+D*s)*offset+s*rate)
+		rate = decay*((c-D*s)*rate-W*W*s*offset)
+		return pose
+
+func sprung_alignment(level: Level, center: Vector3, axes: Basis, lift: float,
+		treads: PackedVector3Array, tyres: Vector2, node: Node3D, dt: float) -> Transform3D:
+	if dt<=0 or not tyres.is_finite() or axes.y.y<0.45 or treads.is_empty() or not level.surface_grid:
+		if node.has_meta("suspension"):
+			node.remove_meta("suspension")
+		return alignment(level,center,axes,lift,treads,tyres)
+	if not node.has_meta("suspension"):
+		node.set_meta("suspension",Suspension.new())
+	var spring: Suspension = node.get_meta("suspension")
+	spring.support = 0.0
+	var raw := alignment(level,center,axes,lift,treads,tyres,spring)
+	axes = axes.orthonormalized()
+	var angles := (axes*raw.basis).orthonormalized().get_euler()
+	var rise := (axes*raw.origin).y
+	var target := Vector3(angles.x,rise,angles.z)
+	var response := spring.follow(target,center,dt)
+	var wheels := Basis.from_euler(Vector3(response.x,angles.y,response.z))
+	var height := maxf(0,response.y)
+	# Enforce one-sided contact at the new wheel positions. Keep the
+	# existing deck separation, including when flying over another road.
+	if spring.support>0:
+		# Preserve a small visible gap when the suspension unloads over
+		# a crest. The damped wheel plane can still trail the front axle.
+		var free_travel := minf(0.06,maxf(0,lift)*UNIT/MAP_Y)
+		for point in treads:
+			var delta := _tread_delta(level,spring.deck,center,wheels*point)
+			if not is_finite(delta) or delta+free_travel<=height:
+				continue
+			# Test the remaining step above the *projected* axle. Using
+			# map-space heights here fades the front stop too early.
+			var limit := LIFTOFF*UNIT/MAP_Y
+			var weight := 1.0-smoothstep(limit,2*limit,delta-rise)
+			height = maxf(height,spring.support*(delta+free_travel)*weight)
+	if height>response.y:
+		spring.pose.y = height
+		spring.rate.y = maxf(0,spring.rate.y)
+	return Transform3D(axes.transposed()*wheels,axes.transposed().y*height)
+
 func alignment(level: Level, center: Vector3, axes: Basis, lift := 0.0,
-		treads := PackedVector3Array(), tyres := Vector2.INF) -> Transform3D:
+		treads := PackedVector3Array(), tyres := Vector2.INF, spring: Suspension = null) -> Transform3D:
 	if not level.surface_grid or axes.y.y<0.45 or edges.size()!=level.road.size():
 		return Transform3D.IDENTITY
 	if tyres.is_finite():
@@ -205,11 +272,11 @@ func alignment(level: Level, center: Vector3, axes: Basis, lift := 0.0,
 		# angles to the landing triangle before the next tyre sample.
 		axes = axes.orthonormalized()
 		var free := Basis.from_euler(Vector3(-tyres.x,axes.get_euler().y,-tyres.y))
-		return Transform3D(axes.transposed()*free,Vector3.ZERO)*_align_road(level,center,free,lift,treads,true)
+		return Transform3D(axes.transposed()*free,Vector3.ZERO)*_align_road(level,center,free,lift,treads,true,spring)
 	return _align_road(level,center,axes,lift,treads,false)
 
 func _align_road(level: Level, center: Vector3, axes: Basis, lift: float,
-		treads: PackedVector3Array, tracked: bool) -> Transform3D:
+		treads: PackedVector3Array, tracked: bool, spring: Suspension = null) -> Transform3D:
 	# The four-probe mean falls away before the visible lip. Fade its
 	# extra clearance there. While the rear axle is still passing over
 	# the edge, ease out the remaining mesh correction at the lip height.
@@ -257,6 +324,9 @@ func _align_road(level: Level, center: Vector3, axes: Basis, lift: float,
 	var drop_weight := 0.0
 	if gap< -35*MAP_Y or gap>=3*LIFTOFF:
 		return Transform3D.IDENTITY
+	if spring:
+		spring.deck = deck
+		spring.support = axle_weight*(1.0-smoothstep(2*LIFTOFF,3*LIFTOFF,gap))
 	if not drops.is_empty() and layered and treads.size()>=4 and axle_weight==1:
 		drop_weight = _drop_weight(level,deck,point,gap)
 		if drop_weight>0:
@@ -387,8 +457,12 @@ static func shell_pose(tyres: Basis, grade: Vector2, treads: PackedVector3Array,
 	return Transform3D(tilt,Vector3.UP*(rise/tilt.y.y))
 
 func vehicle(node: Node3D, center := Vector3.INF, level: Level = null,
-		motor: Handling = null, fraction := 1.0, lift := 0.0) -> void:
-	if not is_instance_valid(node) or not node.visible:
+		motor: Handling = null, fraction := 1.0, lift := 0.0, dt := 0.0) -> void:
+	if not is_instance_valid(node):
+		return
+	if not node.visible:
+		if node.has_meta("suspension"):
+			node.remove_meta("suspension")
 		return
 	var pose := node.get_global_transform_interpolated()
 	if not center.is_finite():
@@ -398,7 +472,9 @@ func vehicle(node: Node3D, center := Vector3.INF, level: Level = null,
 	var treads: PackedVector3Array = node.get_meta("tread_points",PackedVector3Array())
 	if level and terrain.basis.y.y>1 and node.get_child(0).scale.y>0.5:
 		var tyres := motor.tyres_at(fraction) if motor else Vector2.INF
-		adjustment = alignment(level,center,pose.basis,lift,treads,tyres)
+		adjustment = sprung_alignment(level,center,pose.basis,lift,treads,tyres,node,dt)
+	elif node.has_meta("suspension"):
+		node.remove_meta("suspension")
 	var shell := node.get_child(0)
 	var grade := motor.shell_at(fraction) if motor else Vector2.INF
 	var tilt := shell_pose(pose.basis*adjustment.basis,grade,treads,shell)

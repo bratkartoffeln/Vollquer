@@ -1402,17 +1402,18 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 					if actor.vehicle_contact(node,node.transform,box):
 						react(i,actor.kind,actor)
 						break
-		var on_road := node.visible and effect.airtime<=0 and effect.flight.jump<0
-		var touching := on_road and not effect.flight.tyres_clear()
+		var driving := node.visible and effect.airtime<=0
+		var touching := driving and effect.flight.jump<0 and not effect.flight.tyres_clear()
 		if touching and effect.flat<=0:
 			trails.rival(i,node,tick,bodies[i].velocity,bodies[i].spin,
 				effect.flight.codes,effect.braking or effect.slip_time>0)
 		else:
 			trails.interrupt(i)
-		if not on_road:
+		if not driving:
 			continue
 		if effect.flat>0:
-			trails.soot(node.position,tick)
+			if effect.flight.jump<0:
+				trails.soot(node.position,tick)
 		else:
 			if touching and effect.driver:
 				var motor := effect.driver.motor

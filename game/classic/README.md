@@ -28,7 +28,7 @@ Bei einer eigenen Explosion bewegt sich die Kamera für gut eine halbe Sekunde a
 
 „Mip-Mapping“ reduziert das Flimmern entfernter Streckentexturen. „Persp. Korr.“ korrigiert die Texturen auf schrägen Flächen. „Reifenspuren“ steuert sichtbare Gummispuren und „Rauch“ unter anderem die Staubwolken beim Landen und den Qualm beim Nitrostart. Die Optionen gelten ab dem nächsten Laden der Strecke.
 
-In den Soundoptionen schaltest du die Musik ein und aus. „Normal“ spielt die Titel der Reihe nach, „Zufällig“ mischt sie. Eine Titelnummer wiederholt dieses Stück. Die Lautstärke gilt für Musik und Effekte. Die Musik läuft auch im Splitscreen nur einmal.
+In den Soundoptionen schaltest du die Musik ein und aus. „Normal“ spielt die Titel der Reihe nach, „Zufällig“ mischt sie. Eine Titelnummer wiederholt dieses Stück. Musik und Effekte haben getrennte Lautstärkeregler von 0 bis 10. Die Musik startet standardmäßig auf Stufe 5. Stufe 0 lässt den laufenden Titel stumm weiterspielen. Die Musik läuft auch im Splitscreen nur einmal.
 
 Die lokalen Dateien `Track02.mp3` bis `Track07.mp3` liegen im Ordner `Music` neben `project.godot`. Beim Export kopierst du diesen Ordner neben die ausführbare Datei. Ohne MP3s läuft das Spiel mit den übrigen Geräuschen weiter.
 

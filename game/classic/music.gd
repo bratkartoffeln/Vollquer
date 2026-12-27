@@ -1,12 +1,13 @@
 extends AudioStreamPlayer
 ## Play local CD tracks directly, without importing them into the PCK.
+const DEFAULT_VOLUME := 5
 var files := {}
 var current := 0
 var selection := 0
 var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
-	volume_db = -12
+	volume_linear = DEFAULT_VOLUME*0.1
 	finished.connect(play_next)
 	rng.randomize()
 	var folder := "res://Music" if OS.has_feature("editor") else OS.get_executable_path().get_base_dir().path_join("Music")

@@ -79,6 +79,65 @@ func exhaust(trails: Trails, shell: Node3D, model: int) -> void:
 			check(rear<=ends[model] and rear>=ends[model]-inward,"Karosserieheck %d" % model)
 			check(absf(p.x)<=spread*Trails.Nitro.UNIT+0.001 and is_equal_approx(p.y,0.105),"Lokale Streuung")
 
+func airborne(drive: Drive) -> void:
+	# Reuse the Canadian waterfall flight from approach.gd. The last
+	# half charge runs out before touchdown, including on the truck.
+	drive.set_physics_process(false)
+	for id in 11:
+		drive.spawn(3+id)
+		var car := drive.car
+		var trails := drive.trails
+		var s := car.systems
+		var velocity := Vector3(-43.135251,0,40.589512)
+		drive.takeoff = Vector3(-34.603976,6.467076,161.950635)+Vector3.UP*car.height
+		car.reset_at(drive.takeoff,0,2.325799)
+		drive.upper_deck = true
+		drive.drop = 0.067858
+		car.flight.start(2.325799,-0.000127,0.097557,-0.078168)
+		drive._depart(0,velocity)
+		s.energy = 50
+		s.classic_turbo.active = true
+		var phases := 0
+		var lamp := car.shell.get_node_or_null("Beacons") as MeshInstance3D
+		var expired := -1
+		for tick in 80:
+			drive._physics_process(1.0/120)
+			if not s.boosting and expired<0:
+				expired = trails.stars.size()
+			if lamp and lamp.visible:
+				phases |= 1<<int(lamp.get_instance_shader_parameter("beacon_frame"))
+		var name: String = Fleet.NAMES[id]
+		print(name," | Flug ",drive.jump," | Sterne ",trails.stars.size()," | Rauch ",trails.puffs.size()," | Licht ",phases)
+		check(drive.jump==0 and drive.flight_velocity==velocity,name+" Flugbahn")
+		check(expired==38 and trails.stars.size()==expired,name+" Sternpaare bis zum Nitroende")
+		check(trails.marks.is_empty() and trails.clouds.is_empty(),name+" kein Bodenkontakt")
+		if id==3:
+			check(phases==255 and not lamp.visible,"Blaulicht im Flug animiert und abgeschaltet")
+		if id==8:
+			check(trails.puffs.size()==expired,"Beide Rohre rauchen im Flug")
+
+func airborne_rivals(drive: Drive) -> void:
+	var field := preload("../tracks/field.gd").new()
+	field.setup(drive.level,drive.fleet,5,false,2)
+	var trails := drive.trails
+	trails.clear()
+	var trucks := 0
+	for i in range(1,6):
+		var effect := field.effects[i]
+		effect.flight.jump = 0
+		effect.turbo = true
+		if field.models[i]==8:
+			trucks += 1
+	field.hazards(drive.level,drive.weather,trails,10)
+	check(trails.stars.size()==10 and trails.puffs.size()==2*trucks,"Nitro aller fünf Gegner im Flug")
+	check(trails.last.is_empty() and trails.clouds.is_empty(),"Keine Reifenspuren oder Staub in der Luft")
+	trails.clear()
+	trails.show_smoke = false
+	var truck := drive.fleet.part(8*5)
+	trails.turbo(Transform3D.IDENTITY,AABB(),10,truck,Vector3.ZERO)
+	check(trails.stars.size()==2 and trails.puffs.is_empty(),"Rauch aus lässt die Sterne sichtbar")
+	truck.free()
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty():
@@ -149,6 +208,8 @@ func run() -> void:
 		check(not car.systems.boosting and drive.trails.stars.is_empty(),title+" Ende")
 		if i==3:
 			check(not car.shell.get_node("Beacons").visible,"Blaulicht aus")
+	airborne(drive)
+	airborne_rivals(drive)
 	if not drive.fx:
 		fx.queue_free()
 	drive.queue_free()
