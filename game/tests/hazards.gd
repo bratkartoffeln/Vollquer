@@ -93,8 +93,13 @@ func run() -> void:
 	var hit := (plane.marked[0]+plane.marked[1]+plane.marked[2])/3
 	var box := AABB(-Vector3.ONE*0.6,Vector3.ONE*1.2)
 	check(plane.touches(plane.transform.translated_local(hit),box),"Treffer auf Tragfläche")
-	var miss := Vector3(10,hit.y,-10)
-	check(not plane.touches(plane.transform.translated_local(miss),box),"Freiraum neben Tragfläche")
+	var wing := plane.transform.translated_local(Vector3(10,hit.y,-10))
+	check(plane.touches(wing,box),"Windows-Treffer außerhalb der markierten Flächen")
+	var miss := plane.transform.translated_local(Vector3(20,hit.y,-10))
+	check(not plane.touches(miss,box),"Freiraum neben Tragfläche")
+	plane.original_centres = false
+	check(not plane.touches(wing,box),"Kantenprüfung verwendet die markierten Flächen")
+	plane.original_centres = true
 	check(animated == 73 and props == 148,"Bahnen und Objekte")
 	await surfaces()
 	await train()

@@ -238,6 +238,31 @@ func train_contacts(mirror: bool) -> void:
 			check(not actors[detected].touches(Transform3D(Basis.IDENTITY,point+Vector3.UP*6),drive.footprint),"Andere Höhe")
 	print("Zug | Spiegel ",mirror," | Messpunkte ",cases.size())
 
+# Isolated Windows centre tests after the first POS step. Positions
+# are in map units, relative to the map centre and the car origin.
+func traffic_edges(mirror: bool) -> void:
+	var scale := Vector3(-0.045 if mirror else 0.045,0.021,0.045)
+	for track in [0,6]:
+		start(track,mirror)
+		var actors := traffic()
+		var cases := [
+			[1,1861,-130,-3319,false],
+			[1,2084.5,59,-3399.5,true],
+			[1,2084.5,60,-3399.5,false],
+			[1,2241.5,-320,-3355.5,false],
+		] if track==0 else [
+			[0,95,-480,2146,true],
+			[0,95,-480,2147,false],
+			[0,114.99,-480,2165.99,true],
+			[0,115,-480,2166,false],
+		]
+		for row in cases:
+			var actor := actors[row[0]]
+			actor.move(1.0/36,0)
+			var pose := Transform3D(Basis.IDENTITY,Vector3(row[1],row[2],row[3])*scale)
+			check(actor.touches(pose,drive.footprint)==row[4],
+				"Verkehrskante %d, Spiegel %s, Probe %s" % [track,mirror,row])
+
 func boundaries(mirror: bool) -> void:
 	var total := 0
 	for track in [0,1,2,6]:
@@ -373,6 +398,7 @@ func run() -> void:
 		original_rocks(mirror)
 		volcano(mirror)
 		train_contacts(mirror)
+		traffic_edges(mirror)
 		collisions(mirror)
 		boundaries(mirror)
 		await process_frame
