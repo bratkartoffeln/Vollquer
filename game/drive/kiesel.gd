@@ -242,19 +242,23 @@ func select_classic(gas: float, brake: float, speed: float) -> void:
 		handling.requests = 0
 	gear = handling.gear
 
+func _front_wheels() -> void:
+	var turn := 0.0 if flattened() else -handling.wheel_display
+	for i in 2:
+		wheels[i].steer(turn,deg_to_rad(40))
+
 # The controls and engine sample at 36 Hz in midair too. Do not pass
 # their output to motion() until the tyres have support again.
 func flight_input(dt: float, speed: float, gas: float, brake: float, steer: float, handbrake: bool) -> void:
 	if handling.manual:
 		select_classic(gas,brake,0)
 	steering = steer
-	handling.steer(dt,steering,speed,handling.road_mean)
-	for i in 2:
-		wheels[i].steer(-handling.wheel_display if not flattened() else 0.0,deg_to_rad(40))
 	var pedal := gas
 	if reversing:
 		pedal = -gas if handling.manual else -brake
-	handling.advance(dt,speed,0.0 if handbrake else pedal,true,systems.classic_turbo)
+	handling.advance(dt,speed,0.0 if handbrake else pedal,true,systems.classic_turbo,
+			false,steering,handling.road_mean)
+	_front_wheels()
 	gear = handling.gear
 	shift_left = handling.requests
 
@@ -406,7 +410,6 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 	var ground := Vector3.ZERO
 	for i in 4:
 		var wheel := wheels[i] as Easy
-		wheel.steer(-handling.wheel_display if i < 2 and not flattened() else 0.0,deg_to_rad(40))
 		wheel.target_position = Vector3.DOWN*(travel+radius+reach)
 		wheel.force_raycast_update()
 		wheel.last_collider = wheel.get_collider()
@@ -496,7 +499,7 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	var forward := -global_basis.z.slide(Vector3.UP).normalized()
 	var velocity := linear_velocity.slide(Vector3.UP)/Handling.TRAVEL
 	var speed := velocity.dot(forward)
-	var backward_slide := handling.rearward(global_position-forward*wheels[2].position.z,forward,speed)
+	var backwards := handling.rearward(global_position-forward*wheels[2].position.z,forward,speed)
 	var last_surface := surface_mean
 	# The suspension would cancel the release impulse before the wheels
 	# leave the road. Follow the measured arc until we descend onto ground.
@@ -524,7 +527,6 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 		skid_ticks = 0
 		return
 	var prior_angle := handling.lock_angle
-	handling.steer(dt,steering,speed,surface_mean)
 	var support := systems.lateral()*(1.0 if rear_support or flight.grid else contacts/4.0)
 	if systems.tick < systems.grip_until:
 		support *= 1.12
@@ -542,7 +544,8 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	var turbo := systems.classic_turbo if systems.boosting else null
 	var prior_pull := handling.pull
 	var to_sample := (1-handling.phase)/Handling.Turbo.RATE
-	handling.advance(dt,speed,throttle,global_basis.y.y>0,turbo,backward_slide)
+	handling.advance(dt,speed,throttle,global_basis.y.y>0,turbo,backwards,steering,surface_mean)
+	_front_wheels()
 	# The motor still uses the old gear. Only the part after the
 	# command can roll freely when the automatic releases the brake.
 	var next_locked := locked
@@ -564,11 +567,13 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	shift_left = handling.requests
 	var threshold := handling.low_speed() if gear==1 else handling.max_speed()
 	rpm = lerpf(950,6800,clampf(absf(speed)/threshold,0,1))
+	var sliding_back := to_sample<=dt+1e-8 and throttle>0 and Handling.backward_slide(backwards,handling.command_speed)
 	update_skid(dt,speed,velocity.dot(forward.cross(Vector3.UP)),not locked and drive>=traction and drive>0,
-			(locked and speed>2) or (gas>0 and backward_slide) or (handbrake and speed< -2))
+			(locked and speed>2) or sliding_back or (handbrake and speed< -2))
 	var launched := velocity+forward*handling.launch_kick
 	# Both steering and wheel lock can change midway through a tick.
 	# A mean force alone cannot reproduce a change of heading or grip.
+	var yaw_travel := 0.0
 	var target: Vector3
 	if locked!=next_locked or (not locked and prior_angle!=handling.lock_angle):
 		var first := minf(motor_dt,to_sample)
@@ -576,22 +581,24 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 				locked,surface_mean,systems.factor(2),prior_angle)
 		if motor_dt>first+1e-8:
 			var spin := target.y
+			yaw_travel = handling.yaw_travel
 			target.y = 0
-			var nose := forward.rotated(Vector3.UP,spin*first)
+			var nose := forward.rotated(Vector3.UP,yaw_travel)
 			target = handling.motion(motor_dt-first,target,nose,spin,handling.pull*factor,
 					traction,next_locked,surface_mean,systems.factor(2))
 	else:
 		target = handling.motion(motor_dt,launched,forward,angular_velocity.y,drive,traction,
 				locked,surface_mean,systems.factor(2))
-	# While sliding, the tyres also accelerate yaw continuously.
-	# Use the same end-of-step correction as for travel below.
-	if locked and dt<flight.STEP:
-		spin_projection = 0.5*(flight.STEP/dt-1)*(target.y-angular_velocity.y)
+	yaw_travel += handling.yaw_travel
+	# Jolt turns through both portions using their mean rate. Keep
+	# the final rate for the next step in _integrate_forces.
+	if motor_dt>1e-8:
+		spin_projection = yaw_travel/motor_dt-target.y
 	apply_torque(Vector3.UP*inertia.y*(target.y+spin_projection-angular_velocity.y)/dt)
 	# 0x40e98c projects the travel after yaw on every slope. Keep the
 	# unprojected speed for the next motor step in _integrate_forces.
 	if handling.grade!=Vector2.ZERO:
-		road_projection = flight.projection(forward.rotated(Vector3.UP,target.y*motor_dt),handling.grade)
+		road_projection = flight.projection(forward.rotated(Vector3.UP,yaw_travel),handling.grade)
 	# Both engines move at the end speed of each step. For constant
 	# acceleration a, the mean travel speed therefore includes a*h/2.
 	# Restore the difference between h=1/72 and Jolt's shorter tick.
@@ -600,7 +607,7 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 		# Locked wheels slow along the slide, even across the nose.
 		var start_speed := velocity.length() if locked else speed
 		var end_speed := target.slide(Vector3.UP).length() if locked else target.dot(forward)
-		if start_speed>1 and end_speed>1:
+		if (start_speed>1 and end_speed>1) or (start_speed< -1 and end_speed< -1):
 			var scale_xz := 1.0+0.5*(flight.STEP/dt-1)*(end_speed-start_speed)/end_speed
 			road_projection *= Vector3(scale_xz,1,scale_xz)
 	target *= road_projection

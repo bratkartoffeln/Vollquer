@@ -5,6 +5,7 @@ extends RefCounted
 # map unit and the original integrates 21.76 map units per metre.
 const TRAVEL := 21.76*0.045
 const Turbo = preload("turbo.gd")
+const MOVE_STEP := 0.5/Turbo.RATE
 var surfaces := PackedFloat32Array()
 var rows: Array[PackedFloat32Array] = []
 var slot := 0
@@ -33,6 +34,7 @@ var steering_rows := PackedVector3Array()
 var steering_length := 1.0
 var rival_steering := Vector2(40,90)
 var lock_angle := 0.0
+var yaw_travel := 0.0 # Angle covered in the last motion() call, in radians.
 var wheel_display := 0.0
 
 func set_rival_steering(row: Vector2) -> bool:
@@ -48,19 +50,17 @@ func add_steering(row: Vector3) -> bool:
 	steering_rows.append(row)
 	return true
 
-func steer(dt: float, input: float, speed: float, surface: float) -> void:
+# 0x42329c converts the same body +0x98 used by the engine to km/h
+# for the steering gain at 0x444d61. Sample once per driver command.
+func _steer(input: float, surface: float) -> void:
 	var settings := steering_rows[slot] if not steering_rows.is_empty() else Vector3(40,90,10)
-	var gain := 0.3+maxf(0,settings.x-absf(speed)*3.6)/settings.y
+	var gain := 0.3+maxf(0,settings.x-absf(command_speed)*3.6)/settings.y
 	var target := input*gain*5/maxf(0.01,surface)
 	var delay := settings.z*0.5 if target==0 else settings.z
-	# Synchronise with the next 36 Hz engine sample. The visible front
-	# wheels use their own response, independent of the effective angle.
-	var ticks := floori(phase+dt*Turbo.RATE+1e-8)
-	for i in ticks:
-		# 0x444e66 writes the same angle read by the very next
-		# movement at 0x40e615. There is no second input buffer.
-		lock_angle += (target-lock_angle)/delay
-		wheel_display = lerpf(wheel_display,input,0.1)
+	# 0x444e66 writes the effective angle for the next movement.
+	# 0x444d0c separately smooths the visible wheels.
+	lock_angle += (target-lock_angle)/delay
+	wheel_display = lerpf(wheel_display,input,0.1)
 
 # Windows 0x40e560. Vertical load affects both the available tyre
 # force and the rate at which the chassis can change its spin.
@@ -72,11 +72,25 @@ func traction(surface: float) -> float:
 # direction of motion, rolling tyres cancel slip across the new heading.
 func motion(dt: float, velocity: Vector3, forward: Vector3, spin: float, drive: float,
 		limit: float, locked: bool, surface: float, braking := 1.0, angle: float = lock_angle) -> Vector3:
+	# Rolling tyres steer from the speed at the start of each original
+	# 72 Hz movement. Shorter steps sample accelerating cars later on
+	# average. Offset the sample by half the difference in step lengths.
+	var speed := velocity.dot(forward)
+	var half_gap := 0.5*maxf(0,MOVE_STEP-dt)
+	if not locked and half_gap>0:
+		var offset := minf(drive,limit)*half_gap
+		# A correction must never steer a standing car in reverse.
+		speed = 0.0 if speed*(speed-offset)<=0 else speed-offset
 	var desired := velocity.dot(forward.cross(Vector3.UP))*0.2 if locked else \
-			-tan(angle)*velocity.dot(forward)/steering_length
+			-tan(angle)*speed/steering_length
 	var change := limit*rows[slot][1]/8000.0*(2 if locked else 3)
 	var yaw := move_toward(spin,desired,dt*change)
-	var nose := forward.rotated(Vector3.UP,yaw*dt)
+	yaw_travel = yaw*dt
+	# While sliding or turning at the tyre limit, yaw accelerates
+	# through the step. The original applies the end rate throughout.
+	if locked or absf(desired-spin)>=dt*change:
+		yaw_travel += half_gap*(yaw-spin)
+	var nose := forward.rotated(Vector3.UP,yaw_travel)
 	var side := nose.cross(Vector3.UP)
 	var gravity := 9.81 if surface>0.4 else 39.24
 	var slope := (nose*sin(grade.x)+side*sin(grade.y))*gravity
@@ -332,6 +346,7 @@ func reset() -> void:
 	engine_load = 0
 	dial = 0
 	lock_angle = 0
+	yaw_travel = 0
 	wheel_display = 0
 	weak_steps = 0
 	extra = 0
@@ -359,10 +374,14 @@ func rearward(rear: Vector3, forward: Vector3, speed: float) -> bool:
 	if previous_rear.is_finite():
 		backwards = (rear-previous_rear).dot(forward)<0
 	previous_rear = rear
+	return backwards
+
+# 0x442845 reads the saved km/h, after checking the rear axle direction.
+static func backward_slide(backwards: bool, speed: float) -> bool:
 	return backwards and absf(speed)*3.6>2
 
 func advance(dt: float, speed: float, gas: float, upright := true, turbo: Turbo = null,
-		backward_slide := false) -> float:
+		backwards := false, steering := NAN, surface := 4.0) -> float:
 	launch_kick = 0
 	# 0x40e60d stores the speed before the second of two 72 Hz steps.
 	# 0x44276f uses it for the next command. At 120 Hz the midpoint
@@ -379,6 +398,8 @@ func advance(dt: float, speed: float, gas: float, upright := true, turbo: Turbo 
 			half_speed = NAN
 		# 0x44276f and 0x44224a both read body +0x98.
 		command_speed = speed
+		if is_finite(steering):
+			_steer(steering,surface)
 		# The recorded force still uses the previous gear on a shift.
 		var high := gear==2
 		if gas<0:
@@ -399,7 +420,7 @@ func advance(dt: float, speed: float, gas: float, upright := true, turbo: Turbo 
 		else:
 			# 0x44281f. When sliding backwards under power use the
 			# first knot of the selected curve, not the current speed.
-			var lookup_speed := 0.0 if backward_slide and gas>0 else speed
+			var lookup_speed := 0.0 if gas>0 and backward_slide(backwards,speed) else speed
 			pull = lerpf(pull,gas*acceleration(lookup_speed,high,gas<0,true),0.2)
 		# The original stores BOTH forces in body +0xd8. Retain the
 		# combined value for the next motor sample, even after expiry.

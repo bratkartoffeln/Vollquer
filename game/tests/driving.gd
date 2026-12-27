@@ -131,7 +131,75 @@ func steering_response(hz: int) -> void:
 			check(absf(h.pull-mark[5])<0.0001,"Motorkraft vor dem Bremsbefehl")
 	pedals(0,0,0)
 	print("Monster | ",hz," Hz | größte Wegabweichung ",worst," m")
-	check(worst<(0.001 if hz==72 else 0.04),"Lenkweg bei %d Hz" % hz)
+	check(worst<(0.001 if hz==72 else 0.025),"Lenkweg bei %d Hz" % hz)
+
+# Press right and accelerate while still rolling backwards. Both runs
+# start after the first command in LO. X, Z, yaw, steering angle and
+# engine force/mass were sampled every six Windows movements.
+func reverse_turn(model: int, hz: int) -> void:
+	drive.race.slot = drive.fleet.ORDER.find(model)
+	drive.race.start()
+	drive.race.countdown = 0.01
+	await drive_for(12,0,0)
+	var car := drive.car
+	var h := car.handling
+	var bus := model==5
+	if bus:
+		car.reset_at(Vector3(76.41947071,car.height-3.85272562,-45.51089601),0,1.5*PI-3.97609028)
+		car.linear_velocity = Vector3(10.58321943,0,11.6771059)*Drive.TRAVEL
+		car.angular_velocity = Vector3.UP*0.00062334
+		h.lock_angle = 0.1172951
+		h.pull = 25.2447589
+		h.grade = Vector2(0.00707498,0.00469669)
+	else:
+		car.reset_at(Vector3(72.78002345,car.height-3.87196794,-47.93681625),0,1.5*PI-4.66461551)
+		car.linear_velocity = Vector3(0.53294145,0,11.14749695)*Drive.TRAVEL
+		car.angular_velocity = Vector3.UP*0.0999653
+		h.lock_angle = 0.1046778
+		h.pull = 32.29983219
+		h.grade = Vector2(0.01180339,-0.00706949)
+	var marks := [
+		[77.20927662,-44.66869353,3.94016425,0.38997394,59.28531655],
+		[77.81908061,-44.08318796,3.87833075,0.59213949,76.71408208],
+		[78.21941333,-43.74379755,3.81784729,0.75138654,85.63761002],
+		[78.3814252,-43.61897757,3.78177527,0.88358329,90.20645633],
+		[78.28903321,-43.68868473,3.79423141,0.97781666,93.86570564]] if bus else [
+		[72.82635005,-47.17007956,4.64086434,0.19841709,55.57751408],
+		[72.8696418,-46.67281222,4.61270809,0.31123906,67.49568721],
+		[72.89508302,-46.44548222,4.59112784,0.43839222,73.59779185],
+		[72.89000533,-46.48684099,4.59148082,0.56049214,77.32206943],
+		[72.85927007,-46.79736969,4.6306,0.6116462,81.98889955]]
+	var worst := Vector3.ZERO
+	for r: Array in marks:
+		await drive_for(hz/12,1,0,1)
+		var distance := Vector2(car.position.x-r[0],car.position.z-r[1]).length()
+		var angle := absf(rad_to_deg(angle_difference(car.rotation.y,1.5*PI-r[2])))
+		var steering := absf(h.lock_angle-r[3])
+		worst = worst.max(Vector3(distance,angle,steering))
+		check(distance<(0.0001 if hz==72 else 0.01),"Fahrweg beim Richtungswechsel")
+		check(angle<(0.002 if hz==72 else 0.05),"Ausrichtung beim Richtungswechsel")
+		check(steering<(0.000002 if hz==72 else 0.00006),"Lenkung beim Richtungswechsel")
+		check(absf(h.pull-r[4])<0.0001,"Motorkraft bei rückwärts rutschender Hinterachse")
+	pedals(0,0,0)
+	print(drive.fleet.names[model]," | Richtungswechsel ",hz," Hz | m, Grad, Lenkwinkel in rad ",worst)
+
+# Visible front-wheel angles from the Windows School Bus vertex capture.
+func wheel_angles(hz: int) -> void:
+	drive.race.slot = drive.fleet.ORDER.find(5)
+	drive.race.start()
+	drive.race.countdown = 0.01
+	await drive_for(12,0,0)
+	var car := drive.car
+	car.reset_at(car.position,0,car.rotation.y)
+	var degrees := [0.0,4.0,7.6,10.84,13.756,16.3804,18.74236]
+	pedals(0,0,1)
+	for tick in range(1,1+hz/6):
+		await physics_frame
+		var command := tick*36/hz
+		for i in 4:
+			var expected: float = degrees[command] if i<2 else 0.0
+			check(absf(rad_to_deg(car.wheels[i].rotation.y)+expected)<0.0001,"Sichtbarer Lenkeinschlag Rad %d bei %d Hz" % [i,hz])
+	pedals(0,0,0)
 
 func coast_test() -> void:
 	drive.race.slot = drive.fleet.ORDER.find(1)
@@ -217,7 +285,10 @@ func run() -> void:
 	await timed_corner(5,[Vector4(82.77,3.06,30.9,168),Vector4(90.69,7.89,57.2,153),Vector4(103.05,29.74,70.0,168)],64.7)
 	await timed_corner(6,[Vector4(83.30,2.82,39.6,165),Vector4(91.79,7.02,72.7,128),Vector4(105.04,28.08,93.7,166)],64.0)
 	await coast_test()
-	await steering_response(72)
-	await steering_response(120)
+	for hz in [72,120]:
+		await steering_response(hz)
+		await reverse_turn(5,hz)
+		await reverse_turn(6,hz)
+		await wheel_angles(hz)
 	print("Klassik-Fahrversuch | Fehler ",failures)
 	quit(1 if failures else 0)

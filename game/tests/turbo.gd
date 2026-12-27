@@ -2,6 +2,7 @@ extends "res://tests/course.gd"
 const Drive = preload("../tracks/drive.gd")
 const Turbo = preload("../tracks/turbo.gd")
 const Driver = preload("../tracks/rival_driver.gd")
+const Handling = preload("../tracks/handling.gd")
 var drive: Drive
 
 func countdown_clicks() -> void:
@@ -239,7 +240,9 @@ func place_samples() -> void:
 	var heading := Vector3(cos(4.072),0,sin(4.072))
 	var rear := Vector3(4.272,0,-3.098)*0.045
 	check(motor.rearward(rear,heading,12.324437),"Hinterachse rutscht trotz positiver Längsgeschwindigkeit zurück")
-	check(not motor.rearward(2*rear,heading,2.0/3.6),"Grenze bei 2 km/h")
+	var backwards := motor.rearward(2*rear,heading,2.0/3.6)
+	check(backwards and not Handling.backward_slide(backwards,2.0/3.6),"Grenze bei 2 km/h")
+	check(Handling.backward_slide(backwards,-2.01/3.6),"Schlupf über 2 km/h")
 	check(not motor.rearward(rear,heading,-5),"Bewegung der Hinterachse nach vorn")
 	# Place, speed, prior force, gear, slip past 90 degrees, new force.
 	for r in [
