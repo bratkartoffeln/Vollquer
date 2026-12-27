@@ -242,6 +242,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.130 · Leitplanken beim Fahren](reports/0.0.130/README.md) prüft den Straßenrand vor der Bewegung und berechnet den Stoß nach der Bewegung im selben Schritt. Der Vergleich umfasst 102 einzelne Treffer aus Kanada und den USA. Die getrennten Reaktionen auf die fünf Geysire und beide Vulkankugeln wurden in beiden Streckenrichtungen bestätigt.
 
+[0.0.131 · Breite Kurven und Abzweige](reports/0.0.131/README.md) erhält die Seitwärtsbewegung der Gegner auf befahrbarem Untergrund. In 29 kurzen Fahrsituationen in Kanada, in denen die bisherige Breitenbegrenzung eingriff, sank die mittlere Abweichung in der horizontalen Ebene von 49,3 auf 1,1 cm.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
