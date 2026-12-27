@@ -715,6 +715,7 @@ func run() -> void:
 	check(game.race.state==Race.FREE and not game.front.visible,"Freie Fahrt")
 	for i in 7:
 		check(game.choose(i),"Strecke")
+		check(game.level.shade!=null and game.hud.panel.paint!=null,"Farbtabellen und Instrumentenglas %d" % i)
 		var at := game.level.points[0]
 		check(game.level.get_node("Terrain").mesh!=null and game.level.route.size()>100,"Geometrie")
 		check(game.choose(i,true),"Spiegel")

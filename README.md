@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.186 · [Farbtabellen beim CD-Import](packaging/windows/README.md)** – Der [Windows-Installer](https://github.com/bratkartoffeln/Vollquer/releases/tag/0.0.186) erzeugt fehlende Farbumrechnungstabellen für alle sieben Strecken. Damit funktionieren Instrumentenglas und überlagerte Grafiken auch bei einer frischen CD-Kopie.
+
 **0.0.185 · [Gemeinsamer Musikordner](packaging/windows/README.md)** – [Windows x64](https://github.com/bratkartoffeln/Vollquer/releases/tag/0.0.185) übernimmt fehlende MP3s aus 0.0.183. Die Musik bleibt beim Entfernen einzelner Versionen erhalten.
 
 **0.0.184 · [Eigene Streckennamen und Rennvorgaben](reports/0.0.184/README.md)** – Die Kurswahl zeigt geänderte Namen in der Originalschrift. Die Rundenvorgabe aus Godot gilt auch nach dem Zurücksetzen.

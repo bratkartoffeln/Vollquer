@@ -1,5 +1,6 @@
-"""Build the Windows installer on Linux with NSIS. Never package a converted project."""
+"""Build the Windows installer on Linux with NSIS. Only explicit local builds include private data."""
 from pathlib import Path
+import argparse
 import hashlib
 import shutil
 import subprocess
@@ -8,7 +9,7 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-OUT = ROOT / "build/Klassik-Godot-Windows"
+CACHE = ROOT / "build/Klassik-Godot-Windows"
 VERSION = (HERE / "version.txt").read_text().strip()
 NAME = f"Vollquer-Classic-{VERSION}-Windows-x64.exe"
 GODOT = "https://raw.githubusercontent.com/godotengine/godot/4.8-stable/"
@@ -26,7 +27,7 @@ TOOLS = ("godot_classic", "local_game", "menu_film", "import_overlay", "import_l
 
 def prepare(stage):
     for url, digest in FILES.items():
-        path = OUT / url.split("/")[-1]
+        path = CACHE / url.split("/")[-1]
         if not path.exists():
             subprocess.run(["curl", "-fLsS", "--retry", "3", url, "-o", str(path)], check=True)
         if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
@@ -52,10 +53,24 @@ def prepare(stage):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--local-full", action="store_true", help="Private Kopie mit Spiel und Musik")
+    args = parser.parse_args()
+    flags = []
+    OUT = CACHE
+    if args.local_full:
+        source = ROOT / "build/ignition/Klassik"
+        music = ROOT / "game/Music"
+        if not (source / "Blei_win.exe").is_file() or not all(
+                (music / f"Track{i:02}.mp3").is_file() for i in range(2, 8)):
+            parser.error("Lokale Klassik-Kopie und Track02.mp3 bis Track07.mp3 erforderlich")
+        flags = [f"-DORIGINAL={source}", f"-DMUSIC={music}"]
+        NAME = "Privat-" + NAME
+        OUT = OUT / "Privat"
     OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUT) as directory:
         prepare(Path(directory))
-        subprocess.run(["makensis", "-V2", f"-DSTAGE={directory}", f"-DVERSION={VERSION}",
+        subprocess.run(["makensis", "-V2", *flags, f"-DSTAGE={directory}", f"-DVERSION={VERSION}",
                         f"-DTARGET={OUT / NAME}", str(HERE / "setup.nsi")], check=True)
     digest = hashlib.sha256((OUT / NAME).read_bytes()).hexdigest()
     (OUT / (NAME + ".sha256")).write_text(f"{digest}  {NAME}\n")

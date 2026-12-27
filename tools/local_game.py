@@ -552,8 +552,8 @@ def game_assets(original, output, moves=None, game=None):
             if sample:
                 updates[output / regional] = sample.read_bytes()
         layers, grid = [], []
-        if "shd" in track and cubes:
-            track["conv"] = levels.match_palette(track["col"], cubes)
+        if "shd" in track:
+            track["conv"] = levels.resolve_palette(track["col"], cubes)
         updates[output / (name+".vqt")] = levels.geometry(track, name, layers=layers, interval=interval, grid=grid)
         if grid:
             updates[output / (name+".vqh")] = grid[0]

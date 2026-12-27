@@ -36,6 +36,18 @@ def archive(path, levels):
 
 
 class LevelTests(unittest.TestCase):
+    def test_cd_without_conversion_tables(self):
+        col = bytes(8) + bytes([0, 0, 8, 0, 0, 0, 252, 0, 0]) + bytes([255]) * (253*3)
+        cube = importer.resolve_palette(col, [])
+        self.assertEqual(len(cube), 64**3)
+        self.assertEqual(cube[:3], bytes([1, 0, 0]))  # Tie at blue=4 goes to index 0.
+        self.assertEqual(cube[63*4096], 2)
+        self.assertEqual(cube[-1], 3)
+        self.assertEqual(importer.resolve_palette(col, [bytes(64**3)]), cube)
+        self.assertIs(importer.resolve_palette(col, [cube]), cube)
+        with self.assertRaises(ValueError):
+            importer.resolve_palette(col[:-1], [])
+
     def test_shading_palette_roundtrip(self):
         palette = bytes(8)+bytes(component for n in range(256) for component in ((n//64)*4, (n%64)*4, 0))
         cube = bytearray(64**3)
