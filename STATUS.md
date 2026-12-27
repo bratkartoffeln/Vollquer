@@ -230,6 +230,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.124 · Lenkung an Gabelungen](reports/0.0.124/README.md) gleicht 2.408 Lenkbefehle in Kanada mit der Windows-Fassung ab. Bei kürzester Sicht sank der mittlere absolute Lenkfehler von 44,01 auf 8,79 Punkte. Die getrennten Wirkungen von Geysiren und Vulkankugeln wurden auf Island erneut geprüft.
 
+[0.0.125 · Rückkehr auf die Hauptstrecke](reports/0.0.125/README.md) gleicht die Streckentore aller sieben Kurse mit der Windows-Fassung ab. Auf den beiden kanadischen Nebenwegen sank der mittlere absolute Lenkfehler bei 185 Einzelbefehlen von 12,50 auf 1,68 Punkte.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
