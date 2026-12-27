@@ -147,6 +147,69 @@ func trial(slot: int, distance: float, turbo: bool) -> void:
 		check(hills>0 and returned,"Kuppen auf der Runde")
 		check(car.systems.jumps==2 and car.systems.landings==2,"Beide Rampen")
 
+# School Bus, slot 0. Start each short run with the recorded suspension
+# state. Use full throttle and an estimated initial pull and steering lock.
+# Heights are underside coordinates at common boundaries of both clocks.
+const RUNS := [
+	{at=Vector3(-9.750381,-1.195246,-188.359256), yaw=1.72657444, spin=0.49850334,
+		v=Vector3(-29.976072,0,21.74944), grade=Vector2(0.144967,-0.374842), kmh=116.075505,
+		ground=-1.195246, rate=0.0, compact=false, release=-1, heights={3:-1.220446,9:-1.384246}},
+	{at=Vector3(-12.556528,-1.312846,-186.314465), yaw=1.73473958, spin=0.0,
+		v=Vector3(-32.197301,0,21.115399), grade=Vector2(0.141839,-0.333073), kmh=124.490556,
+		ground=-1.699058, rate=1.4, compact=false, release=4, heights={6:-1.577446,12:-1.993246}},
+	{at=Vector3(-119.025257,-3.651602,5.575247), yaw=3.66034545, spin=0.64201487,
+		v=Vector3(38.428813,0,13.777114), grade=Vector2(-0.122457,0.035723), kmh=124.375944,
+		ground=-3.718243, rate=-2.611234, compact=true, release=12,
+		heights={6:-3.410786,12:-3.321171,21:-3.470247}}
+]
+
+func suspension() -> void:
+	var original := Engine.physics_ticks_per_second
+	for hz: int in [72,120]:
+		Engine.physics_ticks_per_second = hz
+		# Let the current batch of fixed steps finish at its old rate.
+		await process_frame
+		await process_frame
+		for row: Dictionary in RUNS:
+			drive.spawn(8)
+			await physics_frame
+			drive.restore()
+			var car := drive.car
+			car.reset_at(row.at+Vector3.UP*car.height,row.kmh/3.6,row.yaw)
+			car.linear_velocity = row.v*Drive.TRAVEL
+			car.linear_velocity.y = -row.rate*Drive.UNIT/Drive.STEP
+			car.angular_velocity.y = row.spin
+			car.handling.grade = row.grade
+			car.handling.select_class(0)
+			car.handling.lock_angle = -row.spin*car.handling.steering_length/(row.kmh/3.6)
+			car.handling.gear = 1
+			car.handling.pull = 0.35
+			car.flight.next_footprint_kmh = row.kmh
+			car.flight.hill_rate = row.rate
+			car.flight.hill_ground = row.ground
+			car.flight.hill_y = row.at.y
+			car.flight.hill_compact = row.compact
+			car.contacts = 4
+			pedals(1,0,0)
+			var worst := 0.0
+			var tick := 0
+			for step: int in row.heights:
+				while tick<roundi(step*hz/72.0):
+					await physics_frame
+					tick += 1
+				if row.release>=0 and step>row.release:
+					check(drive.jump==Drive.Flight.CREST,"Freier Flug an der Kuppe")
+					var elapsed := drive.elapsed_time/Drive.STEP
+					check(absf(elapsed-(step-row.release))<0.001,"Flugzeit ab dem Absprung")
+				else:
+					check(drive.jump<0 and car.contacts>=2,"Federung vor dem Abheben")
+				var error := absf(car.position.y-car.height-row.heights[step])
+				worst = maxf(worst,error)
+				check(error<0.001,"Höhe am Messpunkt %d bei %d Hz" % [step,hz])
+			print("Schulbus | ",hz," Hz | Start ",row.at," | größte Höhenabweichung ",worst," m")
+			pedals(0,0,0)
+	Engine.physics_ticks_per_second = original
+
 func run() -> void:
 	drive = Drive.new()
 	root.add_child(drive)
@@ -160,5 +223,6 @@ func run() -> void:
 	for slot in Fleet.ORDER:
 		await trial(slot,drive.free_line.length if slot==5 else 235,false)
 	await slope()
+	await suspension()
 	print("Kuppen | Fehler ",failures)
 	quit(1 if failures else 0)

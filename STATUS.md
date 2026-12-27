@@ -250,6 +250,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.134 · Kuppen und Brücken](reports/0.0.134/README.md) prüft 20 kanadische Fahrabschnitte mit fünf Gegnern. Die neun aufgezeichneten Übergänge in den freien Flug werden im jeweiligen Messintervall erkannt. Zwei zusätzliche Fahrversuche prüfen die Höhe ohne zwischenzeitliche Positionskorrekturen.
 
+[0.0.135 · Federung vor dem Abheben](reports/0.0.135/README.md) vergleicht den Schulbus bei 72 und 120 Hz mit drei kurzen Fahrten in Kanada. An sieben Messpunkten bleibt der Höhenfehler unter einem Millimeter. Bei der separaten Brückenanfahrt bleiben bis zu 15,3 cm Abweichung.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
