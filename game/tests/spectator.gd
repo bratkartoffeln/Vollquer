@@ -98,6 +98,61 @@ func driving_sounds(i: int) -> void:
 	effect.slip_time = slip
 	effect.turbo = pulse
 
+# A winner enters the first bend under power. Both cars must still
+# steer during braking, even when the camera is following a third car.
+func run_out(track: int) -> void:
+	race.mode = Race.SINGLE
+	race.track = track
+	race.skill = 2
+	race.obstacles = false
+	race.start()
+	await physics_frame
+	var car := drive.car
+	car.freeze = false
+	await physics_frame
+	var field := race.field
+	var line := field.line
+	var rival := field.cars[1]
+	var driver := field.effects[1].driver
+	for i in 2:
+		field.progress[i] = line.length-10-7*i
+		var pose := line.pose(field.progress[i],1.8-3.6*i)
+		pose.origin.y = drive.level.surface_grid.contact(pose.origin,false,true).y
+		if i==0:
+			drive.place_on_road(pose.origin,Vector3.UP,pose.basis.get_euler().y,32)
+			car.handling.gear = 2
+			car.contacts = 4
+		else:
+			rival.transform = pose
+			field.speed[i] = 32
+			field.lane[i] = -1.8
+			driver.motor.gear = 2
+	race.state = Race.RUNNING
+	place(0,120)
+	place(1,120.1)
+	var distance := field.progress.duplicate()
+	var error := 0.0
+	var steered := false
+	var rival_steered := false
+	pedals(0,1,-1)
+	for tick in 720:
+		await physics_frame
+		for i in 2:
+			var p := car.position if i==0 else rival.position
+			distance[i] = line.project(p,distance[i])
+			error = maxf(error,(line.at(distance[i])-p).slide(Vector3.UP).length())
+		if race.focus>1 and car.handling.auto_finish and absf(car.steering)>0.01 and car.classic_speed()>1:
+			steered = true
+		if driver.locked and absf(driver.steering)>1 and field.speed[1]>1:
+			rival_steered = true
+		if car.freeze and absf(field.speed[1])+absf(field.lateral[1])<0.01:
+			break
+	pedals(0,0,0)
+	print("Zielkurve ",track," | Abstand ",error," | Sekunden ",race.finish_age)
+	check(error<4 and steered and rival_steered,"Beide folgen der Kurve auf Strecke %d" % track)
+	check(race.time==120 and car.freeze and car.linear_velocity.is_zero_approx()
+		and absf(field.speed[1])+absf(field.lateral[1])<0.01,"Stillstand auf Strecke %d" % track)
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size():
@@ -132,10 +187,10 @@ func run() -> void:
 	check(drive.car.driving_forward,"Platz fünf behält kurz Gas")
 	advance(165.23)
 	check(not drive.car.driving_forward and not drive.car.reversing,"Platz fünf bremst nach 0,4 s")
-	advance(168.10)
+	advance(166.79)
 	check(race.focus<0 and race.show_finish(),"Erst der eigene Zieleinlauf")
 	listen(0)
-	advance(168.15)
+	advance(166.81)
 	check(race.focus==4 and drive.watched==4 and drive.hud.focused==4,"Frontansicht und Kartenmarkierung")
 	var rival := field.cars[4]
 	check((drive.camera.position-rival.position).dot(-rival.basis.z)>0,"Kamera vor dem Wagen")
@@ -152,17 +207,21 @@ func run() -> void:
 	await snap("front")
 	place(4,175.862)
 	advance(175.862)
-	check(race.focus<0 and board.reveal(5)==0,"Hohe Kamera beim letzten Zieleinlauf")
+	check(race.focus==4 and board.reveal(5)==0,"Kamera bleibt beim letzten Zieleinlauf")
+	listen(4)
+	advance(176.27)
+	check(board.reveal(5)>0 and board.reveal(5)<320,"Verspätete Zeile läuft ein")
+	await snap("einlauf")
+	advance(177.84)
+	check(race.focus==4,"Letzten Wagen noch nach 1,98 Sekunden zeigen")
+	advance(177.862)
+	check(race.focus<0,"Hohe Kamera zwei Sekunden nach dem letzten Zieleinlauf")
 	if drive.fx:
 		var fx := drive.fx
 		check(fx.muted and not fx.boost_sample.playing and not fx.terrain.playing
 			and not fx.skids[4].playing,"Keine verbleibenden Fahrgeräusche")
 		for pair in fx.motors:
 			check(pair.settings.y==0 and pair.settings.w==0,"Motoren in der Übersicht stumm")
-	advance(176.27)
-	check(board.reveal(5)>0 and board.reveal(5)<320,"Verspätete Zeile läuft ein")
-	await snap("einlauf")
-	advance(177)
 	check(board.reveal(5)==320 and field.order==[2,1,3,5,0,4],"Vollständige Wertung")
 	race.input_key(KEY_J)
 	check(race.focus<0 and race.state==Race.GRID,"Neustart")
@@ -191,19 +250,25 @@ func run() -> void:
 	await snap("ueberholt")
 	place(1,126)
 	advance(126)
-	check(race.focus==2 and drive.watched==2,"Wechsel zum nächsten Wagen beim Zieleinlauf")
-	listen(2)
+	check(race.focus==1 and drive.watched==1,"Kein Wechsel direkt an der Linie")
+	listen(1)
 	place(2,127)
 	place(5,127)
 	advance(127)
-	check(race.focus==4 and board.reveal(5)==0,"Zwei Wagen im gleichen Schritt")
+	check(race.focus==1 and board.reveal(5)==0,"Zwei Wagen im gleichen Schritt")
 	advance(127.6)
 	var fourth := race.field.effects[2].driver
 	var fifth := race.field.effects[5].driver
 	check(fourth.throttle==1 and not fourth.locked and fifth.throttle==0 and fifth.locked,
 		"Gleichzeitige Zieleinfahrt mit getrennten Bremszeitpunkten")
+	advance(127.98)
+	check(race.focus==1,"Laufende Kamerazeit trotz weiterer Zieleinläufe")
+	advance(128)
+	check(race.focus==4 and drive.watched==4,"Nach zwei Sekunden zum nächsten fahrenden Wagen")
+	listen(4)
 	place(4,130)
 	advance(130)
+	check(race.focus==4 and race.cup_scored,"Punkte gleich bei Ankunft, Kamera bleibt")
 	advance(132)
 	check(race.focus<0 and race.cup_scored and race.points==[10,5,3,7,1,2],"Einmalige Punkte nach Reihenfolge")
 	if drive.fx:
@@ -237,6 +302,9 @@ func run() -> void:
 		place(i,140)
 	advance(144)
 	check(race.focus<0 and race.results_view(),"Letzter Spieler direkt zur Zielkamera")
+	drive.set_physics_process(true)
+	for track in 7:
+		await run_out(track)
 	drive.queue_free()
 	await process_frame
 	if not folder.is_empty():

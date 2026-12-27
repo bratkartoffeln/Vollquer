@@ -66,13 +66,16 @@ func _steer(input: float, surface: float) -> void:
 	var delay := settings.z*0.5 if target==0 else settings.z
 	# 0x444e66 writes the effective angle for the next movement.
 	# 0x444d0c separately smooths the visible wheels.
-	lock_angle += (target-lock_angle)/delay
+	lock_angle = target if auto_finish else lock_angle+(target-lock_angle)/delay
 	wheel_display = lerpf(wheel_display,input,0.1)
 
 # Windows 0x40e560. Vertical load affects both the available tyre
 # force and the rate at which the chassis can change its spin.
 func traction(surface: float) -> float:
 	return longitudinal(surface)*9.81*cos(grade.x)*cos(grade.y)
+
+# Automatic finish braking keeps the tyres steerable down to rest.
+var auto_finish := false
 
 # XZ carry planar velocity in m/s, Y carries the new yaw rate in rad/s.
 # Resolve gravity in the new heading. Locked wheels oppose the previous
@@ -88,7 +91,7 @@ func motion(dt: float, velocity: Vector3, forward: Vector3, spin: float, drive: 
 		var offset := minf(drive,limit)*half_gap
 		# A correction must never steer a standing car in reverse.
 		speed = 0.0 if speed*(speed-offset)<=0 else speed-offset
-	var desired := velocity.dot(forward.cross(Vector3.UP))*0.2 if locked else \
+	var desired := velocity.dot(forward.cross(Vector3.UP))*0.2 if locked and not auto_finish else \
 			-tan(angle)*speed/steering_length
 	var change := limit*rows[slot][1]/8000.0*(2 if locked else 3)
 	var yaw := move_toward(spin,desired,dt*change)
@@ -103,7 +106,14 @@ func motion(dt: float, velocity: Vector3, forward: Vector3, spin: float, drive: 
 	var slope := (nose*sin(grade.x)+side*sin(grade.y))*gravity
 	var budget := limit*class_grip*dt
 	var result: Vector3
-	if locked:
+	if locked and auto_finish:
+		result = (velocity+slope*dt).move_toward(Vector3.ZERO,budget*braking)
+		result -= side*clampf(result.dot(side),-budget,budget)
+		if result.length_squared()<0.04:
+			result = Vector3.ZERO
+			yaw = 0
+			yaw_travel = 0
+	elif locked:
 		result = velocity.move_toward(Vector3.ZERO,budget*braking)+slope*dt
 	else:
 		result = velocity+(slope+nose*minf(drive,limit))*dt
@@ -367,6 +377,7 @@ func tyres_at(fraction: float) -> Vector2:
 	return prior_tyres.lerp(tyre_grade,fraction) if tyre_grade.is_finite() else Vector2.INF
 
 func reset() -> void:
+	auto_finish = false
 	tyre_grade = Vector2.INF
 	prior_tyres = Vector2.INF
 	shell_grade = Vector2.INF

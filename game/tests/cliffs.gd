@@ -6,7 +6,7 @@ const EXITS := [
 	[Vector3(-156.51,22.26,-63.36),Vector3(-144.18,22.344,-60.975),"land"],
 	[Vector3(211.05,-32.277,-184.95),Vector3(223.65,-31.437,-179.82),"fall"],
 	[Vector3(123.615,-23.142,160.56),Vector3(123.705,-24.612,174.555),"fall"],
-	[Vector3(-45.585,-2.289,-282.78),Vector3(-37.485,-2.289,-281.79),"land"],
+	[Vector3(-45.585,-2.289,-282.78),Vector3(-37.485,-2.289,-281.79),"jump"],
 	[Vector3(85.185,14.952,-70.2),Vector3(90.45,14.931,-74.43),"fall"],
 	[Vector3(-120.15,-12.075,-270.855),Vector3(-102.465,-12.054,-270.54),"fall"]
 ]
@@ -116,6 +116,29 @@ func waterfall_landing(axis: Vector3) -> void:
 		var row := await trial(a,b,side,angle,20)
 		check(row.result=="rail","Bus vor dem kanadischen Wasserfall "+str(angle)+" "+row.result)
 
+# A short run-up used to drop straight onto the lower road. In the
+# Windows runs the bus crashed at 60.95 km/h and bounced at 71.64.
+func ski_exit(a: Vector3, b: Vector3, direction: Vector3) -> void:
+	for speed in [22.7,25.6]:
+		var row := await trial(a,b,direction,0,speed)
+		var short_jump: bool = speed<24
+		var kmh := drive.flight_velocity.length()*3.6
+		check(row.result=="jump" and drive.upper_deck,"Absprung auf der oberen Fahrbahn")
+		check(absf(kmh-(60.95 if short_jump else 71.64))<1,"Vergleichbares Absprungtempo")
+		for tick in 240:
+			if drive.jump<0:
+				break
+			await physics_frame
+		var car := drive.car
+		check(drive.jump<0 and car.systems.wrecked==short_jump,"Aufprall bei %.2f km/h" % kmh)
+		if short_jump:
+			check(absf(car.position.z+297.62)<2,"Zu kurz am Gegenhang")
+			for tick in 400:
+				await physics_frame
+			check(car.visible and not car.systems.wrecked,"Zurück nach zu kurzem Sprung")
+		else:
+			check(absf(car.position.z+303)<2 and car.flight.bounce_rate< -2,"Rücksprung auf dem Schnee")
+
 func run() -> void:
 	drive = Drive.new()
 	root.add_child(drive)
@@ -146,6 +169,8 @@ func run() -> void:
 				var label := "%s Spiegel %s | %s" % [Level.FILES[i],mirror,row.result]
 				print(label)
 				check(row.result==EXITS[i][2],label)
+				if i==4:
+					await ski_exit(a,b,edge[2])
 				if row.result=="fall":
 					check(row.recovered,"Rückkehr "+label)
 				break

@@ -54,6 +54,26 @@ func setup(game) -> void:
 	race = host.race
 	rules = host.fleet.rules
 	texture_filter = TEXTURE_FILTER_LINEAR
+	# Keep the interiors of the original menu pixels sharp. Only filter
+	# the part of an output pixel that straddles a source texel edge.
+	var paint := ShaderMaterial.new()
+	paint.shader = Shader.new()
+	paint.shader.code = """
+shader_type canvas_item;
+varying vec4 tint;
+void vertex() {
+	tint = COLOR;
+}
+void fragment() {
+	vec2 texel = UV / TEXTURE_PIXEL_SIZE;
+	vec2 footprint = clamp(fwidth(texel), vec2(0.001), vec2(1.0));
+	vec2 boundary = floor(texel + 0.5);
+	vec2 edge = clamp((texel - boundary) / footprint, vec2(-0.5), vec2(0.5));
+	vec2 sample_at = (boundary + edge) * TEXTURE_PIXEL_SIZE;
+	COLOR = tint * texture(TEXTURE, sample_at);
+}
+"""
+	material = paint
 	for title in ["front","Car_sel","players","courses","course_maps","ratings"]:
 		images[title] = load("res://assets/menu/"+title+".png")
 	images.boards = load("res://assets/menu/boards.png")
@@ -64,6 +84,23 @@ func setup(game) -> void:
 	visibility_changed.connect(update_preview)
 	clicks.volume_db = -8
 	options.setup(self)
+	var output: TextureRect = $"../../Output"
+	output.texture = get_viewport().get_texture()
+	visibility_changed.connect(func(): output.visible = visible)
+	update_resolution()
+
+# Compose at the selected resolution while keeping all menu hit boxes
+# in the same logical coordinates as the root window.
+func update_resolution() -> void:
+	var target := options.prefs.pixels()
+	var canvas := get_viewport() as SubViewport
+	if canvas.size!=target:
+		canvas.size = target
+		options.dirty = true
+		queue_redraw()
+	if preview:
+		var width := maxi(320,roundi(minf(target.x*0.9,target.y*1.6)))
+		preview.size = Vector2i(width,roundi(width*110.0/320))
 
 func update_preview() -> void:
 	if preview:
@@ -72,6 +109,8 @@ func update_preview() -> void:
 func _process(delta: float) -> void:
 	if not rules or not is_visible_in_tree():
 		return
+	if options.prefs.values.resolution==Options.Preferences.MONITOR:
+		update_resolution()
 	if page==NETWORK:
 		lobby.advance(self)
 		if not is_inside_tree():
@@ -215,6 +254,7 @@ func choose_car(index: int) -> void:
 		preview = Showroom.new()
 		add_child(preview)
 		preview.setup()
+		update_resolution()
 	player = index
 	var model: int = Fleet.ORDER[race.slot if player==0 else second]
 	set_car(preview.choose(model,race.unlock,race.config.get_value("cup","mirror_complete",false),free_mode))

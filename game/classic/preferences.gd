@@ -4,6 +4,8 @@ const Art = preload("option_art.gd")
 const PATH := "res://assets/menu/options.res"
 const CLASSIC_WIDTHS := [320,640,800]
 const HD_WIDTHS := [1280,1600,1920,2560]
+# Keep the original indices stable even when the window changes screens.
+const MONITOR := 7
 const DEFAULTS := {
 	"volume":10,"cd":1,"track":0,"size":3,"resolution":0,"mipmap":0,"perspective":0,
 	"marks":1,"smoke":1,"debug_rails":0,"ghost":1,"hazards":1,"auto0":1,"auto1":1,
@@ -41,6 +43,9 @@ func setup(race, index: int) -> void:
 		var value: int = int(race.config.get_value("options",key,art.settings.get(key,DEFAULTS[key])))
 		var limit: int = {"volume":10,"track":7,"resolution":resolution_count()-1,"size":3,"device0":2,"device1":2}.get(key,1)
 		values[key] = clampi(value,-1 if key=="track" else 0,limit)
+	# Track 1 is the data portion of the CD.
+	if values.track==1:
+		values.track = 2
 	keys = PackedInt32Array(KEYS)
 	var scans: Array = art.settings.get("keys",[])
 	if scans.size()==16:
@@ -61,6 +66,8 @@ func apply(race) -> void:
 	race.obstacles = bool(values.hazards)
 	race.show_ghost = bool(values.ghost)
 	race.random_cd = values.track==-1
+	if race.host.music:
+		race.host.music.configure(bool(values.cd),values.track)
 	race.records.initials = names.duplicate()
 	var panel = race.host.hud.panel
 	panel.board.set_initials(panel.instruments,art,names[seat])
@@ -97,14 +104,28 @@ func clear_ghosts(race) -> void:
 	save(race)
 
 static func resolution_count() -> int:
-	return CLASSIC_WIDTHS.size()+HD_WIDTHS.size()
+	return MONITOR+1
+
+func pixels() -> Vector2i:
+	var index: int = values.resolution
+	if index==MONITOR:
+		if DisplayServer.get_name()!="headless":
+			var screen := DisplayServer.window_get_current_screen()
+			var actual := DisplayServer.screen_get_size(screen)
+			if actual.x>0 and actual.y>0:
+				return actual
+		return Vector2i(1280,720)
+	if index<CLASSIC_WIDTHS.size():
+		return Vector2i(CLASSIC_WIDTHS[index],[200,480,600][index])
+	var width: int = HD_WIDTHS[index-CLASSIC_WIDTHS.size()]
+	return Vector2i(width,width*9/16)
 
 func resolution_label() -> String:
 	var index: int = values.resolution
 	if index<CLASSIC_WIDTHS.size():
 		return art.words[10][index]
-	var width: int = HD_WIDTHS[index-CLASSIC_WIDTHS.size()]
-	return "%dX%d" % [width,width*9/16]
+	var size := pixels()
+	return "%dX%d" % [size.x,size.y]
 
 func scale_view(view: Viewport) -> void:
 	var index: int = values.resolution
@@ -119,8 +140,9 @@ func scale_view(view: Viewport) -> void:
 		height = minf(view.size.y,view.size.x*9.0/16)
 	elif view is SubViewport:
 		height = view.size.y
-	var width: int = HD_WIDTHS[index-CLASSIC_WIDTHS.size()]
-	view.scaling_3d_scale = clampf(width*9.0/16*factor/maxf(1,height),0.1,2.0)
+	var target := pixels()
+	var target_height := minf(target.y,target.x*9.0/16)
+	view.scaling_3d_scale = clampf(target_height*factor/maxf(1,height),0.1,2.0)
 
 func graphics(view: Viewport, terrain: ShaderMaterial, trails) -> void:
 	trails.show_marks = bool(values.marks)

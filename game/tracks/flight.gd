@@ -35,6 +35,7 @@ var rail_heading := 0.0
 var codes := PackedInt32Array([-1,-1,-1,-1])
 var elevations := PackedFloat64Array([0,0,0,0])
 var ramp := -1
+var ski_ramp := false
 var shortened := false
 var previous := Vector3.ZERO
 var previous_speed := 0.0 # Last physics frame.
@@ -247,6 +248,7 @@ func reset(keep_section := false) -> void:
 	rail_start = Vector3.INF
 	released = false
 	ramp = -1
+	ski_ramp = false
 	shortened = false
 	phase = 0
 	rail_phase = 0
@@ -540,7 +542,7 @@ func ramp_height(dt: float, predicted: float) -> float:
 	var y := bottom-(progress-1)*rate*UNIT if progress>1 else lerpf(step_bottom,bottom,progress)
 	# A shortened footprint on a steep face can place the probe mean
 	# far below the chassis. Never pull the car through the ramp.
-	if absf(y-predicted)>UNIT:
+	if absf(y-predicted)>(STEP_UP if ski_ramp else UNIT):
 		return NAN
 	ramp_lift = lerpf(step_lift,maxf(0,bottom-ground),minf(1,progress))
 	return y
@@ -963,6 +965,13 @@ func hill_rail(level: Level, prior: Vector3, at: Vector3, velocity: Vector3,
 	if not grid:
 		return null
 	var point := grid.probe(at+Vector3.UP*(5*UNIT),reflected)
+	# A shortcut has no destination gate. Ignore the lower road and
+	# resume checking barriers on the landing slope under the jump.
+	if upper:
+		if point.x<0 or point.x>=20:
+			return null
+		at.y = point.y
+		return rail(level,prior,at,velocity,elapsed,mass,dt,false,point.x>=10)
 	if point.x>=0 and point.x<30 and (not is_finite(ground) or absf(point.y-ground)<height_range(velocity.length()*3.6)):
 		# A probe just beyond a crest can already see the lower road.
 		# Honour a flagged contact on the previous deck before dropping.
@@ -975,7 +984,7 @@ func hill_rail(level: Level, prior: Vector3, at: Vector3, velocity: Vector3,
 	if not is_finite(ground):
 		return null
 	at.y = ground
-	return rail(level,prior,at,velocity,elapsed,mass,dt)
+	return rail(level,prior,at,velocity,elapsed,mass,dt,false,point.x==19)
 
 # At speed a jump may clear the marked deck before touchdown. The
 # Windows wall check still follows the rail on the road beyond it.

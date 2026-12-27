@@ -66,6 +66,9 @@ func key_name(index: int) -> String:
 
 func titles() -> Array:
 	var names: Array = prefs.art.words[section]
+	if section==GRAPHICS and prefs.values.resolution==Preferences.MONITOR:
+		# Distinguish the dynamic choice even on a 1920x1080 monitor.
+		return ["MONITOR"]+names.slice(1)
 	if section==GAME:
 		return names+(["RUNDEN","DEBUG"] if OS.is_debug_build() else ["RUNDEN"])
 	return names
@@ -142,7 +145,10 @@ func paint(zoom: float) -> void:
 		menu.plate(menu.images.front,Vector2.ZERO,Rect2(0,0,320,60))
 	menu.draw_texture_rect(texture,menu.SCREEN,false)
 	if section==CALIBRATE or section==SOUND:
-		var hint := "CD-Auswahl gespeichert · Keine CD-Wiedergabe"
+		var hint := "Keine lokalen MP3-Titel gefunden"
+		var music = menu.host.music
+		if music and not music.files.is_empty():
+			hint = "CD-Musik aus" if not prefs.values.cd else "CD-Titel %02d" % music.current
 		if section==CALIBRATE:
 			hint = "Gerät zentrieren und Enter drücken" if Input.get_connected_joypads().size()>owner else "Kein Gerät erkannt · Esc zurück"
 		var area := Rect2(305,605,670,52)
@@ -175,11 +181,17 @@ func adjust(step: int) -> void:
 		GRAPHICS:
 			var key: String = ["resolution","size","mipmap","perspective","marks","smoke"][row]
 			v[key] = posmod(v[key]+step,[Preferences.resolution_count(),4,2,2,2,2][row])
+			if row==0:
+				menu.update_resolution()
 		SOUND:
 			match row:
 				0: v.cd = 1-v.cd
 				1: v.volume = posmod(v.volume+step,11)
-				2: v.track = posmod(v.track+1+step,9)-1
+				2:
+					var tracks := [-1,0,2,3,4,5,6,7]
+					if menu.host.music and not menu.host.music.files.is_empty():
+						tracks = [-1,0]+menu.host.music.files.keys()
+					v.track = tracks[posmod(tracks.find(v.track)+step,tracks.size())]
 		PLAYER:
 			if row<1 or row>3:
 				return
@@ -219,6 +231,7 @@ func activate() -> void:
 			if row==0:
 				if selection==5:
 					prefs.reset(race)
+					menu.update_resolution()
 				else:
 					prefs.clear_ghosts(race)
 			back()

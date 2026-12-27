@@ -9,7 +9,23 @@ script = ExtResource("1")
 [node name="Interface" type="CanvasLayer" parent="."]
 layer = 5
 
-[node name="Menu" type="Control" parent="Interface"]
+[node name="Output" type="TextureRect" parent="Interface"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+
+[node name="MenuCanvas" type="SubViewport" parent="Interface"]
+disable_3d = true
+size = Vector2i(1280, 720)
+size_2d_override = Vector2i(1280, 720)
+size_2d_override_stretch = true
+gui_disable_input = true
+
+[node name="Menu" type="Control" parent="Interface/MenuCanvas"]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0

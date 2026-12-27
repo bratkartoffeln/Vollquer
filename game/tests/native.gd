@@ -192,12 +192,14 @@ func duel() -> void:
 				and motor.settings.y+motor.settings.w>0,"Gemeinsame Kamera mit laufendem Motor")
 			check(pair.players[1].fx.muted,"Zweite Ansicht bleibt stumm")
 		cross_line(pair,watched)
-		await split_ticks(5)
+		await split_ticks(228)
+		check(first.race.focus==watched,"Gemeinsame Kamera noch nach 1,9 Sekunden")
+		await split_ticks(17)
 		check(first.race.focus!=watched and first.race.focus>=2,"Nächster Fahrer")
 	for id in range(2,6):
 		if pair.field.finish_times[id]<0:
 			cross_line(pair,id)
-	await split_ticks(5)
+	await split_ticks(245)
 	check(first.race.focus<0,"Übersicht nach dem letzten Fahrer")
 	pair.queue_free()
 	await process_frame

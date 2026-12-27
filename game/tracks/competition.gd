@@ -75,7 +75,7 @@ var heat := [0,0,0,0,0,0]
 var totals: Array[int] = []
 var qualified := false
 var finish_grid := Transform3D.IDENTITY
-const FINISH_SECONDS := 120.0/36
+const FINISH_SECONDS := 2.0
 var result := ""
 var held_pose := Transform3D.IDENTITY
 var held_velocity := Vector3.ZERO
@@ -146,8 +146,15 @@ func pause_action(code: Key) -> int:
 		if pause_row==RESTART and not can_restart():
 			pause_row += delta
 	elif code in [KEY_LEFT,KEY_RIGHT] and pause_row==CD:
-		# No audio CD mounted. The Windows menu still accepts -1 and 0.
 		random_cd = code==KEY_LEFT
+		if host and host.preferences:
+			var choice := -1 if random_cd else 0
+			host.preferences.values.track = choice
+			if host.music:
+				host.music.configure(bool(host.preferences.values.cd),choice)
+			config.set_value("options","track",choice)
+			if config.save(save_path)!=OK:
+				push_warning("Titelwahl konnte nicht gespeichert werden")
 	elif code in [KEY_ESCAPE,KEY_P] or (code==KEY_ENTER and pause_row==RESUME):
 		return RESUME
 	elif code==KEY_8 or (code==KEY_R and can_restart()):
@@ -391,13 +398,15 @@ func complete_lap() -> void:
 		finish()
 
 func show_finish() -> bool:
-	if state!=RESULTS or finish_age>=FINISH_SECONDS:
+	if state!=RESULTS or finish_age>=FINISH_SECONDS-1e-8:
 		return false
 	var data = host.hud.panel.instruments
 	return data!=null and data.laurels!=null
 
 func rolling() -> bool:
-	return show_finish() and mode in [SINGLE,CUP,TRIAL] and (host.jump>=0 or not host.car.freeze)
+	# Switching cameras is independent of the braking distance.
+	return state==RESULTS and mode in [SINGLE,CUP,TRIAL] and not celebration() \
+			and (host.jump>=0 or not host.car.freeze)
 
 func results_view() -> bool:
 	if duel:
@@ -432,7 +441,14 @@ func moving_rivals() -> bool:
 	if mode not in [SINGLE,CUP] or field.racers.is_empty():
 		return false
 	var last_time := field.finish_times[field.order.back()]
-	return not cup_scored if last_time<0 else field.race_clock-last_time<FINISH_SECONDS
+	if last_time<0:
+		return not cup_scored
+	if field.race_clock-last_time<FINISH_SECONDS:
+		return true
+	for i in range(field.first_cpu,field.cars.size()):
+		if field.effects[i].flight.jump>=0 or absf(field.speed[i])+absf(field.lateral[i])>0.01:
+			return true
+	return false
 
 func next_racer() -> int:
 	if not field.racers.is_empty():
@@ -461,13 +477,16 @@ func _update_focus() -> void:
 	var target := next_racer()
 	if mode==CUP and not duel and target<0:
 		_score_cup()
-	if not results_view() or cup_scored:
+	if not results_view() or cup_page!=TIMES:
 		focus = -1
 		return
-	# Stay with this driver through overtakes. The board independently
-	# reveals every arrival, including several finishes in the same step.
-	if focus<0 or field.finish_times[focus]>=0:
-		focus = target
+	# The board and points update immediately. Hold the watched driver
+	# for two seconds even if another car crosses during that interval.
+	if focus>0:
+		var crossed := field.finish_times[focus]
+		if crossed<0 or field.race_clock-crossed<FINISH_SECONDS-1e-8:
+			return
+	focus = target
 
 func awarded() -> bool:
 	var place := duel_place if duel else field.order.find(0)+1
@@ -488,6 +507,8 @@ func finish() -> void:
 		host.fx.play_signal(2)
 	if not rolling():
 		host.car.freeze = true
+	else:
+		host.parade_distance = field.progress[0]
 	if mode!=PURSUIT:
 		field.finish_times[0] = time
 		if field.duel_field:

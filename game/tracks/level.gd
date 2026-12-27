@@ -21,6 +21,9 @@ var texture_frame := -1
 var points := PackedVector3Array()
 var angles := PackedFloat32Array()
 var lips := PackedVector3Array()
+# Side ramps outside the racing line have no pair of navigation gates.
+var ski_lip := Vector3.INF
+var ski_direction := Vector3.ZERO
 var landings := PackedVector3Array()
 var directions := PackedFloat32Array()
 var route := PackedVector3Array()
@@ -432,6 +435,7 @@ func flight_shapes(vertices: PackedVector3Array) -> bool:
 	if vertices.size()!=contact_ids.size()*3:
 		return false
 	var groups := {}
+	var ski_faces := PackedVector3Array()
 	for i in contact_ids.size():
 		var code := contact_ids[i]&255
 		var section := (contact_ids[i]>>8)-1
@@ -439,6 +443,8 @@ func flight_shapes(vertices: PackedVector3Array) -> bool:
 			return false
 		if code==0:
 			continue
+		if code==19:
+			ski_faces.append_array(vertices.slice(i*3,i*3+3))
 		if code>=10 and code<30:
 			code -= code%10
 		elif code not in [80,90,110,131]:
@@ -447,6 +453,17 @@ func flight_shapes(vertices: PackedVector3Array) -> bool:
 			groups[code] = PackedVector3Array()
 		groups[code].append_array(vertices.slice(i*3,i*3+3))
 	guardrails.bridge_edges(groups)
+	# The ski jump in Yodel Peaks is a type 8 side road. Find the
+	# exposed end of its upper snow strip, including in mirrored scenes.
+	for i in range(0,ski_faces.size(),3):
+		for j in 3:
+			var a := ski_faces[i+j]
+			var b := ski_faces[i+(j+1)%3]
+			if guardrails.open_above(a,b) and a!=b:
+				ski_lip = (a+b)*0.5
+				ski_direction = (b-a).cross(Vector3.UP).normalized()
+				if ski_direction.dot(ski_faces[i+(j+2)%3]-a)>0:
+					ski_direction = -ski_direction
 	for code in groups:
 		var layer := DECK if code<30 else ROCK if code<100 else CROSSING
 		var body := Circuit.collision(self,"Flight_%d" % code,groups[code],layer,true)

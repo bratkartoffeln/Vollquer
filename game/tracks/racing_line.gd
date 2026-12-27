@@ -308,6 +308,15 @@ func pose(d: float, lane: float, mask := 0) -> Transform3D:
 	var axes := Basis.looking_at(direction(d,mask))
 	return Transform3D(axes,at(d,mask)+axes.x*lane)
 
+# Both human seats and the field steer along the next stretch of road
+# after the finish. Keep the lookahead short enough to follow the bend.
+func run_out_steer(pose_now: Transform3D, progress: float, mask: int, speed: float, spin: float) -> float:
+	var ahead := move(progress,clampf(speed*0.52,7,23),mask)
+	var offset := (at(ahead,mask)-pose_now.origin).slide(Vector3.UP)
+	var nose := -pose_now.basis.z.slide(Vector3.UP).normalized()
+	var angle := nose.signed_angle_to(offset,Vector3.UP)
+	return clampf(-angle*2.7+spin*0.22,-1,1)
+
 func project(point: Vector3, previous: float) -> float:
 	var best := INF
 	var progress := previous
