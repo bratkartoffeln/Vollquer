@@ -25,6 +25,77 @@ const CROSSING := [
 		target=Vector3(-97.575380,6.290143,34.444846), slope=Vector2(-0.24072770,-0.00922534)}
 ]
 
+# Moosejaw Falls. Drive continuously from a supported point, including
+# the change of steering command, without resetting suspension or pose.
+const HILLS := [
+	{slot=3, section=57, at=Vector3(-155.068610,-4.264551,-9.794103), yaw=4.23039556,
+		v=Vector3(45.413811,0,23.758204), prior=51.266008, spin=0.649334, lock=-0.03882353,
+		pull=1.0997, grade=Vector2(-0.193728,-0.046732), steering=-11.772, throttle=0.87,
+		heights={2:-4.142016,4:-4.031381,8:-3.860511,13:-3.741423,17:-3.721752,19:-3.737117}},
+	{slot=5, section=77, at=Vector3(19.316904,5.733657,98.100032), yaw=2.57708063,
+		v=Vector3(-28.947778,0,45.712651), prior=54.091643, spin=-0.359319, lock=0.0375,
+		pull=3.4894, grade=Vector2(-0.236659,0.065504), steering=10.685, throttle=0.74,
+		heights={2:5.930131,4:6.128072,10:6.621094,14:6.865775,22:7.153538,27:7.196890}}
+]
+
+func driven_crests(mirror: bool) -> void:
+	var axis := -1.0 if mirror else 1.0
+	for row: Dictionary in HILLS:
+		var field := start_rival(row,axis,row.section)
+		var i: int = row.slot
+		var driver := field.effects[i].driver
+		var flight := field.effects[i].flight
+		driver.throttle = row.throttle
+		driver.steering = row.steering*axis
+		var worst := 0.0
+		for tick in range(1,22 if i==3 else 28):
+			if tick==10 and i==3:
+				driver.steering = -6.6988*axis
+			if tick==12 and i==5:
+				driver.steering = 2.514*axis
+			if tick==24 and i==5:
+				driver.steering = 3.8062*axis
+			field.advance(Field.STEP,drive.level,drive.car,2,false)
+			if tick in row.heights:
+				var delta: float = field.cars[i].position.y-row.heights[tick]
+				worst = maxf(worst,absf(delta))
+				check(flight.jump<0,"Kein vorzeitiger Flug auf der Kuppe")
+		print("Kuppe ",row.section," | Spiegel ",mirror," | Höhenfehler ",worst," | Flug ",flight.jump)
+		check(worst<0.001,"Höhenverlauf der kanadischen Kuppe")
+		if i==3:
+			check(flight.jump==Flight.CREST and flight.tyre_compact,"Absprung beim Wechsel auf die untere Straße")
+		else:
+			check(flight.codes[0]==10 and absf(flight.hill_lift()-0.461187)<0.002,
+					"Federung auf der Brücke ohne Absprung")
+
+func start_rival(row: Dictionary, axis: float, section: int) -> Field:
+	var flip := Vector3(axis,1,1)
+	var field := Field.new()
+	field.setup(drive.level,drive.fleet,5,false,2)
+	var i: int = row.slot
+	field.order.assign([i])
+	var effect := field.effects[i]
+	var node := field.cars[i]
+	var point: Vector3 = row.at*flip
+	var velocity: Vector3 = row.v*flip
+	node.transform = Transform3D(Basis(Vector3.UP,row.yaw*axis),point)
+	field.progress[i] = field.line.project(point.slide(Vector3.UP),field.line.lengths[section-1])
+	var pose := field._road_pose(i)
+	var along := -pose.basis.z.slide(Vector3.UP).normalized()
+	field.lane[i] = (point-pose.origin).dot(pose.basis.x)
+	field.speed[i] = along.dot(velocity)
+	field.lateral[i] = pose.basis.x.dot(velocity)*field.motion_scale
+	field.bodies[i].spin = row.spin*axis
+	effect.yaw_offset = along.signed_angle_to(-node.basis.z,Vector3.UP)
+	effect.flight.steering_slot = section
+	effect.flight.next_footprint_kmh = row.prior*3.6
+	var motor := effect.driver.motor
+	motor.grade = row.grade*Vector2(1,axis)
+	motor.lock_angle = row.lock*axis
+	motor.pull = row.pull
+	effect.driver.throttle = 1.0
+	return field
+
 func crossing_entry(mirror: bool) -> void:
 	var axis := -1.0 if mirror else 1.0
 	var flip := Vector3(axis,1,1)
@@ -32,30 +103,11 @@ func crossing_entry(mirror: bool) -> void:
 		# Only slot three has a laterally symmetric footprint.
 		if mirror and row.slot!=3:
 			continue
-		var field := Field.new()
-		field.setup(drive.level,drive.fleet,5,false,2)
+		var field := start_rival(row,axis,104)
 		var i: int = row.slot
-		field.order.assign([i])
 		var effect := field.effects[i]
 		var node := field.cars[i]
-		var point: Vector3 = row.at*flip
-		var velocity: Vector3 = row.v*flip
-		node.transform = Transform3D(Basis(Vector3.UP,row.yaw*axis),point)
-		field.progress[i] = field.line.project(point.slide(Vector3.UP),field.line.lengths[103])
-		var pose := field._road_pose(i)
-		var along := -pose.basis.z.slide(Vector3.UP).normalized()
-		field.lane[i] = (point-pose.origin).dot(pose.basis.x)
-		field.speed[i] = along.dot(velocity)
-		field.lateral[i] = pose.basis.x.dot(velocity)*field.motion_scale
-		field.bodies[i].spin = row.spin*axis
-		effect.yaw_offset = along.signed_angle_to(-node.basis.z,Vector3.UP)
-		effect.flight.steering_slot = 104
-		effect.flight.next_footprint_kmh = row.prior*3.6
 		var motor := effect.driver.motor
-		motor.grade = row.grade*Vector2(1,axis)
-		motor.lock_angle = row.lock*axis
-		motor.pull = row.pull
-		effect.driver.throttle = 1.0
 		field.advance(2*Field.STEP,drive.level,drive.car,2,false)
 		var delta: Vector3 = node.position-row.target*flip
 		var slope: Vector2 = row.slope*Vector2(1,axis)
@@ -482,6 +534,17 @@ func drifting_launch(field: Field, road: Line.Road, j: int, start: float) -> voi
 # under the overpass in Canada. Rates are positive down, in map units.
 func measured_crest() -> void:
 	var sensor := Flight.new()
+	sensor.elevations = PackedFloat64Array([7,7,1,1])
+	sensor.codes = PackedInt32Array([10,11,20,21])
+	check(is_nan(sensor.hill_mean()),"Brücke und untere Straße getrennt halten")
+	sensor.hill_step(0,190)
+	sensor.hill_step(0.1,190)
+	sensor.hill_step(0.1,190,true)
+	check(absf(sensor.hill_lift()-(0.1-Flight.GRAVITY*Flight.UNIT))<0.00001,
+			"Kleinere Messfläche erhält die Aufwärtsbewegung")
+	sensor.hill_step(0.3,190,true)
+	check(sensor.hill_rate==0 and sensor.hill_lift()==0,"Kein Impuls durch den Wechsel der Messfläche")
+	sensor.reset_hill()
 	check(not sensor.hill_step(0,190),"Erster Bodenkontakt")
 	check(not sensor.hill_step(-2,190),"Kein Absprung beim Ebenenwechsel")
 	check(not sensor.hill_step(NAN,190) and not sensor.hill_step(0,190),"Keine Höhe aus einer Lücke")
@@ -677,6 +740,7 @@ func run() -> void:
 			for i in range(2,6):
 				field.cars[i].hide()
 			if track==0:
+				driven_crests(mirror)
 				crossing_entry(mirror)
 				crossing_commands(mirror)
 				rebound_contacts(mirror)

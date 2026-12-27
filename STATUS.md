@@ -248,6 +248,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.133 · Anfahrt zur Sprungschanze](reports/0.0.133/README.md) korrigiert die Neigung und Höhe der Gegner auf den Rampen. Der neue Fahrtest vergleicht drei Anfahrten in Kanada und verfolgt einen Wagen vom Rampenanfang bis über die querende Straße.
 
+[0.0.134 · Kuppen und Brücken](reports/0.0.134/README.md) prüft 20 kanadische Fahrabschnitte mit fünf Gegnern. Die neun aufgezeichneten Übergänge in den freien Flug werden im jeweiligen Messintervall erkannt. Zwei zusätzliche Fahrversuche prüfen die Höhe ohne zwischenzeitliche Positionskorrekturen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

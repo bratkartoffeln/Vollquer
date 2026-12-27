@@ -361,7 +361,7 @@ func _lane_axes(i: int) -> Basis:
 		return _road_pose(i).basis
 	return cars[i].basis.orthonormalized().rotated(Vector3.UP,-effects[i].yaw_offset)
 
-func _run_up(i: int, level: Level, prior: Vector3, dt: float) -> void:
+func _run_up(i: int, level: Level, prior: Vector3, dt: float, road_height := NAN) -> void:
 	var local := fposmod(progress[i],line.length)
 	var mask := effects[i].mask
 	var flight := effects[i].flight
@@ -388,7 +388,15 @@ func _run_up(i: int, level: Level, prior: Vector3, dt: float) -> void:
 		var heading := atan2(node.basis.z.x,node.basis.z.z)
 		var spin := bodies[i].spin
 		var kmh := absf(planar.dot(-node.basis.z.slide(Vector3.UP).normalized()))*3.6
-		if flight.crest(prior,node.position,heading-spin*dt,heading,kmh,dt):
+		var lifted: bool
+		if dt==STEP and flight.previous_road.is_equal_approx(prior) and is_finite(flight.rail_kmh):
+			# The original integrates height after motion (0x42286b)
+			# against the same four samples taken before it (0x4226c6).
+			lifted = flight.hill_step(road_height,flight.rail_kmh,flight.hill_compact!=flight.tyre_compact)
+			flight.hill_compact = flight.tyre_compact
+		else:
+			lifted = flight.crest(prior,node.position,heading-spin*dt,heading,kmh,dt)
+		if lifted:
 			node.position.y = flight.hill_y
 			var grade := driver.motor.grade
 			flight.launch(flight.CREST,node,planar,flight.hill_rate,heading,grade.x,grade.y,spin)
@@ -706,7 +714,7 @@ func _move_ground(i: int, dt: float, level: Level) -> void:
 		node.rotate_y(actual.signed_angle_to(facing,Vector3.UP)+body.spin*dt)
 	effect.flight.settle(node,dt,prior.y)
 	if effect.spring_time<0:
-		_run_up(i,level,prior,dt)
+		_run_up(i,level,prior,dt,height)
 	body.down = (prior.y-node.position.y)/dt
 
 func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
