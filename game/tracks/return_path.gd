@@ -20,6 +20,7 @@ var snow_burst := false
 const SNOW_CUE := 61.0/36-1e-8
 var elapsed := 0.0
 var released := false
+var landing_tick: int
 var origin: Transform3D
 var road: Transform3D
 var top: Vector3
@@ -32,8 +33,28 @@ func _init(from: Transform3D, pose: Transform3D, index: int, center_y: float, cu
 	road = pose
 	target = index
 	top = Vector3(pose.origin.x,center_y+RISE,pose.origin.z)
+	landing_tick = _contact_tick(center_y,road.origin.y)
 	approach = top
 	samples = curve
+
+# Restore integer map heights lost in the float32 world conversion.
+# Keep fractional road heights on slopes.
+static func _height(y: float) -> float:
+	var units := y/Flight.UNIT
+	return roundf(units) if absf(units-roundf(units))<0.0001 else units
+
+# 0x423a9e stores speed and height separately on every step. At
+# exactly 245 units the last rounding bit decides between 49 and 50.
+static func _contact_tick(center_y: float, road_y: float) -> int:
+	var y := _height(center_y)+250
+	var floor_y := _height(road_y)+5
+	var down := 0.0
+	var tick := 0
+	while y>=floor_y:
+		down += Flight.GRAVITY
+		y -= down
+		tick += 1
+	return maxi(1,tick)
 
 # Windows effect 10 uses a single 80-step clock for the ride and
 # recovery. X/Z follow the slide, but 0x4327bf reads the initial Y.
@@ -107,4 +128,9 @@ func advance(dt: float, occupied: bool) -> bool:
 	return before<cue and elapsed>=cue
 
 func landed() -> bool:
-	return released and top.y-Flight.fall(0,(elapsed-DURATION)/Flight.STEP)<=road.origin.y
+	return released and elapsed>=DURATION+landing_tick*Flight.STEP-1e-8
+
+# Windows 0x4362eb marks the reset car airborne. Its first impact
+# uses the same rebound as a jump (0x423b13).
+func touchdown(flight: Flight, y: float) -> void:
+	flight.touchdown(y,Flight.GRAVITY*landing_tick)

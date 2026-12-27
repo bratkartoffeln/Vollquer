@@ -429,6 +429,7 @@ func restore(after_crash := false) -> void:
 	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	var point := level.points[safe]
 	var yaw := level.angles[safe]
+	var landing := returning if after_crash and returning and returning.landed() else null
 	if after_crash:
 		var path := returning if returning else _return_path()
 		point = path.road.origin
@@ -439,7 +440,10 @@ func restore(after_crash := false) -> void:
 	restored_at = point
 	car.freeze = false
 	car.show()
-	car.reset_at(point+Vector3.UP*(car.height+0.16),0,yaw)
+	var clearance := 0.0 if landing else 0.16
+	car.reset_at(point+Vector3.UP*(car.height+clearance),0,yaw)
+	if landing and car.handling:
+		landing.touchdown(car.flight,car.position.y)
 	_flat_model()
 	car.reset_physics_interpolation()
 	car.systems.shield_until = car.systems.tick+120
