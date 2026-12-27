@@ -1503,7 +1503,7 @@ func _collide(car: Car, player_flight := Vector3.INF, dt := RivalFlight.RAIL_STE
 			if body.active and car.handling:
 				var yaw := atan2(node.basis.z.x,node.basis.z.z)
 				var hit := effects[i].flight.ground_rail(course,effects[i].before_tick,node.position,yaw,
-						body.velocity,body.spin,effects[i].measured_speed,dt)
+						body.velocity,body.spin,effects[i].measured_speed,dt,effects[i].spring_time)
 				if hit:
 					body.pose.origin -= hit.normal*Contact.SEPARATION
 					body.velocity = hit.velocity

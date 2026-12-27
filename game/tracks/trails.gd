@@ -168,6 +168,9 @@ static func warning_frame(tick: int, index: int) -> int:
 		return -1
 	return 0 if phase==0 else (2 if phase==5 else 1)
 
+static func warning_point(cone: Level.Moving) -> Vector3:
+	return cone.get_global_transform_interpolated().origin+Vector3.UP*(20*Level.SurfaceGrid.Y)
+
 static func spark_masks() -> Image:
 	if Level.native():
 		return load("res://assets/sparks.res") if ResourceLoader.exists("res://assets/sparks.res") else null
@@ -613,7 +616,7 @@ func _atmosphere() -> void:
 			var frame := warning_frame(weather.frame,i)
 			var cone := cones[i]
 			if frame>=0 and cone.is_visible_in_tree():
-				var at := cone.get_global_transform_interpolated().origin+Vector3.UP*(20*Level.SurfaceGrid.Y)
+				var at := warning_point(cone)
 				composite.effect(terrain*at,400,SpriteBatch.WARNING+frame,true)
 	for puff in weather.mist.clouds:
 		if not puff.visible(show_smoke):

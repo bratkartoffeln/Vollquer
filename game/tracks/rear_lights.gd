@@ -1,4 +1,7 @@
 extends RefCounted
+const Level = preload("level.gd")
+const CanadaLights = preload("canada_lights.gd")
+const Trails = preload("trails.gd")
 ## Eigen only. Lens centres and half sizes in shell space, measured at
 ## 80 pixels per Godot unit. The last two values centre the pair and
 ## exclude the front and sides of the car from the projection.
@@ -101,6 +104,7 @@ func _glow(mode: int) -> ShaderMaterial:
 	if not glows.has(mode):
 		var paint := ShaderMaterial.new()
 		paint.shader = preload("rear_glow.gdshader")
+		paint.set_shader_parameter("night",night)
 		var colour := Vector3(0.75,0.88,1) if mode==REVERSE else Vector3(1,0.045,0.012)
 		paint.set_shader_parameter("colour",Vector3(1,0.94,0.76) if mode==HEADLIGHT else colour)
 		paint.set_shader_parameter("diameter",[1.16 if night else 0.87,1.42,1.02,1.31][mode])
@@ -150,7 +154,8 @@ func _headlights(shell: MeshInstance3D, pair: Node3D, model: int) -> void:
 
 # The road is unshaded. Supply each viewport with its own visible
 # light sources in the same height space as the rendered scenery.
-func project(paint: ShaderMaterial) -> void:
+func project(paint: ShaderMaterial, level: Level = null, view := Transform3D.IDENTITY,
+		canada: CanadaLights = null, trails: Trails = null, tick := 0) -> void:
 	var fronts := PackedVector4Array()
 	var beacons := PackedVector4Array()
 	var lamps := PackedVector4Array()
@@ -174,20 +179,24 @@ func project(paint: ShaderMaterial) -> void:
 			beacons.append(Vector4(point.x,point.y,point.z,-pulse if frame<4 else pulse))
 		var a: Vector3 = pair.get_child(0).position
 		var b: Vector3 = pair.get_child(1).position
+		if night and level:
+			pose = _road_pose(pose,level,view)
 		var p := pose*((a+b)*0.5)
 		if night:
 			var left: Vector3 = pair.get_child(4).position
 			var right: Vector3 = pair.get_child(5).position
 			var front := pose*((left+right)*0.5)
-			fronts.append(Vector4(front.x,front.y,front.z,absf(left.x-right.x)*0.5))
+			fronts.append(Vector4(front.x,front.y,front.z,absf(left.x-right.x)*0.5*pose.basis.x.length()))
 		var axis := pose.basis.z.normalized()
 		var state: int = pair.get_meta("state")
-		lamps.append(Vector4(p.x,p.y,p.z,absf(a.x-b.x)*0.5))
+		lamps.append(Vector4(p.x,p.y,p.z,absf(a.x-b.x)*0.5*(pose.basis.x.length() if night else 1.0)))
 		var tail := 0.59 if night else 0.24
 		axes.append(Vector4(axis.x,axis.z,1.05 if state&BRAKE else tail,1.25 if state&REVERSE else 0.0))
+	if canada and night:
+		canada.project(level,view,trails,tick,fronts,lamps,axes)
 	paint.set_shader_parameter("night",night)
 	if not fronts.is_empty():
-		fronts.resize(6)
+		fronts.resize(8)
 		paint.set_shader_parameter("headlights",fronts)
 	paint.set_shader_parameter("beacon_count",beacons.size())
 	if beacons.size():
@@ -195,8 +204,27 @@ func project(paint: ShaderMaterial) -> void:
 		paint.set_shader_parameter("beacon_lights",beacons)
 	paint.set_shader_parameter("rear_count",lamps.size())
 	if lamps.size():
-		lamps.resize(6)
-		axes.resize(6)
+		lamps.resize(8)
+		axes.resize(8)
 		paint.set_shader_parameter("rear_lamps",lamps)
 		paint.set_shader_parameter("rear_axes",axes)
 		paint.set_shader_parameter("rear_intensity",1.0 if night else 0.24)
+
+# Only the road pools follow the deck. The luminous lenses stay on the
+# animated shell. Pitch can rotate the longitudinal axis through vertical
+# and back, so use the axle to preserve heading throughout a somersault.
+func _road_pose(pose: Transform3D, level: Level, view: Transform3D) -> Transform3D:
+	var tilted := pose.basis.y.normalized().y<0.85
+	var ground := INF
+	if level.surface_grid:
+		var point := view.affine_inverse()*pose.origin
+		var hit := level.surface_grid.contact(point,level.reflected,true)
+		if hit.x>=0 and hit.x<40 and hit.y<=point.y+1:
+			ground = view.basis.y.y*hit.y+view.origin.y
+	if tilted or pose.origin.y-ground>1.45:
+		var right := pose.basis.x.slide(Vector3.UP).normalized()
+		if right!=Vector3.ZERO:
+			pose.basis = Basis(right,Vector3.UP,right.cross(Vector3.UP)).scaled_local(pose.basis.get_scale())
+		if is_finite(ground):
+			pose.origin.y = ground+0.7
+	return pose

@@ -6,6 +6,8 @@ const Preferences = preload("../classic/preferences.gd")
 var preferences: Preferences
 const RearLights = preload("rear_lights.gd")
 var rear_lights: RearLights
+const CanadaLights = preload("canada_lights.gd")
+var canada_lights: CanadaLights
 var variants := preload("../classic/variants.gd").new()
 const Music = preload("../classic/music.gd")
 var music: Music
@@ -264,6 +266,11 @@ func choose(i: int, mirror := false) -> bool:
 	weather.child_entered_tree.connect(Preferences.route_sfx)
 	weather.precipitation.child_entered_tree.connect(Preferences.route_sfx)
 	weather.setup(level,index,variants.extras.weather if variants.extras else "original")
+	canada_lights = null
+	if rear_lights and rear_lights.night and Level.FILES[i]=="canada":
+		canada_lights = CanadaLights.new()
+		level.add_child(canada_lights)
+		canada_lights.setup(level)
 	# A solo race advances the atmosphere once. Split-screen uses two
 	# synchronized copies and must not consume the same draws twice.
 	if seat==0:
@@ -1076,7 +1083,7 @@ func _rail(dt: float) -> void:
 			rate = lerpf(spin,car.before_spin.y,late/dt)
 	else:
 		late = 0.0
-	var hit := car.flight.guardrail(level,prior,road,yaw,car.mass,incoming,rate,dt,acceleration)
+	var hit := car.flight.guardrail(level,prior,road,yaw,car.mass,incoming,rate,dt,acceleration,car.spring_time)
 	if hit:
 		if late>0 and car.boundary_motion.is_finite():
 			car.resume_after_rail(hit.velocity,hit.spin,late)
@@ -1547,7 +1554,7 @@ func course_tint() -> Color:
 	return storm
 
 func rear_state() -> int:
-	if not rear_lights or not car.visible or returning or snow or flipping or inspect_car \
+	if not rear_lights or not car.visible or returning or snow or (flipping and not rear_lights.night) or inspect_car \
 			or race.state==Competition.MENU or (race.state==Competition.GRID and not rear_lights.night):
 		return RearLights.OFF
 	return rear_lights.player(car.reversing)
@@ -1651,12 +1658,12 @@ func _process(dt: float) -> void:
 						race.field.display_motor(i),fraction,race.field.display_lift(i,fraction),dt)
 			if is_instance_valid(race.ghost):
 				camera.vehicle(race.ghost,Vector3.INF,level)
-		if rear_lights:
-			rear_lights.project(level.paint)
 		level.paint.set_shader_parameter("cutaway",(model<3 or classic_cutaway) and not snow and not returning)
 		level.paint.set_shader_parameter("driver",pose.origin)
 		level.paint.set_shader_parameter("overview",overview)
 		level.update_layers()
+		if rear_lights:
+			rear_lights.project(level.paint,level,view,canada_lights,trails,weather.frame)
 		var shared_audio := seat==1 and not race.duel_overview
 		# RESULTS starts on the line, while the camera still follows our car.
 		var watching := race.focus>0

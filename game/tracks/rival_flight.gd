@@ -181,9 +181,9 @@ func on_rebound() -> bool:
 	return grid!=null and bounce_time>=0
 
 func ground_rail(level: Level, prior: Vector3, at: Vector3, heading: float, motion: Vector3,
-		angular: float, forward: float, dt: float) -> Impact:
+		angular: float, forward: float, dt: float, spring_time := -1.0) -> Impact:
 	if not on_rebound():
-		return guardrail(level,prior,at,heading,mass,motion,angular,dt)
+		return guardrail(level,prior,at,heading,mass,motion,angular,dt,Vector3.ZERO,spring_time)
 	# Like the landing itself, the rebound uses the flag from the
 	# footprint before travel and the position after travel (0x422ce9).
 	var kmh := rail_kmh if is_finite(rail_kmh) else absf(forward)*3.6

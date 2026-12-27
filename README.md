@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.210 · [Aufsprung am Streckenrand und Nachtverkehr](reports/0.0.210/README.md)** – Classic und Eigen prüfen die Leitplanke beim Aufrichten auf Fahrbahnhöhe. In Eigen bleiben die Nachtlichter bei Sprüngen und Saltos an. In Kanada beleuchten auch Zug, Traktor, Blinkhütchen und Schrankenzeichen die Umgebung.
+
 **0.0.209 · [Tag und Nacht in Eigen](reports/0.0.209/README.md)** – Die Kartenauswahl speichert die Tageszeit pro Strecke. Nachts leuchten die Scheinwerfer aller elf Wagen. Tokio ist auch bei Tag befahrbar.
 
 **0.0.208 · [Fahrzeugbeleuchtung in Eigen](reports/0.0.208/README.md)** – Rückleuchten, Bremslichter, Rückfahrlicht und das Polizeiblaulicht beleuchten die Umgebung. Nachts ist der Lichtschein stärker.

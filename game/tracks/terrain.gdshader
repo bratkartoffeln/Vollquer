@@ -14,12 +14,14 @@ uniform vec2 elevation = vec2(1.0,0.0);
 uniform vec3 driver;
 uniform bool night = false;
 uniform bool tokyo = false;
-uniform vec4 headlights[6];
+uniform vec4 headlights[8];
+uniform int warning_count = 0;
+uniform vec4 warnings[12];
 uniform int beacon_count = 0;
 uniform vec4 beacon_lights[6];
 uniform int rear_count = 0;
-uniform vec4 rear_lamps[6];
-uniform vec4 rear_axes[6];
+uniform vec4 rear_lamps[8];
+uniform vec4 rear_axes[8];
 uniform float rear_intensity;
 uniform int shadow_count = 0;
 uniform vec4 shadow_axes[6];
@@ -161,6 +163,16 @@ void fragment() {
 			}
 			vec3 lit = vec3(1.0,0.955,0.84) * (road*0.74+0.32);
 			texel.rgb = mix(ambient,max(ambient,lit),illumination);
+			for (int i=0; i<warning_count; i++) {
+				vec4 lamp = warnings[i];
+				vec3 delta = world-lamp.xyz;
+				bool signal_red = lamp.w < 0.0;
+				// The crossing signals are high above the road.
+				delta.y *= signal_red ? 0.36 : 1.0;
+				float fade = max(0.0,1.0-dot(delta,delta)/(signal_red ? 25.0 : 12.25));
+				vec3 tint = signal_red ? vec3(1.0,0.023,0.01) : vec3(1.0,0.48,0.035);
+				texel.rgb += tint*abs(lamp.w)*fade*fade*(0.5+0.5*texel.rgb);
+			}
 		}
 		for (int i=0; i<beacon_count; i++) {
 			vec4 beacon = beacon_lights[i];
