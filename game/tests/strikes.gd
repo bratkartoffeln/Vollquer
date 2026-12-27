@@ -203,6 +203,24 @@ func gust_route() -> void:
 			pool.advance(pool.STEP,smoke)
 		check(emitted==126 and mist.random.seed==1093809726,"Gleiche Folge über den ganzen Umlauf")
 
+func gust_contacts(funnel: Drive.Moving, sign_x: int) -> void:
+	# 0x428813 follows the POS origin, even when the visible mesh turns.
+	# Two points on opposite sides distinguish this from a rotating plate.
+	for tick in [1,48,319,601,1201]:
+		funnel.move(tick/36.0,0)
+		var center := funnel.position-Vector3.UP*(5*0.021)
+		check(funnel._traffic(center-Vector3.RIGHT*(sign_x*120*0.045)),
+			"Sturm trifft außerhalb der Markierung bei Schritt %d" % tick)
+		check(not funnel._traffic(center+Vector3.RIGHT*(sign_x*100*0.045)),
+			"Freiraum neben dem Sturm bei Schritt %d" % tick)
+		check(funnel._traffic(center+Vector3.BACK*(120*0.045)),
+			"Sturm folgt der Position bei Schritt %d" % tick)
+	for y in [-475,0,129]:
+		for offset in [-50.01,-50.0,-49.99,0.0,49.99,50.0,50.01]:
+			check(Drive.Moving._near_road((y+offset)*0.021,y*0.021)==(absf(offset)<50),
+				"Höhengrenze des Wirbelsturms bei %s" % offset)
+	funnel.move(0,0)
+
 func gust_race(mirror: bool) -> void:
 	drive.race.track = 1
 	drive.race.skill = 3 if mirror else 0
@@ -214,6 +232,7 @@ func gust_race(mirror: bool) -> void:
 	var funnel := drive.level.actors.filter(func(a): return a.kind==302)[0] as Drive.Moving
 	var car := drive.car
 	var sign_x := -1 if mirror else 1
+	gust_contacts(funnel,sign_x)
 	var incoming := Vector3(2*sign_x,0,-15)
 	car.linear_velocity = incoming
 	car.angular_velocity = Vector3.UP*0.25

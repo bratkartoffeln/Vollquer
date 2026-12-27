@@ -122,9 +122,9 @@ func _body(uv: PackedVector2Array) -> void:
 # Prepare before the renderer separates the model into draw lists.
 func prepare_contacts(course: int, centres: bool) -> void:
 	original_centres = centres
-	if kind!=300:
+	if kind not in [300,302]:
 		return
-	rolling_rock = course==5
+	rolling_rock = kind==300 and course==5
 	if rolling_rock:
 		# The two Cape Thor boulders rotate around their POS origin.
 		# Average the three diameters in the model's uniform units.
@@ -133,16 +133,16 @@ func prepare_contacts(course: int, centres: bool) -> void:
 	if triangles.is_empty() and has_node("Model"):
 		var arrays := $Model.mesh.surface_get_arrays(0) as Array
 		triangles = arrays[Mesh.ARRAY_VERTEX]
-		if contact_enabled and marked.is_empty():
+		if kind==300 and contact_enabled and marked.is_empty():
 			_body(arrays[Mesh.ARRAY_TEX_UV])
 	if not marked.is_empty():
 		# The centre test traverses the whole MSH, including unmarked
-		# aircraft faces. Keep the marked subset for the edge test.
+		# aircraft and funnel faces. Keep the marked subset for the edge test.
 		body_faces = marked
 		for vertex in triangles:
 			bounds = bounds.expand(vertex)
 		return
-	if course!=0 or triangles.size()!=118*3 or contact_enabled:
+	if kind!=300 or course!=0 or triangles.size()!=118*3 or contact_enabled:
 		return
 	# The Canadian tractor has a type-80 plate instead of type-300
 	# faces. Keep it out of the visible body and edge test.
@@ -435,15 +435,22 @@ func _projected(pose: Transform3D, box: AABB, faces: PackedVector3Array) -> bool
 func _funnel(pose: Transform3D, box: AABB) -> bool:
 	var point := pose.origin
 	if original_centres:
-		if not _traffic(point,marked):
+		if not _traffic(point):
 			return false
 	elif not _projected(pose,box,marked):
 		return false
 	# 0x4262a4 also requires a body within 50 height units of the road.
-	var body := point+Vector3.UP*(5*0.021)
-	var reach := Vector3.UP*(50*0.021)
+	var body := point+Vector3.UP*(5*Grid.Y)
+	var reach := Vector3.UP*(50*Grid.Y)
 	var ray := PhysicsRayQueryParameters3D.create(body+reach,body-reach,1)
-	return not get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+	var road := get_world_3d().direct_space_state.intersect_ray(ray)
+	if road.is_empty():
+		return false
+	var surface: Vector3 = road.position
+	return not original_centres or _near_road(body.y,surface.y)
+
+static func _near_road(body_y: float, surface_y: float) -> bool:
+	return absf(_map_unit((body_y-surface_y)/Grid.Y))<50
 
 # Restore integer map coordinates after the single-precision world
 # transform, before truncating a height or flooring a horizontal offset.
@@ -453,7 +460,7 @@ static func _map_unit(value: float) -> float:
 
 # Windows 0x4288b5..0x4289d8 tests the centre against the X/Z
 # projection. Use the same half-open Z range and truncated intersection.
-func _traffic(point: Vector3, faces: PackedVector3Array) -> bool:
+func _traffic(point: Vector3) -> bool:
 	var obstacle := probe_pose if probing else transform
 	var height := point.y/Grid.Y+5
 	if rolling_rock:
@@ -466,11 +473,16 @@ func _traffic(point: Vector3, faces: PackedVector3Array) -> bool:
 		return distance<30 and not is_equal_approx(distance,30.0)
 	if absi(int(_map_unit(height))-roundi(obstacle.origin.y/Grid.Y))>=190:
 		return false
-	var local := obstacle.affine_inverse()*point
+	# 0x428813 reads the translated origin, ignoring POS angles even
+	# while the funnel spins. Restore the original X on mirrored tracks.
+	var local := point-obstacle.origin
+	if mirror:
+		local.x = -local.x
 	if local.x<bounds.position.x-Grid.XZ or local.x>bounds.end.x+Grid.XZ \
 			or local.z<bounds.position.z-Grid.XZ or local.z>bounds.end.z+Grid.XZ:
 		return false
 	if footprint.is_empty():
+		var faces := marked if triangles.is_empty() else triangles
 		for v in faces:
 			footprint.append(Vector2(roundf(v.x/Grid.XZ),roundf(v.z/Grid.XZ)))
 	var x := floori(_map_unit(local.x/Grid.XZ))
@@ -499,7 +511,7 @@ func touches(pose: Transform3D, box: AABB) -> bool:
 	var faces := triangles if marked.is_empty() else marked
 	if kind==300:
 		if original_centres:
-			return _traffic(pose.origin,triangles if not triangles.is_empty() else faces)
+			return _traffic(pose.origin)
 		if rolling_rock:
 			# Test the whole rising or falling ball against the oriented
 			# vehicle, including the roof, in the same units as the models.
