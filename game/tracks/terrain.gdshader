@@ -275,10 +275,18 @@ void fragment() {
 				float d = abs(dot(tower_delta.xz,island_axis));
 				float cross_beam = dot(tower_delta.xz,vec2(-island_axis.y,island_axis.x));
 				float width = 0.9+0.14*min(d,65.0)+0.035*d;
-				float edge = 1.0-smoothstep(0.25,1.0,abs(cross_beam)/width);
-				float vertical = 1.0-smoothstep(0.8,4.0+0.85*min(d,65.0)+0.14*d,abs(tower_delta.y));
-				float beam = edge*vertical/(1.0+0.003*d);
-				texel.rgb += vec3(1.0,0.91,0.65)*(0.48+0.64*road)*beam*incidence(face,tower_delta);
+				// Match the two horizontal shafts in lighthouse.gdshader.
+				// A taller footprint projects a second cone down the cliff.
+				vec2 offset_from_axis = vec2(cross_beam,tower_delta.y);
+				float falloff = 1.0-smoothstep(0.01,1.0,dot(offset_from_axis,offset_from_axis)/(width*width));
+				float beam = falloff*smoothstep(1.3,2.1,d)/(1.0+0.003*d);
+				// Tile 58 also covers other buildings. Only the seven roof
+				// faces directly above the lenses block their own light.
+				bool tower_roof = !vehicle && dot(tower_delta.xz,tower_delta.xz)<16.0
+						&& ivec2(floor(UV*16.0))==ivec2(10,3);
+				if (!tower_roof) {
+					texel.rgb += vec3(1.0,0.91,0.65)*(0.48+0.64*road)*beam*incidence(face,tower_delta);
+				}
 				if (distance(world,pad_lamps[0].xyz)<13.0) {
 					for (int i=0; i<8; i++) {
 						vec3 offset = world-pad_lamps[i].xyz;
