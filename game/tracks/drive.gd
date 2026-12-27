@@ -1085,8 +1085,13 @@ func weather_slot() -> int:
 # The separate POS clock controls only the motion of the placed meshes.
 func _advance_course(dt: float, grid: bool) -> void:
 	var slot := weather_slot()
+	# 0x4177d2 runs all effects for this frame before 0x417830 advances
+	# POS. Use the last completed sample even when rendering between two.
+	var sample_time := weather.source_frame/Moving.FPS
 	if grid:
-		level.clock = race.duration-maxf(race.countdown,0)
+		if race.state==Competition.RUNNING:
+			race.grid_motion = sample_time
+		level.clock = race.duration-race.countdown
 	else:
 		level.clock += dt
 	if not seat:
@@ -1100,17 +1105,15 @@ func _advance_course(dt: float, grid: bool) -> void:
 		actor.move(motion,dt)
 	# 0x43410e updates live fragments before 0x434224 emits exhaust
 	# and 0x434232 visits the funnel. Use the same clock during the grid.
-	var next := floori(level.clock*Moving.FPS+0.00001)
+	var racing := race.state!=Competition.FREE and race.state!=Competition.GRID
+	var pos_clock := race.time+race.finish_age if racing else level.clock
+	var delay := race.field.grid_delay if race.field and race.state!=Competition.FREE else 0.0
+	var next := weather.course_frame(level.clock,pos_clock,delay,race.grid_motion if racing else 0.0)
 	if next<weather.frame or (weather.replicated and next-weather.frame>weather.mist.LONGEST):
 		# Let Weather bound the work after a large network correction.
-		weather.advance(car,level.clock,storm_slots,motion,trails.show_smoke)
+		weather.advance(car,next/Moving.FPS,storm_slots,motion,trails.show_smoke)
 	for tick in range(weather.frame+1,next+1):
 		var time := tick/Moving.FPS
-		var sample_time := time
-		if grid:
-			sample_time = minf(time,race.grid_motion)
-		elif race.state!=Competition.FREE:
-			sample_time = maxf(race.grid_motion,motion-(level.clock-time))
 		trails.explosions.advance(1.0/Moving.FPS,trails.show_smoke)
 		weather.advance(car,time,storm_slots,sample_time,trails.show_smoke)
 	if weather.replicated:

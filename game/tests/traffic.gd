@@ -287,7 +287,7 @@ func gold_rush() -> void:
 					count += 1
 					if count==1:
 						var origin: Vector3 = (pool.pieces.back().origin/mist.SCALE).round()+Vector3(25600,0,25600)
-						check(origin==(Vector3(27694,391,27621) if smoke else Vector3(27737,358,27619)),
+						check(origin==(Vector3(27697,390,27626) if smoke else Vector3(27740,358,27624)),
 							"Position des ersten Trümmerstücks bei %d Hz" % hz)
 				if step in expected:
 					check([mist.random.seed,pool.pieces.size(),count]==expected[step],
@@ -297,12 +297,28 @@ func gold_rush() -> void:
 	drive.race.track = 1
 	drive.race.mode = Race.TRIAL
 	drive.race.skill = 0
-	for delay in [0,3000]:
-		drive.race.start(delay)
-		drive.weather.mist.random.seed = 1988
-		advance(200-roundi(delay*0.036))
-		check(drive.weather.frame==200 and drive.weather.mist.random.seed==573837018
-			and drive.trails.explosions.pieces.size()==5,"Trümmer bei Grün nach %d ms Ladezeit" % delay)
+	drive.race.start(0)
+	drive.weather.mist.random.seed = 1988
+	advance(200)
+	check(drive.weather.frame==200 and drive.weather.mist.random.seed==573837018
+		and drive.trails.explosions.pieces.size()==5,"Trümmer bei Grün ohne Ladezeit")
+	for ms: int in [28,40]:
+		drive.race.start(3000)
+		var weather := drive.weather
+		check(weather.frame==10 and weather.source_frame==107 and drive.level.clock==3.0,
+			"300 ms für Effekte und 3000 ms für die Bahn")
+		check(weather.mist.random.seed==3931133381 and drive.trails.explosions.pieces.size()==3,
+			"Erster Ausstoß am PLC-Ursprung")
+		for i in 100:
+			drive._physics_process(ms*0.001)
+			if drive.race.state!=Race.GRID:
+				break
+		var held := 199 if ms==28 else 198
+		check(drive.race.state==Race.RUNNING and weather.frame==(103 if ms==28 else 102)
+			and weather.source_frame==held and is_equal_approx(drive.race.grid_motion,held/36.0),
+			"Getrennte Uhren bei Grün nach Bildern von %d ms" % ms)
+		drive._physics_process(ms*0.001)
+		check(weather.source_frame==held,"Bahn wartet nach Grün bei %d ms" % ms)
 
 func run() -> void:
 	drive = Drive.new()
