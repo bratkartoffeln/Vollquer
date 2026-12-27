@@ -13,6 +13,10 @@ SetCompressor /SOLID zlib
 ShowInstDetails show
 Var SourceDir
 !define MUI_ABORTWARNING
+!ifdef ORIGINAL
+!define MUI_WELCOMEPAGE_TEXT "Vollquer Classic enthält deine lokale Spielkopie und Musik. Die Konvertierung kann einige Minuten dauern. Vorhandene Musik bleibt erhalten."
+!insertmacro MUI_PAGE_WELCOME
+!else
 !define MUI_WELCOMEPAGE_TEXT "Dieses Setup installiert Vollquer Classic für dein Benutzerkonto.$\r$\n$\r$\nDu brauchst eine entpackte Windows-Spielkopie von Bleifuss Fun. Wähle im nächsten Schritt den Ordner mit Blei_win.exe. Die Dateien werden nur gelesen.$\r$\n$\r$\nDer Import kann einige Minuten dauern."
 !insertmacro MUI_PAGE_WELCOME
 !define MUI_DIRECTORYPAGE_VARIABLE $SourceDir
@@ -22,6 +26,7 @@ Var SourceDir
 !define MUI_DIRECTORYPAGE_TEXT_DESTINATION "Bleifuss Fun"
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE ValidateSource
 !insertmacro MUI_PAGE_DIRECTORY
+!endif
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_FUNCTION Launch
@@ -58,12 +63,19 @@ FunctionEnd
 
 Section "Spiel"
   StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Vollquer Classic\${VERSION}"
-  Call ValidateSource
+  !ifndef ORIGINAL
+    Call ValidateSource
+  !endif
   IfFileExists "$INSTDIR\Spiel\*.*" 0 +4
     MessageBox MB_OK|MB_ICONSTOP "Diese Version ist schon installiert. Sichere Änderungen vor einer Deinstallation." /SD IDOK
     SetErrorLevel 3
     Abort
   InitPluginsDir
+  !ifdef ORIGINAL
+    StrCpy $SourceDir "$PLUGINSDIR\Original"
+    SetOutPath "$SourceDir"
+    File /r "${ORIGINAL}/*"
+  !endif
   SetOutPath "$PLUGINSDIR\python"
   File /r "${STAGE}/python/*"
   SetOutPath "$PLUGINSDIR\tools"
@@ -78,6 +90,18 @@ Section "Spiel"
   Pop $0
   StrCmp $0 0 0 failed
   IfFileExists "$INSTDIR\Spiel\project.godot" 0 failed
+  !ifdef ORIGINAL
+    SetOutPath "$LOCALAPPDATA\Programs\Vollquer Classic\Music"
+    SetOverwrite off
+    File "${MUSIC}/Track02.mp3"
+    File "${MUSIC}/Track03.mp3"
+    File "${MUSIC}/Track04.mp3"
+    File "${MUSIC}/Track05.mp3"
+    File "${MUSIC}/Track06.mp3"
+    File "${MUSIC}/Track07.mp3"
+    SetOverwrite on
+    SetOutPath "$INSTDIR"
+  !endif
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\${ENGINE}" '--path "$INSTDIR\Spiel"'
   WriteRegStr HKCU "${KEY}" "DisplayName" "${APP}"

@@ -23,6 +23,10 @@ Wähle den Ordner, in dem die EXE direkt liegt. Nach erfolgreichem Import läuft
 
 Godot 4.8 und der Python-Importer sind enthalten. Das Setup benötigt keine Administratorrechte und keine Internetverbindung. Originalspieldaten und CD-Musik sind nicht enthalten. Die Originaldateien werden nur gelesen.
 
+### Farben und Transparenz ab 0.0.186
+
+Die deutsche CD enthält die Streckenpaletten, aber keine vorberechneten `LEVELS\*conv.tab`. Das Setup erzeugt fehlende Tabellen im importierten Projekt. Der Installationstest prüft für jede Strecke die Schattierung und das Instrumentenglas. Wurde eine ältere Version ohne diese Tabellen installiert, installiere 0.0.186 neu aus derselben CD-Kopie. Die alte Installation bleibt unverändert.
+
 ### Musik für alle Versionen ab 0.0.185
 
 Kopiere deine eigenen Dateien **Track02.mp3 bis Track07.mp3** einmalig in diesen Ordner. Den Pfad kannst du direkt im Explorer öffnen.

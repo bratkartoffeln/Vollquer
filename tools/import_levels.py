@@ -42,9 +42,52 @@ def read_levels(path):
         missing = PARTS - files.keys()
         if missing:
             raise ValueError(f"{name} fehlt {sorted(missing)}")
-        if "shd" in files and conversions:
-            files["conv"] = match_palette(files["col"], conversions)
+        if "shd" in files:
+            files["conv"] = resolve_palette(files["col"], conversions)
     return levels
+
+
+def palette_cube(col):
+    """Map 6-bit RGB to the closest palette entry when the CD lacks the cache."""
+    if len(col) != 776:
+        raise ValueError("Ungültige Farbpalette")
+    colors = sorted((b, i, r, g) for i, (r, g, b) in enumerate(struct.iter_unpack("BBB", col[8:])))
+    cube = bytearray()
+    for red in range(0, 256, 4):
+        for green in range(0, 256, 4):
+            # For fixed red and green, squared distance at blue=4*x is
+            # 16*x*x - 8*b*x + cost. Keep only the winning intervals.
+            spans = []
+            for b, i, r, g in colors:
+                cost = (red-r)**2 + (green-g)**2 + b*b
+                while spans:
+                    start, old_b, old_i, old_cost = spans[-1]
+                    if b == old_b:
+                        if cost >= old_cost:
+                            break
+                    else:
+                        # On equal distances the lower palette index wins.
+                        first = (cost-old_cost-(i < old_i)) // (8*(b-old_b)) + 1
+                        if first > start:
+                            if first < 64:
+                                spans.append((first, b, i, cost))
+                            break
+                    spans.pop()
+                else:
+                    spans.append((0, b, i, cost))
+            for j, (start, _, i, _) in enumerate(spans):
+                end = spans[j+1][0] if j+1 < len(spans) else 64
+                cube.extend(bytes([i]) * (end-start))
+    return bytes(cube)
+
+
+def resolve_palette(col, candidates):
+    if candidates:
+        try:
+            return match_palette(col, candidates)
+        except ValueError:
+            pass  # An installation can have caches for only some courses.
+    return palette_cube(col)
 
 
 def match_palette(col, candidates):
