@@ -183,18 +183,23 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0, seco
 		if i<first_cpu:
 			effects.append(state)
 			continue
-		if fleet.physical and level.lookahead.size()==6 and level.driving_profiles.size()==99 \
-				and level.preferences.size()==11 and level.gate_edges.size()==level.route.size()+level.side_route.size():
-			state.driver = Driver.new()
-			state.driver.setup(fleet.handling,id,level)
-			state.driver.motor.steering_length = fleet.steering_length(id)
-			state.driver.motor.select_class(skill)
-		else:
+		state.driver = make_driver(fleet,id,skill)
+		if not state.driver:
 			state.spare_turbo = Driver.Turbo.new()
 		effects.append(state)
 		rival.transform = grid_pose(level,lane[i],progress[i])
 		bodies[i].pose = rival.transform
 	order.sort_custom(func(a,b): return boxes[a]<boxes[b])
+
+func make_driver(fleet: Fleet, id: int, skill: int) -> Driver:
+	if not fleet.physical or course.lookahead.size()!=6 or course.driving_profiles.size()!=99 \
+			or course.preferences.size()!=11 or course.gate_edges.size()!=course.route.size()+course.side_route.size():
+		return null
+	var driver := Driver.new()
+	driver.setup(fleet.handling,id,course)
+	driver.motor.steering_length = fleet.steering_length(id)
+	driver.motor.select_class(skill)
+	return driver
 
 func grid_pose(level: Level, side: float, distance := FIRST_ROW) -> Transform3D:
 	var last := level.route.size()-1
@@ -243,17 +248,19 @@ static func take_side(weight: int, preference: float, draw: int) -> bool:
 		return weight==100
 	return weight*(0.7*preference+0.3)*(draw/32768.0)*0.01>0.125
 
+static func speed_zone(level: Level, section: int) -> int:
+	for k in range(0,level.speed_zones.size()-1,2):
+		if level.speed_zones[k]==(section & ~1):
+			return level.speed_zones[k+1]
+	return 0
+
 func navigate(i: int, level: Level) -> void:
 	var effect := effects[i]
 	var section := line.section(progress[i],effect.mask)
 	if section==effect.section:
 		return
 	effect.section = section
-	effect.zone = 0
-	for k in range(0,level.speed_zones.size()-1,2):
-		if level.speed_zones[k]==(section & ~1):
-			effect.zone = level.speed_zones[k+1]
-			break
+	effect.zone = speed_zone(level,section)
 	if models[i]>=level.preferences.size():
 		return
 	for k in range(0,level.decisions.size()-2,3):
@@ -481,12 +488,9 @@ func decisions(dt: float) -> int:
 		decision_slot = (decision_slot+1)%cars.size()
 	return due
 
-func _decide(i: int, level: Level, car: Car, difficulty: int, direction: Vector3) -> void:
-	var effect := effects[i]
-	var driver := effect.driver
-	var node := cars[i]
+func aim_driver(i: int, driver: Driver, car: Car, difficulty: int, speed_mps: float, motion: Vector3) -> void:
+	var node: Node3D = cars[i] if i else car
 	var facing := -node.basis.z.slide(Vector3.UP).normalized()
-	var motion := direction*speed[i]*motion_scale+_lane_axes(i).x*lateral[i]
 	var front := node.position+facing*axles[models[i]].x
 	var nearest := INF
 	var delta := Vector2.ZERO
@@ -505,8 +509,15 @@ func _decide(i: int, level: Level, car: Car, difficulty: int, direction: Vector3
 		var rear := other.position+other.basis.z.slide(Vector3.UP).normalized()*axles[models[j]].y
 		delta = Vector2(rear.x-front.x,rear.z-front.z)
 		side = effects[j].driver.side if j and effects[j].driver else 0.0
+	driver.aim(node.position,facing,course,difficulty,speed_mps,motion,nearest,delta,side)
+
+func _decide(i: int, level: Level, car: Car, difficulty: int, direction: Vector3) -> void:
+	var effect := effects[i]
+	var driver := effect.driver
+	var facing := -cars[i].basis.z.slide(Vector3.UP).normalized()
+	var motion := direction*speed[i]*motion_scale+_lane_axes(i).x*lateral[i]
 	driver.bearings(level,line,effect.section,effect.mask)
-	driver.aim(node.position,facing,level,difficulty,speed[i],motion,nearest,delta,side)
+	aim_driver(i,driver,car,difficulty,speed[i],motion)
 	driver.motor.class_speed *= pace
 	var forward := motion.dot(facing)/motion_scale
 	driver.zone_command(effect.zone,forward)

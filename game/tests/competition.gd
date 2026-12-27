@@ -144,7 +144,12 @@ func run() -> void:
 	var order := race.field.order.duplicate()
 	var final := race.time
 	var scores := race.points.duplicate()
+	drive.car.handling.engine_load = 0
+	var launches := drive.car.systems.launches
+	Input.action_press("boost")
 	await ticks(600)
+	Input.action_release("boost")
+	check(drive.car.handling.engine_load>0 and drive.car.systems.launches==launches,"Motor läuft bei der Siegerehrung ohne manuellen Turbo")
 	check(drive.car.position.distance_to(before)>10,"Automatische Fahrt bei der Siegerehrung")
 	check(race.field.finish_times==times and race.time==final and race.field.order==order
 		and race.points==scores,"Keine neue Wertung während der Siegerehrung")

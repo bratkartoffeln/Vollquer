@@ -224,6 +224,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.121 · Meisterschaft zu zweit](reports/0.0.121/README.md) ergänzt die gemeinsame Abschlusstafel. Alle vier verglichenen Tafeln der Profiklasse stimmen in den Palettenindizes mit der Windows-Fassung überein. Die Minimap bleibt rechts oben sichtbar.
 
+[0.0.122 · Ehrenrunde](reports/0.0.122/README.md) nutzt während der Siegerehrung im Einzelspieler die Streckentore und Tempovorgaben der Gegnersteuerung. Der Schulbus erreicht in Österreich wieder das gemessene Spitzentempo. Bei engen Kurven weicht der Lenkeinschlag noch ab.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

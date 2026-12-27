@@ -35,6 +35,36 @@ func replay(field: Field, path: String) -> void:
 	print(path.get_file()," | Gas ",gas," | Lenkung ",turn," / ",rows.size(),
 			" | bei gleichem Seitenverhältnis ",aligned_gas," und ",aligned_turn," / ",aligned)
 
+func parade(drive: Drive) -> void:
+	drive.race.mode = drive.race.CUP
+	drive.race.reset_series()
+	drive.race.skill = 2
+	drive.race.slot = 0
+	drive.race.start()
+	var field := drive.race.field
+	var car := drive.car
+	drive.begin_parade()
+	check(drive.parade_driver!=null and drive.parade_driver.motor.slot==5,"Schulbus bei der Siegerehrung")
+	# Austria, pro class. Compare commands on a turn and a fast straight
+	# without integrating a second trajectory between the measured poses.
+	var frame := Drive.Frame.new(0,0)
+	field.decision_slot = 0
+	drive.parade_distance = field.line.lengths[109]
+	car.position = Vector3(-32.02931,26.90979,64.30061)
+	car.rotation.y = -2.84602
+	car.linear_velocity = Vector3(3.587507,0,24.50356)
+	drive._parade_input(frame,1.0/36)
+	check(roundi(frame.gas*100)==66 and frame.steer== -1 and not frame.brake,"Ehrenrunde in der Kurve")
+	drive.parade_distance = field.line.lengths[131]
+	car.position = Vector3(-5.34127,26.51221,212.0149)
+	car.rotation.y = -3.796044
+	car.linear_velocity = Vector3(-30.00362,0,39.09474)
+	for i in 5:
+		drive._parade_input(frame,1.0/36)
+		check(roundi(frame.gas*100)==66 and frame.steer== -1,"Befehl bis zum nächsten Einsatz halten")
+	drive._parade_input(frame,1.0/36)
+	check(roundi(frame.gas*100)==79 and roundi(frame.steer*100)== -1 and not frame.brake,"Ehrenrunde auf der Geraden")
+
 func run() -> void:
 	var drive := Drive.new()
 	root.add_child(drive)
@@ -108,5 +138,6 @@ func run() -> void:
 		flipped[10] = -r[10]
 		var driver := sample(mirrored,flipped)
 		check(roundi(driver.throttle*100)==r[11] and absf(driver.steering+r[12])<0.005,"Gespiegelte Kurve")
+	parade(drive)
 	print("Gegnersteuerung | Fehler ",failures)
 	quit(0 if failures==0 else 1)
