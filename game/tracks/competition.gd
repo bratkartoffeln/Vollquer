@@ -326,6 +326,7 @@ func start() -> void:
 			host.level.add_child(ghost)
 			trial.dress(ghost,host.level.shade,host.level.layers.remap if host.level.layers else null)
 			trial.play(ghost,0,0)
+	field.begin_grid(host.car,mode==TRIAL and not duel)
 	state = GRID
 	if host.car.handling and mode!=TRIAL:
 		host.car.handling.place_bonus = 1.0
@@ -617,7 +618,9 @@ func step(dt: float) -> bool:
 		return false
 	if state == GRID:
 		countdown -= dt
-		_sample_place(duration-maxf(countdown,0))
+		var elapsed := duration-maxf(countdown,0)
+		field.settle_grid(host.car,elapsed)
+		_sample_place(elapsed)
 		var stage := mini(3,floori(4*(1.0-countdown/duration)+1e-8)-1)
 		if light!=stage:
 			light = stage
@@ -626,6 +629,7 @@ func step(dt: float) -> bool:
 		if countdown<=1e-8:
 			state = RUNNING
 			host.car.freeze = false
+			field.release_grid(host.car)
 			# The first motor command is sampled at green.
 			if host.car.handling:
 				host.car.handling.phase = maxf(0,1.0-dt*Turbo.RATE)

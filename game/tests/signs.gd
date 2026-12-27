@@ -145,6 +145,67 @@ func warnings() -> void:
 	signs.advance(5.0,level,9,yaw[9])
 	check(signs.wrong==0,"Abbau")
 
+# Last distinct Windows samples under the start lights, before green.
+func settling() -> void:
+	var race := drive.race
+	race.mode = race.SINGLE
+	race.slot = 0
+	race.skill = 2
+	var expected: Array[Vector3] = [
+		Vector3(28090.143,-179.151,24808.417),Vector3(26367.611,97.345,28524.596),
+		Vector3(20199.212,-1606,30435.583),Vector3(28826.274,-505,25539.156),
+		Vector3(22671.134,-13.861,22314.606),Vector3(26527.995,-697.781,27858.459),
+		Vector3(25138.870,-566.761,29211.174)]
+	var settled: Transform3D
+	for i in 7:
+		race.track = i
+		race.start()
+		var field := race.field
+		var initial := drive.car.position
+		var seed_value := field.route_random.seed
+		for t in 396:
+			race.step(1.0/72)
+			if i==4 and t==20:
+				check(absf(initial.y-drive.car.position.y-46.2*0.021)<0.001,"Fall vor dem Aufsetzen")
+				check(absf(drive.car.rotation.x+0.13057)<0.002,"Neigung vor dem Aufsetzen")
+		check(race.state==race.GRID and drive.car.freeze and race.time==0 and field.race_clock==0,"Start gesperrt")
+		check(field.route_random.seed==seed_value,"Startwert vor dem Absinken")
+		var pos := drive.car.position-Vector3.UP*drive.car.height
+		var target := (expected[i]-Vector3(25600,5,25600))*Vector3(0.045,0.021,0.045)
+		check(pos.distance_to(target)<0.012,"Startampel Strecke %d" % i)
+		if i==1:
+			for j in [2,4]:
+				var z := 28516.593 if j==2 else 28513.946
+				check(absf(field.cars[j].position.z-(z-25600)*0.045)<0.005,"Bande am US-Startplatz %d" % j)
+		if i==5:
+			check(absf(drive.car.rotation.z-0.05182)<0.001,"Querneigung auf Island")
+			settled = drive.car.transform
+	for rate in [36,120]:
+		race.track = 5
+		race.start()
+		race.suspend()
+		race.step(1.0)
+		check(race.field.grid_steps==0,"Pause hält Startampel an")
+		race.resume_race()
+		for t in int(5.5*rate):
+			race.step(1.0/rate)
+		check(race.field.grid_steps==396 and drive.car.transform.is_equal_approx(settled),"Start bei %d Hz" % rate)
+		race.step(race.countdown)
+		check(race.state==race.RUNNING and not drive.car.freeze and race.field.grid_steps==400,"Freigabe bei Grün")
+		check(drive.car.linear_velocity.length()>0.001 and drive.car.linear_velocity.length()<0.02,"Hangbewegung bei Grün")
+	race.mode = race.TRIAL
+	race.track = 2
+	for skill in [2,3]:
+		race.skill = skill
+		race.start()
+		race.step(1.0)
+		if skill==2:
+			settled = drive.car.transform
+		else:
+			var mirrored := settled.origin
+			mirrored.x *= -1
+			check(drive.car.position.distance_to(mirrored)<0.001,"Gespiegelter Start im Zeitrennen")
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size():
@@ -156,6 +217,7 @@ func run() -> void:
 	await grid()
 	contacts()
 	await warnings()
+	settling()
 	drive.queue_free()
 	await process_frame
 	if not folder.is_empty():

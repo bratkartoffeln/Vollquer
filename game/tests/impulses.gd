@@ -57,6 +57,9 @@ func race_contact(drive: Drive) -> void:
 	field.lateral[1] = 0
 	field.travel(1,0)
 	car.linear_velocity = -car.basis.z*34
+	# The car can already be angled relative to the racing line at green.
+	# Measure the visible turn from its own heading before impact.
+	var facing := field.cars[1].basis.z.slide(Vector3.UP).normalized()
 	drive.trails.random.seed = 7
 	field._collide(car)
 	var spin := field.bodies[1].spin
@@ -75,8 +78,9 @@ func race_contact(drive: Drive) -> void:
 			check(absf(fx.impacts[1].volume_linear/fx.impacts[0].volume_linear-30.0/800)<0.001,"Mischung")
 	for i in 10:
 		await physics_frame
-	print("Versatz ",field.effects[1].yaw_offset)
-	check(absf(field.effects[1].yaw_offset)>0.001,"Drehung bleibt nach dem Kontakt sichtbar")
+	var turn := facing.signed_angle_to(field.cars[1].basis.z.slide(Vector3.UP).normalized(),Vector3.UP)
+	print("Drehung ",turn)
+	check(turn*signf(spin)>0.001,"Drehung bleibt nach dem Kontakt sichtbar")
 	await process_frame
 	capture("aufprall")
 	for i in 65:

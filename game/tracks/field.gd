@@ -108,6 +108,127 @@ class Reaction extends RoutePlan:
 
 var effects: Array[Reaction] = [null]
 
+# Windows stores the grid in map units, then integrates in metres.
+# The factors at 0x41e170 and 0x42313e aren't reciprocals. Apply them
+# once, before the next tyre reading, without moving the finish camera.
+class GridBody:
+	const Flight = preload("flight.gd")
+	const SCALE := Flight.TRAVEL/Contact.UNIT
+	var position: Vector3
+	var heading: float
+	var velocity := Vector3.ZERO
+	var spin := 0.0
+	var down := 0.0
+	var airborne := false
+	var moved := false
+	var dx := 0.0
+	var dz := 0.0
+
+	func _init(node: Node3D, y: float, lift := 0.0) -> void:
+		position = node.position
+		position.y = y
+		heading = node.rotation.y
+		node.position.y = y+lift
+		node.reset_physics_interpolation()
+
+	func advance(node: Node3D, flight: Flight, motor: Car.Handling, lift: float, steps: int,
+			level: Level, mass: float) -> void:
+		for tick in steps:
+			var forward := Vector3.FORWARD.rotated(Vector3.UP,heading)
+			var previous := motor.grade
+			flight._read_tyres(motor,position,heading,velocity.dot(forward))
+			var road := flight.hill_mean()
+			if not is_finite(road):
+				return
+			if not moved:
+				var origin := Level.SurfaceGrid.ORIGIN*Level.SurfaceGrid.XZ
+				var sign_x := -1 if flight.reflected else 1
+				dx = (position.x+sign_x*origin)*(SCALE-1)
+				dz = (position.z+origin)*(SCALE-1)
+				moved = true
+			if airborne:
+				# 0x425f0e advances the nose until touchdown.
+				motor.grade = previous
+				if motor.grade.x<PI/4:
+					motor.grade.x += Flight.NOSE_RATE
+			else:
+				# 0x442eb3 holds the brakes throughout the countdown.
+				var grip := motor.traction(motor.road_mean)
+				velocity = motor.motion(Flight.STEP,velocity,forward,spin,0,grip,true,motor.road_mean)
+				spin = velocity.y
+				velocity.y = 0
+			heading += spin*Flight.STEP
+			var shift := velocity*Flight.TRAVEL*Flight.STEP*Flight.projection(forward,motor.grade)
+			# Retain subpixel motion below the precision of world coordinates.
+			dx += shift.x
+			dz += shift.z
+			var prior := position
+			position.x += dx
+			position.z += dz
+			dx -= position.x-prior.x
+			dz -= position.z-prior.z
+			if flight.rail_contact:
+				var hit := level.guardrails.strike(position,heading,flight.corners,mass,
+						velocity*Flight.TRAVEL,spin,flight.rail_kmh)
+				if hit:
+					position -= hit.normal*Contact.SEPARATION
+					velocity = hit.velocity/Flight.TRAVEL
+					spin = hit.spin
+			down += Flight.GRAVITY
+			position.y -= down*Flight.UNIT
+			if position.y<road:
+				position.y = road
+				down = 0
+				airborne = false
+			elif position.y>road+Flight.CLEARANCE:
+				airborne = true
+		node.position = position+Vector3.UP*lift
+		node.rotation = Vector3(-motor.grade.x,heading,-motor.grade.y)
+
+var grid_cars: Array[GridBody] = []
+var grid_steps := 0
+
+func begin_grid(car: Car, solo: bool) -> void:
+	if not grid_center.is_finite() or not car.handling or not car.flight.grid:
+		return
+	# 0x41d877 / 0x41d97f set +30 or +40. Body height is five
+	# units above the tyre plane at rest (0x423ac2).
+	var y := grid_center.y+(35 if solo else 25)*RivalFlight.UNIT
+	grid_cars.resize(cars.size())
+	grid_cars[0] = GridBody.new(car,y,car.height)
+	# In split screen the other view handles its own player's car.
+	for i in range(first_cpu,cars.size()):
+		if effects[i].driver:
+			grid_cars[i] = GridBody.new(cars[i],y)
+			bodies[i].pose = cars[i].transform
+
+func settle_grid(car: Car, elapsed: float) -> void:
+	var steps := floori(elapsed/RivalFlight.STEP+1e-6)-grid_steps
+	if steps<=0 or grid_cars.is_empty():
+		return
+	grid_steps += steps
+	grid_cars[0].advance(car,car.flight,car.handling,car.height,steps,course,bodies[0].mass)
+	for i in range(first_cpu,cars.size()):
+		if grid_cars[i]:
+			var effect := effects[i]
+			grid_cars[i].advance(cars[i],effect.flight,effect.driver.motor,0,steps,course,bodies[i].mass)
+			bodies[i].pose = cars[i].transform
+
+func release_grid(car: Car) -> void:
+	if grid_cars.is_empty():
+		return
+	car.before_position = car.position
+	car.systems.last_road = car.position
+	car.linear_velocity = grid_cars[0].velocity*motion_scale
+	car.angular_velocity = Vector3.UP*grid_cars[0].spin
+	car.reset_wheels(0)
+	for i in range(first_cpu,cars.size()):
+		if grid_cars[i]:
+			bodies[i].velocity = grid_cars[i].velocity*motion_scale
+			bodies[i].spin = grid_cars[i].spin
+			_project(i)
+	grid_cars.clear()
+
 static func vehicle(fleet: Fleet, slot: int, ghost := false) -> Node3D:
 	var node := Node3D.new()
 	node.set_meta("hub_height",Fleet.HUB_HEIGHT+fleet.visual_lift(slot*5) if fleet.physical else fleet.spec(slot).radius)

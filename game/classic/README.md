@@ -60,6 +60,8 @@ Im Duell gelten die Tastaturbelegungen beider Spieler. In der Standardbelegung f
 
 Beim Zugtreffer fliegen 15 Splitter vom Aufprallort weg. Die Splitter hinterlassen kleine Feuerbälle. Aus dem Zentrum steigt Rauch auf. Die Farben an den Rändern hängen von der jeweiligen Strecke und dem Hintergrund ab. Im Wasser entsteht eine Fontäne.
 
+Vor Grün setzen die Wagen mit angezogener Bremse auf der Fahrbahn auf. Das Gefälle und Kontakte mit der Leitplanke können sie dabei leicht versetzen. Die Rennzeit beginnt erst bei Grün.
+
 Während der Startampel fahren Zug und andere bewegliche Streckenteile an. Bei Grün bleiben sie kurz stehen, bis die Rennuhr ihren Vorsprung eingeholt hat. Beim Zug genügt die Berührung mit der Fahrzeugkante. Der Schatten unter dem Zug löst keinen Treffer aus. Auf Island laufen die fünf Geysire unabhängig davon weiter. Der aufsteigende Rauch ist auch noch zu sehen, wenn der Geysir schon wieder ungefährlich ist.
 
 Beim Bremsen und Driften zeichnen die Hinterräder Spuren auf die Fahrbahn. In Kanada schlägt der Blitz im Gewitterabschnitt ohne gelben Warnkreis ein. Blitze und aktive Geysire lösen einen Salto aus. Trifft der Wagen beim Sprung über den Vulkan eine der beiden Steinkugeln, explodiert er und wird auf der Strecke abgesetzt. Der Wagen nimmt beim Abheben seine Geschwindigkeit mit und kann im Flug andere Fahrzeuge und Leitplanken treffen. Der Wirbelsturm in den USA hebt den Wagen an und dreht ihn. Unter Hindernisse lassen sich diese Gefahren abschalten.
