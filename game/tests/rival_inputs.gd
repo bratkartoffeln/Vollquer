@@ -23,19 +23,31 @@ func sample(field: Field, r: Array, mask := 0) -> Driver:
 	return driver
 
 func approaches(field: Field) -> void:
-	# Both Canadian forks. The last two columns give the chosen arm
-	# and the number of gates visible from the recorded position.
+	# Both Canadian forks, including the two merges. The last columns
+	# give the pending route mask and the sight distance in slots.
 	var rows := [
 		[2,30,23095.981453,21871.483795,3.234531,-3.04865,193.063808,737.403952,776.520527,156.872165,-1.562961,100,14.309757,2.046757,0,8],
 		[4,32,22532.906107,22040.04099,3.154615,-3.128568,188.422724,620.841893,-377.339061,-439.242445,2.189273,57,1.813567,-2.174812,1,3],
 		[1,154,29669.766391,23507.200977,0.95986,0.856793,171.997665,2386.772491,-2405.519669,130.560422,1.232952,44,-4.708381,-1.586577,2,1],
-		[4,155,29747.22778,23701.688076,1.032716,1.032719,174.571887,981.396481,-1006.067975,-172.876693,1.920473,23,-37.400362,1.835098,2,1]]
+		[4,155,29747.22778,23701.688076,1.032716,1.032719,174.571887,981.396481,-1006.067975,-172.876693,1.920473,23,-37.400362,1.835098,2,1],
+		[4,-42,21704.407529,24253.768249,1.453355,1.453308,246.764607,866.882068,-642.894739,-644.084819,-1.083693,82,-1.264374,1.002899,0,8],
+		[4,-43,21733.920393,24491.943583,1.442628,1.442625,232.054229,841.959275,-607.962935,-645.385809,-1.068685,87,-1.193549,-1.278502,0,8],
+		[1,-161,29475.212472,25090.424036,1.910451,1.915404,5.121898,1727.409767,11.171066,-1761.550024,-2.056809,100,73.699194,1.137229,0,8],
+		[5,53,21498.378222,24622.700343,0.831467,0.830757,197.117183,517.651004,190.168107,-513.224903,-1.093993,82,-13.415959,1.276031,0,8]]
 	for r: Array in rows:
 		var sign_x := -1 if field.course.reflected else 1
 		var driver := sample(field,r,r[14])
 		check(driver.sight==r[15] and roundi(driver.throttle*100)==r[11],"Sicht und Gas an Tor %d" % r[1])
 		check(absf(driver.steering-sign_x*r[12])<0.005,"Lenkziel an Tor %d" % r[1])
 		check(absf(driver.side-sign_x*r[13])<0.001,"Straßenbreite an Tor %d" % r[1])
+	var line := field.line
+	for step in field.course.lookahead:
+		check(line.sight_gate(-43,step,1)==line.main_gates[55],"Kurzer Arm endet vor Tor 55")
+		check(line.sight_gate(-161,step,2)==line.main_gates[174],"Zweite Einmündung in Kanada")
+	check(line.sight_gate(53,1,0)==line.main_gates[55],"Einmündung auch auf dem langen Arm überspringen")
+	check(line.sight_gate(175,1,0)==line.main_gates[178] and line.sight_gate(175,4,0)==line.main_gates[0],
+			"Zielgerade mit wiederholtem letztem Tor")
+	check(line.sight_gate(176,1,0)==line.main_gates[0],"Letzte Fahrbahnmarke vor dem Ziel")
 
 func replay(field: Field, path: String) -> void:
 	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -104,6 +116,12 @@ func parade(drive: Drive) -> void:
 	check(roundi(frame.gas*100)==65 and roundi(frame.steer*100)== -79 and not frame.brake,"Gas bis zum hinteren Kontakt")
 	var line := field.line
 	check(line.steering_section(205,0,0)==203 and line.steering_section(0,0,0)==0,"Letztes Tor vor der Ziellinie")
+	var main := line.sight_gate(52,0,0)
+	var alternate := line.sight_gate(52,0,1)
+	check(main.mid==alternate.mid and absf(main.heading-0.306575)<0.00001
+			and absf(alternate.heading-0.951281)<0.00001,"Gleicher Eingang mit zwei Fahrtrichtungen")
+	check(line.sight_gate(-63,8,1)==line.side_gates[71] and line.sight_gate(63,8,2)==line.main_gates[71],
+			"Über die Einmündung bis zur nächsten Gabelung schauen")
 	var driver := field.effects[1].driver
 	driver.bearings(field.course,line,-53,2)
 	check(driver.cached_mask==3 and driver.gates.size()==6,"Tatsächlicher Nebenweg vor geplanter Abzweigung")
@@ -148,7 +166,7 @@ func run() -> void:
 		for branch in 2:
 			cpu.bearings(level,field.line,gate[0],gate[1]*branch)
 			var expected := Vector2(gate[2+2*branch]-25600,gate[3+2*branch]-25600)*Driver.UNIT
-			check(cpu.gates[0].distance_to(expected)<0.001,"Halbes Tor vor Abzweig %d" % gate[0])
+			check(cpu.gates[0].mid.distance_to(expected)<0.001,"Halbes Tor vor Abzweig %d" % gate[0])
 	cpu.zone_command(90,91.9/3.6)
 	check(cpu.throttle>0 and cpu.brake==0,"Ganzzahlige Bremsschwelle")
 	cpu.zone_command(90,102.5/3.6)

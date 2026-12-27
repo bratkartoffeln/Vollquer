@@ -34,6 +34,111 @@ class Road:
 					ramps[j-1] = k
 					break
 
+# A target stores the narrowed sight line and the original road edges.
+# Both are shared by all drivers, including the player's victory lap.
+class Gate:
+	const UNIT := 0.045
+	var bit: int
+	var side_a: Vector2
+	var side_b: Vector2
+	var left: Vector2
+	var right: Vector2
+	var mid: Vector2
+	var height: float
+	var surface: int
+	var heading: float
+
+	func _init(level: Level, id: int, point: Vector3, arm := 0) -> void:
+		bit = arm
+		var edge := level.gate_edges[id]
+		var center := Vector2(point.x,point.z)/UNIT
+		var inset := Vector2(edge.x,edge.z)/UNIT
+		var width := inset+inset.normalized()*18
+		var a := (center-width).round()
+		var b := (center+width).round()
+		side_a = a*UNIT
+		side_b = b*UNIT
+		surface = int(edge.y)
+		height = float(level.gate_heights[id]) if not level.gate_heights.is_empty() else 3*point.y/0.021
+		if not level.gate_splits.is_empty() and level.gate_splits[id]:
+			var half := a+Vector2(Vector2i((b-a)*0.5))
+			if (level.gate_splits[id]==1)!=(arm!=0):
+				a = half
+				height = level.gate_mid_heights[id]
+			else:
+				b = half
+			center = (a+b)*0.5
+			inset = (b-a)*0.5-(b-a).normalized()*18
+		# Integer midpoints truncate toward the first edge. The inset
+		# endpoints truncate separately, before mirroring the course.
+		var mirror := Vector2(-1,1) if level.reflected else Vector2.ONE
+		mid = (a+Vector2(Vector2i((b-a)*0.5)))*UNIT
+		left = (mirror*(center-inset)).floor()*mirror*UNIT
+		right = (mirror*(center+inset)).floor()*mirror*UNIT
+
+var main_gates: Array[Gate] = []
+var side_gates: Array[Gate] = []
+var skip_canada_exit := false
+
+# The original numbers both arms in parallel. Padding on the short arm
+# and the common merge gate all lead to the first gate beyond the merge.
+func _target_slot(slot: int, mask: int) -> int:
+	for road in roads:
+		if not road.bit:
+			continue
+		var padding := mask & road.bit and slot>=road.first+road.points.size() and slot<=road.exit
+		if slot==road.exit+1 or padding:
+			slot = road.exit+2
+	# Moosejaw Falls skips three slots at the second merge (0x415fe9).
+	if skip_canada_exit and slot>=171 and slot<=173:
+		slot = 174
+	return slot%main_gates.size()
+
+func _gate(slot: int, mask: int) -> Gate:
+	var alternate := side_gates[slot]
+	return alternate if alternate and alternate.bit & mask else main_gates[slot]
+
+func _build_gates(level: Level) -> void:
+	var count := level.route.size()
+	if level.surface_grid:
+		count = maxi(count,level.surface_grid.slot_count)
+	skip_canada_exit = level.course_index==0 and count==179
+	side_gates.resize(count)
+	for slot in count:
+		var id := posmod(mini(slot,level.route.size()-1)-1,level.route.size())
+		main_gates.append(Gate.new(level,id,level.route[id]))
+	for road in roads:
+		if not road.bit:
+			continue
+		# The entrance has two outgoing headings even if it is unsplit.
+		var id := road.first
+		while id>=0 and (id==road.first or (not level.gate_splits.is_empty() and level.gate_splits[id])):
+			side_gates[id+1] = Gate.new(level,id,level.route[id],road.bit)
+			id -= 1
+		for j in range(1,road.points.size()-1):
+			side_gates[road.first+1+j] = Gate.new(level,road.sector(j),road.points[j],road.bit)
+	for slot in count:
+		for gate: Gate in [main_gates[slot],side_gates[slot]]:
+			if gate:
+				var ahead := _target_slot((slot+1)%count,gate.bit)
+				gate.heading = (_gate(ahead,gate.bit).mid-gate.mid).angle()
+
+func sight_gate(section: int, ahead: int, mask: int) -> Gate:
+	var slot := absi(section)
+	# The last driving section owns the last copy of the padded gate.
+	if slot==points.size()-2:
+		slot = main_gates.size()-1
+	if ahead:
+		# Inside a fork, all six lookups start in the occupied column.
+		# The next junction may already be visible across the merge.
+		if side_gates[slot]:
+			mask = -1 if mask & side_gates[slot].bit else 0
+		slot = (slot+ahead)%main_gates.size()
+		if slot>=main_gates.size()-3:
+			slot = main_gates.size()-1
+		slot = _target_slot(slot,mask)
+	return _gate(slot,mask)
+
 var main := Road.new()
 var roads: Array[Road] = [main]
 var points := PackedVector3Array()
@@ -85,6 +190,8 @@ func _init(route: PackedVector3Array, level: Level = null) -> void:
 		road.lengths[-1] = lengths[end]
 		road.mark_jumps(level)
 		roads.append(road)
+	if level.gate_edges.size()==level.route.size()+level.side_route.size():
+		_build_gates(level)
 
 func road_at(d: float, mask: int) -> Road:
 	if mask:

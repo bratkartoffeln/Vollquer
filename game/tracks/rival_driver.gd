@@ -12,11 +12,9 @@ var curve := 1.0
 var steering := 0.0
 var throttle := 0.0
 var track := -1
-const UNIT := 0.045
-var gates := PackedVector2Array()
-var left := PackedVector2Array()
-var right := PackedVector2Array()
-var heights := PackedFloat32Array()
+const UNIT := Line.Gate.UNIT
+var origin: Line.Gate
+var gates: Array[Line.Gate] = []
 var side := 0.0
 var brake := 0
 var heading_error := 0.0
@@ -26,13 +24,9 @@ var reverse_gear := false
 var reverse_pressure := 0
 var locked := false
 var avoiding := false
-var origin := Vector2.ZERO
-var boundaries := PackedVector2Array()
-var headings := PackedFloat32Array()
 var cached_section := -999
 var cached_mask := -1
 var surface := 0
-var origin_height := 0.0
 
 func setup(source: Handling, model: int, level: Level) -> void:
 	motor.slot = model
@@ -51,8 +45,6 @@ func setup(source: Handling, model: int, level: Level) -> void:
 	profile = level.driving_profiles.slice(9*model,9*model+9)
 	track = level.course_index
 
-# Follow the chosen arm through the common gate. Skip the empty slots in
-# the short column and continue on the main road after the merge.
 func bearings(level: Level, line: Line, section: int, mask: int) -> void:
 	mask = line.steering_mask(section,mask)
 	if section==cached_section and mask==cached_mask:
@@ -60,90 +52,33 @@ func bearings(level: Level, line: Line, section: int, mask: int) -> void:
 	cached_section = section
 	cached_mask = mask
 	gates.clear()
-	left.clear()
-	right.clear()
-	heights.clear()
-	boundaries.clear()
-	headings.clear()
-	var index := posmod(absi(section)-1,level.route.size())
-	var road := line.road_at(line.lengths[index],mask)
-	var j := index-road.first
-	var next := 0
-	var mirror := Vector2(-1,1) if level.reflected else Vector2.ONE
-	for step in level.lookahead[-1]+2:
-		var id := road.sector(j)
-		var point := road.points[j]
-		var edge := level.gate_edges[id]
-		# Integer midpoints truncate the half-width toward the first edge.
-		# The usable ends are truncated separately after the 18-unit inset.
-		var center := Vector2(point.x,point.z)/UNIT
-		var inset := Vector2(edge.x,edge.z)/UNIT
-		var width := inset+inset.normalized()*18
-		var a := (center-width).round()
-		var b := (center+width).round()
-		# The Windows driver measures lateral position across the whole
-		# approach, even when it already aims for one half of a split gate.
-		if step<=1:
-			boundaries.append(a*UNIT)
-			boundaries.append(b*UNIT)
-		var height := float(level.gate_heights[id]) if not level.gate_heights.is_empty() else 3*point.y/0.021
-		if not level.gate_splits.is_empty() and level.gate_splits[id]:
-			var alternate := false
-			for fork in line.roads:
-				if fork.bit and fork.first>=id:
-					alternate = (mask & fork.bit)!=0
-					break
-			var half := a+Vector2(Vector2i((b-a)*0.5))
-			if (level.gate_splits[id]==1)!=alternate:
-				a = half
-				height = level.gate_mid_heights[id]
-			else:
-				b = half
-			center = (a+b)*0.5
-			inset = (b-a)*0.5-(b-a).normalized()*18
-		var mid := (a+Vector2(Vector2i((b-a)*0.5)))*UNIT
-		if next>headings.size():
-			headings.append((mid-gates[-1]).angle())
-		if not step:
-			origin = mid
-			origin_height = height
-			surface = int(edge.y)
-		elif next<level.lookahead.size() and step==level.lookahead[next]:
-			gates.append(mid)
-			heights.append(height)
-			left.append((mirror*(center-inset)).floor()*mirror*UNIT)
-			right.append((mirror*(center+inset)).floor()*mirror*UNIT)
-			next += 1
-		index += 1
-		j += 1
-		if road.bit and j==road.points.size()-1:
-			index = road.exit
-		if index==level.route.size():
-			index = 0
-		if road==line.main or j==road.points.size()-1:
-			road = line.road_at(line.lengths[index],mask)
-			j = index-road.first
+	# Resolve each lookahead offset independently. Several offsets may
+	# select the same gate, including its precomputed outgoing heading.
+	origin = line.sight_gate(section,0,mask)
+	surface = origin.surface
+	for step in level.lookahead:
+		gates.append(line.sight_gate(section,step,mask))
 
 func aim(position: Vector3, forward: Vector3, level: Level, skill: int, speed: float,
 		motion: Vector3, gap := INF, axle_delta := Vector2.ZERO, other_side := 0.0) -> void:
 	motor.select_class(skill)
 	var eye := Vector2(position.x,position.z)
-	var first := eye.distance_to(boundaries[0])+eye.distance_to(boundaries[2])
-	var second := eye.distance_to(boundaries[1])+eye.distance_to(boundaries[3])
+	var first := eye.distance_to(origin.side_a)+eye.distance_to(gates[0].side_a)
+	var second := eye.distance_to(origin.side_b)+eye.distance_to(gates[0].side_b)
 	side = first/maxf(0.001,second) if first>=second else -second/maxf(0.001,first)
 	if level.reflected:
 		side = -side
 	var k := gates.size()-1
-	var ray := gates[0]-eye
+	var ray := gates[0].mid-eye
 	var blocked := 0
 	# When the second target is blocked, the original keeps its bearing
 	# for steering but uses the first target for speed and gradient.
 	while k>0:
-		ray = gates[k]-eye
+		ray = gates[k].mid-eye
 		var clear := true
-		for i in k:
-			var a := ray.angle_to(gates[k]-left[i])
-			var b := ray.angle_to(gates[k]-right[i])
+		for i in k+1:
+			var a := ray.angle_to(gates[k].mid-gates[i].left)
+			var b := ray.angle_to(gates[k].mid-gates[i].right)
 			if a*b>=0:
 				clear = false
 				blocked = -1 if a<0 else 1
@@ -153,13 +88,13 @@ func aim(position: Vector3, forward: Vector3, level: Level, skill: int, speed: f
 		k -= 1
 	sight = level.lookahead[k]
 	var bend := 0.0
-	var count := mini(k+1,headings.size()-1)
+	var count := mini(k+1,gates.size()-1)
 	for i in count:
-		var delta := angle_difference(headings[i],headings[i+1])
+		var delta := angle_difference(gates[i].heading,gates[i+1].heading)
 		bend += delta*delta
 	var roughness := maxf(0,(8-motor.surfaces[surface])*0.125)
 	curve = 1+(0.8+roughness)*bend*(0.6+0.4*profile[6])*1.6/count
-	var grade := (heights[k]-origin_height)/(40*sight)
+	var grade := (gates[k].height-origin.height)/(40*sight)
 	var uphill := sqrt(maxf(1,1+grade*profile[7]*1.1))
 	var setting: float = profile[0]*[1.0,0.7,0.4,0.4][skill]
 	var power := (0.8+0.5*setting)*uphill/(1+profile[2]*6/(k*3+6))/(1+0.4*(curve-1))
@@ -171,13 +106,13 @@ func aim(position: Vector3, forward: Vector3, level: Level, skill: int, speed: f
 	var slip := facing.angle_to(Vector2(motion.x,motion.z))
 	if absf(slip)<=PI/4:
 		facing = facing.rotated(slip*0.15)
-	heading_error = facing.angle_to(gates[0]-origin)
+	heading_error = angle_difference(facing.angle(),origin.heading)
 	steering = facing.angle_to(ray)*75*(1+0.25*(curve-1))
 	if motor.slot in [5,8]:
 		steering *= 1.2
 	steering = clampf(steering*[1.0,0.9,0.8,0.75][skill],-100,100)
 	avoid(facing.angle_to(axle_delta),gap,other_side,skill)
-	if blocked and k>2 and curve<2 and absf(angle_difference((gates[0]-origin).angle(),headings[0]))<0.3:
+	if blocked and k>2 and curve<2 and absf(angle_difference(origin.heading,gates[0].heading))<0.3:
 		var goal := -blocked*(curve-1)*50
 		steering += (goal-steering)/(2.5*maxf(1,-blocked*side))
 
