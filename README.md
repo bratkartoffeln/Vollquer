@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.216 · [Höhennebel in Österreich](reports/0.0.216/README.md)** – In Eigen ziehen tagsüber und nachts 15 räumliche Nebelbänke über die Schneestrecke.
+
 **0.0.215 · [Österreich bei Nacht](reports/0.0.215/README.md)** – In Eigen leuchten die Fenster im Dorf, die Straßenlaternen und beide Gondeln.
 
 **0.0.214 · [Rauch und Nebel in 3D](reports/0.0.214/README.md)** – In Eigen bekommen Reifenqualm, Staub, Dampf und Nebel auf allen sieben Strecken eigene Farben für Tag und Nacht.

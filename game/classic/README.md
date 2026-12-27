@@ -6,7 +6,7 @@ Unter **Optionen → Spiel-Optionen → Intro** schaltest du den Vorspann beim S
 
 Unter **Optionen → Spiel-Optionen → Variante** wechselst du mit ← oder → zwischen **Classic** und **Eigen**. Verlasse die Optionen mit zweimal Esc, um die Wahl zu übernehmen. Classic nutzt deinen bisherigen Spielstand. Eigen beginnt mit denselben Grundregeln und einem eigenen Profil. Fortschritt, Rekorde, Geister und Einstellungen wie die Rundenzahl bleiben je Variante getrennt. Das Intro läuft beim Wechsel nicht erneut.
 
-Auf der Strecke **Österreich** beleuchten in **Eigen → Nacht** Fenster und Straßenlaternen das Dorf. Beide Gondeln haben eine mitfahrende Innenbeleuchtung.
+Auf der Strecke **Österreich** beleuchten in **Eigen → Nacht** Fenster und Straßenlaternen das Dorf. Beide Gondeln haben eine mitfahrende Innenbeleuchtung. Bei Tag und Nacht ziehen Nebelbänke über die Strecke. Die Kartenübersicht bleibt frei.
 
 In **Eigen** siehst du räumlichen Reifenqualm, Staub, Rauch, Nebel, Schneewolken und Dampf. Nachts färben die Fahrzeuglichter nahe Wolken ein. Die Rauchoption schaltet weiterhin nur bestimmte Effekte ab. Nebel und Geysire bleiben sichtbar.
 

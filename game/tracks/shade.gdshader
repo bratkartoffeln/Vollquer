@@ -3,6 +3,7 @@ render_mode world_vertex_coords, unshaded, cull_disabled, fog_disabled, depth_dr
 #include "tiles.gdshaderinc"
 
 #include "palette.gdshaderinc"
+uniform bool alpine_fog = false;
 uniform bool tokyo_day = false;
 uniform vec2 elevation = vec2(1.0,0.0);
 varying flat float side;
@@ -22,7 +23,7 @@ void fragment() {
 	}
 	// The untextured footprint should darken the rails under the train.
 	int mask = UV.y < 0.0 ? 42 : int(round(texture(indices, UV).r * 255.0));
-	if (mask == 0) {
+	if (mask == 0 || (alpine_fog && mask>=144 && mask<=153)) {
 		discard;
 	}
 	ALBEDO = lookup_shade(mask, SCREEN_UV);

@@ -334,6 +334,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.176 · Aufprall auf der unteren Straße](reports/0.0.176/README.md) prüft die Vulkanfahrt mit dem Spielerwagen. Bei 120 Hz entfällt der Rücksprung von 31,3 cm mit Spielerwerten und 33,5 cm mit Gegnerwerten. Der Aufprall bleibt im 67. Originalschritt.
 
+[0.0.216 · Höhennebel](reports/0.0.216/README.md) ersetzt in Eigen die flachen Wolken über der österreichischen Schneekarte.
+
 [0.0.215 · Österreich bei Nacht](reports/0.0.215/README.md) ergänzt in Eigen Fensterlicht, Laternen und beleuchtete Gondeln.
 
 [0.0.214 · Volumetrischer Rauch](reports/0.0.214/README.md) ergänzt Eigen auf allen sieben Karten. Classic behält die bisherigen Rauchbilder.
