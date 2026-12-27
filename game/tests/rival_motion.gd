@@ -102,7 +102,7 @@ func trajectory(driver: Driver, reverse: bool) -> void:
 	var angle := 3.2363256 if reverse else 3.5269674
 	print("Modell ",motor.slot," | Position ",position.distance_to(target)," | Winkel ",absf(angle-yaw),
 			" | Geschwindigkeit ",velocity.distance_to(final_velocity))
-	check(position.distance_to(target)<0.12 and absf(angle-yaw)<0.01 and velocity.distance_to(final_velocity)<0.8,"Bahnkurve")
+	check(position.distance_to(target)<0.01 and absf(angle-yaw)<0.001 and velocity.distance_to(final_velocity)<0.05,"Bahnkurve")
 
 func release(drive: Drive) -> void:
 	var field := Field.new()

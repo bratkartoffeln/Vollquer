@@ -189,12 +189,21 @@ func trial(row: Array, mirror: bool, airborne := false) -> void:
 				break
 		check(drive.jump==ramp,"Absprung "+name)
 		var speed_error := absf(drive.flight_velocity.length()-row[6])
-		var distance_error := Vector2(drive.takeoff.x,drive.takeoff.z).distance_to(Vector2(sign_x*row[7],row[8]))
+		var sample := drive.takeoff
+		var rate := drive.drop
+		# Short Brazilian run. Pitch changed from 0.000301 to 0.110301
+		# in two steps, and the last speed already matches the velocity.
+		# One free step separates takeoff from the first airborne record.
+		if row[3]==40.1944:
+			sample += car.flight.travel(drive.flight_velocity,0,Drive.STEP)
+			sample.y -= Drive.Flight.fall(rate,1)
+			rate += Drive.GRAVITY
+		var distance_error := Vector2(sample.x,sample.z).distance_to(Vector2(sign_x*row[7],row[8]))
 		max_speed_error = maxf(max_speed_error,speed_error)
 		max_distance_error = maxf(max_distance_error,distance_error)
 		if row[0]==3:
-			check(absf(drive.drop-row[13])<0.4,"Fallrate beim Absprung "+name)
-			check(absf(drive.takeoff.y-car.height-row[12])<0.06,"Höhe beim Absprung "+name)
+			check(absf(rate-row[13])<0.4,"Fallrate beim Absprung "+name)
+			check(absf(sample.y-car.height-row[12])<0.06,"Höhe beim Absprung "+name)
 		check(speed_error<0.4,"Tempo "+name)
 		check(distance_error<0.65,"Position "+name)
 	for tick in 200:
@@ -448,6 +457,15 @@ const POWERED := [
 		Vector2(-26.537917,25.441157),0.135719,0.018504,2,12,6,-1,Vector2(-34.604,161.9506),59.23,0.068,50]
 ]
 
+# Canadian waterfall, beginner bus. Speed and newly stored pull from
+# the same Windows record at a common 72/120 Hz time boundary.
+const NITRO_SAMPLES := {
+	10: Vector2(36.790350,20.544488),
+	20: Vector2(39.692787,55.718778),
+	40: Vector2(47.568936,61.630103),
+	60: Vector2(55.394692,43.554458)
+}
+
 func powered_bus(i: int) -> void:
 	var row: Array = POWERED[i]
 	drive.spawn(8)
@@ -482,6 +500,11 @@ func powered_bus(i: int) -> void:
 		else:
 			Input.action_release("boost")
 		await physics_frame
+		if i==5 and NITRO_SAMPLES.has(tick+1):
+			var ref: Vector2 = NITRO_SAMPLES[tick+1]
+			var speed_now := car.linear_velocity.slide(Vector3.UP).length()/Drive.TRAVEL
+			print("Nitro ",tick+1," | Tempo ",speed_now," | Motor ",h.pull)
+			check(absf(speed_now-ref.x)<0.01 and absf(h.pull-ref.y)<0.02,"Nitro am Wasserfall %d" % (tick+1))
 		if drive.jump>=0:
 			break
 	pedals(0,0,0)
@@ -497,8 +520,8 @@ func powered_bus(i: int) -> void:
 	var error := Vector2(sample.x,sample.z).distance_to(row[11])
 	print(name," | Tempo ",speed," | Abstand ",error," | Fallrate ",rate," | Nitro ",car.systems.energy)
 	check(drive.jump==(1 if i<4 else 0),name+" Schanze")
-	check(absf(speed-row[12])<0.3 and error<(0.6 if i==5 else 0.1),name+" Absprung")
-	check(absf(rate-row[13])<0.065 and absf(car.systems.energy-row[14])<=5,name+" Flugbeginn")
+	check(absf(speed-row[12])<0.25 and error<0.08,name+" Absprung")
+	check(absf(rate-row[13])<0.02 and absf(car.systems.energy-row[14])<=5,name+" Flugbeginn")
 	for tick in 200:
 		await physics_frame
 		if drive.jump<0:
@@ -510,7 +533,7 @@ func powered_bus(i: int) -> void:
 			Vector2(-56.973047,184.089849),Vector2(-73.460522,198.787451)]
 	var gap := Vector2(car.position.x,car.position.z).distance_to(targets[i])
 	print(name," | Aufprall ",gap," m")
-	check(gap<1.0,name+" Aufprallort")
+	check(gap<0.5,name+" Aufprallort")
 
 func run() -> void:
 	projected_travel()

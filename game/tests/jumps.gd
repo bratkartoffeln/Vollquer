@@ -98,28 +98,23 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 	# At the two short uphill approaches the original can still hit
 	# the cliff around 40 m/s. A short attempt must end in one recovery.
 	var narrow := (drive.index==4 and k==0) or (drive.index==5 and k==1)
-	if gas and not high and drive.index==2 and k==1 and speed==42.9:
+	if gas and not high and drive.index==2 and k==1 and speed==42.8:
 		check(car.systems.wreck_reason=="Ins Wasser gefallen","Knapp vor der Landekante "+name)
 	if speed==43 and angle==0 and not miss:
 		if Engine.physics_ticks_per_second==120:
 			runs += 1
 		# A synthetic start eight metres from the lip in LO gives the
-		# Coop negative engine pull. Compare with a discrete 72 Hz run.
-		# At the beach the 72 Hz run only clears the reflected edge.
-		# At 120 Hz the motor brakes a little less and both clear it.
+		# Coop negative engine pull. Use the same limits at both rates.
+		# These are synthetic inputs, not recorded Windows jumps.
 		if gas and not high and slot==0 and (drive.index==1 or (drive.index==2 and k==1)):
 			var desert := drive.index==1
-			var expected_speed := 37.389 if desert else 37.493
-			var expected_drop := -2.817 if desert else (-2.808 if mirror else -2.401)
-			check(absf(drive.flight_velocity.length()-expected_speed)<0.25,"Abhebetempo "+name)
-			check(absf(initial_drop-expected_drop)<0.2,"Fallrate beim Absprung "+name)
-			miss = desert or (not mirror and Engine.physics_ticks_per_second==72)
-			if not desert and not mirror:
-				var target := 37.472 if Engine.physics_ticks_per_second==72 else 37.697
-				check(absf(drive.flight_velocity.length()-target)<0.05,"Tempo an der Wasserkante "+name)
+			var expected_speed := 37.554 if desert else 37.689
+			var expected_drop := -2.844 if desert else -2.428
+			check(absf(drive.flight_velocity.length()-expected_speed)<0.02,"Abhebetempo "+name)
+			check(absf(initial_drop-expected_drop)<0.02,"Fallrate beim Absprung "+name)
+			miss = desert
 			if miss:
-				var reason := "Am Felsen abgestürzt" if desert else "Ins Wasser gefallen"
-				check(car.systems.wreck_reason==reason,"Aufprallort "+name)
+				check(car.systems.wreck_reason=="Am Felsen abgestürzt","Aufprallort "+name)
 		if miss or (car.systems.landings==before and (coasting or (narrow and car.systems.wreck_reason=="Am Felsen abgestürzt"))):
 			check(not car.systems.wreck_reason.is_empty() or drive.flight_hits>0,"Aufprall vor dem Rücksetzen "+name)
 			if Engine.physics_ticks_per_second==120:
@@ -271,13 +266,19 @@ func run() -> void:
 				await physics_frame
 				if not coasting:
 					if not mirror:
-						await trial(1,0,mirror,42.9,0.0,true,true)
+						await trial(1,0,mirror,42.8,0.0,true,true)
+						await trial(1,0,mirror,42.9,0.0,false,true)
+					if "--full" not in args:
+						await trial(1,0,mirror,43.0,0.0,false,true)
 					# Finish the current batch of physics steps before changing
 					# the clock. At 15 fps it may still contain seven old steps.
 					var rate := Engine.physics_ticks_per_second
 					await process_frame
 					Engine.physics_ticks_per_second = 72
 					await physics_frame
+					if not mirror:
+						await trial(1,0,mirror,42.8,0.0,true,true)
+						await trial(1,0,mirror,42.9,0.0,false,true)
 					await trial(1,0,mirror,43.0,0.0,false,true)
 					await process_frame
 					Engine.physics_ticks_per_second = rate

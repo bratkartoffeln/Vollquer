@@ -319,6 +319,8 @@ var manual_reverse := false
 var requests := 0
 var phase := 0.0
 var pull := 0.0
+var previous_speed := NAN
+var half_speed := NAN
 var launch_kick := 0.0
 var previous_rear := Vector3.INF
 
@@ -340,6 +342,8 @@ func reset() -> void:
 	requests = 0
 	phase = 0
 	pull = 0
+	previous_speed = NAN
+	half_speed = NAN
 	launch_kick = 0
 	previous_rear = Vector3.INF
 
@@ -361,9 +365,19 @@ func rearward(rear: Vector3, forward: Vector3, speed: float) -> bool:
 func advance(dt: float, speed: float, gas: float, upright := true, turbo: Turbo = null,
 		backward_slide := false) -> float:
 	launch_kick = 0
-	phase += dt*Turbo.RATE
+	# 0x40e60d stores the speed before the second of two 72 Hz steps.
+	# 0x44276f uses it for the next command. At 120 Hz the midpoint
+	# usually falls between two readings taken at the start of a tick.
+	var period := dt*Turbo.RATE
+	if phase>=0.5-1e-8 and phase-period<0.5-1e-8 and is_finite(previous_speed):
+		half_speed = lerpf(speed,previous_speed,clampf((phase-0.5)/period,0,1))
+	previous_speed = speed
+	phase += period
 	while phase>=1-1e-8:
 		phase = maxf(0,phase-1)
+		if is_finite(half_speed):
+			speed = half_speed
+			half_speed = NAN
 		# The recorded force still uses the previous gear on a shift.
 		var high := gear==2
 		if gas<0:
