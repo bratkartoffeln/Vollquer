@@ -192,6 +192,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.105 · Mit Gas über die Schanze](reports/0.0.105/README.md) gleicht die Anfahrt unter Gas und Nitro mit den Bewegungsroutinen der deutschen Windows-Fassung ab. Die Prüfung umfasst sechs aufgezeichnete Schulbusfahrten und die Schanzen aller sieben Strecken. Bei Grenzfällen im niedrigen Gang sind jetzt mehr Anfahrten zu kurz.
 
+[0.0.106 · Ton auf der Ziellinie und Rückprall am Gefälle](reports/0.0.106/README.md) schließt die Tonlücke zwischen Zieleinfahrt und Frontkamera. Der Fahrversuch mit dem Coop prüft jetzt auch die beiden Rückpralle eines Gegners am Gefälle in Brasilien.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

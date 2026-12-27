@@ -40,6 +40,18 @@ func replay(field: Field, track: int, mirror: bool) -> void:
 	check(node.position.distance_to(ground)<0.6,"Erster Messpunkt am Boden")
 	flight.clear()
 
+func coast(field: Field, slot: int) -> void:
+	var effect := field.effects[slot]
+	var flight := effect.flight
+	if flight.jump>=0:
+		field._air_step(slot,drive.level,Flight.STEP)
+		return
+	var node := field.cars[slot]
+	var forward := field.speed[slot]*cos(effect.yaw_offset)-field.lateral[slot]*sin(effect.yaw_offset)/field.motion_scale
+	flight.tyres(effect.driver.motor,node.position,node.rotation.y,forward,Flight.STEP)
+	flight.recovery = maxf(0,flight.recovery-3*Flight.STEP)
+	field._drive(slot,Flight.STEP,false,drive.level,drive.car,0)
+
 # Moosejaw Falls, slot four. The body turns by almost half a radian
 # while the horizontal velocity stays constant through touchdown.
 func turning_landing(field: Field, mirror: bool) -> void:
@@ -70,21 +82,53 @@ func turning_landing(field: Field, mirror: bool) -> void:
 	field.travel(4,0)
 	check(node.position.distance_to(at)<0.001 and absf(node.rotation.y-yaw)<0.001,"Keine doppelte Drehung")
 	for step in 2:
-		field._drive(4,Flight.STEP,false,drive.level,drive.car,2)
+		coast(field,4)
 	print("Nachfedern ",node.position.y-at.y," | Verschiebung ",node.position-at)
 	check(absf(node.position.y-at.y-0.11238)<0.005,"Nachfedern nach zwei Schritten")
-	check((node.position-at-velocity*field.motion_scale*2*Flight.STEP).slide(Vector3.UP).length()<0.08,
-			"Keine seitliche Korrektur nach der Landung")
+	var next := Vector3(-66.96474*axis,-5.04942,199.76269)
+	check(node.position.distance_to(next)<0.08,"Kurvensprung nach zwei Schritten am Boden")
 	# Continue through the bend during the full landing blend.
 	var error := 0.0
 	for tick in 22:
-		flight.recovery = maxf(0,flight.recovery-3*Flight.STEP)
 		var before := node.rotation.y
-		field._drive(4,Flight.STEP,false,drive.level,drive.car,2)
+		coast(field,4)
 		var turn := angle_difference(before,node.rotation.y)
 		error = maxf(error,absf(turn-field.bodies[4].spin*Flight.STEP))
 	print("Größte zusätzliche Drehung beim Aufsetzen ",error)
 	check(error<0.00001,"Fahrbahnkurve dreht den Wagen nicht zusätzlich")
+
+# Replay the Windows beginner Coop time trial through the rival controller.
+# No steering decisions between the recorded launch and the second bounce.
+func downhill(mirror: bool) -> void:
+	var field := Field.new()
+	field.setup(drive.level,drive.fleet,5,false,0)
+	var slot := field.models.find(0)
+	check(slot>0,"Coop als Gegner")
+	if slot<=0:
+		return
+	var axis := -1.0 if mirror else 1.0
+	var node := field.cars[slot]
+	var flight := field.effects[slot].flight
+	node.position = Vector3(145.9903*axis,14.036945,-196.5164)
+	field.progress[slot] = field.line.distance_at(field.line.ramp_sector(0),node.position,0)
+	flight.launch(0,node,Vector3(-1.330522*axis,0,41.994122),1.255588,3.1099*axis,0.072257,-0.038482*axis)
+	var peak := -INF
+	for tick in range(1,185):
+		coast(field,slot)
+		if tick==94:
+			check(flight.jump<0 and absf(flight.bounce_rate+4.011118)<0.001,"Erster Kontakt in Brasilien")
+		if tick in [98,177]:
+			check(flight.jump==Flight.CREST and flight.elapsed==0,"Rückprall wird zum freien Flug")
+		if tick>=94:
+			peak = maxf(peak,node.position.y)
+		if tick==172:
+			var error := node.position.distance_to(Vector3(142.94929*axis,-13.343,-118.54506))
+			print("Brasilien | zweiter Kontakt ",error," m | Scheitel ",peak)
+			check(flight.jump<0 and absf(flight.bounce_rate+2.317776)<0.001,"Zweiter Kontakt am Gefälle")
+			check(error<0.08 and absf(peak+6.274)<0.01,"Flug zwischen den beiden Kontakten")
+	var delta := node.position.distance_to(Vector3(142.753*axis,-13.087,-112.964))
+	print("Brasilien | zweiter Rückprall ",delta," m")
+	check(flight.jump==Flight.CREST and delta<0.08,"Zweiter Rückprall am Gefälle")
 
 func player_jump(model: int, from: Vector3, flight: Flight, landing: Vector3) -> Vector3:
 	var previous := drive.model
@@ -402,6 +446,8 @@ func run() -> void:
 				replay_hill(field,3,mirror)
 			if track<2:
 				replay(field,track,mirror)
+			if track==3:
+				downhill(mirror)
 			for road in field.line.roads:
 				for j in road.ramps:
 					for dt in [1.0/120,1.0/30]:
