@@ -385,12 +385,12 @@ func _return_path() -> ReturnPath:
 func _return_step(dt: float) -> void:
 	var held := not returning.released and returning.elapsed+dt>=ReturnPath.DURATION-1e-8 \
 			and race.field and race.field.occupied(0,returning,car)
-	returning.advance(dt,held)
+	var restart := returning.advance(dt,held)
 	car.transform = returning.pose().translated(Vector3.UP*car.height)
 	camera.ground_y = car.position.y-car.height
-	if fx and returning.elapsed>=40.0/36 and returning.elapsed-dt<40.0/36:
+	if fx and restart:
 		fx.restart_sound(Vector3.ZERO)
-	if returning.sparkling() and car.systems.tick%4==0:
+	for spark in returning.take_sparks(car.systems.tick%4==0):
 		trails.recovery(returning.pose(),footprint)
 	if returning.released:
 		if not car.visible:
@@ -1320,12 +1320,13 @@ func _update_drive(dt: float) -> void:
 	if race.field and race.state==Competition.RUNNING:
 		race.field.hazards(level,weather,trails,s.tick)
 	if returning:
-		if not returning.water and not hud.panel.sheet:
+		if not returning.water and not returning.avalanche and not hud.panel.sheet:
 			blast.show_at(0,s.tick-s.exploded_at,s.crash_position,camera.ground_y)
 		_return_step(dt)
 		return
 	if flipping or snow or jump>=0 or s.wrecked or not car.visible:
 		trails.interrupt()
+	var buried := snow!=null
 	if snow:
 		_carry(dt)
 		if snow:
@@ -1357,7 +1358,10 @@ func _update_drive(dt: float) -> void:
 		car.freeze = true
 		returning = _return_path()
 		returning.water = water
-		returning.blast = trails.explosions.impact(returning.origin.origin,water)
+		if buried:
+			returning.after_avalanche(stunt_time,snow_start.origin.y-car.height)
+		else:
+			returning.blast = trails.explosions.impact(returning.origin.origin,water)
 		trails.interrupt()
 		return
 	if not car.visible:
@@ -1622,6 +1626,8 @@ func _process(dt: float) -> void:
 		fx.ghost_sound(race.ghost.position-car.position if ghost_visible else Vector3.ZERO,ghost_visible)
 		var stopped := watching or (shared_audio and race.state==Competition.RESULTS and not race.rolling())
 		fx.mix_motors(car,race.field,returning!=null or stopped,dt,race.focus)
+		if returning and returning.avalanche:
+			fx.explosions = car.systems.explosions
 		fx.update(car,dt,returning!=null and returning.water,not returning and jump<0 and not flipping and not snow)
 	hud.hazard = ""
 	if weather.mist.obscured(car.position):

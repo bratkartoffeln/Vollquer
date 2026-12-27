@@ -35,6 +35,7 @@ func run() -> void:
 	var full := args.has("--lap")
 	var abort := args.has("--abort")
 	var island := args.has("--island")
+	var snow := args.has("--snow")
 	var lightning := args.has("--storm")
 	if args.size()>2 and not args[2].begins_with("--"):
 		folder = args[2]
@@ -43,10 +44,10 @@ func run() -> void:
 	await scene_changed
 	var game := current_scene as Main
 	game.race.laps = 1
-	game.race.obstacles = island or lightning
-	if island:
+	game.race.obstacles = island or lightning or snow
+	if island or snow:
 		game.race.unlock = 2
-		game.race.track = 5
+		game.race.track = 4 if snow else 5
 	game.race.skill = 2
 	game.preferences.names[0] = "BUS" if host else "CAR"
 	game.race.slot = 0 if host else 4
@@ -80,7 +81,7 @@ func run() -> void:
 		quit(1)
 		return
 	check(link.players==PackedStringArray(["BUS","CAR"]),"Beide Namen")
-	check(link.grid==[5 if island else 0,0,4,1,island or lightning,2,Race.SINGLE],"Wagen, Strecke, Runden und Gegnerklasse")
+	check(link.grid==[4 if snow else (5 if island else 0),0,4,1,island or lightning or snow,2,Race.SINGLE],"Wagen, Strecke, Runden und Gegnerklasse")
 	if host:
 		await create_timer(0.3).timeout
 		capture("lobby")
@@ -112,6 +113,10 @@ func run() -> void:
 	var moved := false
 	var struck := false
 	var saw_bolt := false
+	var buried := false
+	var rejoined := false
+	var burst := false
+	var rival_buried := false
 	deadline = Time.get_ticks_msec()+(270000 if full else 45000)
 	while is_instance_valid(pair) and Time.get_ticks_msec()<deadline:
 		await physics_frame
@@ -119,7 +124,22 @@ func run() -> void:
 			break
 		if not pair.ready_to_race:
 			continue
-		if lightning and player.race.state==Race.RUNNING:
+		if snow and player.race.state==Race.RUNNING:
+			var guest := pair.players[1]
+			if host and not placed and player.race.time>2.2:
+				placed = true
+				var rock := guest.level.actors.filter(func(a): return a.kind==304)[0] as Network.Drive.Moving
+				guest._avalanche(rock)
+				pair.field.react(2,304,rock)
+			if guest.returning and guest.returning.avalanche and not guest.car.visible:
+				buried = true
+				burst = burst or guest.returning.snow_burst
+				if not pair.field.cars[2].visible:
+					rival_buried = rival_buried or host or bool(pair.replica.snow_mask & (1<<2))
+				check(guest.returning.blast==null,"Kein Feuerball in der Lawine")
+			if buried and guest.car.visible:
+				rejoined = true
+		elif lightning and player.race.state==Race.RUNNING:
 			var guest := pair.players[1]
 			if host and not placed and player.race.time>2.2:
 				placed = true
@@ -132,7 +152,7 @@ func run() -> void:
 				check(pair.players[0].weather.bolt.transform.is_equal_approx(guest.weather.bolt.transform),"Beide Blitzmodelle")
 			if guest.flipping and guest.hud.info=="Blitztreffer!":
 				struck = true
-		elif not island and not full and not abort and not moved and player.race.time>1:
+		elif not island and not snow and not full and not abort and not moved and player.race.time>1:
 			for prop in pair.players[0].level.actors:
 				if prop.kind==154:
 					if host and not placed:
@@ -191,7 +211,7 @@ func run() -> void:
 				if host and abort:
 					pair._leave()
 					break
-			if not full and host and not forced and player.race.time>(6 if island else 4):
+			if not full and host and not forced and player.race.time>(6 if island or snow else 4):
 				forced = true
 				pair.field.order.assign([1,0,2,3,4,5])
 				for i in 6:
@@ -215,7 +235,9 @@ func run() -> void:
 		return
 	check(sample and max_dist>20,"Gast fährt")
 	check(full or boosted,"Nitro des Gasts")
-	if island:
+	if snow:
+		check(buried and rival_buried and burst and rejoined,"Lawinenfahrt und Rückkehr auf beiden Rechnern")
+	elif island:
 		print("ISLAND Salto ",flipped," Explosion ",exploded)
 		check(flipped and exploded,"Geysir und Vulkankugel auf beiden Rechnern")
 	elif lightning:

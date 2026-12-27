@@ -17,6 +17,10 @@ var frame := PackedFloat64Array()
 var blend := 1.0
 const RATE := 60
 var scattering := {}
+# A sliding car is still visible to older peers. Remember its last
+# visible state across hidden snapshots, including batched receives.
+const SLIDING := 2
+var snow_mask := 0
 
 # Traffic follows the common course clock. Send moved cones, barrels
 # and rocks only while in motion, plus the final pose at rest.
@@ -100,10 +104,12 @@ static func encode(game, tick: int) -> PackedByteArray:
 			turbo = field.effects[i].turbo
 			steer = node.get_child(1).rotation.y
 			wheel = node.get_child(1).rotation.x
+		var sliding := game.players[i].snow!=null if i<2 else field.effects[i].snow!=null
+		var visibility := SLIDING if node.visible and sliding else int(node.visible)
 		var p := node.position
 		var a := node.rotation
 		data.append_array(PackedFloat64Array([p.x,p.y,p.z,a.x,a.y,a.z,velocity.x,velocity.y,velocity.z,
-			int(node.visible),int(flat),int(turbo),steer,wheel]))
+			visibility,int(flat),int(turbo),steer,wheel]))
 	return data.to_byte_array()
 
 func accept(bytes: PackedByteArray) -> bool:
@@ -124,6 +130,8 @@ func accept(bytes: PackedByteArray) -> bool:
 			return false
 		seen |= 1<<id
 		var base := VEHICLES+BODY*i
+		if next[base+VISIBLE] not in [0.0,1.0,2.0]:
+			return false
 		for k in range(X,VZ+1):
 			if absf(next[base+k])>5000:
 				return false
@@ -153,6 +161,11 @@ func apply(game) -> void:
 	for i in 6:
 		field.order[i] = int(frame[ORDER+i])
 		field.finish_times[i] = frame[TIMES+i]
+		var visibility := frame[VEHICLES+BODY*i+VISIBLE]
+		if visibility==SLIDING:
+			snow_mask |= 1<<i
+		elif visibility==1:
+			snow_mask &= ~(1<<i)
 	for i in 2:
 		var player: Drive = game.players[i]
 		var j := HEADER+i*DRIVER
@@ -205,7 +218,9 @@ func apply(game) -> void:
 				var pose := Transform3D(car.basis,origin)
 				player.returning = Drive.ReturnPath.new(pose,pose,-1,origin.y,player.fleet.return_curve)
 				player.returning.water = bool(frame[j+WATER])
-				player.returning.blast = player.trails.explosions.impact(origin,player.returning.water)
+				player.returning.avalanche = bool(snow_mask & (1<<i))
+				if not player.returning.avalanche:
+					player.returning.blast = player.trails.explosions.impact(origin,player.returning.water)
 			player.returning.elapsed = frame[j+RETURN_TIME]
 			player.returning.released = frame[VEHICLES+BODY*i+VISIBLE]!=0
 		s.explosions = int(frame[j+CRASHES])
@@ -253,7 +268,7 @@ func present(game, dt: float) -> void:
 			field.bodies[i].velocity = velocity
 			field.effects[i].flat = 1.0 if flat else 0.0
 			field.effects[i].turbo = turbo
-			if node.visible and not frame[j+VISIBLE]:
+			if node.visible and not frame[j+VISIBLE] and not (snow_mask & (1<<i)):
 				game.players[0].trails.explosions.impact(node.position,false)
 			Drive.Squash.model(node,flat)
 			for w in 4:

@@ -77,6 +77,27 @@ func time_trial(sign_x: float) -> void:
 	check(path.near(path.top+Vector3(5.39,2.51,5.39)),"Abstandsprüfung in Kartenkoordinaten")
 	check(not path.near(path.top+Vector3.UP*2.53),"Untere Ebene ist frei")
 
+# Emulated effect 10 with a fixed, unobstructed target. Keys count
+# completed calls, including the 31 visible steps of the slide.
+func avalanche(sign_x: float) -> void:
+	var scale := Vector3(sign_x*0.045,0.021,0.045)
+	var start := Transform3D(Basis.IDENTITY,Vector3(255,-170,255)*scale)
+	var road := Transform3D(Basis.IDENTITY,Vector3(200,50,500)*scale)
+	var path := ReturnPath.new(start,road,0,road.origin.y,drive.fleet.return_curve)
+	path.after_avalanche(31.0/36,0)
+	var probes := {41:Vector3(255,-170,255),42:Vector3(254.725,7.375,256.225),
+		51:Vector3(250.6,73.75,274.6),61:Vector3(231.075,147.5,361.575),
+		71:Vector3(206.325,221.25,471.825)}
+	for tick in range(32,81):
+		var cue := path.advance(1.0/36,false)
+		check(cue==(tick==61),"Lawinensignal bei %d" % tick)
+		check(path.take_sparks(false)==(10 if tick==61 else 0) and path.take_sparks(true)==0,
+			"Zehn Rückkehrsterne einmalig bei Schritt 61")
+		check(path.released==(tick==80),"Freigabe nach der Lawine bei %d" % tick)
+		if probes.has(tick):
+			check(path.pose().origin.distance_to(probes[tick]*scale)<0.001,"Lawinenrückkehr %d" % tick)
+	check(path.pose().origin.distance_to(path.top)<0.001,"Absetzen nach der Lawine")
+
 func run() -> void:
 	drive = Drive.new()
 	root.add_child(drive)
@@ -89,5 +110,6 @@ func run() -> void:
 		var sign_x := -1.0 if mirror else 1.0
 		race(sign_x)
 		time_trial(sign_x)
+		avalanche(sign_x)
 	print("Rückkehr nach Windows-Messung | Fehler ",failures)
 	quit(0 if failures==0 else 1)
