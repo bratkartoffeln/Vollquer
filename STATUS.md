@@ -310,6 +310,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.164 · Stufen im Regenwald](reports/0.0.164/README.md) prüft den Radaufstand und die Neigung an den drei Gefällestufen in Brasilien mit allen elf Fahrzeugen. Die Physik blieb in den Vergleichsfahrten gleich. Beim Übergang aus dem freien Flug ist noch ein abrupter Wechsel der Karosserieneigung messbar.
 
+[0.0.165 · Neigung beim Aufsetzen](reports/0.0.165/README.md) glättet den Übergang vom Kuppenflug zur Bodenberechnung für Spieler und Gegner. Bei den 54 Übergängen im Regenwald änderte sich die Karosserieneigung pro Schritt um weniger als 2,5° je Achse. Die Abweichung zwischen dem ersten rechnerischen Bodenkontakt und der sichtbaren Straße bleibt zu prüfen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

@@ -1012,11 +1012,11 @@ func display_lift(i: int, fraction: float) -> float:
 		return duel_car.flight.ride_lift(duel_car.handling.road_phase)
 	return lerpf(effects[i].lift_from,effects[i].lift_to,fraction)
 
-func display_grade(i: int, fraction: float) -> Vector2:
-	if i==1 and first_cpu==2 and is_instance_valid(duel_car) and duel_car.handling:
-		return duel_car.handling.shell_at(fraction)
+func display_motor(i: int) -> Car.Handling:
+	if i==1 and first_cpu==2 and is_instance_valid(duel_car):
+		return duel_car.handling
 	var driver := effects[i].driver
-	return driver.motor.shell_at(fraction) if driver else Vector2.INF
+	return driver.motor if driver else null
 
 func display_position(i: int, fraction: float) -> Vector3:
 	var effect := effects[i]

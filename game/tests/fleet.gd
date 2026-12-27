@@ -172,7 +172,7 @@ func landing_treads(drive: Drive) -> void:
 				# Intermediate render frames can have slightly shortened axes.
 				rival.basis = car.basis.scaled(Vector3.ONE*0.9998)
 				rival.reset_physics_interpolation()
-				cam.vehicle(rival,p,level,delayed)
+				cam.vehicle(rival,p,level,car.handling)
 				for shell: Node3D in [car.shell,rival.get_child(0)]:
 					var shown := shell.global_basis.orthonormalized().get_euler()
 					check(absf(shown.x+delayed.x)<0.001,"Federweg "+Fleet.NAMES[slot])
@@ -210,9 +210,31 @@ func suspension() -> void:
 		var measured := Vector2(row[2],row[3])
 		check((motor.shell_grade*(180/PI)).distance_to(measured)<0.001,"Neigung Japan "+str(measured))
 		check(motor.shell_at(0.5).is_equal_approx(before.lerp(motor.shell_grade,0.5)),"Zwischenbild")
+	# Japan, slot 1, 14.939 through 15.051 s. At touchdown both axes
+	# change by up to 0.1 rad per road sample, two samples per frame.
+	motor.reset()
+	motor.suspend(Vector2(0.50492114,-0.32456474),0)
+	motor.shell_grade = Vector2(25.86708981,-18.53002256)*(PI/180)
+	for row in [
+		[0.30492114,-0.12456474,23.76799093,-15.68177533],
+		[0.10492114,0.07543526,19.32887780,-10.68080094],
+		[-0.03021298,0.07319218,14.06388924,-6.96219990],
+		[-0.01530807,0.03706530,10.32864498,-4.69072868]
+	]:
+		var before := motor.tyre_grade
+		var target := Vector2(row[0],row[1])
+		motor.suspend(target,1.0/36)
+		check(motor.tyres_at(0.5).is_equal_approx(before.lerp(target,0.5)),"Radwinkel im Zwischenbild")
+		check(motor.tyre_grade.is_equal_approx(target),"Radwinkel nach der Landung")
+		check((motor.shell_grade*(180/PI)).distance_to(Vector2(row[2],row[3]))<0.001,"Aufsetzen in Japan")
+	motor.suspend(Vector2.INF,0)
+	check(not motor.tyres_at(0.5).is_finite(),"Radwinkel beim Ausblenden löschen")
+	motor.suspend(Vector2.ZERO,0)
+	motor.suspend(Vector2(0.2,-0.3),1.0/120)
+	check(motor.tyre_grade.is_equal_approx(Vector2(0.06,-0.06)),"Winkel pro Physikschritt")
 	for hz in [36,72,120]:
 		motor.reset()
-		check(not motor.shell_at(0.5).is_finite(),"Federung zurücksetzen")
+		check(not motor.shell_at(0.5).is_finite() and not motor.tyres_at(0.5).is_finite(),"Federung zurücksetzen")
 		motor.suspend(Vector2.ZERO,0)
 		for j in int(hz/12):
 			motor.suspend(Vector2(0.12,0),1.0/hz)
@@ -278,7 +300,7 @@ func run() -> void:
 			drive._seat_model()
 			var lift := car.flight.ride_lift(car.handling.road_phase)
 			var tyres := drive.camera.alignment(drive.level,car.position-Vector3.UP*car.height,
-					car.basis,lift,drive.fleet.tread_points(idx)).basis
+					car.basis,lift,drive.fleet.tread_points(idx),car.handling.tyre_grade).basis
 			peak = maxf(peak,tyres.y.angle_to(car.shell.basis.y))
 			for axle_id in car.rims.size():
 				var wheel := car.wheels[axle_id]

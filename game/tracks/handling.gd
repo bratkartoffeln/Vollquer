@@ -6,6 +6,7 @@ extends RefCounted
 const TRAVEL := 21.76*0.045
 const Turbo = preload("turbo.gd")
 const MOVE_STEP := 0.5/Turbo.RATE
+const ALIGN_RATE := 0.1 # Per axis and 72 Hz tyre sample (0x425c3b).
 var surfaces := PackedFloat32Array()
 var rows: Array[PackedFloat32Array] = []
 var slot := 0
@@ -29,6 +30,8 @@ var rear_code := -1
 var road_phase := 1.0
 var grade := Vector2.ZERO # Pitch and bank, measured in the original map units.
 # Separate from grade, which still controls forces and takeoff.
+var tyre_grade := Vector2.INF
+var prior_tyres := Vector2.INF
 var shell_grade := Vector2.INF
 var prior_shell := Vector2.INF
 var class_speed := 1.3
@@ -346,14 +349,25 @@ var previous_rear := Vector3.INF
 func suspend(target: Vector2, dt: float) -> void:
 	if not target.is_finite() or not shell_grade.is_finite():
 		shell_grade = target
+		tyre_grade = target
+	prior_tyres = tyre_grade
 	prior_shell = shell_grade
 	if target.is_finite():
+		# Spread each discrete road sample over the display physics ticks.
+		# Keep the shell's input at the sampled angle, without a second lag.
+		var limit := Vector2.ONE*(ALIGN_RATE*dt/MOVE_STEP)
+		tyre_grade += (target-tyre_grade).clamp(-limit,limit)
 		shell_grade = shell_grade.lerp(target,1.0-pow(0.75,dt*Turbo.RATE))
 
 func shell_at(fraction: float) -> Vector2:
 	return prior_shell.lerp(shell_grade,fraction) if shell_grade.is_finite() else Vector2.INF
 
+func tyres_at(fraction: float) -> Vector2:
+	return prior_tyres.lerp(tyre_grade,fraction) if tyre_grade.is_finite() else Vector2.INF
+
 func reset() -> void:
+	tyre_grade = Vector2.INF
+	prior_tyres = Vector2.INF
 	shell_grade = Vector2.INF
 	prior_shell = Vector2.INF
 	road_mean = 0.4
