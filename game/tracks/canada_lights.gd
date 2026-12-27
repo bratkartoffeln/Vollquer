@@ -5,6 +5,7 @@ const Level = preload("level.gd")
 const Trails = preload("trails.gd")
 const SIGNAL := 101
 const MAX_WARNINGS := 12 # Four signs and up to eight of the 22 cones.
+var effects := preload("night_effects.gd").new()
 var houses := preload("house_lights.gd").new()
 var signals: Array[PackedVector3Array] = []
 var train: Array[Node3D] = []
@@ -66,16 +67,17 @@ func _mount(node: Node3D, view: Transform3D) -> Transform3D:
 	return pose
 
 func _pair(centre: Vector3, back: Vector3, width: float, material: ShaderMaterial,
-		road_y: float) -> Vector4:
+		road_y := NAN) -> Vector4:
 	var offset := Vector3.UP.cross(back)*width
 	_glow(centre-offset,material)
 	_glow(centre+offset,material)
-	# Keep the halo on the body but project from just above the road.
-	return Vector4(centre.x,road_y+0.55,centre.z,width)
+	return Vector4(centre.x,centre.y if is_nan(road_y) else road_y+0.55,centre.z,width)
 
 func project(level: Level, view: Transform3D, trails: Trails, tick: int,
 		fronts: PackedVector4Array, lamps: PackedVector4Array, axes: PackedVector4Array) -> void:
 	used = 0
+	var camera := get_viewport().get_camera_3d()
+	effects.project(level.paint,trails,view,camera.global_position if camera else Vector3.ZERO)
 	var warnings := PackedVector4Array()
 	if level.layers and level.texture_frame>=0:
 		var side := int(level.layers.frames.get_pixel(SIGNAL,level.texture_frame).r8==6)
@@ -95,17 +97,16 @@ func project(level: Level, view: Transform3D, trails: Trails, tick: int,
 	if tractor and tractor.is_visible_in_tree():
 		var pose := _mount(tractor,view)
 		var back := pose.basis*Vector3(-0.35,0,0.937).normalized()
-		# POS pivots are above the wheel contact by 0.62, 1.11 and
-		# 0.96 map metres for the tractor, locomotive and last wagon.
+		# Keep rear pools just above the road below the POS pivots.
 		var road := pose.origin.y-0.62*view.basis.y.y
-		fronts.append(_pair(pose*Vector3(0.93,0.75,-2.39),back,0.48,white,road))
+		fronts.append(_pair(pose*Vector3(0.93,0.75,-2.39),back,0.48,white))
 		lamps.append(_pair(pose*Vector3(-0.86,0.54,2.4),back,0.86,red,road))
 		axes.append(Vector4(back.x,back.z,0.8,0))
 	if not train.is_empty() and train.front().is_visible_in_tree() and train.back().is_visible_in_tree():
 		var engine := _mount(train.front(),view)
 		var wagon := _mount(train.back(),view)
 		var back := engine.basis.x.normalized()
-		fronts.append(_pair(engine*Vector3(-12,-0.5,-0.045),back,1.1,white,engine.origin.y-1.11*view.basis.y.y))
+		fronts.append(_pair(engine*Vector3(-12,-0.5,-0.045),back,1.1,white))
 		_glow(engine*Vector3(-11.95,0.72,-0.045),white)
 		lamps.append(_pair(wagon*Vector3(11.02,0.58,-0.045),back,1.32,red,wagon.origin.y-0.96*view.basis.y.y))
 		axes.append(Vector4(back.x,back.z,1,0))
