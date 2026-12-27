@@ -21,7 +21,7 @@ func clear(keep_section := false) -> void:
 	offset = Vector3.ZERO
 
 func run_up(level: Level, index: int, node: Node3D, prior: Vector3, planar: Vector3,
-		angular: float, dt: float) -> void:
+		angular: float, dt: float, motor: Handling = null) -> void:
 	if index<0:
 		if ramp>=0:
 			reset(true)
@@ -42,13 +42,21 @@ func run_up(level: Level, index: int, node: Node3D, prior: Vector3, planar: Vect
 	# The route joins two markers across the gap. Its interpolated Y
 	# can be metres below the ramp, outside the reach of the probes.
 	var point := node.position
+	var sampled := motor!=null and dt==STEP and previous_road.is_equal_approx(prior) and is_finite(rail_kmh)
 	point.y = level.lips[index].y if not is_finite(bottom) else bottom
 	prior.y = point.y
 	var space := level.get_world_3d().direct_space_state
-	var ready := approach(space,index,point,prior,heading,planar.length(),dt)
+	var grade := motor.grade if motor else Vector2.ZERO
+	var ready := approach(space,index,point,prior,heading,planar.length(),dt,grade,0.0,sampled)
 	if is_finite(bottom):
-		node.position.y = bottom
-		node.rotation = Vector3(-pitch,heading,-bank)
+		# The probe at the advanced point prepares the next movement.
+		# Keep the height and angles of the step just driven until then.
+		if sampled and not ready and is_finite(step_bottom):
+			node.position.y = step_bottom
+			node.rotation = Vector3(-grade.x,heading,-grade.y)
+		else:
+			node.position.y = bottom
+			node.rotation = Vector3(-pitch,heading,-bank)
 	if ready and absf(along)<7:
 		launch(index,node,planar,rate,heading,pitch,bank,angular)
 

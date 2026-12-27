@@ -383,7 +383,7 @@ func _run_up(i: int, level: Level, prior: Vector3, dt: float) -> void:
 			flight.hill_sector = road.sector(road.segment(local))
 	elif index>=0 or flight.ramp>=0:
 		flight.reset_hill()
-		flight.run_up(level,index,node,prior,planar,bodies[i].spin,dt)
+		flight.run_up(level,index,node,prior,planar,bodies[i].spin,dt,driver.motor if driver else null)
 	elif driver:
 		var heading := atan2(node.basis.z.x,node.basis.z.z)
 		var spin := bodies[i].spin

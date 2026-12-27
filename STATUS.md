@@ -246,6 +246,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.132 · Fahrzeugkontur an der Bande](reports/0.0.132/README.md) gleicht die Fahrbahn- und Bandenmessung für Spieler und Gegner ab. Bei 1.759 kurzen Vergleichsfahrten in Kanada sinkt der größte Fehler der horizontalen Geschwindigkeit von 8,82 auf 2,25 m/s. Die drei neuen Tests prüfen in beiden Streckenvarianten auch den Zeitpunkt des Kontakts.
 
+[0.0.133 · Anfahrt zur Sprungschanze](reports/0.0.133/README.md) korrigiert die Neigung und Höhe der Gegner auf den Rampen. Der neue Fahrtest vergleicht drei Anfahrten in Kanada und verfolgt einen Wagen vom Rampenanfang bis über die querende Straße.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

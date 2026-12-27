@@ -60,6 +60,7 @@ var bounce_gap := 0.0
 var touchdown_pitch := NAN
 var released := false
 var bottom := NAN
+var step_bottom := NAN
 var rate := 0.0
 var yaw := 0.0
 var spin := 0.0
@@ -169,6 +170,7 @@ func reset(keep_section := false) -> void:
 	next_footprint_kmh = NAN
 	ground = NAN
 	bottom = NAN
+	step_bottom = NAN
 	rate = 0
 
 static func limit(down: float, kmh: float) -> float:
@@ -363,8 +365,13 @@ func entry_drop(at: Vector3, heading: float, kmh: float) -> float:
 	return limit(maxf(0,(sum*0.25-ground)/UNIT),kmh)
 
 func approach(space: PhysicsDirectSpaceState3D, index: int, point: Vector3, prior: Vector3, heading: float,
-		speed: float, dt: float, grade := Vector2.ZERO, prior_phase := 0.0) -> bool:
+		speed: float, dt: float, grade := Vector2.ZERO, prior_phase := 0.0, sampled := false) -> bool:
+	# A driven rival advances exactly one movement step per tyre sample.
+	# Its two positions already have matching speeds, including on entry.
+	var next_kmh := next_footprint_kmh if sampled else NAN
 	if ramp!=index:
+		var entry_kmh := rail_kmh if sampled else speed*3.6
+		var entry_heading := previous_heading if sampled else heading
 		reset(true)
 		phase = prior_phase
 		pitch = grade.x
@@ -373,7 +380,7 @@ func approach(space: PhysicsDirectSpaceState3D, index: int, point: Vector3, prio
 		previous = prior
 		previous_speed = speed
 		probe_speed = speed
-		_probe(space,prior,heading,speed*3.6)
+		_probe(space,prior,entry_heading,entry_kmh)
 		# A restart can put the front probes beyond the lip on the very
 		# first sample. Recover a short run-up along the current heading.
 		if shortened:
@@ -389,6 +396,7 @@ func approach(space: PhysicsDirectSpaceState3D, index: int, point: Vector3, prio
 		phase -= STEP
 		var fraction := 1-phase/dt
 		var at := previous.lerp(point,fraction)
+		step_bottom = bottom
 		if released:
 			# The previous probe already integrated height and gravity
 			# for the last driven step (0x42286b). This sample ends its
@@ -396,7 +404,7 @@ func approach(space: PhysicsDirectSpaceState3D, index: int, point: Vector3, prio
 			return true
 		# The positions use the current sample, the footprint its previous
 		# speed. A shorter baseline can miss the lip one step too early.
-		var kmh := probe_speed*3.6
+		var kmh := next_kmh if is_finite(next_kmh) else probe_speed*3.6
 		probe_speed = lerpf(previous_speed,speed,fraction)
 		if not _probe(space,at,heading,kmh) and is_finite(bottom):
 			# Advance the inherited height through the unsupported step.

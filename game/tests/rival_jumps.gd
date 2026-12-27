@@ -7,6 +7,91 @@ const Line = preload("../tracks/racing_line.gd")
 var drive: Drive
 var count := 0
 
+# Two 72 Hz movements onto the Canadian crossing ramp. The Windows
+# samples give the starting grade, forward speed and steering. The
+# initial engine force is estimated from the preceding velocity change.
+const CROSSING := [
+	{slot=1, at=Vector3(-102.728191,6.158529,34.700163), yaw=-0.215083844,
+		v=Vector3(14.661308,0,-67.110617), prior=68.027727, spin=-0.148018, lock=0.01125,
+		pull=49.940300, grade=Vector2(-0.20516268,0.00865121),
+		target=Vector3(-102.315737,6.346135,32.898418), slope=Vector2(-0.24049469,0.00928773)},
+	{slot=3, at=Vector3(-101.268585,6.163764,34.676686), yaw=-0.198420263,
+		v=Vector3(13.102325,0,-65.163763), prior=65.802854, spin=-0.127080, lock=0.0075,
+		pull=49.915865, grade=Vector2(-0.20763836,0.00411336),
+		target=Vector3(-100.901689,6.348847,32.926184), slope=Vector2(-0.24259700,-0.00082725)},
+	{slot=4, at=Vector3(-97.939996,6.098289,36.239089), yaw=-0.194128712,
+		v=Vector3(13.118661,0,-66.725495), prior=67.336256, spin=-0.073256, lock=0.00375,
+		pull=49.970585, grade=Vector2(-0.20235241,-0.00486765),
+		target=Vector3(-97.575380,6.290143,34.444846), slope=Vector2(-0.24072770,-0.00922534)}
+]
+
+func crossing_entry(mirror: bool) -> void:
+	var axis := -1.0 if mirror else 1.0
+	var flip := Vector3(axis,1,1)
+	for row: Dictionary in CROSSING:
+		# Only slot three has a laterally symmetric footprint.
+		if mirror and row.slot!=3:
+			continue
+		var field := Field.new()
+		field.setup(drive.level,drive.fleet,5,false,2)
+		var i: int = row.slot
+		field.order.assign([i])
+		var effect := field.effects[i]
+		var node := field.cars[i]
+		var point: Vector3 = row.at*flip
+		var velocity: Vector3 = row.v*flip
+		node.transform = Transform3D(Basis(Vector3.UP,row.yaw*axis),point)
+		field.progress[i] = field.line.project(point.slide(Vector3.UP),field.line.lengths[103])
+		var pose := field._road_pose(i)
+		var along := -pose.basis.z.slide(Vector3.UP).normalized()
+		field.lane[i] = (point-pose.origin).dot(pose.basis.x)
+		field.speed[i] = along.dot(velocity)
+		field.lateral[i] = pose.basis.x.dot(velocity)*field.motion_scale
+		field.bodies[i].spin = row.spin*axis
+		effect.yaw_offset = along.signed_angle_to(-node.basis.z,Vector3.UP)
+		effect.flight.steering_slot = 104
+		effect.flight.next_footprint_kmh = row.prior*3.6
+		var motor := effect.driver.motor
+		motor.grade = row.grade*Vector2(1,axis)
+		motor.lock_angle = row.lock*axis
+		motor.pull = row.pull
+		effect.driver.throttle = 1.0
+		field.advance(2*Field.STEP,drive.level,drive.car,2,false)
+		var delta: Vector3 = node.position-row.target*flip
+		var slope: Vector2 = row.slope*Vector2(1,axis)
+		print("Anfahrt Kreuzung ",i," | Spiegel ",mirror," | Abstand ",delta," | Neigung ",motor.grade-slope)
+		check(effect.flight.ramp==1 and effect.flight.jump<0,"Noch auf der Schanze")
+		check(absf(delta.y)<0.0001 and delta.length()<0.001,"Höhe und Weg am Rampenanfang")
+		check(motor.grade.distance_to(slope)<0.00001,"Neigung der Anfahrt")
+		check(Vector2(-node.rotation.x,-node.rotation.z).distance_to(slope)<0.00001,
+				"Karosserieneigung im selben Schritt wie die Antriebskraft")
+		if i==1:
+			crossing_takeoff(field,row)
+
+# Hold the estimated pull through the run-up and release the steering
+# after sample 12 as recorded. Let the road probes determine takeoff.
+func crossing_takeoff(field: Field, row: Dictionary) -> void:
+	var effect := field.effects[1]
+	var node := field.cars[1]
+	var samples := {
+		4: Vector3(-101.883839,6.540328,31.081872),
+		6: Vector3(-101.431976,6.763951,29.250731),
+		8: Vector3(-100.959592,7.033686,27.394293),
+		10: Vector3(-100.466073,7.291886,25.513951),
+		12: Vector3(-99.949029,7.533286,23.538275),
+		14: Vector3(-99.416710,7.757886,21.501439),
+		17: Vector3(-98.614301,8.063286,18.439265)}
+	for tick in range(3,18):
+		effect.driver.motor.pull = row.pull
+		effect.driver.motor.lock_angle = row.lock if tick<=12 else 0.0
+		field.advance(Field.STEP,drive.level,drive.car,2,false)
+		check(effect.flight.jump==(1 if tick>=15 else -1),"Abheben im 15. Schritt")
+		if tick in samples:
+			var delta: Vector3 = node.position-samples[tick]
+			print("Kreuzung | Schritt ",tick," | Abstand ",delta)
+			check(absf(delta.y)<0.0001 and delta.length()<0.011,"Weg von der Rampe in den Flug")
+	check(absf(node.rotation.x+0.131209)<0.0001,"Neigung über der unteren Straße")
+
 func replay(field: Field, track: int, mirror: bool) -> void:
 	# Two rivals with unchanged planar velocity throughout the flight.
 	var slot := 1+track
@@ -592,6 +677,7 @@ func run() -> void:
 			for i in range(2,6):
 				field.cars[i].hide()
 			if track==0:
+				crossing_entry(mirror)
 				crossing_commands(mirror)
 				rebound_contacts(mirror)
 				collisions(field)
