@@ -427,6 +427,56 @@ func split_modes() -> bool:
 	await process_frame
 	return true
 
+func split_final() -> void:
+	set_meta("duel",[0,0,4,1,false,2,Race.CUP])
+	change_scene_to_file("res://classic/duel.tscn")
+	await scene_changed
+	var pair := current_scene as Duel
+	pair.cup_round = Race.CUP_TRACKS[2].size()-1
+	pair.points = [22,32,28,30,18,8]
+	pair._start_round()
+	var first := pair.players[0]
+	var saved := first.race.config.encode_to_text()
+	for player in pair.players:
+		player.race.countdown = 0
+	await split_ticks(12)
+	for id in 6:
+		cross_line(pair,id)
+		await split_ticks(3)
+	for player in pair.players:
+		player.race.finish_age = Race.FINISH_SECONDS
+	await split_ticks(4)
+	duel_key(pair,KEY_ENTER)
+	duel_key(pair,KEY_ENTER)
+	check(pair.page==Race.TOTAL and not pair.board.next_course,"Letzter Gesamtstand")
+	duel_button(pair,JOY_BUTTON_A)
+	var board := pair.board
+	check(pair.page==Race.DUEL_FINAL and board.duel_final!=null,"Eigene Abschlusstafel für zwei Spieler")
+	if not board.duel_final:
+		return
+	await shot("duell-finale")
+	check(board.scores==[32,39,33,33,20,9] and board.ranking==[1,2,3,0,4,5],"Zweiter Spieler gewinnt die Serie")
+	var image := board.duel_final.get_image()
+	var atlas := board.ceremony.data.results
+	for row in 2:
+		var rank := 0 if row==0 else 3
+		var actual := image.get_region(Rect2i(70,210+180*row,29,24))
+		check(actual.get_data()==atlas.get_region(Rect2i(227,80+rank*24,29,24)).get_data(),
+			"Platzierung im gesamten Feld")
+		var trophy := image.get_region(Rect2i(6,144+188*row,63,135))
+		if row==0:
+			check(trophy.get_data()==board.ceremony.data.ceremony.get_region(Rect2i(0,198,63,135)).get_data(),
+				"Goldpokal der Profiklasse")
+		else:
+			check(trophy.get_data().count(0)==63*135,"Kein Pokal auf Platz vier")
+	check(not first.race.celebration() and first.race.config.encode_to_text()==saved,
+		"Keine Einzelspieler-Ehrenrunde oder Freischaltung")
+	duel_key(pair,KEY_ENTER)
+	await scene_changed
+	check(current_scene is Main,"Zurück ins Hauptmenü nach der Ehrung")
+	unload_current_scene()
+	await process_frame
+
 func direct_start() -> void:
 	for path in ["res://levels/austria.tscn","res://cars/Coop.tscn"]:
 		change_scene_to_file(path)
@@ -621,6 +671,7 @@ func run() -> void:
 	await duel()
 	await split_race()
 	check(await split_modes(),"Alle Split-Screen-Modi vollständig geprüft")
+	await split_final()
 	await direct_start()
 	if DisplayServer.get_name()!="headless":
 		OS.delay_msec(300)
