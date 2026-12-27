@@ -72,6 +72,62 @@ func compare(drive: Drive, runs: Array) -> void:
 		check(error.x<0.0002 and error.y<0.00001 and error.z<0.0001,"Bewegung %s" % error)
 	print(runs.size()," Intervalle | blockiert ",locked," | größte Abweichung in m/s, rad und rad/s ",worst)
 
+# XZ velocity in the Windows recording at 1/12, 1/6 and 1/4 s,
+# starting at the last command with the wheels locked.
+const BUS_REVERSE := [Vector2(-0.04917550,-0.05507754),Vector2(0.67573148,0.75536334),Vector2(1.90161568,2.11574404)]
+const MONSTER_REVERSE := [Vector2(-0.05306347,-1.28549422),Vector2(-0.01000232,-0.25471602),Vector2(0.05194844,1.31257690)]
+
+func transition(drive: Drive, model: int, hz: int) -> void:
+	drive.race.slot = drive.fleet.ORDER.find(model)
+	drive.race.start()
+	drive.race.countdown = 0.01
+	for i in 12:
+		await physics_frame
+	var car := drive.car
+	var motor := car.handling
+	if model==5:
+		car.reset_at(Vector3(73.28818301,car.height-3.86859519,-48.97905243),0,ORIGIN_YAW-3.97939408)
+		car.linear_velocity = Vector3(-1.66102553,0,-0.99822599)*Handling.TRAVEL
+		car.angular_velocity = Vector3.DOWN*0.16192893
+		motor.lock_angle = 0.88560937
+		motor.pull = -1.33299809
+	else:
+		car.reset_at(Vector3(72.77199282,car.height-3.8849968,-50.31102847),0,ORIGIN_YAW-4.64679077)
+		car.linear_velocity = Vector3(-3.39657090,0,-2.13281953)*Handling.TRAVEL
+		car.angular_velocity = Vector3.DOWN*0.75986957
+		motor.lock_angle = 0.27931048
+		motor.pull = -1.40444812
+	pedals(0,1,1 if model==5 else 0)
+	var bus := model==5
+	var first := ceili(float(hz)/36)
+	var second := ceili(float(hz)/18)
+	for tick in range(1,1+hz/4):
+		await physics_frame
+		check(car.reversing==(tick>=first),"R erst beim nächsten Motorbefehl")
+		if tick==first:
+			check(absf(motor.pull-(-0.52086334 if bus else -0.95439126))<0.002,"Letzte Kraft im Vorwärtsgang")
+			pedals(0,1,0)
+		if tick==second:
+			check(absf(motor.pull-(-5.41669067 if bus else -5.76351301))<0.002,"Erste Kraft in R")
+		if tick*12%hz==0:
+			var index := tick*12/hz-1
+			var measured: Vector2 = (BUS_REVERSE if bus else MONSTER_REVERSE)[index]
+			var velocity := Vector2(car.linear_velocity.x,car.linear_velocity.z)/Handling.TRAVEL
+			var error := velocity.distance_to(measured)
+			print(drive.fleet.names[model]," | ",hz," Hz | Schritt ",tick," | Abweichung in m/s ",error)
+			check(error<(0.0002 if hz==72 else 0.01),"Vorzeichen und Betrag bei Richtungswechsel")
+	if bus and hz==120:
+		# Step four starts below 2 m/s, but body +0x98 is still above it.
+		car.reset_at(Vector3(73.28818301,car.height-3.86859519,-48.97905243),0,ORIGIN_YAW-3.97939408)
+		car.linear_velocity = -car.global_basis.z*3.25*Handling.TRAVEL
+		for i in first:
+			await physics_frame
+		check(car.classic_speed()<2 and motor.command_speed>2 and not car.reversing,"Motor und Automatik lesen denselben Wert")
+		for i in second-first:
+			await physics_frame
+		check(car.reversing,"R beim darauf folgenden Befehl")
+	pedals(0,0,0)
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() and DirAccess.dir_exists_absolute(args[0]):
@@ -87,6 +143,12 @@ func run() -> void:
 	compare(drive,WINDOWS)
 	for path in args:
 		compare(drive,JSON.parse_string(FileAccess.get_file_as_string(path)))
+	for hz in [72,120]:
+		await process_frame
+		Engine.physics_ticks_per_second = hz
+		await physics_frame
+		for model in [5,6]:
+			await transition(drive,model,hz)
 	drive.queue_free()
 	await process_frame
 	if DisplayServer.get_name()!="headless":
@@ -122,6 +184,11 @@ func manoeuvre(drive: Drive, model: int, marks: Array) -> void:
 	var reverse_tick := 0
 	for tick in range(1,marks[-1][0]+1):
 		await physics_frame
+		# After 30 (bus) or 36 (monster) movement steps the recording
+		# contains three 72 Hz steps between commands instead of two.
+		# Replay that one longer interval without changing car motion.
+		if tick==(50 if model==5 else 60):
+			motor.phase -= 0.5
 		if car.reversing and not reverse_tick:
 			reverse_tick = tick
 		if tick==(69 if model==5 else 72):
@@ -133,7 +200,7 @@ func manoeuvre(drive: Drive, model: int, marks: Array) -> void:
 		var speed := (car.linear_velocity.slide(Vector3.UP)/Handling.TRAVEL-Vector3(r[2],0,r[3])).length()
 		var angle := absf(rad_to_deg(angle_difference(car.rotation.y,ORIGIN_YAW-r[1])))
 		print("Tick ",tick," | m ",distance," | m/s ",speed," | Grad ",angle," | zurück ",car.reversing)
-		check(distance<0.5 and speed<0.85 and angle<1.5,"Manöver bei Schritt %d" % tick)
+		check(distance<0.12 and speed<0.35 and angle<1.5,"Manöver bei Schritt %d" % tick)
 		# Exactly 24 original steps, without rounding to a nearby frame.
 		if tick==40:
 			check(distance<0.001,"Bremsweg mit blockierten Rädern nach einer Drittelsekunde")
@@ -145,5 +212,5 @@ func manoeuvre(drive: Drive, model: int, marks: Array) -> void:
 	# Track the transition itself, including ticks between the marks.
 	var expected := 68 if model==5 else 82
 	print("Rückwärtsgang | Schritt ",reverse_tick," | Windows ",expected)
-	check(absi(reverse_tick-expected)<=2,"Zeitpunkt des Rückwärtsgangs")
+	check(absi(reverse_tick-expected)<=1,"Zeitpunkt des Rückwärtsgangs")
 	check(car.reversing and not car.systems.explosions and car.systems.contacts.is_empty(),"Freier Übergang in Rückwärtsfahrt")

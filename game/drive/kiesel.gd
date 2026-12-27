@@ -16,6 +16,7 @@ const ADVANCED := "Advanced"
 const Systems = preload("../race/systems.gd")
 var systems: Systems
 const Handling = preload("../tracks/handling.gd")
+const REVERSE_SPEED := 2.0
 var handling: Handling
 var road_grip := 1.0
 var surface_mean := 0.0
@@ -234,7 +235,7 @@ func select_classic(gas: float, brake: float, speed: float) -> void:
 		reversing = handling.manual_reverse
 	elif gas>0.5:
 		reversing = false
-	elif brake>0.05 and speed<=2:
+	elif brake>0.05 and speed<=REVERSE_SPEED:
 		reversing = true
 	if reversing:
 		handling.gear = 1
@@ -263,16 +264,10 @@ func drive_input(dt: float, gas: float, brake: float, steer: float, handbrake: b
 			select_classic(gas,brake,0)
 			step(dt,-gas if reversing else gas,brake,steer,handbrake)
 		else:
-			var speed := classic_speed()
 			var sample := handling.phase+dt*Handling.Turbo.RATE>=1-1e-8
-			# Keep braking through the last forward sample. With both
-			# pedals down, check the 2 m/s threshold at 36 Hz (0x44224a).
-			if sample:
-				automatic_brake = speed>2
-			var stopping := not reversing and (gas<=0.5 or automatic_brake)
-			step(dt,-brake if reversing else gas,brake if stopping else 0.0,steer,handbrake)
+			step(dt,-brake if reversing else gas,0.0 if reversing else brake,steer,handbrake)
 			if sample and contacts>=2:
-				select_classic(gas,brake,speed)
+				select_classic(gas,brake,handling.command_speed)
 		return
 	var forward := -linear_velocity.dot(global_basis.z)
 	if reversing:
@@ -538,7 +533,9 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	elif not flight.grid:
 		handling.grade = Vector2.ZERO
 	var traction := handling.traction(surface_mean)*support
-	var locked := brake>0.5 or handbrake
+	var stopping := handling.manual or gas<=0.5 or automatic_brake
+	var locked := (brake>0.5 and stopping) or handbrake
+	driving_forward = gas>0 and (brake==0 or not stopping) and not handbrake
 	# 0x442178 updates engine force before 0x442e00 locks the wheels.
 	# motion() ignores drive while locked, preserving pull for release.
 	var throttle := 0.0 if handbrake else gas
@@ -546,6 +543,12 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	var prior_pull := handling.pull
 	var to_sample := (1-handling.phase)/Handling.Turbo.RATE
 	handling.advance(dt,speed,throttle,global_basis.y.y>0,turbo,backward_slide)
+	# The motor still uses the old gear. Only the part after the
+	# command can roll freely when the automatic releases the brake.
+	var next_locked := locked
+	if not handling.manual and to_sample<=dt+1e-8:
+		automatic_brake = handling.command_speed>REVERSE_SPEED
+		next_locked = (brake>0.5 and automatic_brake) or handbrake
 	var motor_dt := minf(dt,flight.STEP-flight.phase) if on_ramp and flight.released else dt
 	# 0x422862 consumes the stored force before 0x4234cc updates it.
 	# Split a Jolt tick at the motor boundary. Tyre grip limits each
@@ -564,19 +567,19 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	update_skid(dt,speed,velocity.dot(forward.cross(Vector3.UP)),not locked and drive>=traction and drive>0,
 			(locked and speed>2) or (gas>0 and backward_slide) or (handbrake and speed< -2))
 	var launched := velocity+forward*handling.launch_kick
-	# When the rack moves partway through a tick, the old and new
-	# commands have different headings. A mean force alone won't do.
+	# Both steering and wheel lock can change midway through a tick.
+	# A mean force alone cannot reproduce a change of heading or grip.
 	var target: Vector3
-	if not locked and prior_angle!=handling.lock_angle:
+	if locked!=next_locked or (not locked and prior_angle!=handling.lock_angle):
 		var first := minf(motor_dt,to_sample)
 		target = handling.motion(first,launched,forward,angular_velocity.y,prior_pull*factor,traction,
-				false,surface_mean,1.0,prior_angle)
+				locked,surface_mean,systems.factor(2),prior_angle)
 		if motor_dt>first+1e-8:
 			var spin := target.y
 			target.y = 0
 			var nose := forward.rotated(Vector3.UP,spin*first)
 			target = handling.motion(motor_dt-first,target,nose,spin,handling.pull*factor,
-					traction,false,surface_mean)
+					traction,next_locked,surface_mean,systems.factor(2))
 	else:
 		target = handling.motion(motor_dt,launched,forward,angular_velocity.y,drive,traction,
 				locked,surface_mean,systems.factor(2))

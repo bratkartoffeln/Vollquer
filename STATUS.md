@@ -216,6 +216,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.117 · Lenkung und Bremsweg](reports/0.0.117/README.md) entfernt einen zusätzlichen Eingabetakt beim Lenken. Beim Monstertruck sank die größte horizontale Abweichung im kurzen Einlenkversuch mit 120 Hz von 20,8 auf 3,7 cm. Der Übergang in die Rückwärtsfahrt bleibt angenähert.
 
+[0.0.118 · Vulkansprung und Rückwärtsgang](reports/0.0.118/README.md) prüft in beiden Streckenrichtungen den Sprung über den Vulkan. Bei 22 von 60 Anfahrten traf der Schulbus eine Kugel und kehrte nach der Explosion auf alle vier Räder zurück. Motor und Automatik nutzen bei der Richtungswahl denselben Geschwindigkeitswert.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
