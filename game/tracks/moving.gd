@@ -2,6 +2,8 @@ extends Node3D
 ## A placed mesh, either animated from POS samples or displaced on contact.
 const Car = preload("../drive/kiesel.gd")
 const FPS := 36.0
+const AVALANCHE_TIME := 31.0/FPS
+const CENTRE_KINDS := [300,302,303,304]
 const Grid = preload("surface_grid.gd")
 var rolling_rock := false
 var rock_radius := 0.0
@@ -122,7 +124,7 @@ func _body(uv: PackedVector2Array) -> void:
 # Prepare before the renderer separates the model into draw lists.
 func prepare_contacts(course: int, centres: bool) -> void:
 	original_centres = centres
-	if kind not in [300,302]:
+	if kind not in CENTRE_KINDS:
 		return
 	rolling_rock = kind==300 and course==5
 	if rolling_rock:
@@ -224,6 +226,22 @@ func route_pose(sample: float) -> Transform3D:
 		axes.x *= -1
 	return Transform3D(axes,route_position(sample))
 
+# Effect 10, Windows 0x43215e..0x432252. The car follows its own
+# path for frames 0 through 30. Interpolate between the 36 Hz poses.
+func avalanche_pose(start: Transform3D, elapsed: float) -> Transform3D:
+	var frame := clampf(elapsed*FPS,0,31)
+	var whole := floori(frame)
+	# Horizontal steps are 10 through frame 20, then 9, 8, ... 0.
+	var tail := maxi(0,whole-21)
+	var travel := whole*10-tail*(tail+1)*0.5+(frame-whole)*mini(10,30-whole)
+	var lift := minf(frame,10)*4-maxf(frame-10,0)*10
+	var direction := -1.0 if mirror else 1.0
+	var offset := Vector3(direction*travel*Grid.XZ,lift*Grid.Y,travel*Grid.XZ)
+	var angles_at_hit := start.basis.get_euler()
+	angles_at_hit.x -= frame*0.25
+	angles_at_hit.z -= direction*frame*0.2
+	return Transform3D(Basis.from_euler(angles_at_hit),start.origin+offset)
+
 func obstacle_position() -> Vector3:
 	return probe_pose.origin if probing else position
 
@@ -241,7 +259,7 @@ func move(time: float, dt: float, contact_time := NAN) -> void:
 		transform = route_pose(phase)
 		# 0x4226c6 checks the vehicle before 0x417830 updates POS.
 		# Retain the completed pose separately from the rendered mesh.
-		probing = original_centres and kind in [300,302] and is_finite(contact_time)
+		probing = original_centres and kind in CENTRE_KINDS and is_finite(contact_time)
 		if probing:
 			probe_pose = route_pose(route_phase(contact_time))
 		if int(phase)==0:
@@ -502,16 +520,20 @@ func _traffic(point: Vector3) -> bool:
 func touches(pose: Transform3D, box: AABB) -> bool:
 	if not contact_enabled or not visible or thrown:
 		return false
+	# 0x4287f3 accepts types 300 to 349. The five type-357 snow
+	# models animate with the avalanche but cannot trigger it.
+	if original_centres and kind==357:
+		return false
 	if kind==302 and not marked.is_empty():
 		return _funnel(pose,box)
 	# Packed scenes already carry the model. The data-only loader retains
 	# its vertices even when running without a renderer.
 	if marked.is_empty() and triangles.is_empty() and has_node("Model"):
 		triangles = $Model.mesh.get_faces()
+	if original_centres and kind in [300,303,304]:
+		return _traffic(pose.origin)
 	var faces := triangles if marked.is_empty() else marked
 	if kind==300:
-		if original_centres:
-			return _traffic(pose.origin)
 		if rolling_rock:
 			# Test the whole rising or falling ball against the oriented
 			# vehicle, including the roof, in the same units as the models.
@@ -565,7 +587,7 @@ func contact(car: Car, box: AABB, axle_step := Vector3.INF) -> bool:
 		# The moving funnel lifts the car. Drive controls its return.
 		pass
 	elif kind in [304,357] and route.size() > 1:
-		# Drive takes over the vehicle along this avalanche's POS samples.
+		# Drive takes over the vehicle for the avalanche effect.
 		pass
 	elif kind in [303,304,357]:
 		if car.flattened():

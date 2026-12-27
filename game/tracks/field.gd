@@ -100,7 +100,7 @@ class Reaction extends RoutePlan:
 	var spring_time := -1.0
 	var airtime := 0.0
 	var snow: Moving
-	var last := Vector3.ZERO
+	var snow_start := Transform3D.IDENTITY
 	var turbo := false
 	var flight := RivalFlight.new()
 	var returning: ReturnPath
@@ -1087,15 +1087,10 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 			continue
 		_spring(i,dt,car)
 		if effect.snow:
-			var delta := effect.snow.position-effect.last
-			effect.last = effect.snow.position
 			effect.airtime -= dt
-			if delta.length()>3 or effect.airtime<=0:
-				effect.snow = null
+			node.transform = effect.snow.avalanche_pose(effect.snow_start,Moving.AVALANCHE_TIME-effect.airtime)
+			if effect.airtime<=1e-8:
 				_crash(i)
-			else:
-				node.position += delta
-				node.rotate_y(dt*3)
 			continue
 		if effect.driver:
 			driver_slots |= 1<<i
@@ -1361,8 +1356,8 @@ func react(i: int, kind: int, actor: Moving = null) -> void:
 		304,357:
 			hazard_sound.emit(cars[i].position,kind)
 			effect.snow = actor
-			effect.last = actor.position
-			effect.airtime = 0.85
+			effect.snow_start = cars[i].transform
+			effect.airtime = Moving.AVALANCHE_TIME
 		300:
 			_crash(i)
 

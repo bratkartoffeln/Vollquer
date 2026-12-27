@@ -80,7 +80,7 @@ var snow: Moving
 var stunt_time := 0.0
 var stunt_yaw := 0.0
 var flipping := false
-var last_snow := Vector3.ZERO
+var snow_start := Transform3D.IDENTITY
 const Line = preload("racing_line.gd")
 var free_line: Line
 var free_distance := 0.0
@@ -846,7 +846,7 @@ func _avalanche(actor: Moving) -> void:
 	snow = actor
 	if fx:
 		fx.hazard_sound(Vector3.ZERO,actor.kind)
-	last_snow = actor.position
+	snow_start = car.transform
 	stunt_yaw = car.rotation.y
 	stunt_time = 0
 	hud.info = "Lawine!"
@@ -857,16 +857,9 @@ func _avalanche(actor: Moving) -> void:
 
 func _carry(dt: float) -> void:
 	stunt_time += dt
-	var delta := snow.position-last_snow
-	last_snow = snow.position
-	# Do not follow a looping avalanche back up the slope.
-	if delta.length() < 3:
-		car.position += delta
-		car.rotation = Vector3(0.2*sin(10*stunt_time),stunt_yaw+stunt_time*3,stunt_time*1.6)
-		camera.ground_y = car.position.y-car.height
-	var from := car.position+Vector3.UP*4
-	var ray := PhysicsRayQueryParameters3D.create(from,from-Vector3.UP*9,1)
-	if delta.length() >= 3 or stunt_time > 1.65 or (stunt_time > 0.38 and not get_world_3d().direct_space_state.intersect_ray(ray)):
+	car.transform = snow.avalanche_pose(snow_start,stunt_time)
+	camera.ground_y = car.position.y-car.height
+	if stunt_time>=Moving.AVALANCHE_TIME-1e-8:
 		snow = null
 		car.systems.wreck("Von der Lawine erfasst")
 

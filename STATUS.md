@@ -334,6 +334,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.176 · Aufprall auf der unteren Straße](reports/0.0.176/README.md) prüft die Vulkanfahrt mit dem Spielerwagen. Bei 120 Hz entfällt der Rücksprung von 31,3 cm mit Spielerwerten und 33,5 cm mit Gegnerwerten. Der Aufprall bleibt im 67. Originalschritt.
 
+[0.0.200 · Felsen und Lawinenfahrt](reports/0.0.200/README.md) vergleicht 16.652 Kontaktproben und die Bewegung nach einem Lawinentreffer mit der Windows-Version.
+
 [0.0.199 · Wirbelsturm](reports/0.0.199/README.md) vergleicht 13.468 Kontaktproben und 21 Höhenprüfungen mit den Windows-Routinen. Die optionale Kantenregel in Eigen bleibt erhalten.
 
 [0.0.198 · Verkehrskontakte](reports/0.0.198/README.md) vergleicht 16.340 Proben an zwölf Objekten mit der Windows-Routine. Der Zeitversatz bei zwei Wagen am Bahnübergang bleibt offen.
