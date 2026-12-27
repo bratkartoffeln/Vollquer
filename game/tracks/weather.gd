@@ -69,6 +69,11 @@ var sparks: Array[Spark] = []
 var angles := PackedVector2Array()
 var flash_enabled := not OS.get_cmdline_user_args().has("--ohne-blitzlicht")
 var frame := 0
+var source_frame := 0
+var last_motion := 0.0
+var motion_rest := 0.0
+var last_elapsed := 0.0
+var effect_rest := 0.0
 var random := Random.new()
 var mesh := ImmediateMesh.new()
 var paint := StandardMaterial3D.new()
@@ -275,6 +280,37 @@ func hit(pose: Transform3D, box: AABB) -> bool:
 		elif Moving.square_normal(Moving.planar(pose),box,d,EXTENT)!=Vector3.ZERO:
 			return true
 	return false
+
+# 0x420b60, 0x4176a8 and 0x4177f6. A slow frame can contain several
+# effects with the same source position. The race clock resets at green
+# and leaves a negative POS remainder until it catches up.
+func course_frame(elapsed: float, motion: float, delay: float, grid_end: float) -> int:
+	var ms := elapsed*1000.0
+	var ticks := roundf(ms)*0.036
+	var pos := roundf(motion*1000.0)*0.036
+	var delta := ticks-last_elapsed
+	var loading := last_elapsed==0 and delay>0
+	last_elapsed = ticks
+	if delta<=1.00001 or absf(ms-roundf(ms))>0.00001 or replicated or (delta>10.8 and not loading):
+		# Fixed physics may subdivide a Windows tick. Keep exact boundaries
+		# and rebase on absolute time after a network correction.
+		var target := (elapsed-delay)*Moving.FPS
+		var next := floori(target+0.00001)
+		effect_rest = target-next
+		source_frame = floori(maxf(motion,grid_end)*Moving.FPS+0.00001)
+		motion_rest = motion*Moving.FPS-source_frame
+		last_motion = motion*Moving.FPS
+		last_elapsed = elapsed*Moving.FPS
+		return next
+	effect_rest += 300*0.036 if loading else delta
+	var due := maxi(0,ceili(effect_rest)-1)
+	effect_rest -= due
+	motion_rest += pos-last_motion
+	last_motion = pos
+	var steps := maxi(0,floori(motion_rest))
+	source_frame += steps
+	motion_rest -= steps
+	return frame+due
 
 func advance(car: Car, clock: float, sections: PackedInt32Array, motion := NAN, smoke := true) -> void:
 	var next := floori(clock*Moving.FPS+0.00001)

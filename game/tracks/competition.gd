@@ -387,6 +387,10 @@ func start(first_frame_ms := -1) -> void:
 		field.grid_delay = maxf(0,elapsed-Field.FRAME_LIMIT)
 		field.settle_grid(host.car,elapsed,duration,skill,elapsed)
 	state = GRID
+	# 0x420c3d caps the effects interval too. POS still uses the entire
+	# loading time, after the first batch of effects at the PLC origins.
+	if duration-countdown>=1.0/Level.Moving.FPS:
+		host._advance_course(0.0,true)
 	if host.car.handling and mode!=TRIAL:
 		host.car.handling.place_bonus = 1.0
 	queue_redraw()
