@@ -138,6 +138,19 @@ func crossing_takeoff(field: Field, row: Dictionary) -> void:
 		effect.driver.motor.lock_angle = row.lock if tick<=12 else 0.0
 		field.advance(Field.STEP,drive.level,drive.car,2,false)
 		check(effect.flight.jump==(1 if tick>=15 else -1),"Abheben im 15. Schritt")
+		# The probe at the new X/Z already predicts the following step.
+		# Wheel effects use the completed step, the model the same delay
+		# as display_position (one step at this exact update rate).
+		if tick<=14:
+			check(effect.flight.tyres_clear()==(tick>=11),"Radkontakt auf der Rampe bei Schritt %d" % tick)
+		if tick==11:
+			check(field.display_lift(1,1)<0.01,"Vorherige Radauflage im Kamerabild")
+		if tick==12:
+			check(absf(field.display_lift(1,1)-0.147908)<0.001,"Abstand auf der Rampe im Kamerabild")
+			check(absf(field.display_lift(1,0.5)-0.074790)<0.001,"Zwischenbild der Schanzenanfahrt")
+			drive.trails.last[6] = node.position
+			field.hazards(drive.level,drive.weather,drive.trails,tick)
+			check(not drive.trails.last.has(6),"Keine durchgehende Reifenspur über der Schanze")
 		if tick in samples:
 			var delta: Vector3 = node.position-samples[tick]
 			print("Kreuzung | Schritt ",tick," | Abstand ",delta)
@@ -356,10 +369,16 @@ func downhill(mirror: bool) -> void:
 	var peak := -INF
 	for tick in range(1,185):
 		coast(field,slot)
+		if tick in [94,172]:
+			check(not flight.tyres_clear(),"Radkontakt beim Aufsetzen in Brasilien")
+		if tick in [95,96,97,173,174,175,176]:
+			check(flight.tyres_clear() and flight.jump<0,"Freie Reifen im Rückprall bei Schritt %d" % tick)
 		if tick==94:
 			check(flight.jump<0 and absf(flight.bounce_rate+4.011118)<0.001,"Erster Kontakt in Brasilien")
 		if tick in [98,177]:
 			check(flight.jump==Flight.CREST and flight.elapsed==0,"Rückprall wird zum freien Flug")
+			check(is_equal_approx(flight.display_clearance(node.position.y),Flight.CLEARANCE),
+					"Kein Zurückziehen der Räder beim Übergang in den Flug")
 		if tick>=94:
 			peak = maxf(peak,node.position.y)
 		if tick==172:

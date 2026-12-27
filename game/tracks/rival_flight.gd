@@ -53,12 +53,22 @@ func run_up(level: Level, index: int, node: Node3D, prior: Vector3, planar: Vect
 		# Keep the height and angles of the step just driven until then.
 		if sampled and not ready and is_finite(step_bottom):
 			node.position.y = step_bottom
+			ramp_lift = step_lift
 			node.rotation = Vector3(-grade.x,heading,-grade.y)
 		else:
 			node.position.y = bottom
+			ramp_lift = maxf(0,bottom-ground) if is_finite(ground) else 0.0
 			node.rotation = Vector3(-pitch,heading,-bank)
 	if ready and absf(along)<7:
 		launch(index,node,planar,rate,heading,pitch,bank,angular)
+
+# Keep the suspension clearance paired with the position being rendered.
+# At the start of a free rebound, the first landing probe is still pending.
+func display_clearance(y: float) -> float:
+	if jump==CREST:
+		var road := ground if elapsed==0 else landing_mean
+		return clampf(y-road,0,CLEARANCE) if is_finite(road) else 0.0
+	return ride_lift()
 
 func launch(index: int, node: Node3D, planar: Vector3, down: float, heading: float, nose: float,
 		roll: float, angular := 0.0) -> void:

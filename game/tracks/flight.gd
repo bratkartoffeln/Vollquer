@@ -128,18 +128,19 @@ func hill_lift() -> float:
 # Before that, the suspension can already carry all four tyres clear.
 # Interpolate clearance on the same clock as the underside, including
 # the last fraction of a hop when hill_lift() has already reached zero.
-func ride_lift(progress: float) -> float:
+func ride_lift(progress := 1.0) -> float:
+	if bounce_time>=0:
+		return maxf(0,bounce_gap)
 	if ramp>=0:
 		return ramp_lift
-	if bounce_time>=0 or not is_finite(hill_from):
-		return 0.0
+	if not is_finite(hill_from):
+		return hill_lift()
 	return lerpf(lift_from,hill_lift(),clampf(progress,0,1))
 
 # A single map unit of tolerance avoids flickering tyre effects on
 # nearly flat surfaces. The handling flag still uses CLEARANCE.
 func tyres_clear(progress := 1.0) -> bool:
-	var lift := ride_lift(progress) if ramp>=0 or is_finite(hill_from) else hill_lift()
-	return lift>UNIT
+	return ride_lift(progress)>UNIT
 
 # The player drives through Jolt ticks that may end between tyre samples.
 # Use the same pre-motion road mean as the rivals, once per 72 Hz step.

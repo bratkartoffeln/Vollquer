@@ -1000,7 +1000,7 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 			effect.view_from = point
 			effect.view_to = point
 		else:
-			effect.lift_to = lerpf(effect.before_lift,effect.flight.hill_lift(),weight)
+			effect.lift_to = lerpf(effect.before_lift,effect.flight.display_clearance(point.y),weight)
 			effect.view_to = effect.before_tick.lerp(point,weight)
 			if not effect.view_from.is_finite():
 				effect.view_from = effect.before_tick
@@ -1042,7 +1042,7 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 		effects[i].before_tick = node.position if node.visible else Vector3.INF
 		effects[i].travel_residual = Vector3.ZERO
 		effects[i].before_heading = _heading(i,node)
-		effects[i].before_lift = effects[i].flight.hill_lift()
+		effects[i].before_lift = effects[i].flight.display_clearance(node.position.y)
 		guard[i] -= dt
 		var effect := effects[i]
 		if effect.driver and not effect.returning:

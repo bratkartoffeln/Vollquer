@@ -82,6 +82,14 @@ func rivals(fx: Effects) -> void:
 	check(not fx.skids[3].playing and not fx.skids[4].playing and not fx.skids[5].playing,"Ferne, Flug und platt")
 	fx.mix_motors(drive.car,field,false,1.0/36,3)
 	check(fx.skids[3].playing and not fx.skids[1].playing and fx.terrain.stream==fx.textures[2],"Zielkamera")
+	var sensor := field.effects[3].flight
+	sensor.touchdown(0,20)
+	for step in range(1,40):
+		sensor.bounce(0.001,Drive.STEP)
+		fx.mix_motors(drive.car,field,false,Drive.STEP,3)
+		var grounded := step>=39
+		check(fx.terrain.playing==grounded and fx.skids[3].playing==grounded,
+				"Reifenton beim Rückprall in der Zielkamera, Schritt %d" % step)
 	fx.muted = true
 	check(not fx.skids[3].playing and not fx.terrain.playing,"Alle Reifen stumm")
 	fx.muted = false
@@ -145,6 +153,15 @@ func short_hop(fx: Effects, code: int) -> void:
 		check(fx.squeal.playing==(lift==0),"Reifenquietschen bei Bodenabstand")
 	sensor.lift_from = start
 	sensor.hill_y = y
+	car.flight = Drive.Flight.new()
+	car.flight.touchdown(0,20)
+	for step in range(1,40):
+		car.flight.bounce(0.001,Drive.STEP)
+		fx.update(car,Drive.STEP)
+		var grounded := step>=39
+		check((fx.rolling[code].volume_linear>0.01)==grounded and fx.squeal.playing==grounded,
+				"Reifenton beim Rückprall des Spielerwagens, Schritt %d" % step)
+	car.flight = sensor
 
 func run() -> void:
 	drive = Drive.new()

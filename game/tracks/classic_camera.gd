@@ -53,6 +53,7 @@ const RADIUS := 2.6 # Blend over roughly half a bus length.
 var edges := PackedVector3Array()
 var planes := PackedVector3Array()
 var limits := PackedVector4Array()
+var ramp_edges := PackedInt32Array()
 
 func _index_plane(road: PackedVector3Array, j: int) -> void:
 	var a := road[j]
@@ -71,6 +72,27 @@ func _index_plane(road: PackedVector3Array, j: int) -> void:
 func alignment(level: Level, center: Vector3, axes: Basis, lift := 0.0) -> Transform3D:
 	if not level.surface_grid or axes.y.y<0.45 or edges.size()!=level.road.size():
 		return Transform3D.IDENTITY
+	# The four-probe mean falls away before the visible lip. Fade its
+	# extra clearance there. While the rear axle is still passing over
+	# the edge, ease out the remaining mesh correction at the lip height.
+	var support := 1.0
+	for edge in ramp_edges:
+		var inward := Vector3(edges[edge].x,0,edges[edge].y)
+		var a := level.road[edge]
+		var distance := inward.dot(center-a)
+		if absf(distance)>=RADIUS:
+			continue
+		var at := center-inward*distance
+		var b := level.road[_next_corner(edge)]
+		var span := (b-a).slide(Vector3.UP)
+		var t := (at-a).dot(span)/span.length_squared()
+		if t<0 or t>1 or absf(center.y-lerpf(a.y,b.y,t))>35*MAP_Y:
+			continue
+		lift *= smoothstep(0,RADIUS,distance)
+		if distance<0:
+			center = at
+			support = smoothstep(-RADIUS,0,distance)
+		break
 	var key := Vector2i(floori(center.x/CELL),floori(center.z/CELL))
 	var point := Vector3(center.x,center.z,1)
 	var gap := INF
@@ -140,7 +162,7 @@ func alignment(level: Level, center: Vector3, axes: Basis, lift := 0.0) -> Trans
 	var amount := 1.0-smoothstep(0.0,LIFTOFF,clearance)
 	var inverse := axes.transposed()
 	var rise := (clearance-gap)*UNIT/MAP_Y
-	return Transform3D(inverse*axes.slerp(target,amount),inverse.y*rise)
+	return Transform3D(inverse*axes.slerp(target,amount*support),inverse.y*rise*support)
 
 # 0x43d65f/0x43d6b1 use the delayed angles for the shell. The hubs
 # at 0x43da24/0x43da70 follow the current road. Limit their relative
@@ -226,6 +248,7 @@ func _snapshot() -> void:
 func bind_course(level: Level) -> void:
 	cells.clear()
 	edges.clear()
+	ramp_edges.clear()
 	planes.clear()
 	limits.clear()
 	if level.sectors.size()*3!=level.road.size():
@@ -250,6 +273,36 @@ func bind_course(level: Level) -> void:
 				if not cells.has(key):
 					cells[key] = []
 				cells[key].append(i)
+	# Markers can be offset from the mesh or span two triangles.
+	for k in level.lips.size():
+		var lip := level.lips[k]
+		var key := Vector2i(floori(lip.x/CELL),floori(lip.z/CELL))
+		var forward := (level.landings[k]-lip).slide(Vector3.UP).normalized()
+		var nearby: Array = cells.get(key,[])
+		for i: int in nearby:
+			for side in 3:
+				var j := i*3+side
+				var inward := Vector3(edges[j].x,0,edges[j].y)
+				if inward.dot(forward)>-0.85:
+					continue
+				var a := level.road[j]
+				var b := level.road[_next_corner(j)]
+				if Geometry3D.get_closest_point_to_segment(lip,a,b).distance_to(lip)<RADIUS*0.5 \
+						and not _shared_edge(level.road,nearby,j):
+					ramp_edges.append(j)
+
+static func _next_corner(j: int) -> int:
+	return j+1 if j%3<2 else j-2
+
+# Exclude internal diagonals near a split takeoff edge.
+static func _shared_edge(road: PackedVector3Array, nearby: Array, edge: int) -> bool:
+	var a := road[edge]
+	var b := road[_next_corner(edge)]
+	for i: int in nearby:
+		for j in range(3*i,3*i+3):
+			if road[j]==b and road[_next_corner(j)]==a:
+				return true
+	return false
 
 func locate(level: Level, point: Vector3) -> int:
 	if not point.is_finite():
