@@ -326,6 +326,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.172 · Skischanze und Zieleinlauf](reports/0.0.172/README.md) ergänzt die Nebenrampe in Österreich und automatisches Ausrollen auf allen sieben Strecken. Menü und Fahrzeugvorschau folgen der gewählten Auflösung einschließlich „Monitor“. Die sechs Musiktitel liegen ausschließlich lokal. Die Landepunkte weichen bei schneller Anfahrt noch um wenige Meter von der Windows-Messung ab.
 
+[0.0.173 · Anlauf auf der österreichischen Schanze](reports/0.0.173/README.md) korrigiert den Bodenkontakt, die Neigung und den Geschwindigkeitsverlust an der Kante. In der schnellen Vergleichsfahrt liegt die erste Landung jetzt bei 72 und 120 Hz im gemessenen Windows-Bereich. Bei einer weiteren Fahrt verbleibt nach dem Rückprall eine Abweichung von bis zu 0,89 m entlang der Z-Achse.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

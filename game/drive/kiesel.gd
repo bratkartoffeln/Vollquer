@@ -38,6 +38,7 @@ var spin_projection := 0.0
 var road_projection := Vector3.ONE
 var travel_correction := Vector3.ZERO
 var landing_velocity := Vector3.INF
+var ramp_velocity := Vector3.INF
 var boundary_motion := Vector3.INF
 var boundary_yaw := 0.0
 var rail_drive := 0.0
@@ -180,6 +181,7 @@ func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 	road_projection = Vector3.ONE
 	travel_correction = Vector3.ZERO
 	landing_velocity = Vector3.INF
+	ramp_velocity = Vector3.INF
 	ride_rate = NAN
 	desired_yaw = NAN
 	spin_projection = 0.0
@@ -696,6 +698,10 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	target += travel_correction
 	target *= road_projection
 	target.y = 0
+	# The tyre step still drives the rear axle across the ski lip.
+	# Jolt may also brush the underside against the last snow triangle.
+	if flight.ski_ramp and rear_support and is_finite(ride_rate):
+		ramp_velocity = target*Handling.TRAVEL
 	apply_central_force((target-velocity)*Handling.TRAVEL*mass/dt)
 
 # The field can reach its next 72 Hz contact before Jolt integrates
@@ -893,6 +899,12 @@ func _settle_step(state: PhysicsDirectBodyState3D) -> void:
 	state.linear_velocity.y = -flight.hill_rate*flight.UNIT/flight.STEP
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	if ramp_velocity.is_finite():
+		# Preserve vertical separation. A rail, wall or vehicle must
+		# retain its own collision impulse in all three axes.
+		if state.get_contact_count()>0 and _road_contacts_only(state,before_velocity):
+			state.linear_velocity = Vector3(ramp_velocity.x,state.linear_velocity.y,ramp_velocity.z)
+		ramp_velocity = Vector3.INF
 	var landing := landing_velocity.is_finite()
 	var road_only := flight.landed_on_grid and state.get_contact_count()>0 \
 			and (landing or flight.landing_samples>0) \

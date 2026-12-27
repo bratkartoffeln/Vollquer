@@ -587,6 +587,8 @@ func ski_jump(mirror: bool, hz: int) -> void:
 	flight.hill_rate = -0.06882
 	car.contacts = 4
 	var crashes := car.systems.explosions
+	var runup: Array[Vector3] = []
+	var flying := false
 	var exit_z := 0.0
 	var speed := 0.0
 	var impact := 0.0
@@ -599,7 +601,10 @@ func ski_jump(mirror: bool, hz: int) -> void:
 		if car.systems.explosions!=crashes:
 			break
 		if exit_z==0:
-			if drive.jump>=0 and drive.upper_deck:
+			if flying and drive.jump<0:
+				runup.append(Vector3(car.position.z,car.position.y-car.height,flight.bounce_rate))
+			flying = drive.jump>=0
+			if flying and drive.upper_deck:
 				exit_z = car.position.z
 				speed = drive.flight_velocity.length()*3.6
 		elif impact==0:
@@ -615,9 +620,64 @@ func ski_jump(mirror: bool, hz: int) -> void:
 	Engine.physics_ticks_per_second = original
 	var label := "Skischanze %d Hz, Spiegel %s" % [hz,mirror]
 	print(label," | Absprung ",exit_z," bei ",speed," | Landung ",impact," | Rückstoß ",rate," | erneut ",second)
-	check(absf(exit_z+286.75)<1.5 and absf(speed-130.46)<7,label+" über die Querstraße")
-	check(absf(impact+332.3)<4 and absf(rate+3.86)<0.3,label+" Aufprall am Gegenhang")
-	check(absf(second+352.57)<5 and car.systems.explosions==crashes,label+" nach dem Rücksprung")
+	check(runup.size()==2,label+" zwei kurze Flüge im Anlauf")
+	if runup.size()==2:
+		check(absf(runup[0].x+268.475)<0.4 and absf(runup[0].y+1.899)<0.1 and absf(runup[0].z+1.738)<0.05,
+				label+" erster Rückstoß auf dem Schnee")
+		check(absf(runup[1].x+280.278)<0.4 and absf(runup[1].y+2.635)<0.1 and absf(runup[1].z-2.031)<0.2,
+				label+" zweiter Kontakt vor der Kante")
+	check(absf(exit_z+286.75)<0.5 and absf(speed-130.46)<2,label+" über die Querstraße")
+	check(absf(impact+332.3)<0.8 and absf(rate+3.86)<0.1,label+" Aufprall am Gegenhang")
+	check(absf(second+352.57)<1 and car.systems.explosions==crashes,label+" nach dem Rücksprung")
+
+# Start in the first hop of a slower Windows run. The bus stays on
+# the snow from its first landing to the lip, gaining speed downhill.
+func ski_descent(mirror: bool, hz: int) -> void:
+	var original := Engine.physics_ticks_per_second
+	Engine.physics_ticks_per_second = hz
+	await process_frame
+	await process_frame
+	drive.spawn(8)
+	await physics_frame
+	drive.restore()
+	var sign_x := -1.0 if mirror else 1.0
+	var car := drive.car
+	var flight := car.flight
+	drive.takeoff = Vector3(-44.615398*sign_x,1.905714+car.height,-255.65496)
+	car.reset_at(drive.takeoff)
+	car.handling.select_class(2)
+	drive.upper_deck = false
+	drive.drop = 2.064026
+	flight.start(-0.11548386*sign_x,0,0.3556431,0.0197491*sign_x,true)
+	drive._depart(Drive.Flight.CREST,Vector3(3.157939*sign_x,0,-27.223214))
+	var first := 0.0
+	var speed := 0.0
+	var impact := 0.0
+	var rate := 0.0
+	var lost := 0
+	pedals(1,0,0)
+	for tick in 4*hz:
+		await physics_frame
+		if car.systems.wrecked:
+			break
+		if drive.jump>=0:
+			if drive.upper_deck and speed==0:
+				speed = drive.flight_velocity.length()*3.6
+		elif speed>0:
+			impact = car.position.z
+			rate = flight.bounce_rate
+			break
+		elif first==0:
+			first = car.position.z
+		elif car.position.z> -275 and car.contacts<2:
+			lost += 1
+	pedals(0,0,0)
+	Engine.physics_ticks_per_second = original
+	var label := "Skiabfahrt %d Hz, Spiegel %s" % [hz,mirror]
+	print(label," | erster Kontakt ",first," | Tempo ",speed," | Landung ",impact," | Rückstoß ",rate)
+	check(absf(first+264.742)<0.2 and lost==0,label+" Halt nach dem ersten Aufsetzen")
+	check(absf(speed-125.453)<1,label+" Tempo über der Querstraße")
+	check(absf(impact+329.004)<0.5 and absf(rate+3.749)<0.05,label+" Gegenhang")
 
 # The long chassis straddles the crest between Austrian ice and ramp.
 # A second friction force here used to hold all four driven probes still.
@@ -896,6 +956,7 @@ func run() -> void:
 		await ice_turn(mirror)
 		for hz in [72,120]:
 			await ski_jump(mirror,hz)
+			await ski_descent(mirror,hz)
 	check(drive.choose(3),"Regenwald")
 	await rainforest_landing(8,22)
 	await rainforest_landing(7,6)
