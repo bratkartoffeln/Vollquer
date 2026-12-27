@@ -511,12 +511,23 @@ func run() -> void:
 	await shot("hauptmenue")
 	var menu := game.front
 	check(menu.movie!=null and menu.film.frames.size()==1124,"Menüfilm")
+	check(menu.images.front.get_height()==(menu.SOLO_PAGE+5)*200,"Alle fünf Einzelspieleransichten importiert")
 	var start := menu.frame
 	for i in 8:
 		await process_frame
 	check(menu.frame!=start,"Kamerafahrt im Menü")
-	click(menu.FREE_BUTTON.get_center())
-	check(menu.page==Main.Menu.SETUP and menu.free_mode,"Freie Fahrt per Mausklick")
+	click(Vector2(640,671))
+	check(menu.page==Main.Menu.HOME and menu.boxes.size()==5,"Kein Zusatzknopf im Hauptmenü")
+	click(menu.boxes[0].get_center())
+	await shot("einzelspieler")
+	check(menu.count()==5 and menu.boxes.size()==5,"Fünf Einzelspielermodi")
+	joy(JOY_BUTTON_DPAD_UP)
+	await shot("freie-fahrt")
+	check(menu.row==4,"Freie Fahrt unter Verfolgermodus")
+	click(menu.boxes[4].get_center())
+	check(menu.page==Main.Menu.CARS and menu.free_mode,"Freie Fahrt per Mausklick")
+	keypress(KEY_ESCAPE)
+	check(menu.page==Main.Menu.MODES and menu.row==4,"Zurück zur freien Fahrt")
 	keypress(KEY_ESCAPE)
 	await process_frame
 	await process_frame
@@ -530,7 +541,7 @@ func run() -> void:
 	check(menu.page==Main.Menu.MULTI,"Mehrspieler")
 	await shot("mehrspieler")
 	joy(JOY_BUTTON_A)
-	check(menu.page==Main.Menu.MODES and menu.duel and menu.row==0,"Split-Screen-Moduswahl")
+	check(menu.page==Main.Menu.MODES and menu.duel and menu.row==0 and menu.count()==4,"Split-Screen-Moduswahl")
 	await shot("duell-modi")
 	for mode in [Race.CUP,Race.SINGLE,Race.TRIAL,Race.PURSUIT]:
 		joy(JOY_BUTTON_A)
@@ -552,6 +563,8 @@ func run() -> void:
 		check(menu.page==Main.Menu.CARS and game.race.mode==mode and not menu.duel,"Rennmodus")
 		keypress(KEY_ESCAPE)
 		keypress(KEY_DOWN)
+	check(menu.row==4,"Freie Fahrt folgt auf die vier Rennen")
+	keypress(KEY_DOWN)
 	keypress(KEY_DOWN)
 	keypress(KEY_ENTER)
 	keypress(KEY_RIGHT)
@@ -584,8 +597,8 @@ func run() -> void:
 	check(game.front.visible and game.race.state==Race.MENU,"Zurück zur Auswahl")
 	keypress(KEY_ESCAPE)
 	check(menu.page==Main.Menu.MODES and menu.row==1,"Zurück zum Einzelrennen")
-	keypress(KEY_ESCAPE)
 	keypress(KEY_F)
+	keypress(KEY_ENTER)
 	keypress(KEY_ENTER)
 	check(game.race.state==Race.FREE and not game.front.visible,"Freie Fahrt")
 	for i in 7:

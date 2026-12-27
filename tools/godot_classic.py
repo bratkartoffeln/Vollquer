@@ -205,9 +205,9 @@ def menu_files(source, out):
     menu = source / "Baltazar/data"
     palette = (menu / "Menu.col").read_bytes()[8:]
     exe = (source / "Blei_win.exe").read_bytes()
-    pages = import_overlay.front_pages(source, exe)
+    pages = list(import_overlay.front_pages(source, exe))
     indexed(out / "boards.png", 320, 1622, import_overlay.record_sheet(source, exe), palette, shadows=True)
-    indexed(out / "front.png", 320, 11*200, b"".join(pages), palette, shadows=True)
+    indexed(out / "front.png", 320, len(pages)*200, b"".join(pages), palette, shadows=True)
     selection_files(source, out, exe, palette)
     for name in ("Conspr", "Ign_logo", "bilar"):
         data = (menu / (name+".pic")).read_bytes()

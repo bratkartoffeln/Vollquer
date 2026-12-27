@@ -72,11 +72,11 @@ func add_exhaust(car: MeshInstance3D) -> void:
 		part.material_override = car.material_override
 		part.set_instance_shader_parameter("metal",paint.albedo_color)
 
-func choose(model: int, unlocked: int, mirror: bool) -> int:
+func choose(model: int, unlocked: int, mirror: bool, all_cars := false) -> int:
 	available.clear()
 	var rewards := unlocked+int(unlocked==3 and (mirror or models.mirror_complete))
 	for id in cars.size():
-		if REWARDS.find(id)<rewards:
+		if all_cars or REWARDS.find(id)<rewards:
 			available.append(id)
 	selected = model if model in available else 5
 	previous = selected

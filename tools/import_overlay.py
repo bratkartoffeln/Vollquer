@@ -311,14 +311,19 @@ def front_pages(folder, exe):
     fonts = [(menu / name).read_bytes() for name in ("red_dark.lft", "red_lite.lft")]
     icons = (folder / "N_sysgfx.pic").read_bytes()
     frame = (folder / "menubkg.dat").read_bytes()
-    pages = ((83, (0x9028c, 0x90280, 0x90274, 0x9026c, 0x90264)),
-             (86, (0x90374, 0x90364, 0x90358, 0x90348)),
-             (84, (0x90338, 0x7bf80)))
+    def labels_at(*offsets):
+        return [exe[p:p+30].split(b"\0")[0] for p in offsets]
+
+    modes = labels_at(0x90374, 0x90364, 0x90358, 0x90348)
+    # Keep the original four-row sheets for split screen. The five
+    # single-player states share their lettering, palette and joints.
+    pages = ((83, labels_at(0x9028c, 0x90280, 0x90274, 0x9026c, 0x90264)),
+             (86, modes), (84, labels_at(0x90338, 0x7bf80)),
+             (86, modes+[b"FREIE FAHRT"]))
     if len(icons) != 846+256*412 or len(frame) != 0x9358:
         raise ValueError("Unbekannte Menügrafik")
-    for x, offsets in pages:
-        labels = [exe[p:p+30].split(b"\0")[0] for p in offsets]
-        sizes = [sum(result_glyph(fonts[1], c, 15)[0] for c in label) for label in labels]
+    for x, labels in pages:
+        sizes = [sum(5 if c == 32 else result_glyph(fonts[1], c, 15)[0] for c in label) for label in labels]
         if min(sizes) < 1 or max(sizes)+x+32 > 320:
             raise ValueError("Unbekannte Breite im Hauptmenü")
         sheet = bytearray(320*200)
@@ -328,13 +333,7 @@ def front_pages(folder, exe):
         joined_buttons(sheet, frame, x, 60, sizes)
         for selected in range(len(labels)):
             for row, label in enumerate(labels):
-                pos = (72+19*row)*320+x
-                for c in label:
-                    width, _, glyph = result_glyph(fonts[row == selected], c, 15)
-                    for j in range(15):
-                        start = pos+j*320
-                        sheet[start:start+width] = glyph[j*width:(j+1)*width]
-                    pos += width
+                put_label(sheet, x, 72+19*row, fonts[row == selected], label)
             yield bytes(sheet)
 
 

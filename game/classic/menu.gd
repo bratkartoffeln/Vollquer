@@ -4,13 +4,13 @@ const Race = preload("../tracks/competition.gd")
 const Fleet = preload("../tracks/fleet.gd")
 const Showroom = preload("showroom.gd")
 const COURSE_WIDTHS := [177,112,143,117,136,111,149]
-enum {HOME, SETUP, OPTIONS, RECORDS, MODES, MULTI, QUIT, CARS, COURSES}
-const FILM_PAGES := [HOME,MODES,MULTI,RECORDS,QUIT,CARS,COURSES,OPTIONS]
+enum {HOME, OPTIONS, RECORDS, MODES, MULTI, QUIT, CARS, COURSES}
 const Options = preload("options.gd")
 const Film = preload("menu_film.gd")
 const ORDER := [Race.CUP,Race.SINGLE,Race.TRIAL,Race.PURSUIT]
 const SCREEN := Rect2(64,0,1152,720)
-const FREE_BUTTON := Rect2(519,647,242,48)
+const SOLO_PAGE := 11
+const FREE_WIDTH := 124
 const PAGES := {HOME:0, MODES:5, MULTI:9}
 const WIDTHS := {HOME:[151,133,101,91,90], MODES:[160,149,123,186], MULTI:[146,160]}
 const LEFT := {HOME:70, MODES:73, MULTI:71}
@@ -20,7 +20,6 @@ var page := HOME:
 	set(value):
 		page = value
 		update_preview()
-		texture_filter = TEXTURE_FILTER_LINEAR if page in FILM_PAGES else TEXTURE_FILTER_NEAREST
 		boxes.clear()
 		record_view = -1
 		queue_redraw()
@@ -53,7 +52,7 @@ func setup(game) -> void:
 	race = host.race
 	rules = host.fleet.rules
 	texture_filter = TEXTURE_FILTER_LINEAR
-	for title in ["front","red_lite","bluelite","Conspr","bilar","Trk_spr","Car_sel","players","courses","course_maps","ratings"]:
+	for title in ["front","Car_sel","players","courses","course_maps","ratings"]:
 		images[title] = load("res://assets/menu/"+title+".png")
 	images.boards = load("res://assets/menu/boards.png")
 	boards = images.boards.get_image()
@@ -69,7 +68,7 @@ func update_preview() -> void:
 		preview.render_target_update_mode = SubViewport.UPDATE_ALWAYS if page==CARS and is_visible_in_tree() else SubViewport.UPDATE_DISABLED
 
 func _process(delta: float) -> void:
-	if not rules or not is_visible_in_tree() or not page in FILM_PAGES:
+	if not rules or not is_visible_in_tree():
 		return
 	if page==CARS:
 		preview.advance(delta)
@@ -94,12 +93,12 @@ func sound(key: String) -> void:
 	clicks.play()
 
 func count() -> int:
+	if page==MODES and not duel:
+		return ORDER.size()+1
 	if page in WIDTHS:
 		return WIDTHS[page].size()
-	if page==SETUP:
-		return 3
 	if page==COURSES:
-		return mini(7,5+race.unlock)
+		return COURSE_WIDTHS.size() if free_mode else mini(7,5+race.unlock)
 	return 2
 
 func handle(event: InputEvent) -> void:
@@ -113,8 +112,6 @@ func handle(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed:
 			if event.button_index==MOUSE_BUTTON_RIGHT:
 				code = KEY_ESCAPE
-			elif event.button_index==MOUSE_BUTTON_LEFT and page==HOME and FREE_BUTTON.has_point(event.position):
-				code = KEY_F
 		for i in (boxes.size() if code==KEY_NONE else 0):
 			if boxes[i].has_point(event.position):
 				if page==CARS:
@@ -130,7 +127,7 @@ func handle(event: InputEvent) -> void:
 				if event is InputEventMouseButton and event.pressed:
 					if event.button_index!=MOUSE_BUTTON_LEFT:
 						return
-					if page==RECORDS or (page==SETUP and row<count()-1) or (page==OPTIONS and
+					if page==RECORDS or (page==OPTIONS and
 							(options.section in [Options.GAME,Options.GRAPHICS,Options.SOUND] or
 							(options.section==Options.PLAYER and row in [1,2,3]))):
 						code = KEY_LEFT if event.position.x<boxes[i].get_center().x else KEY_RIGHT
@@ -145,7 +142,7 @@ func handle(event: InputEvent) -> void:
 	if code in [KEY_ESCAPE,KEY_BACKSPACE]:
 		sound("2_no")
 		back()
-	elif code==KEY_F and page==HOME:
+	elif code==KEY_F and page==MODES and not duel:
 		sound("0_sel")
 		open_setup(true,false)
 	elif code in [KEY_UP,KEY_DOWN]:
@@ -170,10 +167,6 @@ func select(delta: int) -> void:
 			record_track = posmod(record_track+delta,7)
 		else:
 			record_lap = not record_lap
-	elif page==SETUP and row<count()-1:
-		race.cursor = row+1
-		race.select(delta)
-		host.preview()
 	sound("1_flip")
 
 func back() -> void:
@@ -184,7 +177,8 @@ func back() -> void:
 		choose_car(1 if page==COURSES and duel else 0)
 	elif page==CARS:
 		page = MODES
-		row = ORDER.find(race.mode)
+		row = ORDER.size() if free_mode else ORDER.find(race.mode)
+		free_mode = false
 	elif page==MODES and duel:
 		page = MULTI
 		row = 0
@@ -196,13 +190,8 @@ func back() -> void:
 func open_setup(free: bool, split: bool) -> void:
 	free_mode = free
 	duel = split
-	race.mode = ORDER[row] if page==MODES else Race.SINGLE
-	if free:
-		page = SETUP
-		row = 0
-		host.preview()
-	else:
-		choose_car(0)
+	race.mode = ORDER[row] if page==MODES and not free else Race.SINGLE
+	choose_car(0)
 
 func choose_car(index: int) -> void:
 	if not preview:
@@ -211,7 +200,7 @@ func choose_car(index: int) -> void:
 		preview.setup()
 	player = index
 	var model: int = Fleet.ORDER[race.slot if player==0 else second]
-	set_car(preview.choose(model,race.unlock,race.config.get_value("cup","mirror_complete",false)))
+	set_car(preview.choose(model,race.unlock,race.config.get_value("cup","mirror_complete",false),free_mode))
 	page = CARS
 	row = 0
 
@@ -239,7 +228,7 @@ func activate() -> void:
 	elif page==RECORDS:
 		row = 1-row
 	elif page==MODES:
-		open_setup(false,duel)
+		open_setup(not duel and row==ORDER.size(),duel)
 	elif page==MULTI:
 		if row==0:
 			duel = true
@@ -247,8 +236,6 @@ func activate() -> void:
 			row = 0
 		else:
 			sound("2_no")
-	elif page==SETUP:
-		host.go(true)
 	elif page==CARS:
 		if duel and player==0:
 			choose_car(1)
@@ -269,56 +256,7 @@ func start_race() -> void:
 		get_tree().set_meta("duel",[race.track,race.slot,second,race.laps,race.obstacles,race.skill,race.mode])
 		get_tree().change_scene_to_file("res://classic/duel.tscn")
 	else:
-		host.go(false)
-
-func text_at(pos: Vector2, value: String, size: int, color := Color.WHITE) -> void:
-	draw_string(ThemeDB.fallback_font,pos,value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
-
-func letters(value: String, center: Vector2, zoom: float, limit: float, blue := false) -> void:
-	var s := value.to_upper().replace("Ä","AE").replace("Ü","UE").replace("Ö","OE")
-	var width := 0
-	var glyphs := PackedInt32Array()
-	for ch in s:
-		var j := clampi(ch.unicode_at(0)-32,0,223)
-		glyphs.append(j)
-		width += rules.widths[j] if rules.widths[j] else 7
-	zoom = minf(zoom,limit/maxf(1,width))
-	var pos := center-Vector2(width,15)*zoom/2
-	for j in glyphs:
-		var w := rules.widths[j]
-		if w:
-			var src := Rect2((j%32)*16,(j/32)*15,w,15)
-			draw_texture_rect_region(images["bluelite" if blue else "red_lite"],Rect2(pos.round(),Vector2(w,15)*zoom),src)
-		pos.x += (w if w else 7)*zoom
-
-func bar(rect: Rect2, blue := false) -> void:
-	var src := 69 if blue else 0
-	var end := 124 if blue else 69
-	var r := rect.size.y*0.52
-	var pic: Texture2D = images.Conspr
-	draw_texture_rect_region(pic,Rect2(rect.position,Vector2(r,rect.size.y)),Rect2(src,0,12,23))
-	draw_texture_rect_region(pic,Rect2(rect.position+Vector2(r,0),Vector2(rect.size.x-r*2,rect.size.y)),Rect2(src+16,0,18,23))
-	draw_texture_rect_region(pic,Rect2(rect.end.x-r,rect.position.y,r,rect.size.y),Rect2(end-12,0,12,23))
-
-func line(i: int, title: String, value := "") -> void:
-	var active := i==row
-	var y := 210+i*66
-	var rect := Rect2(51,y,556,56)
-	boxes.append(rect)
-	if active:
-		draw_rect(rect.grow(4),Color("ffcc2830"))
-		draw_colored_polygon(PackedVector2Array([Vector2(18,y+13),Vector2(42,y+28),Vector2(18,y+43)]),GOLD)
-	var left := rect
-	if value:
-		left.size.x = 205
-	bar(left)
-	letters(title,left.get_center(),1.96,left.size.x-32)
-	if value:
-		var right := Rect2(258,y,349,56)
-		bar(right,true)
-		letters(value,right.get_center(),1.75,315,true)
-	if not active:
-		draw_rect(rect,Color(0,0,0,0.19))
+		host.go(free_mode)
 
 func draw_corners() -> void:
 	# Round the corners of the 320 x 200 picture like the Windows display.
@@ -390,17 +328,15 @@ func draw_front() -> void:
 		for i in 2:
 			boxes.append(Rect2(SCREEN.position+Vector2(127,111+19*i)*zoom,Vector2(55+20*i,19)*zoom))
 		return
-	draw_texture_rect_region(images.front,SCREEN,Rect2(0,(PAGES[page]+row)*200,320,200))
+	var first: int = SOLO_PAGE if page==MODES and not duel else PAGES[page]
+	draw_texture_rect_region(images.front,SCREEN,Rect2(0,(first+row)*200,320,200))
 	for i in count():
 		var origin := SCREEN.position+Vector2(LEFT[page],68+i*19)*zoom
-		boxes.append(Rect2(origin,Vector2(WIDTHS[page][i]+29,19)*zoom))
-	var hint := ""
-	if page==HOME:
-		hint = "F  ·  Freie Fahrt"
-	elif page==MULTI:
-		hint = "Lokales Duell" if row==0 else "Netzwerkspiel noch nicht verfügbar"
-	if hint:
-		var box := FREE_BUTTON.grow_individual(100,0,100,0) if page==MULTI else FREE_BUTTON
+		var width: int = FREE_WIDTH if page==MODES and i==ORDER.size() else WIDTHS[page][i]
+		boxes.append(Rect2(origin,Vector2(width+29,19)*zoom))
+	if page==MULTI:
+		var hint := "Lokales Duell" if row==0 else "Netzwerkspiel noch nicht verfügbar"
+		var box := Rect2(419,647,442,48)
 		draw_rect(box,Color("08080aca"))
 		draw_string(ThemeDB.fallback_font,box.position+Vector2(0,32),hint,HORIZONTAL_ALIGNMENT_CENTER,box.size.x,21,GOLD)
 
@@ -408,25 +344,4 @@ func _draw() -> void:
 	if not rules:
 		return
 	boxes.clear()
-	if page in FILM_PAGES:
-		draw_front()
-		return
-	draw_colored_polygon(PackedVector2Array([Vector2.ZERO,Vector2(716,0),Vector2(617,720),Vector2(0,720)]),Color("101621ed"))
-	draw_line(Vector2(716,0),Vector2(617,720),GOLD,5)
-	for i in 28:
-		for j in 2:
-			draw_rect(Rect2(i*25,j*13,25,13),Color("eae8cf") if (i+j)%2==0 else Color("222226"))
-	bar(Rect2(54,48,552,82))
-	letters(rules.game_title,Vector2(330,89),4.0,467)
-	var font := ThemeDB.fallback_font
-	draw_string(font,Vector2(47,165),"FREIE FAHRT",HORIZONTAL_ALIGNMENT_CENTER,565,22,GOLD)
-	if page==SETUP:
-		line(0,"Strecke",rules.track_names[race.track])
-		line(1,"Wagen",host.fleet.names[Fleet.ORDER[race.slot]])
-		line(2,"Los!")
-	var track := race.cup_track(0) if race.mode==Race.CUP else race.track
-	draw_texture_rect_region(images.Trk_spr,Minimap.FRAME,Minimap.region(track))
-	draw_texture_rect_region(images.bilar,Rect2(842,513,391,128),Rect2(0,61*Fleet.ORDER[race.slot],186,61))
-	draw_rect(Rect2(0,658,1280,62),Color("09131fed"))
-	text_at(Vector2(48,696),"↑ ↓    Auswahl       ← →    Ändern       Enter    Bestätigen       Esc    Zurück",20)
-	text_at(Vector2(888,696),rules.track_names[track].to_upper(),20,GOLD)
+	draw_front()

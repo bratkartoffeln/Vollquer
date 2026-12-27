@@ -9,6 +9,30 @@ from tools import godot_classic as converter
 
 
 class ProjectTests(unittest.TestCase):
+    def test_free_drive_is_the_fifth_solo_row_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            menu = root / "Baltazar/data"
+            menu.mkdir(parents=True)
+            (root / "N_sysgfx.pic").write_bytes(bytes(846+256*412))
+            (root / "menubkg.dat").write_bytes(bytes(0x9358))
+            # One pixel per letter, with distinct selected and idle colors.
+            for name, color in [("red_lite", 2), ("red_dark", 1)]:
+                font = bytearray(2124)
+                font[:4] = b"LFT\0"
+                font[10] = 15
+                for code in range(65, 91):
+                    struct.pack_into("<H", font, 1676+2*(code-32), 1)
+                (menu / (name+".lft")).write_bytes(font+bytes([color])*15)
+            pages = list(converter.import_overlay.front_pages(root, b"A"*0x90400))
+            self.assertEqual(len(pages), 16)
+            last = (72+4*19)*320+86
+            for page in pages[5:9]:
+                self.assertEqual(page[last], 0)
+            for index, page in enumerate(pages[11:]):
+                ink = bytes([2 if index == 4 else 1])
+                self.assertEqual(page[last:last+15], ink*5+bytes(5)+ink*5)
+
     def test_record_profile_extracts_only_initials_and_tables(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
