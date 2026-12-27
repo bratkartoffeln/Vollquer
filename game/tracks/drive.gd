@@ -906,22 +906,24 @@ func _rev(dt: float) -> void:
 	car.handling.rev(dt,speed,throttle,free,car.skidding and not free,car.reversing)
 
 # Physics uses compressed map heights, but the road shader restores
-# the vertical scale. Align the artwork as a rigid unit near touchdown.
+# the vertical scale. Keep the tyres aligned while the body settles.
 # Leave the wheel rays, original pitch, contact box and flight arc alone.
 func _seat_model() -> void:
 	var pose := Transform3D.IDENTITY
+	var tilt := Basis.IDENTITY
 	if not (overview or returning or snow or flipping or car.flattened() or car.flight.somersault):
 		var base := car.position-Vector3.UP*car.height
 		pose = camera.alignment(level,base,car.basis)
 		pose.origin += (pose.basis.y-car.basis.transposed().y)*car.height
-	_model_pose(pose)
+		tilt = camera.shell_rotation(car.basis*pose.basis,car.handling.shell_grade)
+	_model_pose(pose,tilt)
 
-func _model_pose(pose: Transform3D) -> void:
+func _model_pose(pose: Transform3D, tilt := Basis.IDENTITY) -> void:
 	var flat := car.flattened()
 	var base := (model-3)*5
 	var mount := fleet.visual_mount(base)
 	mount.y = _shell_height(flat)
-	car.shell.transform = pose*Transform3D(Basis.from_scale(shell_scale*Squash.SCALE if flat else shell_scale),mount)
+	car.shell.transform = pose*Transform3D(tilt*Basis.from_scale(shell_scale*Squash.SCALE if flat else shell_scale),mount)
 	for i in car.rims.size():
 		var wheel := car.wheels[i]
 		var hub := fleet.visual_mount(base+i+1)-Vector3.UP*car.height
@@ -1147,6 +1149,13 @@ func _physics_process(dt: float) -> void:
 		return
 	_update_drive(dt)
 	if car and car.handling and not inspect_car:
+		var target := Vector2.INF
+		if car.visible and not (overview or returning or snow or flipping or car.flattened() or car.flight.somersault):
+			if jump>=0 or (car.contacts<2 and car.handling.shell_grade.is_finite()):
+				target = Vector2(-car.rotation.x,-car.rotation.z)
+			elif car.contacts>=2 and (car.handling.shell_grade.is_finite() or car.linear_velocity.slide(Vector3.UP).length_squared()>0.01):
+				target = car.handling.grade
+		car.handling.suspend(target,dt)
 		_seat_model()
 
 func _update_drive(dt: float) -> void:
@@ -1458,7 +1467,8 @@ func _process(dt: float) -> void:
 				pose = race.field.cars[race.focus].get_global_transform_interpolated()
 				pose.origin = view*race.field.display_position(race.focus,fraction)
 			for i in range(1,race.field.cars.size()):
-				camera.vehicle(race.field.cars[i],race.field.display_position(i,fraction),level)
+				camera.vehicle(race.field.cars[i],race.field.display_position(i,fraction),level,
+						race.field.display_grade(i,fraction))
 			if is_instance_valid(race.ghost):
 				camera.vehicle(race.ghost,Vector3.INF,level)
 		level.paint.set_shader_parameter("cutaway",(model<3 or classic_cutaway) and not snow and not returning)

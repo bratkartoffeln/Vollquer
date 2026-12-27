@@ -138,7 +138,19 @@ func alignment(level: Level, center: Vector3, axes: Basis) -> Transform3D:
 	var rise := maxf(0,-gap)*UNIT/MAP_Y
 	return Transform3D(inverse*axes.slerp(target,amount),inverse.y*rise)
 
-func vehicle(node: Node3D, center := Vector3.INF, level: Level = null) -> void:
+# 0x43d65f/0x43d6b1 use the delayed angles for the shell. The hubs
+# at 0x43da24/0x43da70 follow the current road. Limit their relative
+# travel at sharp seams, where the projected mesh and grid can disagree.
+static func shell_rotation(tyres: Basis, grade: Vector2) -> Basis:
+	if not grade.is_finite() or tyres.y.y<0.45:
+		return Basis.IDENTITY
+	tyres = tyres.orthonormalized()
+	var angles := tyres.get_euler()
+	var lag := Vector2(angles.x,angles.z)+grade
+	lag = lag.limit_length(0.1)
+	return tyres.transposed()*Basis.from_euler(Vector3(angles.x-lag.x,angles.y,angles.z-lag.y))
+
+func vehicle(node: Node3D, center := Vector3.INF, level: Level = null, grade := Vector2.INF) -> void:
 	if not is_instance_valid(node) or not node.visible:
 		return
 	var pose := node.get_global_transform_interpolated()
@@ -148,6 +160,8 @@ func vehicle(node: Node3D, center := Vector3.INF, level: Level = null) -> void:
 	var adjustment := Transform3D.IDENTITY
 	if level and terrain.basis.y.y>1 and node.get_child(0).scale.y>0.5:
 		adjustment = alignment(level,center,pose.basis)
+	var shell := node.get_child(0)
+	var tilt := shell_rotation(pose.basis*adjustment.basis,grade)
 	for part: Node3D in node.get_children():
 		if part.has_meta("mount"):
 			var mount: Vector3 = part.get_meta("mount")
@@ -155,6 +169,8 @@ func vehicle(node: Node3D, center := Vector3.INF, level: Level = null) -> void:
 			var steering: Basis = part.get_meta("steering",Basis.IDENTITY)
 			var shape := preload("squash.gd").SCALE if part.scale.y<0.5 else Vector3.ONE
 			part.basis = adjustment.basis*steering*Basis.from_scale(shape)
+			if part==shell and shape==Vector3.ONE and terrain.basis.y.y>1:
+				part.basis *= tilt
 
 # 0x44a3eb adds the mode's depth offset before dividing X and Y.
 # Moving the eye back along local Z gives the same projection in front.

@@ -28,6 +28,9 @@ var road_mean := 0.4
 var rear_code := -1
 var road_phase := 1.0
 var grade := Vector2.ZERO # Pitch and bank, measured in the original map units.
+# Separate from grade, which still controls forces and takeoff.
+var shell_grade := Vector2.INF
+var prior_shell := Vector2.INF
 var class_speed := 1.3
 var class_grip := 1.3
 var steering_rows := PackedVector3Array()
@@ -338,7 +341,21 @@ var command_speed := 0.0
 var launch_kick := 0.0
 var previous_rear := Vector3.INF
 
+# Windows 0x43531e and 0x435368 move the displayed shell one quarter
+# towards the tyre angles at 36 Hz. Split that decay over physics ticks.
+func suspend(target: Vector2, dt: float) -> void:
+	if not target.is_finite() or not shell_grade.is_finite():
+		shell_grade = target
+	prior_shell = shell_grade
+	if target.is_finite():
+		shell_grade = shell_grade.lerp(target,1.0-pow(0.75,dt*Turbo.RATE))
+
+func shell_at(fraction: float) -> Vector2:
+	return prior_shell.lerp(shell_grade,fraction) if shell_grade.is_finite() else Vector2.INF
+
 func reset() -> void:
+	shell_grade = Vector2.INF
+	prior_shell = Vector2.INF
 	road_mean = 0.4
 	rear_code = -1
 	road_phase = 1.0

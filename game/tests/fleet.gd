@@ -109,12 +109,21 @@ func landing_treads(drive: Drive) -> void:
 			for tilt in [0.0,-0.78]:
 				car.position = p+Vector3.UP*car.height
 				car.rotation = Vector3(tilt,PI,0)
+				# Deliberately offset the shell from the projected slope.
+				var axes := car.basis*cam.alignment(level,p,car.basis).basis
+				var angles := axes.get_euler()
+				var delayed := Vector2(-angles.x+0.06,-angles.z)
+				car.handling.suspend(Vector2.INF,0)
+				car.handling.suspend(delayed,0)
 				drive._seat_model()
 				rival.position = p
 				# Intermediate render frames can have slightly shortened axes.
 				rival.basis = car.basis.scaled(Vector3.ONE*0.9998)
 				rival.reset_physics_interpolation()
-				cam.vehicle(rival,p,level)
+				cam.vehicle(rival,p,level,delayed)
+				for shell: Node3D in [car.shell,rival.get_child(0)]:
+					var shown := shell.global_basis.orthonormalized().get_euler()
+					check(absf(shown.x+delayed.x)<0.001,"Federweg "+Fleet.NAMES[slot])
 				for k in 4:
 					var bottom := drive.fleet.meshes[slot*5+k+1].get_aabb().position.y
 					for rim: Node3D in [car.rims[k],rival.get_child(k+1)]:
@@ -131,7 +140,34 @@ func landing_treads(drive: Drive) -> void:
 		print(Fleet.NAMES[slot]," | Laufflächen ",count," | Abstand ",worst," bis ",highest)
 		check(count==112 and worst>=-0.025 and highest<0.075,"Radaufstand "+Fleet.NAMES[slot])
 
+func suspension() -> void:
+	var motor := preload("../tracks/handling.gd").new()
+	# Canada, 6.381 to 6.550 s. Tyre angles in radians, body in degrees,
+	# number of display updates since the previous measurement.
+	motor.suspend(Vector2(1.44291017,-0.25419904)*(PI/180),0)
+	for row in [
+		[0.07845516,-0.00514931,2.20597004,-0.26440768,1],
+		[0.10650371,-0.00457870,3.18003081,-0.26389079,1],
+		[0.13455527,-0.00400684,4.31238536,-0.25531189,1],
+		[0.15874866,-0.00125700,5.50819601,-0.20948909,1],
+		[0.15865256,-0.00032101,7.07528874,-0.12588435,2],
+		[0.15857177, 0.00039699,7.57783989,-0.08872677,1]
+	]:
+		var before := motor.shell_grade
+		motor.suspend(Vector2(row[0],row[1]),row[4]/36.0)
+		var measured := Vector2(row[2],row[3])
+		check((motor.shell_grade*(180/PI)).distance_to(measured)<0.001,"Neigung Kanada "+str(measured))
+		check(motor.shell_at(0.5).is_equal_approx(before.lerp(motor.shell_grade,0.5)),"Zwischenbild")
+	for hz in [36,72,120]:
+		motor.reset()
+		check(not motor.shell_at(0.5).is_finite(),"Federung zurücksetzen")
+		motor.suspend(Vector2.ZERO,0)
+		for j in int(hz/12):
+			motor.suspend(Vector2(0.12,0),1.0/hz)
+		check(absf(motor.shell_grade.x-0.12*(1-pow(0.75,3)))<0.000001,"Federung bei %d Hz" % hz)
+
 func run() -> void:
+	suspension()
 	var args := OS.get_cmdline_user_args()
 	if args.size() and not args[0].begins_with("--"):
 		folder = args[0]
@@ -179,6 +215,7 @@ func run() -> void:
 		var speeds := []
 		var impacts := car.systems.impacts
 		var approach := 0.0
+		var peak := 0.0
 		pedals(1,0,0)
 		for j in 5:
 			for k in 60:
@@ -186,12 +223,16 @@ func run() -> void:
 				if car.systems.impacts==impacts:
 					approach = absf(car.classic_speed())*3.6
 			speeds.append(roundi(absf(car.classic_speed())*3.6))
+			drive._seat_model()
+			var tyres := drive.camera.alignment(drive.level,car.position-Vector3.UP*car.height,car.basis).basis
+			peak = maxf(peak,tyres.y.angle_to(car.shell.basis.y))
 			for axle_id in car.rims.size():
 				var wheel := car.wheels[axle_id]
 				var axle := wheel.basis*car.rims[axle_id].basis
-				check(axle.is_equal_approx(car.shell.basis.orthonormalized()*wheel.basis),title+" keine Achsrotation")
+				check(axle.is_equal_approx(tyres*wheel.basis),title+" keine Achsrotation")
 		pedals(0,0,0)
-		print(title," | km/h ",speeds," | Räder ",car.contacts," | Crash ",car.systems.explosions)
+		check(peak>0.001 and peak<0.101,title+" Karosserieneigung")
+		print(title," | Federung ° ",rad_to_deg(peak)," | km/h ",speeds," | Räder ",car.contacts," | Crash ",car.systems.explosions)
 		if idx == 8:
 			check(car.rims[2].get_child_count() == 2,"Doppelachse")
 		if idx == 5:
