@@ -312,14 +312,15 @@ def preserve_record_shadows(project):
                                                      "process/fix_alpha_border=false"))
 
 
-def build(engine, source, output, bundle=False):
+def build(engine, source, output, bundle=False, *, installation=False):
     if output.exists() or (bundle and output.with_suffix(".zip").exists()):
         raise FileExistsError("Ziel existiert. Für einen neuen Import --output mit freiem Namen angeben.")
     output.parent.mkdir(parents=True, exist_ok=True)
     # Keep unpacked originals under the same Git exclusion as the final build.
     with tempfile.TemporaryDirectory(prefix="Klassik-Godot-tmp-", dir=output.parent) as temp:
         dest = Path(temp) / "game"
-        shutil.copytree(ROOT / "game", dest, ignore=shutil.ignore_patterns(".godot", "README.md"))
+        shutil.copytree(ROOT / "game", dest, copy_function=shutil.copyfile,
+                        ignore=shutil.ignore_patterns(".godot", "README.md"))
         (dest / "assets/menu").mkdir(parents=True)
         for folder in ("cars", "levels", "geometry"):
             (dest / folder).mkdir()
@@ -337,7 +338,7 @@ def build(engine, source, output, bundle=False):
 
         def godot(*args):
             result = subprocess.run([str(engine), "--headless", "--path", str(dest), *args],
-                                    text=True, timeout=150, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                                    encoding="utf-8", errors="replace", timeout=300, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             if result.returncode or "ERROR:" in result.stdout:
                 raise RuntimeError(result.stdout[-3500:])
             if "--script" in args:
@@ -348,7 +349,8 @@ def build(engine, source, output, bundle=False):
         (dest / "assets/menu/widths.txt").unlink()
         preserve_record_shadows(dest)
         godot("--import")
-        godot("--fixed-fps", "15", "--script", "tests/native.gd")
+        test_args = ["--", "--installation"] if installation else []
+        godot("--fixed-fps", "15", "--script", "tests/native.gd", *test_args)
         if bundle:
             with zipfile.ZipFile(Path(temp) / "source.zip", "x", zipfile.ZIP_DEFLATED) as archive:
                 for file in sorted(dest.rglob("*")):
