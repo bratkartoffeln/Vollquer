@@ -142,9 +142,13 @@ func _present(game: Drive, dt: float) -> void:
 	# Keep particles and the start lights moving between two network frames.
 	game._advance_course(dt,grid)
 	game.trails.advance_tracks(dt)
-	if car.visible and not grid:
-		if game.returning and game.returning.sparkling():
+	if game.returning and not grid:
+		var sparks := game.returning.take_sparks(car.visible)
+		if sparks and game.returning.avalanche and game.fx:
+			game.fx.restart_sound(Vector3.ZERO)
+		for spark in sparks:
 			game.trails.recovery(car.transform.translated(Vector3.DOWN*car.height),game.footprint)
+	if car.visible and not grid:
 		var current := Drive.Frame.new(car.systems.tick,0)
 		game.trails.sample(car,current,game.footprint)
 	else:

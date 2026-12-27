@@ -183,14 +183,17 @@ func snow() -> void:
 		await physics_frame
 		if s.explosions:
 			break
-	print("Lawine | Strecke ",first.distance_to(s.crash_position)," | Explosionen ",s.explosions)
+	print("Lawine | Strecke ",first.distance_to(s.crash_position))
 	check((s.crash_position-start).distance_to(Vector3(11.475,-3.57,11.475))<0.001,
 		"Spieler erreicht das Ende der Lawinenbahn")
-	check(s.squashes == 0 and s.explosions == 1 and not drive.car.visible,"Lawine und Explosion")
+	check(s.squashes == 0 and s.explosions == 1 and not drive.car.visible,"Lawine blendet den Wagen aus")
 	check(drive.hud.info == "Von der Lawine erfasst","Ursache Lawine")
 	await ticks(32)
 	await process_frame
-	capture("explosion")
+	check(drive.returning and drive.returning.avalanche and drive.returning.blast==null,
+		"Rückkehr ohne Feuerball")
+	check(drive.returning and drive.returning.elapsed>1.1,"Lawinenfahrt zählt zur Rückkehrzeit")
+	capture("lawine-rueckkehr")
 	await ticks(385)
 	check(drive.car.visible and drive.car.contacts >= 2 and s.explosions == 1,"Rückkehr nach der Lawine")
 

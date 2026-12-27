@@ -306,6 +306,8 @@ func avalanche(mirror: bool) -> void:
 	var pose := rock.avalanche_pose(slope,10.0/36)
 	check(pose.basis.is_equal_approx(Basis.from_euler(Vector3(-2.4,0.3,-0.05-sign_x*2))),
 		"Lawine erhält den Kurs und ändert Neigung und Rollwinkel")
+	var impacts := [0]
+	field.impact.connect(func(_at,_water): impacts[0]+=1)
 	field.react(1,304,rock)
 	# Windows effect 10. Cumulative horizontal travel and vertical offset.
 	var samples := {1:[10,4],10:[100,40],11:[110,30],21:[210,-70],30:[255,-160],31:[255,-170]}
@@ -316,6 +318,10 @@ func avalanche(mirror: bool) -> void:
 			var offset := Vector3(sign_x*distance,samples[tick][1]*0.021,distance)
 			check(node.position.distance_to(origin+offset)<0.001,"Lawinenbahn des Gegners bei %d" % tick)
 		check(node.visible==(tick<31),"Lawinendauer des Gegners bei %d" % tick)
+
+	var path := field.effects[1].returning
+	check(path and path.avalanche and is_equal_approx(path.elapsed,31.0/36) and impacts[0]==0,
+		"Lawine ohne Explosion und mit gemeinsamer Uhr")
 
 func boundaries(mirror: bool) -> void:
 	var total := 0

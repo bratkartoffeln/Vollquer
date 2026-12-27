@@ -1259,8 +1259,7 @@ func _return_step(i: int, car: Car, dt: float) -> void:
 	var path := effect.returning
 	var node := cars[i]
 	var held := not path.released and path.elapsed+dt>=ReturnPath.DURATION-1e-8 and occupied(i,path,car)
-	path.advance(dt,held)
-	if path.elapsed>=40.0/36 and path.elapsed-dt<40.0/36:
+	if path.advance(dt,held):
 		restart_sound.emit(node.position)
 	node.transform = path.pose()
 	if not path.released:
@@ -1304,7 +1303,10 @@ func _crash(i: int, water := false) -> void:
 	var center_y: float = course.centers[target].y if target>=0 else result.origin.y
 	effect.returning = ReturnPath.new(cars[i].transform,result,target,center_y,return_curve)
 	effect.returning.water = water
-	impact.emit(cars[i].position,water)
+	if effect.snow:
+		effect.returning.after_avalanche(Moving.AVALANCHE_TIME-effect.airtime,effect.snow_start.origin.y)
+	else:
+		impact.emit(cars[i].position,water)
 	if target>=0:
 		effect.returning.approach = course.centers[target]+Vector3.UP*ReturnPath.RISE
 	effect.flight.clear()
@@ -1376,7 +1378,7 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 			trails.lights(node.get_child(0),active,turbo.charge if turbo else 100.0)
 		if effect.returning:
 			trails.interrupt(i)
-			if tick%4==0 and effect.returning.sparkling():
+			for spark in effect.returning.take_sparks(tick%4==0):
 				trails.recovery(node.transform,box)
 			continue
 		var flying := effect.flight.jump>=0
