@@ -37,9 +37,28 @@ func windows(mirror: bool) -> void:
 				break
 		check(found,"Licht vor dem Fenster")
 
+func cone_pass() -> void:
+	var trails := game.trails
+	var glow := trails.cone_glow
+	check(glow!=null and glow.render_priority<trails.volume.paint.render_priority,"Blinklicht vor Rauch")
+	check(glow.render_priority<game.alpine_fog.paint.render_priority,"Blinklicht vor Höhennebel")
+	check(glow.get_shader_parameter("masks")==trails.cone_map,"Originalmasken")
+	var camera := game.camera
+	var at := trails.warning_point(trails.cones[10])
+	camera.position = at+Vector3(0,13,9)
+	camera.look_at(at)
+	trails.composite.begin(camera)
+	game.weather.frame = 23
+	trails.batch.clear_surfaces()
+	trails._warning_cones()
+	check(trails.composite.layers.is_empty(),"Kein zweiter Lichtschein aus der Palettenüberlagerung")
+	check(trails.batch.get_surface_count()==1 and trails.batch.surface_get_material(0)==glow,"Eigener Lichtdurchgang")
+	trails.batch.clear_surfaces()
+
 func crossing(mirror: bool) -> void:
 	check(game.choose(0,mirror),"Kanada laden")
 	windows(mirror)
+	cone_pass()
 	var lights := game.canada_lights
 	var level := game.level
 	var paint := level.paint
@@ -179,9 +198,11 @@ func run() -> void:
 	slopes()
 	game.race.config.set_value("night","1",true)
 	check(game.choose(1) and not game.canada_lights,"Nur Kanada")
+	check(not game.trails.cone_glow,"Streckenwechsel ohne Hütchen")
 	stunts()
 	game.race.config.set_value("night","0",false)
 	check(game.choose(0) and not game.canada_lights,"Am Tag aus")
+	check(not game.trails.cone_glow,"Am Tag originale Blinklichter")
 	check(game.level.paint.get_shader_parameter("houses")!=true,"Keine Fensterbeleuchtung am Tag")
 	game.queue_free()
 	await process_frame
