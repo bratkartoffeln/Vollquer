@@ -730,12 +730,17 @@ func aim_driver(i: int, driver: Driver, car: Car, difficulty: int, speed_mps: fl
 		# from the previous movement, even after a physical contact.
 		var pending := i>=first_cpu and j>i and effects[j].before_tick.is_finite()
 		var center := effects[j].before_tick if pending else other.position
+		var projected := i>=first_cpu and j<first_cpu and bodies[j].contact_time>0
+		if projected:
+			center = bodies[j].pose.origin
 		var offset := center-node.position
 		var gap := Vector2(offset.x,offset.z).length()
 		if gap>=nearest:
 			continue
 		nearest = gap
 		var heading := effects[j].before_heading if pending else _heading(j,other)
+		if projected:
+			heading = -bodies[j].flat().z
 		var rear := center-heading*axles[models[j]].y
 		delta = Vector2(rear.x-front.x,rear.z-front.z)
 		side = effects[j].driver.side if j and effects[j].driver else 0.0
@@ -952,7 +957,10 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 	while time_left>=STEP-1e-9:
 		time_left = maxf(0,time_left-STEP)
 		physics_ticks += 1
-		player_flight = _step(level,car,difficulty,pursuit,player_flight,player_elapsed)
+		# Rivals have moved to the next 72 Hz boundary. Jolt still
+		# exposes each human at the beginning of this physics tick.
+		var contact_time := maxf(0,dt-time_left)
+		player_flight = _step(level,car,difficulty,pursuit,player_flight,player_elapsed,contact_time)
 		if player_flight.is_finite() and order.size()>1:
 			car.flight.redirect(bodies[0].spin,player_elapsed)
 		if pursuit and order.size()==1:
@@ -979,7 +987,8 @@ func display_position(i: int, fraction: float) -> Vector3:
 		return cars[i].position
 	return effect.view_from.lerp(effect.view_to,fraction)
 
-func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight: Vector3, player_elapsed: float) -> Vector3:
+func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight: Vector3,
+		player_elapsed: float, contact_time: float) -> Vector3:
 	var dt := STEP
 	var now := physics_ticks*STEP
 	var due := decisions(dt)
@@ -1100,7 +1109,7 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 		bodies[i].down = (prior.y-node.position.y)/dt
 		if effect.spring_time<0:
 			_run_up(i,level,prior,dt)
-	player_flight = _collide(car,player_flight,dt,player_elapsed)
+	player_flight = _collide(car,player_flight,dt,player_elapsed,contact_time)
 	for i in range(first_cpu,cars.size()):
 		if driver_slots & (1<<i) and not effects[i].returning:
 			_command(i,dt,(due & (1<<i))!=0,level,car,difficulty)
@@ -1387,12 +1396,13 @@ func _project(i: int) -> void:
 	speed[i] = -body.velocity.dot(axes.z)/motion_scale
 	lateral[i] = body.velocity.dot(axes.x)
 
-func _collide(car: Car, player_flight := Vector3.INF, dt := RivalFlight.RAIL_STEP, player_elapsed := 0.0) -> Vector3:
+func _collide(car: Car, player_flight := Vector3.INF, dt := RivalFlight.RAIL_STEP,
+		player_elapsed := 0.0, contact_time := 0.0) -> Vector3:
 	if order.size() < 2:
 		return player_flight
-	bodies[0].read_player(car,player_flight*motion_scale,player_elapsed)
+	bodies[0].read_player(car,player_flight*motion_scale,player_elapsed,contact_time)
 	if first_cpu==2:
-		bodies[1].read_player(duel_car,second_velocity*motion_scale,second_elapsed)
+		bodies[1].read_player(duel_car,second_velocity*motion_scale,second_elapsed,contact_time)
 	for i in range(first_cpu,cars.size()):
 		var body := bodies[i]
 		var node := cars[i]
