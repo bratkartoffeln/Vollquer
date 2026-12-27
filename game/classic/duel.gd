@@ -17,6 +17,7 @@ var results := Control.new()
 var pause_layer := Control.new()
 var cup_round := 0
 var random_cd := false
+var cd_initialized := false
 var board := Results.new()
 var mode := Race.SINGLE
 var boxes := PackedInt32Array([0,1,2,3,4,5])
@@ -93,6 +94,9 @@ func _start_round() -> void:
 		game.race.mode = mode
 		game.race.track = options[0]
 		game.race.cup_round = cup_round
+		if not cd_initialized:
+			random_cd = game.race.random_cd
+			cd_initialized = true
 		game.race.random_cd = random_cd
 		game.race.cup_boxes = boxes.duplicate()
 		game.race.points = points.duplicate()

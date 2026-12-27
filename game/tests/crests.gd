@@ -562,6 +562,63 @@ func bridge_approach(hz: int, row: Dictionary) -> void:
 			check(absf(car.before_velocity.x/Drive.TRAVEL-row.rebound)<0.02,"Seitentempo nach dem Stoß")
 	pedals(0,0,0)
 
+# Windows bus run approaching the unnumbered ski jump at 111 km/h.
+# Only set up the approach. Let the tyre samples decide each flight.
+func ski_jump(mirror: bool, hz: int) -> void:
+	var original := Engine.physics_ticks_per_second
+	Engine.physics_ticks_per_second = hz
+	await process_frame
+	await process_frame
+	drive.spawn(8)
+	await physics_frame
+	drive.restore()
+	var sign_x := -1.0 if mirror else 1.0
+	var p := Vector3(-45.47849*sign_x,2.15317,-248.27103)
+	var car := drive.car
+	var flight := car.flight
+	drive.place_on_road(p,Vector3.UP,(1.5*PI-4.82787)*sign_x,111.13275/3.6)
+	car.linear_velocity = Vector3(3.57951*sign_x,0.106,-30.85737)*Drive.TRAVEL
+	car.handling.select_class(2)
+	car.handling.grade = Vector2(-0.01409,0.04146*sign_x)
+	car.handling.gear = 1
+	car.handling.pull = 0.25
+	flight.hill_y = p.y
+	flight.hill_ground = p.y
+	flight.hill_rate = -0.06882
+	car.contacts = 4
+	var crashes := car.systems.explosions
+	var exit_z := 0.0
+	var speed := 0.0
+	var impact := 0.0
+	var rate := 0.0
+	var again := false
+	var second := 0.0
+	pedals(1,0,0)
+	for tick in 5*hz:
+		await physics_frame
+		if car.systems.explosions!=crashes:
+			break
+		if exit_z==0:
+			if drive.jump>=0 and drive.upper_deck:
+				exit_z = car.position.z
+				speed = drive.flight_velocity.length()*3.6
+		elif impact==0:
+			if drive.jump<0:
+				impact = car.position.z
+				rate = flight.bounce_rate
+		elif drive.jump>=0:
+			again = true
+		elif again:
+			second = car.position.z
+			break
+	pedals(0,0,0)
+	Engine.physics_ticks_per_second = original
+	var label := "Skischanze %d Hz, Spiegel %s" % [hz,mirror]
+	print(label," | Absprung ",exit_z," bei ",speed," | Landung ",impact," | Rückstoß ",rate," | erneut ",second)
+	check(absf(exit_z+286.75)<1.5 and absf(speed-130.46)<7,label+" über die Querstraße")
+	check(absf(impact+332.3)<4 and absf(rate+3.86)<0.3,label+" Aufprall am Gegenhang")
+	check(absf(second+352.57)<5 and car.systems.explosions==crashes,label+" nach dem Rücksprung")
+
 # The long chassis straddles the crest between Austrian ice and ramp.
 # A second friction force here used to hold all four driven probes still.
 func ice_turn(mirror: bool) -> void:
@@ -837,6 +894,8 @@ func run() -> void:
 	await japan()
 	for mirror in [false,true]:
 		await ice_turn(mirror)
+		for hz in [72,120]:
+			await ski_jump(mirror,hz)
 	check(drive.choose(3),"Regenwald")
 	await rainforest_landing(8,22)
 	await rainforest_landing(7,6)

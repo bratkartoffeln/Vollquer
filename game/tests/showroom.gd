@@ -39,6 +39,13 @@ func run() -> void:
 	check(view.available==[0,2,3,4,5,7,8] and view.selected==5,"Siebenerfeld")
 	check(view.cars.size()==11 and view.render_target_update_mode==SubViewport.UPDATE_ALWAYS,"Aktive Vorschau")
 	check_exhaust(view)
+	var saved: int = game.preferences.values.resolution
+	game.preferences.values.resolution = 5
+	menu.update_resolution()
+	check(view.size==Vector2i(1728,594),"Fahrzeugvorschau in Full HD")
+	await shot("wagen-hd")
+	game.preferences.values.resolution = saved
+	menu.update_resolution()
 	for i in 6:
 		await process_frame
 	await shot("wagen")

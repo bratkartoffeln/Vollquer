@@ -4,6 +4,8 @@ const Weather = preload("weather.gd")
 var weather: Weather
 const Preferences = preload("../classic/preferences.gd")
 var preferences: Preferences
+const Music = preload("../classic/music.gd")
+var music: Music
 var trails := preload("trails.gd").new()
 var drivers := PackedVector3Array()
 var storm_slots := PackedInt32Array()
@@ -160,6 +162,9 @@ func _ready() -> void:
 		race.laps = fleet.rules.default_laps
 		hud.titles = fleet.rules.track_names
 		if ResourceLoader.exists(Preferences.PATH):
+			if fx and seat!=2:
+				music = Music.new()
+				add_child(music)
 			preferences = Preferences.new()
 			preferences.setup(race,seat)
 			get_viewport().size_changed.connect(_resize_view)
@@ -470,12 +475,16 @@ const STEP_UP := Flight.STEP_UP
 func _launch(dt: float) -> void:
 	var space := get_world_3d().direct_space_state
 	var sensor := car.flight
-	for i in level.lips.size():
-		var offset := car.position-level.lips[i]
+	var ski := car.handling!=null and sensor.grid!=null and level.ski_lip.is_finite()
+	for i in level.lips.size()+int(ski):
+		var shortcut := i==level.lips.size()
+		var offset := car.position-(level.ski_lip if shortcut else level.lips[i])
 		var planar := car.linear_velocity.slide(Vector3.UP)
 		if offset.length_squared()>196 or absf(offset.y-car.height)>4:
 			continue
-		var across := (level.landings[i]-level.lips[i]).slide(Vector3.UP).normalized()
+		var across := level.ski_direction if shortcut else (level.landings[i]-level.lips[i]).slide(Vector3.UP).normalized()
+		if shortcut and sensor.ramp!=i and not sensor.codes.has(19):
+			continue
 		if planar.dot(across)<=0:
 			continue
 		var floor_point := car.position-Vector3.UP*car.height
@@ -494,8 +503,10 @@ func _launch(dt: float) -> void:
 			# 72 Hz probe clock. The previous position is one tick old.
 			var prior_ticks := car.handling.phase*2-dt/STEP
 			var prior_phase := maxf(0,prior_ticks-floorf(prior_ticks+1e-8))*STEP
-			if not sensor.approach(space,i,floor_point,car.before_position-Vector3.UP*car.height,
-					car.rotation.y,planar.length(),dt,car.handling.grade,prior_phase):
+			var ready := sensor.approach(space,i,floor_point,car.before_position-Vector3.UP*car.height,
+					car.rotation.y,planar.length(),dt,car.handling.grade,prior_phase)
+			sensor.ski_ramp = shortcut
+			if not ready:
 				return
 			if sensor.grid:
 				upper_deck = sensor.upper
@@ -528,7 +539,7 @@ func _launch(dt: float) -> void:
 			upper_deck = level.deck_at(ramp.position)==10
 			takeoff = car.position
 			sensor.start(car.rotation.y,0,0,0)
-		_depart(i,planar)
+		_depart(Flight.CREST if shortcut else i,planar)
 		if remainder>0:
 			_fly(remainder)
 		return
@@ -673,32 +684,27 @@ func _advance_flight(dt: float) -> void:
 	if jump<0:
 		return
 	var bottom := car.position-Vector3.UP*car.height
-	if jump==Flight.CREST:
-		var hit := car.flight.hill_rail(level,previous,bottom,flight_velocity,elapsed_time,car.mass,dt)
+	if jump==Flight.CREST or (car.handling and upper_deck):
+		var hit := car.flight.hill_rail(level,previous,bottom,flight_velocity,elapsed_time,car.mass,dt) if jump==Flight.CREST \
+				else car.flight.landing_rail(level,jump,previous,bottom,flight_velocity,elapsed_time,car.mass,dt,vertical>0)
 		if hit:
 			flight_velocity = hit.velocity/TRAVEL
 			yaw = car.flight.yaw+car.flight.spin*elapsed_time
 			flight_path -= hit.normal*hit.SEPARATION
 			car.position -= hit.normal*hit.SEPARATION
-			bottom = car.position-Vector3.UP*car.height
+			if jump==Flight.CREST:
+				bottom = car.position-Vector3.UP*car.height
 			rail_sound(car.position,hit.closing)
 			flight_hits += 1
-	elif car.handling and upper_deck:
+	if car.handling and upper_deck:
 		var space := get_world_3d().direct_space_state
-		var hit := car.flight.landing_rail(level,jump,previous,bottom,flight_velocity,elapsed_time,car.mass,dt,vertical>0)
-		if hit:
-			flight_velocity = hit.velocity/TRAVEL
-			yaw = car.flight.yaw+car.flight.spin*elapsed_time
-			flight_path -= hit.normal*hit.SEPARATION
-			car.position -= hit.normal*hit.SEPARATION
-			rail_sound(car.position,hit.closing)
-			flight_hits += 1
 		if vertical>0:
 			return
 		# Evaluate contact at the last 72 Hz sample within this frame.
 		var tick := floori(steps+1e-8)
 		var at := previous.lerp(bottom,clampf((tick*STEP-start_time)/dt,0,1))
-		if car.flight.missed_landing(space,at,yaw,flight_velocity.length(),tick,drop+GRAVITY*tick,level.landings[jump].y):
+		var landing_y := level.ski_lip.y if jump==Flight.CREST else level.landings[jump].y
+		if car.flight.missed_landing(space,at,yaw,flight_velocity.length(),tick,drop+GRAVITY*tick,landing_y):
 			var crossing := car.flight.crossing_point
 			if crossing.is_finite():
 				car.position = crossing+Vector3.UP*car.height
@@ -846,7 +852,7 @@ func _fell(dt: float) -> bool:
 	return air >= 1.4 and car.linear_velocity.y <= 0
 
 func _camera_step(dt: float) -> void:
-	if model<3 or inspect_car or overview or (race.state not in [Competition.FREE,Competition.GRID,Competition.RUNNING] and not race.rolling() and not race.celebration()):
+	if model<3 or inspect_car or overview or (race.state not in [Competition.FREE,Competition.GRID,Competition.RUNNING] and not race.show_finish() and not race.celebration()):
 		return
 	var contact := last_contact
 	var nose := car.flight.pitch
@@ -1090,9 +1096,19 @@ func _run_out(dt: float) -> void:
 		_rail(dt)
 	var frame := Frame.new(s.tick,0)
 	# Lock the wheels without engaging automatic reverse at low speed.
-	frame.handbrake = race.field.finish_brake(0,race.finish_age)
+	var field := race.field
+	frame.handbrake = field.finish_brake(0,race.finish_age)
 	frame.gas = 0.0 if frame.handbrake else 1.0
+	parade_distance = field.line.project(car.position,parade_distance)
+	frame.steer = field.line.run_out_steer(car.transform,parade_distance,field.line.player_mask,
+			car.classic_speed(),car.angular_velocity.y)
+	if frame.handbrake and car.contacts>=2 and car.linear_velocity.length()<0.25 and not race.show_finish():
+		car.linear_velocity = Vector3.ZERO
+		car.angular_velocity = Vector3.ZERO
+		car.freeze = true
+		return
 	if car.handling and car.visible and not returning:
+		car.handling.auto_finish = true
 		car.handling.rev(dt,car.classic_speed(),frame.gas,false,car.skidding,car.reversing)
 	s.power(false,car.contacts>=2,car.linear_velocity.length()*3.6)
 	frame.apply(car,dt)
@@ -1101,6 +1117,8 @@ func _run_out(dt: float) -> void:
 # 0x439ac9 hands the winner back to automatic control. Follow the
 # imported route with the player's own car, separate from timed progress.
 func begin_parade() -> void:
+	if car.handling:
+		car.handling.auto_finish = false
 	parade_plan = Competition.Field.RoutePlan.new()
 	parade_distance = race.field.line.project(car.position,race.field.progress[0])
 	parade_driver = race.field.make_driver(fleet,race.field.models[0],race.skill)
@@ -1490,7 +1508,7 @@ func _process(dt: float) -> void:
 		var shared_audio := seat==1 and not race.duel_overview
 		# RESULTS starts on the line, while the camera still follows our car.
 		var watching := race.focus>0
-		var live_finish := race.rolling() or watching or shared_audio or race.celebration()
+		var live_finish := (race.show_finish() and race.mode!=Competition.PURSUIT) or watching or shared_audio or race.celebration()
 		fx.muted = overview or inspect_car or race.state==Competition.MENU \
 				or (race.state==Competition.RESULTS and not live_finish)
 		weather.precipitation.draw_weather(camera,not overview and not inspect_car)

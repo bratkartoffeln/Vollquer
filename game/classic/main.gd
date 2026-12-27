@@ -4,7 +4,7 @@ const Menu = preload("menu.gd")
 @export var open_menu := true
 @export_range(1,7) var starting_track := 1
 @export_range(1,11) var starting_car := 1
-@onready var front: Menu = $Interface/Menu
+@onready var front: Menu = $Interface/MenuCanvas/Menu
 
 func _ready() -> void:
 	super()

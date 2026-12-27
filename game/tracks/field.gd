@@ -800,8 +800,10 @@ func _command(i: int, dt: float, decide: bool, level: Level, car: Car, skill: in
 	var fire := false
 	if finish_times[i]>=0:
 		driver.backing = false
-		driver.steering = 0
+		driver.steering = 0 if effect.flight.jump>=0 else 100*line.run_out_steer(
+				node.transform,progress[i],effect.mask,effect.measured_speed,bodies[i].spin)
 		driver.brake = 100 if finish_brake(i,race_clock-time_left-finish_times[i]) else 0
+		driver.motor.auto_finish = true
 		driver.throttle = 0.0 if driver.brake else 1.0
 	elif decide or green:
 		# 0x41487c and 0x4148ba suppress steering and new boost in
@@ -1138,13 +1140,18 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 		if Squash.reversed_ai(effect.flat,difficulty):
 			target_side *= -1
 		var clear := corner<0.015 and effect.flat<=0 and not following and not brake
-		effect.spare_turbo.advance(dt,clear,0.4)
+		var braking := finish_times[i]>=0 and finish_brake(i,race_clock-time_left-finish_times[i])
+		effect.spare_turbo.advance(dt,clear and finish_times[i]<0,0.4)
 		effect.turbo = effect.spare_turbo.active
 		if effect.turbo:
 			target += 8
+		if braking:
+			target = 0
+			lateral[i] = 0
+		else:
+			lateral[i] = move_toward(lateral[i],target_side,dt*22)
+			lane[i] = clampf(lane[i]+dt*lateral[i],-3.5,3.5)
 		effect.braking = (brake>0 or target<speed[i]-2) and speed[i]>3
-		lateral[i] = move_toward(lateral[i],target_side,dt*22)
-		lane[i] = clampf(lane[i]+dt*lateral[i],-3.5,3.5)
 		speed[i] = move_toward(speed[i],target,dt*(10+14*rating(i,0)+brake*0.2))
 		var prior := node.position
 		_recover_heading(i,dt)

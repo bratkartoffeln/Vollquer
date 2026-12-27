@@ -324,6 +324,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.171 · Nachfedern nach der Landung](reports/0.0.171/README.md) berücksichtigt den Federweg an den einzelnen Rädern. An 40 Messpunkten aus zwei Windows-Fahrten mit Coop sank die mittlere Abweichung der sichtbaren Karosserieneigung von 1,40° auf 0,16°. Beim Bus und bei Vegas begrenzen die niedrigen Radkästen die Bewegung stärker. Der physikalische Bodenkontakt bleibt unverändert.
 
+[0.0.172 · Skischanze und Zieleinlauf](reports/0.0.172/README.md) ergänzt die Nebenrampe in Österreich und automatisches Ausrollen auf allen sieben Strecken. Menü und Fahrzeugvorschau folgen der gewählten Auflösung einschließlich „Monitor“. Die sechs Musiktitel liegen ausschließlich lokal. Die Landepunkte weichen bei schneller Anfahrt noch um wenige Meter von der Windows-Messung ab.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
