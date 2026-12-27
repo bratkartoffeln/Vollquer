@@ -7,13 +7,35 @@ const Driver = preload("../tracks/rival_driver.gd")
 func direction(yaw: float) -> Vector3:
 	return Vector3(cos(yaw),0,sin(yaw))
 
-func sample(field: Field, r: Array) -> Driver:
+func sample(field: Field, r: Array, mask := 0) -> Driver:
+	if field.course.reflected:
+		r = r.duplicate()
+		r[2] = 51200-r[2]
+		r[4] = PI-r[4]
+		r[5] = PI-r[5]
+		r[8] = -r[8]
+		r[10] = -r[10]
 	var driver := field.effects[int(r[0])].driver
 	var point := Vector3(r[2]-25600,0,r[3]-25600)*Driver.UNIT
-	driver.bearings(field.course,field.line,int(r[1]),0)
+	driver.bearings(field.course,field.line,int(r[1]),mask)
 	driver.aim(point,direction(r[4]),field.course,2,r[6]/3.6,direction(r[5]),
 			r[7]*Driver.UNIT,Vector2(r[8],r[9])*Driver.UNIT,r[10])
 	return driver
+
+func approaches(field: Field) -> void:
+	# Both Canadian forks. The last two columns give the chosen arm
+	# and the number of gates visible from the recorded position.
+	var rows := [
+		[2,30,23095.981453,21871.483795,3.234531,-3.04865,193.063808,737.403952,776.520527,156.872165,-1.562961,100,14.309757,2.046757,0,8],
+		[4,32,22532.906107,22040.04099,3.154615,-3.128568,188.422724,620.841893,-377.339061,-439.242445,2.189273,57,1.813567,-2.174812,1,3],
+		[1,154,29669.766391,23507.200977,0.95986,0.856793,171.997665,2386.772491,-2405.519669,130.560422,1.232952,44,-4.708381,-1.586577,2,1],
+		[4,155,29747.22778,23701.688076,1.032716,1.032719,174.571887,981.396481,-1006.067975,-172.876693,1.920473,23,-37.400362,1.835098,2,1]]
+	for r: Array in rows:
+		var sign_x := -1 if field.course.reflected else 1
+		var driver := sample(field,r,r[14])
+		check(driver.sight==r[15] and roundi(driver.throttle*100)==r[11],"Sicht und Gas an Tor %d" % r[1])
+		check(absf(driver.steering-sign_x*r[12])<0.005,"Lenkziel an Tor %d" % r[1])
+		check(absf(driver.side-sign_x*r[13])<0.001,"Straßenbreite an Tor %d" % r[1])
 
 func replay(field: Field, path: String) -> void:
 	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -50,10 +72,15 @@ func parade(drive: Drive) -> void:
 	var frame := Drive.Frame.new(0,0)
 	field.decision_slot = 0
 	drive.parade_distance = field.line.lengths[109]
-	car.position = Vector3(-32.02931,26.90979,64.30061)
-	car.rotation.y = -2.84602
-	car.linear_velocity = Vector3(3.587507,0,24.50356)
+	# Use the pose immediately before the recorded turn. By the time
+	# the command is visible, the bus has already rotated 1.16 radians.
+	car.position = Vector3(-31.80744,-26.940026,63.577414)
+	car.rotation.y = -4.008232
+	car.linear_velocity = Vector3(-37.808418,0,29.202446)
+	var previous_slot := car.flight.steering_slot
+	car.flight.steering_slot = 110
 	drive._parade_input(frame,1.0/36)
+	car.flight.steering_slot = previous_slot
 	check(roundi(frame.gas*100)==66 and frame.steer== -1 and not frame.brake,"Ehrenrunde in der Kurve")
 	drive.parade_distance = field.line.lengths[131]
 	car.position = Vector3(-5.34127,26.51221,212.0149)
@@ -143,18 +170,14 @@ func run() -> void:
 	check(cpu.throttle==1 and not cpu.brake,"Vollgas an der Schanze")
 	for path in OS.get_cmdline_user_args():
 		replay(field,path)
+	approaches(field)
 	drive.race.menu()
 	drive.choose(0,true)
 	var mirrored := Field.new()
 	mirrored.setup(drive.level,drive.fleet,5,false,2)
+	approaches(mirrored)
 	for r: Array in rows:
-		var flipped := r.duplicate()
-		flipped[2] = 51200-r[2]
-		flipped[4] = PI-r[4]
-		flipped[5] = PI-r[5]
-		flipped[8] = -r[8]
-		flipped[10] = -r[10]
-		var driver := sample(mirrored,flipped)
+		var driver := sample(mirrored,r)
 		check(roundi(driver.throttle*100)==r[11] and absf(driver.steering+r[12])<0.005,"Gespiegelte Kurve")
 	parade(drive)
 	print("Gegnersteuerung | Fehler ",failures)

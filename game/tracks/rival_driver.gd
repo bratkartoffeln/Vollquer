@@ -81,6 +81,11 @@ func bearings(level: Level, line: Line, section: int, mask: int) -> void:
 		var width := inset+inset.normalized()*18
 		var a := (center-width).round()
 		var b := (center+width).round()
+		# The Windows driver measures lateral position across the whole
+		# approach, even when it already aims for one half of a split gate.
+		if step<=1:
+			boundaries.append(a*UNIT)
+			boundaries.append(b*UNIT)
 		var height := float(level.gate_heights[id]) if not level.gate_heights.is_empty() else 3*point.y/0.021
 		if not level.gate_splits.is_empty() and level.gate_splits[id]:
 			var alternate := false
@@ -97,9 +102,6 @@ func bearings(level: Level, line: Line, section: int, mask: int) -> void:
 			center = (a+b)*0.5
 			inset = (b-a)*0.5-(b-a).normalized()*18
 		var mid := (a+Vector2(Vector2i((b-a)*0.5)))*UNIT
-		if step<=1:
-			boundaries.append(a*UNIT)
-			boundaries.append(b*UNIT)
 		if next>headings.size():
 			headings.append((mid-gates[-1]).angle())
 		if not step:
@@ -132,9 +134,11 @@ func aim(position: Vector3, forward: Vector3, level: Level, skill: int, speed: f
 	if level.reflected:
 		side = -side
 	var k := gates.size()-1
-	var ray := Vector2.ZERO
+	var ray := gates[0]-eye
 	var blocked := 0
-	while k>=0:
+	# When the second target is blocked, the original keeps its bearing
+	# for steering but uses the first target for speed and gradient.
+	while k>0:
 		ray = gates[k]-eye
 		var clear := true
 		for i in k:

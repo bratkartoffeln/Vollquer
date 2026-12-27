@@ -228,6 +228,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.123 · Kurven und Sprünge über das Ziel](reports/0.0.123/README.md) nutzt die hinteren Kontaktpunkte für die automatische Wegwahl. Bei 185 von 199 aufgezeichneten Befehlen stimmt der Abschnitt mit der Windows-Fassung überein. In Brasilien zählen auch Zieleinläufe während des Sprungs.
 
+[0.0.124 · Lenkung an Gabelungen](reports/0.0.124/README.md) gleicht 2.408 Lenkbefehle in Kanada mit der Windows-Fassung ab. Bei kürzester Sicht sank der mittlere absolute Lenkfehler von 44,01 auf 8,79 Punkte. Die getrennten Wirkungen von Geysiren und Vulkankugeln wurden auf Island erneut geprüft.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
