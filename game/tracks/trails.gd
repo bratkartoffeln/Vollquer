@@ -1,5 +1,7 @@
 extends MeshInstance3D
 ## Bounded world-space effects, independent of engine sounds and HUD visibility.
+const Volume = preload("volume_smoke.gd")
+var volume: Volume
 const Level = preload("level.gd")
 const MASK_SIZE := Vector2(256,896)
 var masks: Texture2D
@@ -81,6 +83,7 @@ class RecoveryStar extends Star:
 		return (Vector3(center()-Vector3i(25600,5,25600))+offset)*Vector3(sign_x*0.045,0.021,0.045)
 
 class Cloud:
+	var surface := 0
 	var at: Vector3
 	var drift: Vector3
 	var time: float
@@ -280,7 +283,15 @@ func lights(shell: Node3D, active: bool, charge: float) -> void:
 	if active and composite and not lamps.has(lamp):
 		lamps.append(lamp)
 
+func configure_volume(index: int, night: bool, material: ShaderMaterial) -> void:
+	if not volume:
+		volume = Volume.new()
+		add_child(volume)
+	volume.setup(index,night,material)
+
 func clear() -> void:
+	if volume:
+		volume.reset()
 	lamps.clear()
 	explosions.clear()
 	last.clear()
@@ -433,6 +444,7 @@ func wheel_cloud(key: int, point: Vector3, tick: int, code: int, other_code: int
 	if not show_smoke or not last.has(key) or tick*3%10>=3 or code%10==5 or other_code%10==5:
 		return
 	var cloud := Cloud.new()
+	cloud.surface = code
 	cloud.at = point+Vector3.UP*0.06
 	cloud.drift = 36*Vector3(random.randf()*0.09,0.021,random.randf()*0.09)
 	cloud.drag = 0.5
@@ -464,6 +476,7 @@ func dust(pose: Transform3D, box: AABB, tick: int, code: int, kmh: float, landed
 		for axle in [box.position.z,box.end.z]:
 			for side in [-1,1]:
 				var cloud := Cloud.new()
+				cloud.surface = code
 				cloud.at = pose*Vector3(side*box.size.x*0.38,0.105,axle*0.68)
 				cloud.drift = 36*Vector3(random.randf_range(-0.045,0.045),0.021,random.randf_range(-0.045,0.045))
 				cloud.width = random.randf_range(50,100)
@@ -473,6 +486,7 @@ func dust(pose: Transform3D, box: AABB, tick: int, code: int, kmh: float, landed
 	var intensity := kmh*kmh*0.001
 	if tick*3%10<3 and code==4 and kmh>20 and random.randf()*70<intensity:
 		var cloud := Cloud.new()
+		cloud.surface = code
 		cloud.at = pose*Vector3(0,0.105,box.end.z*0.68)
 		cloud.drift = Vector3.DOWN*random.randf_range(0.5,1.0)*36*0.021
 		cloud.width = random.randf_range(150,300)
@@ -550,10 +564,12 @@ func _process(_dt: float) -> void:
 	if not camera:
 		return
 	batch.clear_surfaces()
+	if volume:
+		gather_volumes(camera)
 	if composite:
 		composite.begin(camera)
 		_atmosphere()
-	elif weather and smoke_shader:
+	elif not volume and weather and smoke_shader:
 		_draw_mist(camera)
 	if weather and not weather.sparks.is_empty():
 		_draw_lightning(camera)
@@ -570,7 +586,7 @@ func _process(_dt: float) -> void:
 			var mount := lamp.get_parent_node_3d().get_global_transform_interpolated()*lamp.position
 			composite.effect(mount,300,SpriteBatch.LAMP+frame)
 		composite.draw(batch,flashes)
-	elif weather and weather.enabled and not weather.vents.is_empty() and gold.albedo_texture:
+	elif not volume and weather and weather.enabled and not weather.vents.is_empty() and gold.albedo_texture:
 		_eruptions(camera)
 
 func _draw_player(source, camera: Camera3D) -> void:
@@ -578,21 +594,24 @@ func _draw_player(source, camera: Camera3D) -> void:
 	_draw_spray(source.spray,source.now,camera)
 	_draw_bursts(source.explosions,camera)
 	if not composite:
+		if volume:
+			return
 		_draw_clouds(source.clouds,source.now,camera)
 		_draw_soot(source.puffs,source.now,camera)
 		return
 	_collect(source.explosions)
 	var time: float = source.now
-	for cloud: Cloud in source.clouds:
-		var age := (time-cloud.time)*36
-		var tile := cloud.base+((int(age)*cloud.rate)>>10)
-		var width := cloud.width+age*cloud.growth
-		composite.effect(terrain*cloud.point(age),width,32+tile,true)
-	for puff: Star in source.puffs:
-		var age := time-puff.time
-		var t := age/SMOKE_LIFE
-		var tile := clampi(int(t*8),0,7)
-		composite.add(terrain*(puff.at+puff.drift*age),2+3*t,48+tile,true,0.0,1.0)
+	if not volume:
+		for cloud: Cloud in source.clouds:
+			var age := (time-cloud.time)*36
+			var tile := cloud.base+((int(age)*cloud.rate)>>10)
+			var width := cloud.width+age*cloud.growth
+			composite.effect(terrain*cloud.point(age),width,32+tile,true)
+		for puff: Star in source.puffs:
+			var age := time-puff.time
+			var t := age/SMOKE_LIFE
+			var tile := clampi(int(t*8),0,7)
+			composite.add(terrain*(puff.at+puff.drift*age),2+3*t,48+tile,true,0.0,1.0)
 	for star: Star in source.stars:
 		var age := time-star.time
 		var tile := SpriteBatch.RECOVERY if star.recovery else SpriteBatch.STAR
@@ -618,6 +637,8 @@ func _atmosphere() -> void:
 			if frame>=0 and cone.is_visible_in_tree():
 				var at := warning_point(cone)
 				composite.effect(terrain*at,400,SpriteBatch.WARNING+frame,true)
+	if volume:
+		return
 	for puff in weather.mist.clouds:
 		if not puff.visible(show_smoke):
 			continue
@@ -630,6 +651,8 @@ func _atmosphere() -> void:
 
 func _collect(pool: Explosion) -> void:
 	for puff in pool.sprites:
+		if volume and puff.kind in [Explosion.DARK,Explosion.DUST]:
+			continue
 		var age := pool.clock-puff.born
 		var width := puff.width+puff.growth*age
 		var tile := puff.tile(age)
@@ -667,7 +690,7 @@ func _draw_bursts(pool: Explosion, camera: Camera3D) -> void:
 	if composite:
 		return
 	for smoke in [true,false]:
-		if smoke and not smoke_shader and not dark.albedo_texture:
+		if smoke and (volume or (not smoke_shader and not dark.albedo_texture)):
 			continue
 		drawing = false
 		for puff in pool.sprites:
@@ -856,3 +879,48 @@ func _eruptions(camera: Camera3D) -> void:
 		_sprite(camera,plume.point(age),corner,64,SpriteBatch.effect_size(camera,plume.map_width(age)),atlas)
 	if drawing:
 		batch.surface_end()
+
+# Keep the original emitters and simulation clocks for both renderers.
+# Widths below are in effect units, converted to world-space radii.
+func gather_volumes(camera: Camera3D) -> void:
+	volume.begin(camera)
+	if weather:
+		for puff in weather.mist.clouds:
+			if not puff.visible(show_smoke):
+				continue
+			var kind := Volume.MIST
+			match puff.kind:
+				301,351: kind = Volume.SOOT
+				302: kind = Volume.FUNNEL
+				304,353: kind = Volume.SNOW
+				359: kind = Volume.ASH
+			volume.puff(kind,terrain*puff.point(),puff.map_width()*0.014,float(puff.age)/puff.life,puff.origin)
+		if weather.enabled:
+			for plume in weather.plumes:
+				var age := plume.draw_age(weather.frame)
+				if age>=0 and plume.vent.visible:
+					volume.puff(Volume.STEAM,terrain*plume.point(age),plume.map_width(age)*0.012,
+							float(age)/plume.LIFE,plume.origin+plume.drift)
+	_vehicle_volumes(self)
+	if is_instance_valid(other):
+		_vehicle_volumes(other)
+	volume.finish()
+
+func _vehicle_volumes(source) -> void:
+	var time: float = source.now
+	if show_smoke:
+		for cloud: Cloud in source.clouds:
+			var age := (time-cloud.time)*36
+			var size := (cloud.width+age*cloud.growth)*0.007
+			volume.puff(volume.surface(cloud.surface),terrain*cloud.point(age),size,age/cloud.life,cloud.at)
+		for puff: Star in source.puffs:
+			var age := time-puff.time
+			volume.puff(Volume.SOOT,terrain*puff.point(age),0.7+age*1.6,age/SMOKE_LIFE,puff.at)
+	var pool: Explosion = source.explosions
+	for puff in pool.sprites:
+		if puff.kind!=Explosion.DARK and (puff.kind!=Explosion.DUST or not show_smoke):
+			continue
+		var age := pool.clock-puff.born
+		var kind := Volume.ASH if puff.kind==Explosion.DARK else Volume.DUST
+		volume.puff(kind,terrain*puff.point(age),(puff.width+puff.growth*age)*0.009,
+				float(age)/puff.life,puff.origin)

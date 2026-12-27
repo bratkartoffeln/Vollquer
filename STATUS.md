@@ -334,6 +334,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.176 · Aufprall auf der unteren Straße](reports/0.0.176/README.md) prüft die Vulkanfahrt mit dem Spielerwagen. Bei 120 Hz entfällt der Rücksprung von 31,3 cm mit Spielerwerten und 33,5 cm mit Gegnerwerten. Der Aufprall bleibt im 67. Originalschritt.
 
+[0.0.214 · Volumetrischer Rauch](reports/0.0.214/README.md) ergänzt Eigen auf allen sieben Karten. Classic behält die bisherigen Rauchbilder.
+
 [0.0.212 · Nachtlicht an Steigungen und bei Effekten](reports/0.0.212/README.md) korrigiert die Lichtkegel in Kanada für Eigen bei Nacht. Explosionen und Sterne beleuchten die Umgebung passend zur Animation.
 
 [0.0.211 · Fensterlicht in Kanada](reports/0.0.211/README.md) ergänzt im Eigenmodus 82 beleuchtete Fenster mit weichen Schatten bei Nacht.
