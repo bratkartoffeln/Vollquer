@@ -162,6 +162,18 @@ func ride_height(sampled: bool, progress: float, bottom_y: float) -> float:
 		return hill_y-(progress-1)*hill_rate*UNIT
 	return lerpf(hill_from,hill_y,progress)
 
+func supports_descent(axle_y: float, travel: float) -> bool:
+	if upper or contact_upper or tyre_compact or not grid or absf(hill_ground-axle_y)>STEP_UP:
+		return false
+	var lowest := INF
+	var highest := -INF
+	for i in 4:
+		if codes[i]<0 or codes[i]>=10:
+			return false
+		lowest = minf(lowest,elevations[i])
+		highest = maxf(highest,elevations[i])
+	return axle_y>=lowest-travel and axle_y<=highest+travel
+
 func hill_step(y: float, kmh: float, resized := false) -> bool:
 	if not is_finite(y) or not is_finite(hill_ground) or absf(hill_ground-y)>STEP_UP:
 		hill_rate = 0

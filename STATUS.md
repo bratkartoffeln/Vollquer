@@ -316,6 +316,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.167 · Rückprall auf steilen Abfahrten](reports/0.0.167/README.md) prüft vier Flüge von Smoke in Lost Ruins bei 72 und 120 Hz. Beim zweiten Kontakt weicht die Höhe höchstens 4,1 cm ab. Der Lkw nahm in der Windows-Fassung den anderen Weg an der Gabelung. Für die drei Stufen selbst bleibt der direkte Vergleich offen.
 
+[0.0.168 · Bodenkontakt zwischen zwei Sprüngen](reports/0.0.168/README.md) vergleicht zwei Flüge des vom Spieler gesteuerten Smoke auf der Hauptroute in Lost Ruins. Bei 72 und 120 Hz liegt die Abweichung der Fahrzeughöhe an acht Messpunkten jeweils unter 0,32 mm. Der sichtbare Abstand der Reifen bei einer anderen Anfahrt mit 134 km/h bleibt gesondert zu prüfen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
