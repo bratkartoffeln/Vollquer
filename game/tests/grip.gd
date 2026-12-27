@@ -13,6 +13,7 @@ func sample(motor: Handling, flight: Flight, point: Vector3, yaw: float, scale: 
 		expected: Array, forward: float, side: float) -> void:
 	var road := Vector3((point.x-25600)*0.045,(point.y-5)*0.021,(point.z-25600)*0.045)
 	motor.reset()
+	flight.reset()
 	flight.tyres(motor,road,1.5*PI-yaw,(scale-1)*220/3.6,Flight.STEP)
 	check(flight.codes==PackedInt32Array(expected),"Belag an den vier Ecken %s" % flight.codes)
 	check(motor.rear_code==expected[0] and matches(motor,4.25,forward,side),"Haftung für Modell %d" % motor.slot)
@@ -47,13 +48,19 @@ func timing(motor: Handling, flight: Flight) -> void:
 	var yaw := 1.5*PI-2.0995869
 	var delta := Vector3(-0.18604,0.042,0.31307)
 	motor.reset()
+	flight.reset()
 	flight.tyres(motor,road,yaw,28,Flight.STEP)
 	flight.tyres(motor,road+delta,yaw+0.01,27,Flight.STEP)
+	check(is_equal_approx(flight.rail_kmh,28*3.6) and is_equal_approx(flight.next_footprint_kmh,27*3.6),
+			"Kontur vor dem Abbremsen bei 72 Hz")
 	var expected := flight.elevations.duplicate()
 	motor.reset()
+	flight.reset()
 	for tick in 3:
 		var step := tick*0.6
 		flight.tyres(motor,road+delta*step,yaw+step*0.01,28-step,1.0/120)
+	check(is_equal_approx(flight.rail_kmh,28*3.6) and is_equal_approx(flight.next_footprint_kmh,27*3.6),
+			"Kontur vor dem Abbremsen bei 120 Hz")
 	for i in 4:
 		check(absf(flight.elevations[i]-expected[i])<0.00001,"Gleiche Bodenhöhe bei 72 und 120 Hz")
 

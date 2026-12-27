@@ -41,6 +41,7 @@ var ground := NAN
 var rocks := 0
 var rail_phase := 0.0
 var rail_kmh := NAN
+var next_footprint_kmh := NAN
 var rail_side := 0 # Same bit order as the two rear probes.
 var landing_step := 0
 var landing_mean := NAN
@@ -165,6 +166,7 @@ func reset(keep_section := false) -> void:
 	phase = 0
 	rail_phase = 0
 	rail_kmh = NAN
+	next_footprint_kmh = NAN
 	ground = NAN
 	bottom = NAN
 	rate = 0
@@ -246,8 +248,15 @@ func tyres(motor: Handling, road: Vector3, heading: float, speed: float, dt: flo
 	motor.road_phase += dt/STEP
 
 func _read_tyres(motor: Handling, road: Vector3, heading: float, speed: float) -> void:
+	# 0x422636 sizes the footprint before 0x40e60d measures speed.
+	# 0x42329c saves that pre-motion speed for the next 72 Hz sample.
+	# The road and the subsequent wall test use the same hull, even
+	# if the car has accelerated or rebounded in the meantime.
 	var deck := upper
-	var kmh := absf(speed)*3.6
+	var current := absf(speed)*3.6
+	var kmh := next_footprint_kmh if is_finite(next_footprint_kmh) else current
+	next_footprint_kmh = current
+	rail_kmh = kmh
 	var scale := 1+kmh/220
 	var compact := measure(road+Vector3.UP*(5*UNIT),heading,scale,true)
 	upper = deck
