@@ -740,18 +740,28 @@ func truck_descent(row: Dictionary, hz: int) -> void:
 # independently so that steering after the first landing does not move
 # the approach to the second one. Heights are measured from the road datum.
 const STEPS := [
-	{at=Vector3(-294.878196,-6.252967,-24.886716), v=Vector3(-8.633509,0,-41.95425),
+	{slot=8, at=Vector3(-294.878196,-6.252967,-24.886716), v=Vector3(-8.633509,0,-41.95425),
 		yaw=0.22016161, spin=1.23906078, grade=Vector2(0.25180640,-0.26734495),
 		down=2.24981150, kmh=154.20007, ticks=17, hit=Vector3(-296.857168,-7.686455,-34.340288),
 		samples=[1,3,5,7], heights=[-7.729437,-7.828000,-7.943364,-8.075527], lifts=true},
-	{at=Vector3(-297.618651,-7.943364,-37.062375), v=Vector3(-12.39389,0,-40.21987),
+	{slot=8, at=Vector3(-297.618651,-7.943364,-37.062375), v=Vector3(-12.39389,0,-40.21987),
 		yaw=0.53422752, spin=-0.09498383, grade=Vector2(0.23617623,0.03406277),
 		down=2.84674875, kmh=147.28828, ticks=11, hit=Vector3(-299.442341,-8.800795,-42.852484),
-		samples=[1,3,5,8], heights=[-8.822872,-8.867917,-8.912284,-9.003630], lifts=false}
+		samples=[1,3,5,8], heights=[-8.822872,-8.867917,-8.912284,-9.003630], lifts=false},
+	# Coop at 32.911 and 28.913 s in two runs. The second landing
+	# coincides with the end of a physics tick at both frequencies.
+	{slot=0, at=Vector3(-294.579254,-5.798572,-18.350958), v=Vector3(-20.414587,0,-32.658508),
+		yaw=0.55866745, spin=0.04246821, grade=Vector2(0.23522437,-0.02701459),
+		down=3.03845003, kmh=136.41659, ticks=17, hit=Vector3(-299.239353,-7.429469,-25.632749),
+		samples=[1,3,5,7], heights=[-7.458018,-7.515049,-7.576967,-7.655684], lifts=false},
+	{slot=0, at=Vector3(-294.596558,-5.729362,-18.287779), v=Vector3(-17.598301,0,-31.369410),
+		yaw=0.51125243, spin=-0.43409600, grade=Vector2(0.23384407,-0.04441893),
+		down=2.81839737, kmh=131.24568, ticks=18, hit=Vector3(-298.879042,-7.428206,-25.656789),
+		samples=[0,2,4,6], heights=[-7.428206,-7.480080,-7.533726,-7.592380], lifts=false}
 ]
 
 func step_landing(row: Dictionary, hz: int) -> void:
-	await begin_descent(8,1,row)
+	await begin_descent(row.slot,1,row)
 	var car := drive.car
 	var sample := 0
 	var worst := 0.0
@@ -769,7 +779,7 @@ func step_landing(row: Dictionary, hz: int) -> void:
 					"Aufsetzen an der Stufe")
 			prior = drive.last_contact.y
 		var current := car.position.y-car.height
-		check(current<=prior+0.001,"Kein Höhenversatz beim erneuten Abheben")
+		check(current<=prior+0.001,"Kein Höhenversatz nach der Landung")
 		if since+0.0001<row.samples[sample]:
 			continue
 		# Interpolate only the observation, never the car state.
@@ -778,7 +788,7 @@ func step_landing(row: Dictionary, hz: int) -> void:
 		sample += 1
 		if sample==row.samples.size():
 			break
-	print("Smoke | Stufe ab ",row.hit," | ",hz," Hz | größter Höhenfehler ",worst)
+	print(Fleet.NAMES[row.slot]," | Stufe ab ",row.hit," | ",hz," Hz | größter Höhenfehler ",worst)
 	check(sample==row.samples.size() and worst<0.003,"Höhe nach Landung auf den Stufen")
 	check((drive.jump==Drive.Flight.CREST)==row.lifts,"Flugzustand nach der Stufe")
 

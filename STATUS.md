@@ -318,6 +318,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.168 · Bodenkontakt zwischen zwei Sprüngen](reports/0.0.168/README.md) vergleicht zwei Flüge des vom Spieler gesteuerten Smoke auf der Hauptroute in Lost Ruins. Bei 72 und 120 Hz liegt die Abweichung der Fahrzeughöhe an acht Messpunkten jeweils unter 0,32 mm. Der sichtbare Abstand der Reifen bei einer anderen Anfahrt mit 134 km/h bleibt gesondert zu prüfen.
 
+[0.0.169 · Coop an der Stufenkante](reports/0.0.169/README.md) prüft zwei Anfahrten aus der Windows-Fassung. Die physikalische Höhe weicht an den untersuchten Punkten um höchstens 0,97 mm ab. Beim sichtbaren Fahrzeugmodell gibt es weiterhin abrupte Höhenänderungen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

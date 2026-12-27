@@ -857,7 +857,7 @@ func approach_at(point: Vector3) -> Vector3:
 
 # The chassis may touch the lip behind the rear axle when the four
 # probes land. Only the road can share support with the wheel rays.
-func _road_contacts_only(state: PhysicsDirectBodyState3D) -> bool:
+func _road_contacts_only(state: PhysicsDirectBodyState3D, velocity: Vector3) -> bool:
 	for i in state.get_contact_count():
 		var body := state.get_contact_collider_object(i)
 		if not body is StaticBody3D or not body.is_in_group("Tarmac"):
@@ -867,20 +867,46 @@ func _road_contacts_only(state: PhysicsDirectBodyState3D) -> bool:
 			# At a step the rear can still touch a steep face. Only
 			# ignore it if the contact is behind us and separating.
 			var offset := state.get_contact_local_position(i)-state.transform.origin
-			var motion := landing_velocity.slide(Vector3.UP)
+			var motion := velocity.slide(Vector3.UP)
 			if offset.dot(motion)>=0 or normal.dot(motion)<=0:
 				return false
 	return true
 
+# On a downhill step the centre triangle can sit above the mean of
+# the four probes. Jolt separates the embedded chassis even when its
+# velocity is downward. Keep the sampled descent through touchdown.
+func _settle_step(state: PhysicsDirectBodyState3D) -> void:
+	if flight.bounce_time>=0 or flight.hill_rate<=0:
+		return
+	var bottom := before_position.y-height
+	if not flight.supports_descent(bottom,travel):
+		return
+	# With no time remaining, the landing position is already final.
+	var y := bottom
+	if flight.landing_remainder<0 or flight.landing_remainder>1e-8:
+		y = flight.ride_height(false,handling.road_phase,bottom)
+	if not is_finite(y) or y>bottom or bottom-y>travel or state.transform.origin.y<=height+y+0.00001:
+		return
+	var pose := state.transform
+	pose.origin.y = height+y
+	state.transform = pose
+	state.linear_velocity.y = -flight.hill_rate*flight.UNIT/flight.STEP
+
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
-	if landing_velocity.is_finite():
+	var landing := landing_velocity.is_finite()
+	var road_only := flight.landed_on_grid and state.get_contact_count()>0 \
+			and (landing or flight.landing_samples>0) \
+			and _road_contacts_only(state,landing_velocity if landing else before_velocity)
+	if landing:
 		if state.get_contact_count()==0:
 			state.linear_velocity = landing_velocity
-		elif flight.landed_on_grid and _road_contacts_only(state):
+		elif road_only:
 			# Jolt integrated only the remainder of this tick (possibly
 			# zero). Preserve vertical support and resume horizontal travel.
 			state.linear_velocity = Vector3(landing_velocity.x,state.linear_velocity.y,landing_velocity.z)
 		landing_velocity = Vector3.INF
+	if road_only and handling and flight.landing_samples>0:
+		_settle_step(state)
 	# A suspension correction must not become a launch impulse at an edge.
 	if is_finite(ride_rate):
 		if state.get_contact_count()==0:
