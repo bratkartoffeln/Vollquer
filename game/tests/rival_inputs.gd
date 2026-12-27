@@ -80,7 +80,14 @@ func run() -> void:
 	check(cpu.throttle==0 and cpu.brake==6,"Bremszone unterbricht Gas")
 	cpu.motor.road_mean = 4
 	cpu.steering = 0
-	var next := cpu.integrate(1.0/36,Vector3.RIGHT*30,Vector3.RIGHT,0,1)
+	# The motor stores drag after the second motion step.
+	cpu.motor.pull = 0
+	cpu.motor.phase = 0
+	var next := Vector3.RIGHT*30
+	for tick in 2:
+		next = cpu.integrate(1.0/72,next,Vector3.RIGHT,0,1)
+	check(is_equal_approx(next.x,30) and cpu.motor.pull<0,"Motorbremse erst nach der Messung")
+	next = cpu.integrate(1.0/72,next,Vector3.RIGHT,0,1)
 	check(next.x<30 and next.x>29,"Ausrollen im Bremsbereich")
 	cpu.zone_command(90,200/3.6)
 	check(cpu.brake==50,"Obergrenze der Bremse")

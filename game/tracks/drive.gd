@@ -463,8 +463,12 @@ func _launch(dt: float) -> void:
 				var ray := PhysicsRayQueryParameters3D.create(floor_point+Vector3.UP,floor_point-Vector3.UP,Level.DECK)
 				var deck := space.intersect_ray(ray)
 				upper_deck = deck and deck.collider.get_meta("contact_code")==10
+			# Entering the ramp's search radius must not restart the
+			# 72 Hz probe clock. The previous position is one tick old.
+			var prior_ticks := car.handling.phase*2-dt/STEP
+			var prior_phase := maxf(0,prior_ticks-floorf(prior_ticks+1e-8))*STEP
 			if not sensor.approach(space,i,floor_point,car.before_position-Vector3.UP*car.height,
-					car.rotation.y,planar.length(),dt,car.handling.grade):
+					car.rotation.y,planar.length(),dt,car.handling.grade,prior_phase):
 				return
 			if sensor.grid:
 				upper_deck = sensor.upper

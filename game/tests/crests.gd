@@ -47,6 +47,11 @@ func slope() -> void:
 		var delta := (car.position-prior).slide(Vector3.UP)
 		var flat := car.linear_velocity.slide(Vector3.UP)/Engine.physics_ticks_per_second
 		var expected := flat*Drive.Flight.projection(forward,car.handling.grade)
+		# Compare the end-speed sums at the two sample rates, using
+		# the change in measured planar speed over this short tick.
+		var earlier := car.before_velocity.slide(Vector3.UP).length()
+		var later := car.linear_velocity.slide(Vector3.UP).length()
+		expected *= 1+0.5*(Drive.STEP*Engine.physics_ticks_per_second-1)*(later-earlier)/later
 		worst = maxf(worst,delta.distance_to(expected))
 		check(delta.distance_to(flat)>0.005,"Steigung verkürzt die Strecke")
 		# Six and twelve Windows steps coincide with 10 and 20 Jolt ticks.
@@ -150,9 +155,10 @@ func run() -> void:
 		quit(1)
 		return
 	drive.weather.enabled = false
+	# Start the deliberate rail contact from a fresh course.
+	await trial(5,235,true)
 	for slot in Fleet.ORDER:
 		await trial(slot,drive.free_line.length if slot==5 else 235,false)
-	await trial(5,235,true)
 	await slope()
 	print("Kuppen | Fehler ",failures)
 	quit(1 if failures else 0)

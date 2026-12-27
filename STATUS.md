@@ -206,6 +206,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.112 · Absprung und erster Bodenkontakt](reports/0.0.112/README.md) korrigiert die Fallrate an der Schanzenkante und den ersten Flugschritt. Bei sechs Fahrten mit dem Schulbus in Kanada stimmen Landung oder Absturz mit der Windows-Fassung überein. Ein künstlicher Grenzfall in der Karibik hängt weiter vom Physiktakt ab.
 
+[0.0.113 · Motorkraft und Anfahrt zur Schanze](reports/0.0.113/README.md) gleicht den Zeitpunkt der Motorberechnung für Spieler und Gegner an die Windows-Fassung an. Der Karibik-Test ergibt jetzt bei 72 und 120 Hz denselben Ausgang. Auf der gespiegelten USA-Strecke liegt ein Aufsetzpunkt 1,30 m vom gespiegelten Messwert entfernt.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

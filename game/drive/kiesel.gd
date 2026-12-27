@@ -542,23 +542,25 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	var turbo := systems.classic_turbo if systems.boosting else null
 	var prior_pull := handling.pull
 	var to_sample := (1-handling.phase)/Handling.Turbo.RATE
-	var drive := handling.advance(dt,speed,throttle,global_basis.y.y>0,turbo,backward_slide)*systems.factor(0)
+	handling.advance(dt,speed,throttle,global_basis.y.y>0,turbo,backward_slide)
+	var motor_dt := minf(dt,flight.STEP-flight.phase) if on_ramp and flight.released else dt
+	# 0x422862 consumes the stored force before 0x4234cc updates it.
+	# Split a Jolt tick at the motor boundary. Tyre grip limits each
+	# part separately, including the first and last turbo impulses.
+	var factor := systems.factor(0)
+	if throttle==0 and not systems.boosting:
+		factor = 0.7 if systems.tick<systems.wind_until else 1.0
+	var drive := handling.pull*factor
+	if to_sample<=dt+1e-8:
+		var share := minf(1,to_sample/motor_dt)
+		drive = lerpf(minf(traction,drive),minf(traction,prior_pull*factor),share)
 	gear = handling.gear
 	shift_left = handling.requests
 	var threshold := handling.low_speed() if gear==1 else handling.max_speed()
 	rpm = lerpf(950,6800,clampf(absf(speed)/threshold,0,1))
 	update_skid(dt,speed,velocity.dot(forward.cross(Vector3.UP)),not locked and drive>=traction and drive>0,
 			(locked and speed>2) or (gas>0 and backward_slide) or (handbrake and speed< -2))
-	if throttle==0 and not systems.boosting:
-		# The 36 Hz motor updates drag partway through a Jolt tick.
-		# Retain the previous force up to that instant, also when coasting.
-		drive = handling.pull
-		if to_sample<=dt+1e-8:
-			drive = lerpf(drive,prior_pull,minf(1,to_sample/dt))
-		if systems.tick<systems.wind_until:
-			drive *= 0.7
 	var launched := velocity+forward*handling.launch_kick
-	var motor_dt := minf(dt,flight.STEP-flight.phase) if on_ramp and flight.released else dt
 	var target := handling.motion(motor_dt,launched,forward,angular_velocity.y,drive,traction,
 			locked,surface_mean,systems.factor(2))
 	apply_torque(Vector3.UP*inertia.y*(target.y-angular_velocity.y)/dt)
@@ -566,7 +568,16 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	# unprojected speed for the next motor step in _integrate_forces.
 	if handling.grade!=Vector2.ZERO:
 		road_projection = flight.projection(forward.rotated(Vector3.UP,target.y*motor_dt),handling.grade)
-		target *= road_projection
+	# Both engines move at the end speed of each step. For constant
+	# acceleration a, the mean travel speed therefore includes a*h/2.
+	# Restore the difference between h=1/72 and Jolt's shorter tick.
+	# Avoid dividing by a near-zero speed at rest or during reversal.
+	if dt<flight.STEP and not locked and speed>1:
+		var end_speed := target.dot(forward)
+		if end_speed>1:
+			var scale_xz := 1.0+0.5*(flight.STEP/dt-1)*(end_speed-speed)/end_speed
+			road_projection *= Vector3(scale_xz,1,scale_xz)
+	target *= road_projection
 	target.y = 0
 	apply_central_force((target-velocity)*Handling.TRAVEL*mass/dt)
 

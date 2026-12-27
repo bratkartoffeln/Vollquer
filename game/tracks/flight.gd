@@ -338,9 +338,10 @@ func entry_drop(at: Vector3, heading: float, kmh: float) -> float:
 	return limit(maxf(0,(sum*0.25-ground)/UNIT),kmh)
 
 func approach(space: PhysicsDirectSpaceState3D, index: int, point: Vector3, prior: Vector3, heading: float,
-		speed: float, dt: float, grade := Vector2.ZERO) -> bool:
+		speed: float, dt: float, grade := Vector2.ZERO, prior_phase := 0.0) -> bool:
 	if ramp!=index:
 		reset()
+		phase = prior_phase
 		pitch = grade.x
 		bank = grade.y
 		ramp = index
