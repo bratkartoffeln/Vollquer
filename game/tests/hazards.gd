@@ -174,6 +174,7 @@ func snow() -> void:
 			break
 	var s := drive.car.systems
 	var first := drive.car.position
+	var start := drive.snow_start.origin
 	await ticks(36)
 	check(drive.snow != null and drive.car.position.distance_to(first)>4,"Lawine reißt das Auto mit")
 	await process_frame
@@ -183,6 +184,8 @@ func snow() -> void:
 		if s.explosions:
 			break
 	print("Lawine | Strecke ",first.distance_to(s.crash_position)," | Explosionen ",s.explosions)
+	check((s.crash_position-start).distance_to(Vector3(11.475,-3.57,11.475))<0.001,
+		"Spieler erreicht das Ende der Lawinenbahn")
 	check(s.squashes == 0 and s.explosions == 1 and not drive.car.visible,"Lawine und Explosion")
 	check(drive.hud.info == "Von der Lawine erfasst","Ursache Lawine")
 	await ticks(32)

@@ -263,6 +263,60 @@ func traffic_edges(mirror: bool) -> void:
 			check(actor.touches(pose,drive.footprint)==row[4],
 				"Verkehrskante %d, Spiegel %s, Probe %s" % [track,mirror,row])
 
+# Windows 0x4287dd with the origin from POS step 52. The test
+# includes the non-colliding snow models and both sides of the Y gate.
+func falling_rocks(mirror: bool) -> void:
+	var counts := {303:0,304:0,357:0}
+	for track in [1,3,4]:
+		start(track,mirror)
+		for actor in drive.level.actors:
+			if actor.kind not in counts:
+				continue
+			counts[actor.kind] += 1
+			actor.move(53.0/36,0,52.0/36)
+			var origin: Vector3 = actor.route[52]
+			if actor.kind!=357:
+				check(actor.obstacle_position()==origin,"Kontakt am vorherigen Bahnpunkt")
+			for h in [-190,-189,0,189,190]:
+				var pose := Transform3D(Basis.IDENTITY,origin+Vector3.UP*((h-5)*0.021))
+				var expected := actor.kind!=357 and absi(h)<190
+				check(actor.touches(pose,drive.footprint)==expected,
+					"Fels %d, Höhe %d, Spiegel %s" % [actor.kind,h,mirror])
+			actor.original_centres = false
+			actor.move(52.0/36,0)
+			check(actor.touches(Transform3D(Basis.IDENTITY,origin),drive.footprint),
+				"Eigen mit Kantenregel behält alle Felsmodelle")
+	check(counts=={303:4,304:14,357:5},"Felsen und Lawinenmodelle")
+
+func avalanche(mirror: bool) -> void:
+	drive.race.track = 4
+	drive.race.skill = 3 if mirror else 0
+	drive.race.mode = Race.SINGLE
+	drive.race.start()
+	var field := drive.race.field
+	var snow := drive.level.actors.filter(func(a): return a.kind==304)
+	if snow.is_empty():
+		check(false,"Lawine fehlt auf Yodel Peaks")
+		return
+	var rock := snow[0] as Moving
+	var node := field.cars[1]
+	var origin := node.position
+	var sign_x := -1 if mirror else 1
+	var slope := Transform3D(Basis.from_euler(Vector3(0.1,0.3,-0.05)),origin)
+	var pose := rock.avalanche_pose(slope,10.0/36)
+	check(pose.basis.is_equal_approx(Basis.from_euler(Vector3(-2.4,0.3,-0.05-sign_x*2))),
+		"Lawine erhält den Kurs und ändert Neigung und Rollwinkel")
+	field.react(1,304,rock)
+	# Windows effect 10. Cumulative horizontal travel and vertical offset.
+	var samples := {1:[10,4],10:[100,40],11:[110,30],21:[210,-70],30:[255,-160],31:[255,-170]}
+	for tick in range(1,32):
+		field.advance(1.0/36,drive.level,drive.car,0,false)
+		if samples.has(tick):
+			var distance: float = samples[tick][0]*0.045
+			var offset := Vector3(sign_x*distance,samples[tick][1]*0.021,distance)
+			check(node.position.distance_to(origin+offset)<0.001,"Lawinenbahn des Gegners bei %d" % tick)
+		check(node.visible==(tick<31),"Lawinendauer des Gegners bei %d" % tick)
+
 func boundaries(mirror: bool) -> void:
 	var total := 0
 	for track in [0,1,2,6]:
@@ -399,8 +453,10 @@ func run() -> void:
 		volcano(mirror)
 		train_contacts(mirror)
 		traffic_edges(mirror)
+		falling_rocks(mirror)
 		collisions(mirror)
 		boundaries(mirror)
+		avalanche(mirror)
 		await process_frame
 	drive.queue_free()
 	await process_frame

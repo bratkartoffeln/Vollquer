@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.200 · [Felsen und Lawinenfahrt](reports/0.0.200/README.md)** – Auf Yodel Peaks lösen 14 der 19 Schneebrocken eine Lawinenfahrt aus. Spieler und Gegner folgen derselben Bewegung über 31 Schritte.
+
 **0.0.199 · [Wirbelsturm in Gold Rush](reports/0.0.199/README.md)** – Die Trefferfläche in Classic folgt der Position des Wirbelsturms und bleibt bei seiner Drehung gleich ausgerichtet.
 
 **0.0.198 · [Verkehrskontakte](reports/0.0.198/README.md)** – Classic prüft das vollständige Flugzeugmodell und erkennt die Höhengrenze bei Zugkontakten zuverlässiger.
