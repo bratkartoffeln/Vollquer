@@ -39,33 +39,37 @@ func mounts(drive: Drive, model: int) -> void:
 	var ghost := field.vehicle(fleet,model,true)
 	var base := model*5
 	var combined := AABB()
+	# Measure the rigid assembly in its own frame, independent of the
+	# projected slope. The absolute contact height is tested separately.
+	var center := car.position-Vector3.UP*car.height
+	var pose := drive.camera.alignment(drive.level,center,car.basis)
+	pose.origin += (pose.basis.y-car.basis.transposed().y)*car.height
+	var undo := pose.affine_inverse()
 	for part in 5:
 		var label := "%s, Teil %d" % [Fleet.NAMES[model],part]
 		var mesh := fleet.meshes[base+part].get_aabb()
 		var expected := fleet.offsets[base+part]-fleet.offsets[base]
 		expected.y = 5*0.045
-		var actual := car.shell.position
+		var actual := undo*car.shell.position
 		if part==0:
 			expected.y -= mesh.position.y
 		else:
 			var ray := car.wheels[part-1]
-			actual = ray.transform*car.rims[part-1].position
+			actual = undo*ray.transform*car.rims[part-1].position
 		mesh.position += expected
 		combined = mesh if part==0 else combined.merge(mesh)
 		if part==0:
 			expected.y += Fleet.BODY_LIFT[model]*0.045
-		elif model in [5,9]:
+			for i in 4:
+				expected.y += (-fleet.meshes[base+i+1].get_aabb().position.y-Fleet.HUB_HEIGHT)*0.25
+		else:
+			expected.y = -fleet.meshes[base+part].get_aabb().position.y
+			check(is_zero_approx(actual.y+car.height-expected.y),"Lauffläche auf Fahrbahnhöhe "+label)
+		if part>0 and model in [5,9]:
 			var arches := Vector2(13,12) if model==5 else Vector2(8,10)
 			var arch := arches.x if part<=2 else arches.y
 			var sill := car.shell.position.y+car.height+fleet.meshes[base].get_aabb().position.y
-			check(mesh.end.y<sill+arch*0.045,"Freier Radkasten "+label)
-		if model==6:
-			if part==0:
-				expected.y += 9.5*0.045
-			else:
-				expected.y = -fleet.meshes[base+part].get_aabb().position.y
-				check(is_zero_approx(actual.y+car.height+fleet.meshes[base+part].get_aabb().position.y),
-					"Lauffläche auf Fahrbahnhöhe "+label)
+			check(mesh.size.y<sill+arch*0.045,"Freier Radkasten "+label)
 		actual.y += car.height
 		check(actual.is_equal_approx(expected),"Spieler "+label)
 		for copy: Node3D in [rival,ghost]:
@@ -73,6 +77,59 @@ func mounts(drive: Drive, model: int) -> void:
 	check(combined.is_equal_approx(drive.footprint),"Außenmaße "+Fleet.NAMES[model])
 	rival.free()
 	ghost.free()
+
+# Compare the visible tread against a separate ray through the road
+# mesh, including a steep descent immediately before touchdown.
+func landing_treads(drive: Drive) -> void:
+	drive.set_physics_process(false)
+	drive.set_process(false)
+	check(drive.choose(3),"Regenwald")
+	await physics_frame
+	await physics_frame
+	var level := drive.level
+	var cam := drive.camera
+	var space := drive.get_world_3d().direct_space_state
+	for slot in Fleet.ORDER.size():
+		drive.spawn(slot+3)
+		var car := drive.car
+		var rival := preload("../tracks/field.gd").vehicle(drive.fleet,slot)
+		drive.add_child(rival)
+		var count := 0
+		var worst := 0.0
+		var highest := 0.0
+		for section in range(193,200):
+			var p := level.centers[section]
+			var ray := PhysicsRayQueryParameters3D.create(p+Vector3.UP*2,p-Vector3.UP*2,1)
+			var road := space.intersect_ray(ray)
+			if road.is_empty():
+				continue
+			p = road.position
+			cam.ground_y = p.y
+			cam.scenery(true)
+			for tilt in [0.0,-0.78]:
+				car.position = p+Vector3.UP*car.height
+				car.rotation = Vector3(tilt,PI,0)
+				drive._seat_model()
+				rival.position = p
+				# Intermediate render frames can have slightly shortened axes.
+				rival.basis = car.basis.scaled(Vector3.ONE*0.9998)
+				rival.reset_physics_interpolation()
+				cam.vehicle(rival,p,level)
+				for k in 4:
+					var bottom := drive.fleet.meshes[slot*5+k+1].get_aabb().position.y
+					for rim: Node3D in [car.rims[k],rival.get_child(k+1)]:
+						var foot := rim.global_transform*(Vector3.UP*bottom)
+						ray.from = foot+Vector3.UP*3
+						ray.to = foot-Vector3.UP*3
+						var hit := space.intersect_ray(ray)
+						if hit:
+							count += 1
+							var gap: float = foot.y-(cam.terrain*hit.position).y
+							worst = minf(worst,gap)
+							highest = maxf(highest,gap)
+		rival.free()
+		print(Fleet.NAMES[slot]," | Laufflächen ",count," | Abstand ",worst," bis ",highest)
+		check(count==112 and worst>=-0.025 and highest<0.075,"Radaufstand "+Fleet.NAMES[slot])
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -129,12 +186,14 @@ func run() -> void:
 				if car.systems.impacts==impacts:
 					approach = absf(car.classic_speed())*3.6
 			speeds.append(roundi(absf(car.classic_speed())*3.6))
-			for rim in car.rims:
-				check(rim.rotation.is_zero_approx(),title+" keine Achsrotation")
+			for axle_id in car.rims.size():
+				var wheel := car.wheels[axle_id]
+				var axle := wheel.basis*car.rims[axle_id].basis
+				check(axle.is_equal_approx(car.shell.basis.orthonormalized()*wheel.basis),title+" keine Achsrotation")
 		pedals(0,0,0)
 		print(title," | km/h ",speeds," | Räder ",car.contacts," | Crash ",car.systems.explosions)
 		if idx == 8:
-			check(car.rims[2].get_child_count() == 2 and car.rims[2].rotation.is_zero_approx(),"Doppelachse")
+			check(car.rims[2].get_child_count() == 2,"Doppelachse")
 		if idx == 5:
 			var reference := [80,127,149,172,172]
 			for point in reference.size():
@@ -171,6 +230,7 @@ func run() -> void:
 	check(drive.model == 3+Fleet.ORDER[-1],"Rückwärts wählen")
 	press(drive,KEY_F1)
 	check(drive.model == 0,"Vollquer-Wagen")
+	await landing_treads(drive)
 	drive.queue_free()
 	await process_frame
 	OS.delay_msec(300)

@@ -27,6 +27,10 @@ var arm := 0.0
 var azimuth := 0.0
 var angle := 42.0
 var behind := 200.0
+var frame_step := 0.0
+var older := Vector3.ZERO
+var older_arm := 0.0
+var older_yaw := 0.0
 var previous := Vector3.ZERO
 var prior_arm := 0.0
 var prior_yaw := 0.0
@@ -41,16 +45,48 @@ func scenery(enabled: bool) -> void:
 		terrain.basis.y.y = UNIT/MAP_Y
 		terrain.origin.y = ground_y*(1-UNIT/MAP_Y)
 
-func vehicle(node: Node3D, center := Vector3.INF) -> void:
+# Local transform around the underside, before shifting the model into
+# camera space. The surface strips use the original (uniform) model
+# units and can have either winding. Blend out above the landing.
+static func alignment(level: Level, center: Vector3, axes: Basis) -> Transform3D:
+	var grid := level.surface_grid
+	if not grid or axes.y.y<0.45:
+		return Transform3D.IDENTITY
+	var road := grid.contact(center,level.reflected,true)
+	var gap := center.y-road.y
+	if road.x<0 or road.x>=30 or gap< -35*MAP_Y or gap>=1.6:
+		return Transform3D.IDENTITY
+	var normal := grid.face_normal(center,level.reflected)
+	normal *= signf(normal.y)
+	if normal.y<0.45:
+		return Transform3D.IDENTITY
+	# Render interpolation can shorten the basis vectors in a turn.
+	axes = axes.orthonormalized()
+	var forward := -axes.z.slide(Vector3.UP)
+	forward.y = -forward.dot(normal)/normal.y
+	var target := Basis.looking_at(forward,normal)
+	var amount := 1.0-smoothstep(0.0,1.6,gap)
+	var inverse := axes.transposed()
+	var rise := maxf(0,-gap)*UNIT/MAP_Y
+	return Transform3D(inverse*axes.slerp(target,amount),inverse.y*rise)
+
+func vehicle(node: Node3D, center := Vector3.INF, level: Level = null) -> void:
 	if not is_instance_valid(node) or not node.visible:
 		return
 	var pose := node.get_global_transform_interpolated()
 	if not center.is_finite():
 		center = pose.origin
 	var delta := pose.basis.inverse()*(terrain*center-pose.origin)
+	var adjustment := Transform3D.IDENTITY
+	if level and terrain.basis.y.y>1 and node.get_child(0).scale.y>0.5:
+		adjustment = alignment(level,center,pose.basis)
 	for part: Node3D in node.get_children():
 		if part.has_meta("mount"):
-			part.position = part.get_meta("mount")+delta
+			var mount: Vector3 = part.get_meta("mount")
+			part.position = adjustment*mount+delta
+			var steering: Basis = part.get_meta("steering",Basis.IDENTITY)
+			var shape := preload("squash.gd").SCALE if part.scale.y<0.5 else Vector3.ONE
+			part.basis = adjustment.basis*steering*Basis.from_scale(shape)
 
 # 0x44a3eb adds the mode's depth offset before dividing X and Y.
 # Moving the eye back along local Z gives the same projection in front.
@@ -73,15 +109,25 @@ func reset(yaw: float) -> void:
 	pivot = 400
 	behind = 200
 	angle = 42
-	_snapshot()
+	_restart_blend()
 
 func grid() -> void:
 	pivot = 1400
 	tilt = 450
 	angle = 87
+	_restart_blend()
+
+func _restart_blend() -> void:
+	frame_step = 0
 	_snapshot()
+	older = previous
+	older_yaw = prior_yaw
+	older_arm = prior_arm
 
 func _snapshot() -> void:
+	older = previous
+	older_yaw = prior_yaw
+	older_arm = prior_arm
 	previous = Vector3(pivot,behind,angle)
 	prior_yaw = azimuth
 	prior_arm = arm
@@ -159,7 +205,8 @@ func advance(dt: float, level: Level, contact: Vector3, yaw: float, y: float,
 		if sector<0:
 			sector = level.route.size()-1
 		elevation = y/MAP_Y+5+pivot
-	timer += dt*36
+	frame_step = dt*36
+	timer += frame_step
 	while timer>=1-1e-8:
 		timer -= 1
 		var found := locate(level,contact)
@@ -199,12 +246,17 @@ func results(grid_pose: Transform3D, level: Level, ground: float, data: PackedFl
 	var arm_yaw := grid_pose.basis.get_euler().y+side*0.18
 	_view(grid_pose.origin+offset.rotated(Vector3.UP,arm_yaw),Vector3(-deg_to_rad(63),arm_yaw,0))
 
-func present(center: Vector3, rear: bool, lift_units := 0.0) -> void:
-	var t := clampf(timer,0,1)
-	var values := previous.lerp(Vector3(pivot,behind,angle),t)
+func present(center: Vector3, rear: bool, lift_units := 0.0, fraction := 1.0) -> void:
+	# The interpolated vehicle is up to one physics tick behind the
+	# simulation. That tick can straddle a 36 Hz camera boundary.
+	var phase := timer-(1-fraction)*frame_step
+	var early := phase<0
+	var t := clampf(phase+1 if early else phase,0,1)
+	var values := older.lerp(previous,t) if early else previous.lerp(Vector3(pivot,behind,angle),t)
 	var turn := PI if rear else 0.0
-	var direction := Vector3.BACK.rotated(Vector3.UP,lerp_angle(prior_arm,arm,t)+turn)
-	heading = lerp_angle(prior_yaw,azimuth,t)
+	var bearing := lerp_angle(older_arm,prior_arm,t) if early else lerp_angle(prior_arm,arm,t)
+	var direction := Vector3.BACK.rotated(Vector3.UP,bearing+turn)
+	heading = lerp_angle(older_yaw,prior_yaw,t) if early else lerp_angle(prior_yaw,azimuth,t)
 	ground_y = center.y
 	# Vehicle meshes use uniform units. Keep the arm in their scale even
 	# though road elevations use a separate scale in the physics scene.

@@ -24,11 +24,14 @@ func setup(front) -> void:
 	prefs = front.host.preferences
 	race = front.race
 
+func row_count() -> int:
+	return COUNTS[section]+int(section==GAME and OS.is_debug_build())
+
 func open(target: int, index := -1) -> void:
 	section = target
 	var key := cursor_key()
 	var initial: int = prefs.art.settings.get(key,1 if target==SOUND else 0)
-	menu.row = clampi(int(race.config.get_value("options",key,initial)) if index<0 else index,0,COUNTS[target]-1)
+	menu.row = clampi(int(race.config.get_value("options",key,initial)) if index<0 else index,0,row_count()-1)
 	menu.boxes.clear()
 	editing = false
 	conflict = false
@@ -63,14 +66,20 @@ func key_name(index: int) -> String:
 
 func titles() -> Array:
 	var names: Array = prefs.art.words[section]
-	return names+["RUNDEN"] if section==GAME else names
+	if section==GAME:
+		return names+(["RUNDEN","DEBUG"] if OS.is_debug_build() else ["RUNDEN"])
+	return names
 
 func labels() -> Array:
 	var words := prefs.art.words
 	var v := prefs.values
 	var on: Array = words[9]
 	match section:
-		GAME: return [words[8][race.skill],on[int(race.show_ghost)],on[int(race.obstacles)],str(race.laps)]
+		GAME:
+			var rows := [words[8][race.skill],on[int(race.show_ghost)],on[int(race.obstacles)],str(race.laps)]
+			if OS.is_debug_build():
+				rows.append(on[v.debug_rails])
+			return rows
 		GRAPHICS: return [prefs.resolution_label(),words[11][v.size],on[v.mipmap],on[v.perspective],on[v.marks],on[v.smoke]]
 		SOUND: return [on[v.cd],str(v.volume),str(v.track) if v.track>0 else words[12][-v.track]]
 		PLAYER:
@@ -143,7 +152,7 @@ func paint(zoom: float) -> void:
 		return
 	var values := labels()
 	var names := titles()
-	for i in COUNTS[section]:
+	for i in row_count():
 		var x: int = LEFT[section]
 		var w := prefs.art.width(names[i])
 		if i<values.size():
@@ -160,6 +169,9 @@ func adjust(step: int) -> void:
 				1: v.ghost = 1-v.ghost
 				2: v.hazards = 1-v.hazards
 				3: race.laps = 1+posmod(race.laps-1+step,9)
+				4:
+					if OS.is_debug_build():
+						v.debug_rails = 1-v.debug_rails
 		GRAPHICS:
 			var key: String = ["resolution","size","mipmap","perspective","marks","smoke"][row]
 			v[key] = posmod(v[key]+step,[Preferences.resolution_count(),4,2,2,2,2][row])
@@ -255,7 +267,7 @@ func handle(code: Key, event: InputEvent) -> void:
 		menu.sound("2_no")
 		back()
 	elif code in [KEY_UP,KEY_DOWN]:
-		menu.row = posmod(menu.row+(1 if code==KEY_DOWN else -1),COUNTS[section])
+		menu.row = posmod(menu.row+(1 if code==KEY_DOWN else -1),row_count())
 		menu.sound("1_flip")
 	elif code in [KEY_LEFT,KEY_RIGHT]:
 		adjust(1 if code==KEY_RIGHT else -1)

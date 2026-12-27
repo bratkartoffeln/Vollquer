@@ -83,10 +83,88 @@ func replay(drive: Drive, rows: Array) -> void:
 			check(probe.rail_start.distance_to(at-second.normal*Impact.SEPARATION)<0.001,"Versatz am Kontaktpunkt")
 	print(rows.size()," Leitplankentreffer | größte Abweichung in m, m/s und rad/s ",worst)
 
+func repairs(drive: Drive) -> void:
+	var level := drive.level
+	var rails := level.guardrails
+	var probe := Flight.new()
+	probe.configure(drive.fleet.meshes[25].get_aabb(),level)
+	check(rails.repairs.size()==2*[0,0,2,8,0,3,3][drive.index],"Ergänzte Randstücke "+str(drive.index))
+	if OS.is_debug_build():
+		var points := rails.debug_edges.size()+rails.repairs.size()+rails.guides.size()
+		level.show_rails(true,drive.camera.terrain)
+		var display := level.debug_rails
+		check(display and display.visible and display.mesh.surface_get_array_len(0)==points*9,"Alle Kanten sichtbar")
+		level.show_rails(false,Transform3D.IDENTITY)
+		check(not display.visible,"Anzeige ausgeschaltet")
+	for k in rails.outward.size():
+		var a := rails.repairs[2*k]
+		var b := rails.repairs[2*k+1]
+		var normal := rails.outward[k]
+		var yaw := atan2(-normal.x,-normal.z)
+		for speed: float in [10.0,55.0]:
+			var velocity := normal*speed
+			for t in [0.15,0.5,0.85]:
+				probe.reset()
+				var start := a.lerp(b,t)-normal*7
+				var stopped := false
+				while (start-a).dot(normal)<0:
+					var at := start+velocity*Flight.STEP
+					var hit := probe.guardrail(level,start,at,yaw,drive.car.mass,velocity,0,Flight.STEP)
+					if hit and hit.velocity.dot(normal)<0:
+						stopped = true
+						break
+					start = at
+				check(stopped,"Seitliche Anfahrt %s bei %s" % [speed,a.lerp(b,t)])
+
+# Pick the closest longitudinal barrier on each side beyond the landing.
+# At three different heights an outward slide must meet that same deck.
+func landing_sides(drive: Drive) -> void:
+	var level := drive.level
+	var probe := Flight.new()
+	probe.configure(drive.fleet.meshes[25].get_aabb(),level)
+	for j in level.lips.size():
+		var land := level.landings[j]
+		var forward := (land-level.lips[j]).slide(Vector3.UP).normalized()
+		for side: int in [-1,1]:
+			var right := forward.cross(Vector3.UP)*side
+			var best := INF
+			var target := Vector3.ZERO
+			var tangent := Vector3.ZERO
+			for pairs: PackedVector3Array in level.guardrails.cells.values():
+				for k in range(0,pairs.size(),2):
+					var a := pairs[k]
+					var b := pairs[k+1]
+					var mid := a.lerp(b,0.5)
+					var delta := mid-land
+					var t := delta.dot(forward)
+					if t<1 or t>40 or absf(delta.y)>6 or delta.dot(right)<2 or absf((b-a).normalized().dot(forward))<0.55:
+						continue
+					if delta.length()<best:
+						best = delta.length()
+						target = mid
+						tangent = (b-a).slide(Vector3.UP).normalized()
+			check(is_finite(best),"Seitliche Begrenzung an der Landung")
+			if not is_finite(best):
+				continue
+			var normal := tangent.cross(Vector3.UP)
+			if normal.dot(right)<0:
+				normal = -normal
+			for height: float in [0.2,3.0,6.0]:
+				probe.start(atan2(-tangent.x,-tangent.z),0,0,0)
+				var v := normal*15+tangent*24
+				var at := target-normal*0.6+Vector3.UP*height
+				var prior := at-v*Flight.STEP
+				probe.sample_landing(prior,v,0,4)
+				var hit := probe.landing_rail(level,j,prior,at,v,Flight.STEP,drive.car.mass,Flight.STEP)
+				check(hit!=null and hit.velocity.dot(normal)<v.dot(normal),"Flugkontakt %s bei %s" % [height,target])
+
 func tracks(drive: Drive) -> void:
 	for i in drive.level.FILES.size():
 		for mirror in [false,true]:
 			check(drive.choose(i,mirror),"Strecke "+str(i))
+			drive.spawn(8)
+			repairs(drive)
+			landing_sides(drive)
 			drive.spawn(3)
 			var car := drive.car
 			var level := drive.level

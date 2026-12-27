@@ -46,6 +46,23 @@ func compare() -> void:
 		cam.advance(1.0/120,drive.level,Vector3.INF,0.5,0,0,0,false,false)
 	check(absf(turn-cam.azimuth)<1e-6 and absf(turn-0.5*(1-pow(0.875,36)))<1e-6,"36 Schritte pro Sekunde")
 
+func smooth_turn() -> void:
+	var cam := drive.camera
+	const TURN := 0.02
+	for fps: int in [60,75,90,120,144,165,240]:
+		cam.reset(0)
+		var tick := 0
+		var worst := 0.0
+		for i in fps:
+			var sample := i*120.0/float(fps)
+			while tick<=floori(sample):
+				cam.advance(1.0/120,drive.level,Vector3.INF,cam.azimuth+8*TURN,0,0,0,false,false)
+				tick += 1
+			cam.present(Vector3.ZERO,false,0,sample-floorf(sample))
+			var expected := maxf(0,sample*36.0/120-1)*TURN
+			worst = maxf(worst,absf(angle_difference(expected,cam.heading)))
+		check(worst<0.00001,"Gleichmäßiger Schwenk bei %d Hz" % fps)
+
 func explosion() -> void:
 	var cam := drive.camera
 	var path := Drive.ReturnPath.new(Transform3D.IDENTITY,Transform3D.IDENTITY,0,0,PackedByteArray())
@@ -178,6 +195,7 @@ func run() -> void:
 	drive = Drive.new()
 	root.add_child(drive)
 	compare()
+	smooth_turn()
 	explosion()
 	projection()
 	heights()

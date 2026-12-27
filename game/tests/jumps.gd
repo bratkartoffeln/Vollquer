@@ -290,6 +290,35 @@ func volcano(mirror: bool, clock: int, ball: int) -> void:
 			break
 	check(not drive.returning and car.visible and car.contacts>=2,"Rückkehr nach Vulkantreffer")
 
+func unsupported_rebound() -> void:
+	check(drive.choose(3),"Regenwald")
+	drive.spawn(8)
+	await physics_frame
+	var car := drive.car
+	var p := drive.level.centers[194]
+	var ray := PhysicsRayQueryParameters3D.create(p+Vector3.UP*2,p-Vector3.UP*2,1)
+	var road := drive.get_world_3d().direct_space_state.intersect_ray(ray)
+	check(not road.is_empty(),"Landezone im Regenwald")
+	if road.is_empty():
+		return
+	drive.restore()
+	drive.place_on_road(road.position,Vector3.UP,PI,12,0.65)
+	var start := car.position.y
+	var landings := car.systems.landings
+	car.contacts = 0
+	car.flight.touchdown(start,20)
+	car.flight.landing_remainder = 0
+	var peak := start
+	var airborne := false
+	for tick in 240:
+		await physics_frame
+		peak = maxf(peak,car.position.y)
+		airborne = airborne or drive.jump==Drive.Flight.CREST
+		if airborne and drive.jump<0 and car.contacts>=2:
+			break
+	check(airborne and peak>start+0.65,"Rücksprung bei verlorener Achslast")
+	check(drive.jump<0 and car.contacts>=2 and car.systems.landings==landings,"Wieder Bodenkontakt ohne zusätzliche Rampenlandung")
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	coasting = "--coast" in args
@@ -355,6 +384,7 @@ func run() -> void:
 			print(Level.FILES[i]," | 43 m/s insgesamt ",runs," | zu kurz ",short_jumps)
 	if folder.is_empty():
 		await comparisons()
+		await unsupported_rebound()
 	drive.queue_free()
 	await process_frame
 	if DisplayServer.get_name()!="headless":

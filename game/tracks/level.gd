@@ -27,6 +27,7 @@ var route := PackedVector3Array()
 var sources := PackedVector3Array()
 var source_types := PackedInt32Array()
 var guardrails := preload("rails.gd").new()
+var debug_rails: MeshInstance3D
 var road := PackedVector3Array()
 var sectors := PackedInt32Array()
 var centers := PackedVector3Array()
@@ -354,6 +355,20 @@ func setup_surfaces(index: int) -> void:
 				surface_grid = grid
 			else:
 				push_warning("Ungültiges Fahrbahnraster "+file)
+
+	if surface_grid:
+		guardrails.complete(road,surface_grid,reflected)
+
+func show_rails(enabled: bool, view: Transform3D) -> void:
+	if not OS.is_debug_build():
+		return
+	if enabled and not debug_rails:
+		debug_rails = guardrails.overlay()
+		if debug_rails:
+			add_child(debug_rails)
+	if debug_rails:
+		debug_rails.visible = enabled
+		debug_rails.transform = view
 
 func setup_layers(index: int) -> void:
 	var models: Array[MeshInstance3D] = []

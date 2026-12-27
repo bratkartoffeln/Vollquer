@@ -177,7 +177,8 @@ func _sync() -> void:
 		Squash.model(copy,car.flattened())
 		players[i].trails.lights(copy.get_child(0),car.systems.boosting,car.systems.energy)
 		for wheel in 4:
-			copy.get_child(wheel+1).basis = car.wheels[wheel].basis*car.rims[wheel].basis
+			copy.get_child(wheel+1).basis = car.wheels[wheel].basis
+			copy.get_child(wheel+1).set_meta("steering",car.wheels[wheel].basis)
 
 	# The second world contains render copies only. Never run rival
 	# steering, timing, contacts, turbo or obstacle reactions twice.
@@ -190,7 +191,7 @@ func _sync() -> void:
 		var effect := field.effects[id]
 		Squash.model(copy,effect.flat>0)
 		for wheel in range(1,5):
-			copy.get_child(wheel).basis = source.get_child(wheel).basis
+			copy.get_child(wheel).set_meta("steering",source.get_child(wheel).get_meta("steering",Basis.IDENTITY))
 		if field.models[id]==3:
 			var turbo := effect.driver.turbo if effect.driver else effect.spare_turbo
 			second.trails.lights(copy.get_child(0),effect.turbo and effect.flat<=0,turbo.charge)
@@ -199,10 +200,10 @@ func _process(_dt: float) -> void:
 	if players.size()!=2 or paused or results.visible:
 		return
 	var camera := players[1].camera
-	camera.vehicle(others[1])
+	camera.vehicle(others[1],Vector3.INF,players[1].level)
 	var fraction := Engine.get_physics_interpolation_fraction()
 	for j in rivals.size():
-		camera.vehicle(rivals[j],field.display_position(j+field.first_cpu,fraction))
+		camera.vehicle(rivals[j],field.display_position(j+field.first_cpu,fraction),players[1].level)
 
 func _physics_process(dt: float) -> void:
 	if players.size()!=2 or paused:

@@ -727,6 +727,11 @@ func bounce(road_y: float, dt: float) -> float:
 	bounce_time += dt
 	var steps := bounce_time/STEP
 	var y := bounce_y-fall(bounce_rate,steps)
+	if not is_finite(road_y):
+		# The last axle left the surface. Keep the free arc until the
+		# next flight step can probe the road again.
+		bounce_gap += y-(bounce_y-fall(bounce_rate,steps-dt/STEP))
+		return y
 	if y>road_y:
 		bounce_gap = y-road_y
 		return y
@@ -843,8 +848,8 @@ func guardrail(level: Level, prior: Vector3, road: Vector3, heading: float, mass
 		rail_start = at
 		rail_heading = angle
 		rail_kmh = absf(velocity.dot(Vector3.FORWARD.rotated(Vector3.UP,angle)))*3.6/TRAVEL
-		if blocked:
-			var hit := level.guardrails.strike(at,angle,corners,mass,velocity,yaw_rate,kmh)
+		if blocked or not level.guardrails.repairs.is_empty():
+			var hit := level.guardrails.strike(at,angle,corners,mass,velocity,yaw_rate,kmh,false,not blocked)
 			if hit:
 				rail_rebound = true
 				rail_start -= hit.normal*Impact.SEPARATION
@@ -920,8 +925,13 @@ func rail(level: Level, prior: Vector3, road: Vector3, velocity: Vector3,
 	elif grid:
 		# The original flags the obstacle before travel and applies
 		# the impulse at the advanced position, with the same hull scale.
+		# The centre is already projected onto the selected landing
+		# deck. High over the road the probes can still see scenery,
+		# so check that deck's rails directly throughout the descent.
 		if landing_rail_contact:
 			hit = level.guardrails.strike(at,heading,corners,mass,velocity*TRAVEL,spin,landing_kmh)
+		if not hit:
+			hit = level.guardrails.contact(at,heading,corners,mass,velocity*TRAVEL,spin)
 	else:
 		var speed := absf(velocity.dot(Vector3.FORWARD.rotated(Vector3.UP,heading)))*3.6
 		var kmh := rail_kmh if is_finite(rail_kmh) else speed
