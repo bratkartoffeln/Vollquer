@@ -14,7 +14,7 @@ uniform vec2 elevation = vec2(1.0,0.0);
 uniform vec3 driver;
 uniform vec2 heading;
 uniform bool overview;
-uniform bool cutaway = true;
+uniform bool cutaway = false;
 varying vec3 world;
 varying flat float side;
 

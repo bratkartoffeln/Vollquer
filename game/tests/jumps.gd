@@ -43,7 +43,9 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 		return 0
 	if not drive.level.contact_ids.is_empty():
 		check(drive.upper_deck,"Obere Fahrbahn "+name)
-	var gear := car.gear
+	var phase := car.systems.classic_turbo.phase
+	var ticks := 0
+	var refill := car.systems.refill_rate*car.systems.factor(3)/Drive.Systems.Turbo.RATE
 	var charge := car.systems.energy
 	check(drive.flight_velocity.normalized().dot(aim)>0.995,"Richtung "+name)
 	var captured := false
@@ -52,6 +54,7 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 	var down := drive.drop
 	for tick in 210:
 		await physics_frame
+		ticks += 1
 		# Compare the interpolated trajectory against discrete 72 Hz steps
 		# before Jolt starts moving the car on the ground again.
 		if drive.jump>=0 and not sampled and is_equal_approx(drive.elapsed_time,0.25):
@@ -77,7 +80,10 @@ func trial(k: int, slot: int, mirror: bool, speed := 43.0, angle := 0.0, miss :=
 	var delta := car.position-drive.takeoff
 	var distance := delta.slide(Vector3.UP).length()
 	check(sampled,"Flugphase "+name)
-	check(car.gear==gear and is_equal_approx(car.systems.energy,charge),"Gang und Turbo "+name)
+	var cycles := floori(phase+ticks*Drive.Systems.Turbo.RATE/120+1e-8)
+	var expected := minf(100,charge+cycles*refill)
+	check(is_equal_approx(car.systems.energy,expected),"Turbo lädt im Flug "+name)
+	check(car.gear==car.handling.gear and car.gear in [1,2],"Fluggang "+name)
 	# At the two short uphill approaches the original can still hit
 	# the cliff around 40 m/s. A short attempt must end in one recovery.
 	var narrow := (drive.index==4 and k==0) or (drive.index==5 and k==1)

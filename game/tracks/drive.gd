@@ -46,6 +46,8 @@ var air := 0.0
 var footprint := AABB()
 var tipped := 0.0
 var overview := false
+# The Windows game lets signs and overhead roads obscure the driver.
+var classic_cutaway: bool = ProjectSettings.get_setting("vollquer/classic/cutaway",false)
 var inspect_car := false
 var orbit := 0.0
 var jump := -1
@@ -295,17 +297,23 @@ func _inspect() -> void:
 # In the low orbit view the road would hide the lower halves of the
 # tyres. Raise only the frozen artwork, keeping the wheel probes in place.
 func _inspection_height(active: bool) -> void:
-	var lift := maxf(0,-footprint.position.y) if active else 0.0
-	var hub := Fleet.HUB_HEIGHT-car.height
-	car.shell.position.y = _shell_height(hub,car.flattened())+lift
+	var base := (model-3)*5
+	var lift := 0.0
+	if active:
+		for i in car.rims.size():
+			var index := base+i+1
+			lift = maxf(lift,-fleet.visual_mount(index).y-fleet.meshes[index].get_aabb().position.y)
+	car.shell.position.y = _shell_height(car.flattened())+lift
 	for i in car.rims.size():
-		car.rims[i].position.y = hub-car.wheels[i].position.y+lift
+		car.rims[i].position.y = fleet.visual_mount(base+i+1).y-car.height-car.wheels[i].position.y+lift
 
-func _shell_height(hub: float, flat: bool) -> float:
+func _shell_height(flat: bool) -> float:
 	if not flat:
 		return shell_y
+	var hub := (Fleet.HUB_HEIGHT if car.handling else car.radius)-car.height
 	var bottom := fleet.mount((model-3)*5).y-car.height if car.handling else shell_y
-	return hub+(bottom-hub)*Squash.SCALE.y
+	var lift := fleet.visual_lift((model-3)*5) if car.handling else 0.0
+	return hub+(bottom-hub)*Squash.SCALE.y+lift
 
 func _return_path() -> ReturnPath:
 	var sector := crash_sector if crash_sector>=0 else level.sector_at(last_contact)
@@ -833,9 +841,8 @@ func _rev(dt: float) -> void:
 
 func _flat_model() -> void:
 	var flat := car.flattened()
-	var hub := (Fleet.HUB_HEIGHT if car.handling else car.radius)-car.height
 	car.shell.scale = shell_scale*Squash.SCALE if flat else shell_scale
-	car.shell.position.y = _shell_height(hub,flat)
+	car.shell.position.y = _shell_height(flat)
 	for i in car.rims.size():
 		car.rims[i].position.x = car.wheels[i].position.x*0.5 if flat else 0.0
 	if flat:
@@ -1026,6 +1033,8 @@ func _physics_process(dt: float) -> void:
 			return
 	_flat_model()
 	if jump >= 0:
+		if car.handling and not flipping:
+			_drive_input(dt,false)
 		_fly(dt)
 		return
 	var grounded := car.contacts >= 2
@@ -1076,6 +1085,13 @@ func _physics_process(dt: float) -> void:
 		car.flight.reset_hill()
 	if car.handling and not car.freeze:
 		_rail(dt)
+	var frame := _drive_input(dt,grounded)
+	trails.sample(car,frame,footprint)
+	if s.tick<sparkle_until and s.tick%4==0:
+		trails.recovery(car.transform.translated_local(Vector3.DOWN*car.height),footprint)
+
+func _drive_input(dt: float, grounded: bool) -> Frame:
+	var s := car.systems
 	var frame := Frame.new(s.tick,0)
 	frame.gas = Input.get_action_strength("accelerate")
 	frame.brake = Input.get_action_strength("brake")
@@ -1100,16 +1116,20 @@ func _physics_process(dt: float) -> void:
 	# after green gets the special launch. Holding early fires normally.
 	var starting := race.state==Competition.RUNNING and race.time<Systems.Turbo.START_WINDOW-1e-8
 	var phase := car.handling.phase if car.handling else -1.0
-	s.power(boost,grounded or (starting and car.handling!=null),car.linear_velocity.length()*3.6,
+	var supported := car.flight.ramp>=0 and car.flight.shortened
+	var running := grounded or (car.handling!=null and (starting or supported or jump>=0))
+	s.power(boost,running,car.linear_velocity.length()*3.6,
 			phase,starting and not grid_boost)
 	grid_boost = false
 	var previous := car.selected_gear()
-	frame.apply(car,dt)
+	if jump>=0:
+		var forward := -car.basis.z.slide(Vector3.UP).normalized()
+		car.flight_input(dt,flight_velocity.dot(forward),frame.gas,frame.brake,s.steering_for(frame.steer),frame.handbrake)
+	else:
+		frame.apply(car,dt)
 	if fx and car.handling and previous!=car.selected_gear() and not race.celebration():
 		fx.gear_change()
-	trails.sample(car,frame,footprint)
-	if s.tick<sparkle_until and s.tick%4==0:
-		trails.recovery(car.transform.translated_local(Vector3.DOWN*car.height),footprint)
+	return frame
 
 func _process(dt: float) -> void:
 	if not car:
@@ -1191,7 +1211,7 @@ func _process(dt: float) -> void:
 				camera.vehicle(race.field.cars[i],race.field.display_position(i,fraction))
 			if is_instance_valid(race.ghost):
 				camera.vehicle(race.ghost)
-		level.paint.set_shader_parameter("cutaway",not snow and not returning)
+		level.paint.set_shader_parameter("cutaway",(model<3 or classic_cutaway) and not snow and not returning)
 		level.paint.set_shader_parameter("driver",pose.origin)
 		level.paint.set_shader_parameter("heading",Vector2(pose.basis.z.x,pose.basis.z.z).normalized())
 		level.paint.set_shader_parameter("overview",overview)

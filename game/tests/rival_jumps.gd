@@ -283,10 +283,19 @@ func attempt(field: Field, road: Line.Road, j: int, speed: float, dt: float) -> 
 	if flight.jump<0:
 		return
 	var launch := node.position
+	if effect.driver:
+		effect.driver.turbo.charge = 10
+		effect.driver.turbo.active = false
+		effect.driver.turbo.phase = 0
 	var t := 0
 	while flight.jump>=0 and t*dt<3:
 		field._air_step(1,level,dt)
 		t += 1
+		if effect.driver and t==10:
+			var driver := effect.driver
+			var cycles := floori(t*dt*Field.Driver.Turbo.RATE+1e-8)
+			check(is_equal_approx(driver.turbo.charge,10+cycles*driver.motor.refill_rate()/Field.Driver.Turbo.RATE),
+				"KI lädt im Flug "+name)
 		if not folder.is_empty() and t==40 and dt<0.01 and speed>40:
 			await picture(field,"gegner-%d-%d" % [drive.index,k])
 	check(flight.jump<0,"Flugende "+name)

@@ -233,6 +233,13 @@ func boards(index: int, mirror: bool) -> void:
 	check(sides.size()==3*(drive.level.layers.faces+seams),"Anzahl Geländeflächen")
 	if index==2:
 		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		# The Long Way / Short Way gantry has two different diagonals
+		# per panel, three top heights and a leaning outside edge.
+		var approach := Vector2(-0.89 if mirror else 0.89,-0.46).normalized()
+		for j in [2910,2911,2912,2913,2930,2931,2932,2933]:
+			var facing := approach if j<2930 else -approach
+			for corner in 3:
+				check(sides[j*3+corner].dot(facing)>0.99,"Beach Wegweiser %d, Spiegel %s" % [j,mirror])
 		var first := 3*(drive.level.layers.faces+land)
 		check(seams-land>=1000 and seams-land<=2500,"Begrenzte Erweiterung der Wasserfläche")
 		var probes := [Vector2(287.744,17.028),Vector2(152.62,44.678)]
@@ -334,6 +341,14 @@ func run() -> void:
 				await picture(i)
 				await composite(i)
 				await mixed(i)
+	if drive.fx and drive.fleet.physical:
+		drive.spawn(3)
+		check(not drive.classic_cutaway,"Klassik ohne Sichtfenster")
+		for enabled in [true,false]:
+			drive.classic_cutaway = enabled
+			drive._process(0.01)
+			check(drive.level.paint.get_shader_parameter("cutaway")==enabled,"Sichtfenster im Gelände")
+			check(drive.level.shade.get_shader_parameter("cutaway")==null,"Effekte ohne Ausschnitt")
 	drive.queue_free()
 	await process_frame
 	if DisplayServer.get_name()!="headless":

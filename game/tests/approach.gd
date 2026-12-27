@@ -265,8 +265,25 @@ func downhill(sign_x: float, airborne: bool) -> void:
 			check(absf(car.flight.bounce_rate+2.317776)<0.05,"Zweiter Rückstoß")
 			check(car.systems.landings==1 and not car.systems.wrecked,"Nur eine gewertete Landung")
 			print("Brasilien | Rückprall ",peak," m | zweiter Kontakt nach ",tick," Schritten | Abstand ",error," m")
+			await second_rebound(sign_x)
 			return
 	check(false,"Zweiter Bodenkontakt fehlt")
+
+# The second impact still lifts the Coop. The next six distinct
+# Windows samples span twelve 72 Hz steps and a rise of 0.256 m.
+func second_rebound(sign_x: float) -> void:
+	var car := drive.car
+	var start := car.position.y
+	var peak := 0.0
+	for tick in 20:
+		await physics_frame
+		peak = maxf(peak,car.position.y-start)
+	var expected := Vector2(142.753*sign_x,-112.964)
+	var error := Vector2(car.position.x,car.position.z).distance_to(expected)
+	print("Brasilien | zweiter Rückprall ",peak," m | Abstand ",error," m")
+	check(absf(peak-0.256)<0.04 and error<0.7,"Zweiter Rückprall am Gefälle")
+	check(drive.jump==Drive.Flight.CREST and car.systems.landings==1 and not car.systems.wrecked,
+		"Kein erneuter Rampensprung nach dem zweiten Kontakt")
 
 # Beginner school bus. Windows time trial samples start in midair.
 # The crossing should depend on trajectory alone, without a boost flag.
@@ -323,12 +340,45 @@ func crossing(label: String, point: Vector3, velocity: Vector3, heading: float, 
 	check(node.position.distance_to(impact)<0.001 and rival.codes==codes,"Ort und Messpunkte beim Gegner "+label)
 	node.free()
 
+# Windows waterfall samples 294..318. With the throttle released the
+# bus uses the last half charge and refills four times before landing.
+func airborne_controls() -> void:
+	drive.restore()
+	var car := drive.car
+	var s := car.systems
+	var motor := car.handling
+	var velocity := Vector3(-43.135251,0,40.589512)
+	drive.takeoff = Vector3(-34.603976,6.467076,161.950635)+Vector3.UP*car.height
+	car.reset_at(drive.takeoff,0,2.325799)
+	drive.upper_deck = true
+	drive.drop = 0.067858
+	car.flight.start(2.325799,-0.000127,0.097557,-0.078168)
+	drive._depart(0,velocity)
+	s.energy = 50
+	s.classic_turbo.active = true
+	s.classic_turbo.phase = 0
+	motor.gear = 2
+	pedals(0,0,1)
+	for tick in 80:
+		drive._physics_process(1.0/120)
+		if tick==39:
+			check(s.boosting and is_equal_approx(s.energy,20),"Nitro nach zwölf Motorschritten")
+		if tick==66:
+			check(not s.boosting and is_zero_approx(s.energy),"Nitro im Flug verbraucht")
+	pedals(0,0,0)
+	check(drive.jump==0 and drive.flight_velocity==velocity and is_equal_approx(car.flight.spin,-0.000127),
+		"Kein Antrieb oder Einlenken in der Luft")
+	check(is_equal_approx(s.energy,1.6) and absf(motor.pull+29.61)<0.02 and motor.pending_angle>0,
+		"Nachladen, Motorbremse und Lenkwunsch vor der Landung")
+	print("Wasserfall | Restladung ",s.energy," | Motor ",motor.pull," | Tempo ",drive.flight_velocity.length())
+
 func beginner_bus() -> void:
 	check(drive.choose(0,false),"Kanada mit Schulbus")
 	drive.weather.enabled = false
 	drive.spawn(8)
 	await physics_frame
 	drive.car.handling.select_class(0)
+	airborne_controls()
 	crossing("Untere Straße langsam",Vector3(-98.279084,7.690819,21.350314),Vector3(2.691541,0,-11.603359),
 		-0.227930,0,0.115489,-0.038088,-0.140691,Vector3(-95.539765,-4.413625,10.998913),77)
 	crossing("Untere Straße mit Drehung",Vector3(-98.680974,7.687530,21.376031),Vector3(3.129171,0,-14.037599),
