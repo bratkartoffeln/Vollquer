@@ -237,7 +237,7 @@ def menu_files(source, out):
             data = path.read_bytes()
             width, height = struct.unpack_from("<HH", data, 6)
             indexed(out / (path.stem.lower()+".png"), width, height, data[846:], data[72:840], False)
-    for wav in ("0_sel", "1_flip", "2_no"):
+    for wav in ("0_sel", "1_flip", "2_no", "3_intro"):
         sound(out / (wav+".wav"), (menu / "Sound/0_grp0" / (wav+".wav")).read_bytes())
 
 
@@ -301,6 +301,7 @@ def assets(source, intermediate, output):
     (intermediate / "showroom.bin").write_bytes(showroom(source, output / "menu"))
     (intermediate / "records.bin").write_bytes(record_data(source, (source / "Blei_win.exe").read_bytes()))
     menu_film.write(source, intermediate / "film.bin")
+    menu_film.write_intro(source, intermediate / "intro.bin")
     storm_sounds(source, output)
 
 

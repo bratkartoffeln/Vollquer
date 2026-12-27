@@ -2,6 +2,8 @@
 
 Öffne project.godot in Godot 4.8 und starte mit F5. Die Startszene ist classic/main.tscn. Steuere das Menü mit den Pfeiltasten und Enter. Im Rennen lenkst du mit den Pfeiltasten oder WASD. Shift zündet den Turbo. Antippen genügt. Drücke die Taste im ersten Viertel einer Sekunde nach Grün für einen besonders kräftigen Start. Hältst du sie schon vor Grün, bekommst du den normalen Schub. Die Anzeige sinkt während des Schubs und füllt sich danach je nach Fahrzeug unterschiedlich schnell. Für den nächsten Impuls Shift loslassen und bei voller Anzeige erneut drücken. Die Leertaste zieht die Handbremse. R setzt den Wagen zurück.
 
+Beim ersten Start läuft der Originalvorspann. Überspringe ihn mit einer Taste, einem Mausklick oder einem Controllerknopf. Mit **I** im Hauptmenü kannst du ihn erneut ansehen. Die Musik pausiert während des Films. Den Filmton regelt die SFX-Lautstärke. Für einen direkten Menüstart deaktiviere in `classic/main.tscn` am Wurzelknoten **Play Intro**. Der Direktstart von Strecken und Fahrzeugen mit F6 bleibt unverändert.
+
 Unter „Einzelspieler“ stehen Meisterschaft, Einzelrennen, Zeitrennen, Verfolgermodus und „Freie Fahrt“. Mit ↑ springst du vom ersten direkt zum letzten Eintrag. In diesem Untermenü führen auch F und am Controller Y zur freien Fahrt. Wähle erst den Wagen und dann die Strecke. Esc führt aus der freien Fahrt zurück zur Streckenauswahl. Unter „Mehrspieler“ → „Split-Screen“ stehen die vier Rennmodi zur Wahl.
 
 Unter „Mehrspieler“ → „Netzwerkspiel“ fahren zwei Personen und vier Computergegner ein Einzelrennen. Beide Rechner benötigen dieselbe Klassikversion im selben vertrauenswürdigen lokalen Netz.

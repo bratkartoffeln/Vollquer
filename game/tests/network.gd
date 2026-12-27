@@ -38,6 +38,7 @@ func run() -> void:
 	var lightning := args.has("--storm")
 	if args.size()>2 and not args[2].begins_with("--"):
 		folder = args[2]
+	set_meta("classic_started",true)
 	change_scene_to_file("res://classic/main.tscn")
 	await scene_changed
 	var game := current_scene as Main

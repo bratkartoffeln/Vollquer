@@ -170,3 +170,64 @@ def write(source, output):
             png = indexed_png(render(frame, uv, sprites, textures, shade), palette)
             stream.write(struct.pack("<I", len(png)))
             stream.write(png)
+
+
+# Blei_win.exe 0x47dc48, 0x412430 and the CDP dispatch table at 0x499b4d.
+INTRO = ("Ign1", "Ign2", "Fun3_0", "Fun3_1", "Fun3_2", "Fun3_3")
+
+
+def cdp_frames(data):
+    """Expand a CDP 1.00 stream. Skips retain pixels of the preceding frame."""
+    if len(data) < 784:
+        raise ValueError("Unvollständiger CDP-Kopf")
+    tag, version, count, loop, width, height, colors = struct.unpack_from("<4s6H", data)
+    if (tag, version, loop, width, height, colors) != (b"CDP\0", 100, 0, WIDTH, HEIGHT, 256) or not 1 <= count <= 4096:
+        raise ValueError("Unbekanntes CDP-Format")
+    pixels = bytearray(WIDTH*HEIGHT)
+    pos = 784
+
+    def read(size=1):
+        nonlocal pos
+        if pos+size > len(data):
+            raise ValueError("Unvollständiger CDP-Befehl")
+        pos += size
+        return data[pos-1] if size == 1 else data[pos-2]+256*data[pos-1]
+
+    for _ in range(count):
+        cursor = 0
+        while True:
+            op = read()
+            if op == 255:
+                break
+            if op < 247:
+                length, color = 1, read() if op == 246 else op
+            elif op <= 250:
+                length, color = op-245, None
+            else:
+                length = read(2 if op in (252, 254) else 1)
+                color = read() if op >= 253 else None
+            if not length or cursor+length > len(pixels):
+                raise ValueError("Ungültige CDP-Lauflänge")
+            if color is not None:
+                pixels[cursor:cursor+length] = bytes([color])*length
+            cursor += length
+        yield bytes(pixels)
+    if pos != len(data):
+        raise ValueError("Unerwartete Daten nach dem letzten CDP-Bild")
+
+
+def write_intro(source, output):
+    menu = source / "Baltazar/data"
+    with output.open("wb") as stream:
+        stream.write(bytes(4))
+        count = 0
+        for name in INTRO:
+            data = (menu / (name+".cdp")).read_bytes()
+            palette = data[16:784]
+            for pixels in cdp_frames(data):
+                frame = indexed_png(pixels, palette)
+                stream.write(struct.pack("<I", len(frame)))
+                stream.write(frame)
+                count += 1
+        stream.seek(0)
+        stream.write(struct.pack("<I", count))
