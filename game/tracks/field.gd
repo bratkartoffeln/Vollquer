@@ -72,7 +72,12 @@ var physics_ticks := 0
 var decision_phase := 0.0
 var decision_slot := 2
 
+var route_random := Weather.Random.new(1)
+
 class RoutePlan:
+	# Windows +0x64 remembers one choice across junctions and laps.
+	# Wheel contacts may change the travelled path without changing it.
+	var alternate := false
 	var mask := 0
 	var lock_choice := false
 
@@ -275,15 +280,28 @@ func plan_route(plan: RoutePlan, section: int, preference: float) -> void:
 		if level.decisions[k]!=absi(section):
 			continue
 		plan.lock_choice = level.decisions[k+2]!=0
-		var side := take_side(level.decisions[k+1],preference,randi_range(0,32767))
+		# 0x413558 draws even for the fixed 0 and 100 percent entries.
+		plan.alternate = take_side(level.decisions[k+1],preference,route_random.draw())
 		# A decision inside a fork applies only to upcoming junctions.
 		for road in line.roads:
 			if road.bit and road.first+1>absi(section):
-				if side:
+				if plan.alternate:
 					plan.mask |= road.bit
 				else:
 					plan.mask &= ~road.bit
 		break
+
+# 0x41345c resolves the current fork before reading a new decision.
+# 0x413631 uses the new plan immediately only outside a divided gate.
+func plan_bearings(plan: RoutePlan, section: int, driver: Driver) -> void:
+	var divided := line.side_gates[absi(section)] != null
+	var alternate := plan.alternate
+	var locked := plan.lock_choice
+	plan_route(plan,section,driver.profile[4])
+	if not divided:
+		alternate = plan.alternate
+	var mask := (1<<(line.roads.size()-1))-1 if alternate else 0
+	driver.bearings(course,line,section,mask,locked)
 
 # Keep progress and checkpoint numbering on the shared line. Only the
 # kinematic path needs to pass through the open half of a divided gate.
@@ -549,8 +567,7 @@ func _decide(i: int, level: Level, car: Car, difficulty: int) -> void:
 	if not flying:
 		var axes := _lane_axes(i)
 		motion = -axes.z.slide(Vector3.UP).normalized()*speed[i]*motion_scale+axes.x*lateral[i]
-	plan_route(effect,effect.section,driver.profile[4])
-	driver.bearings(level,line,effect.section,effect.mask,effect.lock_choice)
+	plan_bearings(effect,effect.section,driver)
 	var forward := effect.measured_speed
 	aim_driver(i,driver,car,difficulty,absf(forward),motion)
 	driver.motor.class_speed *= pace

@@ -52,6 +52,9 @@ func planning(field: Field, car: Drive.Car) -> void:
 	var level := field.course
 	var effect := field.effects[2]
 	var original := level.decisions.duplicate()
+	var initial := field.route_random.seed
+	check(initial==field.Weather.Random.grid_seed(car.position.x),"Startwert vom ersten Wagen")
+	field.route_random.seed = 1
 	# Two competing records at the same slot. Only the first applies.
 	level.decisions = PackedInt32Array([2,100,1,2,0,0])
 	effect.flight.steering_slot = 2
@@ -62,6 +65,29 @@ func planning(field: Field, car: Drive.Car) -> void:
 	level.decisions[1] = 0
 	field._decide(2,level,car,2)
 	check(effect.mask==0 and effect.lock_choice,"Erneute Wahl im gleichen Abschnitt")
+	# The two guaranteed decisions consumed 41 and 18467. A skipped
+	# section consumes nothing. The next two draws are 6334 and 26500.
+	field.plan_route(effect,3,0.75)
+	level.decisions[1] = 50
+	field.plan_route(effect,2,0.75)
+	check(not effect.alternate,"Dritte Ziehung nach festen Entscheidungen")
+	field.plan_route(effect,2,0.75)
+	check(effect.alternate and field.route_random.draw()==19169,"Ein Wert je passendem Fahrbefehl")
+	# Enter the main arm despite the plan. With no new decision, the
+	# following lap must still target the alternate approach.
+	effect.mask &= ~1
+	field.plan_bearings(effect,35,effect.driver)
+	check(effect.driver.origin==field.line.main_gates[35],"Tatsächliche Spur hinter der Trennung")
+	field.plan_bearings(effect,31,effect.driver)
+	check(effect.driver.origin==field.line.side_gates[31],"Wegwahl nach ausgelassenem Entscheidungstor")
+	level.decisions = PackedInt32Array([34,0,0])
+	effect.driver.side = 2
+	field.plan_bearings(effect,34,effect.driver)
+	check(effect.driver.origin==field.line.side_gates[34] and not effect.alternate,
+			"Am Eingang gilt die vorherige feste Wahl")
+	field.plan_bearings(effect,31,effect.driver)
+	check(effect.driver.origin==field.line.main_gates[31],"Neue Wahl bei der nächsten Anfahrt")
+	field.route_random.seed = initial
 	level.decisions = original
 
 func traffic(drive: Drive) -> void:

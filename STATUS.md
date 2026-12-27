@@ -270,6 +270,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.144 · Geysirdampf und Wirbelsturm](reports/0.0.144/README.md) korrigiert die doppelte Staubdarstellung in den USA. Die Rauchoption wurde in sieben Bildpaaren geprüft. Bei 2.125 Folgezuständen isländischer Dampfwolken stimmten Größe und Animationsbild mit der Windows-Aufzeichnung überein. Die Zufallsfolge eines ganzen Rennens bleibt offen.
 
+[0.0.145 · Wegwahl der Gegner](reports/0.0.145/README.md) trennt den geplanten vom befahrenen Weg. Mit den Zufallswerten der Windows-Aufzeichnung stimmten alle 44 Entscheidungen in Kanada. Auf Island bestätigten beide Netzwerkansichten den Salto am Geysir und die Explosion beim Kontakt mit einer aufsteigenden Vulkankugel.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
