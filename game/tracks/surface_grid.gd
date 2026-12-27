@@ -100,11 +100,22 @@ func probe(point: Vector3, mirrored: bool) -> Vector2:
 	var sample := contact(point,mirrored)
 	return Vector2(sample.x,sample.y)
 
+# Windows 0x42a2ba truncates Y before adding 150. A car probe with
+# an extra 100 units would select a different deck for -150 < Y < 0.
+static func prop_probe_y(y: float) -> int:
+	# Restore exact map heights only if converting back to a float32
+	# position yields the same value. Preserve fractional heights.
+	var raw := y/Y
+	var nearest := roundi(raw)
+	return (nearest if Vector3(0,nearest*Y,0).y==y else int(raw))+150
+
+func prop_face(point: Vector3, mirrored: bool) -> int:
+	var x := ORIGIN+(-point.x if mirrored else point.x)/XZ
+	return select(int(x),prop_probe_y(point.y),int(ORIGIN+point.z/XZ))
+
 # In original map units the slope numerators are dY/dX and dY/dZ
 # times the common divisor. Reflect only the horizontal normal.
-func face_normal(point: Vector3, mirrored: bool) -> Vector3:
-	var x := ORIGIN+(-point.x if mirrored else point.x)/XZ
-	var i := select(int(x),int(point.y/Y+50),int(ORIGIN+point.z/XZ))
+func face_normal(i: int, mirrored: bool) -> Vector3:
 	if i==EMPTY or not strips[i+12]:
 		return Vector3.UP
 	var n := Vector3(strips[i+10] if mirrored else -strips[i+10],strips[i+12],-strips[i+11])
@@ -116,7 +127,13 @@ func contact(point: Vector3, mirrored: bool, support := false) -> Vector3:
 	var i := select(int(x),int(point.y/Y+50),int(z),support)
 	if i==EMPTY:
 		return Vector3(EMPTY,NAN,NO_SLOT)
+	return Vector3(strips[i+5],_height(x,z,i),slots[i/STRIDE] if slot_count else NO_SLOT)
+
+func face_height(point: Vector3, mirrored: bool, i: int) -> float:
+	return _height(ORIGIN+(-point.x if mirrored else point.x)/XZ,ORIGIN+point.z/XZ,i)
+
+func _height(x: float, z: float, i: int) -> float:
 	var numerator := (x-strips[i+7])*strips[i+10]+(z-strips[i+9])*strips[i+11]
 	var divisor := strips[i+12]
 	var height := strips[i+8]+(numerator/divisor if divisor else numerator)
-	return Vector3(strips[i+5],height*Y,slots[i/STRIDE] if slot_count else NO_SLOT)
+	return height*Y

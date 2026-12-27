@@ -178,7 +178,8 @@ func markers() -> void:
 	drive.car.reset_at(start,22)
 	drive.camera.reset(0)
 	drive.camera.ground_y = cone.rest.y
-	cone.launch_rng.seed = 77
+	# Keep the trajectory fixture at its original 2.453 units per step.
+	cone.launch_rng.seed = 6142
 	drive.car.systems.shield_until = 0
 	await ticks(13)
 	check(cone.hits == 1 and cone.position.distance_to(cone.rest)>0.75,"Markierung fliegt")
@@ -200,6 +201,7 @@ func markers() -> void:
 		check(prop.scatter(pose,drive.footprint,Vector3.FORWARD*20,0),"Gegenstand getroffen")
 		check(prop.tumble==30,"Drehung aus Aufpralltempo")
 		var launch := prop.travel
+		check(launch.y==2.035400390625,"Nur ein Zufallswert pro Treffer")
 		var speed: float = 30.0/(1+{150:0.03,152:2.5,153:0.2,154:0.03}[kind])
 		check(is_equal_approx(-launch.z*0.045*72,speed),"Masse %d" % kind)
 		prop.move(0,1.0/36)
@@ -216,8 +218,9 @@ func markers() -> void:
 			Vector3(-17.76576,2.120972,0),115,Vector3(2649.05938,-300.93605,2986.58324),825.88943],
 		[Vector3.BACK,-23.866399,26.486283,Vector3(-12.538583,0,9.752251),0,
 			Vector3(-17.76576,2.328979,17.454957),160,Vector3(2058.58643,-315.907,3566.41157),1967.64023]]:
+		# Synthetic seeds reproducing the two recorded 14-bit draws.
+		marker.launch_rng.seed = 5309 if marker.hits==0 else 10848
 		check(marker._launch(toss[0],toss[1],toss[2],toss[3],toss[4]),"Treffer auf die Markierung")
-		marker.travel.y = toss[5].y
 		check(marker.travel.distance_to(toss[5])<0.001 and marker.tumble==toss[6],"Abflug der Markierung")
 		for tick in 1000:
 			marker.move(0,1.0/36)
