@@ -2,11 +2,32 @@ extends "res://tests/course.gd"
 ## Verify the imported table data, actor materials and a complete wave cycle.
 const Drive = preload("../tracks/drive.gd")
 const Level = preload("../tracks/level.gd")
+const SpriteBatch = preload("../tracks/compositor.gd")
 const COUNTS := [24,381,925,782,404,119,959]
 const CYCLES := [4,8,16,56,1,4,1]
 const POINTS := [Vector3(-36,-3,172),Vector3.ZERO,Vector3(-229,-38,76),Vector3(40,0,-162),
 	Vector3(-142,2,-185),Vector3(-3,7,-141),Vector3(-51,-2,-189)]
 var drive: Drive
+
+func projection() -> void:
+	# Captured 10-bit fixed-point widths and both Windows projection products.
+	var samples := [
+		[170996,164,Vector2(10937121,10937121)],
+		[175943,425,Vector2(22514310,27022670)],
+		[103009,550,Vector2(16478061,19774317)],
+	]
+	var camera := drive.camera
+	var saved := camera.resolution
+	for mode in samples.size():
+		camera.resolution = mode
+		var row: Array = samples[mode]
+		var size := SpriteBatch.effect_size(camera,row[0]/1024.0)
+		var product := size*(float(row[1])*1024.0/0.045)
+		check(product.distance_to(row[2])<5,"Dampfprojektion im Modus %d" % mode)
+		if mode==2:
+			var pixels := product/(658.3*1024)
+			check(absf(pixels.x-25)<1 and absf(pixels.y-29)<1,"Erste Wolke bei 800 × 600")
+	camera.resolution = saved
 
 func verify(index: int, layers: Level.Layers) -> void:
 	check(layers.remap!=null and layers.remap.get_data().size()==65536,"Alle SHD-Indizes")
@@ -307,6 +328,7 @@ func run() -> void:
 	drive.set_physics_process(false)
 	drive.set_process(false)
 	drive.hud.hide()
+	projection()
 	for mirror in [false,true]:
 		for i in 7:
 			check(drive.choose(i,mirror),"Strecke")

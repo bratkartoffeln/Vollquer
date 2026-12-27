@@ -5,10 +5,11 @@ const UNIT := 0.045
 const MAP_Y := 0.021
 # Vertical focal lengths and image heights from 0x43dfac, 0x43e0df and
 # 0x43e213. Keep the vertical framing in wide and split viewports.
+const FOCAL_Y := [164.0,425.0,550.0]
 const VERTICAL_FOV := [
-	2.0*rad_to_deg(atan(100.0/164)),
-	2.0*rad_to_deg(atan(240.0/425)),
-	2.0*rad_to_deg(atan(300.0/550)),
+	2.0*rad_to_deg(atan(100.0/FOCAL_Y[0])),
+	2.0*rad_to_deg(atan(240.0/FOCAL_Y[1])),
+	2.0*rad_to_deg(atan(300.0/FOCAL_Y[2])),
 ]
 const DEPTH := [25,10,10]
 const CELL := 12.0
