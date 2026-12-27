@@ -202,11 +202,33 @@ func begin_grid(car: Car, solo: bool) -> void:
 			grid_cars[i] = GridBody.new(cars[i],y)
 			bodies[i].pose = cars[i].transform
 
-func settle_grid(car: Car, elapsed: float) -> void:
-	var steps := floori(elapsed/RivalFlight.STEP+1e-6)-grid_steps
-	if steps<=0 or grid_cars.is_empty():
+# 0x42348b allows decisions after light tick 170. 0x442ae4 and
+# 0x44241f still hold back engine force and turbo until green.
+const PREPARE_TICKS := 30
+
+func settle_grid(car: Car, elapsed: float, duration: float, skill: int) -> void:
+	if grid_cars.is_empty():
 		return
-	grid_steps += steps
+	var target := floori(elapsed/STEP+1e-6)
+	var end := floori(duration/STEP+1e-6)
+	# Sample the first half-step after tick 170, then every 36 Hz
+	# interval. Green has its own command, even when a frame spans both.
+	var start := maxi(0,end-2*PREPARE_TICKS)
+	while grid_steps<target:
+		var next := start+1 if grid_steps<=start else grid_steps+1+(grid_steps-start)%2
+		next = mini(next,target)
+		_move_grid(car,next-grid_steps)
+		grid_steps = next
+		if next>start and (next-start)%2==1:
+			var slot := (next/2)%cars.size()
+			decision_slot = (slot+1)%cars.size()
+			if slot>=first_cpu and grid_cars[slot]:
+				navigate(slot,course)
+				var motion := grid_cars[slot].velocity*motion_scale
+				effects[slot].measured_speed = grid_cars[slot].velocity.dot(_heading(slot,cars[slot]))
+				_decide(slot,course,car,skill,motion)
+
+func _move_grid(car: Car, steps: int) -> void:
 	grid_cars[0].advance(car,car.flight,car.handling,car.height,steps,course,bodies[0].mass)
 	for i in range(first_cpu,cars.size()):
 		if grid_cars[i]:
@@ -214,7 +236,7 @@ func settle_grid(car: Car, elapsed: float) -> void:
 			grid_cars[i].advance(cars[i],effect.flight,effect.driver.motor,0,steps,course,bodies[i].mass)
 			bodies[i].pose = cars[i].transform
 
-func release_grid(car: Car) -> void:
+func release_grid(car: Car, skill: int) -> void:
 	if grid_cars.is_empty():
 		return
 	car.before_position = car.position
@@ -227,6 +249,9 @@ func release_grid(car: Car) -> void:
 			bodies[i].velocity = grid_cars[i].velocity*motion_scale
 			bodies[i].spin = grid_cars[i].spin
 			_project(i)
+			effects[i].measured_speed = grid_cars[i].velocity.dot(_heading(i,cars[i]))
+			_command(i,2*STEP,i==decision_slot,course,car,skill,true)
+	decision_slot = (decision_slot+1)%cars.size()
 	grid_cars.clear()
 
 static func vehicle(fleet: Fleet, slot: int, ghost := false) -> Node3D:
@@ -688,12 +713,14 @@ func aim_driver(i: int, driver: Driver, car: Car, difficulty: int, speed_mps: fl
 		side = effects[j].driver.side if j and effects[j].driver else 0.0
 	driver.aim(node.position,facing,course,difficulty,speed_mps,motion,nearest,delta,side)
 
-func _decide(i: int, level: Level, car: Car, difficulty: int) -> void:
+func _decide(i: int, level: Level, car: Car, difficulty: int, grid_motion := Vector3.INF) -> void:
 	var effect := effects[i]
 	var driver := effect.driver
 	var flying := effect.flight.jump>=0
 	var motion := effect.flight.velocity*motion_scale
-	if not flying:
+	if grid_motion.is_finite():
+		motion = grid_motion
+	elif not flying:
 		var axes := _lane_axes(i)
 		motion = -axes.z.slide(Vector3.UP).normalized()*speed[i]*motion_scale+axes.x*lateral[i]
 	plan_bearings(effect,effect.section,driver)
@@ -719,7 +746,7 @@ func finish_brake(i: int, elapsed: float) -> bool:
 
 # 0x4234b7 reads the field after motion and contacts. The engine and
 # steering gain still use the longitudinal speed saved at 0x40e60d.
-func _command(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int) -> void:
+func _command(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int, green := false) -> void:
 	var effect := effects[i]
 	var driver := effect.driver
 	var node := cars[i]
@@ -729,12 +756,13 @@ func _command(i: int, dt: float, decide: bool, level: Level, car: Car, skill: in
 		driver.steering = 0
 		driver.brake = 100 if finish_brake(i,race_clock-time_left-finish_times[i]) else 0
 		driver.throttle = 0.0 if driver.brake else 1.0
-	elif decide:
+	elif decide or green:
 		# 0x41487c and 0x4148ba suppress steering and new boost in
 		# flight, after the driver has measured the lane and set the gas.
-		if effect.section==-999:
-			navigate(i,level)
-		_decide(i,level,car,skill)
+		if decide:
+			if effect.section==-999:
+				navigate(i,level)
+			_decide(i,level,car,skill)
 		if effect.flight.jump<0:
 			fire = driver.request(effect.section,driver.brake>0,effect.flat>0,effect.zone==500 and skill==0,
 					level.preferences[models[i]])
