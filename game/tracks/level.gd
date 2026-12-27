@@ -429,6 +429,24 @@ func deck_at(point: Vector3) -> int:
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 	return hit.collider.get_meta("contact_code") if hit else 0
 
+# Slot zero is the final road sector in Godot order. Recover its PLC
+# origin from the same weighted corners as import_levels.navigation_center.
+# Signed truncation differs from the shifted coordinates used for respawns.
+func start_center() -> Vector3:
+	var last := route.size()-1
+	if last<0 or last>=recovery_angles.size() or sectors.size()*3!=road.size() or surfaces.size()!=sectors.size():
+		return Vector3.INF
+	var unit := Vector3(SurfaceGrid.XZ,SurfaceGrid.Y,SurfaceGrid.XZ)
+	var sum := Vector3i.ZERO
+	var count := 0
+	for j in sectors.size():
+		if sectors[j]!=last or surfaces[j]>=40 or surfaces[j]%10 not in [0,1,2,3,4,6]:
+			continue
+		for k in 3:
+			sum += Vector3i((road[3*j+k]/unit).round())
+			count += 1
+	return Vector3(sum/count)*unit if count else Vector3.INF
+
 # Resolve only on a crash. A wheel contact identifies the last road triangle
 # even where two decks overlap or a shortcut runs beside the main route.
 func sector_at(contact: Vector3) -> int:

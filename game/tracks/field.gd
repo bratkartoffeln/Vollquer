@@ -26,9 +26,12 @@ signal hazard_sound(at: Vector3, kind: int)
 signal pressed(at: Vector3, released: bool)
 signal bump(at: Vector3, closing: float, drift: Vector3)
 signal impact(at: Vector3, water: bool)
+# Nominal racing-line progress for the initial rows and older imports.
 const FIRST_ROW := -330*0.045
+const GRID_BACK := 200*0.045
 const ROW_SPACE := 180*0.045
 const SIDE := 60*0.045
+var grid_center := Vector3.INF
 var bodies: Array[Contact.Body] = []
 var lateral := PackedFloat32Array([0])
 var motion_scale := 1.0
@@ -125,6 +128,7 @@ static func vehicle(fleet: Fleet, slot: int, ghost := false) -> Node3D:
 
 func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0, second := -1) -> void:
 	course = level
+	grid_center = level.start_center()
 	return_curve = fleet.return_curve
 	line = Line.new(level.route,level)
 	# At some merges the PLC gate spans both arms. Its centre may be
@@ -215,8 +219,12 @@ func grid_pose(level: Level, side: float, distance := FIRST_ROW) -> Transform3D:
 	if last>=0 and last<level.recovery_angles.size():
 		var basis := Basis(Vector3.UP,level.recovery_angles[last])
 		var target := level.route[0]-basis.z*distance+basis.x*side
-		# Follow the racing line on starts that are already curved.
-		if (target-pose.origin).slide(Vector3.UP).length()<0.75:
+		# 0x41d85a and 0x41d962 use one straight grid for the full field
+		# and the centred time trial. Keep the finish camera at gate one.
+		if grid_center.is_finite() and distance<=FIRST_ROW:
+			target = grid_center+basis.z*(GRID_BACK+FIRST_ROW-distance)+basis.x*side
+			pose = Transform3D(basis,target)
+		elif (target-pose.origin).slide(Vector3.UP).length()<0.75:
 			pose = Transform3D(basis,Vector3(target.x,pose.origin.y,target.z))
 	if not level.is_inside_tree():
 		return pose

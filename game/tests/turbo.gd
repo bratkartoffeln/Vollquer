@@ -141,7 +141,7 @@ func grid() -> void:
 	check(field.models==[5,9,6,1,3,4],"Profi mit Ersatz für Bus")
 	check(source.shared_curve(),"Schulbus im Sechserfeld")
 	var initial := drive.car.position
-	check(Vector2(initial.x,initial.z).distance_to(Vector2(112.06,-35.62))<0.1,"Startplatz Kanada")
+	check(Vector2(initial.x,initial.z).distance_to(Vector2(111.94214,-35.72081))<0.001,"Startplatz Kanada")
 	for i in range(1,6):
 		var delta := field.cars[i].position-initial
 		check(absf(delta.dot(drive.car.basis.z)-8.1*floorf(i/2.0))<0.6,"Reihenabstand")
