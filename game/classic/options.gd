@@ -1,13 +1,15 @@
 extends RefCounted
 ## Each column is rebuilt only on input. The movie continues independently.
 const Preferences = preload("preferences.gd")
+const Variants = preload("variants.gd")
 enum {LIST, GAME, GRAPHICS, SOUND, PLAYER, KEYS, CONFIRM, CALIBRATE}
-const COUNTS := [7,4,6,4,7,8,2,1]
+const COUNTS := [7,6,6,4,7,8,2,1]
 const LEFT := [37,24,21,16,33,22,140]
 const RIGHT := [0,180,196,201,180,188,0]
-const TOP := [52,60,60,60,52,14,103]
+const TOP := [52,48,60,60,52,14,103]
 var menu
 var prefs: Preferences
+var variants: Variants
 var race
 var section := LIST
 var owner := 0
@@ -22,6 +24,7 @@ var hardware := -1
 func setup(front) -> void:
 	menu = front
 	prefs = front.host.preferences
+	variants = front.host.variants
 	race = front.race
 
 func row_count() -> int:
@@ -49,6 +52,8 @@ func back() -> void:
 	if section==LIST:
 		prefs.save(race)
 		menu.back()
+		if variants.selected!=variants.active:
+			menu.get_tree().call_deferred("reload_current_scene")
 	elif section in [KEYS,CALIBRATE]:
 		open(PLAYER,4 if section==KEYS else 5+hardware)
 	else:
@@ -70,7 +75,7 @@ func titles() -> Array:
 		# Distinguish the dynamic choice even on a 1920x1080 monitor.
 		return ["MONITOR"]+names.slice(1)
 	if section==GAME:
-		return names+(["RUNDEN","DEBUG"] if OS.is_debug_build() else ["RUNDEN"])
+		return names+["RUNDEN","INTRO","VARIANTE"]+(["DEBUG"] if OS.is_debug_build() else [])
 	if section==SOUND:
 		return names+["MUSIK-LAUTST."]
 	return names
@@ -81,7 +86,8 @@ func labels() -> Array:
 	var on: Array = words[9]
 	match section:
 		GAME:
-			var rows := [words[8][race.skill],on[int(race.show_ghost)],on[int(race.obstacles)],str(race.laps)]
+			var rows := [words[8][race.skill],on[int(race.show_ghost)],on[int(race.obstacles)],str(race.laps),
+					on[int(variants.intro)],variants.selected.to_upper()]
 			if OS.is_debug_build():
 				rows.append(on[v.debug_rails])
 			return rows
@@ -146,6 +152,12 @@ func paint(zoom: float) -> void:
 	if section!=KEYS:
 		menu.plate(menu.images.front,Vector2.ZERO,Rect2(0,0,320,60))
 	menu.draw_texture_rect(texture,menu.SCREEN,false)
+	if section==GAME and menu.row in [4,5]:
+		var note := "Intro beim Spielstart · Im Hauptmenü mit I abspielen"
+		if menu.row==5:
+			note = "Eigener Spielstand je Variante · Wechsel beim Verlassen der Optionen"
+		menu.draw_rect(Rect2(264,690,752,30),Color("08080aca"))
+		menu.draw_string(ThemeDB.fallback_font,Vector2(264,712),note,HORIZONTAL_ALIGNMENT_CENTER,752,19,menu.GOLD)
 	if section==CALIBRATE or section==SOUND:
 		var hint := "Keine lokalen MP3-Titel gefunden"
 		var music = menu.host.music
@@ -178,6 +190,16 @@ func adjust(step: int) -> void:
 				2: v.hazards = 1-v.hazards
 				3: race.laps = 1+posmod(race.laps-1+step,9)
 				4:
+					variants.intro = not variants.intro
+					if not variants.save():
+						variants.intro = not variants.intro
+				5:
+					var previous := variants.selected
+					var choices := variants.choices
+					variants.selected = choices[posmod(choices.find(previous)+step,choices.size())]
+					if not variants.save():
+						variants.selected = previous
+				6:
 					if OS.is_debug_build():
 						v.debug_rails = 1-v.debug_rails
 		GRAPHICS:
@@ -234,6 +256,8 @@ func activate() -> void:
 			if row==0:
 				if selection==5:
 					prefs.reset(race)
+					variants.intro = true
+					variants.save()
 					menu.update_resolution()
 				else:
 					prefs.clear_ghosts(race)

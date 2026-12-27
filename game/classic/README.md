@@ -2,11 +2,26 @@
 
 Öffne project.godot in Godot 4.8 und starte mit F5. Die Startszene ist classic/main.tscn. Steuere das Menü mit den Pfeiltasten und Enter. Im Rennen lenkst du mit den Pfeiltasten oder WASD. Shift zündet den Turbo. Antippen genügt. Drücke die Taste im ersten Viertel einer Sekunde nach Grün für einen besonders kräftigen Start. Hältst du sie schon vor Grün, bekommst du den normalen Schub. Die Anzeige sinkt während des Schubs und füllt sich danach je nach Fahrzeug unterschiedlich schnell. Für den nächsten Impuls Shift loslassen und bei voller Anzeige erneut drücken. Die Leertaste zieht die Handbremse. R setzt den Wagen zurück.
 
-Beim ersten Start läuft der Originalvorspann. Überspringe ihn mit einer Taste, einem Mausklick oder einem Controllerknopf. Mit **I** im Hauptmenü kannst du ihn erneut ansehen. Die Musik pausiert während des Films. Den Filmton regelt die SFX-Lautstärke. Für einen direkten Menüstart deaktiviere in `classic/main.tscn` am Wurzelknoten **Play Intro**. Der Direktstart von Strecken und Fahrzeugen mit F6 bleibt unverändert.
+Unter **Optionen → Spiel-Optionen → Intro** schaltest du den Vorspann beim Spielstart mit ← oder → aus und wieder ein. Die Wahl gilt für alle Varianten. Beim ersten Start ist das Intro aktiviert. Überspringe ihn mit einer Taste, einem Mausklick oder einem Controllerknopf. Mit **I** im Hauptmenü kannst du ihn erneut ansehen. Die Musik pausiert während des Films. Den Filmton regelt die SFX-Lautstärke. Im Editor hat ein deaktiviertes **Play Intro** am Wurzelknoten von `classic/main.tscn` Vorrang. Der Direktstart von Strecken und Fahrzeugen mit F6 bleibt unverändert.
+
+Unter **Optionen → Spiel-Optionen → Variante** wechselst du mit ← oder → zwischen **Classic** und **Eigen**. Verlasse die Optionen mit zweimal Esc, um die Wahl zu übernehmen. Classic nutzt deinen bisherigen Spielstand. Eigen beginnt mit denselben Grundregeln und einem eigenen Profil. Fortschritt, Rekorde, Geister und Einstellungen wie die Rundenzahl bleiben je Variante getrennt. Das Intro läuft beim Wechsel nicht erneut.
+
+Beim ersten Wechsel zu Eigen legt das Spiel die Vorlage `eigen.json` im Ordner `user://Varianten` an. Unter Windows liegt er normalerweise in `%APPDATA%\Godot\app_userdata\Vollquer Klassik\Varianten`, unter Linux in `~/.local/share/godot/app_userdata/Vollquer Klassik/Varianten`. Bearbeite die Datei oder kopiere sie zum Beispiel als `sprint.json`. Nach einem Neustart steht dann auch **Sprint** zur Wahl.
+
+```json
+{
+  "default_laps": 1,
+  "countdown_seconds": 2.5,
+  "rival_speed": 1.15,
+  "original_obstacle_centres": false
+}
+```
+
+Der Dateiname vor `.json` darf bis zu zwölf ASCII-Kleinbuchstaben, Ziffern oder Unterstriche enthalten und darf nicht mit einer Ziffer beginnen. `classic` ist reserviert. Die vier Felder steuern die Rundenvorgabe (1–9), den Countdown (0,5–8 Sekunden), das KI-Tempo (Faktor 0,4–1,8) und die Mittelpunktprüfung bei Hindernissen. Eine bereits gespeicherte Rundenzahl hat Vorrang. Die Vorlage führt keinen Programmcode aus. Fehlt eine zusätzliche Variante beim Start, öffnet sich Classic.
 
 Unter „Einzelspieler“ stehen Meisterschaft, Einzelrennen, Zeitrennen, Verfolgermodus und „Freie Fahrt“. Mit ↑ springst du vom ersten direkt zum letzten Eintrag. In diesem Untermenü führen auch F und am Controller Y zur freien Fahrt. Wähle erst den Wagen und dann die Strecke. Esc führt aus der freien Fahrt zurück zur Streckenauswahl. Unter „Mehrspieler“ → „Split-Screen“ stehen die vier Rennmodi zur Wahl.
 
-Unter „Mehrspieler“ → „Netzwerkspiel“ fahren zwei Personen und vier Computergegner ein Einzelrennen. Beide Rechner benötigen dieselbe Klassikversion im selben vertrauenswürdigen lokalen Netz.
+Unter „Mehrspieler“ → „Netzwerkspiel“ fahren zwei Personen und vier Computergegner ein Einzelrennen. Verwendet dieselbe Klassikversion und dieselben Variantenregeln auf beiden Rechnern im selben vertrauenswürdigen lokalen Netz.
 
 1. Wähle auf dem ersten Rechner „Spiel hosten“. Mit ← und → wählst du die lokale IPv4-Adresse. Bestätige mit Enter und wähle Wagen und Strecke. Stufe, Runden und Hindernisse stammen aus den Optionen dieses Rechners.
 2. Wähle auf dem zweiten Rechner „Beitreten“, tippe die angezeigte Adresse ein und bestätige mit Enter. Wähle deinen Wagen. 127.0.0.1 ist nur für zwei Spielinstanzen am selben Rechner geeignet.
@@ -16,7 +31,7 @@ Der Gastgeber wartet auf der gewählten Adresse auf TCP-Port 34142. Das Spiel ve
 
 Mit ← und → wechselst du den Wagen. Enter bestätigt ihn. Im Duell wählt danach Spieler 2. Mit ↑ und ↓ blätterst du durch die Strecken. Die Meisterschaft beginnt je nach Klasse in Kanada, Brasilien, Österreich oder auf dem gespiegelten Kurs in Island. Unter „Optionen“ → „Spiel-Optionen“ wählst du die Stufe, den Geist, die Hindernisse und die Rundenzahl. Mit ↑ und ↓ wählst du die Zeile, mit ← und → änderst du den Wert. „Runden“ lässt sich von 1 bis 9 einstellen. Zu Beginn stehen sieben Wagen und fünf Strecken bereit. In der freien Fahrt sind alle elf Wagen und sieben Strecken verfügbar.
 
-In Debugversionen steht unter „Spieloptionen“ direkt unter „Runden“ der Schalter „DEBUG“. Er ist anfangs aus. Schalte ihn mit ← oder → ein, um beim Fahren die Begrenzungen zu sehen. Türkis zeigt die anhand des Fahrbahnrasters erkannten Kollisionsflächen, Pink ergänzte Kanten. Offene Absturzkanten bleiben frei. Gelbe Fanglinien erscheinen während des Sprungs an der Kreuzung. Der grüne Umriss zeigt das mit dem Tempo wachsende Prüfrechteck des eigenen Fahrzeugs. Bei Sprüngen kann die Kollisionsprüfung auf der Fahrbahnebene unter dem Fahrzeug erfolgen.
+In Debugversionen steht unter „Spieloptionen“ direkt unter „Variante“ der Schalter „DEBUG“. Er ist anfangs aus. Schalte ihn mit ← oder → ein, um beim Fahren die Begrenzungen zu sehen. Türkis zeigt die anhand des Fahrbahnrasters erkannten Kollisionsflächen, Pink ergänzte Kanten. Offene Absturzkanten bleiben frei. Gelbe Fanglinien erscheinen während des Sprungs an der Kreuzung. Der grüne Umriss zeigt das mit dem Tempo wachsende Prüfrechteck des eigenen Fahrzeugs. Bei Sprüngen kann die Kollisionsprüfung auf der Fahrbahnebene unter dem Fahrzeug erfolgen.
 
 Die Optionen verwenden die Werte des konvertierten Profils. Mit ← und → änderst du eine Einstellung. In den Spieleroptionen kannst du nach Enter das dreistellige Kürzel mit der Rücktaste löschen und neu eingeben. Unter „Tastaturbelegung“ drückst du Enter und dann die gewünschte Taste. Bei einer Doppelbelegung wählst du eine andere Taste oder brichst mit Esc ab. Beide Spieler können zwischen Automatik und manueller Schaltung wechseln. Die Kalibrierung übernimmt mit Enter die aktuelle Mittelstellung des angeschlossenen Eingabegeräts.
 
