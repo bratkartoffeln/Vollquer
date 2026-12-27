@@ -57,6 +57,26 @@ func timing(motor: Handling, flight: Flight) -> void:
 	for i in 4:
 		check(absf(flight.elevations[i]-expected[i])<0.00001,"Gleiche Bodenhöhe bei 72 und 120 Hz")
 
+# The full rear probe sees rock over the lower road. The compact
+# suspension still finds road 21, but it must not redirect the driver.
+func landing(motor: Handling, flight: Flight) -> void:
+	var yaw := -0.2048286
+	var road := Vector3(-79.40723,4.996263,-43.90737)
+	motor.reset()
+	flight.reset()
+	flight.steering_slot = 104
+	flight._read_tyres(motor,Vector3(-96.08,7.99,11.53),yaw,76.1)
+	check(flight.road_slots[0]==63 and flight.road_slots[1]==63 and flight.codes[0]==21,
+			"Zweite Bodenmessung über der Kreuzung")
+	check(flight.steering_slot==104,"Felskante ändert die Fahrtrichtung nicht")
+	flight.start(yaw,0,0,0)
+	flight.touchdown(road.y,6)
+	for tick in 8:
+		flight.tyres(motor,road,yaw,75.0,1.0/120)
+		check(flight.road_slots[0]==108 and flight.steering_slot==(104 if tick<7 else 108),
+				"Fünfte Bodenmessung bei 120 Hz")
+	flight.reset()
+
 func snow(drive: Drive) -> void:
 	drive.race.track = 4
 	drive.race.mode = drive.race.TRIAL
@@ -86,6 +106,7 @@ func run() -> void:
 		quit(1)
 		return
 	timing(motor,drive.car.flight)
+	landing(motor,drive.car.flight)
 	# Canada, mixed road on opposite axles and along one side.
 	sample(motor,drive.car.flight,Vector3(26131.07557,168.26543,22632.36445),
 			3.34559887,1.02139821,[0,0,1,1],5.1,6.63)

@@ -18,6 +18,7 @@ var corners := PackedVector3Array()
 var rear_contacts := PackedVector3Array()
 var road_slots := PackedInt32Array()
 var steering_slot := Level.SurfaceGrid.NO_SLOT
+var landing_samples := 0
 var grid: Level.SurfaceGrid
 var reflected := false
 var previous_road := Vector3.INF
@@ -139,9 +140,11 @@ func configure(box: AABB, level: Level = null) -> void:
 		Vector3(box.position.x,0,box.end.z)*1.1,Vector3(box.end.x,0,box.end.z)*1.1,
 		Vector3(box.end.x,0,box.position.z)*1.1,Vector3(box.position.x,0,box.position.z)*1.1])
 
-func reset() -> void:
+func reset(keep_section := false) -> void:
 	previous_road = Vector3.INF
-	steering_slot = Level.SurfaceGrid.NO_SLOT
+	if not keep_section:
+		steering_slot = Level.SurfaceGrid.NO_SLOT
+		landing_samples = 0
 	rear_contacts.clear()
 	road_slots.clear()
 	somersault = false
@@ -210,6 +213,14 @@ func measure(at: Vector3, heading: float, scale: float, track_rear := false, sup
 			var leaving_deck := i>=2 and codes[0]>=10 and codes[0]<20 and codes[1]>=10 and codes[1]<20
 			if code==80 or code==90 or (not upper and not leaving_deck and code in [110,131]):
 				rail_contact = true
+		# 0x425097 and 0x426f91 check the full footprint. A smaller
+		# suspension pass must not turn a cliff into a new steering gate.
+		if track_rear and pass_index==0:
+			if landing_samples>0:
+				landing_samples -= 1
+			elif road_slots.size()==4 and road_slots[0]==road_slots[1] and road_slots[0]!=Level.SurfaceGrid.NO_SLOT \
+					and codes[0]>=0 and codes[0]<100 and codes[3]>=0:
+				steering_slot = road_slots[0]
 		if not compact:
 			break
 		scale *= 0.5
@@ -238,10 +249,6 @@ func _read_tyres(motor: Handling, road: Vector3, heading: float, speed: float) -
 	var kmh := absf(speed)*3.6
 	var scale := 1+kmh/220
 	var compact := measure(road+Vector3.UP*(5*UNIT),heading,scale,true)
-	# 0x425097..0x425140. Save the full rear footprint before the next
-	# decision. The standings stop observing the car after the finish.
-	if road_slots.size()==4 and road_slots[0]==road_slots[1] and road_slots[0]!=Level.SurfaceGrid.NO_SLOT:
-		steering_slot = road_slots[0]
 	upper = deck
 	motor.read_road(codes)
 	# A barrier or a road on another level must not tilt the car.
@@ -348,7 +355,7 @@ func entry_drop(at: Vector3, heading: float, kmh: float) -> float:
 func approach(space: PhysicsDirectSpaceState3D, index: int, point: Vector3, prior: Vector3, heading: float,
 		speed: float, dt: float, grade := Vector2.ZERO, prior_phase := 0.0) -> bool:
 	if ramp!=index:
-		reset()
+		reset(true)
 		phase = prior_phase
 		pitch = grade.x
 		bank = grade.y
@@ -595,6 +602,12 @@ func rebound_pitch(target: float) -> float:
 	return move_toward(touchdown_pitch,target,ALIGN_RATE*roundf(bounce_time/STEP))
 
 func touchdown(y: float, down: float, nose := NAN) -> void:
+	# 0x423b7d sets +0x278 to one. The four following road samples
+	# see 1..4 before 0x422760 increments and clears the counter.
+	landing_samples = 4
+	_rebound(y,down,nose)
+
+func _rebound(y: float, down: float, nose := NAN) -> void:
 	touchdown_pitch = nose
 	landing_dust = true
 	bounce_y = y
@@ -611,7 +624,7 @@ func bounce(road_y: float, dt: float) -> float:
 	if y>road_y:
 		bounce_gap = y-road_y
 		return y
-	touchdown(road_y,bounce_rate+GRAVITY*steps)
+	_rebound(road_y,bounce_rate+GRAVITY*steps)
 	return road_y
 
 func redirect(rate_after: float, elapsed: float) -> void:
@@ -626,7 +639,7 @@ func forward_speed(velocity: Vector3, time: float) -> float:
 
 func start(heading: float, rotation_rate: float, nose: float, roll: float, hill := false) -> void:
 	var road_y := hill_ground
-	reset()
+	reset(true)
 	landing_step = 0
 	landing_mean = NAN
 	landing_origin_y = NAN

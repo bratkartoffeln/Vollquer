@@ -13,8 +13,8 @@ var offset := Vector3.ZERO
 var recovery := 0.0
 var facing := Basis.IDENTITY
 
-func clear() -> void:
-	reset()
+func clear(keep_section := false) -> void:
+	reset(keep_section)
 	jump = -1
 	hill_sector = -1
 	recovery = 0
@@ -24,16 +24,16 @@ func run_up(level: Level, index: int, node: Node3D, prior: Vector3, planar: Vect
 		angular: float, dt: float) -> void:
 	if index<0:
 		if ramp>=0:
-			reset()
+			reset(true)
 		return
 	var delta := node.position-level.lips[index]
 	if delta.length_squared()>225:
 		if ramp>=0:
-			reset()
+			reset(true)
 		return
 	var forward := (level.landings[index]-level.lips[index]).slide(Vector3.UP).normalized()
 	if planar.dot(forward)<=0:
-		reset()
+		reset(true)
 		return
 	var heading := atan2(node.basis.z.x,node.basis.z.z)
 	var along := delta.dot(forward)
@@ -135,7 +135,7 @@ func _advance_flight(level: Level, node: Node3D, dt: float) -> int:
 func rejoin(node: Node3D, pose: Transform3D, yaw_offset := 0.0) -> void:
 	var landed := jump>=0
 	var nose := nose_at(elapsed/STEP) if landed and not somersault else NAN
-	clear()
+	clear(landed)
 	if landed:
 		touchdown(node.position.y,drop+GRAVITY*elapsed/STEP,nose)
 	offset = node.position-pose.origin
@@ -150,6 +150,19 @@ func settle(node: Node3D, dt: float, prior_y := NAN) -> void:
 		if not is_finite(prior_y) or not is_finite(road) or absf(prior_y-road)>CLEARANCE+STEP_UP:
 			road = node.position.y
 		node.position.y = bounce(road,dt)
+
+func on_rebound() -> bool:
+	return grid!=null and bounce_time>=0
+
+func ground_rail(level: Level, at: Vector3, heading: float, motion: Vector3,
+		angular: float, forward: float, dt: float) -> Impact:
+	if not on_rebound():
+		return guardrail(level,at,heading,mass,motion,angular,dt)
+	# Like the landing itself, the rebound uses the flag from the
+	# footprint before travel and the position after travel (0x422ce9).
+	if not rail_contact:
+		return null
+	return level.guardrails.strike(at,heading,corners,mass,motion,angular,absf(forward)*3.6)
 
 func align_to_road(node: Node3D) -> void:
 	if recovery>0:

@@ -238,6 +238,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.128 · Gegner im Flug und Vulkansprung](reports/0.0.128/README.md) prüft sechs Fahrbefehle über der kanadischen Kreuzung. Auf Island lösen die fünf aktiven Geysire einen Salto aus. Ein Treffer mit einer aufsteigenden Vulkankugel führt zur Explosion und Rücksetzung.
 
+[0.0.129 · Landung und Bandenkontakt](reports/0.0.129/README.md) korrigiert die Lenkung nach dem Aufsetzen und das seitliche Rutschen der Gegner bis zur Bande. Bei zehn Landungen in Kanada stimmt der Abschnitt an allen 34 verglichenen Messpunkten mit der Windows-Aufzeichnung überein.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

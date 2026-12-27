@@ -643,7 +643,9 @@ func _move_ground(i: int, dt: float, level: Level) -> void:
 	# Slide at the outside of the road strip. A narrowing gate must not
 	# snap a vehicle longitudinally or undo a contact separation.
 	var edge := clampf(side,-limit,limit)
-	if edge!=side:
+	# On a rebound the actual rail can lie beyond the racing gate.
+	# Clipping here would remove the sideways speed before the impact.
+	if edge!=side and not effect.flight.on_rebound():
 		var correction := clampf(edge-side,-dt*5,dt*5)
 		if lateral[i]*side>0:
 			correction = move_toward(correction,edge-side,dt*absf(lateral[i]))
@@ -1151,8 +1153,8 @@ func _collide(car: Car, player_flight := Vector3.INF, dt := RivalFlight.RAIL_STE
 			body.velocity = forward*speed[i]*motion_scale+axes.x*lateral[i]
 			if body.active and car.handling:
 				var yaw := atan2(node.basis.z.x,node.basis.z.z)
-				var hit := effects[i].flight.guardrail(course,node.position,yaw,
-					body.mass,body.velocity,body.spin,dt)
+				var hit := effects[i].flight.ground_rail(course,node.position,yaw,
+						body.velocity,body.spin,effects[i].measured_speed,dt)
 				if hit:
 					body.pose.origin -= hit.normal*Contact.SEPARATION
 					body.velocity = hit.velocity

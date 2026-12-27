@@ -90,6 +90,72 @@ func crossing_commands(mirror: bool) -> void:
 	print("Kanada | größte Abweichung beim Seitenverhältnis ",error)
 	check(error<0.00001,"Fahrbahnseite bei allen sechs Befehlen")
 
+	# The landing at step 74 leaves four samples on the previous gate.
+	# Position scoring reads the new road immediately, even during bounce.
+	for tick in range(67,80):
+		field.advance(Field.STEP,drive.level,drive.car,2,false)
+		if tick==74:
+			check(effect.flight.jump<0 and effect.flight.on_rebound(),"Landung nach 74 Schritten")
+		if tick in range(75,79):
+			check(effect.flight.road_slots[0]==108 and effect.flight.road_slots[1]==108,
+					"Kontakt auf dem neuen Abschnitt")
+			check(effect.section==104,"Vier Bodenmessungen bis zum Abschnittswechsel")
+		if tick==78:
+			check(driver.cached_section==104 and absf(driver.side-1.0027197*axis)<0.0001,
+					"Erster Fahrbefehl nach der Landung")
+	check(effect.section==108,"Fünfte Bodenmessung übernimmt das neue Tor")
+	effect.flight.clear()
+	check(effect.flight.steering_slot==drive.level.SurfaceGrid.NO_SLOT,"Rücksetzung löscht das Tor")
+
+# Moosejaw Falls, waterfall bend. The first and fourth cars hit the
+# barrier on the third and sixth steps after landing. The second car
+# is still moving freely despite already passing the edge of the gate.
+func rebound_contacts(mirror: bool) -> void:
+	var rows := [
+		[1,-32.929630,6.461827,160.281953,-37.956347,41.726561,-0.017335,2.397510,0.113480,-0.086589,-0.429557,
+			74,3,-67.845680,-4.958084,201.074154,-3.083977],
+		[2,-32.560572,6.467078,160.492275,-39.935022,39.071019,-0.082444,2.345261,0.097575,-0.093820,-0.090237,
+			75,6,-72.250307,-4.813507,199.734315,0.0],
+		[4,-32.960563,6.462645,159.966005,-37.065107,40.230468,-0.121049,2.397125,0.097826,-0.094643,-0.476121,
+			75,6,-69.035138,-4.875057,201.498575,-3.120949]]
+	var axis := -1.0 if mirror else 1.0
+	for r: Array in rows:
+		var field := Field.new()
+		field.setup(drive.level,drive.fleet,5,false,2)
+		var i: int = r[0]
+		field.order.assign([0,i])
+		for j in range(1,6):
+			field.cars[j].visible = i==j
+		var node := field.cars[i]
+		var effect := field.effects[i]
+		var flight := effect.flight
+		node.position = Vector3(axis*r[1],r[2],r[3])
+		field.progress[i] = field.line.distance_at(field.line.ramp_sector(0),node.position,0)
+		flight.steering_slot = 84
+		field.navigate(i,drive.level)
+		flight.launch(0,node,Vector3(axis*r[4],0,r[5]),r[6],axis*r[7],r[8],axis*r[9],axis*r[10])
+		var hits: Array[float] = []
+		field.rail_sound.connect(func(_at,speed): hits.append(speed))
+		for tick in range(1,r[11]+r[12]+1):
+			field.advance(Field.STEP,drive.level,drive.car,2,false)
+			if tick==r[11]:
+				check(flight.jump<0 and flight.on_rebound(),"Aufsetzen am Wasserfall")
+			if tick<r[11]+r[12]:
+				check(hits.is_empty(),"Kein verfrühter Bandenkontakt")
+		var at := Vector3(axis*r[13],r[14],r[15])
+		var distance := at.distance_to(node.position)
+		print("Wasserfall ",i," | Spiegel ",mirror," | Abstand ",distance," | Drehung ",field.bodies[i].spin)
+		if not mirror:
+			check(distance<0.035 and absf(field.bodies[i].spin-r[16])<0.03,"Windows-Landung und Drehung")
+		# The body is asymmetric. On the reflected road the opposite
+		# corner can reach the same barrier one movement step later.
+		if i==2:
+			check(distance<0.035 and hits.is_empty(),"Freie Weiterfahrt am Rand")
+		else:
+			if mirror and hits.is_empty():
+				field.advance(Field.STEP,drive.level,drive.car,2,false)
+			check(hits.size()==1 and field.bodies[i].spin*axis< -2,"Bande dreht den Wagen ein")
+
 # Moosejaw Falls, slot four. The body turns by almost half a radian
 # while the horizontal velocity stays constant through touchdown.
 func turning_landing(field: Field, mirror: bool) -> void:
@@ -527,6 +593,7 @@ func run() -> void:
 				field.cars[i].hide()
 			if track==0:
 				crossing_commands(mirror)
+				rebound_contacts(mirror)
 				collisions(field)
 				turning_landing(field,mirror)
 				long_jump(field,2,mirror)
