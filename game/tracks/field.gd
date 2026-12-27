@@ -76,6 +76,7 @@ var decision_phase := 0.0
 var decision_slot := 2
 
 var route_random := Weather.Random.new(1)
+var collision_random := Weather.Random.new(1)
 
 class RoutePlan:
 	# Windows +0x64 remembers one choice across junctions and laps.
@@ -1343,7 +1344,7 @@ func react(i: int, kind: int, actor: Moving = null) -> void:
 		var grade := effect.driver.motor.grade if effect.driver else Vector2(-node.rotation.x,-node.rotation.z)
 		if kind==302:
 			hazard_sound.emit(node.position,kind)
-		flight.strike(heading,bodies[i].spin,grade,kind==302)
+		flight.strike(heading,bodies[i].spin,grade,collision_random if kind==302 else null)
 		flight.jump = RivalFlight.CREST
 		flight.height = node.position.y
 		flight.velocity = -axes.z.slide(Vector3.UP).normalized()*speed[i]+axes.x.slide(Vector3.UP)*lateral[i]/motion_scale
