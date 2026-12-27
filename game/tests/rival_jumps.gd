@@ -102,11 +102,92 @@ func start_rival(row: Dictionary, axis: float, section: int, road_index := 0) ->
 # Cape Thor, second opponent. Hold the recorded throttle and steering
 # through the last ten grounded steps, then follow the unsteered fall.
 # Spin is estimated from successive headings, the mirror is synthetic.
+const CAPE_THOR := {slot=2, at=Vector3(-107.254193,8.816873,-175.846112), yaw=2.2526861,
+	v=Vector3(-41.398396,0,11.018346), prior=38.50709, spin=0.16056, lock=1.5/3.5,
+	pull=53.546798, grade=Vector2(-0.0018345,-0.0021083)}
+const CAPE_POINTS := {
+	10:Vector3(-112.776564,8.819977,-173.440437),
+	12:Vector3(-113.886541,8.807308,-172.834068),
+	59:Vector3(-139.323903,3.673290,-158.800097),
+	67:Vector3(-143.207412,2.107326,-156.996776)}
+
+# Run the same descent through the player vehicle and Jolt. Match the
+# recorded driver's grip and engine only for the telemetry comparison.
+func player_takeoff(mirror: bool, hz: int, recorded: bool) -> void:
+	var axis := -1.0 if mirror else 1.0
+	var flip := Vector3(axis,1,1)
+	var id := drive.fleet.opponent(5,2,CAPE_THOR.slot)
+	drive.spawn(3+id)
+	await physics_frame
+	drive.restore()
+	var car := drive.car
+	var row := CAPE_THOR
+	car.reset_at(row.at*flip+Vector3.UP*car.height,0,row.yaw*axis)
+	car.linear_velocity = row.v*flip*Drive.TRAVEL
+	car.angular_velocity.y = row.spin*axis
+	var motor := car.handling
+	# Drive reuses the fleet's motor between spawns.
+	motor.cpu = recorded
+	motor.select_class(2)
+	motor.gear = 2
+	motor.grade = row.grade*Vector2(1,axis)
+	motor.lock_angle = row.lock*axis
+	motor.pull = row.pull
+	car.flight.steering_slot = -84
+	car.flight.next_footprint_kmh = row.prior*3.6
+	car.contacts = 4
+	pedals(1,0,axis)
+	var prior: Vector3 = row.at
+	var worst := 0.0
+	var rollback := 0.0
+	var crash := 0
+	for tick in range(1,hz+1):
+		await physics_frame
+		var point := (car.position-Vector3.UP*car.height)*flip
+		var step := tick*72.0/hz
+		if step>=12 and step<=66:
+			check(drive.jump==0,"Seitlicher Flug zum unteren Weg")
+		if step>60:
+			rollback = maxf(rollback,point.x-prior.x)
+		if recorded:
+			for sample: int in CAPE_POINTS:
+				var fraction := sample*hz/72.0-(tick-1)
+				if fraction>0 and fraction<=1:
+					var at := point if sample==67 else prior.lerp(point,fraction)
+					worst = maxf(worst,at.distance_to(CAPE_POINTS[sample]))
+		prior = point
+		if car.systems.wrecked:
+			crash = tick
+			break
+	pedals(0,0,0)
+	print("Island | Jolt ",hz," Hz | Spiegel ",mirror," | KI-Werte ",recorded,
+			" | Schritt ",crash," | Rücklauf ",rollback," m | Aufprall ",prior,
+			" | Vergleich %f m" % worst if recorded else "")
+	check(crash==ceili(67.0*hz/72),"Aufprall am Ende des 67. Bewegungsschritts")
+	check(rollback<0.001,"Kein Zurückspringen beim Aufprall")
+	if recorded:
+		check(worst<(0.001 if hz==72 else 0.1),"Abstand zur Messfahrt am Vulkan")
+	await physics_frame
+	check(drive.returning!=null,"Rückkehr nach Aufprall")
+	motor.cpu = false
+	motor.select_class(2)
+
+func volcano_runs() -> void:
+	var original := Engine.physics_ticks_per_second
+	for hz: int in [72,120]:
+		Engine.physics_ticks_per_second = hz
+		await process_frame
+		await process_frame
+		for mirror in [false,true]:
+			for recorded in [true,false]:
+				check(drive.choose(5,mirror),"Cape Thor")
+				drive.weather.enabled = false
+				await player_takeoff(mirror,hz,recorded)
+	Engine.physics_ticks_per_second = original
+
 func lateral_takeoff(mirror: bool) -> void:
 	var axis := -1.0 if mirror else 1.0
-	var row := {slot=2, at=Vector3(-107.254193,8.816873,-175.846112), yaw=2.2526861,
-		v=Vector3(-41.398396,0,11.018346), prior=38.50709, spin=0.16056, lock=1.5/3.5,
-		pull=53.546798, grade=Vector2(-0.0018345,-0.0021083)}
+	var row := CAPE_THOR
 	var field := start_rival(row,axis,-84,1)
 	var node := field.cars[2]
 	var effect := field.effects[2]
@@ -117,11 +198,7 @@ func lateral_takeoff(mirror: bool) -> void:
 	field.order.assign([0,2])
 	for i in [1,3,4,5]:
 		field.cars[i].hide()
-	var targets := {
-		10:Vector3(-112.776564,8.819977,-173.440437),
-		12:Vector3(-113.886541,8.807308,-172.834068),
-		59:Vector3(-139.323903,3.673290,-158.800097),
-		67:Vector3(-143.207412,2.107326,-156.996776)}
+	var targets := CAPE_POINTS
 	for tick in range(1,68):
 		field.decision_slot = 0
 		field.advance(Field.STEP,drive.level,drive.car,2,false)
@@ -861,6 +938,7 @@ func run() -> void:
 					for dt in [1.0/120,1.0/30]:
 						await attempt(field,road,j,50.0,dt)
 						await attempt(field,road,j,22.0,dt)
+	await volcano_runs()
 	check(count==88,"Elf Sprünge, beide Richtungen, zwei Tempi und zwei Taktraten")
 	drive.queue_free()
 	await process_frame
