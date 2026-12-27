@@ -35,20 +35,25 @@ func width(text: String) -> int:
 		size += fonts[1][c].size()/15 if fonts[1].has(c) else 5
 	return size
 
-func caption(sheet: PackedByteArray, x: int, y: int, title: String, font: Dictionary) -> void:
+func caption(sheet: PackedByteArray, x: int, y: int, title: String, font: Dictionary, end := 320) -> void:
+	# Fit longer widescreen values inside the original end caps.
+	var start_x := x
+	var width_px := width(title)
+	var fit := minf(1.0,float(end-x)/maxi(1,width_px))
+	var advance := 0
 	for c in title:
 		if not font.has(c):
-			x += 5
+			advance += 5
 			continue
 		var glyph: PackedByteArray = font[c]
 		var w := glyph.size()/15
-		if x+w>320:
-			return
+		x = start_x+roundi(advance*fit)
+		advance += w
+		var drawn := start_x+roundi(advance*fit)-x
 		for j in 15:
 			var start := (j+y)*320+x
-			for i in w:
-				sheet[start+i] = glyph[j*w+i]
-		x += w
+			for i in drawn:
+				sheet[start+i] = glyph[j*w+int((i+0.5)*w/drawn)]
 
 # The joints are stored upside down in menubkg.dat.
 func corner(sheet: PackedByteArray, frame: PackedByteArray, x: int, y: int, offset: int, w := 16, lower: PackedByteArray = PackedByteArray()) -> void:
@@ -104,7 +109,7 @@ func column(x: int, y: int, titles: Array, selected: int, blue: bool, blank := -
 	corner(sheet,frame,right[-1],y+19*titles.size(),0x390)
 	for i in titles.size():
 		if i!=blank:
-			caption(sheet,left[i],y+12+i*19,titles[i],fonts[2*int(blue)+int(i==selected or selected<0)])
+			caption(sheet,left[i],y+12+i*19,titles[i],fonts[2*int(blue)+int(i==selected or selected<0)],right[i])
 	sheet.resize(64000)
 	return sheet
 

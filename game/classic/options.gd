@@ -2,11 +2,10 @@ extends RefCounted
 ## Each column is rebuilt only on input. The movie continues independently.
 const Preferences = preload("preferences.gd")
 enum {LIST, GAME, GRAPHICS, SOUND, PLAYER, KEYS, CONFIRM, CALIBRATE}
-const COUNTS := [7,3,6,3,7,8,2,1]
+const COUNTS := [7,4,6,3,7,8,2,1]
 const LEFT := [37,24,21,28,33,22,140]
 const RIGHT := [0,180,196,192,180,188,0]
 const TOP := [52,60,60,60,52,14,103]
-const LAPS := Rect2(360,517,560,54)
 var menu
 var prefs: Preferences
 var race
@@ -62,13 +61,17 @@ func key_name(index: int) -> String:
 		return String.chr(key)
 	return OS.get_keycode_string(key as Key).to_upper().left(8)
 
+func titles() -> Array:
+	var names: Array = prefs.art.words[section]
+	return names+["RUNDEN"] if section==GAME else names
+
 func labels() -> Array:
 	var words := prefs.art.words
 	var v := prefs.values
 	var on: Array = words[9]
 	match section:
-		GAME: return [words[8][race.skill],on[int(race.show_ghost)],on[int(race.obstacles)]]
-		GRAPHICS: return [words[10][v.resolution],words[11][v.size],on[v.mipmap],on[v.perspective],on[v.marks],on[v.smoke]]
+		GAME: return [words[8][race.skill],on[int(race.show_ghost)],on[int(race.obstacles)],str(race.laps)]
+		GRAPHICS: return [prefs.resolution_label(),words[11][v.size],on[v.mipmap],on[v.perspective],on[v.marks],on[v.smoke]]
 		SOUND: return [on[v.cd],str(v.volume),str(v.track) if v.track>0 else words[12][-v.track]]
 		PLAYER:
 			var id := str(owner)
@@ -87,7 +90,7 @@ func layer() -> PackedByteArray:
 		return art.column(0,58,art.words[15+hardware],-1,true)
 	if conflict:
 		return art.column(83,78,[art.words[7][2]],0,false)
-	var left := art.column(LEFT[section],TOP[section],art.words[section],menu.row,false)
+	var left := art.column(LEFT[section],TOP[section],titles(),menu.row,false)
 	var right := PackedByteArray()
 	if section==CONFIRM:
 		var question: String = art.words[7][selection-5]
@@ -129,11 +132,7 @@ func paint(zoom: float) -> void:
 	if section!=KEYS:
 		menu.plate(menu.images.front,Vector2.ZERO,Rect2(0,0,320,60))
 	menu.draw_texture_rect(texture,menu.SCREEN,false)
-	if section==GAME:
-		menu.draw_rect(LAPS,Color("08080aca"))
-		menu.draw_string(ThemeDB.fallback_font,LAPS.position+Vector2(0,35),
-			"‹    Runden    %d    ›       Bild ↑ / ↓" % race.laps,HORIZONTAL_ALIGNMENT_CENTER,LAPS.size.x,21,menu.GOLD)
-	elif section==CALIBRATE or section==SOUND:
+	if section==CALIBRATE or section==SOUND:
 		var hint := "CD-Auswahl gespeichert · Keine CD-Wiedergabe"
 		if section==CALIBRATE:
 			hint = "Gerät zentrieren und Enter drücken" if Input.get_connected_joypads().size()>owner else "Kein Gerät erkannt · Esc zurück"
@@ -143,11 +142,12 @@ func paint(zoom: float) -> void:
 	if section==CALIBRATE or editing:
 		return
 	var values := labels()
+	var names := titles()
 	for i in COUNTS[section]:
 		var x: int = LEFT[section]
-		var w := prefs.art.width(prefs.art.words[section][i])
+		var w := prefs.art.width(names[i])
 		if i<values.size():
-			w = RIGHT[section]-x+prefs.art.width(values[i])
+			w = RIGHT[section]-x+mini(304-RIGHT[section],prefs.art.width(values[i]))
 		menu.boxes.append(Rect2(menu.SCREEN.position+Vector2(x-13,TOP[section]+8+19*i)*zoom,Vector2(w+29,19)*zoom))
 
 func adjust(step: int) -> void:
@@ -159,9 +159,10 @@ func adjust(step: int) -> void:
 				0: race.skill = posmod(race.skill+step,race.unlock+1)
 				1: v.ghost = 1-v.ghost
 				2: v.hazards = 1-v.hazards
+				3: race.laps = 1+posmod(race.laps-1+step,9)
 		GRAPHICS:
 			var key: String = ["resolution","size","mipmap","perspective","marks","smoke"][row]
-			v[key] = posmod(v[key]+step,[3,4,2,2,2,2][row])
+			v[key] = posmod(v[key]+step,[Preferences.resolution_count(),4,2,2,2,2][row])
 		SOUND:
 			match row:
 				0: v.cd = 1-v.cd
@@ -262,8 +263,4 @@ func handle(code: Key, event: InputEvent) -> void:
 	elif code in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:
 		menu.sound("0_sel")
 		activate()
-	elif section==GAME and code in [KEY_PAGEUP,KEY_PAGEDOWN]:
-		race.laps = 1+posmod(race.laps-1+(1 if code==KEY_PAGEUP else -1),9)
-		prefs.save(race)
-		menu.sound("1_flip")
 	menu.queue_redraw()

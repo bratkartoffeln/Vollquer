@@ -194,6 +194,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.106 · Ton auf der Ziellinie und Rückprall am Gefälle](reports/0.0.106/README.md) schließt die Tonlücke zwischen Zieleinfahrt und Frontkamera. Der Fahrversuch mit dem Coop prüft jetzt auch die beiden Rückpralle eines Gegners am Gefälle in Brasilien.
 
+[0.0.107 · Rundenzahl und höhere Auflösungen](reports/0.0.107/README.md) integriert die vierte Spieloption in die vorhandenen Menüspalten. Die neuen Auflösungen und die Wirkung der vier Grafikschalter wurden im Renderer geprüft.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
