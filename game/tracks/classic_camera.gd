@@ -50,6 +50,7 @@ func scenery(enabled: bool) -> void:
 # barrier. For display only, blend road slopes using the signed distance
 # to each of their edges. Never sample the pitch of a guardrail.
 const RADIUS := 2.6 # Blend over roughly half a bus length.
+const MAX_SLOPE_CHANGE := 0.1
 var edges := PackedVector3Array()
 var planes := PackedVector3Array()
 var limits := PackedVector4Array()
@@ -69,13 +70,39 @@ func _index_plane(road: PackedVector3Array, j: int) -> void:
 		var inward := Vector2(side.z,-side.x).normalized()*signf(normal.y)
 		edges[j+i] = Vector3(inward.x,inward.y,-inward.dot(Vector2(p.x,p.z)))
 
-func alignment(level: Level, center: Vector3, axes: Basis, lift := 0.0) -> Transform3D:
+# A hollow can sit entirely below both axles. Find the road at each
+# visible tread, avoiding the other deck of a crossing. Use the same
+# triangle index as the centre probe, also outside the physics step.
+func _tread_rise(level: Level, deck: int, center: Vector3, foot: Vector3) -> float:
+	var point := Vector3(center.x+foot.x,center.z+foot.z,1)
+	var key := Vector2i(floori(point.x/CELL),floori(point.y/CELL))
+	var best := INF
+	if not cells.has(key):
+		return 0.0
+	for i: int in cells[key]:
+		var j := i*3
+		if edges[j]==Vector3.ZERO or edges[j].dot(point)<-0.001 \
+				or edges[j+1].dot(point)<-0.001 or edges[j+2].dot(point)<-0.001:
+			continue
+		if deck==1 and level.surfaces[i]/10==2 or deck==2 and level.surfaces[i]/10==1:
+			continue
+		var delta := (planes[i].dot(point)-center.y)*UNIT/MAP_Y-foot.y
+		if absf(delta)<absf(best):
+			best = delta
+	if not is_finite(best):
+		return 0.0
+	# A large step under just one wheel can be the side of another road.
+	return maxf(0,best)*(1.0-smoothstep(LIFTOFF,2*LIFTOFF,best))
+
+func alignment(level: Level, center: Vector3, axes: Basis, lift := 0.0,
+		treads := PackedVector3Array()) -> Transform3D:
 	if not level.surface_grid or axes.y.y<0.45 or edges.size()!=level.road.size():
 		return Transform3D.IDENTITY
 	# The four-probe mean falls away before the visible lip. Fade its
 	# extra clearance there. While the rear axle is still passing over
 	# the edge, ease out the remaining mesh correction at the lip height.
 	var support := 1.0
+	var axle_weight := 1.0
 	for edge in ramp_edges:
 		var inward := Vector3(edges[edge].x,0,edges[edge].y)
 		var a := level.road[edge]
@@ -88,7 +115,8 @@ func alignment(level: Level, center: Vector3, axes: Basis, lift := 0.0) -> Trans
 		var t := (at-a).dot(span)/span.length_squared()
 		if t<0 or t>1 or absf(center.y-lerpf(a.y,b.y,t))>35*MAP_Y:
 			continue
-		lift *= smoothstep(0,RADIUS,distance)
+		axle_weight = smoothstep(0,RADIUS,distance)
+		lift *= axle_weight
 		if distance<0:
 			center = at
 			support = smoothstep(-RADIUS,0,distance)
@@ -162,7 +190,37 @@ func alignment(level: Level, center: Vector3, axes: Basis, lift := 0.0) -> Trans
 	var amount := 1.0-smoothstep(0.0,LIFTOFF,clearance)
 	var inverse := axes.transposed()
 	var rise := (clearance-gap)*UNIT/MAP_Y
-	return Transform3D(inverse*axes.slerp(target,amount*support),inverse.y*rise*support)
+	var wheels := axes.slerp(target,amount*support)
+	if treads.size()>=4 and axle_weight>0 and treads[2].z>treads[0].z:
+		# Resolve only penetration. Never draw the wheels back down
+		# during a hop or move them independently of the wheel arches.
+		var front := 0.0
+		var pitch := MAX_SLOPE_CHANGE
+		var extra := 0.0
+		axle_weight *= 1.0-smoothstep(0.8*LIFTOFF,LIFTOFF,clearance)
+		var offset := Vector3.UP*(rise-lift*UNIT/MAP_Y)
+		for i in treads.size():
+			var foot := wheels*treads[i]+offset
+			var height := _tread_rise(level,deck,center,foot)*axle_weight
+			if i<2:
+				front = maxf(front,height)
+			else:
+				# Pivot about the front axle until every rear tyre clears.
+				var span := treads[i].z-treads[0].z
+				if span<=0:
+					continue
+				pitch = minf(pitch,(front-height)/span)
+				extra = maxf(extra,height-front-MAX_SLOPE_CHANGE*span)
+		pitch = maxf(-MAX_SLOPE_CHANGE,pitch)
+		var correction := front+extra+pitch*treads[0].z
+		wheels *= Basis(Vector3.RIGHT,atan(pitch*wheels.y.y))
+		# Pitch changes the X/Z under the tread, especially on the truck's
+		# last axle. Check the actual contact points after a large rotation.
+		if absf(pitch)>0.01 and axle_weight==1.0:
+			for point_local in treads:
+				correction = maxf(correction,_tread_rise(level,deck,center,wheels*point_local+offset))
+		rise += correction
+	return Transform3D(inverse*wheels,inverse.y*rise*support)
 
 # 0x43d65f/0x43d6b1 use the delayed angles for the shell. The hubs
 # at 0x43da24/0x43da70 follow the current road. Limit their relative
@@ -186,7 +244,7 @@ func vehicle(node: Node3D, center := Vector3.INF, level: Level = null, grade := 
 	var delta := pose.basis.inverse()*(terrain*center-pose.origin)
 	var adjustment := Transform3D.IDENTITY
 	if level and terrain.basis.y.y>1 and node.get_child(0).scale.y>0.5:
-		adjustment = alignment(level,center,pose.basis,lift)
+		adjustment = alignment(level,center,pose.basis,lift,node.get_meta("tread_points",PackedVector3Array()))
 	var shell := node.get_child(0)
 	var tilt := shell_rotation(pose.basis*adjustment.basis,grade)
 	for part: Node3D in node.get_children():

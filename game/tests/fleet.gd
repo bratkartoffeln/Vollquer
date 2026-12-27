@@ -42,7 +42,7 @@ func mounts(drive: Drive, model: int) -> void:
 	# Measure the rigid assembly in its own frame, independent of the
 	# projected slope. The absolute contact height is tested separately.
 	var center := car.position-Vector3.UP*car.height
-	var pose := drive.camera.alignment(drive.level,center,car.basis)
+	var pose := drive.camera.alignment(drive.level,center,car.basis,0,fleet.tread_points(model))
 	pose.origin += (pose.basis.y-car.basis.transposed().y)*car.height
 	var undo := pose.affine_inverse()
 	for part in 5:
@@ -77,6 +77,44 @@ func mounts(drive: Drive, model: int) -> void:
 	check(combined.is_equal_approx(drive.footprint),"Außenmaße "+Fleet.NAMES[model])
 	rival.free()
 	ghost.free()
+
+# Canadian road hollows and the start of a short hop. Measure the actual
+# meshes, including both halves of each of Smoke's tandem assemblies.
+func hollows(drive: Drive) -> void:
+	var space := drive.get_world_3d().direct_space_state
+	for row in [
+		[5,Vector3(25.23911,-1.679406,-105.1174),Vector3(0.158243,-0.258196,-0.039026),0.0],
+		[8,Vector3(27.51209,-1.945549,-104.3266),Vector3(0.14866,-0.11014,-0.019302),0.0],
+		[9,Vector3(13.9298,2.096267,-186.1237),Vector3(-0.189459,1.656224,-0.055184),0.0],
+		[5,Vector3(-188.5635,0.807104,-190.1477),Vector3(0.145598,1.55871,-0.006795),0.02271621]]:
+		var slot: int = row[0]
+		drive.spawn(slot+3)
+		var car := drive.car
+		car.position = row[1]
+		car.rotation = row[2]
+		car.flight.hill_ground = car.position.y-car.height
+		car.flight.hill_y = car.flight.hill_ground+row[3]
+		var original := car.transform
+		drive._seat_model()
+		check(original==car.transform,"Radaufstand verändert die Fahrzeugphysik")
+		var wheels := []
+		for rim in car.rims:
+			if rim is MeshInstance3D:
+				wheels.append(rim)
+			else:
+				wheels.append_array(rim.get_children())
+		check(wheels.size()==(6 if slot==8 else 4),"Anzahl sichtbarer Reifen")
+		var low := INF
+		for wheel: MeshInstance3D in wheels:
+			var foot := wheel.global_transform*(Vector3.UP*wheel.mesh.get_aabb().position.y)
+			var ray := PhysicsRayQueryParameters3D.create(foot+Vector3.UP*2,foot-Vector3.UP*2,1)
+			var hit := space.intersect_ray(ray)
+			check(not hit.is_empty(),"Straße unter "+Fleet.NAMES[slot])
+			if hit:
+				var road: float = car.flight.hill_ground+(hit.position.y-car.flight.hill_ground)*0.045/Drive.UNIT
+				low = minf(low,foot.y-road)
+		print(Fleet.NAMES[slot]," | Kanada | Kleinster Radabstand ",low)
+		check(absf(low-row[3]*0.045/Drive.UNIT)<0.02,"Radabstand in der Senke "+Fleet.NAMES[slot])
 
 # Compare the visible tread against a separate ray through the road
 # mesh, including a steep descent immediately before touchdown.
@@ -224,7 +262,9 @@ func run() -> void:
 					approach = absf(car.classic_speed())*3.6
 			speeds.append(roundi(absf(car.classic_speed())*3.6))
 			drive._seat_model()
-			var tyres := drive.camera.alignment(drive.level,car.position-Vector3.UP*car.height,car.basis).basis
+			var lift := car.flight.ride_lift(car.handling.road_phase)
+			var tyres := drive.camera.alignment(drive.level,car.position-Vector3.UP*car.height,
+					car.basis,lift,drive.fleet.tread_points(idx)).basis
 			peak = maxf(peak,tyres.y.angle_to(car.shell.basis.y))
 			for axle_id in car.rims.size():
 				var wheel := car.wheels[axle_id]
@@ -271,6 +311,7 @@ func run() -> void:
 	check(drive.model == 3+Fleet.ORDER[-1],"Rückwärts wählen")
 	press(drive,KEY_F1)
 	check(drive.model == 0,"Vollquer-Wagen")
+	hollows(drive)
 	await landing_treads(drive)
 	drive.queue_free()
 	await process_frame

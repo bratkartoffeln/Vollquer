@@ -282,6 +282,7 @@ func release_grid(car: Car, skill: int) -> void:
 
 static func vehicle(fleet: Fleet, slot: int, ghost := false) -> Node3D:
 	var node := Node3D.new()
+	node.set_meta("tread_points",fleet.tread_points(slot))
 	node.set_meta("hub_height",Fleet.HUB_HEIGHT+fleet.visual_lift(slot*5) if fleet.physical else fleet.spec(slot).radius)
 	for j in 5:
 		var part := fleet.part(slot*5+j)

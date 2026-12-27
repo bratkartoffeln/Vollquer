@@ -401,8 +401,8 @@ func _mesh(vertices: PackedVector3Array, uv: PackedVector2Array) -> ArrayMesh:
 
 # Each of Smoke's rear wheel groups contains two tyres. Split their meshes
 # at the gap and keep both hubs on a shared suspension.
-func tandem(i: int) -> Node3D:
-	var pivot := Node3D.new()
+func _tandem_parts(i: int) -> Array[Dictionary]:
+	var parts: Array[Dictionary] = []
 	var arrays := meshes[i].surface_get_arrays(0)
 	var xyz: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var coords: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
@@ -422,10 +422,16 @@ func tandem(i: int) -> Node3D:
 		var axle := bounds.get_center().z
 		for j in vertices.size():
 			vertices[j].z -= axle
+		parts.append({vertices=vertices,uv=uv,axle=axle})
+	return parts
+
+func tandem(i: int) -> Node3D:
+	var pivot := Node3D.new()
+	for part in _tandem_parts(i):
 		var tyre := MeshInstance3D.new()
-		tyre.mesh = _mesh(vertices,uv)
+		tyre.mesh = _mesh(part.vertices,part.uv)
 		tyre.material_override = material if paints.is_empty() else paints[i]
-		tyre.position.z = axle
+		tyre.position.z = part.axle
 		pivot.add_child(tyre)
 	return pivot
 
@@ -434,6 +440,21 @@ func tandem(i: int) -> Node3D:
 func tread(i: int) -> Vector2:
 	var bounds := meshes[i].get_aabb()
 	return Vector2(bounds.get_center().x,bounds.size.x*0.5)
+
+# Contact points of the visible tyres in the vehicle's local frame.
+# Smoke has two rear tyres on each side in a single mesh.
+func tread_points(slot: int) -> PackedVector3Array:
+	var points := PackedVector3Array()
+	if not physical:
+		return points
+	for i in range(5*slot+1,5*slot+5):
+		var foot := mount(i).slide(Vector3.UP)
+		if slot==8 and i%5>=3:
+			for part in _tandem_parts(i):
+				points.append(foot+Vector3.BACK*part.axle)
+		else:
+			points.append(foot)
+	return points
 
 func part(i: int) -> MeshInstance3D:
 	var mesh := MeshInstance3D.new()
@@ -446,6 +467,7 @@ func part(i: int) -> MeshInstance3D:
 
 func body(car: Car, i: int) -> void:
 	var n := i*5
+	car.set_meta("tread_points",tread_points(i))
 	car.shell = part(n)
 	car.add_child(car.shell)
 	car.shell.position = visual_mount(n)-Vector3.UP*car.height

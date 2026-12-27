@@ -211,7 +211,7 @@ func ramp_exit(mirror: bool) -> void:
 		var fraction := tick/16.0
 		var center := before.lerp(after,fraction)
 		var lift := lerpf(0.147908,0.206810,fraction)
-		var correction := camera.alignment(drive.level,center,Basis.IDENTITY,lift)
+		var correction := camera.alignment(drive.level,center,Basis.IDENTITY,lift,drive.fleet.tread_points(9))
 		var y := center.y*Chase.UNIT/Chase.MAP_Y+correction.origin.y
 		check(y>=prior-0.01,"Gleichmäßiger Übergang an der Schanzenkante")
 		prior = y
