@@ -29,6 +29,9 @@ func _init(index: int) -> void:
 			group([169],[Rect2i(28,18,9,9)])
 			group([170],[Rect2i(29,6,9,10)])
 		2:
+			# FISH hut. Keep the painted sash bars and wooden lower door dark.
+			group([28],[Rect2i(7,15,6,29),Rect2i(21,17,7,16),Rect2i(35,15,6,29),Rect2i(51,15,6,29)])
+			group([29],[Rect2i(8,15,6,29),Rect2i(21,15,7,29),Rect2i(40,20,10,18)])
 			group([67,80],[Rect2i(5,15,10,29),Rect2i(34,15,10,29),Rect2i(51,15,8,29)])
 			group([84,95],[Rect2i(10,21,14,21),Rect2i(40,21,14,21)])
 			group([85,108],[Rect2i(10,1,13,16),Rect2i(40,1,13,16),Rect2i(26,39,19,11)])
@@ -73,6 +76,10 @@ func _glass(id: int, p: Vector2i, pixel: Color) -> bool:
 				return pixel.b8>40 and pixel.r8-pixel.b8<55
 			return value<192
 		2:
+			if id in [28,29]:
+				if (id==28 and p.x>=21 and p.x<28) or (id==29 and p.x>=40):
+					return pixel.r8<55
+				return p.y not in [23,24,34,35] and p.x!=10 and p.x!=37 and p.x!=24
 			if id in [68,76,77,78,79,110,111,112,115,118,122,123,124,125]:
 				return value>150 and value<620
 			return value<195

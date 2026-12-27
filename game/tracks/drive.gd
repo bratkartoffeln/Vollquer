@@ -234,6 +234,8 @@ func choose(i: int, mirror := false) -> bool:
 		rear_lights.night = night_course(i)
 		level.paint.set_shader_parameter("tokyo",Level.FILES[i]=="japan")
 		level.paint.set_shader_parameter("night",rear_lights.night)
+		if Level.FILES[i]=="carib":
+			level.paint.set_shader_parameter("island_wind",true)
 	level.course_index = i
 	level.original_return_heading = fleet.rules==null or fleet.rules.original_return_heading
 	level.setup_surfaces(i)
@@ -1668,6 +1670,8 @@ func _process(dt: float) -> void:
 				level.show_footprint(pose.origin-Vector3.UP*car.height,atan2(pose.basis.z.x,pose.basis.z.z),
 						car.flight.corners,kmh if is_finite(kmh) else 0.0)
 		level.paint.set_shader_parameter("elevation",Vector2(view.basis.y.y,view.origin.y))
+		if rear_lights and Level.FILES[level.course_index]=="carib":
+			level.paint.set_shader_parameter("wind_time",level.clock+preload("island_wind.gd").phase)
 		if alpine_fog:
 			alpine_fog.project(camera,view,level.clock,overview)
 		weather.transform = view

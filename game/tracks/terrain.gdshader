@@ -58,10 +58,43 @@ float incidence(vec3 normal, vec3 from_light) {
 #include "windows.gdshaderinc"
 #include "night_effects.gdshaderinc"
 
+uniform bool island_wind = false;
+uniform float wind_time;
+
+// Wind moves across the island. Neighbouring palm crowns feel the same
+// gust, while smaller ripples follow the individual leaves and fabrics.
+float wind_noise(float tick) {
+	return fract(sin(mod(tick,4096.0)*12.9898)*4375.5453);
+}
+
+vec3 wind_offset(vec3 p, vec4 weights) {
+	float t = wind_time;
+	float wave = dot(p.xz,vec2(0.074,0.049));
+	float tick = 0.65*t-wave*0.4;
+	float surge = mix(wind_noise(floor(tick)),wind_noise(floor(tick)+1.0),smoothstep(0.0,1.0,fract(tick)));
+	float gust = 0.35+0.47*surge+0.18*sin(1.31*t-wave);
+	float angle = 0.5*sin(0.43*t-wave*0.3)+0.6;
+	vec2 drift = vec2(cos(angle),sin(angle));
+	if (weights.a<0.25) {
+		float bend = weights.r*gust*(0.62+0.19*sin(t*2.7-wave));
+		float flutter = weights.g*weights.g*gust*sin(t*4.8-dot(p.xz,vec2(0.73,0.42)));
+		return vec3(drift.x*bend,0.46*flutter,drift.y*bend);
+	}
+	float free_edge = weights.r;
+	vec2 normal = weights.gb*2.0-1.0;
+	float phase = t*5.2-wave*4.0-6.5*free_edge+dot(p.xz,vec2(0.75,0.53));
+	float ripple = 0.48*sin(phase)+0.17*sin(phase*1.63+wave);
+	float bend = free_edge*(0.35+0.65*gust)*(0.35*dot(drift,normal)+ripple);
+	return vec3(normal.x*bend,0.13*free_edge*abs(ripple),normal.y*bend);
+}
+
 void vertex() {
 	map_y = VERTEX.y;
 	if (!vehicle) {
 		VERTEX.y = projected_height(VERTEX.y, MODEL_MATRIX, elevation);
+		if (island_wind && !overview && COLOR.a<0.75) {
+			VERTEX += wind_offset(VERTEX,COLOR);
+		}
 	}
 	world = VERTEX;
 	solid_black = UV2.x > 1.5 ? 1.0 : 0.0;
