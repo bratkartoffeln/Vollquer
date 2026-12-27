@@ -4,7 +4,80 @@ extends "res://tests/course.gd"
 ## the bus through a wall. Real crest flights must keep road barriers.
 const Drive = preload("../tracks/drive.gd")
 const Fleet = preload("../tracks/fleet.gd")
+const Field = preload("../tracks/field.gd")
 var drive: Drive
+
+# School Bus before the Canadian waterfall, still on ordinary road.
+# Heading, grade, engine velocity and one measured 72 Hz displacement.
+func slope() -> void:
+	var yaw := 1.5*PI-2.0995869
+	var grade := Vector2(-0.283409764,0.104445492)
+	var velocity := Vector3(-14.059773864,0,24.062767928)
+	var scale := Drive.Flight.projection(Vector3.FORWARD.rotated(Vector3.UP,yaw),grade)
+	var measured := Vector3(-0.186040475,0,0.313074453)
+	check((velocity*scale*Drive.TRAVEL*Drive.STEP).distance_to(measured)<0.000001,"Weg auf der Steigung")
+
+	drive.spawn(8)
+	await physics_frame
+	drive.restore()
+	var car := drive.car
+	var point := Vector3(25.272208,0,94.81604)
+	var ray := PhysicsRayQueryParameters3D.create(point+Vector3.UP*15,point-Vector3.UP*8,1)
+	var hit := drive.get_world_3d().direct_space_state.intersect_ray(ray)
+	check(not hit.is_empty(),"Straße vor dem Wasserfall")
+	if hit.is_empty():
+		return
+	drive.place_on_road(hit.position,hit.normal,yaw,velocity.length())
+	car.linear_velocity = velocity*Drive.TRAVEL
+	car.handling.grade = grade
+	car.handling.select_class(0)
+	car.angular_velocity.y = 0.1477073
+	# Estimate the initial steering angle from the recorded spin.
+	car.handling.lock_angle = -car.angular_velocity.y*car.handling.steering_length/27.8730041
+	car.handling.pending_angle = car.handling.lock_angle
+	car.handling.gear = 1
+	car.handling.pull = 0.3805958
+	pedals(1,0,0)
+	var worst := 0.0
+	for tick in 20:
+		var prior := car.position
+		await physics_frame
+		check(car.contacts==4 and car.flight.ramp<0,"Steigung ohne Schanze")
+		var forward := -car.basis.z.slide(Vector3.UP).normalized()
+		var delta := (car.position-prior).slide(Vector3.UP)
+		var flat := car.linear_velocity.slide(Vector3.UP)/Engine.physics_ticks_per_second
+		var expected := flat*Drive.Flight.projection(forward,car.handling.grade)
+		worst = maxf(worst,delta.distance_to(expected))
+		check(delta.distance_to(flat)>0.005,"Steigung verkürzt die Strecke")
+		# Six and twelve Windows steps coincide with 10 and 20 Jolt ticks.
+		if tick==9 or tick==19:
+			var target := Vector2(24.1658648,96.6930387) if tick==9 else Vector2(23.0826772,98.549467)
+			var error := Vector2(car.position.x,car.position.z).distance_to(target)
+			print("Schulbus | Schritt ",tick+1," | Abstand zur Messfahrt ",error," m")
+			check(error<0.03,"Anfahrt vor dem Wasserfall")
+	pedals(0,0,0)
+	print("Spieler | Steigung | größte Wegabweichung ",worst," m")
+	check(worst<0.00002,"Motortempo nach der Wegprojektion")
+
+	# Isolate one driven rival on the straight with the same slope input.
+	var field := Field.new()
+	field.setup(drive.level,drive.fleet,5,false,2)
+	var effect := field.effects[1]
+	var node := field.cars[1]
+	var before := node.position
+	effect.driver.motor.grade = grade
+	field.speed[1] = 28
+	field._drive(1,Field.STEP,false,drive.level,car,2)
+	var axes := field._road_pose(1).basis
+	var facing := -node.basis.z.slide(Vector3.UP).normalized()
+	var along := -axes.z.slide(Vector3.UP).normalized()
+	var v := along*field.speed[1]+axes.x*field.lateral[1]/field.motion_scale
+	var path := (node.position-before).slide(Vector3.UP)
+	var plain := v.slide(Vector3.UP)*field.motion_scale*Field.STEP
+	var projected := plain*Drive.Flight.projection(facing,grade)
+	check(path.distance_to(plain)>0.001 and path.distance_to(projected)<0.00002,
+			"Weg des Gegners auf der Steigung")
+
 
 func trial(slot: int, distance: float, turbo: bool) -> void:
 	drive.safe = 0
@@ -80,5 +153,6 @@ func run() -> void:
 	for slot in Fleet.ORDER:
 		await trial(slot,drive.free_line.length if slot==5 else 235,false)
 	await trial(5,235,true)
+	await slope()
 	print("Kuppen | Fehler ",failures)
 	quit(1 if failures else 0)

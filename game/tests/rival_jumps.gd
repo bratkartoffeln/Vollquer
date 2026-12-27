@@ -139,14 +139,15 @@ func player_jump(model: int, from: Vector3, flight: Flight, landing := Vector3.I
 	drive.takeoff = from+Vector3.UP*car.height
 	car.reset_at(drive.takeoff)
 	car.freeze = true
-	drive.jump = 0
-	drive.upper_deck = true
+	var crest := flight.jump==Flight.CREST
+	drive.jump = flight.jump
+	drive.upper_deck = not crest
 	drive.elapsed_time = 0
 	drive.flight_hits = 0
 	drive.flight_path = Vector3.ZERO
 	drive.drop = flight.drop
 	drive.flight_velocity = flight.velocity
-	car.flight.start(flight.yaw,flight.spin,flight.pitch,flight.bank)
+	car.flight.start(flight.yaw,flight.spin,flight.pitch,flight.bank,crest)
 	for tick in 240:
 		drive._fly(1.0/120)
 		if drive.jump<0:
@@ -155,12 +156,34 @@ func player_jump(model: int, from: Vector3, flight: Flight, landing := Vector3.I
 		var delta := (car.position-Vector3.UP*car.height).distance_to(landing)
 		print("Spielersprung Modell ",model," | ",drive.flight_hits," Kontakte | Abstand ",delta)
 		check(delta<2 and drive.flight_hits>0,"Landepunkt nach Flugkontakt mit 120 Hz")
-	check(car.systems.landings==1 and car.systems.wreck_reason.is_empty(),"Spieler landet")
+	check(drive.jump<0 and not car.freeze and car.systems.landings==int(not crest)
+			and car.systems.wreck_reason.is_empty(),"Spieler landet")
 	var point := car.position-Vector3.UP*car.height/car.basis.y.y
 	drive.spawn(previous)
 	drive.car.hide()
 	drive.car.freeze = true
 	return point
+
+# Godot rival_clock, Brazil, seed 2604. The road rises through the
+# free arc before the car reaches its apex. Waiting for descent missed it.
+func uphill(field: Field, mirror: bool) -> void:
+	var axis := -1.0 if mirror else 1.0
+	var node := field.cars[3]
+	var flight := field.effects[3].flight
+	node.position = Vector3(143.4896*axis,-16.04082,-86.3592)
+	flight.launch(Flight.CREST,node,Vector3(-3.161693*axis,0,74.78111),-3.844998,
+			3.099339*axis,0.295002,-0.003923*axis)
+	var player := player_jump(field.models[3],node.position,flight)
+	var outcome := flight.fly(drive.level,node,0.5)
+	print("Brasilien | Gegensteigung | Schritt ",flight.elapsed/Flight.STEP," | Abstand ",player.distance_to(node.position))
+	check(outcome==Flight.LANDED and flight.drop+Flight.GRAVITY*flight.elapsed/Flight.STEP<0,"Aufsetzen vor dem Scheitel")
+	check(absf(flight.elapsed/Flight.STEP-15)<0.001 and node.position.distance_to(player)<0.001,"Bodenkontakt am Gegenhang")
+	check(flight.uphill_contact(node.position.y-0.01,flight.elapsed),"Kontakt auf durchgehender Straße")
+	flight.codes[0] = 10
+	check(not flight.uphill_contact(node.position.y-0.01,flight.elapsed),"Kein Anheben auf eine Brücke")
+	flight.codes[0] = -1
+	check(not flight.uphill_contact(node.position.y-0.01,flight.elapsed),"Kein Anheben an einer offenen Kante")
+	flight.clear()
 
 # Godot rival_clock, Brazil, seed 2604. All five flights used to end
 # one to four steps early, eight metres below the far ramp marker.
@@ -474,6 +497,7 @@ func run() -> void:
 			if track==3:
 				downhill(mirror)
 				fast_downhill(field,mirror)
+				uphill(field,mirror)
 			for road in field.line.roads:
 				for j in road.ramps:
 					for dt in [1.0/120,1.0/30]:

@@ -19,6 +19,9 @@ var rear_contacts := PackedVector3Array()
 var road_slots := PackedInt32Array()
 var grid: Level.SurfaceGrid
 var reflected := false
+var previous_road := Vector3.INF
+var previous_heading := 0.0
+var previous_forward := 0.0
 var upper := false
 var rail_contact := false
 var rail_upper := false
@@ -136,6 +139,7 @@ func configure(box: AABB, level: Level = null) -> void:
 		Vector3(box.end.x,0,box.position.z)*1.1,Vector3(box.position.x,0,box.position.z)*1.1])
 
 func reset() -> void:
+	previous_road = Vector3.INF
 	rear_contacts.clear()
 	road_slots.clear()
 	somersault = false
@@ -210,21 +214,34 @@ func measure(at: Vector3, heading: float, scale: float, track_rear := false, sup
 # Grounded cars share the flight probes, including the half-size pass.
 # Keep the approach's deck flag separate from these tyre samples.
 func tyres(motor: Handling, road: Vector3, heading: float, speed: float, dt: float) -> void:
+	# A 120 Hz physics tick may straddle a 72 Hz sample. Evaluate the
+	# footprint at that boundary, including the speed-dependent baseline.
 	if motor.road_phase>=1-1e-8:
 		motor.road_phase = maxf(0,motor.road_phase-floorf(motor.road_phase+1e-8))
-		var deck := upper
-		var kmh := absf(speed)*3.6
-		var scale := 1+kmh/220
-		var compact := measure(road+Vector3.UP*(5*UNIT),heading,scale,true)
-		upper = deck
-		motor.read_road(codes)
-		# A barrier or a road on another level must not tilt the car.
-		var heights := elevations.duplicate()
-		for i in 4:
-			if codes[i]<0 or codes[i]>=80 or absf(heights[i]-road.y)>height_range(kmh):
-				heights[i] = road.y
-		motor.grade = angles(heights,scale*0.5 if compact else scale,compact,motor.grade)
+		if motor.road_phase>0 and previous_road.is_finite() and dt>0:
+			var late := clampf(motor.road_phase*STEP/dt,0,1)
+			_read_tyres(motor,road.lerp(previous_road,late),lerp_angle(heading,previous_heading,late),
+					lerpf(speed,previous_forward,late))
+		else:
+			_read_tyres(motor,road,heading,speed)
+	previous_road = road
+	previous_heading = heading
+	previous_forward = speed
 	motor.road_phase += dt/STEP
+
+func _read_tyres(motor: Handling, road: Vector3, heading: float, speed: float) -> void:
+	var deck := upper
+	var kmh := absf(speed)*3.6
+	var scale := 1+kmh/220
+	var compact := measure(road+Vector3.UP*(5*UNIT),heading,scale,true)
+	upper = deck
+	motor.read_road(codes)
+	# A barrier or a road on another level must not tilt the car.
+	var heights := elevations.duplicate()
+	for i in 4:
+		if codes[i]<0 or codes[i]>=80 or absf(heights[i]-road.y)>height_range(kmh):
+			heights[i] = road.y
+	motor.grade = angles(heights,scale*0.5 if compact else scale,compact,motor.grade)
 
 func angles(heights: PackedFloat64Array, scale: float, compact: bool, prior: Vector2) -> Vector2:
 	# Windows 0x425b79. Speed extends the longitudinal baseline only.
@@ -479,6 +496,19 @@ func road_below(space: PhysicsDirectSpaceState3D, at: Vector3, elapsed: float) -
 		return true
 	var ray := PhysicsRayQueryParameters3D.create(at,at-Vector3.UP*40,1)
 	return not space.intersect_ray(ray).is_empty()
+
+# A rising road can catch a car before the top of its arc. As in
+# 0x423ac2, compare the new underside to the last four ground probes.
+# Do not pull a car up through an overpass or across a missing corner.
+func uphill_contact(y: float, elapsed: float) -> bool:
+	if upper or somersault or not is_finite(landing_mean) or awaiting_landing(y,elapsed):
+		return false
+	if landing_mean-y>STEP_UP:
+		return false
+	for code in codes:
+		if code<0 or code>=10:
+			return false
+	return true
 
 func landing_road(space: PhysicsDirectSpaceState3D, prior: Vector3, at: Vector3, elapsed: float) -> Dictionary:
 	# Wait for the next grid sample when a rear corner still lies

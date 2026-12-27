@@ -551,7 +551,7 @@ func _drive(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int)
 	# Only the travelled distance is projected. Store the unprojected
 	# velocity for the following drive step and for takeoff.
 	var displacement := result*(motion_scale*dt)
-	if effect.flight.ramp>=0 or effect.flight.bounce_time>=0:
+	if driver.motor.grade!=Vector2.ZERO:
 		var nose := facing.rotated(Vector3.UP,body.spin*dt)
 		displacement *= RivalFlight.projection(nose,driver.motor.grade)
 	var goal := prior+displacement
