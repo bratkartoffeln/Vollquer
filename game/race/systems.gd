@@ -195,6 +195,13 @@ func impact(pair: int, speed: float, normal: Vector3) -> void:
 	var points := minf(45.0,0.2*pow(maxf(0,speed-3),2))
 	if points <= entry.peak:
 		return
+	# Classic contacts count for sound and collision feedback. The
+	# arcade damage model would permanently reduce grip after a slide.
+	if classic_turbo:
+		if entry.peak == 0:
+			impacts += 1
+		entry.peak = points
+		return
 	if entry.peak == 0:
 		impacts += 1
 		if tick < shield_until:

@@ -37,6 +37,11 @@ var desired_rate := 0.0
 var spin_projection := 0.0
 var road_projection := Vector3.ONE
 var travel_correction := Vector3.ZERO
+var rail_motion := Vector3.INF
+var rail_drive := 0.0
+var rail_limit := 0.0
+var rail_locked := false
+var rail_braking := 1.0
 var before_spin: Vector3
 var before_position: Vector3
 var model: String
@@ -168,6 +173,7 @@ func setup(candidate: String, stock: Dictionary) -> void:
 func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
 	global_transform = Transform3D(Basis(Vector3.UP, yaw), at)
 	before_position = at
+	rail_motion = Vector3.INF
 	road_projection = Vector3.ONE
 	travel_correction = Vector3.ZERO
 	ride_rate = NAN
@@ -523,6 +529,7 @@ func squash() -> void:
 		systems.squash(Squash.TICKS)
 
 func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
+	rail_motion = Vector3.INF
 	before_velocity = linear_velocity
 	before_spin = angular_velocity
 	before_position = global_position
@@ -601,6 +608,16 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	update_skid(dt,speed,velocity.dot(forward.cross(Vector3.UP)),not locked and drive>=traction and drive>0,
 			(locked and speed>2) or sliding_back or (handbrake and speed< -2))
 	var launched := velocity+forward*handling.launch_kick
+	# A rail strike can split this tick. Preserve the incoming motion
+	# and the controls for the remainder without ticking the engine twice.
+	var part := flight.STEP-flight.rail_phase
+	if flight.grid and flight.rail_contact and not on_ramp and part>1e-8 and part<dt-1e-8:
+		rail_limit = traction
+		rail_drive = handling.pull*factor
+		rail_locked = next_locked
+		rail_braking = systems.factor(2)
+		rail_motion = handling.motion(part,launched,forward,angular_velocity.y,prior_pull*factor,
+				traction,locked,surface_mean,rail_braking,prior_angle)
 	# Both steering and wheel lock can change midway through a tick.
 	# A mean force alone cannot reproduce a change of heading or grip.
 	var yaw_travel := 0.0
@@ -635,18 +652,35 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	# acceleration a, the mean travel speed therefore includes a*h/2.
 	# Restore the difference between h=1/72 and Jolt's shorter tick.
 	# Skip the correction near rest or during reversal.
-	if dt<flight.STEP:
-		# Locked wheels slow along the slide, even across the nose.
-		var start_speed := velocity.length() if locked else speed
-		var end_speed := target.slide(Vector3.UP).length() if locked else target.dot(forward)
-		if (start_speed>1 and end_speed>1) or (start_speed< -1 and end_speed< -1):
-			# After a side impact the tyres can accelerate across the
-			# nose even at constant forward speed. Integrate both axes.
-			travel_correction = (target.slide(Vector3.UP)-velocity)*(0.5*(flight.STEP/dt-1))
-			target += travel_correction
+	travel_correction = _travel_offset(velocity,target,forward,locked,dt)
+	target += travel_correction
 	target *= road_projection
 	target.y = 0
 	apply_central_force((target-velocity)*Handling.TRAVEL*mass/dt)
+
+func _travel_offset(start: Vector3, target: Vector3, forward: Vector3, locked: bool, dt: float) -> Vector3:
+	if dt>=flight.STEP or dt<=0:
+		return Vector3.ZERO
+	# Locked wheels slow along the slide, even across the nose.
+	var a := start.length() if locked else start.dot(forward)
+	var b := target.slide(Vector3.UP).length() if locked else target.dot(forward)
+	if (a>1 and b>1) or (a< -1 and b< -1):
+		return (target.slide(Vector3.UP)-start)*(0.5*(flight.STEP/dt-1))
+	return Vector3.ZERO
+
+func resume_after_rail(velocity: Vector3, spin: float, dt: float) -> void:
+	# Restart lateral grip from the reflected velocity. Jolt already
+	# integrated the vertical suspension over the whole tick.
+	var start := velocity.slide(Vector3.UP)/Handling.TRAVEL
+	var nose := Vector3.FORWARD.rotated(Vector3.UP,flight.rail_heading)
+	var result := handling.motion(dt,start,nose,spin,rail_drive,rail_limit,rail_locked,surface_mean,rail_braking)
+	angular_velocity.y = result.y
+	result.y = 0
+	linear_velocity = result*Handling.TRAVEL+Vector3.UP*linear_velocity.y
+	var travel_speed := result+_travel_offset(start,result,nose,rail_locked,dt)
+	var projection := flight.projection(nose.rotated(Vector3.UP,handling.yaw_travel),handling.grade)
+	position = flight.rail_start.slide(Vector3.UP)+travel_speed*Handling.TRAVEL*projection*dt+Vector3.UP*position.y
+	rotate_y(angle_difference(atan2(basis.z.x,basis.z.z),flight.rail_heading+handling.yaw_travel))
 
 # Add a ground-limited turning force at the centre of mass. Wheel forces,
 # suspension and collisions still run on every tick. No route or position input.

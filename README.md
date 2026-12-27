@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.138 · [Reifenhaftung nach dem Abprall](reports/0.0.138/README.md)** – Klassikwagen behalten nach einem Stoß ihre Reifenhaftung. Zwischen zwei Physikbildern berücksichtigt die Leitplanke die Beschleunigung beim Anfahren und die neue Fahrtrichtung nach dem Kontakt.
+
 **0.0.137 · [Lenkung am Hang und Abprall](reports/0.0.137/README.md)** – Die Neigung der Karosserie verändert beim Einfedern die Lenkrichtung nicht mehr. Bei einem Leitplankentreffer fährt der Spielerwagen schon im restlichen Teil des Physikschritts in die neue Richtung.
 
 **0.0.136 · [Brückenanfahrt und Geysire](reports/0.0.136/README.md)** – Auf der kanadischen Brücke folgt der Schulbus der gemessenen Straßenhöhe an der Leitplanke genauer. Auf Island prüft der Fahrtest an allen fünf Geysiren den Übergang von der Ruhephase zum Salto.

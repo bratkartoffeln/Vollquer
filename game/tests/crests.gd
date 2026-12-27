@@ -141,7 +141,7 @@ func trial(slot: int, distance: float, boost_at := 0.0) -> void:
 	if turbo:
 		check(car.systems.launches==1,name+" Turbo")
 		check(hills>0 and returned,"Mit Turbo über die Kuppe und wieder landen")
-		if boost_at==98:
+		if boost_at==98 or boost_at==101:
 			check(car.systems.impacts>0,"Bandenkontakt auf der Fahrbahn")
 		else:
 			check(hill_hits>0,"An der Bande im Flug abprallen")
@@ -226,6 +226,21 @@ const BRIDGE := [
 			Vector3(44.374021,3.839236,84.584441),Vector3(44.146747,4.160073,87.183480),
 			Vector3(43.720223,4.449321,89.768842),Vector3(43.206979,4.695246,92.410322),
 			Vector3(42.7494,4.9645,95.1526),Vector3(42.2254,5.1840,97.9669)]},
+	# Two later starts put the same impact at different offsets inside
+	# the 120 Hz tick. The second used to miss the change of footprint.
+	{at=Vector3(43.747007,3.698967,78.882849), yaw=3.55456901, spin=-1.18297707,
+		v=Vector3(8.957757,0,28.198221), grade=Vector2(-0.257316,0.118594), kmh=103.540178,
+		rate=-1.957093, lift=0.371619, compact=true, charge=92.5,
+		points=[Vector3(44.286600,3.857361,81.232487),Vector3(44.283022,3.864554,83.727186),
+			Vector3(44.271129,3.988169,86.335185),Vector3(43.970397,4.252644,88.922366),
+			Vector3(43.530817,4.491932,91.546997),Vector3(43.063404,4.889610,94.258248),
+			Vector3(42.358311,5.116895,97.013456)]},
+	{at=Vector3(44.349671,3.821363,80.428658), yaw=3.52155903, spin=-0.24091272,
+		v=Vector3(11.816216,0,29.587008), grade=Vector2(-0.250603,0.132599), kmh=112.554858,
+		rate=-1.157093, lift=0.390241, charge=87.5,
+		points=[Vector3(44.244107,3.878956,82.883082),Vector3(44.206857,3.918341,85.452382),
+			Vector3(44.032440,4.160432,88.044701),Vector3(43.599174,4.436721,90.649387),
+			Vector3(43.108703,4.698780,93.323178),Vector3(42.647554,5.022622,96.096452)]},
 	{at=Vector3(44.032440,4.160432,88.044701), yaw=3.46147293, spin=-0.58714788,
 		v=Vector3(-3.727496,0,32.772790), grade=Vector2(-0.267219,0.033802), kmh=105.203654,
 		rate=-2.495534, lift=0.0, points=[Vector3(43.599174,4.436721,90.649387),Vector3(43.108703,4.698780,93.323178)]},
@@ -303,9 +318,11 @@ func run() -> void:
 		quit(1)
 		return
 	drive.weather.enabled = false
-	# Changing the launch point switches the contact from road to air.
+	# With full grip the 101 m run now brushes the rail on the road.
+	# Starting five metres later still puts the impact in flight.
 	await trial(5,235,101)
 	await trial(5,235,98)
+	await trial(5,235,106)
 	for slot in Fleet.ORDER:
 		await trial(slot,drive.free_line.length if slot==5 else 235)
 	await slope()

@@ -58,6 +58,16 @@ func replay(drive: Drive, rows: Array) -> void:
 		check(second and second.velocity.distance_to(hit.velocity)<0.002 and absf(second.spin-hit.spin)<0.002,
 				"Gleicher Stoß bei 72 und 120 Hz "+str(at))
 		check(absf(probe.rail_phase-(2*dt-Flight.STEP))<1e-8,"Restzeit nach dem Stoß")
+		if second:
+			drive.spawn(slot+3)
+			var motor := drive.car.handling
+			motor.road_phase = 2*dt/Flight.STEP
+			probe.previous_road = middle
+			probe.previous_forward = incoming.length()/Impact.TRAVEL
+			var rebound_speed := absf(second.velocity.dot(Vector3.FORWARD.rotated(Vector3.UP,heading)))/Impact.TRAVEL
+			probe.tyres(motor,at+second.velocity*probe.rail_phase,heading,rebound_speed,dt)
+			check(absf(probe.next_footprint_kmh-rebound_speed*3.6)<0.001,"Reifentempo unmittelbar nach dem Stoß")
+			check(probe.rail_start.distance_to(at-second.normal*Impact.SEPARATION)<0.001,"Versatz am Kontaktpunkt")
 	print(rows.size()," Leitplankentreffer | größte Abweichung in m, m/s und rad/s ",worst)
 
 func tracks(drive: Drive) -> void:
@@ -85,6 +95,7 @@ func tracks(drive: Drive) -> void:
 					continue
 				check(absf(car.linear_velocity.dot(tangent)-20)<0.001,"Tempo entlang der Bande")
 				check(car.systems.impacts>0 and not car.systems.wrecked,"Stoß ohne Explosion")
+				check(car.systems.damage.max()==0 and car.systems.lateral()==1,"Keine bleibenden Arcade-Schäden")
 				check(car.get_collision_exceptions().any(func(node): return node.is_in_group("Bande")),"Kein doppelter Jolt-Stoß")
 				found = true
 				break

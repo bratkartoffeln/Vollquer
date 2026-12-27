@@ -41,6 +41,7 @@ var phase := 0.0
 var ground := NAN
 var rocks := 0
 var rail_phase := 0.0
+var rail_rebound := false
 var rail_kmh := NAN
 var next_footprint_kmh := NAN
 var rail_side := 0 # Same bit order as the two rear probes.
@@ -196,6 +197,7 @@ func reset(keep_section := false) -> void:
 	shortened = false
 	phase = 0
 	rail_phase = 0
+	rail_rebound = false
 	rail_kmh = NAN
 	next_footprint_kmh = NAN
 	ground = NAN
@@ -272,12 +274,17 @@ func tyres(motor: Handling, road: Vector3, heading: float, speed: float, dt: flo
 		# The first supported tick can follow a reset or a landing.
 		# Start the next rail check at the actual tyre sample boundary.
 		rail_phase = motor.road_phase*STEP
-		if motor.road_phase>0 and previous_road.is_finite() and dt>0:
+		# A rebound changes speed instantly. Never interpolate a tyre
+		# sample across the impulse and the separation displacement.
+		if rail_rebound and motor.road_phase>1e-8:
+			_read_tyres(motor,rail_start,rail_heading,rail_kmh/3.6)
+		elif motor.road_phase>0 and previous_road.is_finite() and dt>0:
 			var late := clampf(motor.road_phase*STEP/dt,0,1)
 			_read_tyres(motor,road.lerp(previous_road,late),lerp_angle(heading,previous_heading,late),
 					lerpf(speed,previous_forward,late))
 		else:
 			_read_tyres(motor,road,heading,speed)
+	rail_rebound = false
 	previous_road = road
 	previous_heading = heading
 	previous_forward = speed
@@ -773,7 +780,8 @@ func missed_landing(space: PhysicsDirectSpaceState3D, at: Vector3, heading: floa
 # 0x4226c6 samples the road before travel. 0x422ce9 consumes that flag
 # after travel on every movement step, before the 36 Hz command gate.
 func guardrail(level: Level, prior: Vector3, road: Vector3, heading: float, mass: float,
-		velocity: Vector3, yaw_rate: float, dt: float) -> Impact:
+		velocity: Vector3, yaw_rate: float, dt: float, acceleration := Vector3.ZERO) -> Impact:
+	rail_rebound = false
 	if dt<=0 or not prior.is_finite():
 		return null
 	var interval := STEP if grid else RAIL_STEP
@@ -789,7 +797,9 @@ func guardrail(level: Level, prior: Vector3, road: Vector3, heading: float, mass
 		rail_phase = maxf(0,rail_phase-interval)
 		# A Jolt frame can extend past the next 72 Hz boundary.
 		var t := clampf(1-rail_phase/dt,0,1)
-		var at := prior.lerp(road,t)
+		# A straight interpolation overestimates travel under positive
+		# acceleration by a*t*(dt-t)/2, with t in seconds.
+		var at := prior.lerp(road,t)-acceleration*(0.5*rail_phase*(dt-rail_phase))
 		var angle := lerp_angle(start_heading,heading,t)
 		var kmh := rail_kmh
 		var blocked := not grid or sample_rail(rail_start,rail_heading,kmh)
@@ -799,6 +809,7 @@ func guardrail(level: Level, prior: Vector3, road: Vector3, heading: float, mass
 		if blocked:
 			var hit := level.guardrails.strike(at,angle,corners,mass,velocity,yaw_rate,kmh)
 			if hit:
+				rail_rebound = true
 				rail_start -= hit.normal*Impact.SEPARATION
 				rail_kmh = absf(hit.velocity.dot(Vector3.FORWARD.rotated(Vector3.UP,angle)))*3.6/TRAVEL
 				return hit
