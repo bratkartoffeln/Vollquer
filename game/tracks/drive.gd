@@ -476,6 +476,24 @@ const UNIT := Flight.UNIT
 const GRAVITY := Flight.GRAVITY
 const STEP_UP := Flight.STEP_UP
 
+# The previous Jolt tick used the old slope throughout. On a straight
+# approach, apply the new gravity and projection only to the fraction
+# after the 72 Hz tyre probe. The probe itself stays at the same point.
+func _ramp_slope(old_grade: Vector2, planar: Vector3) -> void:
+	var sensor := car.flight
+	var grade := Vector2(sensor.pitch,sensor.bank)
+	if grade==old_grade:
+		return
+	var forward := -car.global_basis.z.slide(Vector3.UP).normalized()
+	var gravity := 9.81 if car.surface_mean>0.4 else 39.24
+	var gain := gravity*(sin(grade.x)-sin(old_grade.x))*sensor.phase
+	car.linear_velocity += forward*gain*TRAVEL
+	var change := Flight.projection(forward,grade)-Flight.projection(forward,old_grade)
+	var offset := planar*change*TRAVEL*sensor.phase
+	car.position += offset
+	sensor.previous += offset
+	sensor.previous_speed = (planar+forward*gain).length()
+
 func _launch(dt: float) -> void:
 	var space := get_world_3d().direct_space_state
 	var sensor := car.flight
@@ -507,10 +525,15 @@ func _launch(dt: float) -> void:
 			# 72 Hz probe clock. The previous position is one tick old.
 			var prior_ticks := car.handling.phase*2-dt/STEP
 			var prior_phase := maxf(0,prior_ticks-floorf(prior_ticks+1e-8))*STEP
+			var continuing := sensor.ramp==i
+			var old_grade := Vector2(sensor.pitch,sensor.bank)
 			var ready := sensor.approach(space,i,floor_point,car.before_position-Vector3.UP*car.height,
 					car.rotation.y,planar.length(),dt,car.handling.grade,prior_phase)
 			sensor.ski_ramp = shortcut
 			if not ready:
+				if continuing and sensor.grid and dt<STEP and sensor.phase>1e-8 and sensor.phase<dt-1e-8 \
+						and not car.rail_locked and car.handling.lock_angle==0 and planar.length()>1:
+					_ramp_slope(old_grade,planar)
 				return
 			if sensor.grid:
 				upper_deck = sensor.upper
