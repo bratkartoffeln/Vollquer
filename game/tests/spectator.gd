@@ -38,7 +38,7 @@ func listen(i: int) -> void:
 		return
 	check(not fx.muted and fx.focus==i,"Ton folgt Wagen %d" % i)
 	var pair := fx.motors[i]
-	var motor := race.field.effects[i].driver.motor
+	var motor := race.field.effects[i].driver.motor if i else drive.car.handling
 	check(pair.curve==drive.fleet.engine_curves[race.field.models[i]]
 		and pair.settings==Drive.Effects.Voice.mix(pair.curve,motor.engine_load,1.0),"Motorprofil und Drehzahl")
 	var index := AudioServer.bus_count
@@ -60,8 +60,9 @@ func listen(i: int) -> void:
 	AudioServer.remove_bus(index)
 	print("Zielkamera | Wagen ",i," | Motorspitze ",peak)
 	check(peak>0.0001,"Motor hörbar bei Wagen %d" % i)
-	var player := fx.motors[0].settings
-	check(player.y==0 and player.w==0,"Eigener Motor nach Ziel stumm")
+	if i>0:
+		var player := fx.motors[0].settings
+		check(player.y==0 and player.w==0,"Eigener Motor nach Kamerawechsel stumm")
 
 func driving_sounds(i: int) -> void:
 	var fx := drive.fx
@@ -113,6 +114,9 @@ func run() -> void:
 	race.track = 0
 	race.slot = 0
 	race.start()
+	race.state = Race.RUNNING
+	drive.car.freeze = false
+	drive._process(0.1)
 	var field := race.field
 	var board := drive.hud.panel.board
 	if drive.preferences:
@@ -121,8 +125,12 @@ func run() -> void:
 	check(drive.hud.panel.instruments.cameras.size()==105,"Drei Kameras je Strecke")
 	for pair in [[2,160.194],[1,160.478],[3,161.47],[5,162.457],[0,164.81]]:
 		place(pair[0],pair[1])
+	advance(164.81)
+	check(race.rolling(),"Eigener Wagen rollt beim Zieleinlauf weiter")
+	listen(0)
 	advance(168.10)
 	check(race.focus<0 and race.show_finish(),"Erst der eigene Zieleinlauf")
+	listen(0)
 	advance(168.15)
 	check(race.focus==4 and drive.watched==4 and drive.hud.focused==4,"Frontansicht und Kartenmarkierung")
 	var rival := field.cars[4]
@@ -156,7 +164,11 @@ func run() -> void:
 	check(race.focus<0 and race.state==Race.GRID,"Neustart")
 	race.mode = Race.CUP
 	race.start()
+	race.state = Race.RUNNING
+	drive.car.freeze = false
 	place(0,120)
+	advance(120.1)
+	listen(0)
 	advance(124)
 	check(race.focus==1 and not race.cup_scored and race.points[0]==0,"Noch keine Punkte")
 	race.field.order.assign([0,3,1,2,4,5])

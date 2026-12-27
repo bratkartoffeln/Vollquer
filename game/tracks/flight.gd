@@ -81,6 +81,9 @@ func hill_sample(at: Vector3, heading: float, kmh: float) -> float:
 	var deck := upper
 	hill_compact = measure(at+Vector3.UP*(5*UNIT),heading,1+kmh/220)
 	upper = deck
+	return hill_mean()
+
+func hill_mean() -> float:
 	var total := 0.0
 	for i in 4:
 		if codes[i]<0 or codes[i]>=30 or (codes[i]>=10 and codes[i]<20):

@@ -357,7 +357,16 @@ func _run_up(i: int, level: Level, prior: Vector3, dt: float) -> void:
 	var planar := along*speed[i]+axes.x*lateral[i]/motion_scale
 	var index: int = road.ramps.get(road.segment(local),-1)
 	var driver := effects[i].driver
-	if index>=0 or flight.ramp>=0:
+	if flight.bounce_time>=0:
+		# The rebound already supplies the height and vertical velocity.
+		# A second crest simulation would replace the arc mid-bounce.
+		if flight.bounce_gap>RivalFlight.CLEARANCE:
+			flight.hill_ground = node.position.y-flight.bounce_gap
+			var down := flight.bounce_rate+flight.GRAVITY*flight.bounce_time/flight.STEP
+			var grade := driver.motor.grade if driver else Vector2(flight.rebound_pitch(-node.rotation.x),-node.rotation.z)
+			flight.launch(flight.CREST,node,planar,down,node.rotation.y,grade.x,grade.y,bodies[i].spin)
+			flight.hill_sector = road.sector(road.segment(local))
+	elif index>=0 or flight.ramp>=0:
 		flight.reset_hill()
 		flight.run_up(level,index,node,prior,planar,bodies[i].spin,dt)
 	elif driver:
@@ -369,7 +378,7 @@ func _run_up(i: int, level: Level, prior: Vector3, dt: float) -> void:
 			var grade := driver.motor.grade
 			flight.launch(flight.CREST,node,planar,flight.hill_rate,heading,grade.x,grade.y,spin)
 			flight.hill_sector = road.sector(road.segment(local))
-		elif flight.bounce_time<0:
+		else:
 			node.position.y += flight.hill_lift()
 	if flight.jump>=0:
 		effects[i].yaw_offset = 0
@@ -412,6 +421,8 @@ func _air_step(i: int, level: Level, dt: float) -> void:
 	lane[i] = (node.position-pose.origin).dot(pose.basis.x)
 	pose.origin += pose.basis.x*lane[i]
 	flight.rejoin(node,pose,effect.yaw_offset)
+	if effect.driver and flight.bounce_time>=0 and is_finite(flight.touchdown_pitch):
+		effect.driver.motor.grade = Vector2(flight.touchdown_pitch,flight.bank)
 	landing_sound.emit(node.position,flight.bounce_rate)
 	bodies[i].down = flight.bounce_rate*flight.UNIT/flight.STEP
 
@@ -540,7 +551,7 @@ func _drive(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int)
 	# Only the travelled distance is projected. Store the unprojected
 	# velocity for the following drive step and for takeoff.
 	var displacement := result*(motion_scale*dt)
-	if effect.flight.ramp>=0:
+	if effect.flight.ramp>=0 or effect.flight.bounce_time>=0:
 		var nose := facing.rotated(Vector3.UP,body.spin*dt)
 		displacement *= RivalFlight.projection(nose,driver.motor.grade)
 	var goal := prior+displacement
@@ -585,7 +596,7 @@ func _drive(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int)
 	if effect.flight.recovery>0:
 		var actual := -node.basis.z.slide(Vector3.UP).normalized()
 		node.rotate_y(actual.signed_angle_to(facing,Vector3.UP)+body.spin*dt)
-	effect.flight.settle(node,dt)
+	effect.flight.settle(node,dt,prior.y)
 	if effect.spring_time<0:
 		_run_up(i,level,prior,dt)
 	body.down = (prior.y-node.position.y)/dt
@@ -761,6 +772,7 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 		var prior := node.position
 		_recover_heading(i,dt)
 		travel(i,speed[i]*dt*motion_scale)
+		flight.settle(node,dt)
 		bodies[i].down = (prior.y-node.position.y)/dt
 		if effect.spring_time<0:
 			_run_up(i,level,prior,dt)

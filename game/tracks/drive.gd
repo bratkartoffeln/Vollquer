@@ -949,6 +949,8 @@ func _run_out(dt: float) -> void:
 	# Lock the wheels without engaging automatic reverse at low speed.
 	frame.handbrake = race.finish_age>=Competition.Field.RUN_OUT
 	frame.gas = 0.0 if frame.handbrake else 1.0
+	if car.handling and car.visible and not returning:
+		car.handling.rev(dt,car.classic_speed(),frame.gas,false,car.skidding,car.reversing)
 	s.power(false,car.contacts>=2,car.linear_velocity.length()*3.6)
 	frame.apply(car,dt)
 	trails.sample(car,frame,footprint)
@@ -1217,10 +1219,11 @@ func _process(dt: float) -> void:
 		level.paint.set_shader_parameter("overview",overview)
 		level.update_layers()
 		var shared_audio := seat==1 and not race.duel_overview
-		# RESULTS also includes the live front camera before the last finish.
+		# RESULTS starts on the line, while the camera still follows our car.
 		var watching := race.focus>0
+		var live_finish := race.rolling() or watching or shared_audio or race.celebration()
 		fx.muted = overview or inspect_car or race.state==Competition.MENU \
-				or (race.state==Competition.RESULTS and not shared_audio and not watching)
+				or (race.state==Competition.RESULTS and not live_finish)
 		weather.precipitation.draw_weather(camera,not overview and not inspect_car)
 		weather.precipitation.mix(fx.muted or seat==2,paused)
 		if seat!=2 and not paused:

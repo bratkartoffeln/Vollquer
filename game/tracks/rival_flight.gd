@@ -132,16 +132,22 @@ func _advance_flight(level: Level, node: Node3D, dt: float) -> int:
 
 func rejoin(node: Node3D, pose: Transform3D, yaw_offset := 0.0) -> void:
 	var landed := jump>=0
+	var nose := nose_at(elapsed/STEP) if landed and not somersault else NAN
 	clear()
 	if landed:
-		touchdown(node.position.y,drop+GRAVITY*elapsed/STEP)
+		touchdown(node.position.y,drop+GRAVITY*elapsed/STEP,nose)
 	offset = node.position-pose.origin
 	facing = node.basis.rotated(Vector3.UP,-yaw_offset)
 	recovery = 1
 
-func settle(node: Node3D, dt: float) -> void:
+func settle(node: Node3D, dt: float, prior_y := NAN) -> void:
 	if bounce_time>=0:
-		node.position.y = bounce(node.position.y,dt)
+		# Tyres sampled the road before this step. On a slope the route
+		# can be well above those four contacts during the landing blend.
+		var road := hill_mean()
+		if not is_finite(prior_y) or not is_finite(road) or absf(prior_y-road)>CLEARANCE+STEP_UP:
+			road = node.position.y
+		node.position.y = bounce(road,dt)
 
 func align_to_road(node: Node3D) -> void:
 	if recovery>0:

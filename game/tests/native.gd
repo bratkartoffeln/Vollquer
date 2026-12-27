@@ -160,6 +160,13 @@ func duel() -> void:
 	for i in 3:
 		await physics_frame
 	check(pair.winner==1 and not pair.results.visible,"Duellsieg vor der gemeinsamen Tafel")
+	if first.fx:
+		await process_frame
+		await process_frame
+		for player in pair.players:
+			var own := player.fx.motors[0]
+			check(player.race.rolling() and not player.fx.muted and own.settings.y+own.settings.w>0,
+				"Beide Motoren während der eigenen Zieleinfahrt")
 	await split_ticks(425)
 	check(pair.results.visible and pair.views[0].size==Vector2i(1280,720) and not pair.views[1].get_parent().visible,"Gemeinsame Zielkamera")
 	var watched := first.race.focus
@@ -169,6 +176,15 @@ func duel() -> void:
 			await process_frame
 			await process_frame
 			var motor := first.fx.motors[watched]
+			# A wreck is silent until the car returns to the road.
+			if pair.field.effects[watched].returning:
+				check(motor.settings.y+motor.settings.w==0,"Kein Motor während der Rücksetzung")
+				for tick in 480:
+					if not pair.field.effects[watched].returning:
+						break
+					await physics_frame
+				await process_frame
+				await process_frame
 			check(not first.fx.muted and first.fx.focus==watched and motor.channels[0].playing
 				and motor.settings.y+motor.settings.w>0,"Gemeinsame Kamera mit laufendem Motor")
 			check(pair.players[1].fx.muted,"Zweite Ansicht bleibt stumm")
