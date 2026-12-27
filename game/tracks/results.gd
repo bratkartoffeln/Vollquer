@@ -3,6 +3,7 @@ extends RefCounted
 const SCALE := 720.0/600
 const DIGITS := "0123456789:-"
 var texture: Texture2D
+var atlas: Image
 var second_name: Texture2D
 # The ghost has a dedicated badge in N_sysgfx.pic, not a second physics body.
 const GHOST_BADGE := 11
@@ -20,6 +21,7 @@ var pursuit := false
 var next_course := false
 var celebration := false
 var ceremony := preload("ceremony.gd").new()
+var duel_final: Texture2D
 var retries := -1
 var quit_selected := false
 var review_age := 0.0
@@ -55,6 +57,7 @@ func has_retry() -> bool:
 
 func setup(data: Instruments) -> void:
 	ceremony.setup(data)
+	atlas = data.results
 	# Saved initials can create the personalised texture before the first track binds.
 	widths = data.digit_widths
 	if data.results and not texture:
@@ -140,7 +143,46 @@ func draw_retry(canvas: CanvasItem) -> void:
 	for i in retries:
 		part(canvas,186+25*i,288,Rect2(204,0,28,25))
 
+# Use the end caps and fill from the points window in the result atlas.
+func _bar(page: Image, x: int, y: int, width: int) -> void:
+	page.blit_rect(atlas,Rect2i(3,448,13,24),Vector2i(x,y))
+	for j in 24:
+		page.fill_rect(Rect2i(x+13,y+j,width,1),atlas.get_pixel(16,448+j))
+	page.blit_rect(atlas,Rect2i(38,448,16,24),Vector2i(x+13+width,y))
+
+# 0x43b820 builds a separate 320 x 480 indexed page for the two humans.
+# Rank and trophy refer to the full field, including the four AI drivers.
+func prepare_duel_final(skill: int, art, names: PackedStringArray) -> void:
+	var page := Image.create_empty(320,480,false,Image.FORMAT_R8)
+	page.blit_rect(atlas,Rect2i(0,408,320,24),Vector2i(0,9))
+	for row in 2:
+		var id := row if scores[0]>=scores[1] else 1-row
+		var rank := ranking.find(id)
+		var y := 210+180*row
+		if rank<3 and ceremony.trophies:
+			var src: Rect2i = ceremony.ROWS[skill]
+			src.position.x = rank*src.size.x
+			var center := Vector2i(40,212+188*row)
+			var corner := center-src.size/2
+			# The original blit skips the top scanline and the right edge.
+			src.position.y += 1
+			src.size -= Vector2i.ONE
+			page.blit_rect(ceremony.data.ceremony,src,corner)
+		page.blit_rect(atlas,Rect2i(227,80+rank*24,29,24),Vector2i(70,y))
+		_bar(page,100,y,45)
+		var value := "%d PUNKT." % scores[id]
+		_bar(page,175,y,art.width(value))
+		var pixels := page.get_data()
+		art.caption(pixels,135-art.width(names[id])/2,y+4,names[id],art.fonts[1])
+		art.caption(pixels,188,y+4,value,art.fonts[1])
+		page.set_data(320,480,false,Image.FORMAT_R8,pixels)
+	duel_final = ImageTexture.create_from_image(page)
+
 func draw(canvas: CanvasItem) -> void:
+	if duel_final:
+		part(canvas,0,0,Rect2(0,0,320,480),320,duel_final)
+		part(canvas,0,584,Rect2(0,432,320,12))
+		return
 	if celebration and ceremony.captions:
 		ceremony.draw(canvas,review_age)
 		part(canvas,0,580,Rect2(0,432,320,12))

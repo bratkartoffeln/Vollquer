@@ -6,7 +6,7 @@ const Level = preload("level.gd")
 const Fleet = preload("fleet.gd")
 const MODES := ["Einzelrennen","Meisterschaft","Zeitrennen","Verfolgermodus"]
 const SKILL := ["Einsteiger","Amateur","Profi","Spiegel"]
-enum {TIMES, HEAT, TOTAL, REVIEW}
+enum {TIMES, HEAT, TOTAL, REVIEW, DUEL_FINAL}
 # 0x419286 looks up the course by class and round in the table at
 # 0x498438. Omit the unused padding at the ends of the first two rows.
 const CUP_TRACKS := [

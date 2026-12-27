@@ -222,6 +222,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.120 · Bremsen nach der Ziellinie](reports/0.0.120/README.md) übernimmt die platzabhängigen Bremszeitpunkte der Windows-Fassung für Spieler und Gegner. Die Tests auf Island bestätigen den Salto am Geysir und die Explosion beim Kontakt mit einer Vulkankugel.
 
+[0.0.121 · Meisterschaft zu zweit](reports/0.0.121/README.md) ergänzt die gemeinsame Abschlusstafel. Alle vier verglichenen Tafeln der Profiklasse stimmen in den Palettenindizes mit der Windows-Fassung überein. Die Minimap bleibt rechts oben sichtbar.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

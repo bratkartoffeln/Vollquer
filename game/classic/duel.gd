@@ -256,15 +256,20 @@ func _advance_cup() -> void:
 				page = Race.REVIEW
 				board.retries = retries
 		Race.TOTAL:
-			if not board.next_course:
-				# 0x439bbb restricts class unlocks to single player.
-				_leave()
-				return
-			points = race.points.duplicate()
-			for i in field.order.size():
-				boxes[field.order[i]] = field.order.size()-1-i
-			cup_round += 1
-			_start_round()
+			if board.next_course:
+				points = race.points.duplicate()
+				for i in field.order.size():
+					boxes[field.order[i]] = field.order.size()-1-i
+				cup_round += 1
+				_start_round()
+			else:
+				# 0x421372 selects page 8. Only the solo path promotes a driver.
+				page = Race.DUEL_FINAL
+				var prefs := players[0].preferences
+				board.prepare_duel_final(race.skill,prefs.art,prefs.names)
+		Race.DUEL_FINAL:
+			_leave()
+			return
 		Race.REVIEW:
 			if board.quit_selected or retries==0:
 				_leave()
