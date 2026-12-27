@@ -59,7 +59,7 @@ static func encode(game, tick: int) -> PackedByteArray:
 	var field: Race.Field = game.field
 	var sky: Drive.Weather = game.players[0].weather
 	var data := PackedFloat64Array([tick,field.race_clock,int(game.results.visible),game.board.age,
-		game.board.start_time,game.players[0].race.focus,game.winner,sky.remaining,sky.target.x,sky.target.y,sky.target.z])
+		game.board.start_time,game.players[0].race.auto_focus,game.winner,sky.remaining,sky.target.x,sky.target.y,sky.target.z])
 	for id in field.order:
 		data.append(id)
 	data.append_array(field.finish_times)
@@ -213,7 +213,7 @@ func apply(game) -> void:
 		s.squashes = int(frame[j+SQUASHES])
 	if frame[RESULTS] and not game.results.visible:
 		game._show_results()
-	game.players[0].race.focus = int(frame[FOCUS])
+	game.players[0].race.auto_focus = int(frame[FOCUS])
 	game.board.age = frame[AGE]
 	game.board.start_time = frame[START]
 	game.results.queue_redraw()

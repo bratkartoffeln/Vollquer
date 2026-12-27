@@ -227,6 +227,19 @@ func run() -> void:
 	check(pair.field.finish_times[0]>0 and pair.field.finish_times[1]>0,"Beide Zieleinfahrten")
 	print("ZIEL ",pair.field.order," ",pair.field.finish_times.slice(0,2))
 	capture("ziel")
+	var local := pair.players[0].race
+	var button := InputEventKey.new()
+	button.pressed = true
+	button.keycode = KEY_TAB
+	pair._unhandled_input(button)
+	var view := local.result_camera
+	button.keycode = KEY_ASCIICIRCUM
+	pair._unhandled_input(button)
+	await process_frame
+	check(view!=Race.FOLLOW and local.result_camera==view and local.table_hidden and pair.results.visible,
+		"Lokale Zielansicht bleibt bei Netzwerkaktualisierung erhalten")
+	pair._unhandled_input(button)
+	check(not local.table_hidden,"Lokale Tabelle wieder sichtbar")
 	if host:
 		await create_timer(0.4).timeout
 		pair._leave()

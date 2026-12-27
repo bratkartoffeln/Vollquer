@@ -685,11 +685,8 @@ func results(grid_pose: Transform3D, level: Level, ground: float, data: PackedFl
 		var bob := 8*sin(level.clock*36*0.05)
 		_view(terrain*Vector3((data[j]-25600)*UNIT*side,(data[j+1]+bob)*MAP_Y,(data[j+2]-25600)*UNIT),
 				Vector3(-data[j+3],(data[j+4]-PI)*side,0))
-		var gate := transform.affine_inverse()*(terrain*grid_pose.origin)
-		if (page>0 and data.size()==105) or (gate.z<0 and absf(gate.x)<-gate.z*0.88 and absf(gate.y)<-gate.z*0.48):
-			return
-	# Some first views show a landmark far from the line. In that case
-	# frame the finish locally and keep mesh edges out of the wide view.
+		return
+	# Older projects without an imported camera table frame the line.
 	var narrow := level.course_index in [1,3,4]
 	var offset := Vector3(-5*side,26,13) if narrow else Vector3(-16*side,40,21)
 	var arm_yaw := grid_pose.basis.get_euler().y+side*0.18

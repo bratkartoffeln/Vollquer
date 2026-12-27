@@ -334,6 +334,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.176 · Aufprall auf der unteren Straße](reports/0.0.176/README.md) prüft die Vulkanfahrt mit dem Spielerwagen. Bei 120 Hz entfällt der Rücksprung von 31,3 cm mit Spielerwerten und 33,5 cm mit Gegnerwerten. Der Aufprall bleibt im 67. Originalschritt.
 
+[0.0.180 · Zielkameras und Ergebnistabelle](reports/0.0.180/README.md) ergänzt die beiden Tasten aus der deutschen Original-Readme. Alle 21 festen Kameras sind auch auf den gespiegelten Kursen auswählbar. Im Netzwerk wechselt jeder die Ansicht unabhängig.
+
 [0.0.179 · Steigungswechsel auf Schanzen](reports/0.0.179/README.md) korrigiert Hangbeschleunigung und Weg für den Rest eines Physikschritts. Die Anfahrtsprüfung berücksichtigt den letzten Motorbefehl vor dem Ausrollen. Eine eigenständige Windows-Messung der gespiegelten USA-Schanze fehlt.
 
 [0.0.178 · Lenken an der Schanzenkante](reports/0.0.178/README.md) teilt gelenkte Rampenfahrten bei 120 Hz an den 72-Hz-Grenzen des Originals. Der Vergleich in Cape Thor prüft die Messfahrt mit Gegnerwerten und vergleicht den Spieleraufprall bei beiden Taktraten.
