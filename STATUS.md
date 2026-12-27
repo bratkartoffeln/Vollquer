@@ -334,6 +334,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.176 · Aufprall auf der unteren Straße](reports/0.0.176/README.md) prüft die Vulkanfahrt mit dem Spielerwagen. Bei 120 Hz entfällt der Rücksprung von 31,3 cm mit Spielerwerten und 33,5 cm mit Gegnerwerten. Der Aufprall bleibt im 67. Originalschritt.
 
+[0.0.219 · Höhennebel](reports/0.0.219/README.md) ersetzt in Eigen 104 weitere flache Wolkenflächen durch bewegten 3D-Nebel.
+
 [0.0.218 · Stadtbeleuchtung](reports/0.0.218/README.md) ergänzt im Eigenmodus Fenster auf fünf weiteren Karten sowie Ampeln, Laternen und Lkw-Leuchten in den USA.
 
 [0.0.217 · Fahrzeugbeleuchtung](reports/0.0.217/README.md) verbindet die elf Rennwagen in Eigen mit der Beleuchtung der jeweiligen Strecke.

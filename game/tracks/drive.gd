@@ -242,7 +242,7 @@ func choose(i: int, mirror := false) -> bool:
 		actor.prepare_contacts(i,centres)
 	level.setup_layers(i)
 	alpine_fog = null
-	if rear_lights and level.shade and Level.FILES[i]=="austria":
+	if rear_lights and level.shade and Level.FILES[i] in AlpineFog.TILES:
 		alpine_fog = AlpineFog.new()
 		level.add_child(alpine_fog)
 		alpine_fog.bind(level,rear_lights.night)
