@@ -1237,20 +1237,28 @@ func pursuit_result(place: int) -> int:
 	var index := models.size()-place
 	return dropped[index] if index>=0 and index<dropped.size() else -1
 
+func _rival_occupies(j: int, path: ReturnPath) -> bool:
+	return cars[j].visible and not effects[j].snow and path.near(cars[j].position)
+
+func _driver_occupies(driver: Car, path: ReturnPath) -> bool:
+	return driver.visible and not driver.carried_by_snow and path.near(driver.position-Vector3.UP*driver.height)
+
 func occupied(i: int, path: ReturnPath, car: Car) -> bool:
+	# Active avalanche effects (car +0x35c) do not block a release,
+	# even during the first 31 frames while the model is visible.
 	if duel_field:
 		for j in range(duel_field.first_cpu,duel_field.cars.size()):
-			if duel_field.cars[j].visible and path.near(duel_field.cars[j].position):
+			if duel_field._rival_occupies(j,path):
 				return true
-	if is_instance_valid(duel_car) and duel_car.visible and path.near(duel_car.position-Vector3.UP*duel_car.height):
+	if is_instance_valid(duel_car) and _driver_occupies(duel_car,path):
 		return true
 	for j in order:
 		if i==j:
 			continue
 		if j==0:
-			if car.visible and path.near(car.position-Vector3.UP*car.height):
+			if _driver_occupies(car,path):
 				return true
-		elif cars[j].visible and path.near(cars[j].position):
+		elif j>=first_cpu and _rival_occupies(j,path):
 			return true
 	return false
 

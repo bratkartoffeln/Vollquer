@@ -74,8 +74,10 @@ func time_trial(sign_x: float) -> void:
 		Vector3(-93.9874,1.6131,-6.3094),Vector3(-88.0519,4.9751,-16.1223),
 		Vector3(-86.601,8.0008,-18.521)],sign_x)
 	check(path.top.distance_to(Vector3(-86.535*sign_x,8.337,-18.63))<0.002,"Oberer Absetzpunkt")
-	check(path.near(path.top+Vector3(5.39,2.51,5.39)),"Abstandsprüfung in Kartenkoordinaten")
-	check(not path.near(path.top+Vector3.UP*2.53),"Untere Ebene ist frei")
+	# The top is above the last hidden pose. A car just below the
+	# clearance limit relative to the top is already clear here.
+	check(not path.near(path.top+Vector3(5.39,2.51,5.39)),"Abstand zum letzten Kurvenpunkt")
+	check(not path.near(path.top+Vector3.UP*2.53),"Obere Ebene ist frei")
 
 # Emulated effect 10 with a fixed, unobstructed target. Keys count
 # completed calls, including the 31 visible steps of the slide.
@@ -98,6 +100,73 @@ func avalanche(sign_x: float) -> void:
 			check(path.pose().origin.distance_to(probes[tick]*scale)<0.001,"Lawinenrückkehr %d" % tick)
 	check(path.pose().origin.distance_to(path.top)<0.001,"Absetzen nach der Lawine")
 
+# 0x42f9e1, 0x431a54 and 0x43290e with the same two cars.
+func clearance(sign_x: float) -> void:
+	var scale := Vector3(sign_x*0.045,0.021,0.045)
+	var road := Transform3D(Basis.IDENTITY,Vector3(200,50,500)*scale)
+	var last := Vector3(199,287.625,497.5)*scale
+	for mode in 3:
+		var path := ReturnPath.new(Transform3D.IDENTITY,road,0,road.origin.y,drive.fleet.return_curve)
+		path.water = mode==1
+		if mode==2:
+			path.after_avalanche(31.0/36,0)
+		for axis in [Vector3.RIGHT,Vector3.UP,Vector3.BACK]:
+			for side in [-1,1]:
+				for d in [119.99,120.0,120.01]:
+					var other: Vector3 = last+axis*scale*side*d
+					check(path.near(other)==(d<120),"Freiraum %d, Achse %s, Abstand %s" % [mode,axis,d])
+		path.elapsed = 79.0/36
+		path.advance(1.0/36,true)
+		check(path.pose().origin.distance_to(last)<0.0001 and not path.released,"Belegter Wartepunkt")
+		path.advance(STEP,false)
+		check(not path.released,"Kein vorzeitiges Absetzen bei 120 Hz")
+		path.advance(1.0/36-STEP,false)
+		check(path.released and path.pose().origin.distance_to(path.top)<0.0001,"Nächster Versuch nach 1/36 s")
+
+func retries() -> void:
+	for hz: int in [36,72,120]:
+		var path := ReturnPath.new(Transform3D.IDENTITY,Transform3D.IDENTITY,0,0,drive.fleet.return_curve)
+		var dt := 1.0/hz
+		var attempts := 0
+		var cues := 0
+		for tick in range(1,4*hz):
+			var due := path.elapsed+dt>=ReturnPath.DURATION-1e-8
+			if due:
+				attempts += 1
+			if path.advance(dt,due and attempts<=37):
+				cues += 1
+			if path.released:
+				check(tick==ceili(117.0*hz/36),"37 belegte Versuche bei %d Hz" % hz)
+				break
+		check(path.released and attempts==38 and cues==1,"Freigabe ohne zweites Signal")
+
+func blocked_driver() -> void:
+	var field := Field.new()
+	field.setup(drive.level,drive.fleet,5,false,2,1)
+	var path := ReturnPath.new(Transform3D.IDENTITY,Transform3D.IDENTITY,0,0,drive.fleet.return_curve)
+	var at := Vector3.UP*5
+	var car := drive.car
+	var other := Drive.Car.new()
+	field.duel_car = other
+	field.order.assign([0,1,2])
+	field.cars[1].position = at # Display copy, not a third driver.
+	field.cars[2].position = at
+	car.position = at+Vector3.UP*car.height
+	other.position = at+Vector3.RIGHT*20
+	check(field.occupied(2,path,car),"Spieler blockiert die Rückkehr")
+	var snow := Drive.Moving.new()
+	drive.snow = snow
+	check(not field.occupied(2,path,car),"Spieler in der Lawine und Anzeigekopie zählen nicht")
+	other.position = at+Vector3.UP*other.height
+	check(field.occupied(2,path,car),"Zweiter Spieler blockiert die Rückkehr")
+	other.carried_by_snow = true
+	check(field.occupied(0,path,car),"Gegner blockiert die Rückkehr")
+	field.effects[2].snow = snow
+	check(not field.occupied(0,path,car),"Mitgerissene Wagen geben den Platz frei")
+	drive.snow = null
+	other.free()
+	snow.free()
+
 func run() -> void:
 	drive = Drive.new()
 	root.add_child(drive)
@@ -111,5 +180,8 @@ func run() -> void:
 		race(sign_x)
 		time_trial(sign_x)
 		avalanche(sign_x)
+		clearance(sign_x)
+	retries()
+	blocked_driver()
 	print("Rückkehr nach Windows-Messung | Fehler ",failures)
 	quit(0 if failures==0 else 1)
