@@ -482,7 +482,7 @@ func _launch(dt: float) -> void:
 			if sensor.grid:
 				upper_deck = sensor.upper
 			if absf(offset.dot(across))>7 or not upper_deck and not level.contact_ids.is_empty():
-				sensor.reset()
+				sensor.reset(true)
 				return
 			drop = sensor.rate
 			# Jolt may already have crossed the 72 Hz takeoff sample.
@@ -515,7 +515,7 @@ func _launch(dt: float) -> void:
 			_fly(remainder)
 		return
 	if sensor.ramp>=0:
-		sensor.reset()
+		sensor.reset(true)
 	if not car.handling or car.contacts<2:
 		return
 	var heading := car.rotation.y
