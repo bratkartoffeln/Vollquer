@@ -302,6 +302,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.160 · Kurzes Abheben an Bodenwellen](reports/0.0.160/README.md) erhält den von der Federung berechneten Abstand über Kuppen. Die große Flugschwelle bleibt unverändert. Lose Streckenobjekte nutzen den Karosserieumriss und denselben 36-Hz-Takt für Stoß und Flug.
 
+[0.0.161 · Federung vor dem Absprung](reports/0.0.161/README.md) verbindet die Höhenberechnung der Rampe mit der Bewegung des Spielerwagens. Der Vergleich mit der Windows-Fassung umfasst eine Bodenwelle und eine Schanze in Japan bei 72 und 120 Hz. Die Streckenangabe zur Messfahrt in 0.0.159 und 0.0.160 ist berichtigt.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

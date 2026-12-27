@@ -142,7 +142,7 @@ func landing_treads(drive: Drive) -> void:
 
 func suspension() -> void:
 	var motor := preload("../tracks/handling.gd").new()
-	# Canada, 6.381 to 6.550 s. Tyre angles in radians, body in degrees,
+	# Japan, 6.381 to 6.550 s. Tyre angles in radians, body in degrees,
 	# number of display updates since the previous measurement.
 	motor.suspend(Vector2(1.44291017,-0.25419904)*(PI/180),0)
 	for row in [
@@ -156,7 +156,7 @@ func suspension() -> void:
 		var before := motor.shell_grade
 		motor.suspend(Vector2(row[0],row[1]),row[4]/36.0)
 		var measured := Vector2(row[2],row[3])
-		check((motor.shell_grade*(180/PI)).distance_to(measured)<0.001,"Neigung Kanada "+str(measured))
+		check((motor.shell_grade*(180/PI)).distance_to(measured)<0.001,"Neigung Japan "+str(measured))
 		check(motor.shell_at(0.5).is_equal_approx(before.lerp(motor.shell_grade,0.5)),"Zwischenbild")
 	for hz in [36,72,120]:
 		motor.reset()

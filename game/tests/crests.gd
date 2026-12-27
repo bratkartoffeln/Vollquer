@@ -83,7 +83,7 @@ func slope() -> void:
 			"Weg des Gegners auf der Steigung")
 
 
-# Canada, Windows slot 1, 26.573 to 26.741 s. Each pair of preceding
+# Japan, Vegas in Windows slot 1, 26.573 to 26.741 s. Each pair of preceding
 # and current road means spans two 72 Hz steps. No full flight flag.
 func short_hop() -> void:
 	var sensor := Drive.Flight.new()
@@ -109,6 +109,67 @@ func short_hop() -> void:
 		check(sensor.tyres_clear()==(row[2]>0) and sensor.hill_lift()<sensor.CLEARANCE,"Kurzer Flug und Radkontakt")
 	sensor.reset_hill()
 	check(sensor.ride_lift(0.25)==0,"Keine Resthöhe nach dem Zurücksetzen")
+
+# Japan. Restart the Vegas in a short hop and the Banana on the ramp.
+# The measured horizontal displacements already include grade projection.
+# Compare the underside and its velocity after six and twelve source steps.
+const JAPAN := [
+	{slot=9, at=Vector3(-73.944507,-3.701885,-138.110929), yaw=0.84694497, spin=-0.35441588,
+		v=Vector3(-38.382994,0,-33.933225), grade=Vector2(-0.07674424,0.05417515), kmh=188.242227,
+		ground=-3.990106, rate=-1.385887, samples=[Vector2(-3.615463,0.281061),Vector2(-3.631395,2.557484)]},
+	{slot=1, at=Vector3(-55.516525,-1.677793,-31.809245), yaw=-0.00517906, spin=-0.04801883,
+		v=Vector3(0.283801,0,-54.755673), grade=Vector2(-0.03145547,0.01085655), kmh=201.420538,
+		ground=-1.677793, rate=-0.543953, samples=[Vector2(-1.611489,0),Vector2(-1.574248,0.991822)]}
+]
+
+func japan() -> void:
+	check(drive.choose(6),"Japan")
+	var original := Engine.physics_ticks_per_second
+	for hz: int in [72,120]:
+		Engine.physics_ticks_per_second = hz
+		await process_frame
+		await process_frame
+		for row: Dictionary in JAPAN:
+			drive.spawn(3+row.slot)
+			await physics_frame
+			drive.restore()
+			var car := drive.car
+			var point: Vector3 = row.at
+			var ray := PhysicsRayQueryParameters3D.create(point+Vector3.UP*1.5,point-Vector3.UP*2,1)
+			var hit := drive.get_world_3d().direct_space_state.intersect_ray(ray)
+			check(not hit.is_empty(),"Fahrbahn in Japan")
+			if hit.is_empty():
+				continue
+			car.reset_at(point+Vector3.UP*car.height,row.kmh/3.6,row.yaw)
+			car.basis = Drive.Flight.landing_basis(row.yaw,hit.normal)
+			car.angular_velocity.y = row.spin
+			car.handling.grade = row.grade
+			car.handling.select_class(2)
+			car.handling.lock_angle = -row.spin*car.handling.steering_length/(row.kmh/3.6)
+			car.handling.gear = 2
+			car.handling.pull = 0.4
+			car.flight.next_footprint_kmh = row.kmh
+			car.flight.hill_rate = row.rate
+			car.flight.hill_ground = row.ground
+			car.flight.hill_y = point.y
+			car.flight.hill_compact = car.flight.measure(point+Vector3.UP*(5*Drive.UNIT),row.yaw,1+row.kmh/220)
+			var forward := Vector3.FORWARD.rotated(Vector3.UP,row.yaw)
+			car.linear_velocity = row.v/Drive.Flight.projection(forward,row.grade)
+			car.linear_velocity.y = -row.rate*Drive.UNIT/Drive.STEP
+			car.contacts = 4
+			pedals(1,0,0)
+			var peak := 0.0
+			for sample: Vector2 in row.samples:
+				for tick in range(hz/12):
+					await physics_frame
+					peak = maxf(peak,car.flight.ride_lift(car.handling.road_phase))
+				var dy := absf(car.position.y-car.height-sample.x)
+				var dv := absf(car.linear_velocity.y-sample.y)
+				print("Japan | ",Fleet.NAMES[row.slot]," | ",hz," Hz | Höhe ",dy," m | Tempo vertikal ",dv," m/s")
+				check(drive.jump<0 and dy<0.004 and dv<0.05,"Höhe und Fallrate in Japan")
+			check(peak>0.01 and not car.flight.tyres_clear(),"Kurzes Abheben und Aufsetzen in Japan")
+			pedals(0,0,0)
+	Engine.physics_ticks_per_second = original
 
 # Compare all four visible treads with independent mesh rays. The
 # road shader stretches heights around the underside of the player.
@@ -546,6 +607,7 @@ func run() -> void:
 		await trial(slot,drive.free_line.length if slot==5 else 235)
 	await slope()
 	await suspension()
+	await japan()
 	for mirror in [false,true]:
 		await ice_turn(mirror)
 	print("Kuppen | Fehler ",failures)

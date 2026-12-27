@@ -464,6 +464,14 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 	elif contacts:
 		road_grip /= contacts
 		surface_mean /= contacts
+	# Once the front axle passes the lip, the normal of the remaining
+	# wheel rays alone can drive the chassis above the takeoff arc.
+	var ramp_y := NAN
+	if flight.grid and flight.ramp>=0 and flight.bounce_time<0 and not freeze and dt<=flight.STEP:
+		ramp_y = height+flight.ramp_height(dt,global_position.y-height+linear_velocity.y*dt)
+	if is_finite(ramp_y):
+		linear_velocity.y = (ramp_y-global_position.y)/dt-current_gravity.y*dt
+		ride_rate = -flight.rate*flight.UNIT/flight.STEP
 	if contacts < 2:
 		flight.previous_road = Vector3.INF
 		flight.reset_hill()
@@ -497,7 +505,7 @@ func _classic_support(dt: float, speed: float, handbrake: bool) -> void:
 		# vertical rate is zero. Keep the two quantities independent.
 		linear_velocity.y = (height+ride-global_position.y)/dt-current_gravity.y*dt
 		ride_rate = -flight.hill_rate*flight.UNIT/flight.STEP
-	else:
+	elif not is_finite(ramp_y):
 		var vertical := climb+clampf(error*24,-8,8)
 		var acceleration := (vertical-linear_velocity.y)*48
 		if is_finite(ride) and flight.hill_lift()>0 and height+ride>=axle_y:
