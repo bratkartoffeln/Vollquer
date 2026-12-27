@@ -918,7 +918,11 @@ func _move_ground(i: int, dt: float, level: Level) -> void:
 	if is_finite(height):
 		if effect.flight.recovery<=0 and effect.spring_time<0 and not effect.flight.on_rebound():
 			pose.origin.y = height
-	elif not effect.flight.on_rebound():
+	elif not effect.flight.on_rebound() and not (effect.flight.ramp>=0 and is_finite(effect.flight.bottom)):
+		# A sampled ramp supplies its own height until the last driven
+		# step. Its gate points towards the landing, so clamping to that
+		# width can erase sideways momentum before takeoff. Physical
+		# rails still resolve in _collide, including on the approach.
 		var local := fposmod(progress[i],line.length)
 		var road := line.road_at(local,effect.mask)
 		var j := road.segment(local)
