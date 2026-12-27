@@ -12,7 +12,7 @@ Der [Klippentest](../../game/tests/cliffs.gd) prüft beide Teilstücke mit dem S
 
 ## Steigungswechsel
 
-In der lokalen Windows-Fassung wenden die Routinen bei `0x43531e` und `0x435368` je Aktualisierung ein Viertel der Differenz zwischen der bisherigen Karosserieneigung und dem Zielwinkel an. Die Darstellung verwendet die verzögerten Winkel für die Karosserie und die aktuellen Winkel für die Räder. In der Messfahrt auf Kanada blieben beide zusätzlichen Beschleunigungsterme bei allen sechs Wagen null. Für diese Terme gibt es daher keinen künstlichen Zuschlag.
+In der lokalen Windows-Fassung wenden die Routinen bei `0x43531e` und `0x435368` je Aktualisierung ein Viertel der Differenz zwischen der bisherigen Karosserieneigung und dem Zielwinkel an. Die Darstellung verwendet die verzögerten Winkel für die Karosserie und die aktuellen Winkel für die Räder. In der Messfahrt in Japan blieben beide zusätzlichen Beschleunigungsterme bei allen sechs Wagen null. Für diese Terme gibt es daher keinen künstlichen Zuschlag.
 
 | Rennzeit | Neigung an den Rädern | Neigung der Karosserie |
 | --- | ---: | ---: |

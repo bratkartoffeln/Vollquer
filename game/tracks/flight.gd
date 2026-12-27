@@ -70,6 +70,8 @@ var touchdown_pitch := NAN
 var released := false
 var bottom := NAN
 var step_bottom := NAN
+var step_lift := 0.0
+var ramp_lift := 0.0
 var rate := 0.0
 var yaw := 0.0
 var spin := 0.0
@@ -127,14 +129,16 @@ func hill_lift() -> float:
 # Interpolate clearance on the same clock as the underside, including
 # the last fraction of a hop when hill_lift() has already reached zero.
 func ride_lift(progress: float) -> float:
-	if ramp>=0 or bounce_time>=0 or not is_finite(hill_from):
+	if ramp>=0:
+		return ramp_lift
+	if bounce_time>=0 or not is_finite(hill_from):
 		return 0.0
 	return lerpf(lift_from,hill_lift(),clampf(progress,0,1))
 
 # A single map unit of tolerance avoids flickering tyre effects on
 # nearly flat surfaces. The handling flag still uses CLEARANCE.
 func tyres_clear(progress := 1.0) -> bool:
-	var lift := ride_lift(progress) if is_finite(hill_from) else hill_lift()
+	var lift := ride_lift(progress) if ramp>=0 or is_finite(hill_from) else hill_lift()
 	return lift>UNIT
 
 # The player drives through Jolt ticks that may end between tyre samples.
@@ -239,6 +243,8 @@ func reset(keep_section := false) -> void:
 	ground = NAN
 	bottom = NAN
 	step_bottom = NAN
+	step_lift = 0
+	ramp_lift = 0
 	rate = 0
 
 static func limit(down: float, kmh: float) -> float:
@@ -488,6 +494,7 @@ func approach(space: PhysicsDirectSpaceState3D, index: int, point: Vector3, prio
 		var fraction := 1-phase/dt
 		var at := previous.lerp(point,fraction)
 		step_bottom = bottom
+		step_lift = maxf(0,bottom-ground) if is_finite(bottom) and is_finite(ground) else 0.0
 		if released:
 			# The previous probe already integrated height and gravity
 			# for the last driven step (0x42286b). This sample ends its
@@ -509,6 +516,21 @@ func approach(space: PhysicsDirectSpaceState3D, index: int, point: Vector3, prio
 	previous = point
 	previous_speed = speed
 	return false
+
+# The ramp probes run before Jolt moves the chassis. Target the end of
+# this physics tick, including the last driven step beyond the lip.
+func ramp_height(dt: float, predicted: float) -> float:
+	ramp_lift = 0
+	if not is_finite(step_bottom) or not is_finite(bottom):
+		return NAN
+	var progress := (phase+dt)/STEP
+	var y := bottom-(progress-1)*rate*UNIT if progress>1 else lerpf(step_bottom,bottom,progress)
+	# A shortened footprint on a steep face can place the probe mean
+	# far below the chassis. Never pull the car through the ramp.
+	if absf(y-predicted)>UNIT:
+		return NAN
+	ramp_lift = lerpf(step_lift,maxf(0,bottom-ground),minf(1,progress))
+	return y
 
 # Stop at each 72 Hz boundary, even if a frame spans several steps.
 static func substep(elapsed: float, end: float) -> float:

@@ -2,7 +2,7 @@
 
 ## Was die Windows-Fassung macht
 
-Auf Kanada hebt sich Wagen 1 bei 26,573 Sekunden um 13,72 Karteneinheiten über die mittlere Auflage seiner vier Messpunkte. Bei 26,741 Sekunden setzt er wieder auf. Während dieser Zeit bleibt der Schalter für den freien Flug aus. Die Höhenberechnung bei `0x423a10` setzt die Aufwärtsbewegung fort und erhöht die Fallrate je Schritt um 0,2. Erst über 25 Einheiten Abstand schaltet `0x42288f` in den freien Flug. Die fünf Einheiten zwischen Unterkante und Fahrzeugursprung sind dabei bereits abgezogen.
+In Japan hebt sich der Vegas mit Fahrzeugindex 1 bei 26,573 Sekunden um 13,72 Karteneinheiten über die mittlere Auflage seiner vier Messpunkte. Bei 26,741 Sekunden setzt er wieder auf. Während dieser Zeit bleibt der Schalter für den freien Flug aus. Die Höhenberechnung bei `0x423a10` setzt die Aufwärtsbewegung fort und erhöht die Fallrate je Schritt um 0,2. Erst über 25 Einheiten Abstand schaltet `0x42288f` in den freien Flug. Die fünf Einheiten zwischen Unterkante und Fahrzeugursprung sind dabei bereits abgezogen.
 
 Der [Kuppentest](../../game/tests/crests.gd) spielt zwölf Schritte mit den gemessenen mittleren Fahrbahnhöhen nach. Alle sechs Vergleichspunkte stimmen auf 0,0001 Karteneinheiten mit der Aufzeichnung überein. Das prüft den Höhenverlauf bei gleicher Eingabe. Die Fahrspur einer ganzen Runde kann abweichen.
 
