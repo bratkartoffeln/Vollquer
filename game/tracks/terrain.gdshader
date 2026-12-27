@@ -35,6 +35,7 @@ uniform bool cutaway = false;
 varying vec3 world;
 varying flat float side;
 #include "windows.gdshaderinc"
+#include "night_effects.gdshaderinc"
 
 void vertex() {
 	map_y = VERTEX.y;
@@ -149,21 +150,32 @@ void fragment() {
 				vec4 lamp = headlights[i];
 				vec3 delta = world-lamp.xyz;
 				vec2 axis = -rear_axes[i].xy;
+				if (follow_road) {
+					axis = normalize(axis);
+				}
 				float ahead = dot(delta.xz,axis);
 				if (ahead< -0.15 || ahead>19.0) {
 					continue;
 				}
-				float across = abs(dot(delta.xz,vec2(axis.y,-axis.x)));
+				float lateral = dot(delta.xz,vec2(axis.y,-axis.x));
+				float across = abs(lateral);
 				float width = 0.6+0.29*ahead;
 				float edge = abs(across-lamp.w-0.045*ahead)/width;
 				float cone = 1.0-smoothstep(0.14,1.15,edge);
-				float height = 1.0-smoothstep(1.0,2.4+ahead*0.19,abs(delta.y+0.55));
+				float height = follow_road ? beam_height(i,world.y,lateral,ahead)
+						: 1.0-smoothstep(1.0,2.4+ahead*0.19,abs(delta.y+0.55));
 				float beam = cone*height*smoothstep(-0.15,0.4,ahead)*(1.0-smoothstep(3.0,19.0,ahead));
 				// Keep road markings legible when cones overlap on the grid.
 				illumination += (1.0-illumination)*beam;
 			}
 			vec3 lit = vec3(1.0,0.955,0.84) * (road*0.74+0.32);
 			texel.rgb = mix(ambient,max(ambient,lit),illumination);
+			if (flash_count>0) {
+				texel.rgb += burst_light(world,road);
+			}
+			if (spark_count>0) {
+				texel.rgb += star_light(world,road);
+			}
 			if (houses && dot(up,up)<2.0) {
 				texel.rgb += house_light(uv,world,road);
 			}

@@ -157,6 +157,7 @@ func _headlights(shell: MeshInstance3D, pair: Node3D, model: int) -> void:
 func project(paint: ShaderMaterial, level: Level = null, view := Transform3D.IDENTITY,
 		canada: CanadaLights = null, trails: Trails = null, tick := 0) -> void:
 	var fronts := PackedVector4Array()
+	var lenses := PackedVector2Array()
 	var beacons := PackedVector4Array()
 	var lamps := PackedVector4Array()
 	var axes := PackedVector4Array()
@@ -179,6 +180,7 @@ func project(paint: ShaderMaterial, level: Level = null, view := Transform3D.IDE
 			beacons.append(Vector4(point.x,point.y,point.z,-pulse if frame<4 else pulse))
 		var a: Vector3 = pair.get_child(0).position
 		var b: Vector3 = pair.get_child(1).position
+		var mount := pose
 		if night and level:
 			pose = _road_pose(pose,level,view)
 		var p := pose*((a+b)*0.5)
@@ -186,6 +188,8 @@ func project(paint: ShaderMaterial, level: Level = null, view := Transform3D.IDE
 			var left: Vector3 = pair.get_child(4).position
 			var right: Vector3 = pair.get_child(5).position
 			var front := pose*((left+right)*0.5)
+			if canada:
+				lenses.append(Vector2((mount*left).y,(mount*right).y))
 			fronts.append(Vector4(front.x,front.y,front.z,absf(left.x-right.x)*0.5*pose.basis.x.length()))
 		var axis := pose.basis.z.normalized()
 		var state: int = pair.get_meta("state")
@@ -194,6 +198,13 @@ func project(paint: ShaderMaterial, level: Level = null, view := Transform3D.IDE
 		axes.append(Vector4(axis.x,axis.z,1.05 if state&BRAKE else tail,1.25 if state&REVERSE else 0.0))
 	if canada and night:
 		canada.project(level,view,trails,tick,fronts,lamps,axes)
+		var profiles := PackedVector4Array()
+		for i in fronts.size():
+			var heights := lenses[i] if i<lenses.size() else Vector2.ONE*fronts[i].y
+			profiles.append_array(canada.effects.profile(level,view,fronts[i],axes[i],heights))
+		profiles.resize(16)
+		paint.set_shader_parameter("beam_profiles",profiles)
+		paint.set_shader_parameter("follow_road",true)
 	paint.set_shader_parameter("night",night)
 	if not fronts.is_empty():
 		fronts.resize(8)

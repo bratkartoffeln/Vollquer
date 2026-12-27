@@ -49,6 +49,8 @@ Bei Nacht bleiben die Fahrzeuglichter auch beim Springen, beim Salto und im Plat
 
 In Kanada fällt nachts warmes Licht aus den Häusern. Die Fenstersprossen zeichnen sich im Lichtschein ab. Fährst du durch den Lichtkegel, wirft dein Wagen einen weichen Schatten. Die Beleuchtung folgt auch der gespiegelten Strecke.
 
+In Kanada folgen die Scheinwerfer nachts auch steilen Straßen. Bei einer Explosion blitzt die Umgebung hell auf und glüht orange nach. Nitro hinterlässt eine goldene Lichtspur. Bei der Wiederbelebung wandert blaues Licht mit den Sternen um den Wagen.
+
 ### Eigene Strecken und Fahrzeuge vorbereiten
 
 Beim Start mit Eigen entstehen neben `eigen.json` die Ordner `eigen/Strecken` und `eigen/Fahrzeuge`. Für andere Varianten gilt der jeweilige Variantenname. Eine kleine Datei wie `eigen/Strecken/hafen.json` mit dem Inhalt `{"name":"Hafen"}` reserviert einen Eintrag im lokalen Katalog. Verwende Kleinbuchstaben, Ziffern und Unterstriche für den Dateinamen und beginne mit einem Buchstaben. Der Katalog liest höchstens 64 KiB pro Datei. Er führt keine Skripte aus.
