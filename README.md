@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.114 · [Polizeisirene beim Nitro](reports/0.0.114/README.md)** – Beim Enforcer sind zwei leicht gegeneinander verstimmte Sirenen zu hören. Die zweite wiederholt sich einmal und klingt auch beim Wechsel der Zielkamera weiter.
+
 **0.0.113 · [Motorkraft und Anfahrt zur Schanze](reports/0.0.113/README.md)** – Die Motorkraft wirkt im nächsten Bewegungsschritt. Die Bodenmessung läuft an der Schanze ohne Unterbrechung weiter. Beim knappen Sprung in der Karibik erreicht der Coop mit 43 m/s Anlauf jetzt bei 72 und 120 Hz das andere Ufer.
 
 **0.0.112 · [Absprung und erster Bodenkontakt](reports/0.0.112/README.md)** – An der Schanzenkante fährt der Wagen ohne einen verlorenen Physikschritt weiter. In Kanada schafft der Schulbus auf „Anfänger“ den Sprung über die Querstraße in den Vergleichsfahrten nur mit rechtzeitigem Nitro.
