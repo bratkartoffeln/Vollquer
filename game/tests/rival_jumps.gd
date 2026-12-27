@@ -45,6 +45,8 @@ func coast(field: Field, slot: int) -> void:
 	var flight := effect.flight
 	if flight.jump>=0:
 		field._air_step(slot,drive.level,Flight.STEP)
+		if not effect.returning:
+			field._command(slot,Flight.STEP,false,drive.level,drive.car,0)
 		return
 	var node := field.cars[slot]
 	var forward := field.speed[slot]*cos(effect.yaw_offset)-field.lateral[slot]*sin(effect.yaw_offset)/field.motion_scale
@@ -52,6 +54,41 @@ func coast(field: Field, slot: int) -> void:
 	flight.recovery = maxf(0,flight.recovery-3*Flight.STEP)
 	field._move_ground(slot,Flight.STEP,drive.level)
 	field._command(slot,Flight.STEP,false,drive.level,drive.car,0)
+
+# Moosejaw Falls. Slot four makes six decisions over the lower road.
+# The Windows samples store the ratio of distances to both road edges.
+func crossing_commands(mirror: bool) -> void:
+	var field := Field.new()
+	field.setup(drive.level,drive.fleet,5,false,2)
+	field.order.assign([4])
+	var node := field.cars[4]
+	var effect := field.effects[4]
+	var driver := effect.driver
+	var axis := -1.0 if mirror else 1.0
+	node.position = Vector3(-94.764943*axis,7.986737,21.129232)
+	field.progress[4] = field.line.distance_at(field.line.ramp_sector(1),node.position,0)
+	effect.flight.steering_slot = 104
+	field.navigate(4,drive.level)
+	driver.steering = 0.8379621*axis
+	driver.side = 1.1685643*axis
+	var velocity := Vector3(15.492801*axis,0,-74.576506)
+	effect.flight.launch(1,node,velocity,-5.464649,-0.2048286*axis,0.1114698,-0.0546309*axis)
+	var sides := [1.1593207,1.1537433,1.0688818,1.0225011,1.0091367,1.0049043]
+	var error := 0.0
+	for tick in range(1,67):
+		field.advance(Field.STEP,drive.level,drive.car,2,false)
+		if tick<6:
+			check(driver.steering==0.8379621*axis,"Bisheriger Befehl bis zum Fahrertakt")
+		if tick==6:
+			check(effect.flight.road_slots==PackedInt32Array([63,63,63,63]),"Untere Straße im Messfeld")
+		if tick%12==6:
+			var expected: float = sides[tick/12]*axis
+			error = maxf(error,absf(driver.side-expected))
+			check(driver.cached_section==104 and driver.steering==0 and driver.throttle==1,
+					"Gas und Lenkung über der Kreuzung")
+			check(driver.turbo.starts==0 and effect.flight.velocity==velocity,"Kein neuer Schub in der Luft")
+	print("Kanada | größte Abweichung beim Seitenverhältnis ",error)
+	check(error<0.00001,"Fahrbahnseite bei allen sechs Befehlen")
 
 # Moosejaw Falls, slot four. The body turns by almost half a radian
 # while the horizontal velocity stays constant through touchdown.
@@ -383,6 +420,8 @@ func attempt(field: Field, road: Line.Road, j: int, speed: float, dt: float) -> 
 	var t := 0
 	while flight.jump>=0 and t*dt<3:
 		field._air_step(1,level,dt)
+		if effect.driver and not effect.returning:
+			field._command(1,dt,false,level,drive.car,2)
 		t += 1
 		if effect.driver and t==10:
 			var driver := effect.driver
@@ -487,6 +526,7 @@ func run() -> void:
 			for i in range(2,6):
 				field.cars[i].hide()
 			if track==0:
+				crossing_commands(mirror)
 				collisions(field)
 				turning_landing(field,mirror)
 				long_jump(field,2,mirror)

@@ -160,7 +160,7 @@ func manoeuvre(section: int, forward: float, slots: int, flying := false, mirror
 			steering = 100 if mirrored else -100
 		else:
 			steering = minf(-70,steering) if steering<0 else maxf(70,steering)
-	elif (stuck>97.2 and stuck<108) or flying:
+	if flying or (stuck>97.2 and stuck<108):
 		steering = 0
 
 func reset() -> void:

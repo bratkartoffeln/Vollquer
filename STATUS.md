@@ -236,6 +236,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.127 · Lenken nach Fahrzeugkontakten](reports/0.0.127/README.md) trennt die Bewegung der Gegner vom nächsten Lenkbefehl. In 193 von 214 kurzen Vergleichsfahrten in Kanada lag der Lenkfehler unter einem Punkt. Zuvor waren es 156.
 
+[0.0.128 · Gegner im Flug und Vulkansprung](reports/0.0.128/README.md) prüft sechs Fahrbefehle über der kanadischen Kreuzung. Auf Island lösen die fünf aktiven Geysire einen Salto aus. Ein Treffer mit einer aufsteigenden Vulkankugel führt zur Explosion und Rücksetzung.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)
