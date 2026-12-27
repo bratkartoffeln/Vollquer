@@ -95,15 +95,9 @@ func wet_tyre(code: int, point: Vector3, velocity: Vector3) -> void:
 			spray.pop_front()
 		spray.append(drop)
 
-class Chip:
-	var at: Vector3
-	var velocity: Vector3
-	var turn: Vector3
-	var time: float
-
-const CHIP_TICKS := 15
-const CHIP_HZ := 36.0
-var chips: Array[Chip] = []
+var funnel: Level.Moving
+var fragment_colors: Image
+var wind_rng := RandomNumberGenerator.new()
 var puffs: Array[Star] = []
 var dark := StandardMaterial3D.new()
 const SMOKE_LIFE := 50.0/72
@@ -250,7 +244,6 @@ func clear() -> void:
 	last.clear()
 	edges.clear()
 	marks.clear()
-	chips.clear()
 	spray.clear()
 	puffs.clear()
 	clouds.clear()
@@ -258,17 +251,19 @@ func clear() -> void:
 	batch.clear_surfaces()
 
 func advance(dt: float) -> void:
-	explosions.advance(dt)
+	explosions.advance(dt,show_smoke)
+	var prior := floori(now*36+1e-8)
 	now += dt
+	if is_instance_valid(funnel) and funnel.visible and weather.enabled:
+		for tick in range(prior+1,floori(now*36+1e-8)+1):
+			_wind(tick)
 	for i in range(clouds.size()-1,-1,-1):
-		if (now-clouds[i].time)*36>=clouds[i].life:
+		if (now-clouds[i].time)*36>=clouds[i].life-1e-8:
 			clouds.remove_at(i)
 	while puffs and now-puffs[0].time>=SMOKE_LIFE:
 		puffs.pop_front()
 	while spray and (now-spray[0].time)*36>=DROP_LIFE:
 		spray.pop_front()
-	while chips and (now-chips[0].time)*CHIP_HZ>=CHIP_TICKS:
-		chips.pop_front()
 	while marks and now-marks[0].time>=LIFE:
 		marks.pop_front()
 	while stars and now-stars[0].time>=SPARK:
@@ -285,17 +280,20 @@ func soot(at: Vector3, tick: int) -> void:
 	if puffs.size()>96:
 		puffs.pop_front()
 
-func debris(at: Vector3, drift: Vector3) -> void:
-	for i in 6:
-		var chip := Chip.new()
-		chip.time = now
-		chip.at = at
-		chip.velocity = drift.slide(Vector3.UP)/CHIP_HZ+Vector3(
-			random.randf_range(-3,3)*0.045,random.randf_range(3,6)*0.021,random.randf_range(-3,3)*0.045)
-		chip.turn = Vector3(random.randf_range(-50,50),random.randf_range(-50,50),random.randf_range(-50,50))*PI/180
-		chips.append(chip)
-		if chips.size()>96:
-			chips.pop_front()
+# 0x42b574. The counter passes 1 + random on every second tick.
+func _wind(tick: int) -> void:
+	explosions.whirlwind(funnel.position)
+	if not show_smoke or tick%2:
+		return
+	var cloud := Cloud.new()
+	cloud.at = funnel.position+Vector3(wind_rng.randi_range(-75,74),0,wind_rng.randi_range(-75,74))*Explosion.SCALE
+	cloud.drift = Vector3.UP*wind_rng.randf_range(0.5,1.0)*Explosion.SCALE.y*36
+	cloud.width = wind_rng.randf_range(150,300)
+	cloud.growth = wind_rng.randf_range(3,6)
+	cloud.rate = 271
+	cloud.life = 30
+	add_cloud(cloud)
+	cloud.time = tick/36.0
 
 # In car-local coordinates, yaw adds a different lateral speed to each axle.
 # Windows 0x42bc37 and 0x42d076 use different thresholds. Only the rear
@@ -537,7 +535,6 @@ func _process(_dt: float) -> void:
 
 func _draw_player(source, camera: Camera3D) -> void:
 	_draw_trails(source.marks,source.stars,source.now,camera)
-	_draw_chips(source.chips,source.now,camera)
 	_draw_spray(source.spray,source.now,camera)
 	_draw_bursts(source.explosions,camera)
 	if not composite:
@@ -598,7 +595,9 @@ func _collect(pool: Explosion) -> void:
 			tile += 16
 		elif puff.kind==Explosion.DARK:
 			tile += 48
-		composite.effect(terrain*puff.point(age),width,tile)
+		elif puff.kind==Explosion.DUST:
+			tile += 32
+		composite.effect(terrain*puff.point(age),width,tile,puff.kind==Explosion.DUST)
 
 func _draw_bursts(pool: Explosion, camera: Camera3D) -> void:
 	if pool.count()==0 or not gold.albedo_texture:
@@ -613,7 +612,8 @@ func _draw_bursts(pool: Explosion, camera: Camera3D) -> void:
 			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,rubber)
 			drawing = true
 		var axes := Basis.from_euler(piece.spin*age)
-		batch.surface_set_color(Color("140e0b"))
+		var color := fragment_colors.get_pixel(piece.color_index,0) if fragment_colors else Color("140e0b")
+		batch.surface_set_color(color)
 		for vertex in piece.triangle:
 			batch.surface_add_vertex(point+axes*vertex*Explosion.SCALE.x)
 	if drawing:
@@ -625,7 +625,7 @@ func _draw_bursts(pool: Explosion, camera: Camera3D) -> void:
 			continue
 		drawing = false
 		for puff in pool.sprites:
-			if (puff.kind==Explosion.DARK)!=smoke:
+			if (puff.kind in [Explosion.DARK,Explosion.DUST])!=smoke:
 				continue
 			var age := pool.clock-puff.born
 			var point := terrain*puff.point(age)
@@ -643,7 +643,10 @@ func _draw_bursts(pool: Explosion, camera: Camera3D) -> void:
 			var atlas := Vector2(256,128) if smoke else Vector2(1024,512)
 			if flashes:
 				atlas = MASK_SIZE
-				corner.y += 768 if smoke else (256 if puff.kind==Explosion.EMBER else 0)
+				if smoke:
+					corner.y += 512 if puff.kind==Explosion.DUST else 768
+				elif puff.kind==Explosion.EMBER:
+					corner.y += 256
 			elif not smoke:
 				corner += Vector2(768,256 if puff.kind==Explosion.EMBER else 0)
 			var size := SpriteBatch.effect_size(camera,puff.width+puff.growth*age)
@@ -708,24 +711,6 @@ func _draw_spray(drops: Array[Drop], time: float, camera: Camera3D) -> void:
 		batch.surface_add_vertex(point+top)
 		batch.surface_add_vertex(point-side-top)
 		batch.surface_add_vertex(point+side-top)
-	if drawing:
-		batch.surface_end()
-
-func _draw_chips(pieces: Array[Chip], time: float, camera: Camera3D) -> void:
-	var drawing := false
-	for chip in pieces:
-		var ticks := (time-chip.time)*CHIP_HZ
-		var point := chip.at+chip.velocity*ticks-Vector3.UP*(0.5*614/1024*0.021*ticks*(ticks+1))
-		if point.distance_squared_to(camera.position)>6400:
-			continue
-		if not drawing:
-			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,rubber)
-			drawing = true
-		var axes := Basis.from_euler(chip.turn*ticks)
-		var sheen := absf(axes.y.dot(camera.basis.z))
-		batch.surface_set_color(Color("423e39").lerp(Color("f0e2c3"),sheen*sheen))
-		for p in [point+axes.z*0.25,point-axes.x*0.14-axes.z*0.13,point+axes.x*0.14-axes.z*0.13]:
-			batch.surface_add_vertex(terrain*p)
 	if drawing:
 		batch.surface_end()
 

@@ -1002,6 +1002,7 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 							bodies[i].spin += prop.yaw_impulse
 			if not flying and weather.enabled and weather.hit(node.transform,box):
 				react(i,301 if weather.bolt else 305)
+				trails.explosions.strike(node.position)
 			elif weather.enabled and (not flying or level.course_index==5):
 				for actor in level.actors:
 					if flying and not actor.rolling_rock:

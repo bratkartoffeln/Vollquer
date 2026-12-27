@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.116 · [Splitter und Staub](reports/0.0.116/README.md)** – Beim Salto durch Geysir oder Blitz fliegt ein einzelner Splitter vom Wagen. Eine Vulkankugel löst im Sprung eine Explosion mit Rücksetzung aus. Harte Zusammenstöße und der Wirbelsturm haben eigene Splitter und Rauchspuren.
+
 **0.0.115 · [Antrieb und Kamera beim Salto](reports/0.0.115/README.md)** – Bei einem Geysir- oder Blitztreffer läuft die Nitroladung weiter. Ein kopfüber fliegender Wagen behält seine Fahrtrichtung für Motor und Zielkamera.
 
 **0.0.114 · [Polizeisirene beim Nitro](reports/0.0.114/README.md)** – Beim Enforcer sind zwei leicht gegeneinander verstimmte Sirenen zu hören. Die zweite wiederholt sich einmal und klingt auch beim Wechsel der Zielkamera weiter.

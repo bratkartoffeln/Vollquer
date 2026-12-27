@@ -212,6 +212,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.115 · Antrieb und Kamera beim Salto](reports/0.0.115/README.md) korrigiert die Geschwindigkeitsmessung der Gegner, den Nitroverbrauch des Spielers und die Kameraführung. Der Test umfasst alle fünf Geysire auf Island, jeweils normal und gespiegelt.
 
+[0.0.116 · Splitter und Staub](reports/0.0.116/README.md) unterscheidet die Trümmer bei Salto, Fahrzeugkontakt, Explosion und Wirbelsturm. Auf Island wurden alle fünf Geysire und 60 Sprünge über den Vulkan geprüft. Alle 22 Kugeltreffer führten zur Explosion mit Rücksetzung.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

@@ -62,7 +62,10 @@ func race_contact(drive: Drive) -> void:
 	var spin := field.bodies[1].spin
 	print("Drehgeschwindigkeit Spieler und KI ",car.angular_velocity.y," / ",spin)
 	check(absf(car.angular_velocity.y)>0.01 and absf(spin)>0.01,"Seitlich versetzter Stoß")
-	check(drive.trails.chips.size()==6,"Sechs Splitter nach hartem Stoß")
+	var pool := drive.trails.explosions
+	check(pool.pieces.size()==6,"Sechs Splitter nach hartem Stoß")
+	for piece in pool.pieces:
+		check(piece.life==15 and piece.gravity==614 and not piece.burning,"Kurze Flugbahn ohne Feuer")
 	if drive.fx:
 		var fx := drive.fx
 		check(fx.hits.has("bump") and fx.hits.has("metal") and fx.impacts.size()==2,"Aufprall und Metall")
@@ -79,9 +82,9 @@ func race_contact(drive: Drive) -> void:
 	for i in 65:
 		await physics_frame
 	check(car.visible and car.systems.explosions==0,"Kein Totalschaden")
-	check(drive.trails.chips.is_empty(),"Splitter abgelaufen")
+	check(pool.pieces.is_empty(),"Splitter abgelaufen")
 	drive.bump(car.position,15,Vector3.ZERO)
-	check(drive.trails.chips.is_empty(),"Bis einschließlich 15 m/s keine Splitter")
+	check(pool.pieces.is_empty(),"Bis einschließlich 15 m/s keine Splitter")
 	if drive.fx:
 		var voices := drive.fx.impacts
 		drive.fx.muted = true
@@ -91,9 +94,9 @@ func race_contact(drive: Drive) -> void:
 		check(not voices.any(func(v): return v.playing),"Stumm und außerhalb der Hörweite")
 		drive.bump(car.position,15,Vector3.ZERO)
 		check(voices.filter(func(v): return v.playing).size()==1,"Leichter Stoß ohne Metall")
-		for i in 25:
+		for i in 40:
 			drive.bump(car.position,20,Vector3.ZERO)
-		check(voices.size()<=12 and drive.trails.chips.size()==96,"Begrenzte Effekte")
+		check(voices.size()<=12 and pool.count()==pool.CAPACITY,"Begrenzte Effekte")
 
 func run() -> void:
 	var drive := Drive.new()

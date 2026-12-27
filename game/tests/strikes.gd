@@ -102,15 +102,18 @@ func geysers(mirror: bool) -> void:
 		node.transform = Transform3D(Basis(Vector3.UP,yaw),at)
 		field.speed[slot] = 8
 		weather.frame = 40-i*8
+		var pool := drive.trails.explosions
 		field.hazards(drive.level,weather,drive.trails,1)
-		check(flight.jump<0,"Ruhephase am Geysir %d" % i)
+		check(flight.jump<0 and pool.count()==0,"Ruhephase am Geysir %d" % i)
 		weather.frame += 1
 		field.hazards(drive.level,weather,drive.trails,2)
 		check(flight.somersault and flight.drop== -8,"Gegner am aktiven Geysir %d" % i)
+		check(pool.pieces.size()==1 and pool.sources.is_empty(),"Gegner verliert einen Splitter")
 		car.reset_at(at+Vector3.UP*car.height,8,yaw)
 		drive.last_contact = at
 		car.systems.power(true,true,28.8)
 		drive._strike()
+		check(pool.pieces.size()==2 and pool.sources.is_empty(),"Je ein Splitter ohne Explosion")
 		effect.driver.turbo.advance(0,true,0.4)
 		# Compare the AI at step 40 of 72 Hz with the closest 120 Hz frame.
 		for tick in range(1,151):
@@ -144,6 +147,31 @@ func wind() -> void:
 	check(absf(impulse.y-3.8366699219)<1e-8,"Drehimpuls des Windows-Wagens")
 	drive.choose(1)
 	var funnel := drive.level.actors.filter(func(a): return a.kind==302)[0] as Drive.Moving
+	var trails := drive.trails
+	var pool := trails.explosions
+	pool.random.seed = 116
+	check(trails.funnel==funnel,"Wirbelsturm als Staubquelle")
+	for i in 90:
+		trails.advance(1.0/36)
+	check(trails.clouds.size()==15 and trails.clouds.all(func(c): return c.life==30 and c.rate==271),
+		"Staub alle zwei Schritte")
+	check(not pool.pieces.is_empty(),"Trümmer im Sturm")
+	for piece in pool.pieces:
+		check(piece.color_index in range(4,11) and piece.life==60 and piece.gravity==460
+			and not piece.burning,"Farbige Trümmer im Sturm")
+	check(not pool.sprites.is_empty() and pool.sprites.all(func(p): return p.kind==pool.DUST),"Helle Staubspur")
+	trails.clear()
+	trails.show_smoke = false
+	pool.random.seed = 116
+	for i in 90:
+		trails.advance(1.0/36)
+	check(not pool.pieces.is_empty() and trails.clouds.is_empty() and pool.sprites.is_empty(),"Sturm ohne Rauch")
+	trails.show_smoke = true
+	trails.clear()
+	drive.weather.enabled = false
+	trails.advance(1)
+	check(pool.count()==0 and trails.clouds.is_empty(),"Kein Sturm bei abgeschalteten Hindernissen")
+	drive.weather.enabled = true
 	for sample in [[130,1817,192,1430,504],[199,2003,148,1159,2448]]:
 		funnel.move(sample[0]/36.0,0)
 		var point := Vector3(sample[1]*0.045,sample[2]*0.021,sample[3]*0.045)

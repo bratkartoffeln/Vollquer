@@ -103,7 +103,7 @@ func pressed(at: Vector3, released: bool) -> void:
 func bump(at: Vector3, closing: float, drift: Vector3) -> void:
 	var hard := closing>15
 	if hard:
-		trails.debris(at,drift)
+		trails.explosions.collision(at,drift)
 	if fx:
 		fx.bump(at-_listener(),closing,hard)
 
@@ -191,7 +191,11 @@ func choose(i: int, mirror := false) -> bool:
 		preferences.graphics(get_viewport(),level.paint,trails)
 		camera.resolution = mini(preferences.values.resolution,Preferences.CLASSIC_WIDTHS.size()-1)
 	trails.cones.clear()
+	trails.funnel = null
 	for actor in level.actors:
+		if actor.kind==302 and seat!=2:
+			# Both views draw the first driver's weather debris.
+			trails.funnel = actor
 		if actor.kind==154:
 			trails.cones.append(actor)
 		if actor.kind in [150,152,153,154]:
@@ -200,6 +204,7 @@ func choose(i: int, mirror := false) -> bool:
 				actor.clatter.connect(_clatter)
 		actor.setup_model()
 	trails.bind_palette(level.shade,level.layers.remap if level.layers else null)
+	trails.fragment_colors = level.layers.colors if level.layers else null
 	hud.panel.bind(i,level.shade)
 	camera.bind_course(level)
 	free_line = Line.new(level.route,level)
@@ -711,6 +716,8 @@ func _advance_flight(dt: float) -> void:
 
 func _strike(funnel: Moving = null) -> void:
 	tornado = funnel
+	if not funnel:
+		trails.explosions.strike(car.position-Vector3.UP*car.height)
 	if fx and funnel:
 		fx.hazard_sound(Vector3.ZERO,302)
 	var grade := car.handling.grade if car.handling else Vector2(-car.rotation.x,-car.rotation.z)

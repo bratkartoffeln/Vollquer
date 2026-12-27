@@ -61,9 +61,36 @@ func sequence() -> void:
 	check(pool.clock==0 and pool.count()==0,"Neustart")
 	print("Teilchen | Spitze ",peak)
 
+func fragments() -> void:
+	var pool := Explosion.new()
+	pool.random.seed = 116
+	pool.strike(Vector3.ZERO)
+	var shard := pool.pieces[0]
+	check(pool.count()==1 and shard.origin.is_equal_approx(Vector3.UP*0.105),"Ein Splitter über dem Wagen")
+	check(shard.life==30 and shard.gravity==460 and not shard.burning and shard.color_index==0,"Salto ohne Feuer")
+	var spin := shard.spin.abs()
+	check(spin[spin.max_axis_index()]<=deg_to_rad(5),"Drehung in Zehntelgrad")
+	check(absf(shard.velocity.x)<=2 and absf(shard.velocity.z)<=2 and shard.velocity.y>=3 and shard.velocity.y<=6,"Startimpuls")
+	var smoke := false
+	for tick in 49:
+		check(pool.pieces.size()==(1 if tick<30 else 0),"Flugdauer beim Salto")
+		for puff in pool.sprites:
+			smoke = true
+			check(puff.kind==Explosion.DARK and puff.width==50 and puff.growth==2 and puff.life==19
+				and puff.rate==409 and puff.tile(tick-puff.born)<8,"Kurze dunkle Rauchspur")
+		pool.advance(Explosion.STEP)
+	check(smoke and pool.count()==0,"Rauch endet nach dem Salto")
+	pool.strike(Vector3.ZERO)
+	pool.collision(Vector3.ZERO,Vector3.ZERO)
+	pool.impact(Vector3.ZERO,false)
+	for expected in [22,16,15,15,0]:
+		check(pool.pieces.size()==expected,"Getrennte Flugzeiten bei gleichzeitigen Treffern")
+		pool.advance(15*Explosion.STEP,false)
+
 func run() -> void:
 	flight()
 	sequence()
+	fragments()
 	var drive := Drive.new()
 	root.add_child(drive)
 	drive.set_physics_process(false)
