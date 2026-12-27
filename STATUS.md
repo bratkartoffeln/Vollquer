@@ -284,6 +284,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.151 · Auffahrkontakte](reports/0.0.151/README.md) gleicht die Kontaktzeit von Spieler und Gegnern ab. In den sieben aufgezeichneten Starts lag der mittlere Positionsfehler der Gegner nach zwei Sekunden bei 120 Hz bei 13,7 cm. Auf Island nahm er leicht zu. Spätere Zusammenstöße weichen weiterhin ab.
 
+[0.0.152 · Gas an Abzweigungen](reports/0.0.152/README.md) trennt die Steigungsberechnung vom Lenkziel. Bei 1.016 einzeln geprüften Fahrsituationen auf Cape Thor stimmen alle Gasbefehle und 1.013 ganzzahlige Lenkeinschläge mit der Windows-Aufnahme überein. Geysire und Vulkankugeln wurden auch über die lokale Netzwerkverbindung geprüft.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

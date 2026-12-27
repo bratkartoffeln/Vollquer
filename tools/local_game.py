@@ -175,6 +175,9 @@ def navigation(exe, name, track):
             raise ValueError("KI-Tor zu schmal")
         scale = 1-18*levels.XZ/width
         surface = track["tri"][4+500*i]
+        # Cape Thor has one signed AI marker (0xeb). Keep it separate
+        # from tyre materials and retain the fallback for unknown codes.
+        surface = -21 if surface == 0xeb else (surface % 10 if surface < 30 else 0)
         # The Windows AI reads the first TRI edge in the road table's
         # vertical coordinate system, including twice the MSH section origin.
         height = round(a[1]/levels.Y) + 2*table.centers[i][1]
@@ -182,7 +185,7 @@ def navigation(exe, name, track):
         # Other values at this offset (36, 46) do not select a half.
         split = track["tri"][4+500*i+109]
         middle = height + int(round((b[1]-a[1])/levels.Y)/2)
-        data.extend(struct.pack("<3fiiB", x*scale, z*scale, surface % 10 if surface < 30 else 0,
+        data.extend(struct.pack("<3fiiB", x*scale, z*scale, surface,
                                 height, middle, split if split in (1, 2) else 0))
     # High byte of the PLC road word, in the same order as the camera sectors.
     data.extend(track["plc"][11+20*i] for i in table.sections)
