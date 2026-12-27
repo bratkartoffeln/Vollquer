@@ -68,7 +68,7 @@ func _index_plane(road: PackedVector3Array, j: int) -> void:
 		var inward := Vector2(side.z,-side.x).normalized()*signf(normal.y)
 		edges[j+i] = Vector3(inward.x,inward.y,-inward.dot(Vector2(p.x,p.z)))
 
-func alignment(level: Level, center: Vector3, axes: Basis) -> Transform3D:
+func alignment(level: Level, center: Vector3, axes: Basis, lift := 0.0) -> Transform3D:
 	if not level.surface_grid or axes.y.y<0.45 or edges.size()!=level.road.size():
 		return Transform3D.IDENTITY
 	var key := Vector2i(floori(center.x/CELL),floori(center.z/CELL))
@@ -133,9 +133,13 @@ func alignment(level: Level, center: Vector3, axes: Basis) -> Transform3D:
 	var target := Basis.looking_at(forward,normal)
 	# Release the pitch and roll during small hops, before the flight
 	# controller takes over. Never pull a lifted car down to the road.
-	var amount := 1.0-smoothstep(0.0,LIFTOFF,gap)
+	# The road at the centre of a crest can be above the four-probe
+	# mean. Preserve the measured lift when correcting penetration.
+	# Any clearance already visible above the mesh counts towards it.
+	var clearance := maxf(gap,minf(lift,LIFTOFF))
+	var amount := 1.0-smoothstep(0.0,LIFTOFF,clearance)
 	var inverse := axes.transposed()
-	var rise := maxf(0,-gap)*UNIT/MAP_Y
+	var rise := (clearance-gap)*UNIT/MAP_Y
 	return Transform3D(inverse*axes.slerp(target,amount),inverse.y*rise)
 
 # 0x43d65f/0x43d6b1 use the delayed angles for the shell. The hubs
@@ -150,7 +154,8 @@ static func shell_rotation(tyres: Basis, grade: Vector2) -> Basis:
 	lag = lag.limit_length(0.1)
 	return tyres.transposed()*Basis.from_euler(Vector3(angles.x-lag.x,angles.y,angles.z-lag.y))
 
-func vehicle(node: Node3D, center := Vector3.INF, level: Level = null, grade := Vector2.INF) -> void:
+func vehicle(node: Node3D, center := Vector3.INF, level: Level = null, grade := Vector2.INF,
+		lift := 0.0) -> void:
 	if not is_instance_valid(node) or not node.visible:
 		return
 	var pose := node.get_global_transform_interpolated()
@@ -159,7 +164,7 @@ func vehicle(node: Node3D, center := Vector3.INF, level: Level = null, grade := 
 	var delta := pose.basis.inverse()*(terrain*center-pose.origin)
 	var adjustment := Transform3D.IDENTITY
 	if level and terrain.basis.y.y>1 and node.get_child(0).scale.y>0.5:
-		adjustment = alignment(level,center,pose.basis)
+		adjustment = alignment(level,center,pose.basis,lift)
 	var shell := node.get_child(0)
 	var tilt := shell_rotation(pose.basis*adjustment.basis,grade)
 	for part: Node3D in node.get_children():

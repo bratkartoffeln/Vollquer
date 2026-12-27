@@ -15,6 +15,7 @@ const ALIGN_RATE := 0.1
 const FLIP_RATE := 0.078
 const FLIP_STEPS := 80
 var somersault := false
+var hull := AABB()
 var corners := PackedVector3Array()
 var rear_contacts := PackedVector3Array()
 var road_slots := PackedInt32Array()
@@ -83,6 +84,7 @@ var hill_phase := 0.0
 var hill_ground := NAN
 var hill_y := NAN
 var hill_from := NAN
+var lift_from := 0.0
 var hill_rate := 0.0
 var hill_compact := false
 var tyre_compact := false
@@ -91,6 +93,7 @@ func reset_hill() -> void:
 	hill_ground = NAN
 	hill_y = NAN
 	hill_from = NAN
+	lift_from = 0.0
 	hill_rate = 0
 	hill_phase = 0
 
@@ -119,6 +122,21 @@ func hill_mean() -> float:
 func hill_lift() -> float:
 	return maxf(0,hill_y-hill_ground) if is_finite(hill_y) else 0.0
 
+# The airborne flag changes the driving model only after 25 units.
+# Before that, the suspension can already carry all four tyres clear.
+# Interpolate clearance on the same clock as the underside, including
+# the last fraction of a hop when hill_lift() has already reached zero.
+func ride_lift(progress: float) -> float:
+	if ramp>=0 or bounce_time>=0 or not is_finite(hill_from):
+		return 0.0
+	return lerpf(lift_from,hill_lift(),clampf(progress,0,1))
+
+# A single map unit of tolerance avoids flickering tyre effects on
+# nearly flat surfaces. The handling flag still uses CLEARANCE.
+func tyres_clear(progress := 1.0) -> bool:
+	var lift := ride_lift(progress) if is_finite(hill_from) else hill_lift()
+	return lift>UNIT
+
 # The player drives through Jolt ticks that may end between tyre samples.
 # Use the same pre-motion road mean as the rivals, once per 72 Hz step.
 func ride_height(sampled: bool, progress: float, bottom_y: float) -> float:
@@ -127,6 +145,7 @@ func ride_height(sampled: bool, progress: float, bottom_y: float) -> float:
 		if not is_finite(y) or absf(y-bottom_y)>STEP_UP:
 			reset_hill()
 			return NAN
+		lift_from = hill_lift()
 		hill_from = hill_y if is_finite(hill_y) else bottom_y
 		hill_step(y,rail_kmh,hill_compact!=tyre_compact)
 		hill_compact = tyre_compact
@@ -170,15 +189,21 @@ func crest(prior: Vector3, at: Vector3, old_heading: float, heading: float, kmh:
 			return true
 	return false
 
+# 0x41e3a2 expands the shell around the model origin, excluding wheels.
+# These corners also serve contacts with other cars and loose props.
+static func contact_hull(box: AABB) -> AABB:
+	return AABB(box.position*1.1,box.size*1.1)
+
 func configure(box: AABB, level: Level = null) -> void:
 	if level:
 		grid = level.surface_grid
 		reflected = level.reflected
 	# Original local +X points forward. The vehicle importer turns it
 	# into -Z. Start at the rear left and walk around the body.
+	hull = contact_hull(box)
 	corners = PackedVector3Array([
-		Vector3(box.position.x,0,box.end.z)*1.1,Vector3(box.end.x,0,box.end.z)*1.1,
-		Vector3(box.end.x,0,box.position.z)*1.1,Vector3(box.position.x,0,box.position.z)*1.1])
+		Vector3(hull.position.x,0,hull.end.z),Vector3(hull.end.x,0,hull.end.z),
+		Vector3(hull.end.x,0,hull.position.z),Vector3(hull.position.x,0,hull.position.z)])
 
 func reset(keep_section := false) -> void:
 	previous_road = Vector3.INF

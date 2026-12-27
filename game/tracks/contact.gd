@@ -28,9 +28,8 @@ class Body:
 		bounds = fleet.footprint(model)
 		mass = fleet.spec(model).kg
 		var shell := fleet.meshes[model*5].get_aabb()
-		# Only the shell participates in car-to-car contacts. Keep all five
-		# parts in bounds for traffic, the recovery checks and the effects.
-		hull = AABB(shell.position*1.1,shell.size*1.1)
+		# Keep all five parts in bounds for traffic, recovery and effects.
+		hull = preload("flight.gd").contact_hull(shell)
 
 	func read_player(car: Car, airborne := Vector3.INF, elapsed := 0.0, offset := 0.0) -> void:
 		contact_time = 0.0

@@ -129,6 +129,23 @@ func mixer(fx: Effects) -> void:
 		capture_pcm.clear_buffer()
 	AudioServer.remove_bus(index)
 
+# Replay the same moving car before, during and after a short hop.
+# Its extended suspension rays still hit the road throughout.
+func short_hop(fx: Effects, code: int) -> void:
+	var car := drive.car
+	var sensor := car.flight
+	var start := sensor.lift_from
+	var y := sensor.hill_y
+	check(car.contacts==4 and is_finite(sensor.hill_from),"Vier Messpunkte vor der Bodenwelle")
+	for lift in [0.0,0.12,0.0]:
+		sensor.lift_from = lift
+		sensor.hill_y = sensor.hill_ground+lift
+		fx.update(car,Drive.STEP)
+		check((fx.rolling[code].volume_linear>0.01)==(lift==0),"Rollton bei Bodenabstand")
+		check(fx.squeal.playing==(lift==0),"Reifenquietschen bei Bodenabstand")
+	sensor.lift_from = start
+	sensor.hill_y = y
+
 func run() -> void:
 	drive = Drive.new()
 	root.add_child(drive)
@@ -160,6 +177,7 @@ func run() -> void:
 		check(drive.car.rear_surface==code and drive.car.skidding,"Anfahren auf Strecke %d" % track)
 		if drive.fx:
 			check(fx.rolling[code].playing and fx.rolling[code].volume_linear>0.01 and fx.squeal.playing,"Fahrgeräusch")
+		short_hop(fx,code)
 		pedals(0,0,0)
 		for i in 65:
 			await physics_frame

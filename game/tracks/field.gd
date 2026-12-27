@@ -89,6 +89,9 @@ class Reaction extends RoutePlan:
 	var before_tick := Vector3.INF
 	var travel_residual := Vector3.ZERO
 	var before_heading := Vector3.ZERO
+	var before_lift := 0.0
+	var lift_from := 0.0
+	var lift_to := 0.0
 	var view_from := Vector3.INF
 	var view_to := Vector3.INF
 	var yaw_offset := 0.0
@@ -989,15 +992,24 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 				elif effect.driver.motor.shell_grade.is_finite() or absf(speed[i])>0.1 or absf(lateral[i])>0.1:
 					target = effect.driver.motor.grade
 			effect.driver.motor.suspend(target,dt)
+		effect.lift_from = effect.lift_to
 		effect.view_from = effect.view_to
 		if not effect.before_tick.is_finite() or not cars[i].visible:
+			effect.lift_from = 0
+			effect.lift_to = 0
 			effect.view_from = point
 			effect.view_to = point
 		else:
+			effect.lift_to = lerpf(effect.before_lift,effect.flight.hill_lift(),weight)
 			effect.view_to = effect.before_tick.lerp(point,weight)
 			if not effect.view_from.is_finite():
 				effect.view_from = effect.before_tick
 	return player_flight
+
+func display_lift(i: int, fraction: float) -> float:
+	if i==1 and first_cpu==2 and is_instance_valid(duel_car) and duel_car.handling:
+		return duel_car.flight.ride_lift(duel_car.handling.road_phase)
+	return lerpf(effects[i].lift_from,effects[i].lift_to,fraction)
 
 func display_grade(i: int, fraction: float) -> Vector2:
 	if i==1 and first_cpu==2 and is_instance_valid(duel_car) and duel_car.handling:
@@ -1030,6 +1042,7 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 		effects[i].before_tick = node.position if node.visible else Vector3.INF
 		effects[i].travel_residual = Vector3.ZERO
 		effects[i].before_heading = _heading(i,node)
+		effects[i].before_lift = effects[i].flight.hill_lift()
 		guard[i] -= dt
 		var effect := effects[i]
 		if effect.driver and not effect.returning:
@@ -1358,7 +1371,7 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 			if not flying:
 				for prop in level.actors:
 					if prop.kind>=150 and prop.kind<=154 and prop.position.distance_squared_to(node.position)<100:
-						if prop.scatter(node.transform,box,bodies[i].velocity,bodies[i].spin):
+						if prop.scatter(node.transform,bodies[i].hull,bodies[i].velocity,bodies[i].spin):
 							bodies[i].spin += prop.yaw_impulse
 			if not flying and weather.enabled and weather.hit(node.transform,box):
 				react(i,301 if weather.bolt else 305)
@@ -1373,7 +1386,8 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 						react(i,actor.kind,actor)
 						break
 		var on_road := node.visible and effect.airtime<=0 and effect.flight.jump<0
-		if on_road and effect.flat<=0:
+		var touching := on_road and not effect.flight.tyres_clear()
+		if touching and effect.flat<=0:
 			trails.rival(i,node,tick,bodies[i].velocity,bodies[i].spin,
 				effect.flight.codes,effect.braking or effect.slip_time>0)
 		else:
@@ -1383,7 +1397,7 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 		if effect.flat>0:
 			trails.soot(node.position,tick)
 		else:
-			if effect.driver:
+			if touching and effect.driver:
 				var motor := effect.driver.motor
 				trails.dust(node.transform,box,tick,motor.rear_code,absf(speed[i])*3.6,
 					effect.flight.landing_dust,fired,node.get_child(0))

@@ -51,7 +51,7 @@ func picture(actor: Moving, title: String) -> void:
 
 func car_response() -> void:
 	var car := drive.car
-	var box := drive.footprint
+	var box := car.flight.hull
 	var incoming := Vector3.FORWARD*26
 	for side: int in [-1,0,1]:
 		var rock := Moving.new()
@@ -64,19 +64,20 @@ func car_response() -> void:
 			rock.move(0,1.0/120)
 			check(not rock.contact(car,box),"Kontakt wartet auf den 36-Hz-Schritt")
 		rock.move(0,1.0/120)
-		check(rock.contact(car,box),"Stein am Bus")
+		check(rock.contact(car,drive.footprint),"Stein am Bus")
 		if side==0:
 			check(rock.tumble==40,"Auch mittige Treffer drehen den Stein")
 		check(car.linear_velocity==incoming,"Kein Bremsimpuls am Antrieb")
 		# At 10 cm overlap the chord joins the middle of the front
 		# bumper to a point 10 cm down the corresponding side.
-		var expected := 0.0
+		var normal := Vector3.FORWARD
+		var point := Vector3(box.get_center().x,0,box.position.z+0.1)
 		if side!=0:
 			var width := box.end.x if side>0 else -box.position.x
-			var normal := Vector3(side*0.1,0,-width).normalized()
-			var point := Vector3(side*width/2,0,box.position.z+0.05)
-			var arm := point.cross(normal).y/Grid.XZ
-			expected = -1.5*incoming.dot(normal)/(72*Grid.XZ)*25/35*arm/(400+arm*arm)
+			normal = Vector3(side*0.1,0,-width).normalized()
+			point = Vector3(side*width/2,0,box.position.z+0.05)
+		var arm := point.cross(normal).y/Grid.XZ
+		var expected := -1.5*incoming.dot(normal)/(72*Grid.XZ)*25/35*arm/(400+arm*arm)
 		check(absf(car.angular_velocity.y-expected)<0.001,"Drehstoß am Bus "+str(side))
 		check(not rock.contact(car,box),"Ein Stoß pro Stein")
 		rock.free()
@@ -102,11 +103,11 @@ func replay(mirror: bool, fps: int) -> void:
 		var launch: Vector3 = hit[5]*Vector3(sign_x,1,1)
 		rock.travel.y = launch.y
 		check(rock.travel.distance_to(launch)<0.001 and rock.tumble==hit[6],"Abflug und Drehung")
-		var angle := rock.rock_angle
+		var angle := rock.prop_angle
 		for i in 4*fps:
 			rock.move(0,1.0/fps)
 			if i==ceili(fps/36.0)-1:
-				check(absf(angle_difference(angle,rock.rock_angle)-hit[6]*PI/1800)<0.0001,"Erste Drehung")
+				check(absf(angle_difference(angle,rock.prop_angle)-hit[6]*PI/1800)<0.0001,"Erste Drehung")
 			if not rock.thrown:
 				break
 		var goal: Vector3 = (hit[7]-Vector3(Grid.ORIGIN,0,Grid.ORIGIN))*Vector3(sign_x*Grid.XZ,Grid.Y,Grid.XZ)
@@ -139,11 +140,11 @@ func run() -> void:
 			check(absf(initial)<0.002,"Stein berührt die Straße")
 			var yaw := drive.level.nearest_frame(before).basis.get_euler().y
 			var axes := Basis(Vector3.UP,yaw)
-			var pose := Transform3D(axes,before+axes.z*(1.25-drive.footprint.position.z))
+			var pose := Transform3D(axes,before+axes.z*(1.25-drive.car.flight.hull.position.z))
 			actor.launch_rng.seed = 77
 			if not folder.is_empty() and not mirror and count==1:
 				await picture(actor,"steine-vorher")
-			check(actor.scatter(pose,drive.footprint,-axes.z*26,0),"Anstoß")
+			check(actor.scatter(pose,drive.car.flight.hull,-axes.z*26,0),"Anstoß")
 			check(absf(actor.yaw_impulse)<0.23,"Begrenzte Drehung beim Steinkontakt")
 			var bounced := false
 			for i in 1200:

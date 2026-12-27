@@ -300,6 +300,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.159 · Federung und Kraterrand](reports/0.0.159/README.md) übernimmt den gemessenen Verlauf der Karosserieneigung bei Steigungswechseln. Die Seitenbegrenzung auf Island hält auch am Übergang von der Landefläche zur normalen Fahrbahn. Der Sprung über den Krater bleibt frei.
 
+[0.0.160 · Kurzes Abheben an Bodenwellen](reports/0.0.160/README.md) erhält den von der Federung berechneten Abstand über Kuppen. Die große Flugschwelle bleibt unverändert. Lose Streckenobjekte nutzen den Karosserieumriss und denselben 36-Hz-Takt für Stoß und Flug.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

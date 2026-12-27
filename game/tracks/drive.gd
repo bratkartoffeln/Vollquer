@@ -913,7 +913,10 @@ func _seat_model() -> void:
 	var tilt := Basis.IDENTITY
 	if not (overview or returning or snow or flipping or car.flattened() or car.flight.somersault):
 		var base := car.position-Vector3.UP*car.height
-		pose = camera.alignment(level,base,car.basis)
+		var lift := car.flight.ride_lift(car.handling.road_phase)
+		if jump==Flight.CREST and is_finite(car.flight.landing_mean):
+			lift = maxf(0,base.y-car.flight.landing_mean)
+		pose = camera.alignment(level,base,car.basis,lift)
 		pose.origin += (pose.basis.y-car.basis.transposed().y)*car.height
 		tilt = camera.shell_rotation(car.basis*pose.basis,car.handling.shell_grade)
 	_model_pose(pose,tilt)
@@ -1468,7 +1471,7 @@ func _process(dt: float) -> void:
 				pose.origin = view*race.field.display_position(race.focus,fraction)
 			for i in range(1,race.field.cars.size()):
 				camera.vehicle(race.field.cars[i],race.field.display_position(i,fraction),level,
-						race.field.display_grade(i,fraction))
+						race.field.display_grade(i,fraction),race.field.display_lift(i,fraction))
 			if is_instance_valid(race.ghost):
 				camera.vehicle(race.ghost,Vector3.INF,level)
 		level.paint.set_shader_parameter("cutaway",(model<3 or classic_cutaway) and not snow and not returning)

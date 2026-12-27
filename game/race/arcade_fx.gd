@@ -383,7 +383,7 @@ func mix_motors(car: Car, field: Field, returning: bool, dt := 1.0/36, target :=
 		var speed := local.slide(Vector3.UP).length()*3.6/field.motion_scale
 		var code := effect.flight.codes[0]
 		var ground := effect.airtime<=0 and effect.flight.jump<0 and effect.flat<=0 and not effect.snow
-		var surface := code%10 if ground and code>=0 and code<30 else -1
+		var surface := code%10 if ground and code>=0 and code<30 and not effect.flight.tyres_clear() else -1
 		if i==focus:
 			_roll(surface,speed)
 		var mount: Vector3 = node.get_child(3).get_meta("base_mount")
@@ -647,6 +647,8 @@ func update(car: Car, dt: float, water := false, on_road := true) -> void:
 	var drift := car.slide if not focus and car.contacts >= 2 and speed > 6 else 0.0
 	if bank:
 		var grounded := car.handling and on_road and car.visible and not car.freeze and car.contacts>=2
+		if grounded and car.flight.tyres_clear(car.handling.road_phase):
+			grounded = false
 		road_contact(car.rear_surface if grounded else -1,absf(car.classic_speed())*3.6,car.skidding,dt)
 		if car.handling:
 			drift = 0
