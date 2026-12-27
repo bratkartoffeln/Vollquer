@@ -50,7 +50,8 @@ func coast(field: Field, slot: int) -> void:
 	var forward := field.speed[slot]*cos(effect.yaw_offset)-field.lateral[slot]*sin(effect.yaw_offset)/field.motion_scale
 	flight.tyres(effect.driver.motor,node.position,node.rotation.y,forward,Flight.STEP)
 	flight.recovery = maxf(0,flight.recovery-3*Flight.STEP)
-	field._drive(slot,Flight.STEP,false,drive.level,drive.car,0)
+	field._move_ground(slot,Flight.STEP,drive.level)
+	field._command(slot,Flight.STEP,false,drive.level,drive.car,0)
 
 # Moosejaw Falls, slot four. The body turns by almost half a radian
 # while the horizontal velocity stays constant through touchdown.

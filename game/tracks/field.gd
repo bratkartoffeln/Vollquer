@@ -77,6 +77,7 @@ class RoutePlan:
 	var lock_choice := false
 
 class Reaction extends RoutePlan:
+	var measured_speed := 0.0
 	var before_tick := Vector3.INF
 	var view_from := Vector3.INF
 	var view_to := Vector3.INF
@@ -504,13 +505,18 @@ func aim_driver(i: int, driver: Driver, car: Car, difficulty: int, speed_mps: fl
 	var nearest := INF
 	var delta := Vector2.ZERO
 	var side := 0.0
-	for j in order:
-		if i==j or (j and not cars[j].visible) or (not j and (not car.visible or car.freeze)):
+	# 0x4141ea visits grid slots in order and measures the horizontal
+	# centre distance. Only the subsequent bearing uses the two axles.
+	for j in cars.size():
+		if i==j or not order.has(j):
 			continue
 		var other: Node3D = cars[j] if j else car
-		var offset := other.position-node.position
-		if absf(offset.y)>3:
+		if j==1 and first_cpu==2:
+			other = duel_car
+		# The player body is frozen during a manually integrated jump.
+		if not other.visible:
 			continue
+		var offset := other.position-node.position
 		var gap := Vector2(offset.x,offset.z).length()
 		if gap>=nearest:
 			continue
@@ -520,16 +526,17 @@ func aim_driver(i: int, driver: Driver, car: Car, difficulty: int, speed_mps: fl
 		side = effects[j].driver.side if j and effects[j].driver else 0.0
 	driver.aim(node.position,facing,course,difficulty,speed_mps,motion,nearest,delta,side)
 
-func _decide(i: int, level: Level, car: Car, difficulty: int, direction: Vector3) -> void:
+func _decide(i: int, level: Level, car: Car, difficulty: int) -> void:
 	var effect := effects[i]
 	var driver := effect.driver
-	var facing := -cars[i].basis.z.slide(Vector3.UP).normalized()
-	var motion := direction*speed[i]*motion_scale+_lane_axes(i).x*lateral[i]
+	var axes := _lane_axes(i)
+	var motion := -axes.z.slide(Vector3.UP).normalized()*speed[i]*motion_scale+axes.x*lateral[i]
 	plan_route(effect,effect.section,driver.profile[4])
 	driver.bearings(level,line,effect.section,effect.mask,effect.lock_choice)
-	aim_driver(i,driver,car,difficulty,speed[i],motion)
+	var forward := effect.measured_speed
+	aim_driver(i,driver,car,difficulty,absf(forward),motion)
 	driver.motor.class_speed *= pace
-	var forward := motion.dot(facing)/motion_scale
+	# 0x413ed6 gates braking on signed forward speed, even in reverse.
 	driver.zone_command(effect.zone,forward)
 	if Squash.reversed_ai(effect.flat,difficulty):
 		driver.steering *= -1
@@ -546,9 +553,33 @@ func finish_brake(i: int, elapsed: float) -> bool:
 		place = order.find(i)+1
 	return elapsed>RUN_OUT_PER_CAR*(order.size()-place)+1e-9
 
+# 0x4234b7 reads the field after motion and contacts. The engine and
+# steering gain still use the longitudinal speed saved at 0x40e60d.
+func _command(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int) -> void:
+	var effect := effects[i]
+	var driver := effect.driver
+	var node := cars[i]
+	var fire := false
+	if finish_times[i]>=0:
+		driver.backing = false
+		driver.steering = 0
+		driver.brake = 100 if finish_brake(i,race_clock-time_left-finish_times[i]) else 0
+		driver.throttle = 0.0 if driver.brake else 1.0
+	elif decide and effect.flight.jump<0:
+		_decide(i,level,car,skill)
+		fire = driver.request(effect.section,driver.brake>0,effect.flat>0,effect.zone==500 and skill==0,
+				level.preferences[models[i]])
+	driver.turbo.advance(dt,fire,driver.motor.refill_rate()/Driver.Turbo.RATE,driver.motor.phase)
+	effect.turbo = driver.turbo.active
+	driver.engine_step(dt,effect.measured_speed)
+	# 0x43d6f6 transforms the two front groups in the horizontal plane.
+	var turn := Basis(Vector3.UP,-driver.motor.wheel_display*deg_to_rad(40) if effect.flat<=0 else 0.0)
+	for wheel in [1,2]:
+		node.get_child(wheel).basis = turn
+
 # Resolve the driven body in the horizontal plane. The route supplies
 # progress, road height and the usable width, not the steering angle.
-func _drive(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int) -> void:
+func _move_ground(i: int, dt: float, level: Level) -> void:
 	var effect := effects[i]
 	var driver := effect.driver
 	var node := cars[i]
@@ -557,18 +588,7 @@ func _drive(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int)
 	var along := -axes.z.slide(Vector3.UP).normalized()
 	var facing := -node.basis.z.slide(Vector3.UP).normalized()
 	var velocity := along*speed[i]+axes.x*lateral[i]/motion_scale
-	var fire := false
-	if finish_times[i]>=0:
-		driver.backing = false
-		driver.steering = 0
-		driver.brake = 100 if finish_brake(i,race_clock-time_left-finish_times[i]) else 0
-		driver.throttle = 0.0 if driver.brake else 1.0
-	elif decide:
-		_decide(i,level,car,skill,along)
-		fire = driver.request(effect.section,driver.brake>0,effect.flat>0,effect.zone==500 and skill==0,
-				level.preferences[models[i]])
-	driver.turbo.advance(dt,fire,driver.motor.refill_rate()/Driver.Turbo.RATE,driver.motor.phase)
-	effect.turbo = driver.turbo.active
+	effect.measured_speed = velocity.dot(facing)
 	if effect.flight.ramp>=0:
 		driver.motor.grade = Vector2(effect.flight.pitch,effect.flight.bank)
 	var result := driver.integrate(dt,velocity,facing,body.spin,pace)
@@ -632,10 +652,6 @@ func _drive(i: int, dt: float, decide: bool, level: Level, car: Car, skill: int)
 	if effect.spring_time<0:
 		_run_up(i,level,prior,dt)
 	body.down = (prior.y-node.position.y)/dt
-	# 0x43d6f6 transforms the two front groups in the horizontal plane.
-	var turn := Basis(Vector3.UP,-driver.motor.wheel_display*deg_to_rad(40) if effect.flat<=0 else 0.0)
-	for wheel in [1,2]:
-		node.get_child(wheel).basis = turn
 
 func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 		player_flight := Vector3.INF, player_elapsed := 0.0) -> Vector3:
@@ -695,6 +711,7 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 	var dt := STEP
 	var now := physics_ticks*STEP
 	var due := decisions(dt)
+	var ground_slots := 0
 	if not racers.is_empty() and car.visible:
 		_observe(0,car.flight.road_slots,true,pursuit,player_flight.is_finite())
 	if first_cpu==2 and not racers.is_empty() and duel_car.visible:
@@ -755,7 +772,8 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 		navigate(i,level)
 		flight.recovery = maxf(0,flight.recovery-dt*3)
 		if effect.driver:
-			_drive(i,dt,(due & (1<<i))!=0,level,car,difficulty)
+			_move_ground(i,dt,level)
+			ground_slots |= 1<<i
 			continue
 		# Early imports lack gate widths and driver tables.
 		var d := progress[i]
@@ -809,6 +827,9 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 		if effect.spring_time<0:
 			_run_up(i,level,prior,dt)
 	player_flight = _collide(car,player_flight,dt,player_elapsed)
+	for i in range(first_cpu,cars.size()):
+		if ground_slots & (1<<i) and not effects[i].returning:
+			_command(i,dt,(due & (1<<i))!=0,level,car,difficulty)
 	_rank(pursuit)
 	return player_flight
 

@@ -5,6 +5,53 @@ const Drive = preload("../tracks/drive.gd")
 const Field = preload("../tracks/field.gd")
 var drive: Drive
 
+func steering_timing() -> void:
+	# Two 1/36 s intervals in Canada, starting at opposite phases.
+	# Initial state, estimated pull from the preceding velocity sample,
+	# then the measured position, spin, side, command and wheel angle.
+	var rows := [
+		[5,83,0.0,25175.87094,28830.64259,2.3362233,-38.093229,39.645851,-0.4174301,0.03,44,8.655582,
+			-0.2759554,25152.63890,28854.40473,-0.4174389,1.5402016,-5.0463547,48,-0.01875],
+		[1,84,0.5,24959.05963,29060.57427,2.3106553,-38.022768,41.653542,0.491024,-0.03,48,-8.011242,
+			0.035497,24936.31722,29085.94955,0.3315977,-1.078231,7.5161554,50,0.02625]]
+	drive.choose(0)
+	drive.car.hide()
+	drive.car.freeze = true
+	for r: Array in rows:
+		var field := Field.new()
+		field.setup(drive.level,drive.fleet,5,false,2)
+		var i: int = r[0]
+		field.order.assign([i])
+		var node := field.cars[i]
+		var effect := field.effects[i]
+		var cpu := effect.driver
+		effect.flight.steering_slot = r[1]
+		var p := Vector3(r[3]-25600,0,r[4]-25600)*Field.Driver.UNIT
+		field.progress[i] = field.line.project(p,field.line.lengths[r[1]-1])
+		var pose := field._road_pose(i)
+		var facing := Vector3(cos(r[5]),0,sin(r[5]))
+		var velocity := Vector3(r[6],0,r[7])
+		var along := -pose.basis.z.slide(Vector3.UP).normalized()
+		field.lane[i] = (p-pose.origin).dot(pose.basis.x)
+		field.speed[i] = along.dot(velocity)
+		field.lateral[i] = pose.basis.x.dot(velocity)*field.motion_scale
+		field.bodies[i].spin = r[8]
+		effect.yaw_offset = along.signed_angle_to(facing,Vector3.UP)
+		node.transform = Transform3D(Basis.looking_at(facing),p+Vector3.UP*pose.origin.y)
+		cpu.motor.lock_angle = r[9]
+		cpu.throttle = r[10]*0.01
+		cpu.steering = r[11]
+		cpu.motor.pull = r[12]
+		field.decision_slot = i
+		field.decision_phase = r[2]
+		cpu.motor.phase = r[2]
+		field.advance(2*Field.STEP,drive.level,drive.car,2,false)
+		var target := Vector3(r[13]-25600,0,r[14]-25600)*Field.Driver.UNIT
+		check((target-node.position).slide(Vector3.UP).length()<0.002,"Weg während des Befehlswechsels")
+		check(absf(field.bodies[i].spin-r[15])<0.0001,"Neuer Einschlag wirkt erst im folgenden Schritt")
+		check(absf(cpu.side-r[16])<0.0001 and absf(cpu.steering-r[17])<0.001,"Lenken vom erreichten Punkt")
+		check(roundi(cpu.throttle*100)==r[18] and absf(cpu.motor.lock_angle-r[19])<0.00001,"Gas und Radwinkel")
+
 func schedule(rate: int) -> Array[float]:
 	var times: Array[float] = []
 	if rate==0:
@@ -111,5 +158,6 @@ func run() -> void:
 		await process_frame
 	finish_between_steps()
 	flight_between_steps()
+	steering_timing()
 	print("Gegnertakt | Fehler ",failures)
 	quit(0 if failures==0 else 1)

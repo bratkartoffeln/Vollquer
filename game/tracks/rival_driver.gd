@@ -213,6 +213,4 @@ func engine_step(dt: float, speed: float) -> float:
 # XZ carry velocity in m/s. Y returns spin, with the same sign as Godot yaw.
 func integrate(dt: float, velocity: Vector3, facing: Vector3, spin: float, pace: float) -> Vector3:
 	# The fixed 72 Hz field step ends at or before the next motor sample.
-	var drive := motor.pull
-	engine_step(dt,velocity.dot(facing))
-	return motor.motion(dt,velocity,facing,spin,drive*pace,traction(),locked,motor.road_mean)
+	return motor.motion(dt,velocity,facing,spin,motor.pull*pace,traction(),locked,motor.road_mean)

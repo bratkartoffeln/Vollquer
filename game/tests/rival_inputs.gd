@@ -57,12 +57,43 @@ func planning(field: Field, car: Drive.Car) -> void:
 	effect.flight.steering_slot = 2
 	field.navigate(2,level)
 	check(effect.section==2 and effect.mask==0 and not effect.lock_choice,"Tor ohne Fahrbefehl")
-	field._decide(2,level,car,2,Vector3.FORWARD)
+	field._decide(2,level,car,2)
 	check(effect.mask==3 and effect.lock_choice,"Erster passender Eintrag")
 	level.decisions[1] = 0
-	field._decide(2,level,car,2,Vector3.FORWARD)
+	field._decide(2,level,car,2)
 	check(effect.mask==0 and effect.lock_choice,"Erneute Wahl im gleichen Abschnitt")
 	level.decisions = original
+
+func traffic(drive: Drive) -> void:
+	var field := Field.new()
+	field.setup(drive.level,drive.fleet,5,false,2,1)
+	var cpu := field.effects[2].driver
+	cpu.bearings(field.course,field.line,4,0)
+	var car := drive.car
+	var body := field.cars[2]
+	var second := Drive.Car.new()
+	field.duel_car = second
+	# The other viewport's display copy is still behind the driver.
+	body.transform = Transform3D.IDENTITY
+	field.cars[1].position = Vector3.BACK*5
+	field.order.assign([2,3,1])
+	field.cars[3].position = Vector3.BACK*8
+	second.position = Vector3(0,5,-8)
+	field.aim_driver(2,cpu,car,2,40,Vector3.FORWARD)
+	check(cpu.avoiding,"Bei gleichem Abstand zählt Startplatz vor Rang und Höhenunterschied")
+	second.hide()
+	field.aim_driver(2,cpu,car,2,40,Vector3.FORWARD)
+	check(not cpu.avoiding,"Kein Ausweichen vor ausgeblendeten Wagen")
+	field.order.append(0)
+	var pose := car.transform
+	var frozen := car.freeze
+	car.freeze = true
+	car.transform = Transform3D(Basis.IDENTITY,Vector3(0,4,-7))
+	field.aim_driver(2,cpu,car,2,40,Vector3.FORWARD)
+	check(cpu.avoiding,"Spieler bleibt beim Sprung sichtbar")
+	car.transform = pose
+	car.freeze = frozen
+	second.free()
 
 func approaches(field: Field) -> void:
 	entrances(field)
@@ -226,6 +257,7 @@ func run() -> void:
 	var next := Vector3.RIGHT*30
 	for tick in 2:
 		next = cpu.integrate(1.0/72,next,Vector3.RIGHT,0,1)
+		cpu.engine_step(1.0/72,30)
 	check(is_equal_approx(next.x,30) and cpu.motor.pull<0,"Motorbremse erst nach der Messung")
 	next = cpu.integrate(1.0/72,next,Vector3.RIGHT,0,1)
 	check(next.x<30 and next.x>29,"Ausrollen im Bremsbereich")
@@ -237,6 +269,7 @@ func run() -> void:
 		replay(field,path)
 	approaches(field)
 	planning(field,drive.car)
+	traffic(drive)
 	drive.race.menu()
 	drive.choose(0,true)
 	var mirrored := Field.new()

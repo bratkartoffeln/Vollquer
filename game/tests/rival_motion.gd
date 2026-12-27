@@ -62,13 +62,15 @@ func timer(driver: Driver) -> void:
 	driver.manoeuvre(10,4,6)
 	var v := Vector3.RIGHT*4
 	for step in 12:
+		var speed := v.x
 		v = driver.integrate(1.0/72,v,Vector3.RIGHT,0,1)
+		driver.engine_step(1.0/72,speed)
 		if step==0:
 			check(driver.locked and not driver.reverse_gear,"Erst bremsen")
 	check(driver.reverse_gear and v.x<0,"Aus dem Stand zurücksetzen")
 	driver.manoeuvre(10,8,6)
 	driver.zone_command(500,8)
-	driver.integrate(1.0/36,v,Vector3.RIGHT,0,1)
+	driver.engine_step(1.0/36,v.x)
 	check(not driver.backing and not driver.reverse_gear,"Wieder vorwärts")
 
 func trajectory(driver: Driver, reverse: bool) -> void:
@@ -92,7 +94,10 @@ func trajectory(driver: Driver, reverse: bool) -> void:
 	driver.steer(velocity.dot(Vector3(cos(yaw),0,sin(yaw))))
 	for j in steps:
 		motor.grade = grade.lerp(end,float(j)/steps)
-		velocity = driver.integrate(1.0/72,velocity,Vector3(cos(yaw),0,sin(yaw)),spin,1)
+		var facing := Vector3(cos(yaw),0,sin(yaw))
+		var speed := velocity.dot(facing)
+		velocity = driver.integrate(1.0/72,velocity,facing,spin,1)
+		driver.engine_step(1.0/72,speed)
 		spin = velocity.y
 		velocity.y = 0
 		yaw -= spin/72
