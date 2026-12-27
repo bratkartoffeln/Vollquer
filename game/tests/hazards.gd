@@ -186,9 +186,11 @@ func markers() -> void:
 	capture("huetchen")
 	await ticks(47)
 	print("Wurf nach rund 0,5 s ",cone.position-cone.rest)
-	check(absf(cone.position.distance_to(cone.rest)-6.92)<0.15,"Weg der Markierung bei 72 Hz Fahrzeugabtastung")
+	check(absf(cone.position.distance_to(cone.rest)-6.59)<0.15,"Weg der Markierung bei 36 Hz")
+	# Keep the returning car from delivering a second blow.
+	drive.car.systems.shield_until = drive.car.systems.tick+500
 	await ticks(443)
-	check(cone.position.distance_to(cone.rest)>5,"Markierung bleibt versetzt")
+	check(cone.hits==1 and not cone.thrown and absf(cone.position.distance_to(cone.rest)-9.48)<0.15,"Markierung bleibt versetzt")
 	for kind in [150,152,153,154]:
 		var prop := Moving.new()
 		prop.kind = kind
@@ -196,12 +198,35 @@ func markers() -> void:
 		var pose := Transform3D(Basis.IDENTITY,Vector3.BACK*(1.25-drive.footprint.position.z))
 		check(not prop.scatter(pose,drive.footprint,Vector3.BACK*20,0),"Trennende Bewegung")
 		check(prop.scatter(pose,drive.footprint,Vector3.FORWARD*20,0),"Gegenstand getroffen")
+		check(prop.tumble==30,"Drehung aus Aufpralltempo")
 		var launch := prop.travel
 		var speed: float = 30.0/(1+{150:0.03,152:2.5,153:0.2,154:0.03}[kind])
 		check(is_equal_approx(-launch.z*0.045*72,speed),"Masse %d" % kind)
 		prop.move(0,1.0/36)
 		check(is_equal_approx(prop.travel.z,launch.z*0.99) and is_equal_approx(prop.travel.y,launch.y-0.4),"Wurfschritt")
 		prop.free()
+	# Japan, cone 23. Replay two successive throws with the same random
+	# vertical impulses. The second keeps the first horizontal impulse.
+	var marker := Moving.new()
+	marker.kind = 154
+	marker.grid = drive.level.surface_grid
+	marker.position = Vector3(2789*0.045,-315*0.021,2965*0.045)
+	for toss in [
+		[Vector3.LEFT,17.857422,-13.824778,Vector3(-13.069184,0,9.6357),-0.78123845,
+			Vector3(-17.76576,2.120972,0),115,Vector3(2649.05938,-300.93605,2986.58324),825.88943],
+		[Vector3.BACK,-23.866399,26.486283,Vector3(-12.538583,0,9.752251),0,
+			Vector3(-17.76576,2.328979,17.454957),160,Vector3(2058.58643,-315.907,3566.41157),1967.64023]]:
+		check(marker._launch(toss[0],toss[1],toss[2],toss[3],toss[4]),"Treffer auf die Markierung")
+		marker.travel.y = toss[5].y
+		check(marker.travel.distance_to(toss[5])<0.001 and marker.tumble==toss[6],"Abflug der Markierung")
+		for tick in 1000:
+			marker.move(0,1.0/36)
+			if not marker.thrown:
+				break
+		var end: Vector3 = toss[7]*Vector3(0.045,0.021,0.045)
+		check(not marker.thrown and marker.position.distance_to(end)<0.002,"Endpunkt der Markierung")
+		check(absf(marker.prop_angle-toss[8]*PI/1800)<0.001,"Drehwinkel der Markierung")
+	marker.free()
 
 func weather() -> void:
 	drive.choose(0)

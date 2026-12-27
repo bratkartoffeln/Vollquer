@@ -83,6 +83,47 @@ func slope() -> void:
 			"Weg des Gegners auf der Steigung")
 
 
+# Canada, Windows slot 1, 26.573 to 26.741 s. Each pair of preceding
+# and current road means spans two 72 Hz steps. No full flight flag.
+func short_hop() -> void:
+	var sensor := Drive.Flight.new()
+	var unit := Drive.Flight.UNIT
+	sensor.hill_ground = -190.0050475*unit
+	sensor.hill_y = -176.2802312*unit
+	sensor.hill_rate = -1.3858869
+	sensor.codes.fill(0)
+	sensor.rail_kmh = 188.24
+	for row in [
+		[-188.7964156,-187.5907085,13.4822511],
+		[-186.3879867,-185.1880336,12.4513499],
+		[-183.9971182,-182.4834763,10.3185663],
+		[-181.1311499,-179.6950564,7.3019201],
+		[-178.0009208,-176.3075220,2.8861594],
+		[-174.6150183,-172.9235604,0.0]]:
+		for k in 2:
+			var prior := sensor.hill_lift()
+			sensor.elevations.fill(row[k]*unit)
+			sensor.ride_height(true,1,sensor.hill_y)
+			check(absf(sensor.ride_lift(0.5)-(prior+sensor.hill_lift())*0.5)<0.00001,"Zwischenbild der Bodenwelle")
+		check(absf(sensor.ride_lift(1)/unit-row[2])<0.0001,"Abstand zur Fahrbahn im kurzen Flug")
+		check(sensor.tyres_clear()==(row[2]>0) and sensor.hill_lift()<sensor.CLEARANCE,"Kurzer Flug und Radkontakt")
+	sensor.reset_hill()
+	check(sensor.ride_lift(0.25)==0,"Keine Resthöhe nach dem Zurücksetzen")
+
+# Compare all four visible treads with independent mesh rays. The
+# road shader stretches heights around the underside of the player.
+func check_treads(slot: int) -> void:
+	var car := drive.car
+	var base := car.position.y-car.height
+	var space := drive.get_world_3d().direct_space_state
+	for k in 4:
+		var bottom := drive.fleet.meshes[slot*5+k+1].get_aabb().position.y
+		var foot := car.rims[k].global_transform*(Vector3.UP*bottom)
+		var ray := PhysicsRayQueryParameters3D.create(foot+Vector3.UP*3,foot-Vector3.UP*3,1)
+		var hit := space.intersect_ray(ray)
+		check(not hit.is_empty() and foot.y-base-(hit.position.y-base)*0.045/Drive.UNIT>0.02,
+				"Freie Lauffläche an der Kuppe bei 420 m, Rad "+str(k))
+
 func trial(slot: int, distance: float, boost_at := 0.0) -> void:
 	var turbo := boost_at>0
 	drive.safe = 0
@@ -94,6 +135,7 @@ func trial(slot: int, distance: float, boost_at := 0.0) -> void:
 		await physics_frame
 	var progress := 0.0
 	var longest := 0
+	var clear_ticks := 0
 	var unsupported := 0
 	var elapsed := 0
 	var summit_speed := 0.0
@@ -120,6 +162,9 @@ func trial(slot: int, distance: float, boost_at := 0.0) -> void:
 			else:
 				Input.action_release("boost")
 		await physics_frame
+		if slot==5 and progress>415 and progress<435 and drive.jump<0 and car.flight.hill_lift()>0.1:
+			check_treads(slot)
+			clear_ticks += 1
 		if drive.jump==Drive.Flight.CREST:
 			if not flying:
 				hills += 1
@@ -150,6 +195,7 @@ func trial(slot: int, distance: float, boost_at := 0.0) -> void:
 			check(longest<=2,"Radkontakt beim Querrutschen nach dem zweiten Stoß")
 		check(car.systems.jumps==0 and car.systems.landings==0,"Kuppen zählen nicht als Rampen")
 	if distance>=line.length:
+		check(clear_ticks>=10,"Bus hebt an der Bodenwelle sichtbar ab")
 		check(hills>0 and returned,"Kuppen auf der Runde")
 		check(car.systems.jumps==2 and car.systems.landings==2,"Beide Rampen")
 
@@ -491,6 +537,7 @@ func run() -> void:
 		quit(1)
 		return
 	drive.weather.enabled = false
+	short_hop()
 	# Check both airborne and grounded strikes, including the three
 	# sideways runs that previously lost the wheel rays after impact.
 	for start in [101,98,106,108,97,96]:

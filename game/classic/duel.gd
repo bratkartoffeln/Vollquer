@@ -202,10 +202,12 @@ func _process(_dt: float) -> void:
 	var camera := players[1].camera
 	var fraction := Engine.get_physics_interpolation_fraction()
 	var motor := players[0].car.handling
-	camera.vehicle(others[1],Vector3.INF,players[1].level,motor.shell_at(fraction) if motor else Vector2.INF)
+	camera.vehicle(others[1],Vector3.INF,players[1].level,motor.shell_at(fraction) if motor else Vector2.INF,
+			players[0].car.flight.ride_lift(motor.road_phase) if motor else 0.0)
 	for j in rivals.size():
 		var slot := j+field.first_cpu
-		camera.vehicle(rivals[j],field.display_position(slot,fraction),players[1].level,field.display_grade(slot,fraction))
+		camera.vehicle(rivals[j],field.display_position(slot,fraction),players[1].level,
+				field.display_grade(slot,fraction),field.display_lift(slot,fraction))
 
 func _physics_process(dt: float) -> void:
 	if players.size()!=2 or paused:

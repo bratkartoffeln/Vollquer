@@ -234,8 +234,12 @@ func split_race() -> void:
 	for prop in second.level.actors:
 		if prop.kind!=154 or not prop.contact_enabled:
 			continue
+		for tick in 4:
+			if prop.shared_prop.prop_tick:
+				break
+			await physics_frame
 		var at := prop.position
-		car.transform = Transform3D(Basis.IDENTITY,at+Vector3(0,car.height,1.25-second.footprint.position.z))
+		car.transform = Transform3D(Basis.IDENTITY,at+Vector3(0,car.height,1.25-car.flight.hull.position.z))
 		car.linear_velocity = Vector3.FORWARD*26
 		found = prop.contact(car,second.footprint)
 		if found:

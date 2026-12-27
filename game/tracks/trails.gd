@@ -293,6 +293,9 @@ func sample(car: Car, input: Frame, box: AABB) -> void:
 	var skid := locking or input.handbrake or absf(local.x)>3.5
 	var road := car.transform.translated_local(Vector3.DOWN*car.height)
 	var grounded := car.contacts>=2 and not car.flattened()
+	# Extended suspension rays still see the road during a short hop.
+	if car.handling and car.flight.tyres_clear(car.handling.road_phase):
+		grounded = false
 	for i in 4:
 		var wheel := car.wheels[i]
 		var front := i<2

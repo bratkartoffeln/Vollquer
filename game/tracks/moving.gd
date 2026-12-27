@@ -24,12 +24,12 @@ var travel := Vector3.ZERO
 var thrown := false
 var phase := 0.0
 var tumble := 0.0
-# Type 152 has separate contact and flight velocities. Only the latter
+# Loose props have separate contact and flight velocities. Only the latter
 # decays on the ground. The mesh rotates around all three local axes.
-var rock_launch := Vector3.ZERO
-var rock_spin := 0.0
-var rock_angle := 0.0
-var rock_tick := true
+var prop_launch := Vector3.ZERO
+var prop_spin := 0.0
+var prop_angle := 0.0
+var prop_tick := true
 var launch_rng := RandomNumberGenerator.new()
 var yaw_impulse := 0.0
 var rock_vertices := PackedVector3Array()
@@ -217,39 +217,32 @@ func move(time: float, dt: float) -> void:
 			basis.x *= -1
 		if i == 0:
 			reset_physics_interpolation()
-	elif kind==152:
+	elif kind in [150,152,153,154]:
 		# 0x4299b0 checks the overlapping outlines on the same 36 Hz
 		# clock as flight. A glancing corner at 120 Hz can give a
 		# very different chord from the next full contact sample.
 		phase += dt*FPS
-		rock_tick = false
+		prop_tick = false
 		while phase>=1-1e-8:
 			phase -= 1
-			rock_tick = not thrown
+			prop_tick = not thrown
 			if thrown:
 				_fly()
 				if not rock_vertices.is_empty():
 					_support_rock()
-	elif thrown:
-		phase += dt*FPS
-		while thrown and phase>=1-1e-8:
-			phase -= 1
-			_fly()
 
 # Windows 0x42a01e. Rates are in MSH units and tenths of degrees per step.
 func _fly() -> void:
 	travel *= Vector3(0.99,1,0.99)
 	travel.y -= 0.4
-	if kind==152:
-		rock_angle = wrapf(rock_angle+tumble*PI/1800,0,TAU)
-		basis = Basis.from_euler(Vector3(rock_angle,-rock_angle,rock_angle))
-		if mirror:
-			basis = basis.scaled(Vector3(-1,1,1))
-	else:
-		rotate_object_local(Vector3.ONE.normalized(),sqrt(3)*tumble*PI/1800)
+	prop_angle = wrapf(prop_angle+tumble*PI/1800,0,TAU)
+	basis = Basis.from_euler(Vector3(prop_angle,-prop_angle,prop_angle))
+	if mirror:
+		basis = basis.scaled(Vector3(-1,1,1))
 	tumble *= 0.98
 	position += travel*Vector3(Grid.XZ,Grid.Y,Grid.XZ)
 	if position.y <= -10000*Grid.Y or absf(position.x)>Grid.ORIGIN*Grid.XZ or absf(position.z)>Grid.ORIGIN*Grid.XZ:
+		position.y = maxf(position.y,-10000*Grid.Y)
 		thrown = false
 		hide()
 		return
@@ -269,7 +262,7 @@ func _fly() -> void:
 	var normal := grid.face_normal(probe,mirror)
 	# 0x42a8e6 only reflects motion into the surface. The SRF
 	# winding points into the road, so that component is positive.
-	if kind!=152 or travel.dot(normal)>0:
+	if travel.dot(normal)>0:
 		travel = travel.bounce(normal)
 	travel *= Vector3(0.9,0.6,0.9)
 	travel.y = minf(20,travel.y)
@@ -299,7 +292,7 @@ static func planar(pose: Transform3D) -> Basis:
 # Windows 0x41bc52, 0x429230. The car always has mass 10 in this solver.
 # Intersect the car outline with the 60-unit square at the PLC pivot.
 func scatter(pose: Transform3D, box: AABB, velocity: Vector3, spin: float) -> bool:
-	if thrown or not rock_tick or not visible or not contact_enabled or kind not in [150,152,153,154]:
+	if thrown or not prop_tick or not visible or not contact_enabled or kind not in [150,152,153,154]:
 		return false
 	var delta := position-pose.origin
 	if absf(delta.y)>=50*Grid.Y or maxf(absf(delta.x),absf(delta.z))>=150*Grid.XZ:
@@ -336,23 +329,19 @@ func scatter(pose: Transform3D, box: AABB, velocity: Vector3, spin: float) -> bo
 	return _launch(normal,arm,lever,step,spin)
 
 func _launch(normal: Vector3, arm: float, lever: float, step: Vector3, spin: float) -> bool:
-	var closing := (step-rock_launch).dot(normal)+lever*spin-arm*rock_spin
+	var closing := (step-prop_launch).dot(normal)+lever*spin-arm*prop_spin
 	if closing<=0:
 		return false
 	var weight := 25.0 if kind==152 else (2.0 if kind==153 else 0.3)
 	var inertia := 8000.0 if kind==152 else (1500.0 if kind==153 else 100.0)
 	var impulse := 1.5*closing/(10+weight)
 	var change := 10*impulse/(1+arm*arm*weight/inertia)
-	travel = rock_launch+normal*change
-	if kind==152:
-		# 0x429e5c keeps the solver result at +6c/+74/+7c even
-		# after +24/+2c/+34 stop. +8c is the truncated impact speed.
-		rock_launch = travel
-		rock_spin += change*arm*weight/inertia
-		tumble = 5*int(closing)
-	else:
-		tumble = 5*change*arm*weight/inertia*(-1 if mirror else 1)
-		phase = 0
+	travel = prop_launch+normal*change
+	# 0x429e5c keeps the solver result at +6c/+74/+7c even
+	# after +24/+2c/+34 stop. +8c is the truncated impact speed.
+	prop_launch = travel
+	prop_spin += change*arm*weight/inertia
+	tumble = 5*int(closing)
 	travel.y = launch_rng.randf_range(2,4)
 	# 0x429dad copies back spin, but skips the two temporary displacement
 	# values. Applying them to the drivetrain would stop the car.
@@ -504,6 +493,8 @@ func contact(car: Car, box: AABB) -> bool:
 		return false
 	var loose := kind >= 150 and kind <= 154
 	if loose:
+		if car.flight.corners.size()==4:
+			box = car.flight.hull
 		if not scatter(car.transform.translated(Vector3.DOWN*car.height),box,car.linear_velocity,car.angular_velocity.y):
 			return false
 		car.angular_velocity.y += yaw_impulse
