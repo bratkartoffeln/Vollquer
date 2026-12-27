@@ -78,15 +78,27 @@ func mounts(drive: Drive, model: int) -> void:
 	rival.free()
 	ghost.free()
 
-# Canadian road hollows and the start of a short hop. Measure the actual
-# meshes, including both halves of each of Smoke's tandem assemblies.
+# Canadian road hollows and the start of a short hop.
 func hollows(drive: Drive) -> void:
-	var space := drive.get_world_3d().direct_space_state
-	for row in [
+	tread_clearance(drive,[
 		[5,Vector3(25.23911,-1.679406,-105.1174),Vector3(0.158243,-0.258196,-0.039026),0.0],
 		[8,Vector3(27.51209,-1.945549,-104.3266),Vector3(0.14866,-0.11014,-0.019302),0.0],
 		[9,Vector3(13.9298,2.096267,-186.1237),Vector3(-0.189459,1.656224,-0.055184),0.0],
-		[5,Vector3(-188.5635,0.807104,-190.1477),Vector3(0.145598,1.55871,-0.006795),0.02271621]]:
+		[5,Vector3(-188.5635,0.807104,-190.1477),Vector3(0.145598,1.55871,-0.006795),0.02271621]])
+
+# Positions on the first step in Brazil. The bus is briefly clear of
+# the road before the rear tyre touches the upper edge again.
+func drop_treads(drive: Drive) -> void:
+	tread_clearance(drive,[
+		[5,Vector3(-293.3211,-4.895167,-15.92409),Vector3(-0.105271,0.565498,0.007184),0.278903,0.11],
+		[5,Vector3(-293.7831,-4.990287,-16.64606),Vector3(-0.072876,0.56259,0.005282),0.211898,0.0],
+		[8,Vector3(-294.0375,-4.950799,-17.2193),Vector3(-0.066986,0.567479,0.004956),0.272626,0.0],
+		[9,Vector3(-293.1129,-4.814698,-15.42894),Vector3(-0.158411,0.52828,0.017024),0.386203,0.0]])
+
+# Measure the actual meshes, including Smoke's two rear axles.
+func tread_clearance(drive: Drive, positions: Array) -> void:
+	var space := drive.get_world_3d().direct_space_state
+	for row in positions:
 		var slot: int = row[0]
 		drive.spawn(slot+3)
 		var car := drive.car
@@ -113,8 +125,9 @@ func hollows(drive: Drive) -> void:
 			if hit:
 				var road: float = car.flight.hill_ground+(hit.position.y-car.flight.hill_ground)*0.045/Drive.UNIT
 				low = minf(low,foot.y-road)
-		print(Fleet.NAMES[slot]," | Kanada | Kleinster Radabstand ",low)
-		check(absf(low-row[3]*0.045/Drive.UNIT)<0.02,"Radabstand in der Senke "+Fleet.NAMES[slot])
+		var expected: float = row[4] if row.size()>4 else row[3]*0.045/Drive.UNIT
+		print(Fleet.NAMES[slot]," | Strecke ",drive.index," | Kleinster Radabstand ",low)
+		check(absf(low-expected)<0.02,"Radabstand "+Fleet.NAMES[slot])
 
 # Compare the visible tread against a separate ray through the road
 # mesh, including a steep descent immediately before touchdown.
@@ -124,6 +137,7 @@ func landing_treads(drive: Drive) -> void:
 	check(drive.choose(3),"Regenwald")
 	await physics_frame
 	await physics_frame
+	drop_treads(drive)
 	var level := drive.level
 	var cam := drive.camera
 	var space := drive.get_world_3d().direct_space_state

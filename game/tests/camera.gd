@@ -151,7 +151,8 @@ func heights() -> void:
 	check(rival.get_child(0).position.is_equal_approx(mount),"Zurück zur Kartenansicht")
 	rival.free()
 
-func uneven_road(section: int) -> void:
+func uneven_road(section: int, slot := -1) -> void:
+	var treads := drive.fleet.tread_points(slot) if slot>=0 else PackedVector3Array()
 	var level := drive.level
 	var a := level.centers[section]
 	var b := level.centers[section+1]
@@ -166,12 +167,12 @@ func uneven_road(section: int) -> void:
 			previous = Vector3.ZERO
 			continue
 		p.y = sample.y
-		var grounded := drive.camera.alignment(level,p,axes)
+		var grounded := drive.camera.alignment(level,p,axes,0.0,treads)
 		var up := (axes*grounded.basis).y
 		if previous!=Vector3.ZERO:
 			peak = maxf(peak,rad_to_deg(previous.angle_to(up)))
 		previous = up
-		if k==0 and drive.index==3 and section==76:
+		if slot<0 and k==0 and drive.index==3 and section==76:
 			var gap := Drive.Flight.CLEARANCE
 			var hop := drive.camera.alignment(level,p+Vector3.UP*gap*0.5,axes)
 			var free := drive.camera.alignment(level,p+Vector3.UP*(gap+0.01),axes)
@@ -179,7 +180,7 @@ func uneven_road(section: int) -> void:
 			check(absf(hop.basis.get_rotation_quaternion().get_angle()-
 					grounded.basis.get_rotation_quaternion().get_angle()*0.5)<0.001,"Neigung beim Abheben")
 			check(hop.origin.is_zero_approx() and free.is_equal_approx(Transform3D.IDENTITY),"Freie Fluglage")
-	print(drive.index," / ",section," | größte Änderung auf 20 cm ",peak)
+	print(drive.index," / ",section," | Modell ",slot," | größte Änderung auf 20 cm ",peak)
 	check(peak>0 and peak<4,"Sanfter Neigungswechsel über die Fahrbahnkante")
 
 func stacked_roads() -> void:
@@ -229,6 +230,9 @@ func routes() -> void:
 				ramp_exit(mirror)
 			for section: int in {0:[85],1:[85,86],3:[75,76,77],4:[57]}.get(i,[]):
 				uneven_road(section)
+				if i==3:
+					for slot in 11:
+						uneven_road(section,slot)
 			var grid := drive.free_line.pose(0,0)
 			var views := drive.hud.panel.instruments.cameras if drive.hud.panel.instruments else PackedFloat32Array()
 			for page in 3:
