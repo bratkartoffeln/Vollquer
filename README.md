@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.173 · [Anlauf auf der österreichischen Schanze](reports/0.0.173/README.md)** – Die Radaufhängung bleibt nach dem ersten Aufsetzen auf dem steilen Schnee in Reichweite. Beim Absprung behält der Bus sein Tempo und springt nach der Landung weiter.
+
 **0.0.172 · [Österreichische Schanze, Zieleinlauf und Musik](reports/0.0.172/README.md)** – Der Bus springt über die querende Eisstraße und federt am Gegenhang zurück. Nach dem Ziel übernehmen Lenkung und Bremse automatisch. Die Auflösung gilt auch im Menü. Die Klassik-Fassung spielt lokale MP3s aus dem Ordner `Music`.
 
 **0.0.171 · [Nachfedern nach der Landung](reports/0.0.171/README.md)** – Die Karosserie kann den Rädern nach einer Kuppe länger nachschwingen. Wie weit sie sich neigt, hängt von den Radpositionen und vom Platz unter den Kotflügeln ab.

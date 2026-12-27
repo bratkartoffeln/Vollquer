@@ -164,12 +164,17 @@ func ride_height(sampled: bool, progress: float, bottom_y: float) -> float:
 	return lerpf(hill_from,hill_y,progress)
 
 func supports_descent(axle_y: float, travel: float) -> bool:
-	if upper or contact_upper or tyre_compact or not grid or absf(hill_ground-axle_y)>STEP_UP:
+	if upper or tyre_compact or not grid:
+		return false
+	# On the unnumbered snow strip the centre can be substantially
+	# lower than the long footprint, even with both axles on the road.
+	var ski := landed_on_grid and codes.count(19)==4
+	if not ski and (contact_upper or absf(hill_ground-axle_y)>STEP_UP):
 		return false
 	var lowest := INF
 	var highest := -INF
 	for i in 4:
-		if codes[i]<0 or codes[i]>=10:
+		if not ski and (codes[i]<0 or codes[i]>=10):
 			return false
 		lowest = minf(lowest,elevations[i])
 		highest = maxf(highest,elevations[i])
@@ -500,6 +505,11 @@ func approach(space: PhysicsDirectSpaceState3D, index: int, point: Vector3, prio
 			ground = NAN
 			for i in range(6,-1,-1):
 				_probe(space,prior-stride*i,heading,speed*3.6)
+			if landing_samples>0:
+				# The reconstructed run-up predates touchdown. The previous
+				# tyre step already aligned the chassis once after impact.
+				pitch = grade.x
+				bank = grade.y
 		elif grid and is_finite(ground) and dt>0:
 			var stride := (point-prior).slide(Vector3.UP)*(STEP/dt)
 			rate = entry_drop(prior-stride,heading,speed*3.6)
@@ -703,10 +713,14 @@ func uphill_contact(y: float, elapsed: float) -> bool:
 func _descending_road(hit: Vector3, lowest: float) -> bool:
 	if upper or not grid or hit.y>=landing_mean or hit.y<lowest:
 		return false
+	var sample := grid.contact(hit,reflected)
+	# The unnumbered ski slope has no navigation slot. Require the
+	# same upper snow surface at the centre and at all four corners.
+	if sample.x==19 and codes.count(19)==4:
+		return absf(sample.y-hit.y)<0.12
 	for code in codes:
 		if code<0 or code>=10:
 			return false
-	var sample := grid.contact(hit,reflected)
 	return sample.x>=0 and sample.x<10 and absf(sample.y-hit.y)<0.12 \
 			and sample.z!=Level.SurfaceGrid.NO_SLOT and road_slots.has(int(sample.z))
 
