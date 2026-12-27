@@ -272,7 +272,9 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.145 · Wegwahl der Gegner](reports/0.0.145/README.md) trennt den geplanten vom befahrenen Weg. Mit den Zufallswerten der Windows-Aufzeichnung stimmten alle 44 Entscheidungen in Kanada. Auf Island bestätigten beide Netzwerkansichten den Salto am Geysir und die Explosion beim Kontakt mit einer aufsteigenden Vulkankugel.
 
-[0.0.146 · Startaufstellung](reports/0.0.146/README.md) korrigiert die Startpositionen anhand der Fahrbahndreiecke und der Richtung des ersten Windows-Abschnitts. Bei 42 Startplätzen lag die größte horizontale Abweichung direkt nach dem Aufstellen bei 0,032 mm. Die Bewegung der Wagen während der Ampelphase bleibt offen.
+[0.0.146 · Startaufstellung](reports/0.0.146/README.md) korrigiert die Startpositionen anhand der Fahrbahndreiecke und der Richtung des ersten Windows-Abschnitts. Bei 42 Startplätzen lag die größte horizontale Abweichung direkt nach dem Aufstellen bei 0,032 mm.
+
+[0.0.147 · Startampel](reports/0.0.147/README.md) berechnet die Bewegung der Wagen bei angezogener Bremse in Schritten von 1/72 Sekunde. Bei 42 Messpunkten während der Startampel betrug die größte horizontale Abweichung zur Windows-Fassung 8,34 mm.
 
 ## Arbeitsliste
 
