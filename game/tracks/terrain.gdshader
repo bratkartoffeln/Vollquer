@@ -34,6 +34,7 @@ uniform bool overview;
 uniform bool cutaway = false;
 varying vec3 world;
 varying flat float side;
+#include "windows.gdshaderinc"
 
 void vertex() {
 	map_y = VERTEX.y;
@@ -163,6 +164,9 @@ void fragment() {
 			}
 			vec3 lit = vec3(1.0,0.955,0.84) * (road*0.74+0.32);
 			texel.rgb = mix(ambient,max(ambient,lit),illumination);
+			if (houses && dot(up,up)<2.0) {
+				texel.rgb += house_light(uv,world,road);
+			}
 			for (int i=0; i<warning_count; i++) {
 				vec4 lamp = warnings[i];
 				vec3 delta = world-lamp.xyz;

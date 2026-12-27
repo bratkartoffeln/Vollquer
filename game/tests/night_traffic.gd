@@ -2,8 +2,44 @@ extends "res://tests/course.gd"
 const Drive = preload("../tracks/drive.gd")
 var game: Drive
 
+var original := PackedVector4Array()
+
+func windows(mirror: bool) -> void:
+	var houses := game.canada_lights.houses
+	var paint := game.level.paint
+	check(paint.get_shader_parameter("houses")==true,"Fenster eingeschaltet")
+	check(houses.lamps.size()==82 and houses.panes.size()==82,"Fenster auf den Fassaden")
+	if mirror:
+		check(original.size()==houses.lamps.size(),"Anzahl gespiegelter Fenster")
+		for i in mini(original.size(),houses.lamps.size()):
+			var a := original[i]
+			var b := houses.lamps[i]
+			check(Vector3(-a.x,a.y,a.z).distance_to(Vector3(b.x,b.y,b.z))<0.001,"Gespiegeltes Fenster")
+			check(absf(cos(a.w)+cos(b.w))<0.001 and absf(sin(a.w)-sin(b.w))<0.001,"Lichtrichtung")
+		return
+	original = houses.lamps
+	var mask := houses._mask(paint.get_shader_parameter("atlas").get_image())
+	var tile := Vector2i(13,5)*64
+	check(mask.get_pixelv(tile+Vector2i(25,15)).r>0.75,"Glas leuchtet")
+	check(mask.get_pixelv(tile+Vector2i(30,15)).r==0,"Fenstersprosse ausgespart")
+	check(mask.get_pixelv(tile+Vector2i(5,45)).r==0,"Holzwand dunkel")
+	var grid := houses._grid()
+	var stride := grid.get_width()/houses.SIDE
+	for lamp in original:
+		var outside := Vector2(lamp.x,lamp.z)+Vector2(cos(lamp.w),sin(lamp.w))*5
+		var cell := Vector2i((outside/houses.CELL).floor())+Vector2i.ONE*(houses.SIDE/2)
+		var base := Vector2i(cell.x*stride,cell.y)
+		var found := false
+		for i in int(grid.get_pixelv(base).r):
+			var entry := grid.get_pixel(base.x+2*i+1,base.y)
+			if Vector4(entry.r,entry.g,entry.b,entry.a).is_equal_approx(lamp):
+				found = true
+				break
+		check(found,"Licht vor dem Fenster")
+
 func crossing(mirror: bool) -> void:
 	check(game.choose(0,mirror),"Kanada laden")
+	windows(mirror)
 	var lights := game.canada_lights
 	var level := game.level
 	var paint := level.paint
@@ -77,6 +113,7 @@ func run() -> void:
 	stunts()
 	game.race.config.set_value("night","0",false)
 	check(game.choose(0) and not game.canada_lights,"Am Tag aus")
+	check(game.level.paint.get_shader_parameter("houses")!=true,"Keine Fensterbeleuchtung am Tag")
 	game.queue_free()
 	await process_frame
 	print("Nachtverkehr | Fehler ",failures)
