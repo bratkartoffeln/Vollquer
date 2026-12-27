@@ -712,6 +712,8 @@ func step(dt: float) -> bool:
 			field.release_grid(host.car,skill)
 			if field.time_left>=Field.STEP-1e-9:
 				field.advance(0,host.level,host.car,skill,mode==PURSUIT)
+			if trial:
+				ghost_step() # Seed the interval before the first GST sample.
 			# The first motor command is sampled at green.
 			if host.car.handling:
 				host.car.handling.phase = maxf(0,1.0-dt*Turbo.RATE)

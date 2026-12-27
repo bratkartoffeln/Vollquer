@@ -9,6 +9,7 @@ const STRIDE := 14
 const SIZE := HEADER+STRIDE*LIMIT+2
 const LIFT := 5.0
 const HIDDEN := 5000
+const CUT_DISTANCE_SQUARED := 400.0
 # Bound per-pixel cost if a mod replaces the low-poly vehicles.
 const MAX_FACES := 256
 var path := ""
@@ -21,6 +22,10 @@ var count := 0
 var rank := 0
 var paint: ShaderMaterial
 var reflected := false
+var previous_time := -INF
+var previous_point := Vector3.ZERO
+var previous_angles := Vector3.ZERO
+var previous_visible := true
 
 static func filename(profile: String, track: int, laps: int) -> String:
 	var folder := "user://Ghosts" if profile=="user://serie.cfg" else profile.get_basename()+"-Ghosts"
@@ -64,25 +69,47 @@ func begin(profile: String, track: int, laps: int, mirror: bool) -> void:
 static func angle(value: float) -> int:
 	return int(fposmod(value,TAU)*1024.0)
 
+func cut() -> void:
+	previous_time = -INF
+
 func record(seconds: float, point: Vector3, angles: Vector3, visible: bool, progress: int) -> void:
-	# 0x445ca0 records once per half tick. Never wrap a long run onto its start.
-	var due := mini(LIMIT,floori(seconds*HZ+1e-6))
-	if count>=due:
+	# Windows 0x423548 calls 0x445ca0 after each 72 Hz movement. Retain
+	# even the Jolt frames that fall between successive GST samples.
+	if count>=LIMIT or seconds<=previous_time:
 		return
+	var due := mini(LIMIT,floori(seconds*HZ+1e-6))
+	var continuous := is_finite(previous_time) and previous_visible==visible \
+			and point.distance_squared_to(previous_point)<=CUT_DISTANCE_SQUARED
+	while count<due:
+		var instant := (count+1)/float(HZ)
+		var at := point
+		var rotation := angles
+		if continuous and instant<seconds-1e-8:
+			var weight := clampf((instant-previous_time)/(seconds-previous_time),0,1)
+			at = previous_point.lerp(point,weight)
+			if previous_angles!=angles:
+				var prior := Basis.from_euler(previous_angles)
+				rotation = prior.slerp(Basis.from_euler(angles),weight).get_euler()
+		_write_pose(at,rotation,visible,progress)
+		count += 1
+	previous_time = seconds
+	previous_point = point
+	previous_angles = angles
+	previous_visible = visible
+
+func _write_pose(point: Vector3, angles: Vector3, visible: bool, progress: int) -> void:
 	if reflected:
 		point.x = -point.x
 		angles.y = -angles.y
 		angles.z = -angles.z
-	while count<due:
-		var pos := HEADER+count*STRIDE
-		recording.encode_s16(pos,int(point.x/Grid.XZ))
-		recording.encode_s16(pos+2,int(point.y/Grid.Y+LIFT+(0 if visible else HIDDEN)))
-		recording.encode_s16(pos+4,int(point.z/Grid.XZ))
-		recording.encode_s16(pos+6,angle(-angles.x))
-		recording.encode_s16(pos+8,angle(-PI/2-angles.y))
-		recording.encode_s16(pos+10,angle(-angles.z))
-		recording.encode_s16(pos+12,progress)
-		count += 1
+	var pos := HEADER+count*STRIDE
+	recording.encode_s16(pos,int(point.x/Grid.XZ))
+	recording.encode_s16(pos+2,int(point.y/Grid.Y+LIFT+(0 if visible else HIDDEN)))
+	recording.encode_s16(pos+4,int(point.z/Grid.XZ))
+	recording.encode_s16(pos+6,angle(-angles.x))
+	recording.encode_s16(pos+8,angle(-PI/2-angles.y))
+	recording.encode_s16(pos+10,angle(-angles.z))
+	recording.encode_s16(pos+12,progress)
 
 func pose(tick: int) -> Transform3D:
 	var i := HEADER+clampi(tick,0,LIMIT-1)*STRIDE
@@ -146,7 +173,7 @@ func show_frame(node: Node3D, seconds: float) -> void:
 		node.hide()
 		return
 	var next := pose(tick)
-	var jump := next.origin.distance_squared_to(node.position)>400
+	var jump := next.origin.distance_squared_to(node.position)>CUT_DISTANCE_SQUARED
 	node.transform = next
 	if jump:
 		# Hidden samples are moved 5000 map units up. Never interpolate the return.
