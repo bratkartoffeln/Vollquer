@@ -44,6 +44,7 @@ var started: Array[int] = []
 var pieces: Array[Piece] = []
 var sprites: Array[Sprite] = []
 var random := RandomNumberGenerator.new()
+var collision_random := preload("classic_random.gd").new(1)
 var clock := 0
 var fraction := 0.0
 
@@ -98,13 +99,15 @@ func strike(at: Vector3) -> void:
 	var velocity := Vector3(_draw_value(4,-2),_draw_value(3,3),_draw_value(4,-2))
 	_piece(at+Vector3.UP*5*SCALE.y,velocity,30,460)
 
-# 0x4242da. Approximate the mean axle displacement at 72 Hz using
-# the horizontal velocity of the pair at the contact point.
-func collision(at: Vector3, drift: Vector3) -> void:
-	var step := drift.slide(Vector3.UP)/(72*SCALE.x)
+# 0x4242da..0x4244c0. Truncate after adding both cars' motion.
+# Unlike a strike, the origin is the mean chassis height without a lift.
+func collision(at: Vector3, axle_step: Vector3) -> void:
+	var rng := collision_random
 	for i in 6:
-		var velocity := Vector3(_draw_value(6,-3),_draw_value(3,3),_draw_value(6,-3))
-		_piece(at+Vector3.UP*5*SCALE.y,step+velocity,15,614)
+		var velocity := Vector3(rng.fixed(axle_step.x-3,6),rng.fixed(3,3),
+				rng.fixed(axle_step.z-3,6))/1024
+		var spin := Vector3(rng.fixed(-50,100),rng.fixed(-50,100),rng.fixed(-50,100))/1024
+		_piece(at,velocity,15,614,false,0,spin*PI/1800)
 
 func whirlwind(at: Vector3, velocity: Vector3, spin: Vector3, color: int) -> void:
 	_piece(at,velocity,60,460,false,color,spin)

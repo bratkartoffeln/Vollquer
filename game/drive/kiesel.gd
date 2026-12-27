@@ -172,7 +172,10 @@ func setup(candidate: String, stock: Dictionary) -> void:
 			w.target_position = Vector3.DOWN * (travel + radius)
 		wheels.append(w)
 
+var reset_count := 0
+
 func reset_at(at: Vector3, speed: float = 0.0, yaw: float = 0.0) -> void:
+	reset_count += 1
 	rail_limit = 0
 	global_transform = Transform3D(Basis(Vector3.UP, yaw), at)
 	before_position = at

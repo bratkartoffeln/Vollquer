@@ -49,6 +49,34 @@ func picture(actor: Moving, title: String) -> void:
 	await process_frame
 	capture(title)
 
+# A lateral collision can move the car even if its final velocity is zero.
+func measured_step() -> void:
+	var car := drive.car
+	var box := car.flight.hull
+	for hz: int in [72,120]:
+		var rock := Moving.new()
+		rock.kind = 152
+		rock.position = Vector3(box.get_center().x,0,box.position.z-1.25)
+		var dt := 1.0/hz
+		var distance := 8*Grid.XZ
+		drive.solo_phase = 0
+		car.reset_at(Vector3.UP*car.height+Vector3.BACK*distance)
+		car.linear_velocity = Vector3.FORWARD*distance*72
+		var step := Vector3.ZERO
+		for i in ceili(3.0*hz/72):
+			car.position.z = distance*(1-i*dt*72)
+			step = drive._prop_step(dt)
+		check(step.distance_to(Vector3.FORWARD*8)<0.0001,"Achsweg bei %d Hz" % hz)
+		car.position.z = 0
+		car.linear_velocity = Vector3.ZERO
+		check(rock.contact(car,box,step),"Verschiebung trotz Stillstand")
+		check(rock.tumble==40 and absf(rock.travel.z+24.0/7)<0.001,"Wurf aus dem Achsweg")
+		car.reset_at(Vector3(90,0,90))
+		for tick in ceili(hz/72.0):
+			step = drive._prop_step(dt)
+		check(step==Vector3.ZERO,"Rücksetzung erzeugt keinen Wurf")
+		rock.free()
+
 func car_response() -> void:
 	var car := drive.car
 	var box := car.flight.hull
@@ -126,6 +154,7 @@ func run() -> void:
 	for mirror in [false,true]:
 		check(drive.choose(1,mirror),"USA")
 		drive.spawn(8)
+		measured_step()
 		car_response()
 		for fps in [36,120]:
 			replay(mirror,fps)

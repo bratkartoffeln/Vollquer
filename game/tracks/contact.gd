@@ -23,15 +23,40 @@ class Body:
 	var projected_change := Vector3.ZERO
 	var impact := 0.0
 	var point := Vector3.ZERO
+	var axle_step := Vector3.ZERO
+	var reset_count := -1
+	var last_center := Vector3.INF
+	var last_forward := Vector3.ZERO
+	var axle_offset: float
 
 	func _init(fleet: Fleet, model: int) -> void:
 		bounds = fleet.footprint(model)
 		mass = fleet.spec(model).kg
+		var base := model*5
+		axle_offset = fleet.offsets[base].z-(fleet.offsets[base+1].z+fleet.offsets[base+3].z)*0.5
 		var shell := fleet.meshes[model*5].get_aabb()
 		# Keep all five parts in bounds for traffic, recovery and effects.
 		hull = preload("flight.gd").contact_hull(shell)
 
+	# 0x427ce0 averages the two axle displacements before the next
+	# contact pass. Keep the centre difference separate for precision.
+	func sample_axles() -> void:
+		axle_step = Vector3.ZERO
+		if not active:
+			last_center = Vector3.INF
+			return
+		var forward := -flat().z
+		if last_center.is_finite():
+			var delta := pose.origin-last_center+(forward-last_forward)*axle_offset
+			axle_step = Vector3(delta.x,0,delta.z)/0.045
+		last_center = pose.origin
+		last_forward = forward
+
 	func read_player(car: Car, airborne := Vector3.INF, elapsed := 0.0, offset := 0.0) -> void:
+		if reset_count!=car.reset_count:
+			reset_count = car.reset_count
+			last_center = Vector3.INF
+			axle_step = Vector3.ZERO
 		contact_time = 0.0
 		projected_change = Vector3.ZERO
 		active = car.visible and not car.flattened()

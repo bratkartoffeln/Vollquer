@@ -36,6 +36,8 @@ var art := preload("../drive/visuals.gd").new()
 var hud := preload("hud.gd").new()
 var level: Level
 var car: Car
+var solo_body: Competition.Field.Contact.Body
+var solo_phase := 0.0
 var index := 0
 var model := 0
 var fleet := Fleet.new()
@@ -111,10 +113,10 @@ func pressed(at: Vector3, released: bool) -> void:
 	if fx:
 		fx.press_sound(at-_listener(),released)
 
-func bump(at: Vector3, closing: float, drift: Vector3) -> void:
+func bump(at: Vector3, closing: float, axle_step: Vector3) -> void:
 	var hard := closing>15
 	if hard:
-		trails.explosions.collision(at,drift)
+		trails.explosions.collision(at,axle_step)
 	if fx:
 		fx.bump(at-_listener(),closing,hard)
 
@@ -266,6 +268,8 @@ func spawn(i: int) -> void:
 		fx.launches = 0
 		fx.stamps.clear()
 		fx.poses.clear()
+	solo_body = Competition.Field.Contact.Body.new(fleet,model-3) if model>=3 else null
+	solo_phase = 0.0
 	car = Car.new()
 	car.setup(Car.EASY,stock)
 	if model >= 3:
@@ -1233,6 +1237,22 @@ func _physics_process(dt: float) -> void:
 		car.handling.suspend(target,dt)
 		_seat_model(dt)
 
+# The time trial and free drive have no pairwise contact pass.
+# Sample the player at the same 72 Hz boundaries as the race field.
+func _prop_step(dt: float) -> Vector3:
+	if not solo_body:
+		return Vector3.INF
+	if race.field:
+		var field: Competition.Field = race.field.duel_field if race.field.duel_field else race.field
+		if field.bodies.size()>1:
+			return field.bodies[1 if seat==2 else 0].axle_step
+	solo_phase += dt
+	while solo_phase>=STEP-1e-9:
+		solo_phase = maxf(0,solo_phase-STEP)
+		solo_body.read_player(car,Vector3.INF,0,dt-solo_phase)
+		solo_body.sample_axles()
+	return solo_body.axle_step
+
 func _update_drive(dt: float) -> void:
 	if race.state!=Competition.RESULTS:
 		watched = -1
@@ -1266,11 +1286,12 @@ func _update_drive(dt: float) -> void:
 	if vulnerable and jump<0 and weather.hit(car.transform.translated_local(Vector3.DOWN*car.height),footprint):
 		weather.struck += 1
 		_strike()
+	var axle_step := _prop_step(dt)
 	for actor in level.actors:
 		if jump>=0 and not actor.rolling_rock:
 			continue
 		if (weather.enabled or actor.kind < 200) and vulnerable and not flipping and not snow and not s.wrecked and s.tick >= s.shield_until:
-			if actor.contact(car,footprint):
+			if actor.contact(car,footprint,axle_step):
 				if actor.rolling_rock:
 					jump = -1
 				elif actor.kind == 302:

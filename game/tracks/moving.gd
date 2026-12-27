@@ -291,7 +291,7 @@ static func planar(pose: Transform3D) -> Basis:
 
 # Windows 0x41bc52, 0x429230. The car always has mass 10 in this solver.
 # Intersect the car outline with the 60-unit square at the PLC pivot.
-func scatter(pose: Transform3D, box: AABB, velocity: Vector3, spin: float) -> bool:
+func scatter(pose: Transform3D, box: AABB, velocity: Vector3, spin: float, axle_step := Vector3.INF) -> bool:
 	if thrown or not prop_tick or not visible or not contact_enabled or kind not in [150,152,153,154]:
 		return false
 	var delta := position-pose.origin
@@ -325,7 +325,7 @@ func scatter(pose: Transform3D, box: AABB, velocity: Vector3, spin: float) -> bo
 	# 0x427ce0 averages the two axle displacements of one driving step.
 	# The solver reads the yaw rate directly from the driving model.
 	var lever := nearest.cross(normal).y/Grid.XZ
-	var step := velocity*(Car.Handling.MOVE_STEP/Grid.XZ)
+	var step := axle_step if axle_step.is_finite() else velocity*(Car.Handling.MOVE_STEP/Grid.XZ)
 	return _launch(normal,arm,lever,step,spin)
 
 func _launch(normal: Vector3, arm: float, lever: float, step: Vector3, spin: float) -> bool:
@@ -341,7 +341,11 @@ func _launch(normal: Vector3, arm: float, lever: float, step: Vector3, spin: flo
 	# after +24/+2c/+34 stop. +8c is the truncated impact speed.
 	prop_launch = travel
 	prop_spin += change*arm*weight/inertia
-	tumble = 5*int(closing)
+	# A subtraction of two single-precision positions can yield
+	# 7.9999995 for an eight-unit step. Resolve one float ULP at the
+	# integer boundary before truncating as in the Windows solver.
+	var nearest := roundf(closing)
+	tumble = 5*int(nearest if absf(closing-nearest)<=closing*1.1920929e-7 else closing)
 	travel.y = launch_rng.randf_range(2,4)
 	# 0x429dad copies back spin, but skips the two temporary displacement
 	# values. Applying them to the drivetrain would stop the car.
@@ -486,16 +490,16 @@ func vehicle_contact(node: Node3D, pose: Transform3D, box: AABB) -> bool:
 	lifted[id] = true
 	return true
 
-func contact(car: Car, box: AABB) -> bool:
+func contact(car: Car, box: AABB, axle_step := Vector3.INF) -> bool:
 	if shared_prop:
-		return shared_prop.contact(car,box)
+		return shared_prop.contact(car,box,axle_step)
 	if thrown or (kind!=302 and position.distance_squared_to(car.position)>1600):
 		return false
 	var loose := kind >= 150 and kind <= 154
 	if loose:
 		if car.flight.corners.size()==4:
 			box = car.flight.hull
-		if not scatter(car.transform.translated(Vector3.DOWN*car.height),box,car.linear_velocity,car.angular_velocity.y):
+		if not scatter(car.transform.translated(Vector3.DOWN*car.height),box,car.linear_velocity,car.angular_velocity.y,axle_step):
 			return false
 		car.angular_velocity.y += yaw_impulse
 		return true
