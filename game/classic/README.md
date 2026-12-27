@@ -32,7 +32,7 @@ Bei einer eigenen Explosion bewegt sich die Kamera für gut eine halbe Sekunde a
 
 In den Soundoptionen schaltest du die Musik ein und aus. „Normal“ spielt die Titel der Reihe nach, „Zufällig“ mischt sie. Eine Titelnummer wiederholt dieses Stück. Musik und Effekte haben getrennte Lautstärkeregler von 0 bis 10. Die Musik startet standardmäßig auf Stufe 5. Stufe 0 lässt den laufenden Titel stumm weiterspielen. Die Musik läuft auch im Splitscreen nur einmal.
 
-Die lokalen Dateien `Track02.mp3` bis `Track07.mp3` liegen im Ordner `Music` neben `project.godot`. Beim Export kopierst du diesen Ordner neben die ausführbare Datei. Ohne MP3s läuft das Spiel mit den übrigen Geräuschen weiter.
+Lege `Track02.mp3` bis `Track07.mp3` einmalig in den gemeinsamen Musikordner. Unter Windows ist das `%LOCALAPPDATA%\Programs\Vollquer Classic\Music`, unter Linux normalerweise `~/.local/share/Vollquer Classic/Music`. Starte das Spiel nach dem Kopieren neu. Für jeden Titel prüft das Spiel zuerst den gemeinsamen Ordner, dann `Music` neben `project.godot` oder beim Export neben der ausführbaren Datei. Ohne MP3s läuft das Spiel mit den übrigen Geräuschen weiter.
 
 Das Zurücksetzen der Einstellungen erhält die freigeschalteten Klassen und Rekorde. „Geisterwagen-Reset“ entfernt die lokalen Zeitfahrgeister und die zugehörigen Trainingsbestzeiten nach Bestätigung.
 
