@@ -328,6 +328,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.173 · Anlauf auf der österreichischen Schanze](reports/0.0.173/README.md) korrigiert den Bodenkontakt, die Neigung und den Geschwindigkeitsverlust an der Kante. In der schnellen Vergleichsfahrt liegt die erste Landung jetzt bei 72 und 120 Hz im gemessenen Windows-Bereich. Bei einer weiteren Fahrt verbleibt nach dem Rückprall eine Abweichung von bis zu 0,89 m entlang der Z-Achse.
 
+[0.0.174 · Seitlicher Absprung auf Island](reports/0.0.174/README.md) korrigiert die seitliche Bewegung der Gegner auf vermessenen Rampen. Der zweite Gegner erreicht im Vergleichsversuch die untere Straße und wird zurückgesetzt. Alle 35 Gegner beendeten die separate Rundenprüfung auf sieben Kursen.
+
 ## Arbeitsliste
 
 - [x] [M00 · Grundprojekt und Prüfläufe](prompts/M00.md)

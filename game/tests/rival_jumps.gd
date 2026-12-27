@@ -68,7 +68,7 @@ func driven_crests(mirror: bool) -> void:
 			check(flight.codes[0]==10 and absf(flight.hill_lift()-0.461187)<0.002,
 					"Federung auf der Brücke ohne Absprung")
 
-func start_rival(row: Dictionary, axis: float, section: int) -> Field:
+func start_rival(row: Dictionary, axis: float, section: int, road_index := 0) -> Field:
 	var flip := Vector3(axis,1,1)
 	var field := Field.new()
 	field.setup(drive.level,drive.fleet,5,false,2)
@@ -79,7 +79,10 @@ func start_rival(row: Dictionary, axis: float, section: int) -> Field:
 	var point: Vector3 = row.at*flip
 	var velocity: Vector3 = row.v*flip
 	node.transform = Transform3D(Basis(Vector3.UP,row.yaw*axis),point)
-	field.progress[i] = field.line.project(point.slide(Vector3.UP),field.line.lengths[section-1])
+	var road := field.line.roads[road_index]
+	effect.mask = road.bit
+	var start := road.lengths[absi(section)-road.first-1]
+	field.progress[i] = field.line.project(point if road.bit else point.slide(Vector3.UP),start)
 	var pose := field._road_pose(i)
 	var along := -pose.basis.z.slide(Vector3.UP).normalized()
 	field.lane[i] = (point-pose.origin).dot(pose.basis.x)
@@ -95,6 +98,44 @@ func start_rival(row: Dictionary, axis: float, section: int) -> Field:
 	motor.pull = row.pull
 	effect.driver.throttle = 1.0
 	return field
+
+# Cape Thor, second opponent. Hold the recorded throttle and steering
+# through the last ten grounded steps, then follow the unsteered fall.
+# Spin is estimated from successive headings, the mirror is synthetic.
+func lateral_takeoff(mirror: bool) -> void:
+	var axis := -1.0 if mirror else 1.0
+	var row := {slot=2, at=Vector3(-107.254193,8.816873,-175.846112), yaw=2.2526861,
+		v=Vector3(-41.398396,0,11.018346), prior=38.50709, spin=0.16056, lock=1.5/3.5,
+		pull=53.546798, grade=Vector2(-0.0018345,-0.0021083)}
+	var field := start_rival(row,axis,-84,1)
+	var node := field.cars[2]
+	var effect := field.effects[2]
+	var driver := effect.driver
+	driver.motor.gear = 2
+	driver.steering = 100*axis
+	# Keep physical rail contacts enabled. Only the other cars are absent.
+	field.order.assign([0,2])
+	for i in [1,3,4,5]:
+		field.cars[i].hide()
+	var targets := {
+		10:Vector3(-112.776564,8.819977,-173.440437),
+		12:Vector3(-113.886541,8.807308,-172.834068),
+		59:Vector3(-139.323903,3.673290,-158.800097),
+		67:Vector3(-143.207412,2.107326,-156.996776)}
+	for tick in range(1,68):
+		field.decision_slot = 0
+		field.advance(Field.STEP,drive.level,drive.car,2,false)
+		if tick in targets:
+			var delta := node.position.distance_to(targets[tick]*Vector3(axis,1,1))
+			print("Island | Spiegel ",mirror," | Schritt ",tick," | Abstand ",delta)
+			check(delta<0.005,"Seitlicher Weg an der Schanze")
+		if tick==10:
+			check(effect.flight.ramp==0 and effect.flight.jump<0,"Letzter Bodenkontakt")
+		if tick==11:
+			check(effect.flight.jump==0,"Seitliches Abheben trotz überschrittener Torbreite")
+		if tick==66:
+			check(effect.flight.jump==0 and not effect.returning,"Flug bis zur unteren Straße")
+	check(effect.returning!=null,"Rücksetzung nach dem Aufprall auf der unteren Straße")
 
 func crossing_entry(mirror: bool) -> void:
 	var axis := -1.0 if mirror else 1.0
@@ -805,6 +846,8 @@ func run() -> void:
 				long_jump(field,4,mirror)
 				replay_hill(field,2,mirror)
 				replay_hill(field,3,mirror)
+			if track==5:
+				lateral_takeoff(mirror)
 			if track<2:
 				replay(field,track,mirror)
 			if track==3:
