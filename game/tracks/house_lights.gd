@@ -23,14 +23,19 @@ const WINDOWS := {
 const CELL := 16
 const SIDE := 32
 const REACH := 9.0
+var windows := WINDOWS
+var grid_side := SIDE
 var lamps := PackedVector4Array()
 var panes: Array[Rect2] = []
 
+func _glass(_id: int, _p: Vector2i, pixel: Color) -> bool:
+	return pixel.r8+pixel.g8+pixel.b8<105
+
 func _mask(atlas: Image) -> Image:
 	var mask := Image.create_empty(atlas.get_width(),atlas.get_height(),false,Image.FORMAT_RG8)
-	for id: int in WINDOWS:
+	for id: int in windows:
 		var offset := Vector2i(id%16,id/16)*64
-		for rect: Rect2i in WINDOWS[id]:
+		for rect: Rect2i in windows[id]:
 			var area := rect.grow(6).intersection(Rect2i(0,0,64,64))
 			for y in range(area.position.y,area.end.y):
 				for x in range(area.position.x,area.end.x):
@@ -38,7 +43,7 @@ func _mask(atlas: Image) -> Image:
 					var at := offset+p
 					var pixel := atlas.get_pixelv(at)
 					var light := mask.get_pixelv(at)
-					if rect.has_point(p) and pixel.r8+pixel.g8+pixel.b8<105:
+					if rect.has_point(p) and _glass(id,p,pixel):
 						light.r = 0.8+0.2*(y-rect.position.y)/rect.size.y
 					var distance := Vector2(p-rect.get_center())/Vector2(rect.size)
 					light.g = maxf(light.g,exp(-3.2*distance.length_squared()))
@@ -50,7 +55,7 @@ func _mask(atlas: Image) -> Image:
 # it. Apply reflection after computing the outward-facing wall normal.
 func face(tile: Vector2i, pose: Transform3D, points: PackedVector3Array, uv: PackedVector2Array, i: int) -> void:
 	var id := tile.x+tile.y*16
-	if not WINDOWS.has(id):
+	if not windows.has(id):
 		return
 	var edge := points[i+1]-points[i]
 	var other := points[i+2]-points[i]
@@ -63,7 +68,7 @@ func face(tile: Vector2i, pose: Transform3D, points: PackedVector3Array, uv: Pac
 	var det := b.cross(c)
 	if absf(det)<0.001:
 		return
-	for rect: Rect2i in WINDOWS[id]:
+	for rect: Rect2i in windows[id]:
 		var delta := Vector2(tile*64)+Rect2(rect).get_center()-a
 		var u := delta.cross(c)/det
 		var v := b.cross(delta)/det
@@ -93,14 +98,14 @@ func _grid() -> Image:
 		var last := Vector2i(((centre+Vector2.ONE*REACH)/CELL).floor())
 		for y in range(first.y,last.y+1):
 			for x in range(first.x,last.x+1):
-				var key := Vector2i(x,y)+Vector2i.ONE*(SIDE/2)
-				if not Rect2i(0,0,SIDE,SIDE).has_point(key):
+				var key := Vector2i(x,y)+Vector2i.ONE*(grid_side/2)
+				if not Rect2i(0,0,grid_side,grid_side).has_point(key):
 					continue
 				if not cells.has(key):
 					cells[key] = []
 				cells[key].append(index)
 				stride = maxi(stride,cells[key].size()*2+1)
-	var grid := Image.create_empty(SIDE*stride,SIDE,false,Image.FORMAT_RGBAF)
+	var grid := Image.create_empty(grid_side*stride,grid_side,false,Image.FORMAT_RGBAF)
 	for key: Vector2i in cells:
 		var base := Vector2i(key.x*stride,key.y)
 		var list: Array = cells[key]
