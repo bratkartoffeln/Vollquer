@@ -334,6 +334,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.176 · Aufprall auf der unteren Straße](reports/0.0.176/README.md) prüft die Vulkanfahrt mit dem Spielerwagen. Bei 120 Hz entfällt der Rücksprung von 31,3 cm mit Spielerwerten und 33,5 cm mit Gegnerwerten. Der Aufprall bleibt im 67. Originalschritt.
 
+[0.0.196 · Eigen und Classic](reports/0.0.196/README.md) trennt die Erweiterungen nach Variante. Der Grafiktest auf Snake Island zeigt Schnee und Nachtfilter nur in Eigen. Weitere Strecken und Fahrzeuge sind als Katalogeinträge vorbereitet, aber noch nicht spielbar.
+
 [0.0.195 · Effekte und Rennuhr](reports/0.0.195/README.md) prüft die Positionen der drei beweglichen Quellen auf Gold Rush über 6.005 Effektschritte mit und ohne Ladezeit. Alle geprüften Koordinaten stimmen mit den isolierten Windows-Routinen überein.
 
 [0.0.194 · Bewegungsbahnen](reports/0.0.194/README.md) vergleicht alle 73 Bahnen mit den Windows-Routinen. Bei 36 und 120 Hz blieb der Abstand an den geprüften Zeitpunkten unter 0,07 mm.

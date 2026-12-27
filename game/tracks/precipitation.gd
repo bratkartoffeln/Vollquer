@@ -10,6 +10,7 @@ const RAIN_FIRST := 46
 const RAIN_LAST := 119
 const UV := [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]
 var course := -1
+var continuous := false
 var section := Grid.NO_SLOT
 var volume := 0
 var pairs := PackedVector3Array()
@@ -30,8 +31,14 @@ static func active(index: int, slot: int) -> bool:
 		4: return absi(slot)>28 and absi(slot)<100
 	return false
 
-func setup(index: int, reflected: bool) -> void:
+func setup(index: int, reflected: bool, preset := "original") -> void:
 	course = index
+	# Reuse the two particle styles without changing the level or hazards.
+	match preset:
+		"clear": course = -1
+		"rain": course = 0
+		"snow": course = 4
+	continuous = preset in ["rain","snow"]
 	mirror = -1 if reflected else 1
 	top_level = true
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -79,7 +86,7 @@ func advance(next: int, slot: int) -> void:
 	frame = next
 	if steps<=0:
 		return
-	var inside := active(course,section)
+	var inside := continuous or active(course,section)
 	# 0x435232 ramps the regional sound independently of movement.
 	volume = clampi(volume+(steps if inside else -steps)*2500,0,30000)
 	if pairs.is_empty():

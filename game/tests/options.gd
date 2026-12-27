@@ -126,6 +126,56 @@ func edited_rules(seed: ConfigFile) -> void:
 	rules.track_names = names
 	seed.save(SAVE)
 
+func extra_content() -> void:
+	var variants := game.variants
+	var base := game.fleet.rules
+	var id := "test"+str(Time.get_ticks_usec()%100000000)
+	var folder := Options.Variants.FOLDER.path_join(id)
+	if DirAccess.dir_exists_absolute(folder):
+		check(false,"Testordner bereits belegt")
+		return
+	variants.active = id
+	variants.settings[id] = {"weather":"snow","time_of_day":"night","effects":{"tint":"#ff993320"}}
+	var copy := variants.apply(base)
+	copy.track_names.append("Test")
+	copy.car_scenes.append(null)
+	check(base.track_names.size()==7 and base.car_scenes.size()==11,"Classic behält alle Plätze")
+	for category in ["Strecken","Fahrzeuge"]:
+		var path := folder.path_join(category).path_join("test.json")
+		var file := FileAccess.open(path,FileAccess.WRITE)
+		if not file:
+			check(false,"Katalogordner fehlt")
+			return
+		file.store_string(JSON.stringify({"name":category}))
+		file.close()
+	variants.apply(base)
+	check(variants.extras.tracks=={"test":"Strecken"} and variants.extras.vehicles=={"test":"Fahrzeuge"},
+		"Getrennte Kataloge mit gleicher Kennung")
+	for mode in ["snow","rain","clear"]:
+		variants.settings[id].weather = mode
+		variants.apply(base)
+		game.choose(2)
+		var rain := game.weather.precipitation
+		rain.advance(120,1)
+		check(rain.amount==(0 if mode=="clear" else 50) and rain.course=={"snow":4,"rain":0,"clear":-1}[mode],
+			"Eigenes Wetter in Snake Island: "+mode)
+		check(game.course_tint().is_equal_approx(Color("09173780").blend(Color("ff993320"))),
+			"Nacht und eigener Filter")
+	variants.settings[id] = {"weather":"unknown","time_of_day":7,"effects":{"tint":"bad"}}
+	variants.apply(base)
+	check(variants.extras.weather=="original" and variants.extras.tint.a==0,"Ungültige Darstellung ignoriert")
+	variants.active = "classic"
+	variants.settings.erase(id)
+	check(variants.apply(base)==base and variants.extras==null,"Keine Zusatzinhalte in Classic")
+	game.choose(2)
+	game.weather.precipitation.advance(120,1)
+	check(game.weather.precipitation.amount==0 and game.course_tint().a==0,"Classic ohne Schnee oder Farbfilter")
+	for category in ["Strecken","Fahrzeuge"]:
+		var directory := folder.path_join(category)
+		DirAccess.remove_absolute(directory.path_join("test.json"))
+		DirAccess.remove_absolute(directory)
+	DirAccess.remove_absolute(folder)
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size():
@@ -147,6 +197,7 @@ func run() -> void:
 	start()
 	var prefs := panel.prefs
 	var race := game.race
+	extra_content()
 	await snap("optionen")
 	for i in 6:
 		joy(JOY_BUTTON_DPAD_DOWN)

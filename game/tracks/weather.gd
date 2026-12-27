@@ -125,9 +125,9 @@ static func bolt_model() -> ArrayMesh:
 	model.set_meta("contact",vertices.slice(60))
 	return model
 
-func setup(level: Level, index: int) -> void:
+func setup(level: Level, index: int, preset := "original") -> void:
 	add_child(precipitation)
-	precipitation.setup(index,level.reflected)
+	precipitation.setup(index,level.reflected,preset)
 	mist.setup(level)
 	for i in level.sources.size():
 		if level.source_types[i]==301 and index==0:
