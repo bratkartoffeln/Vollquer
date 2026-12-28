@@ -50,6 +50,7 @@ func _init(index: int) -> void:
 		5:
 			atlas_size.y = 1280
 			# 72 and 104 are container tops on the freighter.
+			group([74],[Rect2i(10,4,46,34)]) # Crane cab above the yellow stripe.
 			group([91,166,187],[Rect2i(7,10,24,34),Rect2i(33,10,24,34)])
 			group([73],[Rect2i(19,8,30,12),Rect2i(14,24,36,13)])
 			group([117],[Rect2i(26,15,10,10)])
@@ -84,6 +85,8 @@ func _glass(id: int, p: Vector2i, pixel: Color) -> bool:
 				return value>150 and value<620
 			return value<195
 		5:
+			if id==74:
+				return true
 			if id in [117,172]:
 				return pixel.r8>125
 			return value<290

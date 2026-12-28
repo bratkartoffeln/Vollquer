@@ -8,6 +8,13 @@ var lift: GoldLift
 const Lava = preload("lava.gd")
 var lava: Lava
 var mouths := PackedVector3Array()
+const CRANE := 22
+const PORT := 23
+const STARBOARD := 24
+const RED := Vector3(1.0,0.015,0.005)
+const GREEN := Vector3(0.01,1.0,0.24)
+var navigation := PackedVector3Array()
+var crane_tip := Vector3.ZERO
 const STREET := 10
 const SIGNAL := 11
 const MINE := 12
@@ -117,12 +124,33 @@ func setup(level: Level, index: int) -> void:
 		for i in range(campfires.size(),fires.anchors.size()):
 			houses.radial(fires.anchors[i]+Vector3.UP*0.9,CAMPFIRE+4+i%4)
 	if lava:
+		_harbour_lights(level.reflected)
 		harbour = IslandLights.street_fixtures(self,lanterns.size())
 		lava.bind(houses,level.paint)
 	houses.bind(level.paint)
 
+func _harbour_lights(mirror: bool) -> void:
+	# Outermost joint of the lattice boom (164), just above the steel.
+	crane_tip = Vector3(-92.79 if mirror else 92.79,-7.47,99.63)
+	houses.radial(crane_tip,CRANE)
+	# Forward roof corners, port first. Fishing boats (149) face opposite
+	# directions. The freighter (91) points towards the container deck.
+	for pair in [
+		[Vector3(64.845,-13.57,104.805),Vector3(68.265,-13.57,108.765)],
+		[Vector3(50.67,-13.55,123.39),Vector3(47.295,-13.55,119.385)],
+		[Vector3(52.02,-8.84,139.68),Vector3(59.715,-8.9,148.23)]
+	]:
+		for side in 2:
+			# Reflection reverses handedness. Keep red left of the bow.
+			var at: Vector3 = pair[1-side if mirror else side]
+			if mirror:
+				at.x = -at.x
+			navigation.append(at)
+			houses.radial(at,PORT if side==0 else STARBOARD)
+
 func _glow(point: Vector3, colour: Vector3, diameter: float) -> void:
-	if not meshes.has(diameter):
+	var key := Vector4(colour.x,colour.y,colour.z,diameter)
+	if not meshes.has(key):
 		var quad := QuadMesh.new()
 		var halo := ShaderMaterial.new()
 		halo.shader = preload("rear_glow.gdshader")
@@ -131,7 +159,7 @@ func _glow(point: Vector3, colour: Vector3, diameter: float) -> void:
 		halo.set_shader_parameter("diameter",diameter)
 		halo.set_shader_parameter("intensity",0.48 if diameter>3 else 0.9)
 		quad.material = halo
-		meshes[diameter] = quad
+		meshes[key] = quad
 	if used==halos.size():
 		var glow := MeshInstance3D.new()
 		glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -139,7 +167,7 @@ func _glow(point: Vector3, colour: Vector3, diameter: float) -> void:
 		add_child(glow)
 		halos.append(glow)
 	var node := halos[used]
-	node.mesh = meshes[diameter]
+	node.mesh = meshes[key]
 	node.position = point
 	node.show()
 	used += 1
@@ -173,6 +201,12 @@ func project(level: Level, view: Transform3D, fronts: PackedVector4Array,
 		used = 0
 		for i in harbour.size():
 			harbour[i].position = view*lanterns[i]
+		for i in navigation.size():
+			_glow(view*navigation[i],RED if i%2==0 else GREEN,2.7)
+		var flash := fposmod(level.clock,1.5)<0.42
+		level.paint.set_shader_parameter("crane_flash",flash)
+		if flash:
+			_glow(view*crane_tip,RED,3.0)
 		for ball in lava.project(level,view):
 			if ball.w>0:
 				_glow(Vector3(ball.x,ball.y,ball.z),Vector3(1.0,0.22,0.015),14.0)
