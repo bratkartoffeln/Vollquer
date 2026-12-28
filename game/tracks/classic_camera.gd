@@ -450,6 +450,8 @@ static func shell_pose(tyres: Basis, grade: Vector2, treads: PackedVector3Array,
 		# Ease into the stop with continuous slope.
 		lag *= (LIMIT-SOFT*exp((LIMIT-SOFT-stroke)/SOFT))/stroke
 	var tilt := tyres.transposed()*Basis.from_euler(Vector3(angles.x-lag.x,angles.y,angles.z-lag.y))
+	if shell.has_meta("arch_hubs"):
+		return preload("eigen_body.gd").suspension(tilt,shell.get_meta("arch_hubs"))
 	# Project the actual tyre corners onto the rotated shell's vertical.
 	var rise := 0.0
 	for point in tops:

@@ -31,6 +31,7 @@ var car_atlas: Texture2D
 const Wheels = preload("eigen_wheels.gd")
 const Body = preload("eigen_body.gd")
 var detailed := {}
+var arch_hubs := {}
 var rear_pairs := {}
 var sounds: Array[AudioStreamWAV] = []
 var engine_curves: Array[PackedByteArray] = []
@@ -479,6 +480,8 @@ func visual_mesh(i: int) -> ArrayMesh:
 			else:
 				hubs.append(Vector4(mount_point.x,mount_point.y,mount_point.z,-meshes[j].get_aabb().position.y))
 		detailed[i] = Body.build(meshes[i],i/5,hubs)
+		if physical and detailed[i]!=meshes[i]:
+			arch_hubs[i] = hubs
 	elif i in [43,44]:
 		# Rivals and showroom use a single rigid wheel group per side.
 		var group := ArrayMesh.new()
@@ -488,7 +491,7 @@ func visual_mesh(i: int) -> ArrayMesh:
 			group.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 		detailed[i] = group
 	else:
-		detailed[i] = Wheels.build(meshes[i].get_aabb(),i/5,-1 if i%5 in [1,3] else 1)
+		detailed[i] = Wheels.build(_tyre_bounds(i),i/5,-1 if i%5 in [1,3] else 1)
 	return detailed[i]
 
 func tandem(i: int) -> Node3D:
@@ -503,10 +506,23 @@ func tandem(i: int) -> Node3D:
 		pivot.add_child(tyre)
 	return pivot
 
+# Keep the full steering angle. The old front tyres are up to 2.17 radii
+# wide. Fit the rounded shoulders inside the new arch even on full lock,
+# retaining the original hub, radius, lateral offset and contact height.
+func _tyre_bounds(i: int) -> AABB:
+	var bounds := meshes[i].get_aabb()
+	if lighting and physical and i%5 in [1,2]:
+		var centre := bounds.get_center().x
+		var half := -bounds.position.y*0.60-absf(centre)
+		if half>0 and 2*half<bounds.size.x:
+			bounds.position.x = centre-half
+			bounds.size.x = 2*half
+	return bounds
+
 # X centre relative to the hub and half of the tread width. Keep each
 # side separate because some of the source meshes differ by one unit.
 func tread(i: int) -> Vector2:
-	var bounds := meshes[i].get_aabb()
+	var bounds := _tyre_bounds(i)
 	return Vector2(bounds.get_center().x,bounds.size.x*0.5)
 
 # Contact points of the visible tyres in the vehicle's local frame.
@@ -548,7 +564,9 @@ func part(i: int, ghost := false) -> MeshInstance3D:
 	mesh.mesh = meshes[i] if ghost else visual_mesh(i)
 	if i%5==0:
 		preload("nitro.gd").attach(mesh,i/5)
-		if physical and ARCH_HEIGHTS.has(i/5):
+		if lighting and not ghost and arch_hubs.has(i):
+			mesh.set_meta("arch_hubs",arch_hubs[i])
+		elif physical and ARCH_HEIGHTS.has(i/5):
 			mesh.set_meta("wheel_tops",_wheel_tops(i,ARCH_HEIGHTS[i/5]))
 	_paint(mesh,material if paints.is_empty() else paints[i])
 	if lighting and i%5!=0:
