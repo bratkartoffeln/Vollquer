@@ -1,6 +1,7 @@
 extends "res://tests/edges.gd"
 ## One formerly blocked exit on each course, in both directions of mirroring.
 ## The two elevated crossings have a lower road. The others have no floor.
+var eigen := false
 const EXITS := [
 	[Vector3(-8.235,8.064,20.97),Vector3(5.265,8.064,25.335),"fall"],
 	[Vector3(-156.51,22.26,-63.36),Vector3(-144.18,22.344,-60.975),"land"],
@@ -30,12 +31,15 @@ func waterfall(active: PackedVector3Array) -> void:
 		if absf(p.x-(-117 if drive.level.reflected else 117))>8 or p.z<139 or p.z>212 or absf(edge[2].x)<0.8:
 			continue
 		var row := await trial(edge[0],edge[1],edge[2],0,20)
+		if eigen and absf(p.x)>120 and p.z>160:
+			check(row.result=="fall" and row.get("recovered",false),"Offene Talseite "+str(p))
 		if row.result=="rail":
 			walls += 1
 		elif row.result=="fall":
 			falls += 1
 		check(marked(active,edge[0],edge[1])==(row.result=="rail"),"Debug am Wasserfall "+str(p))
-	check(walls==10 and falls==2,"Wasserfall mit zehn Banden und zwei Absturzkanten")
+	var expected := 4 if eigen else 2
+	check(walls==12-expected and falls==expected,"Wasserfall mit %d Absturzkanten" % expected)
 
 # At the second waterfall only the strip of wet road has a rail on
 # the valley side. The cliff before and after it must stay open.
@@ -46,8 +50,10 @@ func cascade(active: PackedVector3Array) -> void:
 		var x := -p.x if drive.level.reflected else p.x
 		if x<0 or x>90 or p.z<245 or p.z>262 or absf(edge[2].z)<0.8:
 			continue
-		var solid := p.z<253 or (x>22 and x<36)
+		var solid := p.z<253 or (not eigen and x>22 and x<36)
 		var row := await trial(edge[0],edge[1],edge[2],0,20)
+		if eigen and not solid:
+			check(row.get("recovered",false),"Rückkehr am zweiten Wasserfall "+str(p))
 		check(row.result==("rail" if solid else "fall"),"Zweiter Wasserfall "+str(p))
 		check(marked(active,edge[0],edge[1])==solid,"Debug am zweiten Wasserfall "+str(p))
 		tested += 1
@@ -140,9 +146,17 @@ func ski_exit(a: Vector3, b: Vector3, direction: Vector3) -> void:
 			check(absf(car.position.z+303)<2 and car.flight.bounce_rate< -2,"Rücksprung auf dem Schnee")
 
 func run() -> void:
+	eigen = OS.get_cmdline_user_args().has("--eigen")
 	drive = Drive.new()
+	var cfg := ConfigFile.new()
+	cfg.set_value("start","variant","eigen" if eigen else "classic")
+	cfg.save("user://cliffs-start.cfg")
+	drive.race.save_path = "user://cliffs.cfg"
 	root.add_child(drive)
+	check((drive.variants.active=="eigen")==eigen,"Gewählte Variante")
 	for i in EXITS.size():
+		if eigen and i!=3:
+			continue
 		for mirror in [false,true]:
 			check(drive.choose(i,mirror),"Strecke")
 			drive.spawn(8)
