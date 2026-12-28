@@ -53,6 +53,7 @@ var art := preload("../drive/visuals.gd").new()
 var hud := preload("hud.gd").new()
 var level: Level
 var car: Car
+var rear_locked := false
 var solo_body: Competition.Field.Contact.Body
 var solo_phase := 0.0
 var index := 0
@@ -442,7 +443,7 @@ func _inspection_height(active: bool) -> void:
 		_model_pose(Transform3D.IDENTITY)
 		for i in car.rims.size():
 			var index := base+i+1
-			lift = maxf(lift,-fleet.visual_mount(index).y-fleet.meshes[index].get_aabb().position.y)
+			lift = maxf(lift,-fleet.visual_mount(index).y-fleet.visual_mesh(index).get_aabb().position.y)
 	car.shell.position.y = _shell_height(car.flattened())+lift
 	for i in car.rims.size():
 		car.rims[i].position.y = fleet.visual_mount(base+i+1).y-car.height-car.wheels[i].position.y+lift
@@ -499,6 +500,9 @@ func place_on_road(point: Vector3, normal: Vector3, yaw: float, speed: float, cl
 	car.reset_physics_interpolation()
 
 func restore(after_crash := false) -> void:
+	var roll := Fleet.Wheels.Roll.of(car)
+	if roll:
+		roll.reset()
 	if race.trial:
 		race.trial.cut()
 	tipped = 0
@@ -1082,12 +1086,17 @@ func _model_pose(pose: Transform3D, tilt := Transform3D.IDENTITY) -> void:
 	mount.y = _shell_height(flat)
 	var size := shell_scale*Squash.SCALE if flat else shell_scale
 	car.shell.transform = pose*Transform3D(tilt.basis*Basis.from_scale(size),mount+tilt.origin)
+	var roll := Fleet.Wheels.Roll.of(car)
+	if roll:
+		roll.sample(car.position,car.basis,car.visible and not returning and not inspect_car)
 	for i in car.rims.size():
 		var wheel := car.wheels[i]
 		var hub := fleet.visual_mount(base+i+1)-Vector3.UP*car.height
 		if flat:
 			hub.x *= 1.5
 		car.rims[i].transform = wheel.transform.affine_inverse()*pose*Transform3D(wheel.basis,hub)
+		if roll:
+			roll.apply(car.rims[i],hub,wheel.basis,i>=2 and rear_locked)
 
 func _flat_model() -> void:
 	var flat := car.flattened()
@@ -1337,6 +1346,7 @@ func _follow_route(frame: Frame) -> void:
 func _physics_process(dt: float) -> void:
 	if not car:
 		return
+	rear_locked = false
 	if rear_lights and race.state!=Competition.PAUSED:
 		rear_lights.pedal = false
 	_update_drive(dt)
@@ -1552,6 +1562,7 @@ func _drive_input(dt: float, grounded: bool) -> Frame:
 	else:
 		frame.apply(car,dt)
 	if rear_lights and car.handling:
+		rear_locked = frame.handbrake
 		rear_lights.input(frame,car.reversing,car.handling.manual,car.automatic_brake)
 	if fx and car.handling and previous!=car.selected_gear() and not race.celebration():
 		fx.gear_change()

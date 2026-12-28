@@ -309,19 +309,20 @@ const BODY_LIFT := [2,2,4,4,2,4,2,3,3,5,2]
 # Tyres extend different distances below the common pivot. Seat
 # each tread on the road and carry the shell by the
 # mean axle correction. Keep the original mount for collision queries.
-func visual_lift(index: int) -> float:
+func visual_lift(index: int, ghost := false) -> float:
 	if not physical:
 		return 0.0
 	if index%5:
-		return maxf(0,-meshes[index].get_aabb().position.y-HUB_HEIGHT)
+		var bounds := meshes[index].get_aabb() if ghost else _tyre_bounds(index)
+		return maxf(0,-bounds.position.y-HUB_HEIGHT)
 	var lift := 0.0
 	for j in 4:
-		lift += visual_lift(index+j+1)*0.25
+		lift += visual_lift(index+j+1,ghost)*0.25
 	return lift
 
-func visual_mount(index: int) -> Vector3:
+func visual_mount(index: int, ghost := false) -> Vector3:
 	var point := mount(index)
-	point.y += visual_lift(index)
+	point.y += visual_lift(index,ghost)
 	if physical and index%5==0:
 		point.y += BODY_LIFT[index/5]*0.045
 	return point
@@ -478,12 +479,12 @@ func visual_mesh(i: int) -> ArrayMesh:
 					var centre := mount_point+Vector3.BACK*float(part.axle)
 					hubs.append(Vector4(centre.x,centre.y,centre.z,-meshes[j].get_aabb().position.y))
 			else:
-				hubs.append(Vector4(mount_point.x,mount_point.y,mount_point.z,-meshes[j].get_aabb().position.y))
+				hubs.append(Vector4(mount_point.x,mount_point.y,mount_point.z,-_tyre_bounds(j).position.y))
 		detailed[i] = Body.build(meshes[i],i/5,hubs)
 		if physical and detailed[i]!=meshes[i]:
 			arch_hubs[i] = hubs
 	elif i in [43,44]:
-		# Rivals and showroom use a single rigid wheel group per side.
+		# The stationary showroom uses a single wheel group per side.
 		var group := ArrayMesh.new()
 		for part in _rear_pair(i):
 			var arrays: Array = part.mesh.surface_get_arrays(0)
@@ -511,6 +512,14 @@ func tandem(i: int) -> Node3D:
 # retaining the original hub, radius, lateral offset and contact height.
 func _tyre_bounds(i: int) -> AABB:
 	var bounds := meshes[i].get_aabb()
+	if lighting and i in [31,32,33,34]:
+		# Monster uses one tyre size. Keep each axle's own lateral centre,
+		# with the front radius and the narrower steering clearance.
+		var front := meshes[31].get_aabb()
+		var radius := -front.position.y
+		var half := minf(front.size.x*0.5,radius*0.60-absf(front.get_center().x))
+		if half>0:
+			return AABB(Vector3(bounds.get_center().x-half,-radius,-radius),Vector3(half,radius,radius)*2.0)
 	if lighting and physical and i%5 in [1,2]:
 		var centre := bounds.get_center().x
 		var half := -bounds.position.y*0.60-absf(centre)
@@ -579,6 +588,8 @@ func part(i: int, ghost := false) -> MeshInstance3D:
 
 func body(car: Car, i: int) -> void:
 	var n := i*5
+	if lighting and physical:
+		car.set_meta("wheel_roll",Wheels.Roll.new())
 	car.set_meta("tread_points",tread_points(i))
 	car.shell = part(n)
 	car.add_child(car.shell)

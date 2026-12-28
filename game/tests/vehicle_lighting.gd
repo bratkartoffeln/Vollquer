@@ -26,11 +26,15 @@ func run() -> void:
 			inspect(game.car.shell,mode=="eigen")
 			for model in 11:
 				var rival := Field.vehicle(game.fleet,model)
-				for part: MeshInstance3D in rival.get_children():
-					inspect(part,mode=="eigen")
-					if part.has_meta("stacks"):
-						for pipe in part.get_children():
-							inspect(pipe,mode=="eigen")
+				for part: Node3D in rival.get_children():
+					if part is MeshInstance3D:
+						inspect(part,mode=="eigen")
+						if not part.has_meta("stacks"):
+							continue
+					else:
+						check(mode=="eigen" and model==8 and part.get_child_count()==2,"Drehbare Doppelachse")
+					for detail in part.get_children():
+						inspect(detail,mode=="eigen")
 				rival.free()
 			var tandem := game.fleet.tandem(43)
 			for tyre in tandem.get_children():

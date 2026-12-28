@@ -43,7 +43,7 @@ func bug_arches(fleet, arrays: Array) -> void:
 	var base := 7*5
 	for wheel in range(1,5):
 		var centre: Vector3 = fleet.visual_mount(base+wheel)-fleet.visual_mount(base)
-		var radius: float = -fleet.meshes[base+wheel].get_aabb().position.y
+		var radius: float = -fleet.visual_mesh(base+wheel).get_aabb().position.y
 		var origin := Vector3(signf(centre.x)*19*0.045,2,centre.z)
 		var heights := {}
 		for i in range(0,indices.size(),3):
@@ -78,7 +78,7 @@ func arches(fleet, slot: int, mesh: Mesh) -> void:
 			edges[key] = edges.get(key,0)+1
 	for wheel in range(1,3 if slot==8 else 5):
 		var centre: Vector3 = fleet.visual_mount(base+wheel)-fleet.visual_mount(base)
-		var radius: float = -fleet.meshes[base+wheel].get_aabb().position.y
+		var radius: float = -fleet.visual_mesh(base+wheel).get_aabb().position.y
 		var rim := shell._opening(centre,radius)
 		var label: String = fleet.names[slot]+" Radkasten "+str(wheel)
 		check(rim.size()>2*shell.STEPS+1,label+" beide Seiten und Oberkante")
@@ -131,7 +131,7 @@ func suspension(game: Drive, slot: int, shell: MeshInstance3D) -> void:
 		var offset := fleet.visual_mount(part)-fleet.visual_mount(base)
 		var hub := Vector3(offset.x,offset.y,treads[i].z)
 		var label := fleet.names[slot]+" Rad "+str(i+1)
-		var radius := -fleet.meshes[part].get_aabb().position.y
+		var radius := -fleet.visual_mesh(part).get_aabb().position.y
 		var rim := fleet.visual_mesh(part).surface_get_arrays(i%2 if tandem else 0)
 		# A sphere around the front hub contains every steering angle and
 		# spin. On the fixed rear axles project the full width under roll.
@@ -162,7 +162,10 @@ func inspect(game: Drive, eigen: bool) -> void:
 		var geometry := [fleet.footprint(slot),fleet.spec(slot),fleet.tread_points(slot)]
 		for j in 5:
 			var index := 5*slot+j
-			geometry.append(fleet.visual_mount(index))
+			geometry.append(fleet.mount(index))
+			geometry.append(fleet.visual_mount(index,true))
+			if slot!=6:
+				geometry.append(fleet.visual_mount(index))
 			var original := fleet.meshes[index]
 			var part := fleet.part(index)
 			var name := label+" Teil "+str(j)
@@ -171,7 +174,13 @@ func inspect(game: Drive, eigen: bool) -> void:
 				check(triangles(part.mesh)>triangles(original),name+" mehr Geometrie")
 				detailed(part.mesh,name)
 				if j>0:
-					check(is_equal_approx(part.mesh.get_aabb().position.y,original.get_aabb().position.y),name+" Bodenkontakt")
+					var box := part.mesh.get_aabb()
+					check(is_zero_approx(fleet.visual_mount(index).y+box.position.y),name+" Bodenkontakt")
+					if slot==6:
+						check(box.size.is_equal_approx(fleet.visual_mesh(31).get_aabb().size),name+" vier gleiche Reifen")
+						check(is_equal_approx(box.position.y,fleet.meshes[31].get_aabb().position.y),name+" vorderer Radius")
+					else:
+						check(is_equal_approx(box.position.y,original.get_aabb().position.y),name+" Originalradius")
 				else:
 					arches(fleet,slot,part.mesh)
 					suspension(game,slot,part)
@@ -196,6 +205,53 @@ func inspect(game: Drive, eigen: bool) -> void:
 				check(triangles(tyre.mesh)>100,"Smoke Profil")
 				check(is_equal_approx(tyre.mesh.get_aabb().position.y,fleet.meshes[index].get_aabb().position.y),"Smoke Bodenkontakt")
 		pair.free()
+
+# Exercise both actual pose writers. Use an arbitrary wheel angle rather
+# than a full turn, which would let stationary rims pass unnoticed.
+func rolling(game: Drive) -> void:
+	var fleet := game.fleet
+	for slot in 11:
+		game.spawn(slot+3)
+		var car := game.car
+		car.transform = Transform3D.IDENTITY
+		var rival := Drive.Competition.Field.vehicle(fleet,slot)
+		game.add_child(rival)
+		var turn := Basis(Vector3.UP,0.31)
+		for i in 2:
+			car.wheels[i].basis = turn
+			rival.get_child(i+1).set_meta("steering",turn)
+		# Forward, standstill, reverse, then a teleport with no extra roll.
+		for z: float in [0,-0.23,-0.23,0,50]:
+			car.position.z = z
+			game._model_pose(Transform3D.IDENTITY)
+			game.camera.vehicle(rival,car.position)
+			for i in 4:
+				var steer := turn if i<2 else Basis.IDENTITY
+				var distance := minf(0,z)*steer.z.z
+				var label := fleet.names[slot]+" Rad "+str(i+1)
+				var player := car.rims[i]
+				var other := rival.get_child(i+1) as Node3D
+				var axis := car.wheels[i].basis*player.basis
+				check(axis.is_equal_approx(other.basis),label+" Spieler und Gegner")
+				if slot==8 and i>=2:
+					check(axis.is_equal_approx(Basis.IDENTITY),label+" fester Achsträger")
+					for pair: Node3D in [player,other]:
+						check(pair.get_child_count()==2,label+" beide Hinterräder")
+						for tyre: MeshInstance3D in pair.get_children():
+							var radius := -tyre.mesh.get_aabb().position.y
+							check(tyre.basis.is_equal_approx(Basis(Vector3.RIGHT,distance/radius)),label+" Doppelachse")
+				else:
+					var radius := -(player as MeshInstance3D).mesh.get_aabb().position.y
+					check(axis.is_equal_approx(steer*Basis(Vector3.RIGHT,distance/radius)),label+" Abrollwinkel")
+		game.rear_locked = true
+		car.position.z -= 0.25
+		game._model_pose(Transform3D.IDENTITY)
+		game.rear_locked = false
+		for i in 4:
+			var rim := car.rims[i]
+			var tyre := rim if rim is MeshInstance3D else rim.get_child(0) as Node3D
+			check(tyre.basis.is_equal_approx(Basis.IDENTITY)==(i>=2),fleet.names[slot]+" Handbremse")
+		rival.free()
 
 # The same flat patch with the same UV and sun angle. Only the direction
 # to the camera changes. A highlight baked into the texture would fail.
@@ -304,6 +360,7 @@ func run() -> void:
 		inspect(game,mode=="eigen")
 		await showroom(game,mode=="eigen")
 		if mode=="eigen":
+			rolling(game)
 			game.race.config.set_value("night","1",true)
 			check(game.choose(1,true),"Streckenwechsel")
 			for i in rendered.size():
