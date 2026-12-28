@@ -36,7 +36,11 @@ func setup(level: Level) -> void:
 	var arrays := terrain.mesh.surface_get_arrays(0)
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
-	for i in range(0,points.size(),3):
+	# Subdivision keeps the source vertices. Only the indexed triangles
+	# still carry visible bulbs and windows after rebuilding the slopes.
+	var indices = arrays[Mesh.ARRAY_INDEX]
+	for j in range(0,indices.size() if indices else points.size(),3):
+		var i: int = indices[j] if indices else j
 		var tile := Vector2i(uv[i]*16)
 		houses.face(tile,terrain.transform,points,uv,i)
 		if tile.x+tile.y*16!=SIGNAL or uv[i].x>=uv[i+2].x or uv[i+1].y<=uv[i].y:

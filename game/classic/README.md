@@ -32,7 +32,7 @@ Weitere Details in Kanada sind Tannen mit beweglichen Zweigen, Gräser, Getreide
 
 Bei Auflösungen über 800 × 600 zeigt die rote Klippenwarnung in **Eigen** einen Wagen, der über eine Kante kippt. Die Richtungstafeln behalten ihre Vorder- und Rückseiten auch dort, wo sie in den Streckendaten als Fahrbahnfläche geführt werden. Am kanadischen Wasserfall weisen drei rot-weiße Pfeile den Weg.
 
-In **Eigen** siehst du räumlichen Reifenqualm, Staub, Rauch, Nebel, Schneewolken und Dampf. Nachts färben die Fahrzeuglichter nahe Wolken ein. Die Rauchoption schaltet weiterhin nur bestimmte Effekte ab. Nebel und Geysire bleiben sichtbar.
+In **Eigen** siehst du räumlichen Reifenqualm, Staub, Rauch, Nebel, Schneewolken und Dampf. Der Nebel bleibt bei Tag und Nacht im Lichtschein der Blinkhütchen sichtbar. Nachts färben die Fahrzeuglichter nahe Wolken ein. Die Rauchoption schaltet weiterhin nur bestimmte Effekte ab. Nebel und Geysire bleiben sichtbar.
 
 Beim ersten Wechsel zu Eigen legt das Spiel die Vorlage `eigen.json` im Ordner `user://Varianten` an. Unter Windows liegt er normalerweise in `%APPDATA%\Godot\app_userdata\Vollquer Klassik\Varianten`, unter Linux in `~/.local/share/godot/app_userdata/Vollquer Klassik/Varianten`. Bearbeite die Datei oder kopiere sie zum Beispiel als `sprint.json`. Nach einem Neustart steht dann auch **Sprint** zur Wahl.
 
