@@ -30,7 +30,7 @@ func run() -> void:
 	game.preferences.values.resolution = 3
 	menu.update_resolution()
 	check(menu.images.front==HD.fetch("menu/front"),"HD-Menü")
-	check(menu.hd and menu.Lettering.atlas.get_width()==2048,"Vektorschrift geladen")
+	check(menu.separate_buttons() and menu.hd and menu.Lettering.atlas.get_width()==2048,"Vektorschrift geladen")
 	await picture("menu")
 	game.preferences.values.resolution = 5
 	menu.update_resolution()
@@ -113,7 +113,7 @@ func run() -> void:
 	check(game.hud.minimap.hd_sheet==null and panel.sheet.get_width()==1024,"Originalanzeigen")
 	check(game.trails.masks.get_width()==256 and game.splashes.strip.get_width()==64,"Originaleffekte")
 	check(not panel.hd and not panel.pursuit.hd,"Originalinstrumente")
-	check(not menu.hd and menu.images.front.get_width()==320,"Originalmenü")
+	check(menu.separate_buttons() and not menu.hd and menu.images.front.get_width()==320,"Originalmenü")
 	game.queue_free()
 	await process_frame
 	cfg.set_value("start","variant","classic")
@@ -124,7 +124,7 @@ func run() -> void:
 	root.add_child(game)
 	game.preferences.values.resolution = 5
 	game.front.update_resolution()
-	check(game.variants.active=="classic" and not game.front.hd and game.front.images.front.get_width()==320,"Classic in Full HD")
+	check(game.variants.active=="classic" and not game.front.separate_buttons() and not game.front.hd and game.front.images.front.get_width()==320,"Classic in Full HD")
 	await picture("classic")
 	check(game.choose(0) and not game.hud.panel.hd and game.hud.panel.board.hd_results==null,"Classic HUD in Full HD")
 	game.queue_free()

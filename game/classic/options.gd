@@ -106,7 +106,9 @@ func labels() -> Array:
 
 func _column(vector: bool, x: int, y: int, rows: Array, selected: int, blue: bool, blank := -1) -> PackedByteArray:
 	if vector:
-		preload("lettering.gd").column(menu,x,y,rows,selected,blue,blank)
+		var paired := not blue and not conflict and section in [GAME,GRAPHICS,SOUND,PLAYER,KEYS]
+		preload("lettering.gd").column(menu,x,y,rows,selected,blue,blank,-1,
+				RIGHT[section] if paired else 0,labels().size() if paired else 0)
 		return PackedByteArray()
 	return prefs.art.column(x,y,rows,selected,blue,blank)
 
@@ -150,7 +152,7 @@ func layer(vector := false) -> PackedByteArray:
 	return left
 
 func paint(zoom: float) -> void:
-	if dirty and not menu.hd:
+	if dirty and not menu.separate_buttons():
 		var image := prefs.art.picture(layer())
 		if texture:
 			texture.update(image)
@@ -158,8 +160,9 @@ func paint(zoom: float) -> void:
 			texture = ImageTexture.create_from_image(image)
 		dirty = false
 	if section!=KEYS:
-		menu.plate(menu.images.front,Vector2.ZERO,Rect2(0,0,320,60))
-	if menu.hd:
+		var compact: bool = section==GAME and menu.separate_buttons()
+		menu.plate(menu.images.front,Vector2.ZERO,Rect2(0,0,320,60),0.84 if compact else 1.0)
+	if menu.separate_buttons():
 		layer(true)
 	else:
 		menu.draw_texture_rect(texture,menu.SCREEN,false)

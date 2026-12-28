@@ -57,6 +57,8 @@ const PATHS := {
 
 static var atlas: ImageTexture
 static var rims: ImageTexture
+const ROW_HEIGHT := 19.0
+const CAPS := 28
 
 static func raster(svg: String, width: int, height: int) -> ImageTexture:
 	var image := Image.new()
@@ -83,7 +85,12 @@ static func prepare() -> void:
 			svg += '<path d="%s" stroke="#120905" stroke-width="4.65"/>' % path
 			svg += '<path d="%s" stroke="url(#g%d)" stroke-width="2.25"/></g>' % [path,style]
 	atlas = raster(svg,16*CELL,INK.size()*ROWS*CELL)
-	svg = ""
+	prepare_rims()
+
+static func prepare_rims() -> void:
+	if rims:
+		return
+	var svg := ""
 	for i in 2:
 		var red := ["680505","e22616","b90909","800100"]
 		var blue := ["061a57","246ce6","104091","041944"]
@@ -92,9 +99,9 @@ static func prepare() -> void:
 		for j in 4:
 			svg += '<stop offset="%s" stop-color="#%s"/>' % [[0,0.2,0.58,1][j],colors[j]]
 		svg += '</linearGradient></defs><g transform="translate(0 %d)">' % (i*26)
-		for j in 4:
-			var d: float = [0.5,1.3,2.7,3.55][j]
-			svg += '<rect x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s"/>' % [d,d,40-2*d,24-2*d,12-d,["#1b1110","#fff9ed","#292126","url(#r%d)"%i][j]]
+		for j in 3:
+			var d: float = [0.0,1.35,2.45][j]
+			svg += '<rect x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s"/>' % [d,d,40-2*d,24-2*d,12-d,["#fff9ed","#292126","url(#r%d)"%i][j]]
 		svg += '</g>'
 	rims = raster(svg,40,52)
 
@@ -123,13 +130,27 @@ static func text(canvas: CanvasItem, label: String, box: Rect2, style: int, art 
 static func button(menu, x: float, y: float, width: float, label: String, style: int, blue: bool) -> void:
 	var zoom: float = menu.SCREEN.size.x/320
 	var start: Vector2 = menu.SCREEN.position+Vector2(x-14,y)*zoom
-	# Red menu rows are 19 units apart. Keep the rim inside the hit box.
-	var height := 24.0 if blue else 18.0
-	var caption := 16.0 if blue else 14.0
-	if not blue:
-		start.y += 0.5*zoom
-	bar(menu,start,zoom,width,blue,false,height)
-	text(menu,label,Rect2(start+Vector2(14,(height-caption)*0.5)*zoom,Vector2(width,caption)*zoom),style,menu.options.prefs.art)
+	prepare_rims()
+	bar(menu,start,zoom,width,blue,false,ROW_HEIGHT)
+	var art = menu.options.prefs.art
+	var w := minf(width,art.width(label))
+	if w<=0:
+		return
+	var box := Rect2(start+Vector2(14+(width-w)*0.5,2)*zoom,Vector2(w,15)*zoom)
+	if menu.hd:
+		text(menu,label,box,style,art)
+	else:
+		# Retain the imported pixel font at low resolutions.
+		var key := str(style,":",label)
+		if not menu.button_captions.has(key):
+			var pixels := PackedByteArray()
+			pixels.resize(320*200)
+			art.caption(pixels,0,0,label,art.fonts[style if style<art.fonts.size() else AMBER])
+			var image: Image = art.picture(pixels).get_region(Rect2i(0,0,mini(320,art.width(label)),15))
+			if menu.button_captions.size()>=128:
+				menu.button_captions.clear()
+			menu.button_captions[key] = ImageTexture.create_from_image(image)
+		menu.draw_texture_rect(menu.button_captions[key],box,false)
 
 static func bar(canvas: CanvasItem, start: Vector2, zoom: float, width: float, blue: bool, indexed := true, height := 24.0) -> void:
 	for segment in [Vector3(0,0,14),Vector3(14,14,width),Vector3(26,14+width,14)]:
@@ -143,14 +164,16 @@ static func bind(paint: ShaderMaterial) -> void:
 		paint.set_shader_parameter("lettering",atlas)
 		paint.set_shader_parameter("rims",rims)
 
-static func column(menu, x: int, y: int, labels: Array, selected: int, blue := false, blank := -1, unlocked := -1) -> void:
+static func column(menu, x: int, y: int, labels: Array, selected: int, blue := false, blank := -1, unlocked := -1, next_x := 0, paired_rows := 0) -> void:
 	var art = menu.options.prefs.art
 	for i in labels.size():
 		var w: int = art.course_width(labels[i],i) if unlocked>=0 else clampi(art.width(labels[i]),1,304-x)
+		if i<paired_rows:
+			w = next_x-x-CAPS
 		var style := 2*int(blue)+int(selected==i or selected<0)
 		if unlocked>=0 and i>=unlocked:
 			style = LOCKED
-		button(menu,x if x else 160-w*0.5,y+8+19*i,w,"" if i==blank else labels[i],style,blue)
+		button(menu,x if x else 160-w*0.5,y+8+ROW_HEIGHT*i,w,"" if i==blank else labels[i],style,blue)
 
 # Preserve the measured width and colour of freely positioned hints.
 # Unknown Unicode (including custom track names) keeps Godot's font fallback.

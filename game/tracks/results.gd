@@ -40,10 +40,10 @@ var random_cd := false
 func has_pause() -> bool:
 	return texture!=null and texture.get_height()>=1098
 
-func _title(canvas: CanvasItem, label: String, x: float, y: float, width: float, style := Letters.GOLD, blue := false) -> void:
+func _title(canvas: CanvasItem, label: String, x: float, y: float, width: float, style := Letters.GOLD, blue := false, height := 24.0) -> void:
 	var start := Vector2(640,0)+Vector2(x-160,y)*SCALE
-	Letters.bar(canvas,start,SCALE,width,blue)
-	Letters.text(canvas,label,Rect2(start+Vector2(14,4)*SCALE,Vector2(width,16)*SCALE),style)
+	Letters.bar(canvas,start,SCALE,width,blue,true,height)
+	Letters.text(canvas,label,Rect2(start+Vector2(14,(height-16)*0.5)*SCALE,Vector2(width,16)*SCALE),style)
 
 func _note(canvas: CanvasItem, label: String, y: int) -> void:
 	var width := minf(480,label.length()*9)*SCALE
@@ -56,8 +56,8 @@ func draw_pause(canvas: CanvasItem) -> void:
 			return
 		for row in 4:
 			var style := Letters.LOCKED if row==1 and pause_retries==0 else int(row==pause_row)
-			_title(canvas,["WEITER","NEUSTART","BEENDEN","CD-TITEL"][row],56,258+row*19,[73,101,90,93][row],style)
-		_title(canvas,"ZUFbLLIG" if random_cd else "NORMAL",179,315,99,Letters.WHITE,true)
+			_title(canvas,["WEITER","NEUSTART","BEENDEN","CD-TITEL"][row],56,258+row*Letters.ROW_HEIGHT,[73,101,90,95][row],style,false,Letters.ROW_HEIGHT)
+		_title(canvas,"ZUFbLLIG" if random_cd else "NORMAL",179,315,99,Letters.WHITE,true,Letters.ROW_HEIGHT)
 		for i in maxi(0,pause_retries):
 			part(canvas,207+26*i,277,Rect2(204,0,28,25))
 		return
@@ -189,8 +189,8 @@ func draw_retry(canvas: CanvasItem) -> void:
 	if hd_results:
 		_note(canvas,"SIE MhSSEN MINDESTENS DEN DRITTEN",240)
 		_note(canvas,"PLATZ ERREICHEN UM WEITERZUKOMMEN.",255)
-		_title(canvas,"NOCHMAL",49,288,95,int(not quit_selected))
-		_title(canvas,"BEENDEN",49,307,90,int(quit_selected))
+		_title(canvas,"NOCHMAL",49,288,95,int(not quit_selected),false,Letters.ROW_HEIGHT)
+		_title(canvas,"BEENDEN",49,307,90,int(quit_selected),false,Letters.ROW_HEIGHT)
 	else:
 		part(canvas,0,240,Rect2(0,552,320,27))
 		part(canvas,0,280,Rect2(0,642 if quit_selected else 584,320,58))
