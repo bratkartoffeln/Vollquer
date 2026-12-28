@@ -76,9 +76,9 @@ func surface(code: int) -> int:
 		return TYRE
 	return SNOW if course in [4,5] else DUST
 
-func puff(kind: int, at: Vector3, radius: float, progress: float, origin: Vector3) -> void:
+func puff(kind: int, at: Vector3, radius: float, progress: float, origin: Vector3, reach := 80.0) -> void:
 	var depth := (at-eye).dot(direction)
-	if depth< -2*radius or eye.distance_squared_to(at)>6400 or entries.size()>=LIMIT:
+	if depth< -2*radius or eye.distance_squared_to(at)>reach*reach or entries.size()>=LIMIT:
 		return
 	var t := clampf(progress,0,1)
 	var strength := (1-smoothstep(0.38,1,t))*lerpf(0.55,1,smoothstep(0,0.12,t))

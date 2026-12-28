@@ -154,6 +154,60 @@ func inspect_wake(night: bool) -> void:
 	check(not wake.visible and volume.entries.is_empty(),"Keine Gischt in der Übersicht")
 	check(trails.random.state==state,"Keine Zufallszahlen aus dem Rennen")
 
+func inspect_falls(index: int, night: bool) -> void:
+	var trails := drive.trails
+	var falls := trails.falls
+	var expected := [1,0,0,10,0,2,0]
+	check((falls!=null)==(expected[index]>0),"Wasserfälle auf Kurs "+str(index))
+	if not falls:
+		return
+	check(falls.edges.size()==expected[index],"Alle Aufprallkanten auf Kurs "+str(index))
+	var state := trails.random.state
+	var camera := drive.camera
+	var view := Transform3D(Basis.from_scale(Vector3(1,0.045/0.021,1)),Vector3.UP*17)
+	var colour: Color = (Volume.NIGHT if night else Volume.DAY)[Volume.SPRAY]
+	var crossings := 0
+	for edge in falls.edges:
+		if edge.strength<1:
+			crossings += 1
+		var at := view*edge.centre
+		camera.position = at+edge.flow*12+Vector3.UP*5
+		camera.look_at(at)
+		trails.show_smoke = true
+		falls.project(camera,view,3.0,false)
+		check(edge.visible and edge.position.is_equal_approx(at),"Gischt vor der Kamera")
+		check(edge.multimesh.instance_count>0 and edge.multimesh.use_custom_data,"Wassertropfen am Wasserfall")
+		check(edge.basis.x.is_equal_approx(view.basis*edge.span),"Gischt entlang der Aufprallkante")
+		trails.gather_volumes(camera)
+		var spray := false
+		for item in trails.volume.entries:
+			var offset := item.pose.origin-at
+			if offset.length()<4 and offset.y>0 and offset.dot(edge.flow)>0 and item.tint.b==colour.b:
+				spray = true
+		check(spray,"Sprühnebel am Fuß des Wasserfalls")
+		falls.project(camera,view,3.1,false)
+		check(is_equal_approx(falls.paint.get_shader_parameter("clock"),3.1),"Spritzer folgen der Rennzeit")
+		if index==5 and absf(edge.centre.x)<200:
+			var road := view*drive.level.route[27]
+			camera.position = road+Vector3.UP*18
+			camera.look_at(at)
+			falls.project(camera,view,3.1,false)
+			trails.gather_volumes(camera)
+			check(camera.position.distance_to(at)>80 and edge.visible and not trails.volume.entries.is_empty(),
+					"Gischt im tiefen isländischen Becken")
+	check(crossings==(4 if index==3 else 0),"Flache Gischt an den vier Querungen")
+	trails.show_smoke = false
+	trails.gather_volumes(camera)
+	check(trails.volume.entries.is_empty(),"Sprühnebel ausgeschaltet")
+	falls.project(camera,view,3.2,true)
+	for edge in falls.edges:
+		check(not edge.visible,"Keine Gischt in der Übersicht")
+	camera.position = Vector3.UP*500
+	falls.project(camera,view,3.2,false)
+	for edge in falls.edges:
+		check(not edge.visible,"Entfernte Wasserfälle ausgeblendet")
+	check(trails.random.state==state,"Gischt unabhängig vom Rennzufall")
+
 func run() -> void:
 	var cfg := ConfigFile.new()
 	for mode in ["classic","eigen"]:
@@ -166,7 +220,7 @@ func run() -> void:
 		drive.set_process(false)
 		for i in 7:
 			if mode=="classic":
-				check(drive.choose(i) and not drive.trails.volume and not drive.trails.wake,"Classic")
+				check(drive.choose(i) and not drive.trails.volume and not drive.trails.wake and not drive.trails.falls,"Classic")
 				check(not drive.trails.cone_glow,"Classic nutzt die Palettenüberlagerung für Blinkhütchen")
 				continue
 			for night in [false,true]:
@@ -176,6 +230,7 @@ func run() -> void:
 					check((drive.trails.cone_glow!=null)==(i in [0,2,6]),"Blinkhütchen vor dem Nebel auf Kurs "+str(i))
 					check((drive.trails.wake!=null)==(i==2),"Gischt nur auf der Insel")
 					inspect_volumes(i,night)
+					inspect_falls(i,night)
 					if i==2:
 						await inspect_wake(night)
 		drive.queue_free()
