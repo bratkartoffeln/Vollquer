@@ -51,6 +51,54 @@ func _forest(level: Level) -> Dictionary:
 	check(crowns.size()>=94*6 and phases.size()>90,"Bewegliche Astkränze mit individuellen Windphasen")
 	return crowns
 
+func _island(level: Level, label: String) -> Dictionary:
+	var mesh := (level.get_node("Terrain") as MeshInstance3D).mesh
+	var arrays := mesh.surface_get_arrays(0)
+	var solid: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var cliffs := 0
+	for i in range(0,solid.size(),3):
+		var k := solid[i]
+		if preload("../tracks/island_wind.gd").tile(uv[k]) in [83,97,98,99]:
+			check(false,label+" doppelte Palmen")
+			break
+		cliffs += int(colors[k].a>0.76 and colors[k].a<0.85)
+	check(cliffs>5000,label+" unterteilte Klippen")
+	var overlay := mesh.surface_get_arrays(1)
+	var film := 0
+	for k in overlay[Mesh.ARRAY_INDEX]:
+		var st := uv[k]
+		film += int(Vector2i(Vector2(fposmod(st.x,1.0),st.y)*16)==Vector2i(6,1))
+	check(film==0 and not overlay[Mesh.ARRAY_INDEX].is_empty(),label+" nur alte Wellen entfernt")
+	var crowns := {}
+	var tips := 0
+	var grass := 0
+	for path in ["IslandPalms","Terrain/IslandTown","Terrain/IslandProps"]:
+		var group := level.get_node(path)
+		check(group.get_child_count()>1,label+" räumliche Gruppen "+path)
+		for part: MeshInstance3D in group.get_children():
+			check(part.material_override==level.paint,label+" gemeinsame Beleuchtung")
+			var data := part.mesh.surface_get_arrays(0)
+			var tags: PackedVector2Array = data[Mesh.ARRAY_TEX_UV2]
+			var weights: PackedColorArray = data[Mesh.ARRAY_COLOR]
+			var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+			var st: PackedVector2Array = data[Mesh.ARRAY_TEX_UV]
+			for j in tags.size():
+				if tags[j].x!=3 or ((tags[j].y<=0)!=(path=="IslandPalms")):
+					check(false,label+" Material "+path)
+					break
+				if tags[j].y==0:
+					grass += 1
+				elif tags[j].y<0:
+					if st[j]==Vector2.RIGHT:
+						crowns[points[j]] = tags[j].y
+					elif st[j]==Vector2(2,0) and weights[j].a>0.99:
+						tips += 1
+	check(crowns.size()==42 and tips==42*13,label+" Palmwedel im Wind")
+	check(grass>0,label+" Bewuchs an der Strandpromenade")
+	return crowns
+
 func _gold_rocks(level: Level, label: String) -> void:
 	var rocks := level.get_node("Terrain/GoldRocks") as MeshInstance3D
 	var arrays := rocks.mesh.surface_get_arrays(0)
@@ -242,6 +290,7 @@ func run() -> void:
 	_relief_layouts()
 	var original := {}
 	var trees := {}
+	var palms := {}
 	var desert := []
 	for mode: String in ["classic","eigen"]:
 		var cfg := ConfigFile.new()
@@ -265,6 +314,8 @@ func run() -> void:
 					check(level.has_node(path)==(eigen and i==0),label+" "+path)
 				for path in ["GoldVegetation","Terrain/GoldProps","Terrain/GoldTown","Terrain/CanyonShore","Terrain/GoldRocks"]:
 					check(level.has_node(path)==(eigen and i==1),label+" "+path)
+				for path in ["IslandPalms","Terrain/IslandTown","Terrain/IslandProps","Terrain/IslandShore"]:
+					check(level.has_node(path)==(eigen and i==2),label+" "+path)
 				var id := 2*i+int(mirror)
 				var g := level.surface_grid
 				if not eigen:
@@ -282,6 +333,11 @@ func run() -> void:
 						check(_gold_rush(level,label)==desert,label+" gespiegeltes Gelände und gleicher Wind")
 					else:
 						desert = _gold_rush(level,label)
+				if i==2:
+					if mirror:
+						check(_island(level,label)==palms,label+" gespiegelte Palmen mit gleichen Windphasen")
+					else:
+						palms = _island(level,label)
 				var base: Array = original[id]
 				check(not base[6].is_empty() and _panel_tags(level)==base[6],label+" Schildseiten und Schwarzmasken")
 				check(level.road.size()>base[0]*2,label+" zusätzliche Kurvensegmente")

@@ -54,7 +54,9 @@ func inspect_island(game: Drive) -> void:
 	var mirror := game.level.reflected
 	var view := Transform3D(Basis.from_scale(Vector3(1,0.045/0.021,1)),Vector3.UP*7)
 	check(island.pad.size()==8 and island.lamps.size()==8,"Acht Dachleuchten")
-	check(island.streets.size()==37 and island.fixtures.size()==37,"26 Ausleger und 11 Lampenköpfe")
+	check(island.streets.size()==38 and island.fixtures.size()==38,"26 Ausleger und 12 Lampenköpfe")
+	check(island.streets[1].distance_to(Vector3(-144.855 if mirror else 144.855,-33.264,-242.0775))<0.01,
+			"Kleiner Lampenkopf beim Hafen")
 	check(island.craft.size()==4 and island.pairs.size()==4,"Vier Hovercrafts")
 	check((island.tower.x<0)==mirror and (island.pad[0].x<0)==mirror,"Standorte gespiegelt")
 	for time in [0.0,0.75,2.0,3.8,6.1,8.0]:

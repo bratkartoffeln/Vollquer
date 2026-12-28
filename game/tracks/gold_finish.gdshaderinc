@@ -32,7 +32,7 @@ float canyon_shade(vec3 p) {
 	vec2 pixel = uv*vec2(textureSize(sun_map,0))-0.5;
 	ivec2 k = ivec2(floor(pixel));
 	vec2 f = fract(pixel);
-	h = h*3.0+72.0;
+	h = h*3.0+(island_wind ? 144.0 : 72.0);
 	return mix(mix(occluded(k,h),occluded(k+ivec2(1,0),h),f.x),
 			mix(occluded(k+ivec2(0,1),h),occluded(k+ivec2(1,1),h),f.x),f.y);
 }

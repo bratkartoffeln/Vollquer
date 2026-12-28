@@ -715,6 +715,12 @@ func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, 
 		if cursor<ids.size() and i==ids[cursor]:
 			dest = overlay
 			cursor += 1
+			if terrain and eigen and course==2:
+				# Tile 22 is the old palette wave film. Keep its vertices
+				# for HoverWake but draw the moving sea only once.
+				var st: Vector2 = arrays[Mesh.ARRAY_TEX_UV][3*i]
+				if Vector2i(Vector2(fposmod(st.x,1.0),st.y)*16)==Vector2i(6,1):
+					continue
 		dest.append(3*i)
 		dest.append(3*i+1)
 		dest.append(3*i+2)

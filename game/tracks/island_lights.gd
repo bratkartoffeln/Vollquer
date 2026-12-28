@@ -40,17 +40,22 @@ static func _halo(parent: Node3D, at: Vector3, colour: Vector3, diameter: float)
 	node.extra_cull_margin = diameter
 	return node
 
+static func pad_points() -> PackedVector3Array:
+	# CARIB tile 103 covers the roof from UV 1.918 to 62 on both axes.
+	# Its two texture axes point toward decreasing map X and Z.
+	var points := PackedVector3Array()
+	for mark: Vector2 in MARKS:
+		var uv := (mark+Vector2.ONE*0.5-Vector2.ONE*1.918)/(62.0-1.918)
+		points.append(Vector3(lerpf(193.32,184.635,uv.x),-23.1,lerpf(-152.46,-162.18,uv.y)))
+	return points
+
 func setup(level: Level) -> void:
 	paint = level.paint
 	reflected = level.reflected
 	for actor in level.actors:
 		if actor.kind==300:
 			_add_craft(actor)
-	# CARIB tile 103 covers the roof from UV 1.918 to 62 on both axes.
-	# Its two texture axes point toward decreasing map X and Z.
-	for mark: Vector2 in MARKS:
-		var uv := (mark+Vector2.ONE*0.5-Vector2.ONE*1.918)/(62.0-1.918)
-		var point := Vector3(lerpf(193.32,184.635,uv.x),-23.1,lerpf(-152.46,-162.18,uv.y))
+	for point in pad_points():
 		if reflected:
 			point.x = -point.x
 		pad.append(point)
@@ -97,26 +102,39 @@ func setup(level: Level) -> void:
 	bounds.material = shaft
 	shaft_box = _part(rotor,bounds,Vector3.ZERO)
 
+static func globe_bounds(points: PackedVector3Array) -> Array[AABB]:
+	# Tile 138 has six or eight triangles per lamp. Consecutive lamps are
+	# over five metres apart, whereas one globe spans at most 1.13 m.
+	var result: Array[AABB] = []
+	for p in points:
+		if result.is_empty() or p.distance_squared_to(result[-1].get_center())>4.0:
+			result.append(AABB(p,Vector3.ZERO))
+		else:
+			result[-1] = result[-1].expand(p)
+	return result
+
+static func street_tip(points: PackedVector3Array) -> Vector3:
+	# Tile 170 includes a whole post and its arm. Only the three vertices
+	# at the free end carry a lamp.
+	var foot := points[0]
+	for p in points:
+		if p.y<foot.y:
+			foot = p
+	var tip := PackedVector3Array()
+	for p in points:
+		if (p-foot).slide(Vector3.UP).length()>1.3 and not tip.has(p):
+			tip.append(p)
+	if tip.size()!=3:
+		return Vector3.INF
+	return (tip[0]+tip[1]+tip[2])/3.0-Vector3.UP*0.08
+
 func street_lamps(globes: PackedVector3Array, posts: PackedVector3Array) -> void:
-	# Tile 138 is an octahedral bulb. Tile 170 includes a whole post
-	# and its arm. Only the three vertices at the free end carry a lamp.
-	for i in range(0,globes.size()-23,24):
-		var bounds := AABB(globes[i],Vector3.ZERO)
-		for j in 24:
-			bounds = bounds.expand(globes[i+j])
+	for bounds in globe_bounds(globes):
 		streets.append(bounds.get_center())
 	for i in range(0,posts.size()-29,30):
-		var foot := posts[i]
-		for j in 30:
-			if posts[i+j].y<foot.y:
-				foot = posts[i+j]
-		var tip := PackedVector3Array()
-		for j in 30:
-			var p := posts[i+j]
-			if (p-foot).slide(Vector3.UP).length()>1.3 and not tip.has(p):
-				tip.append(p)
-		if tip.size()==3:
-			streets.append((tip[0]+tip[1]+tip[2])/3.0-Vector3.UP*0.08)
+		var tip := street_tip(posts.slice(i,i+30))
+		if tip.is_finite():
+			streets.append(tip)
 	fixtures = street_fixtures(self,streets.size())
 
 static func street_fixtures(parent: Node3D, count: int) -> Array[Node3D]:
