@@ -309,7 +309,7 @@ func boards(index: int, mirror: bool) -> void:
 	for face: Vector3 in faces:
 		check(faces[face]%6==0 and faces.get(-face,0)==faces[face],
 				"Gemeinsame Ebene für beide Schildseiten "+Level.FILES[index])
-	check(count==12*[9,9,21,1,8,16,61][index],"Alle Schildpaare "+Level.FILES[index])
+	check(count==12*[9,22,21,1,8,16,61][index],"Alle Schildpaare "+Level.FILES[index])
 	var expected := {}
 	if index==5:
 		expected = {Vector2i(2,14):16,Vector2i(2,12):12}
@@ -326,6 +326,25 @@ func boards(index: int, mirror: bool) -> void:
 		const STEPS := preload("../tracks/island_wind.gd").STEPS
 		extra = 14*(STEPS+1)*(STEPS+2)
 	check(sides.size()==terrain_end+extra,"Anzahl Gelände- und Fahnenpunkte")
+	if index==1:
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var prints := {}
+		for j in range(0,terrain_end,3):
+			var tile := Vector2i(texture_uv[j]*scale)
+			if tile not in [Vector2i(4,8),Vector2i(14,7),Vector2i(15,7),Vector2i(2,9)]:
+				continue
+			if points[j]==points[j+1]:
+				continue
+			prints[tile] = prints.get(tile,0)+1
+			check(sides[j].is_normalized(),"Gold Rush Schildseite "+str(tile))
+			var right := Vector3(sides[j].y,0,-sides[j].x)
+			for k in 3:
+				var a := j+k
+				var b := j+(k+1)%3
+				if texture_uv[a].y==texture_uv[b].y:
+					var edge := model.transform.basis*(points[b]-points[a])
+					check(edge.dot(right)*(texture_uv[b].x-texture_uv[a].x)>0,"Gold Rush lesbar "+str(j))
+		check(prints=={Vector2i(4,8):14,Vector2i(14,7):4,Vector2i(15,7):4,Vector2i(2,9):4},"Gold Rush Motive")
 	if index==2:
 		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		# FISH uses the same cutout on both faces. U must increase to

@@ -54,11 +54,16 @@ func read(path: String) -> bool:
 func frame_at(seconds: float) -> int:
 	return floori(seconds*36/maxi(1,ticks_per_frame)+1e-6)%frames.get_height()
 
+# Gold Rush shop prints, diamond warnings and the motel cutout.
+static func _gold_sign(tile: Vector2i) -> bool:
+	return (tile.y==7 and tile.x in range(12,16)) or (tile.y==8 and tile.x in range(7)) or tile==Vector2i(2,9)
+
 # A sign may have a sloping top or a leaning post. Pair triangles by
 # their shared diagonal, then require exactly the same four vertices on
 # the reverse side. The two sides need not use the same diagonal.
 func sign_normals(points: PackedVector3Array, uv: PackedVector2Array, pose: Transform3D,
 		mirrored: bool, planes: PackedFloat32Array, course: int) -> PackedVector2Array:
+	var scale := Vector2(masks.get_size())/64
 	var halves := {}
 	var panels := {}
 	var normals := PackedVector2Array()
@@ -71,6 +76,9 @@ func sign_normals(points: PackedVector3Array, uv: PackedVector2Array, pose: Tran
 		var cross := (b-a).cross(c-a)
 		if cross.is_zero_approx() or absf(cross.y)>0.08*cross.length():
 			continue
+		# Diamond warnings and skewed shop signs have no reliable vertical
+		# edge. Their diagonal spans both axes of the printed rectangle.
+		var gold := course==1 and _gold_sign(Vector2i(uv[i]*scale))
 		for j in 3:
 			var corner := points[i+j]
 			var p := points[i+(j+1)%3]
@@ -80,7 +88,11 @@ func sign_normals(points: PackedVector3Array, uv: PackedVector2Array, pose: Tran
 			if absf(u.y)<absf(v.y):
 				u = q-corner
 				v = p-corner
-			if Vector2(u.x,u.z).length()>0.10*absf(u.y) or absf(v.y)>0.10*minf(absf(u.y),v.length()):
+			if gold:
+				var span := ((uv[i+(j+1)%3]-uv[i+(j+2)%3])*scale).abs()
+				if minf(span.x,span.y)<0.1:
+					continue
+			elif Vector2(u.x,u.z).length()>0.10*absf(u.y) or absf(v.y)>0.10*minf(absf(u.y),v.length()):
 				continue
 			var diagonal := [p,q] if p<q else [q,p]
 			for other: int in halves.get(diagonal,[]):
@@ -97,15 +109,17 @@ func sign_normals(points: PackedVector3Array, uv: PackedVector2Array, pose: Tran
 				halves[diagonal] = []
 			halves[diagonal].append(i+j)
 			break
-	var scale := Vector2(masks.get_size())/64
 	for corners: Array in panels:
 		var pairs: Array = panels[corners]
 		if pairs.size()!=2:
 			continue
-		# The leaning FISH sign reuses tile 12 with opposite U on the
-		# reverse. Swap its faces on mirrored tracks to keep the text legible.
-		var fish := course==2 and Vector2i(uv[pairs[0][0]]*scale)==Vector2i(12,0)
-		if not _sign_faces(corners,pairs,uv,scale,fish):
+		# FISH and Gold Rush signs carry artwork on both sides.
+		# Swap those faces on mirrored tracks to keep the writing legible.
+		var tile := Vector2i(uv[pairs[0][0]]*scale)
+		var reverse := Vector2i(uv[pairs[1][0]]*scale)
+		var gold := course==1 and _gold_sign(tile) and _gold_sign(reverse)
+		var printed := gold or (course==2 and tile==Vector2i(12,0) and reverse==tile)
+		if not _sign_faces(corners,pairs,uv,scale,printed):
 			continue
 		var directions := PackedVector2Array()
 		for pair: Array in pairs:
@@ -115,7 +129,7 @@ func sign_normals(points: PackedVector3Array, uv: PackedVector2Array, pose: Tran
 				var b := pose.basis*(points[i+2]-points[i])
 				sum += a.cross(b)
 			var n := Vector2(sum.x,sum.z).normalized()
-			directions.append(-n if mirrored and not fish else n)
+			directions.append(-n if mirrored and not printed else n)
 		if directions[0].is_zero_approx() or not (directions[0]+directions[1]).is_zero_approx():
 			continue
 		# Use one plane for all four triangles, even with different
