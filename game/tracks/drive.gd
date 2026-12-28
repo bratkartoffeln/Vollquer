@@ -21,6 +21,7 @@ var trails := preload("trails.gd").new()
 var drivers := PackedVector3Array()
 var storm_slots := PackedInt32Array()
 var weather_tint := ColorRect.new()
+var start_glow: ColorRect
 var tornado: Moving
 const Competition = preload("competition.gd")
 var race := Competition.new()
@@ -182,6 +183,15 @@ func _ready() -> void:
 		fleet.rules = variants.apply(fleet.rules)
 		if variants.active=="eigen":
 			rear_lights = RearLights.new()
+			start_glow = ColorRect.new()
+			start_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			start_glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			var glow := ShaderMaterial.new()
+			glow.shader = preload("start_glow.gdshader")
+			start_glow.material = glow
+			start_glow.hide()
+			canvas.add_child(start_glow)
+			canvas.move_child(start_glow,weather_tint.get_index()+1)
 		race.laps = clampi(fleet.rules.default_laps,1,9)
 		hud.titles = fleet.rules.track_names
 		if ResourceLoader.exists(Preferences.PATH):
@@ -1591,7 +1601,25 @@ func rear_state() -> int:
 		return RearLights.OFF
 	return rear_lights.player(car.reversing)
 
+func _start_glow() -> void:
+	var active := race.state==Competition.GRID or race.state==Competition.RUNNING
+	start_glow.visible = active and race.light in [1,2,3]
+	if not start_glow.visible:
+		return
+	var glow := start_glow.material as ShaderMaterial
+	# Derive the pulse from the race clock, including replicated LAN starts.
+	var age := race.time if race.light==3 else race.duration*(3-race.light)/4.0-race.countdown
+	var power := 0.19 if rear_lights.night else 0.14
+	power *= 1.0-0.42*smoothstep(0.0,0.48,age)
+	if race.light==3:
+		power *= 1.0-smoothstep(0.22,50.0/36.0,age)
+	glow.set_shader_parameter("strength",power)
+	glow.set_shader_parameter("stage",race.light)
+	glow.set_shader_parameter("duel",race.duel and not race.network)
+
 func _process(dt: float) -> void:
+	if start_glow:
+		_start_glow()
 	if not car:
 		return
 	var paused := race.state==Competition.PAUSED
