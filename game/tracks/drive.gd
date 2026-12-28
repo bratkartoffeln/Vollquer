@@ -238,7 +238,7 @@ func choose(i: int, mirror := false) -> bool:
 			level.paint.set_shader_parameter("island_wind",true)
 	level.course_index = i
 	level.original_return_heading = fleet.rules==null or fleet.rules.original_return_heading
-	level.setup_surfaces(i)
+	level.setup_surfaces(i,variants.active=="eigen")
 	var centres := fleet.rules==null or fleet.rules.original_obstacle_centres
 	for actor in level.actors:
 		actor.prepare_contacts(i,centres)

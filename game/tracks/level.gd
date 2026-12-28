@@ -345,7 +345,7 @@ func build(index: int, mirror := false) -> bool:
 	add_child(terrain)
 	return true
 
-func setup_surfaces(index: int) -> void:
+func setup_surfaces(index: int, eigen := false) -> void:
 	if not use_surface_grid:
 		return
 	if native():
@@ -362,6 +362,17 @@ func setup_surfaces(index: int) -> void:
 				push_warning("Ungültiges Fahrbahnraster "+file)
 
 	if surface_grid:
+		if eigen and FILES[index]=="brazil":
+			# The three wet spans use 6 between upper roads (11). Keep
+			# the wet surface digit but continue the upper deck across
+			# the spray: 110 is a drop, 80 remains a solid rock wall.
+			# Never modify the cached grid shared with Classic.
+			surface_grid = surface_grid.duplicate() as SurfaceGrid
+			var strips := surface_grid.strips.duplicate()
+			for i in range(5,strips.size(),SurfaceGrid.STRIDE):
+				if strips[i]==6:
+					strips[i] = 16
+			surface_grid.strips = strips
 		_upgrade_section_table()
 		guardrails.complete(road,surface_grid,reflected)
 
