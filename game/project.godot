@@ -2,8 +2,10 @@
 config_version=5
 
 [application]
-config/version="0.0.262"
+config/version="0.0.263"
 config/name="Vollquer – Nachtschicht in Funkenau"
+config/icon="res://vollquer.png"
+config/windows_native_icon="res://vollquer.ico"
 run/main_scene="res://scenes/start.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 
