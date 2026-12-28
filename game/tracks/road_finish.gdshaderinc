@@ -10,7 +10,47 @@ float track_grain(vec2 pos, int kind) {
 	return textureLod(materials,uv,lod).r-textureLod(materials,uv,4.0).r;
 }
 
-vec3 road_finish(vec3 rgb, vec2 st, vec2 surface, vec3 point) {
+// The same strata run through adjacent rock and soil tiles. Use the
+// unprojected height to keep the surface fixed when the camera pitches.
+vec3 hillside(vec3 rgb, vec3 p, vec3 face, vec4 slope) {
+	vec3 axis = slope.rgb*2.0-1.0;
+	axis.y /= max(0.01,elevation.x);
+	if (dot(axis,face)<0.0) { face = -face; }
+	vec3 n = normalize(axis+0.16*face);
+	p.x *= river_sign;
+	n.x *= river_sign;
+	vec3 w = n*n;
+	float sun = max(0.0,dot(n,vec3(-0.49,0.76,-0.43)));
+	float broad = river_noise(p.xz*0.205+p.y*0.087);
+	float strata = p.y*1.65+0.085*p.x+0.11*p.z+1.15*broad;
+	float bed = river_noise(vec2((p.x+p.z)*0.20,strata));
+	float speckle = river_noise(p.xz*0.76+vec2(p.y*0.7,bed));
+	float moss = smoothstep(0.012,0.117,rgb.g-max(rgb.r,rgb.b));
+	float green = smoothstep(0.79,1.17,0.62*broad+0.25*speckle+0.50*n.y);
+	green = max(0.70*moss,green);
+	float turf = 0.0;
+	float grain = 0.0;
+	if (hd_course==0) {
+		vec3 q = p*vec3(0.158,0.36,0.158);
+		grain = dot(w,vec3(track_grain(q.zy,1),track_grain(q.xz,1),track_grain(q.xy,1)));
+		turf = track_grain(p.xz*0.165+vec2(0.19,-0.13)*p.y,2);
+		turf = mix(grain,turf,smoothstep(0.3,0.8,abs(n.y)));
+	}
+	vec3 grass = mix(vec3(0.081,0.148,0.042),vec3(0.29,0.35,0.125),0.66*broad+0.34*speckle);
+	if (slope.a>0.25) {
+		return clamp(mix(rgb,grass,0.34)*(0.77+0.34*sun)+(0.10+rgb)*turf,0.0,1.0);
+	}
+	float light = dot(rgb,vec3(0.32,0.55,0.13));
+	vec3 granite = mix(vec3(0.22,0.215,0.21),vec3(0.59,0.56,0.47),bed);
+	granite *= 0.75+0.35*speckle+0.25*broad;
+	vec3 rock = mix(mix(rgb,vec3(light),0.33),granite,0.52);
+	rock *= 0.74+0.26*smoothstep(0.035,0.34,bed);
+	rock += (0.07+rock)*grain*1.60;
+	vec3 ground = mix(rock,grass+(0.10+grass)*turf,green);
+	return clamp(ground*(0.74+0.17*n.y+0.30*sun),0.0,1.0);
+}
+
+vec3 road_finish(vec3 rgb, vec2 st, vec2 surface, vec3 point, vec4 slope) {
 	vec3 n = normalize(cross(dFdx(world),dFdy(world)));
 	// A continuous metric grain keeps the asphalt together across seams.
 	int tile = int(floor(st.y*16.0))*16+int(floor(st.x*16.0));
@@ -35,6 +75,13 @@ vec3 road_finish(vec3 rgb, vec2 st, vec2 surface, vec3 point) {
 		float fine = 1.0-smoothstep(0.17,0.65,fwidth(lateral));
 		float tracks = fine*wear*(0.6+0.4*loose);
 		float scattered = (0.32*loose+0.68*broad)-0.5;
+		// The shallow islands inside the Canadian ford are drivable.
+		// Blend wet earth into the moss without moving the landing area.
+		if (canada && tile>=57 && tile<=59) {
+			vec3 bank = mix(vec3(0.30,0.235,0.175),vec3(0.15,0.24,0.065),
+					smoothstep(0.34,0.64,broad+0.23*green));
+			return clamp(mix(rgb,bank,0.56)*(0.88+0.16*loose)+(0.09+bank)*grit,0.0,1.0);
+		}
 		vec3 finish = rgb;
 		if (soil) {
 			finish *= vec3(1.03,1.0,0.96);
@@ -57,6 +104,7 @@ vec3 road_finish(vec3 rgb, vec2 st, vec2 surface, vec3 point) {
 		finish += (0.13+finish)*grit*(ice ? 0.41 : 0.94);
 		return clamp(mix(finish,rgb,green),0.0,1.0);
 	}
+	if (canada && slope.a<0.75) { return hillside(rgb,point,n,slope); }
 	if (hd_course!=0) { return rgb; }
 	// Canada. Match the meadow, cut corn, stone and timber to the actual
 	// surface. Only relief detail is layered on the original building art.

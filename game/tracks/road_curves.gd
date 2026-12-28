@@ -2,6 +2,7 @@ extends RefCounted
 ## Eigen. The original section endpoints stay fixed. All users of an edge,
 ## including the verge and collision mesh, share its intermediate samples.
 const Rails = preload("rails.gd")
+const Relief = preload("canada_relief.gd")
 const STEPS := 6
 
 class Bend:
@@ -258,40 +259,6 @@ func _follow_edges(v: PackedVector3Array) -> void:
 				linked[link].append(bow)
 				linked[bow] = linked[link]
 
-# Canada. Use the tangent planes of the neighbouring rock faces to round
-# long ridges. Keep silhouettes against paths, walls and buildings fixed.
-func _cliffs(v: PackedVector3Array, uv: PackedVector2Array, solid: PackedInt32Array) -> void:
-	var normals := {}
-	var edges := {}
-	for i in range(0,solid.size(),3):
-		var cell := Vector2i(uv[solid[i]]*16)
-		var id := cell.x+16*cell.y
-		if not ((id>=140 and id<=143) or (id>=156 and id<=159) or (id>=172 and id<=175)
-				or (id>=187 and id<=195) or (id>=208 and id<=211) or (id>=224 and id<=228)
-				or id in [236,240,241,242,247]):
-			continue
-		var a := v[solid[i]]
-		var normal := (v[solid[i+1]]-a).cross(v[solid[i+2]]-a).normalized()
-		for j in 3:
-			var p := v[solid[i+j]]
-			var q := v[solid[i+(j+1)%3]]
-			normals[p] = normals.get(p,Vector3.ZERO)+normal
-			if pavement.has(p) or pavement.has(q) or anchors.has(p) or anchors.has(q) or p.distance_squared_to(q)<64:
-				continue
-			var key := _key(p,q)
-			if not edges.has(key):
-				edges[key] = []
-			edges[key].append(normal)
-	for edge: Array in edges:
-		var faces: Array = edges[edge]
-		if faces.size()!=2 or faces[0].dot(faces[1])<0.25:
-			continue
-		var a: Vector3 = edge[0]
-		var b: Vector3 = edge[1]
-		var u: Vector3 = normals[a].normalized()
-		var w: Vector3 = normals[b].normalized()
-		_link(a,b,(-u*u.dot(b-a)).limit_length(1.65),(w*w.dot(b-a)).limit_length(1.65))
-
 # Consecutive rows span both long edges, including the shared diagonal.
 # A lone curved edge in the surrounding terrain fans to the opposite tip.
 func _split(tri: Array, weights: PackedVector3Array) -> PackedVector3Array:
@@ -403,9 +370,15 @@ func _render(level, terrain: MeshInstance3D) -> void:
 	var v := pose*xyz
 	_pin_junctions(level,v)
 	_banks(v)
+	var relief: Relief
 	if level.course_index==0:
-		_cliffs(v,coords,solid)
+		relief = Relief.new()
+		relief.prepare(self,v,coords,solid,level.reflected)
 	_limit(v,solid)
+	if relief:
+		relief.refine(self,v,solid)
+		relief.shore(self,terrain,level.paint)
+		colors = relief.shading(v,coords,solid)
 	for i in range(0,solid.size(),3):
 		var a := solid[i]
 		var b := solid[i+1]
@@ -416,7 +389,9 @@ func _render(level, terrain: MeshInstance3D) -> void:
 				continue
 		var tri := [v[a],v[b],v[c]]
 		var code: int = codes.get(tri,-1)
-		if code>=0 and code<30 and coords[a].x>=0.0:
+		# The contact list includes scenery such as the back of Canada's
+		# waterfall chevrons. Keep the existing side test and black masks.
+		if code>=0 and code<30 and coords[a].x>=0.0 and signs[a]==Vector2.ZERO:
 			for k: int in [a,b,c]:
 				signs[k] = Vector2(2.2+0.03*(code%10),widths.get(v[k],0.0))
 		if not patches.has(i) or patches[i].is_empty():
@@ -433,7 +408,7 @@ func _render(level, terrain: MeshInstance3D) -> void:
 			signs.append(signs[a]*w.x+signs[b]*w.y+signs[c]*w.z)
 			planes.append(planes[a])
 			if colors!=null:
-				colors.append(Color.WHITE)
+				colors.append(colors[a]*w.x+colors[b]*w.y+colors[c]*w.z if relief else Color.WHITE)
 	arrays[Mesh.ARRAY_VERTEX] = xyz
 	arrays[Mesh.ARRAY_TEX_UV] = coords
 	arrays[Mesh.ARRAY_TEX_UV2] = signs

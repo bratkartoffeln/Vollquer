@@ -370,7 +370,7 @@ void fragment() {
 	if (!vehicle && !traffic && !overview && !prop && dot(MODEL_MATRIX[1].xyz,MODEL_MATRIX[1].xyz)<2.0) {
 		vec3 point = vec3(world.x,map_y,world.z);
 		if (UV2.x>2.1 || canada) {
-			texel.rgb = road_finish(texel.rgb,uv,UV2,point);
+			texel.rgb = road_finish(texel.rgb,uv,UV2,point,COLOR);
 		}
 		if (canada) {
 			texel.rgb = canadian_river(texel.rgb,UV,point,CAMERA_POSITION_WORLD-world,wind_time);

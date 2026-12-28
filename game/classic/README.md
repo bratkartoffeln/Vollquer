@@ -26,7 +26,11 @@ Bei Regen, Schneefall, Spritzwasser oder frischem Belag laufen die Scheibenwisch
 
 Auf allen sieben **Eigen**-Strecken folgen Straßenränder, Böschungen und Banden den abgerundeten Kurven. Die Fahrbahn und die Kollisionsflächen nutzen dieselben Zwischenpunkte. Startplätze, Abzweigungen und Sprungkanten bleiben an ihren bisherigen Positionen. Asphalt, Schotter und Schnee haben eine durchgehende Oberflächenstruktur. Die 3D-Ansicht nutzt mindestens vierfache Kantenglättung.
 
-In **Kanada** gibt es zusätzlich abgerundete Felsen, Tannen mit beweglichen Zweigen, Gräser, Getreide, gebundene Strohballen und mehr Details an Häusern und Schildern. Die Holzbrücken haben einzelne Bohlen und Beschläge. Im Bach und am Wasserfall bewegen sich Strömung und Schaum. Das Spiel erzeugt diese Details beim Laden aus den lokalen Streckendaten. **Classic** behält die ursprüngliche Geometrie und die ursprünglichen Beläge.
+In **Kanada** folgen Felswände, Wiesen und Bachufer den abgerundeten Hängen. An den Ufern liegen teilweise überspülte Steine. Die größeren Geländeformen teilen sich ihre Geometrie mit den Kollisionsflächen. Gesteinsschichten und Moos gehen über die Grenzen der ursprünglichen Texturen hinweg ineinander über.
+
+Weitere Details in Kanada sind Tannen mit beweglichen Zweigen, Gräser, Getreide, gebundene Strohballen, Häuser und Schilder. Die Holzbrücken haben einzelne Bohlen und Beschläge. Im Bach und am Wasserfall bewegen sich Strömung und Schaum. Das Spiel erzeugt diese Details beim Laden aus den lokalen Streckendaten. **Classic** behält die ursprüngliche Geometrie und die ursprünglichen Beläge.
+
+Bei Auflösungen über 800 × 600 zeigt die rote Klippenwarnung in **Eigen** einen Wagen, der über eine Kante kippt. Die Richtungstafeln behalten ihre Vorder- und Rückseiten auch dort, wo sie in den Streckendaten als Fahrbahnfläche geführt werden. Am kanadischen Wasserfall weisen drei rot-weiße Pfeile den Weg.
 
 In **Eigen** siehst du räumlichen Reifenqualm, Staub, Rauch, Nebel, Schneewolken und Dampf. Nachts färben die Fahrzeuglichter nahe Wolken ein. Die Rauchoption schaltet weiterhin nur bestimmte Effekte ab. Nebel und Geysire bleiben sichtbar.
 
