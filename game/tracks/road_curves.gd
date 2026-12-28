@@ -368,6 +368,7 @@ func _render(level, terrain: MeshInstance3D) -> void:
 	var inverse := pose.affine_inverse()
 	var indices := PackedInt32Array()
 	var v := pose*xyz
+	var outcrops := PackedVector3Array()
 	_pin_junctions(level,v)
 	_banks(v)
 	var relief: Relief
@@ -387,6 +388,11 @@ func _render(level, terrain: MeshInstance3D) -> void:
 		if relief:
 			var cell := Vector2i(coords[a]*16)
 			var tile := cell.x+16*cell.y
+			# Keep the separate seam repair at the foot of the first rock.
+			# The moving boulders also use tile 255 but have no area here.
+			if relief.gold_rush and tile==255 and a<level.layers.faces*3 and v[a]!=v[b]:
+				outcrops.append_array([v[a],v[b],v[c]])
+				continue
 			# Replacement plants use the original vertices as anchors.
 			if (relief.gold_rush and tile in [97,103]) or (not relief.gold_rush and tile in [75,119]):
 				continue
@@ -397,6 +403,8 @@ func _render(level, terrain: MeshInstance3D) -> void:
 		if code>=0 and code<30 and coords[a].x>=0.0 and signs[a]==Vector2.ZERO:
 			for k: int in [a,b,c]:
 				signs[k] = Vector2(2.2+0.03*(code%10),widths.get(v[k],0.0))
+				if relief and relief.rock_rim.has(v[k]):
+					colors[k].r = 0.0
 		if not patches.has(i) or patches[i].is_empty():
 			indices.append_array([a,b,c])
 			continue
@@ -426,6 +434,8 @@ func _render(level, terrain: MeshInstance3D) -> void:
 		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,mesh.surface_get_arrays(i),[],{},flags)
 		result.surface_set_material(i,mesh.surface_get_material(i))
 	terrain.mesh = result
+	if not outcrops.is_empty():
+		preload("gold_rocks.gd").fixed(level,terrain,outcrops,changes)
 
 func _walls(faces: PackedVector3Array) -> PackedVector3Array:
 	var out := PackedVector3Array()

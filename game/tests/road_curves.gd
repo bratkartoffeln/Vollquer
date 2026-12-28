@@ -51,7 +51,37 @@ func _forest(level: Level) -> Dictionary:
 	check(crowns.size()>=94*6 and phases.size()>90,"Bewegliche Astkränze mit individuellen Windphasen")
 	return crowns
 
+func _gold_rocks(level: Level, label: String) -> void:
+	var rocks := level.get_node("Terrain/GoldRocks") as MeshInstance3D
+	var arrays := rocks.mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = rocks.global_transform*arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var visible := {}
+	for i in range(0,indices.size(),3):
+		var tri := [vertices[indices[i]],vertices[indices[i+1]],vertices[indices[i+2]]]
+		visible[tri] = true
+	check(visible.size()==2*18*64,label+" beide Felsen unterteilt")
+	var shape := level.get_node("Flight_90").get_child(0) as CollisionShape3D
+	var faces: PackedVector3Array = shape.global_transform*shape.shape.get_faces()
+	for i in range(0,faces.size(),3):
+		visible.erase([faces[i],faces[i+1],faces[i+2]])
+	check(visible.is_empty(),label+" Felsform und Flugkollision stimmen überein")
+	var count := Vector2i.ZERO
+	for actor in level.actors:
+		if actor.kind not in [152,303]:
+			continue
+		var model := actor.get_child(0) as MeshInstance3D
+		check(model.mesh.surface_get_array_index_len(0)>=160*3,label+" abgerundeter Stein")
+		check(model.mesh.get_aabb().size.distance_to(actor.bounds.size)<0.001,label+" ursprüngliche Steingröße")
+		if actor.kind==152:
+			check(actor.rock_vertices.size()==22,label+" reduzierte Auflagepunkte")
+			count.x += 1
+		else:
+			count.y += 1
+	check(count==Vector2i(11,2),label+" lose Steine und rollende Felsen")
+
 func _gold_rush(level: Level, label: String) -> Array:
+	_gold_rocks(level,label)
 	var terrain := level.get_node("Terrain") as MeshInstance3D
 	var arrays := terrain.mesh.surface_get_arrays(0)
 	var solid: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
@@ -233,7 +263,7 @@ func run() -> void:
 				check(level.rounded_roads==eigen,label+" Variante")
 				for path in ["CanadaForest","Terrain/CanadianDetails","Terrain/RiverAndBridges","Terrain/Shore"]:
 					check(level.has_node(path)==(eigen and i==0),label+" "+path)
-				for path in ["GoldVegetation","Terrain/GoldProps","Terrain/GoldTown","Terrain/CanyonShore"]:
+				for path in ["GoldVegetation","Terrain/GoldProps","Terrain/GoldTown","Terrain/CanyonShore","Terrain/GoldRocks"]:
 					check(level.has_node(path)==(eigen and i==1),label+" "+path)
 				var id := 2*i+int(mirror)
 				var g := level.surface_grid

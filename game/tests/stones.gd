@@ -5,6 +5,7 @@ const Moving = preload("../tracks/moving.gd")
 const Grid = preload("../tracks/surface_grid.gd")
 var drive: Drive
 var positions := PackedVector3Array()
+var rounded_landings := PackedVector3Array()
 
 func closed(actor: Moving) -> void:
 	var faces := actor.triangles
@@ -17,7 +18,10 @@ func closed(actor: Moving) -> void:
 			var b := faces[i+(j+1)%3]
 			var key := [a,b] if a<b else [b,a]
 			edges[key] = edges.get(key,0)+1
-	check(faces.size()==30 and edges.size()==15 and actor.rock_vertices.size()==7,"Sieben Ecken und zehn Flächen")
+	if drive.variants.active=="eigen":
+		check(faces.size()==480 and edges.size()==240 and actor.rock_vertices.size()==22,"Runde Steine und Auflagepunkte")
+	else:
+		check(faces.size()==30 and edges.size()==15 and actor.rock_vertices.size()==7,"Sieben Ecken und zehn Flächen")
 	for n in edges.values():
 		check(n==2,"Geschlossene Kante")
 
@@ -133,13 +137,27 @@ func replay(mirror: bool, fps: int) -> void:
 		var launch: Vector3 = hit[5]*Vector3(sign_x,1,1)
 		check(rock.travel.distance_to(launch)<0.001 and rock.tumble==hit[6],"Abflug und Drehung")
 		var angle := rock.prop_angle
+		var rebounded := false
 		for i in 4*fps:
+			var incoming := rock.travel.x
 			rock.move(0,1.0/fps)
+			if incoming*rock.travel.x<0:
+				var id := rock.grid.prop_face(rock.position,mirror)
+				if id!=Grid.EMPTY and rock.grid.strips[id+5]==90:
+					rebounded = true
 			if i==ceili(fps/36.0)-1:
 				check(absf(angle_difference(angle,rock.prop_angle)-hit[6]*PI/1800)<0.0001,"Erste Drehung")
 			if not rock.thrown:
 				break
 		var goal: Vector3 = (hit[7]-Vector3(Grid.ORIGIN,0,Grid.ORIGIN))*Vector3(sign_x*Grid.XZ,Grid.Y,Grid.XZ)
+		if drive.variants.active=="eigen":
+			# The first throw hits the outcrop. Its rounded surface changes
+			# the rebound normal and therefore the start of the next throw.
+			if rock.hits==1:
+				check(rebounded,"Abprall am abgerundeten Felsen")
+			if not mirror and fps==36:
+				rounded_landings.append(rock.position)
+			goal = rounded_landings[rock.hits-1]*Vector3(sign_x,1,1)
 		check(not rock.thrown and rock.position.distance_to(goal)<0.002,"Ruheposition nach Stoß %d bei %d Hz" % [rock.hits,fps])
 	rock.free()
 
@@ -173,8 +191,22 @@ func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty():
 		folder = args[0]
+	await _course("classic")
+	folder = ""
+	await _course("eigen")
+	OS.delay_msec(300)
+	print("USA-Steine | Fehler ",failures)
+	quit(1 if failures else 0)
+
+func _course(mode: String) -> void:
+	positions.clear()
+	var cfg := ConfigFile.new()
+	cfg.set_value("start","variant",mode)
+	cfg.save("user://stones-start.cfg")
 	drive = Drive.new()
+	drive.race.save_path = "user://stones.cfg"
 	root.add_child(drive)
+	check(drive.variants.active==mode,"Variante "+mode)
 	drive.set_physics_process(false)
 	drive.set_process(false)
 	drive.hud.hide()
@@ -228,6 +260,3 @@ func run() -> void:
 		check(count==11,"Alle USA-Steine")
 	drive.queue_free()
 	await process_frame
-	OS.delay_msec(300)
-	print("USA-Steine | Fehler ",failures)
-	quit(1 if failures else 0)

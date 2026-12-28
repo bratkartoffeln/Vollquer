@@ -1,5 +1,22 @@
 uniform sampler2D sun_map : filter_nearest, repeat_disable;
 uniform vec3 sun_projection = vec3(0.0);
+uniform int stone_count = 0;
+uniform vec4 stone_shadows[13];
+
+float stone_shade(vec3 p) {
+	float shadow = 0.0;
+	for (int i=0; i<stone_count; i++) {
+		vec4 stone = stone_shadows[i];
+		float y = stone.y-p.y;
+		if (y < -0.3 || y > stone.w*1.65) { continue; }
+		vec2 delta = (p.xz-stone.xz)/stone.w;
+		vec2 ray = delta-sun_projection.xy*max(0.0,y)/stone.w;
+		float contact = 1.0-smoothstep(0.22,1.35,dot(delta,delta));
+		float cast = 1.0-smoothstep(0.55,1.35,dot(ray,ray));
+		shadow = max(shadow,(0.65*cast+0.65*contact)*(1.0-smoothstep(0.48,1.65,y/stone.w)));
+	}
+	return shadow;
+}
 
 float occluded(ivec2 cell, float h) {
 	vec2 depth = texelFetch(sun_map,cell,0).rg;
@@ -22,11 +39,7 @@ float canyon_shade(vec3 p) {
 
 // Gold Rush. Sample the sediment in metres at the original elevation.
 // Neither a camera pitch nor an atlas seam should move the bedding planes.
-vec3 sandstone(vec3 base, vec3 point, vec3 normal, vec4 slope) {
-	vec3 axis = 2.0*slope.rgb-1.0;
-	axis.y /= max(0.01,elevation.x);
-	if (dot(axis,normal)<0.0) { normal = -normal; }
-	vec3 n = normalize(axis+0.27*normal);
+vec3 sandstone(vec3 base, vec3 point, vec3 n, float soil) {
 	float sun = max(0.0,dot(n,vec3(-0.46,0.82,-0.33)));
 	float deposit = river_noise(point.xz*0.16+point.y*0.056);
 	// A shallow dip and wind erosion break up the horizontal bands.
@@ -45,13 +58,36 @@ vec3 sandstone(vec3 base, vec3 point, vec3 normal, vec4 slope) {
 	// Sand gathers on shelves and in the wide washes between the bluffs.
 	float shelf = smoothstep(0.61,0.96,n.y+0.27*(deposit-0.5));
 	vec3 sand = mix(vec3(0.48,0.297,0.168),vec3(0.82,0.618,0.374),deposit);
-	float dust = slope.a>0.25 ? 0.72+0.28*shelf : 0.52*shelf;
+	float dust = soil>0.25 ? 0.72+0.28*shelf : 0.52*shelf;
 	vec3 ground = mix(rock,sand,dust);
 	// Retain the original pockets of scrub and iron staining, but suppress
 	// stretched texels on the faces of the gorge.
 	ground = mix(ground,base,0.37);
 	ground += (0.13+ground)*grit*1.58;
 	return clamp(ground*(0.62+0.10*n.y+0.43*sun),0.0,1.0);
+}
+
+// One continuous strip of grit on either side of the road / rock seam.
+vec3 foot_sand(vec2 p) {
+	float earth = 0.60*river_noise(p*0.68)+0.40*river_noise(p*2.7);
+	vec3 sand = mix(vec3(0.47,0.22,0.06),vec3(0.91,0.64,0.33),earth);
+	if (hd_course==1) {
+		float grit = track_grain(p*0.215,0)+0.43*track_grain(vec2(-p.y,p.x)*0.084+0.3,4);
+		sand += (0.13+sand)*grit;
+	}
+	return sand;
+}
+
+// Tile 255 contains the original rust-coloured rock. Mirror within the
+// tile and sample in local space so the grain turns with a loose stone.
+vec3 gold_boulder(vec3 p, vec3 normal, float edge) {
+	vec3 k = abs(fract(0.13*p)*2.0-1.0);
+	vec3 st = (15.02+0.96*k)/16.0;
+	vec3 base = 0.5*textureLod(atlas,st.xy,0.0).rgb+0.5*textureLod(atlas,st.zy,0.0).rgb;
+	vec3 stone = sandstone(base,p*vec3(1.0,0.47,1.0),normal,0.0);
+	if (edge>=1.0) { return stone; }
+	float cleft = river_noise(world.xz*1.72);
+	return mix(foot_sand(world.xz),stone,smoothstep(0.02,0.46+0.47*cleft,edge));
 }
 
 vec3 gold_finish(vec3 base, vec2 st, vec2 surface, vec3 p, vec4 slope) {
@@ -63,9 +99,18 @@ vec3 gold_finish(vec3 base, vec2 st, vec2 surface, vec3 p, vec4 slope) {
 		float sand = smoothstep(0.04,0.24,base.r-base.b);
 		float dust = river_noise(p.xz*0.34);
 		vec3 clay = mix(vec3(0.54,0.31,0.17),vec3(0.82,0.603,0.37),dust);
-		return mix(base,clay,0.20*sand);
+		vec3 road = mix(base,clay,0.20*sand);
+		if (slope.r<0.24) {
+			road = mix(foot_sand(p.xz),road,smoothstep(0.0,0.24,slope.r));
+		}
+		return road*(1.0-vec3(0.41,0.35,0.24)*stone_shade(p));
 	}
-	if (slope.a<0.75) { return sandstone(base,p,n,slope); }
+	if (slope.a<0.75) {
+		vec3 axis = 2.0*slope.rgb-1.0;
+		axis.y /= max(0.01,elevation.x);
+		if (dot(axis,n)<0.0) { n = -n; }
+		return sandstone(base,p,normalize(axis+0.27*n),slope.a);
+	}
 	if (tile==178 || tile==179) {
 		vec2 k = p.xz*vec2(0.64,2.1);
 		float w = river_noise(k+vec2(0.36,0.88)*wind_time);

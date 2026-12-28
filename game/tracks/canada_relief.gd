@@ -11,6 +11,7 @@ var banks := []
 var noise := FastNoiseLite.new()
 var mirror := 1.0
 var gold_rush := false
+var rock_rim := {}
 
 # Exclude masonry, rail beds, tunnel arches and the thin sides of fields.
 # Several of those also carry rock textures.
@@ -43,6 +44,11 @@ func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: Packe
 	for i in range(0,solid.size(),3):
 		var cell := Vector2i(uv[solid[i]]*16)
 		var id := cell.x+16*cell.y
+		if gold_rush and id==255:
+			# The same corner can have different UVs on the road and rock.
+			for j in 3:
+				rock_rim[v[solid[i+j]]] = true
+			continue
 		# The elevated water tanks use the same tiles as the canyon pool.
 		var water := (id in [178,179] and v[solid[i]].y<0.0) if gold_rush else id in STREAM
 		if water:
