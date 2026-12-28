@@ -145,6 +145,8 @@ func update_resolution() -> void:
 		record_view = -1
 		course_view = -1
 		for title: String in images:
+			if title=="course_maps":
+				continue
 			var source := load("res://assets/menu/"+title+".png") as Texture2D
 			images[title] = preload("../tracks/hd.gd").fetch("menu/"+title,source) if hd else source
 		queue_redraw()
@@ -504,7 +506,10 @@ func draw_selection() -> void:
 	plate(images.front,Vector2.ZERO,Rect2(0,0,320,60))
 	var zoom := SCREEN.size.x/320
 	if page==COURSES:
-		plate(images.course_maps,Vector2(193,78),Minimap.region(row))
+		if hd:
+			draw_texture_rect(Minimap.artwork(row),Rect2(SCREEN.position+Vector2(193,78)*zoom,Minimap.SIZE*zoom),false)
+		else:
+			plate(images.course_maps,Vector2(193,78),Minimap.region(row))
 		var index: int = [0,5,11][count()-5]+row
 		if separate_buttons():
 			Lettering.column(self,34,51,course_labels,row,false,-1,count())

@@ -24,6 +24,11 @@ func run() -> void:
 	drive.set_physics_process(false)
 	var frame := Rect2(Vector2.ZERO,Minimap.SIZE)
 	for i in 7:
+		var plate := Minimap.artwork(i)
+		check(plate==Minimap.artwork(i) and plate.get_size()==Minimap.SIZE*8,"HD-Karte aus Cache")
+		var hd_image := plate.get_image()
+		check(hd_image.get_pixel(0,0).a==0,"Transparenter Kartenrand")
+		hd_image.resize(115,99,Image.INTERPOLATE_LANCZOS)
 		var positions := PackedVector2Array()
 		for mirrored in [false,true]:
 			check(drive.choose(i,mirrored),"Strecke")
@@ -36,6 +41,7 @@ func run() -> void:
 			var route := drive.level.route.duplicate()
 			route.append_array(drive.level.side_route)
 			var largest := 0.0
+			var hd_distance := 0.0
 			for j in route.size():
 				var p := map.project(route[j],frame)
 				check(frame.has_point(p) and hud.project(route[j])==map.project(route[j]),"HUD-Projektion")
@@ -44,8 +50,10 @@ func run() -> void:
 					check(p.distance_to(positions[j])<0.01,"Gespiegelter Punkt")
 				else:
 					positions.append(p)
+				hd_distance = maxf(hd_distance,distance_to_road(hd_image,p,STARTS[i]))
 				largest = maxf(largest,distance_to_road(img,p,STARTS[i]))
-			print(i," | Spiegel ",mirrored," Punkte ",route.size()," Abstand ",largest," Start ",positions[0])
+			check(hd_distance<=3,"HD-Streckenverlauf "+str(i))
+			print(i," HD ",hd_distance," | Spiegel ",mirrored," Punkte ",route.size()," Abstand ",largest," Start ",positions[0])
 			check(positions[0].distance_to(STARTS[i])<1.0,"Start an der gelben Markierung")
 			check(largest<=3,"Fahrzeugmarkierung berührt den Kurs oder das Startsymbol")
 			if not folder.is_empty():

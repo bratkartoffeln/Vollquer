@@ -67,7 +67,7 @@ func run() -> void:
 	check(paint.get_shader_parameter("hd_road")==HD.fetch("canada"),"Gerenderte Strecke")
 	check(paint.get_shader_parameter("hd_cars")==HD.fetch("cars"),"Gerenderte Wagen")
 	check(game.level.shade.get_shader_parameter("indices")==HD.fetch("canada_layers"),"Palettenebene")
-	check(game.hud.minimap.hd_sheet==HD.fetch("menu/Trk_spr"),"Minimap")
+	check(game.hud.minimap.hd and menu.Minimap.artwork(0).get_width()==920,"Minimap")
 	check(panel.masks==HD.fetch("masks") and panel.sheet==HD.fetch("panel"),"Instrumente")
 	check(game.trails.masks==HD.fetch("particles") and game.splashes.strip==HD.fetch("splash"),"Effekte")
 	game.race.light = 2
@@ -110,7 +110,7 @@ func run() -> void:
 	menu.update_resolution()
 	check(game.choose(0),"Zurück zu 800 × 600")
 	check(game.level.paint.get_shader_parameter("hd_road")==null,"Kein HD unterhalb der Grenze")
-	check(game.hud.minimap.hd_sheet==null and panel.sheet.get_width()==1024,"Originalanzeigen")
+	check(not game.hud.minimap.hd and panel.sheet.get_width()==1024,"Originalanzeigen")
 	check(game.trails.masks.get_width()==256 and game.splashes.strip.get_width()==64,"Originaleffekte")
 	check(not panel.hd and not panel.pursuit.hd,"Originalinstrumente")
 	check(menu.separate_buttons() and not menu.hd and menu.images.front.get_width()==320,"Originalmenü")
