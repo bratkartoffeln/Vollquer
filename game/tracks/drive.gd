@@ -26,6 +26,8 @@ const TownLights = preload("town_lights.gd")
 var town_lights: TownLights
 const GoldLift = preload("gold_lift.gd")
 var gold_lift: GoldLift
+const GoldSun = preload("gold_sun.gd")
+var gold_sun: GoldSun
 const AlpineFog = preload("alpine_fog.gd")
 var alpine_fog: AlpineFog
 var variants := preload("../classic/variants.gd").new()
@@ -329,6 +331,8 @@ func choose(i: int, mirror := false) -> bool:
 				actor.clatter.connect(_clatter)
 		actor.setup_model()
 		if eigen:
+			if i==1 and actor.kind in [152,303]:
+				preload("gold_rocks.gd").moving(actor)
 			preload("traffic_detail.gd").actor(actor,i,level.paint)
 	if rear_lights:
 		trails.configure_volume(level,rear_lights.night)
@@ -365,8 +369,7 @@ func choose(i: int, mirror := false) -> bool:
 	austria_lights = null
 	town_lights = null
 	gold_lift = GoldLift.new(level) if eigen and Level.FILES[i]=="usa" else null
-	if gold_lift and not night_course(i):
-		preload("gold_sun.gd").bake(level,gold_lift.hooks)
+	gold_sun = GoldSun.bake(level,gold_lift.hooks) if gold_lift and not night_course(i) else null
 	if rear_lights and rear_lights.night and Level.FILES[i]=="canada":
 		canada_lights = CanadaLights.new()
 		level.add_child(canada_lights)
@@ -1893,6 +1896,8 @@ func _process(dt: float) -> void:
 			_ground_effects(car.get_global_transform_interpolated(),fraction)
 		level.paint.set_shader_parameter("cutaway",(model<3 or classic_cutaway) and not snow and not returning)
 		level.paint.set_shader_parameter("driver",pose.origin)
+		if gold_sun:
+			gold_sun.project_stones(level.paint,pose.origin)
 		level.paint.set_shader_parameter("overview",overview)
 		level.update_layers()
 		if rear_lights:

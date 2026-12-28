@@ -149,7 +149,8 @@ void vertex() {
 	if (vehicle && (snow_cover>=0.0 || mud_cover.x+mud_cover.y+ash_cover>0.0)) {
 		coat_position = (inverse(MODEL_MATRIX)*vec4(VERTEX,1.0)).xyz;
 	}
-	if (volcano && !vehicle && dot(MODEL_MATRIX[1].xyz,MODEL_MATRIX[1].xyz)>=2.0) {
+	if (!vehicle && ((volcano && dot(MODEL_MATRIX[1].xyz,MODEL_MATRIX[1].xyz)>=2.0)
+			|| (gold_rush && UV2.x==3.0 && UV2.y>=3.0))) {
 		rock_position = (inverse(MODEL_MATRIX)*vec4(VERTEX,1.0)).xyz*vec3(1.0,0.045/0.021,1.0);
 	}
 	map_y = VERTEX.y;
@@ -272,7 +273,11 @@ void fragment() {
 		lod = clamp(floor(log2(max(1.0,span))+0.5), 0.0, 5.0);
 	}
 	vec4 texel;
-	if (prop) {
+	if (prop && gold_rush && UV2.y>2.5) {
+		vec3 n = normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
+		if (dot(n,CAMERA_POSITION_WORLD-world)<0.0) { n = -n; }
+		texel = vec4(gold_boulder(rock_position,n,UV2.y-3.0),1.0);
+	} else if (prop) {
 		texel = vec4(UV2.y>1.5 ? straw(COLOR.rgb,UV) : COLOR.rgb,1.0);
 		texel.rgb = canadian_forest(texel.rgb,UV,UV2,world.xz);
 	} else if (hardware) {

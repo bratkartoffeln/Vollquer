@@ -4,10 +4,12 @@ extends SubViewport
 const Shadows = preload("vehicle_shadows.gd")
 const SPAN := 480.0
 const CAST := Shadows.SUN*(0.045/0.021)
+var stones: Array[MeshInstance3D] = []
+var footprints := PackedVector4Array()
 
-static func bake(level, hooks: PackedVector4Array) -> void:
+static func bake(level, hooks: PackedVector4Array):
 	if DisplayServer.get_name()=="headless" or not level.shade or not level.has_node("Terrain"):
-		return
+		return null
 	var sun := new()
 	sun.name = "GoldSun"
 	sun.world_3d = World3D.new()
@@ -32,6 +34,29 @@ static func bake(level, hooks: PackedVector4Array) -> void:
 	level.add_child(sun)
 	level.paint.set_shader_parameter("sun_map",sun.get_texture())
 	level.paint.set_shader_parameter("sun_projection",Vector3(CAST.x,CAST.y,1.0/SPAN))
+	sun.footprints.resize(13)
+	for actor in level.actors:
+		if actor.kind in [152,303] and actor.get_child_count():
+			sun.stones.append(actor.get_child(0))
+	return sun
+
+# These stones can move. Project soft contact shadows onto the road near
+# the driver without having to rebake the static canyon shadow map.
+func project_stones(paint: ShaderMaterial, driver: Vector3) -> void:
+	var count := 0
+	for model in stones:
+		if not model.is_visible_in_tree() or model.global_position.distance_squared_to(driver)>55*55:
+			continue
+		var pose := model.get_global_transform_interpolated()
+		var box := model.mesh.get_aabb()
+		var p := pose.origin+pose.basis*box.get_center()*Vector3(1,0.021/0.045,1)
+		footprints[count] = Vector4(p.x,p.y,p.z,0.25*(box.size.x+box.size.z))
+		count += 1
+		if count==footprints.size():
+			break
+	paint.set_shader_parameter("stone_count",count)
+	if count:
+		paint.set_shader_parameter("stone_shadows",footprints)
 
 func _casters(source: Node3D, parent: Transform3D, height: ShaderMaterial) -> void:
 	var pose := parent*source.transform
