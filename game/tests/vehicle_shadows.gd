@@ -41,6 +41,9 @@ func masks(view: Shadows, count: int) -> void:
 		check(filled<4,"Kontur im Schattenfeld %d" % i)
 
 func run() -> void:
+	var edge: Array[Plane] = [Plane(Vector3.LEFT,0)]
+	check(not Shadows.reaches_view(edge,Vector3(-10,0,0),0),"Schatten außerhalb des Bildes")
+	check(Shadows.reaches_view(edge,Vector3(-10,0,0),6),"Sprungschatten am Bildrand")
 	var game := open_track("classic")
 	game._ground_effects(game.car.transform,1)
 	check(not game.day_shadows and game.shadow_bounds[0].w==0,"Classic behält seine Schatten")
@@ -93,6 +96,14 @@ func run() -> void:
 	game._ground_effects(game.car.transform,1)
 	check(game.level.paint.get_shader_parameter("shadow_count")==6,"Sechs Wagen im Startfeld")
 	await masks(game.day_shadows,6)
+	var original := game.camera.transform
+	game.race.state = Race.RUNNING
+	game.camera.transform = Transform3D(Basis.IDENTITY,game.car.position+Vector3.FORWARD*100)
+	game._ground_effects(game.car.transform,1)
+	check(game.level.paint.get_shader_parameter("shadow_count")==1,"Keine Schatten hinter der Kamera")
+	await masks(game.day_shadows,1)
+	game.camera.transform = original
+	game.race.state = Race.GRID
 	game.race.field.cars[1].hide()
 	game.car.hide()
 	game._ground_effects(game.car.transform,1)

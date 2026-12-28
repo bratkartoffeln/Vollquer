@@ -29,6 +29,18 @@ func bind(paint: ShaderMaterial) -> void:
 	paint.set_shader_parameter("vehicle_masks",get_texture())
 	paint.set_shader_parameter("shadow_projection",Vector3(SUN.x,SUN.y,1.0/CELL))
 
+# Cull the receiving area, not the car. A jumping rival just outside
+# the frame can still cast a shadow across the edge of the road.
+static func reaches_view(planes: Array[Plane], ground: Vector3, lift: float) -> bool:
+	# Match vehicle_shade in vehicle_shadows.gdshaderinc. The terrain
+	# accepts +/-1.25 in map height, stretched by 0.045/0.021 plus wind.
+	var reach := Vector2(8,8)+SUN*maxf(0,lift)
+	var half_size := Vector3(reach.x,4.0,reach.y)
+	for plane in planes:
+		if plane.distance_to(ground)>plane.normal.abs().dot(half_size):
+			return false
+	return true
+
 # Pool the instances. A hidden or replaced car must leave no stale mask.
 func _draw_mesh(mesh: Mesh, pose: Transform3D) -> void:
 	if used==parts.size():

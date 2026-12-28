@@ -1,0 +1,98 @@
+extends SceneTree
+## Run with a graphics device, --disable-vsync and without --fixed-fps.
+## Optional user arguments: zero-based course index, tag/nacht, seconds.
+const Drive = preload("../tracks/drive.gd")
+const Frame = preload("../race/input_frame.gd")
+var game: Drive
+var tick := 0
+
+func _initialize() -> void:
+	call_deferred("run")
+
+func steer() -> void:
+	if game.race.state!=game.race.RUNNING:
+		return
+	if tick%4==0:
+		var input := Frame.new(tick,0)
+		game._follow_route(input)
+		if tick<84:
+			input.gas = 1
+		game.preferences.remote = PackedByteArray([roundi(input.gas*255),roundi(input.brake*255),
+				127+roundi(127*input.steer),2 if tick<10 else 0,1])
+	tick += 1
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	var track := int(args[0]) if args.size()>0 else -1
+	var duration := float(args[2]) if args.size()>2 else 0.0
+	if args.size()>3 or (args.size()>0 and (not args[0].is_valid_int() or track<0 or track>=Drive.Level.FILES.size())) \
+			or (args.size()>1 and args[1] not in ["tag","nacht"]) or (args.size()>2 and (not is_finite(duration) or duration<=0)):
+		printerr("Aufruf mit -- [Strecke 0–6] [tag|nacht] [Sekunden]")
+		quit(1)
+		return
+	if DisplayServer.get_name()=="headless" or not Drive.Level.native():
+		printerr("Bildzeiten benötigen eine Grafikausgabe und die lokale Spielversion.")
+		quit(1)
+		return
+	root.unfocusable = true
+	var cfg := ConfigFile.new()
+	cfg.set_value("start","variant","eigen")
+	cfg.save("user://frame-times-start.cfg")
+	game = Drive.new()
+	game.race.save_path = "user://frame-times.cfg"
+	root.add_child(game)
+	game.preferences.values.resolution = 3
+	physics_frame.connect(steer)
+	print(ProjectSettings.get_setting("application/config/version")," ",root.size," ",RenderingServer.get_video_adapter_name())
+	var success := true
+	for i in Drive.Level.FILES.size():
+		if not success or (track>=0 and track!=i):
+			continue
+		for mode in ["tag","nacht"]:
+			if args.size()>1 and args[1]!=mode:
+				continue
+			var seconds := duration if duration>0 else (16.0 if i==4 else 6.0)
+			success = await measure(i,mode,seconds)
+			if not success:
+				printerr("Testfahrt abgebrochen auf Strecke ",i," (",mode,")")
+				break
+	physics_frame.disconnect(steer)
+	game.queue_free()
+	# Let pending audio and rendering work drain after the last sample.
+	await create_timer(0.35).timeout
+	quit(0 if success else 1)
+
+func measure(course: int, mode: String, seconds: float) -> bool:
+	tick = 0
+	var race := game.race
+	race.track = course
+	race.skill = 2
+	race.slot = 1
+	race.mode = race.SINGLE
+	race.config.set_value("night",str(course),mode=="nacht")
+	race.start(9999)
+	if race.state!=race.GRID or race.field.cars.size()!=6 or not game.rear_lights or game.rear_lights.night!=(mode=="nacht"):
+		return false
+	game.parade_distance = race.field.progress[0]
+	var times := PackedFloat64Array()
+	var slow := 0
+	var total := 0.0
+	var last := Time.get_ticks_usec()
+	while race.state==race.GRID or race.time<seconds:
+		await process_frame
+		var now := Time.get_ticks_usec()
+		var ms := (now-last)*0.001
+		last = now
+		if race.state==race.GRID:
+			continue
+		if race.state!=race.RUNNING:
+			return false
+		times.append(ms)
+		total += ms
+		slow += int(ms>1000.0/30)
+	times.sort()
+	var n := times.size()
+	print("%s %s %.1f s | %d Bilder | %.1f FPS | P95 %.2f ms | P99 %.2f ms | Max %.2f ms | >33.3 ms %d" %
+			[Drive.Level.FILES[course],mode,race.time,n,1000*n/total,times[ceili(n*0.95)-1],
+			times[ceili(n*0.99)-1],times[-1],slow])
+	return true

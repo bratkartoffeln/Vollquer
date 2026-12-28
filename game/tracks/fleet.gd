@@ -487,6 +487,9 @@ func visual_mesh(i: int) -> ArrayMesh:
 					# Some tyre centres are offset from the steering pivot.
 					front_edges[j-i-1] = tyre.size.x*0.5+signf(mount_point.x)*tyre.get_center().x
 		detailed[i] = Body.build(meshes[i],i/5,hubs,front_edges)
+		# Daytime lamps first appear at green. Build the mesh's cached ray
+		# index with the car, so six shells never need indexing on that frame.
+		detailed[i].generate_triangle_mesh()
 		if physical and detailed[i]!=meshes[i]:
 			arch_hubs[i] = hubs
 	elif i in [43,44]:

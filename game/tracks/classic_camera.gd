@@ -16,6 +16,8 @@ const VERTICAL_FOV := [
 ]
 const DEPTH := [25,10,10]
 const CELL := 12.0
+const SUB := 4
+const TREAD_CELL := CELL/SUB
 var resolution := 2
 var sector := -1
 var timer := 0.0
@@ -38,6 +40,7 @@ var previous := Vector3.ZERO
 var prior_arm := 0.0
 var prior_yaw := 0.0
 var cells := {}
+var tread_cells := {}
 var terrain := Transform3D.IDENTITY
 
 # Keep physics in its existing map coordinates. Project scenery vertically
@@ -80,11 +83,13 @@ func _index_plane(road: PackedVector3Array, j: int) -> void:
 # triangle index as the centre probe, also outside the physics step.
 func _tread_delta(level: Level, deck: int, center: Vector3, foot: Vector3) -> float:
 	var point := Vector3(center.x+foot.x,center.z+foot.z,1)
-	var key := Vector2i(floori(point.x/CELL),floori(point.y/CELL))
+	var size := CELL if tread_cells.is_empty() else TREAD_CELL
+	var index := cells if tread_cells.is_empty() else tread_cells
+	var key := Vector2i(floori(point.x/size),floori(point.y/size))
 	var best := INF
-	if not cells.has(key):
+	if not index.has(key):
 		return INF
-	for i: int in cells[key]:
+	for i: int in index[key]:
 		var j := i*3
 		if edges[j]==Vector3.ZERO or edges[j].dot(point)<-0.001 \
 				or edges[j+1].dot(point)<-0.001 or edges[j+2].dot(point)<-0.001:
@@ -545,8 +550,37 @@ func _snapshot() -> void:
 
 # Index wheel contacts locally. A nearest-centre lookup would switch camera
 # settings under a bridge or on the adjacent arm of a fork.
+# On rounded roads the 12 m slope-blending cells contain many triangles.
+# For each tyre we only need faces that can contain the contact point.
+# Test the most favourable corner of each subcell against every edge.
+# Retain the original order at seams and both decks of a crossing.
+func _index_treads() -> void:
+	const HALF := TREAD_CELL*0.5
+	for key: Vector2i in cells:
+		for i: int in cells[key]:
+			var j := 3*i
+			var a := edges[j]
+			if a==Vector3.ZERO:
+				continue
+			var b := edges[j+1]
+			var c := edges[j+2]
+			# Include the 1 mm contact tolerance and float rounding.
+			var u := -HALF*(absf(a.x)+absf(a.y))-0.002
+			var v := -HALF*(absf(b.x)+absf(b.y))-0.002
+			var w := -HALF*(absf(c.x)+absf(c.y))-0.002
+			for x in SUB:
+				for z in SUB:
+					var cell := key*SUB+Vector2i(x,z)
+					var center := Vector3(cell.x*TREAD_CELL+HALF,cell.y*TREAD_CELL+HALF,1)
+					if a.dot(center)<u or b.dot(center)<v or c.dot(center)<w:
+						continue
+					if not tread_cells.has(cell):
+						tread_cells[cell] = []
+					tread_cells[cell].append(i)
+
 func bind_course(level: Level) -> void:
 	cells.clear()
+	tread_cells.clear()
 	edges.clear()
 	ramp_edges.clear()
 	drops.clear()
@@ -581,6 +615,8 @@ func bind_course(level: Level) -> void:
 				if not cells.has(key):
 					cells[key] = []
 				cells[key].append(i)
+	if level.rounded_roads:
+		_index_treads()
 	# Markers can be offset from the mesh or span two triangles.
 	for k in level.lips.size():
 		var lip := level.lips[k]

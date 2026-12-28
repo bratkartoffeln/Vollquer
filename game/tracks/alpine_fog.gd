@@ -74,7 +74,7 @@ func project(camera: Camera3D, view: Transform3D, clock: float, overview: bool) 
 		var depth := (at-eye).dot(direction)
 		if depth< -30 or eye.distance_squared_to(at)>22500:
 			continue
-		var item := Puff.new()
+		var item := _next_puff()
 		var axes := view.basis*panel.basis
 		axes.y = panel.basis.y
 		item.pose = Transform3D(axes,at)

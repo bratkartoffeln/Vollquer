@@ -24,6 +24,18 @@ func inspect_volumes(index: int, night: bool) -> void:
 		var expected: Color = (Volume.NIGHT if night else Volume.DAY)[Volume.TYRE]
 		check(item.tint.b==expected.b and item.tint.a>0,"Reifenfarbe")
 		check(item.pose.basis.determinant()>0,"Räumliche Ausdehnung")
+		v.begin(camera)
+		v.puff(Volume.TYRE,at+camera.basis.x*60,1,0.5,at)
+		check(v.entries.is_empty(),"Qualm außerhalb des Sichtfelds")
+		v.puff(Volume.TYRE,at,1,0.5,at)
+		v.puff(Volume.MIST,at-camera.basis.z*5,1,0.5,at)
+		v.finish()
+		check(v.entries.size()==2 and v.entries[1]==item and v.entries[0]!=item,"Wiederverwendete Einträge bleiben tiefensortiert")
+		var mark := preload("../tracks/trails.gd").Mark.new()
+		mark.radius = 1.0
+		var planes: Array[Plane] = [Plane(Vector3.RIGHT,0)]
+		check(mark.outside(Vector3(3,0,0),2,planes) and not mark.outside(Vector3(1,0,0),2,planes),
+				"Reifenspuren am Bildrand bleiben sichtbar")
 	t.show_smoke = false
 	t.gather_volumes(camera)
 	check(v.multimesh.visible_instance_count==0,"Reifenqualm aus")

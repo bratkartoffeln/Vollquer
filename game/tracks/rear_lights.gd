@@ -132,7 +132,7 @@ func _attach(shell: MeshInstance3D, model: int) -> Node3D:
 	pair.name = "RearLights"
 	shell.add_child(pair)
 	sources.append(pair)
-	var faces := shell.mesh.get_faces()
+	var body := shell.mesh.generate_triangle_mesh()
 	for kind in 2:
 		var rect: Vector4 = LENSES[model][kind]
 		for sign_x in [-1,1]:
@@ -141,30 +141,26 @@ func _attach(shell: MeshInstance3D, model: int) -> Node3D:
 			lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var from := Vector3((LENSES[model][2]+sign_x*rect.x)/80.0,rect.y/80.0,shell.mesh.get_aabb().end.z+1)
 			var depth: float = LENSES[model][3]
-			for i in range(0,faces.size(),3):
-				var hit = Geometry3D.ray_intersects_triangle(from,Vector3.FORWARD,faces[i],faces[i+1],faces[i+2])
-				if hit!=null:
-					depth = maxf(depth,hit.z)
+			var hit := body.intersect_ray(from,Vector3.FORWARD) if body else {}
+			if not hit.is_empty():
+				depth = maxf(depth,hit.position.z)
 			lamp.position = Vector3(from.x,from.y,depth+0.045)
 			pair.add_child(lamp)
 	return pair
 
 func _headlights(shell: MeshInstance3D, pair: Node3D, model: int) -> void:
 	var lens: Vector3 = FRONT[model]
-	var faces := shell.mesh.get_faces()
+	var body := shell.mesh.generate_triangle_mesh()
 	for side in [-1,1]:
 		var origin := Vector3((lens.z+side*lens.x)/80.0,lens.y/80.0,shell.mesh.get_aabb().position.z-1)
-		var depth := INF
-		for i in range(0,faces.size(),3):
-			var hit = Geometry3D.ray_intersects_triangle(origin,Vector3.BACK,faces[i],faces[i+1],faces[i+2])
-			if hit!=null:
-				depth = minf(depth,hit.z)
+		var hit := body.intersect_ray(origin,Vector3.BACK) if body else {}
+		var depth: float = hit.position.z if not hit.is_empty() else origin.z+1
 		var lamp := MeshInstance3D.new()
 		lamp.mesh = quad
 		lamp.material_override = _glow(HEADLIGHT)
 		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		lamp.rotation.y = PI
-		lamp.position = Vector3(origin.x,origin.y,(depth if is_finite(depth) else origin.z+1)-0.055)
+		lamp.position = Vector3(origin.x,origin.y,depth-0.055)
 		pair.add_child(lamp)
 
 # A faint volume keeps the beams visible when neither hits the road.
