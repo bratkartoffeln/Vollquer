@@ -24,6 +24,28 @@ void fragment() {
 		COLOR = texture(awards,UV);
 	} else if (graphic > 2.5) {
 		COLOR = texture(dashboard,UV);
+		// Coordinates in the HD instrument sheet, independent of viewport scale.
+		vec2 p = UV * vec2(256.0,432.0);
+		vec2 lens = (p - vec2(66.0)) / 53.0;
+		float radius = dot(lens,lens);
+		if (radius < 1.0 && (p.x < 63.0 || p.y < 83.0)) {
+			// Tinted glass over the track, masked away from the silver ticks.
+			float glass = (1.0 - smoothstep(0.55,1.0,radius))
+				* (1.0 - smoothstep(0.17,0.28,COLOR.b));
+			vec3 road = textureLod(scene,SCREEN_UV,0.0).rgb;
+			vec3 dial = vec3(0.035,0.044,0.055) + road * (0.62 - 0.29*radius);
+			float band = lens.y + 0.32*lens.x + 0.23*radius;
+			dial += vec3(0.12,0.15,0.18) * (1.0-smoothstep(-0.49,-0.43,band));
+			float spot = distance(lens,vec2(-0.33,-0.59));
+			dial += vec3(1.0,0.98,0.89) * (0.82*(1.0-smoothstep(0.04,0.085,spot))
+				+ 0.31*(1.0-smoothstep(0.0,0.24,spot)));
+			COLOR.rgb = mix(COLOR.rgb,dial,glass);
+		} else if (p.x > 166.0 && p.x < 211.0 && p.y < 111.0) {
+			// Only the empty part of the reservoir shows the road through the glass.
+			vec2 tube = vec2(p.x-188.0,p.y-clamp(p.y,20.0,91.0));
+			float clear = 1.0 - smoothstep(11.0,14.0,length(tube));
+			COLOR.rgb += textureLod(scene,SCREEN_UV,0.0).rgb * (0.46*clear);
+		}
 	} else if (graphic > 0.5) {
 		COLOR = graphic > 1.5 ? texture(lettering,UV) : texture(rims,UV);
 	} else {
