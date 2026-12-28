@@ -108,18 +108,29 @@ func _build(model: int) -> ArrayMesh:
 	# Polished return lip and a deep, dark barrel behind the spokes.
 	_ring(0.97,rim,-6,CHROME)
 	_ring(0.96,rim*0.93,-26,CHROME)
-	_ring(0.78,rim*0.87,-74,STEEL)
-	_ring(0.72,rim*0.80,0,RECESS)
-	_ring(0.72,rim*0.35,0,RECESS)
-	_ring(0.92,rim*0.31,55,STEEL)
-	_ring(0.97,rim*0.24,18,CHROME)
-	_ring(0.97,rim*0.17,0,RECESS)
-	var badge := Color(EMBLEM[model])
-	badge.a = 0.75
-	_ring(0.99,rim*0.14,0,badge)
-	_ring(1,0,0,badge)
-	for i in SPOKES[model]:
-		_spoke(i*TAU/SPOKES[model],radius*rim,heavy,STEEL if heavy else CHROME)
+	if model==7:
+		# Domed chrome hubcap on a painted steel wheel.
+		var blue := Color(0.06,0.34,0.57,0.75)
+		_ring(0.79,rim*0.87,-58,blue)
+		_ring(0.78,rim*0.72,0,blue)
+		_ring(0.80,rim*0.69,58,RECESS)
+		_ring(0.87,rim*0.66,54,CHROME)
+		_ring(0.93,rim*0.56,31,CHROME)
+		_ring(0.98,rim*0.35,15,CHROME)
+		_ring(1,0,0,CHROME)
+	else:
+		_ring(0.78,rim*0.87,-74,STEEL)
+		_ring(0.72,rim*0.80,0,RECESS)
+		_ring(0.72,rim*0.35,0,RECESS)
+		_ring(0.92,rim*0.31,55,STEEL)
+		_ring(0.97,rim*0.24,18,CHROME)
+		_ring(0.97,rim*0.17,0,RECESS)
+		var badge := Color(EMBLEM[model])
+		badge.a = 0.75
+		_ring(0.99,rim*0.14,0,badge)
+		_ring(1,0,0,badge)
+		for i in SPOKES[model]:
+			_spoke(i*TAU/SPOKES[model],radius*rim,heavy,STEEL if heavy else CHROME)
 	# Godot's front face is clockwise. Restore winding after mirroring.
 	if sign_x<0:
 		for j in range(0,indices.size(),3):

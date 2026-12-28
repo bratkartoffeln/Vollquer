@@ -3,6 +3,9 @@ extends RefCounted
 ## the extra brightwork, stay in the local frame used by the lamp projectors.
 const Glass = preload("eigen_glass.gd")
 const Wheels = preload("eigen_wheels.gd")
+const Cars = preload("eigen_cars.gd")
+const Utility = preload("eigen_utility.gd")
+const Bug = preload("eigen_bug.gd")
 const UNIT := 0.045
 const STEPS := 5
 # The steering tyres sweep a sphere of at most 1.12 radii. Rear tyres
@@ -48,11 +51,42 @@ static func build(mesh: ArrayMesh, model: int, hubs: PackedVector4Array) -> Arra
 	if mesh.get_surface_count()!=1 or mesh.surface_get_array_index_len(0):
 		return mesh
 	var body := new()
+	if model==7:
+		# The original Bug already has sculpted wings in its body panels.
+		# Replace the entire skin, retaining only the axle mounts.
+		body._axles(hubs)
+		Bug.build(body,hubs)
+		return body._mesh()
 	body._shell(mesh.surface_get_arrays(0),mesh.get_aabb(),model)
+	var coachwork := Cars if model in [0,1,3,9,10] else Utility
+	body._shape(coachwork,model)
 	body._chassis(hubs,model)
+	body._axles(hubs)
 	body._trim(model)
 	body._floor(hubs,model)
+	coachwork.details(body,model)
 	return body._mesh()
+
+func _shape(coachwork: GDScript, model: int) -> void:
+	# Transform each panel normal by the cofactor of the local deformation
+	# gradient. Preserve smooth reflections across the original UV seams.
+	const DX := Vector3.RIGHT*0.05
+	const DY := Vector3.UP*0.05
+	const DZ := Vector3.BACK*0.05
+	for i in points.size():
+		var p := points[i]/UNIT
+		if coachwork==Utility and p.y<1.6:
+			continue # Keep lower panels, lights and sills fixed.
+		var dx: Vector3 = coachwork.form(p+DX,model)-coachwork.form(p-DX,model)
+		var dy: Vector3 = coachwork.form(p+DY,model)-coachwork.form(p-DY,model)
+		var dz: Vector3 = coachwork.form(p+DZ,model)-coachwork.form(p-DZ,model)
+		var n: Vector3 = normals[i]
+		var normal := dy.cross(dz)*n.x+dz.cross(dx)*n.y+dx.cross(dy)*n.z
+		if not normal.is_zero_approx():
+			normals[i] = normal.normalized()
+			if coachwork==Utility and finish[i].y==1.0:
+				normals[i] = Utility.glazing(p,n,normals[i],model)
+		points[i] = coachwork.form(p,model)*UNIT
 
 func _mesh() -> ArrayMesh:
 	var arrays := []
@@ -169,6 +203,60 @@ func _shell(arrays: Array, bounds: AABB, model: int) -> void:
 			floor_faces.append_array(indices.slice(start))
 			indices.resize(start)
 
+# The small fittings share the same draw call and finish IDs as the body.
+func _vertex(pos: Vector3, normal: Vector3, ink: Color, surface := 2.0) -> void:
+	points.append(pos*UNIT)
+	normals.append(normal)
+	uv.append(Vector2.ZERO)
+	finish.append(Vector2(surface,0))
+	colors.append(ink)
+
+func _quad(k: int, step: int) -> void:
+	indices.append_array(PackedInt32Array([k-step-1,k-step,k,k-step-1,k,k-1]))
+
+# A bevel catches the sky along the edges of mirrors, grilles and handles.
+func _box(centre: Vector3, half: Vector3, ink: Color, rotation := Basis.IDENTITY) -> void:
+	var bevel := minf(0.35,half[half.min_axis_index()]*0.55)
+	var core := half-Vector3.ONE*bevel
+	for axis in 3:
+		for side in [-1,1]:
+			for i in 4:
+				for j in 4:
+					var p := Vector3.ZERO
+					p[axis] = half[axis]*side
+					for dim in 2:
+						var n := (axis+1+dim)%3
+						var t := i if dim else j
+						p[n] = (half[n] if t==0 or t==3 else core[n])*(-1 if t<2 else 1)
+					var inner := p.clamp(-core,core)
+					var normal := (p-inner).normalized()
+					_vertex(centre+rotation*(inner+normal*bevel),rotation*normal,ink)
+					if i and j:
+						_quad(points.size()-1,4)
+
+func _oval(centre: Vector3, radii: Vector3, ink: Color, rotation := Basis.IDENTITY, surface := 2.0) -> void:
+	const SIDES := 16
+	const ROWS := 10
+	for i in ROWS+1:
+		var lat := Vector2.from_angle(PI*i/ROWS)
+		for j in SIDES+1:
+			var ring := Vector2.from_angle(TAU*j/SIDES)
+			var p := Vector3(ring.x*lat.y,lat.x,ring.y*lat.y)
+			var k := points.size()
+			_vertex(centre+rotation*(p*radii),rotation*(p/radii).normalized(),ink,surface)
+			if i and j:
+				if i>1:
+					indices.append_array(PackedInt32Array([k-SIDES-2,k-SIDES-1,k]))
+				if i<ROWS:
+					indices.append_array(PackedInt32Array([k-SIDES-2,k,k-1]))
+
+# A rolled bezel, a recessed gasket and a rounded glass lens. Surface 5
+# receives the same night switch as the projected headlight beams.
+func _lamp(at: Vector3, r: float, turn := Basis.IDENTITY) -> void:
+	_oval(at,Vector3(1,1,0.57)*r,Wheels.CHROME,turn)
+	_oval(at-turn.z*r*0.26,Vector3(0.87,0.87,0.45)*r,Wheels.RECESS,turn)
+	_oval(at-turn.z*r*0.44,Vector3(0.76,0.76,0.35)*r,Color(0.78,0.83,0.90,0.75),turn,5.0)
+
 # Rolled strips with an elliptical cross section. Model dimensions below
 # are in the same 45 mm units as the source body and bumper mounts.
 func _rail(a: Vector3, b: Vector3, radius: float, ink: Color, depth := 1.0) -> void:
@@ -218,7 +306,7 @@ func _trim(model: int) -> void:
 		_rail(a,b,radius,Wheels.CHROME,1.16)
 		var strip := Vector3.BACK*signf(depth)*radius*1.12
 		_rail(a+strip,b+strip,radius*0.28,Wheels.RECESS)
-	# Grilles and the ribbed sheet-metal roof on the school bus.
+	# Grille slats.
 	if model in [0,4,5,6,8]:
 		var nose: Vector3 = FRONT[model]
 		var y: float = [-2,0,0,0,-1,-2,1,0,0,0,0][model]
@@ -230,12 +318,6 @@ func _trim(model: int) -> void:
 			else:
 				var h := y+j*(1.55 if model==5 else 0.95)
 				_rail(Vector3(x-half,h,z),Vector3(x+half,h,z),0.25,Wheels.STEEL)
-	if model==5:
-		for j in range(-2,3):
-			_rail(Vector3(x+j*7,27,-15),Vector3(x+j*7,27,78),0.46,Color(0.93,0.59,0.08,0.75),1.6)
-		for j in [-1,1]:
-			var edge: float = x+j*21
-			_rail(Vector3(edge,26.8,-19),Vector3(edge,26.8,82),0.52,Wheels.STEEL)
 
 # Trace the open edges of the original arch in the subdivided body. Use the
 # actual bevel samples so the new wing meets the panel even on sloped sides.
@@ -297,8 +379,16 @@ func _close_panel(rim: Array, side: float) -> void:
 
 # The half shafts and dampers belong to the sprung shell, so they never
 # rotate with the tread or steer through the fender.
-func _chassis(hubs: PackedVector4Array, model: int) -> void:
+func _axles(hubs: PackedVector4Array) -> void:
 	const IRON := Color(0.18,0.19,0.22,0.25)
+	for hub in hubs:
+		var outer := Vector3(hub.x,hub.y,hub.z)/UNIT
+		var r := hub.w/UNIT
+		var inner := outer*Vector3(0.49,1,1)
+		_rail(outer*Vector3(0,1,1),outer,r*0.22,IRON)
+		_rail(inner,inner+Vector3.UP*r*0.84,r*0.21,Wheels.RECESS)
+
+func _chassis(hubs: PackedVector4Array, model: int) -> void:
 	var panels := {}
 	for index in indices:
 		panels[points[index]] = true
@@ -306,9 +396,6 @@ func _chassis(hubs: PackedVector4Array, model: int) -> void:
 	for hub in hubs:
 		var outer := Vector3(hub.x,hub.y,hub.z)/UNIT
 		var r := hub.w/UNIT
-		var inner := outer*Vector3(0.49,1,1)
-		_rail(outer*Vector3(0,1,1),outer,r*0.22,IRON)
-		_rail(inner,inner+Vector3.UP*r*0.84,r*0.21,Wheels.RECESS)
 		if model==8 and outer.z>0:
 			continue # Smoke's exposed tandem sits outside the frame.
 		var centre := Vector3(hub.x,hub.y,hub.z)

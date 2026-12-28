@@ -49,6 +49,21 @@ vec3 body_pigment(vec3 rgb, vec2 st) {
 	return rgb;
 }
 
+// Bug's continuous curved panels have their own UVs. Distances are in
+// model units, so the seals stay the same width around each opening.
+float bug_window(vec2 st, float panel) {
+	if (panel<0.5) {
+		return pane_distance(st*vec2(26.,12.),vec4(1.0,3.65,25.,11.25),1.25);
+	}
+	if (panel<1.5) {
+		vec2 p = st*vec2(35.,12.);
+		float door = pane_distance(p,vec4(1.05,3.15,16.3,11.38),1.38);
+		float quarter = pane_distance(p,vec4(17.65,3.15,31.25,11.18),2.7);
+		return min(quarter,max(door,0.12-abs(p.x-5.0+1.55*st.y)));
+	}
+	return pane_distance(st*vec2(26.,16.),vec4(2.6,6.1,23.4,14.4),3.1);
+}
+
 // The geometry stores surface IDs in UV2, and material IDs in vertex alpha.
 // Never write ALPHA: the windows, frames and recessed hubs all occlude.
 vec3 vehicle_finish(vec3 base, vec2 st, vec2 surface, vec4 ink, vec3 n, vec3 eye, bool wheel, bool dark) {
@@ -56,6 +71,18 @@ vec3 vehicle_finish(vec3 base, vec2 st, vec2 surface, vec4 ink, vec3 n, vec3 eye
 	vec3 sun = normalize(vec3(-0.47,0.81,-0.35));
 	float diffuse = 0.65+0.14*n.y+0.26*max(0.0,dot(n,sun));
 	float rim = pow(1.0-clamp(dot(n,eye),0.0,1.0),4.0);
+	if (surface.x>3.5) {
+		vec3 env = reflected_sky(r,dark);
+		if (surface.x>4.5) {
+			return dark ? vec3(1.78,1.67,1.28) : ink.rgb*(0.62+0.46*env)+0.13*rim;
+		}
+		float d = bug_window(st,surface.y);
+		float aa = clamp(0.5*fwidth(d),0.03,0.38);
+		vec3 paint = ink.rgb*diffuse+env*(0.105+0.34*rim);
+		vec3 glass = vec3(0.018,0.05,0.089)+env*vec3(0.38,0.49,0.59)*(0.86+0.45*rim);
+		paint = mix(paint,vec3(0.027,0.034,0.045),1.0-smoothstep(0.34-aa,0.34+aa,d));
+		return mix(paint,glass,1.0-smoothstep(-aa,aa,d));
+	}
 	if (wheel || surface.x>1.5) {
 		if (ink.a<0.375) { return ink.rgb*diffuse; }
 		if (ink.a>0.875 && !wheel) {
