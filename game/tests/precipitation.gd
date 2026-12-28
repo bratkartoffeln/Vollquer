@@ -131,6 +131,7 @@ func inspect(index: int, mirror: bool) -> void:
 	drive.spawn(8)
 	var level := drive.level
 	var rain := drive.weather.precipitation
+	check(not rain.showers,"Keine zusätzlichen Schauer in Classic")
 	if index in [0,4]:
 		rain.rng.seed = 77
 		rain.seed_volume()
@@ -212,6 +213,70 @@ func inspect(index: int, mirror: bool) -> void:
 	rain.advance(0,0)
 	check(rain.frame==0 and rain.offset==Vector3.ZERO,"Neustart")
 
+func start_drive(mode: String) -> void:
+	var config := ConfigFile.new()
+	config.set_value("start","variant",mode)
+	config.save("user://weather-test-start.cfg")
+	drive = Drive.new()
+	drive.race.save_path = "user://weather-test.cfg"
+	root.add_child(drive)
+	drive.set_physics_process(false)
+	drive.set_process(false)
+
+func snow_showers() -> void:
+	start_drive("eigen")
+	drive.variants.extras.weather = "original"
+	for night in [false,true]:
+		drive.race.config.set_value("night","4",night)
+		for mirror in [false,true]:
+			check(drive.choose(4,mirror),"Schneestrecke")
+			var snow := drive.weather.precipitation
+			check(snow.showers!=null,"Schauer in Eigen")
+			if not snow.showers:
+				continue
+			var shader := snow.showers.material_override as ShaderMaterial
+			check(shader.get_shader_parameter("night")==night,"Flockenfarbe")
+			check(shader.get_shader_parameter("mirror")==snow.mirror,"Windrichtung")
+			var centres: PackedVector2Array = shader.get_shader_parameter("centres")
+			var state := snow.rng.state
+			for slot in [35,60,83]:
+				var at := drive.level.route[slot]
+				check(centres.has(Vector2(at.x,at.z)),"Schauer über der Fahrbahn")
+			snow.advance(144,35)
+			snow.draw_weather(drive.camera,true)
+			check(snow.amount==50 and snow.showers.visible and shader.get_shader_parameter("clock")==4.0,
+				"Zusätzliche Flocken zur Wetterzeit")
+			check(state==snow.rng.state,"Schauer ohne Einfluss auf den Wetterzufall")
+			if not folder.is_empty():
+				await compare_showers(snow,night,mirror)
+			snow.draw_weather(drive.camera,false)
+			check(not snow.showers.visible,"Übersicht ohne Schauer")
+			snow.advance(0,0)
+			snow.draw_weather(drive.camera,true)
+			check(not snow.showers.visible,"Trockener Neustart")
+	for preset in ["clear","rain","snow"]:
+		drive.variants.extras.weather = preset
+		check(drive.choose(4),"Wetterwechsel")
+		check((drive.weather.precipitation.showers!=null)==(preset=="snow"),"Wettervorgabe "+preset)
+	check(drive.choose(2) and not drive.weather.precipitation.showers,"Keine Schauer auf der Insel mit Schneevorgabe")
+	drive.queue_free()
+	await process_frame
+
+func compare_showers(snow: Rain, night: bool, mirror: bool) -> void:
+	for slot in [35,44,60,67,83]:
+		drive.camera.position = drive.level.route[slot]+Vector3.UP*18
+		drive.camera.rotation = Vector3(-PI/2,0,0)
+		drive.camera.reset_physics_interpolation()
+		snow.advance(snow.frame+1,slot)
+		snow.draw_weather(drive.camera,true)
+		await process_frame
+		await RenderingServer.frame_post_draw
+		var image := root.get_texture().get_image().get_data()
+		snow.showers.hide()
+		await RenderingServer.frame_post_draw
+		var changed := image!=root.get_texture().get_image().get_data()
+		check(changed==(slot in [35,60,83]),"Lokaler Schauer bei %d, Nacht %s, Spiegel %s"%[slot,night,mirror])
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty():
@@ -220,16 +285,15 @@ func run() -> void:
 		check(Rain.active(0,i)==(i>=46 and i<=119),"Regen")
 		check(Rain.active(1,i)==(absi(i) in range(1,30)),"USA")
 		check(Rain.active(4,i)==(absi(i) in range(29,100)),"Schnee")
-	drive = Drive.new()
-	root.add_child(drive)
-	drive.set_physics_process(false)
-	drive.set_process(false)
+	start_drive("classic")
 	drops()
 	for index in 7:
 		for mirror in [true,false]:
 			await inspect(index,mirror)
 	drive.queue_free()
 	await process_frame
+	if Drive.Level.native():
+		await snow_showers()
 	OS.delay_msec(300)
 	print("Wetter | Fehler ",failures)
 	quit(1 if failures else 0)
