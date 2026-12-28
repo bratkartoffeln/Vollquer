@@ -60,6 +60,60 @@ func inspect_volumes(index: int, night: bool) -> void:
 		check(v.entries.size()==1,"Geysir")
 		weather.plumes.clear()
 
+func inspect_wake(night: bool) -> void:
+	var trails := drive.trails
+	var wake := trails.wake
+	var camera := drive.camera
+	var volume := trails.volume
+	var view := Transform3D(Basis.from_scale(Vector3(1,0.045/0.021,1)),Vector3.UP*17)
+	var state := trails.random.state
+	check(wake.craft.size()==4 and wake.mesh.get_surface_count()==1,"Vier Hovercrafts und Wasserfläche")
+	check(wake.shade.get_shader_parameter("wake_night")==night,"Schaum bei Tag und Nacht")
+	trails.terrain = view
+	trails.show_smoke = true
+	for actor in wake.craft:
+		actor.move(2.5,0)
+		actor.reset_physics_interpolation()
+		actor.hide()
+	await physics_frame
+	await physics_frame
+	for actor in wake.craft:
+		actor.show()
+		wake.project(2.5,view,false)
+		check(wake.hulls.size()==1 and wake.shade.get_shader_parameter("wake_count")==1,"Nur sichtbares Luftkissen")
+		var hull := wake.hulls[0]
+		var at := view*hull.origin
+		camera.position = at+Vector3(0,20,20)
+		camera.look_at(at)
+		check(wake._wet(hull.origin) and absf(hull.origin.y+39.459)<0.001,"Wasser an der Schürze")
+		var motion := actor.route_position(78)-actor.route_position(72)
+		check(hull.basis.z.dot(motion.normalized())< -0.99,"Heck entgegen Fahrtrichtung")
+		var poses: PackedVector4Array = wake.shade.get_shader_parameter("wake_hulls")
+		check(poses[0]==Vector4(at.x,at.z,hull.basis.z.x,hull.basis.z.z),"Schaum am Rumpf")
+		trails.gather_volumes(camera)
+		var skirt := false
+		var stern := false
+		var colour: Color = (Volume.NIGHT if night else Volume.DAY)[Volume.SPRAY]
+		for item in volume.entries:
+			var behind := (item.pose.origin-at).dot(hull.basis.z)
+			skirt = skirt or absf(behind)<3
+			stern = stern or behind>8
+			check(item.tint.b==colour.b and item.pose.origin.y>at.y,"Gischt über dem Wasser")
+		check(skirt and stern,"Nebel an der Schürze und in der Heckspur")
+		var spray := ImmediateMesh.new()
+		wake.spray(spray,trails.rubber,camera,view)
+		check(spray.get_surface_count()==1,"Wassertropfen")
+		actor.hide()
+	var sign_x := -1.0 if drive.level.reflected else 1.0
+	check(wake._wet(Vector3(-204*sign_x,0,184)),"Wasser in der Furt")
+	check(not wake._wet(Vector3(-175*sign_x,0,174)),"Keine Gischt auf der Straße")
+	for actor in wake.craft:
+		actor.show()
+	wake.project(2.5,view,true)
+	trails.gather_volumes(camera)
+	check(not wake.visible and volume.entries.is_empty(),"Keine Gischt in der Übersicht")
+	check(trails.random.state==state,"Keine Zufallszahlen aus dem Rennen")
+
 func run() -> void:
 	var cfg := ConfigFile.new()
 	for mode in ["classic","eigen"]:
@@ -72,13 +126,16 @@ func run() -> void:
 		drive.set_process(false)
 		for i in 7:
 			if mode=="classic":
-				check(drive.choose(i) and not drive.trails.volume,"Classic")
+				check(drive.choose(i) and not drive.trails.volume and not drive.trails.wake,"Classic")
 				continue
 			for night in [false,true]:
 				drive.race.config.set_value("night",str(i),night)
 				for mirror in [false,true]:
 					check(drive.choose(i,mirror),"Strecke")
+					check((drive.trails.wake!=null)==(i==2),"Gischt nur auf der Insel")
 					inspect_volumes(i,night)
+					if i==2:
+						await inspect_wake(night)
 		drive.queue_free()
 		await process_frame
 	print("Rauchvolumen | Fehler ",failures)
