@@ -32,7 +32,7 @@ var halos: Array[MeshInstance3D] = []
 var meshes := {}
 var used := 0
 
-func setup(level: Level, index: int) -> void:
+func setup(level: Level, index: int, gold_lift: GoldLift) -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	houses = TownWindows.new(index)
 	if index==5:
@@ -99,7 +99,7 @@ func setup(level: Level, index: int) -> void:
 			elif (index==1 and id==170) or (index==5 and id==117):
 				houses.lamps[before].w = STREET
 	if index==1:
-		lift = GoldLift.new(level)
+		lift = gold_lift
 		for actor in level.actors:
 			if actor.kind==300 and actor.bounds.size.z>15:
 				trucks.append(actor)
@@ -215,7 +215,7 @@ func project(level: Level, view: Transform3D, fronts: PackedVector4Array,
 	if houses.course!=1:
 		return
 	used = 0
-	for p in lift.project(level.paint,view,level.clock):
+	for p in lift.project(level.paint,view):
 		_glow(p,Vector3(1.0,0.61,0.055),4.8)
 	var frames := level.layers.frames
 	var frame := maxi(0,level.texture_frame)

@@ -22,6 +22,7 @@ const HOOKS := [
 ]
 var cable := Curve3D.new()
 var hooks := PackedVector4Array()
+var targets := PackedVector4Array()
 var train: Node3D
 
 func _init(level: Level) -> void:
@@ -34,11 +35,11 @@ func _init(level: Level) -> void:
 		if actor.kind==300 and actor.bounds.size.z<3:
 			train = actor
 	level.paint.set_shader_parameter("ore_hooks",hooks)
+	targets.resize(hooks.size())
+	move(level.paint,level.clock)
 	level.paint.set_shader_parameter("gold_rush",true)
 
-func project(paint: ShaderMaterial, view: Transform3D, time: float) -> PackedVector3Array:
-	var targets := PackedVector4Array()
-	var lights := PackedVector3Array()
+func move(paint: ShaderMaterial, time: float) -> void:
 	# One cable. All buckets reverse together, slowing at either end.
 	var travel := cable.get_baked_length()-2*END_MARGIN-SPACING*(hooks.size()-1)
 	var offset := END_MARGIN+travel*0.5*(1.0-cos(TAU*time/36.0))
@@ -46,9 +47,14 @@ func project(paint: ShaderMaterial, view: Transform3D, time: float) -> PackedVec
 		var d := offset+SPACING*i
 		var p := cable.sample_baked(d)
 		var axis := cable.sample_baked(d+1)-cable.sample_baked(d-1)
-		targets.append(Vector4(p.x,p.y,p.z,atan2(axis.z,axis.x)-hooks[i].w))
-		lights.append(view*(p-Vector3.UP*0.76))
+		targets[i] = Vector4(p.x,p.y,p.z,atan2(axis.z,axis.x)-hooks[i].w)
 	paint.set_shader_parameter("ore_targets",targets)
+
+# Only the night pass needs lights. Use the exact poses sent to the mesh.
+func project(paint: ShaderMaterial, view: Transform3D) -> PackedVector3Array:
+	var lights := PackedVector3Array()
+	for target in targets:
+		lights.append(view*Vector3(target.x,target.y-0.76,target.z))
 	if train and train.is_visible_in_tree():
 		var pose := train.get_global_transform_interpolated()
 		pose.origin = view*pose.origin
