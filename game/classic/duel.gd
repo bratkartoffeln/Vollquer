@@ -12,6 +12,7 @@ var others: Array[Node3D] = []
 var rivals: Array[Node3D] = []
 var field: Field
 var overlay := Control.new()
+var fps := preload("../tracks/fps_display.gd").new()
 const Results = preload("../tracks/results.gd")
 var results := Control.new()
 var pause_layer := Control.new()
@@ -42,6 +43,7 @@ func _ready() -> void:
 		layer.mouse_filter = MOUSE_FILTER_IGNORE
 		add_child(layer)
 	overlay.draw.connect(_display)
+	overlay.add_child(fps)
 	results.draw.connect(_draw_results)
 	pause_layer.draw.connect(_draw_pause)
 	_start_round()
@@ -142,6 +144,8 @@ func _start_round() -> void:
 		players[1].weather.thunder.volume_db = -80
 		players[1].weather.crack.volume_db = -80
 	var panel := players[0].hud.panel
+	fps.instruments = panel.instruments
+	fps.position = Vector2(1120,8)
 	board = Results.new()
 	board.setup(panel.instruments)
 	board.set_hd(panel.board.hd_results!=null)
@@ -254,6 +258,7 @@ func _physics_process(dt: float) -> void:
 	results.queue_redraw()
 
 func _full_view(seat: int) -> void:
+	fps.position.x = 1036
 	views[1-seat].get_parent().hide()
 	views[1-seat].render_target_update_mode = SubViewport.UPDATE_DISABLED
 	var frame := views[seat].get_parent() as SubViewportContainer
@@ -362,8 +367,14 @@ func _input(event: InputEvent) -> void:
 		if index<players.size() and players[index].preferences:
 			players[index].preferences.shift_down = event.pressed
 
+func _overlay_input(event: InputEvent) -> bool:
+	if players.size()!=2 or event.is_echo() or not event.is_pressed():
+		return true
+	var prefs := players[maxi(0,local_seat)].preferences
+	return fps.toggle(event,prefs.fps_keys[int(local_seat<0)]) or _result_input(event)
+
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_echo() or not event.is_pressed() or _result_input(event):
+	if _overlay_input(event):
 		return
 	var key: Key = KEY_NONE
 	if event is InputEventKey:

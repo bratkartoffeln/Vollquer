@@ -63,6 +63,15 @@ func duel() -> void:
 		"Zwei volle Bildhöhen mit Spieler eins rechts")
 	check(pair.field.cars.size()==6 and pair.rivals.size()==4 and pair.field.effects[1].driver==null,
 		"Zwei Spieler und vier gemeinsame Gegner")
+	var hotkey := InputEventKey.new()
+	hotkey.pressed = true
+	hotkey.keycode = KEY_F
+	pair._unhandled_input(hotkey)
+	check(not pair.fps.visible and pair.players[1].preferences.keys[10]==KEY_F,"F bleibt im Duell Gas")
+	hotkey.keycode = KEY_F10
+	pair._unhandled_input(hotkey)
+	check(pair.fps.is_visible_in_tree() and pair.fps.get_parent()==pair.overlay,"Gemeinsame FPS-Anzeige")
+	pair._unhandled_input(hotkey)
 	for i in 2:
 		var player := pair.players[i]
 		check(player.race.field.route_random==pair.field.route_random,"Gemeinsame Wegwahl in Ansicht %d" % i)
@@ -698,6 +707,20 @@ func run() -> void:
 		await physics_frame
 	pedals(0,0,0)
 	check(game.car.linear_velocity.length()>5 and game.race.time>0,"Spielbar")
+	check(not game.hud.fps.visible,"Bildrate anfangs aus")
+	keypress(KEY_F)
+	check(game.hud.fps.is_visible_in_tree() and game.hud.fps.rate==int(Engine.get_frames_per_second()),"Aktuelle Bildrate im Rennen")
+	var repeat := InputEventKey.new()
+	repeat.physical_keycode = KEY_F
+	repeat.pressed = true
+	repeat.echo = true
+	game._unhandled_input(repeat)
+	repeat.echo = false
+	repeat.pressed = false
+	game._unhandled_input(repeat)
+	check(game.hud.fps.visible,"Halten und Loslassen schalten nicht erneut")
+	keypress(KEY_F)
+	check(not game.hud.fps.visible and game.race.state==Race.RUNNING,"Bildrate wieder aus")
 	await shot("fahrt")
 	keypress(KEY_ESCAPE)
 	joy(JOY_BUTTON_DPAD_UP)
@@ -718,6 +741,10 @@ func run() -> void:
 	keypress(KEY_ENTER)
 	keypress(KEY_ENTER)
 	check(game.race.state==Race.FREE and not game.front.visible,"Freie Fahrt")
+	check(not game.hud.fps.visible,"F im Modusmenü öffnet nur die freie Fahrt")
+	keypress(KEY_F)
+	check(game.hud.fps.visible,"Bildrate in der freien Fahrt")
+	keypress(KEY_F)
 	for i in 7:
 		check(game.choose(i),"Strecke")
 		check(game.level.shade!=null and game.hud.panel.paint!=null,"Farbtabellen und Instrumentenglas %d" % i)

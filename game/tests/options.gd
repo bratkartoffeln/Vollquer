@@ -92,9 +92,17 @@ func edited_rules(seed: ConfigFile) -> void:
 	rules.default_laps = 6
 	rules.track_names[0] = "Ölstraße"
 	rules.track_names[1] = "Über den längsten Berg der Welt"
+	var legacy := PackedInt32Array(Options.Preferences.KEYS)
+	legacy[2] = KEY_F
+	legacy[10] = KEY_F10
+	seed.set_value("options","keys",legacy)
+	seed.save(SAVE)
+	seed.erase_section_key("options","keys")
 	start()
 	var race := game.race
 	var menu := game.front
+	check(panel.prefs.keys==legacy and panel.prefs.fps_keys==PackedInt32Array([KEY_F10,KEY_F11]),
+			"Altes Profil behält beide Gastasten")
 	course_pages(panel.prefs.art)
 	check(game.get_window().title=="Testserie" and race.laps==6,"Titel und Runden aus den Regeln")
 	check(menu.course_labels[0]=="cLSTRASSE" and menu.course_labels[1].begins_with("hBER DEN Lb"),"LFT-Umlaute")
@@ -372,6 +380,19 @@ func run() -> void:
 	await snap("belegt")
 	keypress(KEY_H)
 	check(not panel.editing and prefs.keys[0]==KEY_H,"Taste neu belegt")
+	keypress(KEY_UP)
+	check(game.front.row==8 and panel.titles()[8]=="FPS-ANZEIGE" and panel.labels()[8]=="F","FPS in der Tastaturbelegung")
+	keypress(KEY_ENTER)
+	for taken in [KEY_H,KEY_M,KEY_W]:
+		keypress(taken)
+		check(panel.conflict and panel.editing,"Fahr- und Kartentasten bleiben frei")
+	keypress(KEY_L)
+	check(not panel.editing and panel.labels()[8]=="L","FPS-Taste geändert")
+	keypress(KEY_DOWN)
+	keypress(KEY_ENTER)
+	keypress(KEY_L)
+	check(panel.conflict and panel.editing,"FPS-Taste für Fahrfunktionen gesperrt")
+	keypress(KEY_ESCAPE)
 	keypress(KEY_ESCAPE)
 	keypress(KEY_ESCAPE)
 	keypress(KEY_DOWN)
@@ -382,6 +403,12 @@ func run() -> void:
 		keypress(KEY_DOWN)
 	keypress(KEY_ENTER)
 	await snap("tasten2")
+	keypress(KEY_UP)
+	check(panel.titles()[8]=="FPS DUELL" and panel.labels()[8]=="F10","FPS im Duell")
+	keypress(KEY_ENTER)
+	keypress(KEY_F)
+	check(panel.conflict and panel.editing and prefs.keys[10]==KEY_F,"Gas von Spieler zwei hat Vorrang")
+	keypress(KEY_F11)
 	keypress(KEY_ESCAPE)
 	keypress(KEY_DOWN)
 	keypress(KEY_ENTER)
@@ -396,6 +423,7 @@ func run() -> void:
 	check(not game.variants.intro and game.variants.active=="classic","Intro und Variante neu geladen")
 	check(game.front.row==4 and not race.obstacles and not race.show_ghost and race.laps==4,"Gespeicherte Einstellungen")
 	check(prefs.keys[0]==KEY_H and prefs.names[0]=="ABC" and race.random_cd,"Profil neu geladen")
+	check(prefs.keys.size()==16 and prefs.fps_keys==PackedInt32Array([KEY_L,KEY_F11]),"FPS-Tasten separat gespeichert")
 	keypress(KEY_ESCAPE)
 	keypress(KEY_UP)
 	keypress(KEY_UP)
@@ -404,6 +432,11 @@ func run() -> void:
 	keypress(KEY_ENTER)
 	keypress(KEY_ENTER)
 	check(game.race.state==Race.FREE,"Testfahrt mit gewählten Einstellungen")
+	keypress(KEY_F)
+	check(not game.hud.fps.visible,"Alte Taste ohne Wirkung")
+	keypress(KEY_L)
+	check(game.hud.fps.visible and game.hud.fps_key==KEY_L,"Neue FPS-Taste und Kartenhilfe")
+	keypress(KEY_L)
 	if OS.is_debug_build():
 		game.preferences.values.debug_rails = 1
 		await process_frame
@@ -452,6 +485,7 @@ func run() -> void:
 	keypress(KEY_UP)
 	keypress(KEY_ENTER)
 	check(game.variants.intro,"Zurücksetzen aktiviert den Vorspann")
+	check(prefs.fps_keys==PackedInt32Array([KEY_F,KEY_F10]) and game.hud.fps_key==KEY_F,"FPS-Tasten zurückgesetzt")
 	check(race.laps==3,"Drei Runden im unveränderten Projekt")
 	check(prefs.values.volume==10 and prefs.values.music_volume==5 and prefs.values.resolution==0 and race.obstacles and race.skill==0 and race.unlock>=2,"Standardwerte und Fortschritt")
 	check(race.config.has_section("1-0-0"),"Geister separat")
