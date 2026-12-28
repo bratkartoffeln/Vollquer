@@ -5,7 +5,6 @@ uniform sampler2D hd_road : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D hd_cars : source_color, filter_linear_mipmap, repeat_enable;
 uniform int hd_course = -1;
 instance uniform bool tyre = false;
-varying vec3 wheel_local;
 
 vec3 grain(vec3 rgb, vec2 cell, int kind, float strength, float lod) {
 	vec2 slot = vec2(float(kind%3),float(kind/3));

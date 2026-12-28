@@ -26,6 +26,12 @@ var paints: Array[Material] = []
 # Per view. Never edit the materials shared by the imported car scenes.
 var lighting: ShaderMaterial
 var car_atlas: Texture2D
+# Per fleet, independent of the current level material. Keep meshes[] as
+# the authoritative source for handling, bounds, tyre contacts and ghosts.
+const Wheels = preload("eigen_wheels.gd")
+const Body = preload("eigen_body.gd")
+var detailed := {}
+var rear_pairs := {}
 var sounds: Array[AudioStreamWAV] = []
 var engine_curves: Array[PackedByteArray] = []
 
@@ -446,11 +452,50 @@ func _paint(part: MeshInstance3D, source: Material) -> void:
 	part.set_instance_shader_parameter("paint_colour",stock.albedo_color)
 	part.set_instance_shader_parameter("paint_texture",stock.albedo_texture!=null)
 
+func _rear_pair(i: int) -> Array:
+	if not rear_pairs.has(i):
+		var pair := []
+		for part in _tandem_parts(i):
+			var box := AABB(part.vertices[0],Vector3.ZERO)
+			for v in part.vertices:
+				box = box.expand(v)
+			pair.append({mesh=Wheels.build(box,8,-1 if i==43 else 1),axle=part.axle})
+		rear_pairs[i] = pair
+	return rear_pairs[i]
+
+func visual_mesh(i: int) -> ArrayMesh:
+	if not lighting:
+		return meshes[i]
+	if detailed.has(i):
+		return detailed[i]
+	if i%5==0:
+		var hubs := PackedVector4Array()
+		for j in range(i+1,i+5):
+			var mount_point := visual_mount(j)-visual_mount(i)
+			if j in [43,44]:
+				for part in _rear_pair(j):
+					var centre := mount_point+Vector3.BACK*float(part.axle)
+					hubs.append(Vector4(centre.x,centre.y,centre.z,-meshes[j].get_aabb().position.y))
+			else:
+				hubs.append(Vector4(mount_point.x,mount_point.y,mount_point.z,-meshes[j].get_aabb().position.y))
+		detailed[i] = Body.build(meshes[i],i/5,hubs)
+	elif i in [43,44]:
+		# Rivals and showroom use a single rigid wheel group per side.
+		var group := ArrayMesh.new()
+		for part in _rear_pair(i):
+			var arrays: Array = part.mesh.surface_get_arrays(0)
+			arrays[Mesh.ARRAY_VERTEX] = Transform3D(Basis.IDENTITY,Vector3.BACK*part.axle)*arrays[Mesh.ARRAY_VERTEX]
+			group.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+		detailed[i] = group
+	else:
+		detailed[i] = Wheels.build(meshes[i].get_aabb(),i/5,-1 if i%5 in [1,3] else 1)
+	return detailed[i]
+
 func tandem(i: int) -> Node3D:
 	var pivot := Node3D.new()
-	for part in _tandem_parts(i):
+	for part in (_rear_pair(i) if lighting else _tandem_parts(i)):
 		var tyre := MeshInstance3D.new()
-		tyre.mesh = _mesh(part.vertices,part.uv)
+		tyre.mesh = part.mesh if lighting else _mesh(part.vertices,part.uv)
 		_paint(tyre,material if paints.is_empty() else paints[i])
 		if lighting:
 			tyre.set_instance_shader_parameter("tyre",true)
@@ -498,9 +543,9 @@ func _wheel_tops(base: int, heights: Vector2) -> PackedVector4Array:
 					tops.append(sample)
 	return tops
 
-func part(i: int) -> MeshInstance3D:
+func part(i: int, ghost := false) -> MeshInstance3D:
 	var mesh := MeshInstance3D.new()
-	mesh.mesh = meshes[i]
+	mesh.mesh = meshes[i] if ghost else visual_mesh(i)
 	if i%5==0:
 		preload("nitro.gd").attach(mesh,i/5)
 		if physical and ARCH_HEIGHTS.has(i/5):

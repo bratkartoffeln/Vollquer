@@ -11,6 +11,7 @@ instance uniform bool paint_texture = false;
 instance uniform vec4 paint_colour : source_color = vec4(1.0);
 uniform bool mipmaps = false;
 #include "hd.gdshaderinc"
+#include "eigen_finish.gdshaderinc"
 // The hovercraft's solid faces (21) use palette index zero as black.
 // The fan and its supports (23) still use the separate shade pass.
 instance uniform bool opaque_skirt = false;
@@ -48,13 +49,17 @@ uniform bool overview;
 uniform bool cutaway = false;
 varying vec3 world;
 varying flat float side;
-// The imported shells have no reliable vertex normals. Use the visible
-// side of each painted triangle and keep a little diffuse fill on edges.
+// Fragment-local mirror direction and specular strength for the same
+// world-space sources that illuminate the road, including moving lamps.
+varying vec4 specular_ray;
 float incidence(vec3 normal, vec3 from_light) {
 	if (!vehicle) {
 		return 1.0;
 	}
-	return 0.30+0.70*max(0.0,dot(normal,-from_light)/max(length(from_light),0.001));
+	vec3 light_dir = -from_light/max(length(from_light),0.001);
+	float cosine = max(0.0,dot(normal,light_dir));
+	float reflected = max(0.0,dot(specular_ray.xyz,light_dir));
+	return 0.30+cosine*(0.70+specular_ray.w*pow(reflected,36.0));
 }
 
 #include "lava.gdshaderinc"
@@ -95,10 +100,6 @@ vec3 wind_offset(vec3 p, vec4 weights) {
 }
 
 void vertex() {
-	wheel_local = vec3(0.0);
-	if (tyre && hd_course>=0) {
-		wheel_local = (inverse(MODEL_MATRIX)*vec4(VERTEX,1.0)).xyz;
-	}
 	if (gold_rush && !vehicle && !overview) {
 		VERTEX = lift_vertex(VERTEX,UV);
 	}
@@ -169,22 +170,14 @@ void fragment() {
 	vec4 texel;
 	if (vehicle) {
 		texel = vec4(paint_colour.rgb,1.0);
-		if (paint_texture) {
+		if (paint_texture && !tyre && UV2.x<1.5) {
 			if (hd_course>=0) {
 				vec2 pixel = UV*vec2(textureSize(hd_cars,0));
 				float detail_lod = log2(max(1.0,max(length(dFdx(pixel)),length(dFdy(pixel)))));
 				vec3 coat = textureLod(hd_cars,UV,clamp(detail_lod-0.8,0.0,3.0)).rgb;
 				vec3 soft = textureLod(hd_cars,UV,clamp(detail_lod+1.0,2.0,4.0)).rgb;
 				coat = clamp(coat+0.38*(coat-soft),0.0,1.0);
-				if (tyre) {
-					// Tread faces often have a single black UV. Wrap in wheel space.
-					vec2 tread = vec2(wheel_local.x,atan(wheel_local.y,wheel_local.z)*0.63662);
-					vec2 span = fwidth(wheel_local.yz);
-					float rubber_lod = log2(max(1.0,192.0*length(span)));
-					coat = grain(max(coat,vec3(0.065)),fract(tread),7,1.85,rubber_lod);
-				} else {
-					coat = grain(coat,fract(UV*vec2(16.0,8.0)),6,0.55,detail_lod);
-				}
+				coat = grain(coat,fract(UV*vec2(16.0,8.0)),6,0.55,detail_lod);
 				texel.rgb *= coat;
 			} else {
 				texel.rgb *= texture(car_atlas,UV).rgb;
@@ -228,10 +221,19 @@ void fragment() {
 		texel.rgb = tokyo_day(texel.rgb,normal);
 	}
 	vec3 face = vec3(0.0);
+	specular_ray = vec4(0.0);
 	if (vehicle) {
-		face = normalize(cross(dFdx(world),dFdy(world)));
-		if (dot(face,CAMERA_POSITION_WORLD-world)<0.0) {
-			face = -face;
+		vec3 eye = normalize(CAMERA_POSITION_WORLD-world);
+		bool detailed = tyre || UV2.x>0.5 || !paint_texture;
+		face = detailed ? normalize(mat3(INV_VIEW_MATRIX)*NORMAL) : normalize(cross(dFdx(world),dFdy(world)));
+		if (dot(face,eye)<0.0) { face = -face; }
+		if (detailed) {
+			// Untextured metal parts are Smoke's exhaust stacks.
+			vec2 surface = paint_texture ? UV2 : vec2(2.0,0.0);
+			vec4 ink = paint_texture ? COLOR : vec4(texel.rgb,texel.r<0.15 ? 0.25 : 0.5);
+			float gloss = tyre || surface.x>1.5 ? (ink.a>0.375 && ink.a<0.875 ? 1.8 : 0.045) : 0.92;
+			specular_ray = vec4(reflect(-eye,face),gloss);
+			texel.rgb = vehicle_finish(texel.rgb,UV,surface,ink,face,eye,tyre,night);
 		}
 	}
 	vec3 unlit = texel.rgb;
@@ -342,7 +344,7 @@ void fragment() {
 						: 1.0-smoothstep(1.0,2.4+ahead*0.19,abs(local.y+0.55));
 				float beam = cone*height*smoothstep(-0.15,0.4,ahead)*(1.0-smoothstep(3.0,19.0,ahead));
 				// Keep road markings legible when cones overlap on the grid.
-				illumination += (1.0-illumination)*beam*incidence(face,delta);
+				illumination += (1.0-illumination)*beam*min(1.0,incidence(face,delta));
 			}
 			vec3 lit = vec3(1.0,0.955,0.84) * (road*0.74+0.32);
 			texel.rgb = mix(ambient,max(ambient,lit),illumination);
