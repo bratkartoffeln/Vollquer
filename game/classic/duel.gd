@@ -224,6 +224,9 @@ func _process(dt: float) -> void:
 		var slot := j+field.first_cpu
 		camera.vehicle(rivals[j],field.display_position(slot,fraction),players[1].level,
 				field.display_motor(slot),fraction,field.display_lift(slot,fraction),dt)
+	var second := players[1]
+	if second.day_shadows and second.race.field and second.race.field.duel_field:
+		second._ground_effects(second.car.get_global_transform_interpolated(),fraction,others[1],rivals)
 
 func _physics_process(dt: float) -> void:
 	if players.size()!=2 or paused:
