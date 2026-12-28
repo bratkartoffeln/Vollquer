@@ -6,6 +6,8 @@ var island: IslandLights
 const STREET := 10
 const SIGNAL := 11
 const MINE := 12
+const CAMPFIRE := 13
+var campfires := PackedVector3Array()
 var houses: TownWindows
 var trucks: Array[Level.Moving] = []
 var lanterns := PackedVector3Array()
@@ -28,6 +30,19 @@ func setup(level: Level, index: int) -> void:
 			continue
 		var tile := Vector2i(uv[i]*houses.atlas_size/64)
 		var id := tile.x+tile.y*16
+		if index==3 and id in [82,125]:
+			# Each painted fire bed spans two triangles. Their shared
+			# diagonal passes through the embers, even on sloped ground.
+			for j in 3:
+				var a := i+j
+				var b := i+(j+1)%3
+				var span := (uv[a]-uv[b]).abs()*houses.atlas_size
+				if span.x<50 or span.y<50:
+					continue
+				var center := terrain.transform*((points[a]+points[b])*0.5)
+				if not campfires.has(center) and campfires.size()<4:
+					houses.radial(center+Vector3.UP*0.38,CAMPFIRE+campfires.size())
+					campfires.append(center)
 		if index==2 and id in [138,170]:
 			var vertices := globes if id==138 else posts
 			for j in 3:
@@ -95,6 +110,12 @@ func project(level: Level, view: Transform3D, fronts: PackedVector4Array,
 		lamps: PackedVector4Array, axes: PackedVector4Array) -> void:
 	if island:
 		island.project(view,level.clock)
+	if not campfires.is_empty():
+		var power := Vector4.ZERO
+		for i in campfires.size():
+			var t := level.clock+2.37*i
+			power[i] = 0.88+0.12*sin(3.1*t)+0.07*sin(8.7*t)+0.035*sin(17.3*t)
+		level.paint.set_shader_parameter("campfire_power",power)
 	if houses.course!=1:
 		return
 	used = 0
