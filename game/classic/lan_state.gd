@@ -3,6 +3,7 @@ extends RefCounted
 ## Double precision keeps the hundredths digit at the finish identical.
 const Race = preload("../tracks/competition.gd")
 const Drive = preload("../tracks/drive.gd")
+const Wheels = preload("../tracks/eigen_wheels.gd")
 enum {TICK, CLOCK, RESULTS, AGE, START, FOCUS, WINNER, BOLT, BX, BY, BZ, ORDER, TIMES=17, HEADER=23}
 enum {STATE, TIME, LAP_START, FINISH, COUNTDOWN, LIGHT, SIGN, GEAR, LOAD, DIAL, ENERGY,
 	LAUNCHES, CRASHES, WATER, SQUASHES, REAR, SKID, AIR, YAW, PITCH, SPIN, SLOT, RETURN_TIME,
@@ -96,14 +97,21 @@ static func encode(game, tick: int) -> PackedByteArray:
 			flat = car.flattened()
 			turbo = car.systems.boosting
 			steer = car.wheels[0].rotation.y
-			wheel = car.rims[0].rotation.x
+			# Eigen computes each wheel locally. Never send a rolled front
+			# wheel as the pivot angle for both of Smoke's rear axles.
+			wheel = 0.0 if Wheels.Roll.of(node) else car.rims[0].rotation.x
 		else:
 			node = field.cars[i]
 			velocity = field.bodies[i].velocity
 			flat = field.effects[i].flat>0
 			turbo = field.effects[i].turbo
-			steer = node.get_child(1).rotation.y
-			wheel = node.get_child(1).rotation.x
+			if Wheels.Roll.of(node):
+				var turn: Basis = node.get_child(1).get_meta("steering",Basis.IDENTITY)
+				steer = turn.get_euler().y
+				wheel = 0.0
+			else:
+				steer = node.get_child(1).rotation.y
+				wheel = node.get_child(1).rotation.x
 		var sliding := game.players[i].snow!=null if i<2 else field.effects[i].snow!=null
 		var visibility := SLIDING if node.visible and sliding else int(node.visible)
 		var p := node.position
@@ -252,6 +260,9 @@ func present(game, dt: float) -> void:
 		var velocity := Vector3(frame[j+VX],frame[j+VY],frame[j+VZ])
 		var flat := bool(frame[j+FLAT])
 		var turbo := bool(frame[j+TURBO])
+		var rolling := Wheels.Roll.of(node)
+		if rolling and snap:
+			rolling.reset()
 		if i<2:
 			var driver: Drive = game.players[i]
 			var car := driver.car
@@ -262,8 +273,13 @@ func present(game, dt: float) -> void:
 			driver.last_contact = to-Vector3.UP*car.height
 			for w in 4:
 				car.wheels[w].rotation.y = frame[j+STEER] if w<2 else 0.0
-				car.rims[w].rotation.x = frame[j+WHEEL]
+				if not rolling:
+					car.rims[w].rotation.x = frame[j+WHEEL]
 			driver._flat_model()
+			if rolling:
+				# Guest physics is disabled. Drive the artwork from the
+				# interpolated positions, at the same rate as the snapshots.
+				driver._model_pose(Transform3D.IDENTITY)
 		else:
 			field.bodies[i].velocity = velocity
 			field.effects[i].flat = 1.0 if flat else 0.0
@@ -272,5 +288,9 @@ func present(game, dt: float) -> void:
 				game.players[0].trails.explosions.impact(node.position,false)
 			Drive.Squash.model(node,flat)
 			for w in 4:
-				node.get_child(w+1).rotation = Vector3(frame[j+WHEEL],frame[j+STEER] if w<2 else 0.0,0)
+				var steer := frame[j+STEER] if w<2 else 0.0
+				if rolling:
+					node.get_child(w+1).set_meta("steering",Basis(Vector3.UP,steer))
+				else:
+					node.get_child(w+1).rotation = Vector3(frame[j+WHEEL],steer,0)
 		node.visible = bool(frame[j+VISIBLE])

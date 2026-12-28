@@ -1,6 +1,6 @@
 extends RefCounted
-## Render-only wheels. The imported tyre still defines suspension, track
-## width and ground contact. One surface carries all four shader finishes.
+## Render-only wheels. Imported axles still define the physics probes.
+## One surface carries all four shader finishes.
 const SEGMENTS := 32
 const RUBBER := Color(0.135,0.143,0.157,1)
 const SHOULDER := Color(0.18,0.19,0.205,1)
@@ -12,6 +12,56 @@ const RECESS := Color(0.07,0.08,0.105,0.25)
 const SPOKES := [6,5,8,7,5,8,6,5,10,6,5]
 const RIM := [0.61,0.74,0.58,0.69,0.60,0.60,0.49,0.56,0.63,0.64,0.73]
 const EMBLEM := ["cf2924","f7ce22","cb231c","284982","bd2b23","ffb419","ca3024","d6c6a9","d5d9de","9f1521","f14917"]
+
+# One accumulator per displayed car. Measure the signed distance before
+# camera height correction, so suspension travel cannot turn a stopped tyre.
+class Roll:
+	var previous := Vector3.INF
+	var right := Vector3.RIGHT
+	var motion := Vector3.ZERO
+	var yaw := 0.0
+	var angles: Dictionary[MeshInstance3D,float] = {}
+
+	static func of(node: Node3D) -> Roll:
+		return node.get_meta("wheel_roll") if node.has_meta("wheel_roll") else null
+
+	func reset() -> void:
+		previous = Vector3.INF
+
+	func sample(at: Vector3, axes: Basis, visible: bool) -> void:
+		motion = Vector3.ZERO
+		yaw = 0.0
+		var side := axes.x.slide(Vector3.UP).normalized()
+		if not visible or side.is_zero_approx():
+			reset()
+			return
+		# Don't roll across the map on a reset or a network correction.
+		if previous.is_finite() and previous.distance_squared_to(at)<100.0:
+			var delta := at-previous
+			var mid := (right+side).normalized()
+			motion = Vector3(delta.dot(mid),0,delta.dot(mid.cross(Vector3.UP)))
+			yaw = right.signed_angle_to(side,Vector3.UP)
+		previous = at
+		right = side
+
+	# Apply after the steering and suspension pose has been rebuilt.
+	# The outside tyre travels farther on a bend. Positive local Z is
+	# reverse, so forward travel produces a negative local X rotation.
+	func apply(rim: Node3D, hub: Vector3, steering: Basis, locked := false) -> void:
+		var path := motion+Vector3(hub.z,0,-hub.x)*yaw
+		var distance := 0.0 if locked else path.dot(steering.z)
+		if rim is MeshInstance3D:
+			rim.basis *= _rotation(rim,distance)
+		else:
+			# Smoke's tandem must turn around two stationary axle centres.
+			for tyre: MeshInstance3D in rim.get_children():
+				tyre.basis = _rotation(tyre,distance)
+
+	func _rotation(tyre: MeshInstance3D, distance: float) -> Basis:
+		var radius := -tyre.mesh.get_aabb().position.y
+		var angle := wrapf(angles.get(tyre,0.0)+distance/radius,-PI,PI)
+		angles[tyre] = angle
+		return Basis(Vector3.RIGHT,angle)
 
 var points := PackedVector3Array()
 var normals := PackedVector3Array()
@@ -80,6 +130,18 @@ func _spoke(turn: float, rim: float, wide: bool, finish: Color) -> void:
 	_face(a,d,d+depth,a+depth,STEEL)
 	_face(c,b,b+depth,c+depth,STEEL)
 
+# Vent slots on the pressed steel ring make the wheel's motion visible
+# even though the reflection in the round hubcap stays world-aligned.
+func _vents(rim: float) -> void:
+	for i in 10:
+		var turn := TAU*i/10
+		var radial := Vector3(0,cos(turn),sin(turn))
+		var tangent := Vector3.RIGHT.cross(radial)
+		var centre := Vector3.RIGHT*width*0.805+radial*rim*0.792
+		var long := tangent*rim*0.105
+		var short := radial*rim*0.055
+		_face(centre-long-short,centre+long-short,centre+long+short,centre-long+short,RECESS)
+
 func _build(model: int) -> ArrayMesh:
 	var rim: float = RIM[model]
 	var heavy := model in [2,5,6,8]
@@ -118,6 +180,7 @@ func _build(model: int) -> ArrayMesh:
 		_ring(0.93,rim*0.56,31,CHROME)
 		_ring(0.98,rim*0.35,15,CHROME)
 		_ring(1,0,0,CHROME)
+		_vents(radius*rim)
 	else:
 		_ring(0.78,rim*0.87,-74,STEEL)
 		_ring(0.72,rim*0.80,0,RECESS)

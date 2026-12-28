@@ -283,20 +283,25 @@ func release_grid(car: Car, skill: int) -> void:
 
 static func vehicle(fleet: Fleet, slot: int, ghost := false) -> Node3D:
 	var node := Node3D.new()
+	var rolling := fleet.lighting!=null and not ghost
+	if rolling:
+		node.set_meta("wheel_roll",Fleet.Wheels.Roll.new())
 	node.set_meta("tread_points",fleet.tread_points(slot))
-	node.set_meta("hub_height",Fleet.HUB_HEIGHT+fleet.visual_lift(slot*5) if fleet.physical else fleet.spec(slot).radius)
+	var lift := fleet.visual_lift(slot*5,ghost)
+	node.set_meta("hub_height",Fleet.HUB_HEIGHT+lift if fleet.physical else fleet.spec(slot).radius)
 	for j in 5:
-		var part := fleet.part(slot*5+j,ghost)
-		part.position = fleet.visual_mount(slot*5+j)
+		var index := slot*5+j
+		var part: Node3D = fleet.tandem(index) if rolling and index in [43,44] else fleet.part(index,ghost)
+		part.position = fleet.visual_mount(index,ghost)
 		if j==0:
-			part.set_meta("flat_base",fleet.mount(slot*5)+Vector3.UP*fleet.visual_lift(slot*5))
+			part.set_meta("flat_base",fleet.mount(slot*5)+Vector3.UP*lift)
 		if j>0:
 			part.set_meta("tread",fleet.tread(slot*5+j))
 		part.set_meta("mount",part.position)
 		part.set_meta("base_mount",part.position)
 		part.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		if ghost:
-			part.transparency = 0.58
+			(part as MeshInstance3D).transparency = 0.58
 		node.add_child(part)
 	return node
 

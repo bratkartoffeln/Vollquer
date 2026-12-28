@@ -2,6 +2,7 @@ extends "../drive/chase.gd"
 ## The imported courses use a 36 Hz chase camera with a moving pivot.
 const Handling = preload("handling.gd")
 const Level = preload("level.gd")
+const Wheels = preload("eigen_wheels.gd")
 const UNIT := 0.045
 const MAP_Y := 0.021
 const LIFTOFF := preload("flight.gd").CLEARANCE
@@ -462,13 +463,18 @@ func vehicle(node: Node3D, center := Vector3.INF, level: Level = null,
 		motor: Handling = null, fraction := 1.0, lift := 0.0, dt := 0.0) -> void:
 	if not is_instance_valid(node):
 		return
+	var roll := Wheels.Roll.of(node)
 	if not node.visible:
+		if roll:
+			roll.reset()
 		if node.has_meta("suspension"):
 			node.remove_meta("suspension")
 		return
 	var pose := node.get_global_transform_interpolated()
 	if not center.is_finite():
 		center = pose.origin
+	if roll:
+		roll.sample(center,pose.basis,true)
 	var delta := pose.basis.inverse()*(terrain*center-pose.origin)
 	var adjustment := Transform3D.IDENTITY
 	var treads: PackedVector3Array = node.get_meta("tread_points",PackedVector3Array())
@@ -487,6 +493,8 @@ func vehicle(node: Node3D, center := Vector3.INF, level: Level = null,
 			var steering: Basis = part.get_meta("steering",Basis.IDENTITY)
 			var shape := preload("squash.gd").SCALE if part.scale.y<0.5 else Vector3.ONE
 			part.basis = adjustment.basis*steering*Basis.from_scale(shape)
+			if roll and part!=shell:
+				roll.apply(part,mount,steering)
 			if part==shell and shape==Vector3.ONE and terrain.basis.y.y>1:
 				part.position += adjustment.basis*tilt.origin
 				part.basis *= tilt.basis
