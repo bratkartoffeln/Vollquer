@@ -55,7 +55,7 @@ Markiere in **Eigen** eine Strecke und wechsle mit **← / →**, dem Steuerkreu
 
 Alle elf Fahrzeuge haben rote Rückleuchten. Beim Bremsen oder mit der Handbremse leuchten sie heller. Im Rückwärtsgang schalten sich weiße Leuchten hinzu. Beim Polizeiwagen wechselt der Lichtschein auf der Strecke mit den roten und blauen Blinkphasen auf dem Dach. Bei Nacht schalten sich die Frontscheinwerfer ein. Die Rückleuchten werfen auch ohne Bremsen einen schwächeren roten Lichtschein auf die Straße. Classic verwendet weiterhin die ursprüngliche Darstellung.
 
-Bei Nacht bleiben die Fahrzeuglichter auch beim Springen, beim Salto und im Plattmodus an. In Kanada strahlen die Blinkhütchen gelborange und die Warnzeichen am Bahnübergang rot. Zug und Traktor beleuchten die Strecke vorne weiß und hinten rot.
+Bei Nacht bleiben die Fahrzeuglichter auch beim Springen, beim Salto und im Plattmodus an. In der Luft folgen die Scheinwerfer der Neigung des Wagens. Der rote und weiße Lichtschein am Boden wird mit zunehmender Höhe schwächer. In Kanada strahlen die Blinkhütchen gelborange und die Warnzeichen am Bahnübergang rot. Zug und Traktor beleuchten die Strecke vorne weiß und hinten rot.
 
 Im Eigenmodus entfällt nachts auf allen Strecken der feste Schatten direkt unter den Fahrzeugen. In Kanada fällt nachts warmes Licht aus den Häusern. Die Fenstersprossen zeichnen sich im Lichtschein ab. Fährst du durch den Lichtkegel, wirft dein Wagen einen weichen Schatten. Die Beleuchtung folgt auch der gespiegelten Strecke.
 

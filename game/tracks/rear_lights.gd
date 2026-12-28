@@ -1,6 +1,7 @@
 extends RefCounted
 const TownLights = preload("town_lights.gd")
 const Level = preload("level.gd")
+const Flight = preload("flight.gd")
 const CanadaLights = preload("canada_lights.gd")
 const Trails = preload("trails.gd")
 ## Eigen only. Lens centres and half sizes in shell space, measured at
@@ -62,7 +63,16 @@ func rival(field, i: int) -> int:
 		return int(effect.driver.locked)*BRAKE | int(effect.driver.reverse_gear)*REVERSE
 	return int(effect.braking)*BRAKE
 
-func show_on(shell: MeshInstance3D, model: int, state: int, stunt := false) -> void:
+# The front probes cross the edge before the last driven tick. Include
+# short suspension hops and the rebound after a car has been flattened.
+static func uses_air_beams(flight: Flight, jump: int, spring: float) -> bool:
+	return jump>=0 or flight.somersault or spring>=0 or (flight.ramp>=0 and flight.shortened) or flight.ride_lift()>0.12
+
+func rival_airborne(field, i: int) -> bool:
+	var effect = field.effects[i]
+	return uses_air_beams(effect.flight,effect.flight.jump,effect.spring_time)
+
+func show_on(shell: MeshInstance3D, model: int, state: int, airborne := false) -> void:
 	if not shell or model<0 or model>=LENSES.size():
 		return
 	var pair := shell.get_node_or_null("RearLights") as Node3D
@@ -73,20 +83,18 @@ func show_on(shell: MeshInstance3D, model: int, state: int, stunt := false) -> v
 		return
 	if not pair:
 		pair = _attach(shell,model)
-	elif pair.visible and pair.get_meta("state")==state and pair.get_meta("night")==night and pair.get_meta("stunt")==stunt:
+	elif pair.visible and pair.get_meta("state")==state and pair.get_meta("night")==night and pair.get_meta("airborne")==airborne:
 		return
 	pair.show()
 	pair.set_meta("state",state)
-	pair.set_meta("stunt",stunt)
+	pair.set_meta("airborne",airborne)
 	pair.set_meta("night",night)
 	if night and pair.get_child_count()==4:
 		_headlights(shell,pair,model)
 	for i in range(4,mini(6,pair.get_child_count())):
 		pair.get_child(i).visible = night
-	if night and stunt and pair.get_child_count()==6:
-		_shafts(pair)
-	if pair.get_child_count()>6:
-		pair.get_child(6).visible = night and stunt
+	if not night and pair.get_child_count()>6:
+		pair.get_child(6).hide()
 	for i in 4:
 		var lamp := pair.get_child(i) as MeshInstance3D
 		lamp.visible = i<2 or bool(state&REVERSE)
@@ -182,8 +190,10 @@ func project(paint: ShaderMaterial, level: Level = null, view := Transform3D.IDE
 	var fronts := PackedVector4Array()
 	var backs := PackedVector4Array()
 	var rights := PackedVector4Array()
+	var reverse := PackedVector4Array()
 	backs.resize(8)
 	rights.resize(8)
+	reverse.resize(8)
 	var lenses := PackedVector2Array()
 	var beacons := PackedVector4Array()
 	var lamps := PackedVector4Array()
@@ -208,12 +218,27 @@ func project(paint: ShaderMaterial, level: Level = null, view := Transform3D.IDE
 		var a: Vector3 = pair.get_child(0).position
 		var b: Vector3 = pair.get_child(1).position
 		var mount := pose
-		if night and pair.get_meta("stunt"):
+		var airborne: bool = night and pair.get_meta("airborne")
+		if night and not airborne and level:
+			var ground := _ground_y(pose,level,view)
+			# LAN rivals can have a pose without a flight flag. Leave room
+			# for the starting grid's initial 25 or 35 map units of lift.
+			var rest: Vector3 = shell.get_meta("base_mount",Vector3.UP)
+			airborne = pose.origin.y-ground>rest.y+40*Level.SurfaceGrid.Y*view.basis.y.y
+			if not airborne:
+				pose = _road_pose(pose,ground)
+		if airborne:
 			var frame := pose.basis.orthonormalized()
 			backs[lamps.size()] = Vector4(frame.z.x,frame.z.y,frame.z.z,1)
 			rights[lamps.size()] = Vector4(frame.x.x,frame.x.y,frame.x.z,0)
-		elif night and level:
-			pose = _road_pose(pose,level,view)
+			var left: Vector3 = pair.get_child(2).position
+			var right: Vector3 = pair.get_child(3).position
+			var centre := pose*((left+right)*0.5)
+			reverse[lamps.size()] = Vector4(centre.x,centre.y,centre.z,absf(left.x-right.x)*0.5*pose.basis.x.length())
+			if pair.get_child_count()==6:
+				_shafts(pair)
+		if pair.get_child_count()>6:
+			pair.get_child(6).visible = airborne
 		var p := pose*((a+b)*0.5)
 		if night:
 			var left: Vector3 = pair.get_child(4).position
@@ -229,6 +254,7 @@ func project(paint: ShaderMaterial, level: Level = null, view := Transform3D.IDE
 		axes.append(Vector4(axis.x,axis.z,1.05 if state&BRAKE else tail,1.25 if state&REVERSE else 0.0))
 	paint.set_shader_parameter("stunt_back",backs)
 	paint.set_shader_parameter("stunt_right",rights)
+	paint.set_shader_parameter("reverse_lamps",reverse)
 	if night and trails and level:
 		var camera := level.get_viewport().get_camera_3d()
 		effects.project(paint,trails,view,camera.global_position if camera else Vector3.ZERO)
@@ -265,16 +291,18 @@ func project(paint: ShaderMaterial, level: Level = null, view := Transform3D.IDE
 		paint.set_shader_parameter("rear_axes",axes)
 		paint.set_shader_parameter("rear_intensity",1.0 if night else 0.24)
 
-# Keep the existing road pools on ordinary jumps and steep slopes.
-func _road_pose(pose: Transform3D, level: Level, view: Transform3D) -> Transform3D:
-	var tilted := pose.basis.y.normalized().y<0.85
-	var ground := INF
+func _ground_y(pose: Transform3D, level: Level, view: Transform3D) -> float:
 	if level.surface_grid:
 		var point := view.affine_inverse()*pose.origin
 		var hit := level.surface_grid.contact(point,level.reflected,true)
 		if hit.x>=0 and hit.x<40 and hit.y<=point.y+1:
-			ground = view.basis.y.y*hit.y+view.origin.y
-	if tilted or pose.origin.y-ground>1.45:
+			return view.basis.y.y*hit.y+view.origin.y
+		return -INF
+	return INF
+
+# Preserve the road profile for tall vehicles and steep supported slopes.
+func _road_pose(pose: Transform3D, ground: float) -> Transform3D:
+	if pose.basis.y.normalized().y<0.85 or pose.origin.y-ground>1.45:
 		var right := pose.basis.x.slide(Vector3.UP).normalized()
 		if right!=Vector3.ZERO:
 			pose.basis = Basis(right,Vector3.UP,right.cross(Vector3.UP)).scaled_local(pose.basis.get_scale())

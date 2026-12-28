@@ -593,7 +593,10 @@ func body(car: Car, i: int) -> void:
 	car.set_meta("tread_points",tread_points(i))
 	car.shell = part(n)
 	car.add_child(car.shell)
-	car.shell.position = visual_mount(n)-Vector3.UP*car.height
+	var mount := visual_mount(n)
+	if lighting:
+		car.shell.set_meta("base_mount",mount)
+	car.shell.position = mount-Vector3.UP*car.height
 	for j in 4:
 		var wheel := car.wheels[j]
 		var rim := tandem(n+j+1) if i == 8 and j >= 2 else part(n+j+1)
