@@ -49,9 +49,9 @@ func _init(index: int) -> void:
 			group([164],[Rect2i(9,17,14,20),Rect2i(39,17,14,20)])
 		5:
 			atlas_size.y = 1280
-			group([72,91,166,187],[Rect2i(7,10,24,34),Rect2i(33,10,24,34)])
+			# 72 and 104 are container tops on the freighter.
+			group([91,166,187],[Rect2i(7,10,24,34),Rect2i(33,10,24,34)])
 			group([73],[Rect2i(19,8,30,12),Rect2i(14,24,36,13)])
-			group([104],[Rect2i(8,10,48,18)])
 			group([117],[Rect2i(26,15,10,10)])
 			group([149],[Rect2i(8,4,45,19)])
 			group([158],[Rect2i(27,20,10,15)])
