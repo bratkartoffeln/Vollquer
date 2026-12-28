@@ -1,7 +1,7 @@
 // Negative on all ordinary meshes. Zero leaves only the frost on the panes.
 instance uniform float snow_cover = -1.0;
 
-vec3 winter_finish(vec3 paint, vec2 st, vec2 surface, vec4 ink, vec3 axis, inout float gloss) {
+vec3 winter_finish(vec3 paint, vec2 surface, vec4 ink, vec3 axis, float pane, inout float gloss) {
 	// Leave lights, rubber, bumpers and brightwork clear.
 	if (surface.x>4.5 || (surface.x<1.5 && surface.y>1.5 && axis.y<0.7)
 			|| (surface.x>1.5 && surface.x<2.5 && ink.a<0.875)) {
@@ -15,11 +15,10 @@ vec3 winter_finish(vec3 paint, vec2 st, vec2 surface, vec4 ink, vec3 axis, inout
 	float detail = 1.0-smoothstep(0.003,0.018,length(fwidth(p)));
 	float crystal = (textureLod(coat_grain,p.yzx*14.1,0.0).r-0.5)*detail;
 	float ridges = mix(drift,grain,0.28)+0.16*crystal;
-	float pane = coat_pane(st,surface);
 	if (pane<0.0) {
 		// Thin ice persists after the slipstream has lifted the loose snow.
 		float edge = 1.0-smoothstep(0.0,1.7+1.6*snow_cover,-pane);
-		float frost = smoothstep(0.52,0.84,ridges+edge*0.35+0.07*snow_cover);
+		float frost = smoothstep(0.52,0.84,ridges+edge*0.35+0.23*snow_cover);
 		gloss *= 1.0-0.64*frost;
 		return mix(paint,vec3(0.67,0.86,0.99)+0.13*grain,0.10+0.74*frost);
 	}

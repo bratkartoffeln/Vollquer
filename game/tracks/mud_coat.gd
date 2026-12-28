@@ -8,6 +8,11 @@ const Precipitation = preload("precipitation.gd")
 class Layer:
 	var amount := Vector2.ZERO
 	var previous := Vector3.INF
+	# The ash layer and the wipers use this same driver's road sample.
+	var distance := 0.0
+	var water := 0.0
+	var raining := false
+	var snowing := false
 	var treads: PackedVector3Array
 	var wheels: Array[MeshInstance3D] = []
 	var sides := PackedInt32Array()
@@ -65,6 +70,10 @@ func _per_metre(code: int, slot: int) -> float:
 
 func advance(shell: MeshInstance3D, point: Vector3, grounded: bool, dt: float) -> void:
 	var layer := layer_for(shell)
+	layer.distance = 0.0
+	layer.water = 0.0
+	layer.raining = false
+	layer.snowing = false
 	var previous := layer.previous
 	layer.previous = point if shell.is_visible_in_tree() else Vector3.INF
 	if dt<=0 or not layer.previous.is_finite() or not previous.is_finite():
@@ -74,6 +83,7 @@ func advance(shell: MeshInstance3D, point: Vector3, grounded: bool, dt: float) -
 	# Don't drag a trail across the map on respawn or network corrections.
 	if distance>100.0*dt+0.5:
 		return
+	layer.distance = distance
 	var grid := level.surface_grid
 	var change := Vector2.ZERO
 	if grounded and grid and distance>0.0001 and not layer.sides.is_empty():
@@ -82,14 +92,19 @@ func advance(shell: MeshInstance3D, point: Vector3, grounded: bool, dt: float) -
 			var at := point+axes*layer.treads[i]
 			var road := grid.contact(at,level.reflected,true)
 			if absf(road.y-at.y)<0.65:
-				change[layer.sides[i]] += _per_metre(int(road.x),int(road.z))
+				var rate := _per_metre(int(road.x),int(road.z))
+				change[layer.sides[i]] += rate
+				if rate<0:
+					layer.water += 1.0/layer.sides.size()
 		change *= distance*2.0/layer.sides.size()
 	# Weather belongs to this driver, even when the camera follows a rival.
-	if weather.course==0 and layer.amount!=Vector2.ZERO:
-		var rain := weather.continuous
-		if not rain and grid:
-			rain = Precipitation.active(0,int(grid.contact(point,level.reflected,true).z))
-		if rain:
+	if weather.course in [0,4]:
+		var inside := weather.continuous
+		if not inside and grid:
+			inside = Precipitation.active(weather.course,int(grid.contact(point,level.reflected,true).z))
+		layer.raining = inside and weather.course==0
+		layer.snowing = inside and weather.course==4
+		if layer.raining and layer.amount!=Vector2.ZERO:
 			for side in 2:
 				if change[side]<=0.0:
 					change[side] -= dt*0.075
@@ -98,4 +113,9 @@ func advance(shell: MeshInstance3D, point: Vector3, grounded: bool, dt: float) -
 func mirror(source: MeshInstance3D, copy: MeshInstance3D) -> void:
 	if source.has_meta(&"mud_coat"):
 		var original: Layer = source.get_meta(&"mud_coat")
-		layer_for(copy).apply(copy,original.amount)
+		var layer := layer_for(copy)
+		layer.distance = original.distance
+		layer.water = original.water
+		layer.raining = original.raining
+		layer.snowing = original.snowing
+		layer.apply(copy,original.amount)

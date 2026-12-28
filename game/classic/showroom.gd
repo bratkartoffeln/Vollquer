@@ -78,6 +78,8 @@ void fragment() {
 				wheel.position = fleet.visual_mount(base+axle)-fleet.visual_mount(base)
 				car.add_child(wheel)
 				wheel.set_instance_shader_parameter("tyre",true)
+			if car.mesh!=fleet.meshes[base]:
+				preload("../tracks/wipers.gd").attach(car,cars.size(),true)
 		if cars.size()==8:
 			add_exhaust(car)
 		cars.append(car)

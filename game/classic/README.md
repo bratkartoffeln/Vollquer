@@ -20,6 +20,10 @@ Auf **Österreich** und **Island** starten die Rennwagen in **Eigen** bei Tag un
 
 In **Eigen** sammelt sich bei Tag und Nacht Schlamm an Rädern und Karosserie. Die beiden Fahrzeugseiten verschmutzen getrennt, je nachdem, welche Räder durch den Matsch fahren. Probier dafür die Schlammwege in **Brasilien** oder die fünf Pfützen in **Kanada** aus. Regen wäscht den Belag langsam ab. Schneller geht es im kanadischen Bach, in der Furt der **Karibik** und unter den Wasserfällen in Brasilien. Nitro entfernt nur den lockeren Schnee.
 
+In **Eigen** bleibt feine graue Asche auf Lack, Scheiben und Rädern haften. Sie fällt im Umfeld der sechs Aschequellen in **Brasilien** und der vier am Krater auf **Island** nieder. Auf allen Strecken können auch die dunklen Wolken nach einer Explosion Asche hinterlassen. Regen und Wasserdurchfahrten waschen sie ab. Pfützen zählen weiterhin als Matsch.
+
+Bei Regen, Schneefall, Spritzwasser oder frischem Belag laufen die Scheibenwischer automatisch. Sie ziehen freie Bögen durch Matsch, Schnee und Asche. Der Belag bleibt an den Scheibenrändern und auf den Seitenscheiben sichtbar. Bus und Monster haben hinten zwei getrennte Wischfelder. Evac und Smoke haben nur vorn Scheibenwischer, da ihnen eine Heckscheibe fehlt.
+
 Auf allen sieben **Eigen**-Strecken folgen Straßenränder, Böschungen und Banden den abgerundeten Kurven. Die Fahrbahn und die Kollisionsflächen nutzen dieselben Zwischenpunkte. Startplätze, Abzweigungen und Sprungkanten bleiben an ihren bisherigen Positionen. Asphalt, Schotter und Schnee haben eine durchgehende Oberflächenstruktur. Die 3D-Ansicht nutzt mindestens vierfache Kantenglättung.
 
 In **Kanada** gibt es zusätzlich abgerundete Felsen, Tannen mit beweglichen Zweigen, Gräser, Getreide, gebundene Strohballen und mehr Details an Häusern und Schildern. Die Holzbrücken haben einzelne Bohlen und Beschläge. Im Bach und am Wasserfall bewegen sich Strömung und Schaum. Das Spiel erzeugt diese Details beim Laden aus den lokalen Streckendaten. **Classic** behält die ursprüngliche Geometrie und die ursprünglichen Beläge.

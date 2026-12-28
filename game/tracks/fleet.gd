@@ -30,6 +30,7 @@ var car_atlas: Texture2D
 # the authoritative source for handling, bounds, tyre contacts and ghosts.
 const Wheels = preload("eigen_wheels.gd")
 const Body = preload("eigen_body.gd")
+const Wipers = preload("wipers.gd")
 var detailed := {}
 var arch_hubs := {}
 var rear_pairs := {}
@@ -588,6 +589,8 @@ func part(i: int, ghost := false) -> MeshInstance3D:
 	if lighting and mesh.has_meta("stacks"):
 		for pipe: MeshInstance3D in mesh.get_children():
 			_paint(pipe,pipe.material_override)
+	if lighting and not ghost and i%5==0 and mesh.mesh!=meshes[i]:
+		Wipers.attach(mesh,i/5)
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mesh
 
