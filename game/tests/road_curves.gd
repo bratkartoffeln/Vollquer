@@ -4,6 +4,28 @@ const Level = preload("../tracks/level.gd")
 const Grid = preload("../tracks/surface_grid.gd")
 const Curves = preload("../tracks/road_curves.gd")
 
+func _forest(level: Level) -> Dictionary:
+	var crowns := {}
+	var roots := 0
+	var phases := {}
+	for stand in level.get_node("CanadaForest").get_children():
+		var data: Array = stand.mesh.surface_get_arrays(0)
+		var weights: PackedColorArray = data[Mesh.ARRAY_COLOR]
+		var tags: PackedVector2Array = data[Mesh.ARRAY_TEX_UV2]
+		var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+		var uv: PackedVector2Array = data[Mesh.ARRAY_TEX_UV]
+		for i in tags.size():
+			if tags[i].y>=0:
+				continue
+			if weights[i].a==0.0:
+				roots += 1
+			elif uv[i]==Vector2.RIGHT:
+				crowns[points[i]] = Vector2(tags[i].y,weights[i].a)
+				phases[tags[i].y] = true
+	check(roots==94*14,"Zwei feste Siebenerringe pro Stamm")
+	check(crowns.size()>=94*6 and phases.size()>90,"Bewegliche Astkränze mit individuellen Windphasen")
+	return crowns
+
 func _relief_layouts() -> void:
 	var relief := Curves.Relief.new()
 	for mask in 8:
@@ -97,6 +119,7 @@ func _rendered(level: Level, label: String) -> void:
 func run() -> void:
 	_relief_layouts()
 	var original := {}
+	var trees := {}
 	for mode: String in ["classic","eigen"]:
 		var cfg := ConfigFile.new()
 		cfg.set_value("start","variant",mode)
@@ -122,6 +145,11 @@ func run() -> void:
 				if not eigen:
 					original[id] = [level.road.size(),level.start_center(),level.lips,level.landings,g,g.strips.duplicate(),_panel_tags(level)]
 					continue
+				if i==0:
+					if mirror:
+						check(_forest(level)==trees,"Gleicher Wind im gespiegelten Wald bei Nacht")
+					else:
+						trees = _forest(level)
 				var base: Array = original[id]
 				check(not base[6].is_empty() and _panel_tags(level)==base[6],label+" Schildseiten und Schwarzmasken")
 				check(level.road.size()>base[0]*2,label+" zusätzliche Kurvensegmente")
