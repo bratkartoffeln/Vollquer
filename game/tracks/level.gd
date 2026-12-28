@@ -421,7 +421,7 @@ func show_footprint(at: Vector3, yaw: float, corners: PackedVector3Array, kmh: f
 	debug_footprint.transform = Transform3D(axes.scaled_local(Vector3(size.x,1,size.z)),at+axes*center)
 	debug_footprint.visible = true
 
-func setup_layers(index: int) -> void:
+func setup_layers(index: int, eigen := false) -> void:
 	var models: Array[MeshInstance3D] = []
 	for child in get_children():
 		if child is MeshInstance3D and child.material_override==paint:
@@ -443,7 +443,7 @@ func setup_layers(index: int) -> void:
 		return
 	for actor in actors:
 		models.append(actor.get_child(0) as MeshInstance3D if actor.get_child_count() else null)
-	shade = layers.apply(models,paint,reflected,index)
+	shade = layers.apply(models,paint,reflected,index,eigen)
 	if not shade:
 		push_warning("Schattierung passt nicht zur Streckengeometrie")
 		return

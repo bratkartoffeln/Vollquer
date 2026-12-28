@@ -6,7 +6,7 @@ uniform vec4 rock_mouths[2];
 
 // Move the original bucket, load and hanger as one unit before projecting
 // terrain height. The pylons use the same metal tile as the hangers.
-vec3 lift_vertex(vec3 point, vec2 uv) {
+vec3 lift_vertex(vec3 point, vec2 uv, inout vec3 normal) {
 	float tile = floor(uv.y*16.0)*16.0+floor(uv.x*16.0);
 	if (tile==139.0 || tile==162.0 || tile==163.0) {
 		for (int i=0; i<4; i++) {
@@ -15,7 +15,9 @@ vec3 lift_vertex(vec3 point, vec2 uv) {
 				vec4 target = ore_targets[i];
 				float c = cos(target.w);
 				float s = sin(target.w);
-				p.xz = mat2(vec2(c,s),vec2(-s,c))*p.xz;
+				mat2 turn = mat2(vec2(c,s),vec2(-s,c));
+				p.xz = turn*p.xz;
+				normal.xz = turn*normal.xz;
 				return target.xyz+p;
 			}
 		}

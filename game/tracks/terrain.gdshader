@@ -15,6 +15,7 @@ uniform bool mipmaps = false;
 // The hovercraft's solid faces (21) use palette index zero as black.
 // The fan and its supports (23) still use the separate shade pass.
 instance uniform bool opaque_skirt = false;
+instance uniform vec2 wheel_travel = vec2(0.0);
 varying flat float solid_black;
 uniform bool affine = false;
 varying vec3 linear_uv;
@@ -53,7 +54,7 @@ varying flat float side;
 // world-space sources that illuminate the road, including moving lamps.
 varying vec4 specular_ray;
 float incidence(vec3 normal, vec3 from_light) {
-	if (!vehicle) {
+	if (!vehicle && specular_ray.w==0.0) {
 		return 1.0;
 	}
 	vec3 light_dir = -from_light/max(length(from_light),0.001);
@@ -100,8 +101,23 @@ vec3 wind_offset(vec3 p, vec4 weights) {
 }
 
 void vertex() {
+	bool traffic = UV2.x>3.5;
+	if (UV2.x>7.0) {
+		// Spoke coordinates are (height, forward) relative to the axle.
+		vec2 forward = vec2(cos(UV2.y),sin(UV2.y));
+		float roll = dot(wheel_travel,forward)/(UV2.x-7.0);
+		vec2 d = mat2(vec2(cos(roll),sin(roll)),vec2(-sin(roll),cos(roll)))*UV-UV;
+		VERTEX += mat3(MODEL_MATRIX)*vec3(forward.x*d.y,d.x*0.021/0.045,forward.y*d.y);
+		UV = vec2(0.0);
+	} else if (UV2.x>5.5) {
+		// Rotate in the local fan plane, before the craft's course pose.
+		float angle = wind_time*13.0;
+		vec2 d = mat2(vec2(cos(angle),sin(angle)),vec2(-sin(angle),cos(angle)))*UV-UV;
+		VERTEX += mat3(MODEL_MATRIX)*(normalize(vec3(1.0,0.0,-0.1))*d.x+vec3(0.0,d.y*0.021/0.045,0.0));
+		UV = vec2(0.0);
+	}
 	if (gold_rush && !vehicle && !overview) {
-		VERTEX = lift_vertex(VERTEX,UV);
+		VERTEX = lift_vertex(VERTEX,UV,NORMAL);
 	}
 	rock_position = vec3(0.0);
 	if (volcano && !vehicle && dot(MODEL_MATRIX[1].xyz,MODEL_MATRIX[1].xyz)>=2.0) {
@@ -110,15 +126,15 @@ void vertex() {
 	map_y = VERTEX.y;
 	if (!vehicle) {
 		VERTEX.y = projected_height(VERTEX.y, MODEL_MATRIX, elevation);
-		if (island_wind && !overview && COLOR.a<0.75) {
+		if (island_wind && !traffic && !overview && COLOR.a<0.75) {
 			VERTEX += wind_offset(VERTEX,COLOR);
 		}
 	}
 	world = VERTEX;
-	solid_black = UV2.x > 1.5 ? 1.0 : 0.0;
+	solid_black = (traffic ? UV2.y>15.5 : UV2.x>1.5) ? 1.0 : 0.0;
 	side = vehicle ? 1.0 : sign_side(UV2,CUSTOM0.x,CAMERA_POSITION_WORLD,
 			INV_VIEW_MATRIX[2].xyz,PROJECTION_MATRIX[3].w>0.5);
-	if (!vehicle && UV.x >= 0.0) {
+	if (!vehicle && UV2.x<4.5 && UV.x >= 0.0) {
 		UV = frame_uv(UV, textureSize(atlas, 0));
 	}
 	linear_uv = vec3(UV, 1.0) * (PROJECTION_MATRIX * VIEW_MATRIX * vec4(VERTEX, 1.0)).w;
@@ -141,15 +157,63 @@ vec3 tokyo_day(vec3 rgb, vec3 normal) {
 	return mix(surface,ink,sign_colour)*(0.78+0.29*sun);
 }
 
+// Traffic uses the level atlas for livery. Material selection is per
+// panel, never global by colour: the same atlas also paints the road.
+vec3 traffic_finish(vec3 base, vec2 st, int finish, vec3 n, vec3 eye) {
+	vec3 r = reflect(-eye,n);
+	vec3 sky = reflected_sky(r,night);
+	float rim = pow(1.0-clamp(dot(eye,n),0.0,1.0),4.0);
+	vec3 sun = normalize(vec3(-0.47,0.81,-0.35));
+	float diffuse = 0.69+0.12*n.y+0.27*max(0.0,dot(n,sun));
+	float shine = pow(max(0.0,dot(r,sun)),80.0);
+	if (finish==4) { return base*diffuse+vec3(0.036*rim); }
+	if (finish==3) { return base*(diffuse+0.44*sky)+0.12*sky*rim; }
+	if (finish==8) { return base*diffuse+vec3(1.0,0.73,0.21)*(sky*0.25+shine); }
+	float window = 0.0;
+	if (finish==2) {
+		// Blue glazing in red, yellow or brown frames.
+		window = smoothstep(0.014,0.085,base.b-base.r);
+	} else if (finish==5) {
+		window = 1.0;
+	} else if (finish==6) {
+		// Keep the red lower panel and narrow seals of the cable cabin.
+		vec2 local = fract(st*16.0);
+		window = step(0.06,local.y)*(1.0-smoothstep(0.49,0.52,local.y))*step(0.13,base.g);
+	} else if (finish==7) {
+		window = smoothstep(0.19,0.42,base.g-base.b)*smoothstep(0.31,0.56,base.g);
+	} else if (finish==9) {
+		window = 1.0-smoothstep(0.08,0.17,max(base.r,max(base.g,base.b)));
+	} else if (finish==10) {
+		// Axles replace the old wheel prints below the trailer.
+		if (fract(st.y*16.0)>0.735) { return vec3(0.049,0.054,0.069)*diffuse; }
+	} else if (finish==11) {
+		// The sky painted on the crane cab is inside this gasket.
+		vec2 local = fract(st*vec2(16.0,20.0));
+		window = step(0.16,local.x)*step(local.x,0.86)*step(0.036,local.y)*step(local.y,0.90);
+		if (local.y>0.67 && local.y<0.76 && base.r>base.b) { window = 0.0; }
+	} else if (finish==12) {
+		window = smoothstep(0.025,0.078,base.b-base.r)*(1.0-smoothstep(0.44,0.65,base.r));
+	} else if (finish==13) {
+		vec2 local = fract(st*16.0);
+		window = step(0.095,local.x)*step(local.x,0.866)*step(0.09,local.y)*step(local.y,0.44+0.12*(1.0-local.x));
+	}
+	vec3 body = base*diffuse+sky*(0.092+0.32*rim)+vec3(0.29*shine);
+	vec3 pane = vec3(0.019,0.047,0.08)+sky*vec3(0.40,0.53,0.66)*(0.86+0.47*rim)+vec3(0.38*shine);
+	if (finish==7 && night) { pane += vec3(0.73,0.43,0.11); }
+	return mix(body,pane,window);
+}
+
 void fragment() {
 	if (side < 0.0) {
 		discard;
 	}
+	bool traffic = UV2.x>3.5;
+	bool hardware = UV2.x>4.5;
 	bool water = !vehicle && UV.x < 0.0;
-	vec2 uv = affine ? linear_uv.xy / linear_uv.z : UV;
+	vec2 uv = affine && !traffic ? linear_uv.xy / linear_uv.z : UV;
 	// One double-sided cloth mesh. Mirror the print on the reverse
 	// face, treating the two adjacent finish tiles as a single banner.
-	if (island_wind && !vehicle && COLOR.a>0.25 && COLOR.a<0.75 && FRONT_FACING) {
+	if (island_wind && !vehicle && !traffic && COLOR.a>0.25 && COLOR.a<0.75 && FRONT_FACING) {
 		float tile = floor(UV.y*16.0)*16.0+floor(UV.x*16.0);
 		if (tile==185.0 || tile==186.0) {
 			uv.x = 20.0/16.0-uv.x;
@@ -168,7 +232,9 @@ void fragment() {
 		lod = clamp(floor(log2(max(1.0,span))+0.5), 0.0, 5.0);
 	}
 	vec4 texel;
-	if (vehicle) {
+	if (hardware) {
+		texel = vec4(COLOR.rgb,1.0);
+	} else if (vehicle) {
 		texel = vec4(paint_colour.rgb,1.0);
 		if (paint_texture && !tyre && UV2.x<1.5) {
 			if (hd_course>=0) {
@@ -199,7 +265,7 @@ void fragment() {
 			texel.rgb = clamp(texel.rgb+0.28*(texel.rgb-blurred)*(1.0-smoothstep(1.0,2.5,level)),0.0,1.0);
 			vec3 n = normalize(cross(dFdx(world),dFdy(world)));
 			bool actor = dot(MODEL_MATRIX[1].xyz,MODEL_MATRIX[1].xyz)>=2.0;
-			texel.rgb = scenery(texel.rgb,uv,water,actor,abs(n.y),detail_lod);
+			texel.rgb = scenery(texel.rgb,uv,water,actor || traffic,abs(n.y),detail_lod);
 		} else {
 			texel = textureLod(atlas,uv,lod);
 		}
@@ -216,13 +282,26 @@ void fragment() {
 		}
 		texel.rgb = vec3(0.0);
 	}
-	if (!vehicle && tokyo && !night) {
+	if (!vehicle && !traffic && tokyo && !night) {
 		vec3 normal = normalize(cross(dFdx(world),dFdy(world)));
 		texel.rgb = tokyo_day(texel.rgb,normal);
 	}
 	vec3 face = vec3(0.0);
 	specular_ray = vec4(0.0);
-	if (vehicle) {
+	if (traffic) {
+		vec3 eye = normalize(CAMERA_POSITION_WORLD-world);
+		face = mat3(INV_VIEW_MATRIX)*NORMAL;
+		if (dot(MODEL_MATRIX[1].xyz,MODEL_MATRIX[1].xyz)<2.0) {
+			face.y /= max(0.001,elevation.x);
+		}
+		face = normalize(face);
+		if (dot(face,eye)<0.0) { face = -face; }
+		int finish = int(round(mod(UV2.y,16.0)));
+		float gloss = hardware ? (COLOR.a<0.375 ? 0.045 : 1.65) : (finish==4 ? 0.045 : 0.95);
+		specular_ray = vec4(reflect(-eye,face),gloss);
+		texel.rgb = hardware ? vehicle_finish(texel.rgb,uv,vec2(2.0,0.0),COLOR,face,eye,false,night)
+				: traffic_finish(texel.rgb,uv,finish,face,eye);
+	} else if (vehicle) {
 		vec3 eye = normalize(CAMERA_POSITION_WORLD-world);
 		bool detailed = tyre || UV2.x>0.5 || !paint_texture;
 		face = detailed ? normalize(mat3(INV_VIEW_MATRIX)*NORMAL) : normalize(cross(dFdx(world),dFdy(world)));
@@ -296,7 +375,7 @@ void fragment() {
 				ambient = road*vec3(0.88,0.86,0.91)+vec3(0.035,0.046,0.074);
 			}
 			// Preserve the painted vehicle detail under moonlight.
-			if (vehicle) {
+			if (vehicle || traffic) {
 				ambient = road*(tokyo ? vec3(0.78,0.82,0.91) : vec3(0.57,0.64,0.76))+vec3(0.012,0.018,0.035);
 			}
 			if (lightning.w>0.0) {
@@ -364,9 +443,9 @@ void fragment() {
 				texel.rgb += star_light(world,road);
 			}
 			if (houses) {
-				bool moving = vehicle || dot(up,up)>=2.0;
+				bool moving = vehicle || hardware || dot(up,up)>=2.0;
 				texel.rgb += house_light(uv,world,road,moving,face)*(tokyo ? 0.36 : 1.0);
-				if (!vehicle && moving && (cabins[0].w>0.0 || cabins[1].w>0.0)) {
+				if (!vehicle && !hardware && moving && (cabins[0].w>0.0 || cabins[1].w>0.0)) {
 					texel.rgb += vec3(1.0,0.68,0.29)*texture(window_mask,uv).r;
 				}
 			}
@@ -436,7 +515,7 @@ void fragment() {
 			texel.rgb += light*incidence(face,delta)*sweep*rear_intensity*(0.45+0.55*texel.rgb);
 		}
 	}
-	if (vehicle) {
+	if (vehicle || traffic) {
 		// Dark tyres and body trim absorb more light than bright paint.
 		float reflectance = 0.55+0.45*max(unlit.r,max(unlit.g,unlit.b));
 		texel.rgb = unlit+reflectance*(texel.rgb-unlit);
