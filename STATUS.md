@@ -334,6 +334,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.176 · Aufprall auf der unteren Straße](reports/0.0.176/README.md) prüft die Vulkanfahrt mit dem Spielerwagen. Bei 120 Hz entfällt der Rücksprung von 31,3 cm mit Spielerwerten und 33,5 cm mit Gegnerwerten. Der Aufprall bleibt im 67. Originalschritt.
 
+[0.0.227 · Lagerfeuer](reports/0.0.227/README.md) ergänzt im Eigenmodus warmes, flackerndes Licht an den Feuerstellen der brasilianischen Nachtstrecke.
+
 [0.0.226 · Wasserfälle](reports/0.0.226/README.md) öffnet im Eigenmodus die Talseite der nassen Fahrbahn in Brasilien.
 
 [0.0.225 · FISH-Schild](reports/0.0.225/README.md) korrigiert die Seitenwahl am Dach der Karibik-Hütte in beiden Modi.

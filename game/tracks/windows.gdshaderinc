@@ -1,6 +1,7 @@
 // The scenery is unshaded. Attenuate only the light arriving from
 // this window, leaving headlights and the other windows independent.
 uniform vec2 signal_power;
+uniform vec4 campfire_power;
 uniform vec4 cabins[2];
 uniform bool houses = false;
 uniform sampler2D window_mask : filter_linear_mipmap, repeat_disable;
@@ -67,6 +68,21 @@ vec3 house_light(vec2 uv, vec3 point, vec3 surface, bool moving, vec3 face) {
 		vec3 source = vec3(lamp.x,lamp.y*elevation.x+elevation.y,lamp.z);
 		vec3 ray = point-source;
 		float r2 = dot(ray.xz,ray.xz);
+		if (lamp.w>=13.0) {
+			float power = campfire_power[int(lamp.w)-13];
+			float d = length(ray);
+			float fade = 1.0-smoothstep(0.0,9.0,d);
+			float visibility = window_visibility(source,ray,max(sqrt(r2),0.001),moving);
+			glow += vec3(1.0,0.35,0.06)*power*fade*visibility
+					*incidence(face,ray)*(0.29+0.62*surface);
+			// Preserve the dark logs; only the red coals emit light.
+			if (!moving && r2<9.0) {
+				float coal = smoothstep(0.04,0.27,surface.r-surface.g);
+				float heat = coal*power*(1.0-smoothstep(1.1,3.0,d));
+				glow += vec3(1.35,0.22+0.32*heat,0.055)*heat;
+			}
+			continue;
+		}
 		if (r2>=81.0 || ray.y>0.3 || ray.y< -13.0) {
 			continue;
 		}

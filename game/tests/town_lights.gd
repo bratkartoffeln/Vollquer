@@ -97,6 +97,21 @@ func inspect(game: Drive, index: int) -> void:
 	print(index," sources ",houses.lamps.size()," grid ",houses._grid().get_size())
 	check(not houses.lamps.is_empty(),"Lichtquellen")
 	check(game.level.paint.get_shader_parameter("houses")==true,"Fenster aktiv")
+	if index==3:
+		check(lights.campfires.size()==4,"Vier Feuerstellen")
+		var powers := []
+		for t in [0.0,0.33]:
+			game.level.clock = t
+			lights.project(game.level,Transform3D.IDENTITY,PackedVector4Array(),PackedVector4Array(),PackedVector4Array())
+			var power: Vector4 = game.level.paint.get_shader_parameter("campfire_power")
+			powers.append(power)
+			for i in lights.campfires.size():
+				var p := lights.campfires[i]
+				check(houses.lamps.has(Vector4(p.x,p.y+0.38,p.z,lights.CAMPFIRE+i)),"Licht am Glutbett")
+				check(power[i]>0.6 and power[i]<1.2,"Begrenztes Glimmen")
+		check(powers[0]!=powers[1],"Glut folgt der Spielzeit")
+	else:
+		check(lights.campfires.is_empty(),"Lagerfeuer nur in Brasilien")
 	if index==2:
 		inspect_island(game)
 	else:

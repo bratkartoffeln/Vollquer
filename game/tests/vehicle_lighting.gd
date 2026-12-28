@@ -82,19 +82,23 @@ func pictures() -> void:
 	paint.set_shader_parameter("cutaway",true)
 	paint.set_shader_parameter("driver",point)
 	var base := await capture_car("ambient")
-	for label in ["lantern","window","cabins","headlights","tail","brake","reverse","blue","signal","cone","explosion","nitro","recovery"]:
+	for label in ["lantern","window","campfire","cabins","headlights","tail","brake","reverse","blue","signal","cone","explosion","nitro","recovery"]:
 		var pos := Vector4(point.x,point.y+1,point.z,1)
 		var key := ""
 		var count := ""
 		var size := 0
 		match label:
-			"lantern","window","cabins":
+			"lantern","window","campfire","cabins":
 				paint.set_shader_parameter("houses",true)
 				if label!="lantern":
 					# Isolate one source in the same grid as the Austrian village.
 					var houses := game.austria_lights.houses
 					houses.lamps.clear()
 					houses.panes.clear()
+					if label=="campfire":
+						houses.lamps.append(Vector4(point.x+3,point.y+0.5,point.z,13))
+						houses.panes.append(Rect2())
+						paint.set_shader_parameter("campfire_power",Vector4.ONE)
 					if label=="window":
 						houses.lamps.append(Vector4(point.x+3,point.y+2.5,point.z,PI))
 						houses.panes.append(Rect2(27,293,11,16))
