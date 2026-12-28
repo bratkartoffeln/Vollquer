@@ -17,38 +17,56 @@ static func build() -> ImageTexture:
 	var svg := """
 	<defs>
 	<linearGradient id="chrome" x2="0.35" y2="1">
-	<stop stop-color="#f8ffff"/><stop offset=".35" stop-color="#4f5260"/><stop offset=".58" stop-color="#ffffff"/><stop offset=".85" stop-color="#8f8c83"/><stop offset="1" stop-color="#efe7dd"/>
+	<stop stop-color="#ffffff"/><stop offset=".14" stop-color="#b6cee1"/><stop offset=".29" stop-color="#384457"/>
+	<stop offset=".46" stop-color="#fff"/><stop offset=".52" stop-color="#eefaff"/><stop offset=".55" stop-color="#30303a"/>
+	<stop offset=".72" stop-color="#776755"/><stop offset=".91" stop-color="#fff9ef"/><stop offset="1" stop-color="#898b96"/>
 	</linearGradient>
+	<radialGradient id="hub" cx=".35" cy=".22" r=".76"><stop stop-color="#ffffff"/><stop offset=".4" stop-color="#acb6c8"/><stop offset=".65" stop-color="#656676"/><stop offset="1" stop-color="#232024"/></radialGradient>
+	<linearGradient id="shine" x2=".22" y2="1"><stop stop-color="#fff" stop-opacity=".85"/><stop offset=".55" stop-color="#e4faff" stop-opacity=".24"/><stop offset="1" stop-color="#cdf" stop-opacity="0"/></linearGradient>
+	<linearGradient id="tube"><stop stop-color="#070509"/><stop offset=".23" stop-color="#45505e"/><stop offset=".43" stop-color="#212330"/><stop offset="1" stop-color="#020203"/></linearGradient>
 	<linearGradient id="gold"><stop stop-color="#895000"/><stop offset=".2" stop-color="#ffd70c"/><stop offset=".4" stop-color="#fff197"/><stop offset=".55" stop-color="#ffce05"/><stop offset="1" stop-color="#b27400"/></linearGradient>
 	<radialGradient id="red" cx=".35" cy=".2" r=".75"><stop stop-color="#ff8f7a"/><stop offset=".4" stop-color="#f22713"/><stop offset="1" stop-color="#860500"/></radialGradient>
 	</defs>
 	<circle cx="66" cy="66" r="63" stroke="#120e0c" stroke-width="3" fill="url(#chrome)"/>
-	<circle cx="66" cy="66" r="58" fill="#060815"/>
-	<circle cx="66" cy="66" r="44" fill="#323638"/>
+	<circle cx="66" cy="66" r="59" stroke="#08080a" stroke-width="2" fill="#12151c"/>
+	<circle cx="66" cy="66" r="55" fill="#191f29"/>
 	"""
 	for i in 12:
-		var color := "#ea1511" if i>=9 else "#148ccc"
-		svg += '<path transform="rotate(%s 66 66)" d="M66 116A50 50 0 0 1 48.08 112.68" stroke="%s" fill="none" stroke-width="8"/>' % [i*22.5,color]
-		svg += '<path transform="rotate(%s 66 66)" d="M66 106V110" stroke="white" stroke-width="2"/>' % (i*22.5)
+		var color := "#ff2318" if i>=9 else "#148ccc"
+		svg += '<g transform="rotate(%s 66 66)">' % (i*22.5)
+		svg += '<path d="M66 122A56 56 0 0 1 45.6 118.1" stroke="%s" fill="none" stroke-width="6"/>' % color
+		svg += '<path d="M66 124A58 58 0 0 1 45 120" stroke="#ffffff" stroke-opacity=".48" fill="none"/>'
+		svg += '<path d="M63 117L63 107H69L69 117Z" fill="url(#chrome)" stroke="#050404" stroke-width="1.6"/>'
+		svg += '<path d="M65 115V108" stroke="#fff" fill="none" stroke-width="1.6"/></g>'
 	svg += """
-	<path d="M66 85H151V126H66Z" fill="url(#chrome)" stroke="#0a0703" stroke-width="3"/>
-	<rect x="73" y="90" width="70" height="30" rx="3" fill="#171006" stroke="#45351d"/>
-	<circle cx="16" cy="151" r="13" fill="url(#chrome)" stroke="#131111" stroke-width="2"/>
-	<rect x="168" y="2" width="40" height="107" rx="19" fill="#106ba0" stroke="#060407" stroke-width="3"/>
-	<rect x="173" y="6" width="30" height="99" rx="14" fill="#221d22" stroke="black" stroke-width="2"/>
+	<path d="M64 86H151V127H64Z" fill="#09080b" stroke="#09080b" stroke-width="3"/>
+	<rect x="66" y="85" width="85" height="41" rx="4" fill="url(#chrome)" stroke="#0a0703" stroke-width="2"/>
+	<path d="M68 124L74 118H141L149 124Z" fill="#fffdf3"/>
+	<path d="M68 87L74 93H141L149 87Z" fill="#79747b"/>
+	<rect x="73" y="90" width="70" height="30" rx="3" fill="#110d08" stroke="#21180e" stroke-width="2"/>
+	<path d="M75 92H141V96Q107 94 75 110Z" fill="url(#shine)" opacity=".42"/>
+	<circle cx="16" cy="151" r="13" fill="url(#hub)" stroke="#131111" stroke-width="2"/>
+	<ellipse cx="12" cy="145" rx="4.5" ry="3" fill="#fff"/>
+	<path d="M7 155Q13 166 24 157" stroke="#fff" stroke-opacity=".5" fill="none"/>
+	<rect x="168" y="2" width="40" height="107" rx="19" fill="url(#chrome)" stroke="#060407" stroke-width="3"/>
+	<rect x="171" y="5" width="34" height="101" rx="16" stroke="#0074bc" stroke-width="2" fill="#040708"/>
+	<rect x="173" y="6" width="30" height="99" rx="14" fill="url(#tube)" stroke="black" stroke-width="2"/>
+	<circle cx="179" cy="27" r="3" fill="white" opacity=".8"/>
 	<rect x="218" y="6" width="30" height="99" rx="14" fill="url(#gold)" stroke="#946800"/>
 	"""
 	for i in 9:
-		svg += '<path d="M219 %dh28" stroke="#180f07" stroke-width="2"/>' % (16+i*10)
+		svg += '<path d="M219 %dh28" stroke="#582f00" stroke-width="1.5"/>' % (16+i*10)
+	for x in [173,218]:
+		svg += '<g transform="translate(%d 6)"><rect x="4" y="10" width="3" height="77" rx="1.5" fill="#fff" opacity=".48"/><ellipse cx="11" cy="7" rx="5" ry="3" fill="#fff" opacity=".85"/><path d="M9 96Q24 99 27 82" stroke="#fff" stroke-opacity=".7" stroke-width="2" fill="none"/></g>' % x
 	for i in 2:
 		svg += '<g transform="translate(%d 134)">' % (60+i*48)
-		svg += '<circle cx="22" cy="22" r="20" fill="%s" stroke="#150804" stroke-width="3"/>' % ("url(#red)" if i else "#450904")
-		svg += '<path d="M26 3L7 25H19L15 41L37 17H24Z" fill="%s" stroke="#7e4612"/>' % ("#ffec12" if i else "#8d602b")
-		svg += '</g>'
+		svg += '<circle cx="22" cy="22" r="20" fill="%s" stroke="#150804" stroke-width="3"/>' % ("url(#red)" if i else "url(#hub)")
+		svg += '<path d="M26 3L7 25H19L15 41L37 17H24Z" fill="%s" stroke="#241612" stroke-width="1.5"/>' % ("#ffec12" if i else "#dcc690")
+		svg += '<path d="M5 22Q7 1 29 5L21 12Z" fill="url(#shine)"/><ellipse cx="11" cy="12" rx="4" ry="2.5" fill="white"/><circle cx="8" cy="19" r="1.6" fill="white"/></g>'
 	svg += """
 	<path d="M170 145H192V167" fill="none" stroke="url(#chrome)" stroke-width="14" stroke-linecap="round"/>
 	<path d="M170 145H192V167" fill="none" stroke="#181319" stroke-width="9" stroke-linecap="round"/>
-	<circle cx="222" cy="138" r="10" stroke="#1b0906" stroke-width="2" fill="url(#red)"/>
+	<circle cx="222" cy="138" r="10" stroke="#1b0906" stroke-width="2" fill="url(#red)"/><ellipse cx="219" cy="133" rx="3.5" ry="2" fill="white"/><path d="M222 146Q228 145 229 140" stroke="#ffa66b" fill="none"/>
 	"""
 	# Order follows the 4 x 4 road-sign sheet, including the mirrored variants.
 	var symbols := [
@@ -68,6 +86,8 @@ static func build() -> ImageTexture:
 		svg += '<g transform="translate(%d %d)">' % [(i%4)*60,192+(i/4)*60]
 		svg += '<rect x="2" y="2" width="52" height="52" rx="13" fill="%s" stroke="#100e0d" stroke-width="3"/>' % color
 		svg += '<path d="M6 22Q5 6 18 6H38" stroke="#fff9cd" stroke-width="3" fill="none"/>'
+		svg += '<path d="M5 34V40Q5 51 18 51H39Q51 51 51 38V16" stroke="#230704" stroke-opacity=".44" stroke-width="5" fill="none"/>'
+		svg += '<path d="M5 30V17Q5 5 17 5H39Q49 5 50 14Q21 14 5 30Z" fill="url(#shine)"/>'
 		if codes[i]>=0:
 			var flip := "translate(56 0) scale(-1 1)" if i in [1,3,5,7,11] else ""
 			svg += '<path transform="%s" d="%s" fill="#100c0b"/>' % [flip,symbols[codes[i]]]
