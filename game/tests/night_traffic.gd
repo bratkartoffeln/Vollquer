@@ -123,7 +123,7 @@ func slopes() -> void:
 func effects() -> void:
 	var trails := game.trails
 	var paint := game.level.paint
-	var lights := game.canada_lights.effects
+	var lights := game.rear_lights.effects
 	var view := game.camera.terrain
 	var at := game.car.position
 	var eye := view*at
@@ -156,6 +156,27 @@ func effects() -> void:
 	lights.project(paint,trails,view,eye)
 	check(paint.get_shader_parameter("flash_count")==0 and paint.get_shader_parameter("spark_count")==0,
 			"Kein Restlicht")
+
+func all_courses() -> void:
+	for index in 7:
+		game.race.config.set_value("night",str(index),true)
+		check(game.choose(index),"Nachtstrecke "+str(index))
+		var paint := game.level.paint
+		var view := game.camera.terrain
+		game.camera.position = view*game.car.position+Vector3.UP*15
+		game.trails.clear()
+		game.trails.explosions.impact(game.car.position,false)
+		game.trails.turbo(game.car.transform,game.footprint,0,game.car.shell,Vector3.ZERO)
+		game.trails.recovery(game.car,game.car.height,false,0)
+		game.rear_lights.project(paint,game.level,view,game.canada_lights,game.trails,0,game.town_lights)
+		check(paint.get_shader_parameter("flash_count")==1,"Explosionslicht "+str(index))
+		var sparks: PackedVector4Array = paint.get_shader_parameter("spark_lights")
+		var gold := false
+		var blue := false
+		for i in paint.get_shader_parameter("spark_count"):
+			gold = gold or sparks[i].w>0
+			blue = blue or sparks[i].w<0
+		check(gold and blue,"Beide Sternlichter "+str(index))
 
 func stunts() -> void:
 	game.spawn(6)
@@ -200,6 +221,7 @@ func run() -> void:
 	check(game.choose(1) and not game.canada_lights,"Nur Kanada")
 	check(not game.trails.cone_glow,"Streckenwechsel ohne Hütchen")
 	stunts()
+	all_courses()
 	game.race.config.set_value("night","0",false)
 	check(game.choose(0) and not game.canada_lights,"Am Tag aus")
 	check(not game.trails.cone_glow,"Am Tag originale Blinklichter")

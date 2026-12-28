@@ -1,5 +1,5 @@
 extends RefCounted
-## Local to one Canadian night viewport. Read the sprite clocks without
+## Local to one night viewport. Read the sprite clocks without
 ## advancing the simulation or consuming any of the collision RNG.
 const Level = preload("level.gd")
 const Trails = preload("trails.gd")

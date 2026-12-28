@@ -61,6 +61,7 @@ float incidence(vec3 normal, vec3 from_light) {
 uniform bool rainforest = false;
 uniform bool island_wind = false;
 uniform float wind_time;
+#include "course_lights.gdshaderinc"
 
 // Wind moves across the island. Neighbouring palm crowns feel the same
 // gust, while smaller ripples follow the individual leaves and fabrics.
@@ -90,6 +91,9 @@ vec3 wind_offset(vec3 p, vec4 weights) {
 }
 
 void vertex() {
+	if (gold_rush && !vehicle && !overview) {
+		VERTEX = lift_vertex(VERTEX,UV);
+	}
 	map_y = VERTEX.y;
 	if (!vehicle) {
 		VERTEX.y = projected_height(VERTEX.y, MODEL_MATRIX, elevation);
@@ -278,6 +282,12 @@ void fragment() {
 			}
 			vec3 lit = vec3(1.0,0.955,0.84) * (road*0.74+0.32);
 			texel.rgb = mix(ambient,max(ambient,lit),illumination);
+			if (gold_rush) {
+				texel.rgb += gold_light(world,road,face,uv);
+			}
+			if (rainforest) {
+				texel.rgb += ruin_light(world,road,face);
+			}
 			if (flash_count>0) {
 				texel.rgb += burst_light(world,road);
 			}
