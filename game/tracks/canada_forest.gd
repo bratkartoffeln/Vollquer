@@ -8,6 +8,8 @@ const LEAVES := [Color("83a431"),Color("75902c"),Color("376731"),Color("a4912f")
 const WHEAT := [213,214,215,217,230,231,254]
 const MEADOW := [216,218,219,233,244,245]
 const BANK := [240,241,242]
+# Both cameras share the wind, independent of the racing and planting RNGs.
+static var wind_seed := Time.get_ticks_usec()
 
 # Spatial batches let the renderer cull whole stands. The shared terrain
 # shader handles height projection, local lights, fog and the wind weights.
@@ -15,12 +17,15 @@ class Stand:
 	var points := PackedVector3Array()
 	var ink := PackedColorArray()
 	var veins := PackedVector2Array()
+	var tags := PackedVector2Array()
 	var indices := PackedInt32Array()
+	var tag := Vector2(3,0)
 
 	func point(p: Vector3, color: Color, wind := 0.0, vein := Vector2.ZERO) -> int:
 		points.append(p)
 		ink.append(Color(color,wind))
 		veins.append(vein)
+		tags.append(tag)
 		return points.size()-1
 
 	func face(a: int, b: int, c: int) -> void:
@@ -29,9 +34,6 @@ class Stand:
 		indices.append(c)
 
 	func add(parent: Node3D, paint: ShaderMaterial) -> void:
-		var tags := PackedVector2Array()
-		tags.resize(points.size())
-		tags.fill(Vector2(3,0))
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = points
@@ -44,7 +46,8 @@ class Stand:
 		tree.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 		tree.material_override = paint
 		tree.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var bounds := tree.mesh.get_aabb().grow(0.1)
+		# Include the maximum lateral movement of a crown in a gust.
+		var bounds := tree.mesh.get_aabb().grow(1.5)
 		bounds.position.y -= 32
 		bounds.size.y += 64
 		tree.custom_aabb = bounds
@@ -97,10 +100,12 @@ func _plant(level, terrain: MeshInstance3D) -> void:
 			crowns[top] = Vector2(minf(shape.x,edge.y),maxf(shape.y,radial))
 		elif tile in WHEAT or tile in MEADOW or tile in BANK:
 			_verge(points[a],points[b],points[c],tile)
+	var wind := RandomNumberGenerator.new()
+	wind.seed = wind_seed
 	for top: Vector3 in crowns:
 		var shape: Vector2 = crowns[top]
 		var root := Vector3(top.x,shape.x-0.18,top.z)
-		_pine(_stand(root),root,(top.y-root.y)/VERTICAL.y*1.40,shape.y*0.76)
+		_pine(_stand(root),root,(top.y-root.y)/VERTICAL.y*1.40,shape.y*0.76,wind.randf()*TAU)
 	for group: Stand in stands.values():
 		group.add(parent,level.paint)
 	level.add_child(parent)
@@ -108,20 +113,26 @@ func _plant(level, terrain: MeshInstance3D) -> void:
 static func _radial(angle: float) -> Vector3:
 	return Vector3(cos(angle),0,sin(angle))
 
-func _pine(mesh: Stand, root: Vector3, height: float, radius: float) -> void:
-	var bark := Color("755337")
-	var lean := VERTICAL*height+_radial(rng.randf()*TAU)*radius*0.09
+func _ring(mesh: Stand, centre: Vector3, radius: float, bark: Color, bend: float, previous := -1) -> int:
 	var start := mesh.points.size()
 	for i in 7:
 		var v := _radial(TAU*i/7)
 		var light := 0.71+0.29*v.dot(SUN)
-		mesh.point(root+v*radius*0.09-VERTICAL*0.85,bark*light)
-		mesh.point(root+v*radius*0.032+lean*0.76,bark*light*0.43)
-	for i in 7:
-		var a := start+2*i
-		var b := start+2*((i+1)%7)
-		mesh.face(a,b,a+1)
-		mesh.face(a+1,b,b+1)
+		mesh.point(centre+v*radius,bark*light,bend)
+	if previous>=0:
+		for i in 7:
+			var j := (i+1)%7
+			mesh.face(previous+i,previous+j,start+i)
+			mesh.face(start+i,previous+j,start+j)
+	return start
+
+func _pine(mesh: Stand, root: Vector3, height: float, radius: float, wind_phase: float) -> void:
+	# Negative UV2.y marks a pine. All its vertices share the same phase.
+	mesh.tag.y = -1.0-wind_phase
+	var bark := Color("755337")
+	var lean := VERTICAL*height+_radial(rng.randf()*TAU)*radius*0.09
+	var ring := _ring(mesh,root-VERTICAL*0.85,radius*0.09,bark,0.0)
+	ring = _ring(mesh,root,radius*0.09,bark,0.0,ring)
 	# Whorls overlap, with a different phase on every tier. The middle
 	# ridge catches light while the drooping lateral sprays stay darker.
 	var seed_color: Color = NEEDLES[rng.randi()%NEEDLES.size()]
@@ -130,11 +141,16 @@ func _pine(mesh: Stand, root: Vector3, height: float, radius: float) -> void:
 	for layer in layers:
 		var t := float(layer)/(layers-1)
 		var extent := radius*pow(1.0-0.86*t,0.82)
-		var centre := root+lean*(0.36+t*0.64)
+		var h := 0.36+t*0.64
+		var centre := root+lean*h
+		# The entire whorl follows its attachment, including the low tips.
+		var bend := h*h*minf(height/16.0,1.0)
+		if layer<layers-1:
+			ring = _ring(mesh,centre,radius*(0.09-0.076*h),bark*(1.0-0.75*h),bend,ring)
 		var branches := 10-roundi(t*4)
 		var needles := seed_color*(0.65+0.42*t)
 		phase += rng.randf_range(0.25,0.65)
-		var anchor := mesh.point(centre,needles*(1.35 if layer==layers-1 else 0.52),t*t,Vector2(1,0))
+		var anchor := mesh.point(centre,needles*(1.35 if layer==layers-1 else 0.52),bend,Vector2(1,0))
 		for j in branches:
 			var v := _radial(phase+TAU*j/branches+rng.randf_range(-0.09,0.09))
 			var light := (0.90+v.dot(SUN)*0.28)*rng.randf_range(0.89,1.12)
@@ -142,18 +158,18 @@ func _pine(mesh: Stand, root: Vector3, height: float, radius: float) -> void:
 			var out := v*extent*rng.randf_range(0.80,1.08)
 			var span := v.cross(Vector3.UP)*extent*3.25/branches
 			var drop := VERTICAL*height*(0.23-0.10*t)*rng.randf_range(0.85,1.11)
-			var weight := 0.42+t*0.58
-			var ridge := mesh.point(centre+out*0.58-drop*0.41,color*1.26,weight*0.65,Vector2(1.58,0))
-			var tip := mesh.point(centre+out-drop*0.85,color*1.35,weight,Vector2(2,0))
+			var ridge := mesh.point(centre+out*0.58-drop*0.41,color*1.26,bend,Vector2(1.58,0))
+			var tip := mesh.point(centre+out-drop*0.85,color*1.35,bend,Vector2(2,0))
 			for side: int in [-1,1]:
 				var wing := span*side
-				var inner := mesh.point(centre+out*0.35+wing*0.67-drop*0.63,color*0.43,weight*0.5,Vector2(1.35,side*0.67))
-				var edge := mesh.point(centre+out*0.74+wing*0.45-drop*0.81,color*0.75,weight*0.86,Vector2(1.74,side*0.45))
-				var end := mesh.point(centre+out*0.76+wing-drop,color*1.10,weight,Vector2(1.76,side))
+				var inner := mesh.point(centre+out*0.35+wing*0.67-drop*0.63,color*0.43,bend,Vector2(1.35,side*0.67))
+				var edge := mesh.point(centre+out*0.74+wing*0.45-drop*0.81,color*0.75,bend,Vector2(1.74,side*0.45))
+				var end := mesh.point(centre+out*0.76+wing-drop,color*1.10,bend,Vector2(1.76,side))
 				mesh.face(anchor,ridge,inner)
 				mesh.face(inner,ridge,edge)
 				mesh.face(inner,edge,end)
 				mesh.face(ridge,tip,edge)
+	mesh.tag.y = 0.0
 
 func _verge(a: Vector3, b: Vector3, c: Vector3, tile: int) -> void:
 	# Barycentric roots on the meadow and mossy banks only. Projected

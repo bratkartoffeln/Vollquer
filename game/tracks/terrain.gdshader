@@ -84,7 +84,6 @@ float incidence(vec3 normal, vec3 from_light) {
 uniform bool rainforest = false;
 uniform bool canada = false;
 #include "canada_props.gdshaderinc"
-#include "canada_forest.gdshaderinc"
 #include "canada_river.gdshaderinc"
 #include "road_finish.gdshaderinc"
 uniform bool island_wind = false;
@@ -97,11 +96,17 @@ float wind_noise(float tick) {
 	return fract(sin(mod(tick,4096.0)*12.9898)*4375.5453);
 }
 
+float wind_gust(float tick) {
+	return mix(wind_noise(floor(tick)),wind_noise(floor(tick)+1.0),smoothstep(0.0,1.0,fract(tick)));
+}
+
+#include "canada_forest.gdshaderinc"
+
 vec3 wind_offset(vec3 p, vec4 weights) {
 	float t = wind_time;
 	float wave = dot(p.xz,vec2(0.074,0.049));
 	float tick = 0.65*t-wave*0.4;
-	float surge = mix(wind_noise(floor(tick)),wind_noise(floor(tick)+1.0),smoothstep(0.0,1.0,fract(tick)));
+	float surge = wind_gust(tick);
 	float gust = 0.35+0.47*surge+0.18*sin(1.31*t-wave);
 	float angle = 0.5*sin(0.43*t-wave*0.3)+0.6;
 	vec2 drift = vec2(cos(angle),sin(angle));
@@ -149,8 +154,15 @@ void vertex() {
 	map_y = VERTEX.y;
 	if (!vehicle) {
 		VERTEX.y = projected_height(VERTEX.y, MODEL_MATRIX, elevation);
-		if (canada && UV2.x==3.0 && UV2.y==0.0) {
-			VERTEX.xz += vec2(0.055,0.032)*COLOR.a*sin(1.7*wind_time+VERTEX.x*0.19+VERTEX.z*0.25);
+		if (canada && UV2.x==3.0) {
+			if (UV2.y<0.0 && !overview) {
+				// Stand coordinates are reflected once, including the wind.
+				float flip = MODEL_MATRIX[0].x;
+				vec2 rest = vec2(VERTEX.x*flip,VERTEX.z);
+				VERTEX += pine_wind(rest,-UV2.y-1.0,COLOR.a,UV.x)*vec3(flip,1.0,1.0);
+			} else if (UV2.y==0.0) {
+				VERTEX.xz += vec2(0.055,0.032)*COLOR.a*sin(1.7*wind_time+VERTEX.x*0.19+VERTEX.z*0.25);
+			}
 		}
 		if (island_wind && !traffic && !overview && COLOR.a<0.75) {
 			VERTEX += wind_offset(VERTEX,COLOR);
