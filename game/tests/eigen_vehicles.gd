@@ -25,6 +25,36 @@ func detailed(mesh: Mesh, label: String) -> void:
 				check(false,label+" ungültige Normale")
 				break
 
+# Every segment around the old cutout needs both a body triangle and a
+# matching wing (or Monster side panel). UV seams use separate indices.
+func arches(fleet, slot: int, mesh: Mesh) -> void:
+	var base := slot*5
+	var source: ArrayMesh = fleet.meshes[base]
+	var shell := preload("../tracks/eigen_body.gd").new()
+	shell._shell(source.surface_get_arrays(0),source.get_aabb(),slot)
+	var arrays := mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var edges := {}
+	for i in range(0,indices.size(),3):
+		for j in 3:
+			var a := points[indices[i+j]]
+			var b := points[indices[i+(j+1)%3]]
+			var key := [a,b] if a<b else [b,a]
+			edges[key] = edges.get(key,0)+1
+	for wheel in range(1,3 if slot==8 else 5):
+		var centre: Vector3 = fleet.visual_mount(base+wheel)-fleet.visual_mount(base)
+		var radius: float = -fleet.meshes[base+wheel].get_aabb().position.y
+		var rim := shell._opening(centre,radius)
+		var label: String = fleet.names[slot]+" Radkasten "+str(wheel)
+		check(rim.size()>2*shell.STEPS+1,label+" beide Seiten und Oberkante")
+		for i in range(1,rim.size()):
+			var a := points[rim[i-1]]
+			var b := points[rim[i]]
+			check(edges.get([a,b] if a<b else [b,a],0)==2,label+" geschlossener Anschluss")
+			var nearest := Geometry2D.get_closest_point_to_segment(Vector2(centre.y,centre.z),Vector2(a.y,a.z),Vector2(b.y,b.z))
+			check(nearest.distance_to(Vector2(centre.y,centre.z))>radius*1.05,label+" Reifenfreiheit")
+
 func inspect(game: Drive, eigen: bool) -> void:
 	var fleet := game.fleet
 	var first := reference.is_empty()
@@ -43,6 +73,8 @@ func inspect(game: Drive, eigen: bool) -> void:
 				detailed(part.mesh,name)
 				if j>0:
 					check(is_equal_approx(part.mesh.get_aabb().position.y,original.get_aabb().position.y),name+" Bodenkontakt")
+				else:
+					arches(fleet,slot,part.mesh)
 				rendered.append(part.mesh)
 			else:
 				check(part.mesh==original,name+" Classic-Original")

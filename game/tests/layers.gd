@@ -481,10 +481,15 @@ func run() -> void:
 							continue
 						var model := actor.get_child(0) as MeshInstance3D
 						var mesh := model.mesh
-						check(mesh.surface_get_array_index_len(0)==60*3 and mesh.surface_get_array_index_len(1)==20*3,
-							"Geschlossene Luftschürze und getrennte Schattierung")
-						check(mesh.surface_get_array_len(0)==74*3 and model.get_instance_shader_parameter("opaque_skirt")==true,
-							"Hovercraft mit ursprünglicher Kontaktgeometrie")
+						if eigen:
+							check(mesh.get_surface_count()==1 and mesh.surface_get_array_index_len(0)>60*3,
+								"Massiver Lüfter ersetzt die Schattierungsflächen")
+							check(actor.triangles.size()==74*3,"Hovercraft-Kontaktgeometrie trotz neuem Lüfter")
+						else:
+							check(mesh.surface_get_array_index_len(0)==60*3 and mesh.surface_get_array_index_len(1)==20*3,
+								"Geschlossene Luftschürze und getrennte Schattierung")
+							check(mesh.surface_get_array_len(0)==74*3 and model.get_instance_shader_parameter("opaque_skirt")==true,
+								"Hovercraft mit ursprünglicher Kontaktgeometrie")
 						craft += 1
 					check(craft==4,"Vier Hovercrafts")
 				var fire := drive.trails.flashes

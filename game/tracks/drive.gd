@@ -256,11 +256,12 @@ func choose(i: int, mirror := false) -> bool:
 			level.paint.set_shader_parameter("island_wind",true)
 	level.course_index = i
 	level.original_return_heading = fleet.rules==null or fleet.rules.original_return_heading
-	level.setup_surfaces(i,variants.active=="eigen")
+	var eigen := variants.active=="eigen"
+	level.setup_surfaces(i,eigen)
 	var centres := fleet.rules==null or fleet.rules.original_obstacle_centres
 	for actor in level.actors:
 		actor.prepare_contacts(i,centres)
-	level.setup_layers(i)
+	level.setup_layers(i,eigen)
 	alpine_fog = null
 	if rear_lights and level.shade and Level.FILES[i] in AlpineFog.TILES:
 		alpine_fog = AlpineFog.new()
@@ -293,6 +294,8 @@ func choose(i: int, mirror := false) -> bool:
 			if fx:
 				actor.clatter.connect(_clatter)
 		actor.setup_model()
+		if eigen:
+			preload("traffic_detail.gd").actor(actor,i,level.paint)
 	if rear_lights:
 		trails.configure_volume(i,rear_lights.night,level.paint)
 	trails.bind_palette(level.shade,level.layers.remap if level.layers else null)

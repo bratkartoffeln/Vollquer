@@ -670,7 +670,7 @@ func _skirt(points: PackedVector3Array, solid: PackedInt32Array) -> bool:
 	return true
 
 func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, shade: ShaderMaterial,
-		traffic := false, terrain := false, mirrored := false, course := -1) -> void:
+		traffic := false, terrain := false, mirrored := false, course := -1, eigen := false) -> void:
 	var arrays := node.mesh.surface_get_arrays(0)
 	var planes := PackedFloat32Array()
 	if terrain:
@@ -724,6 +724,8 @@ func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, 
 			solid = preload("island_wind.gd").prepare(arrays,solid)
 		if course in [5,6]:
 			_solid_black(arrays,course)
+		if eigen:
+			solid = preload("traffic_detail.gd").terrain(node,course,arrays,solid,paint,mirrored)
 	if actor and actor.kind==300 and count==74 and ids.size()==20 and _skirt(arrays[Mesh.ARRAY_VERTEX],solid):
 		node.set_instance_shader_parameter("opaque_skirt",true)
 	var flags := 0
@@ -810,7 +812,7 @@ func _backdrop(terrain: MeshInstance3D, paint: ShaderMaterial, tile: Vector2i) -
 	terrain.add_child(floor_mesh)
 
 func apply(models: Array[MeshInstance3D], paint: ShaderMaterial, mirrored := false,
-		course := -1) -> ShaderMaterial:
+		course := -1, eigen := false) -> ShaderMaterial:
 	if models.size()!=actors+1 or not models[0] or models[0].mesh.surface_get_array_len(0)!=3*faces:
 		return null
 	for id in groups:
@@ -841,7 +843,7 @@ func apply(models: Array[MeshInstance3D], paint: ShaderMaterial, mirrored := fal
 				if not Rect2(0,640,64,64).has_point(pixel):
 					overlays.append(face)
 			ids = overlays
-		_split(models[id],ids,paint,shade,false,id==0,mirrored,course)
+		_split(models[id],ids,paint,shade,false,id==0,mirrored,course,eigen)
 	if course>=0 and course<DISTANT_TILES.size():
 		_backdrop(models[0],paint,DISTANT_TILES[course])
 	for i in range(1,models.size()):

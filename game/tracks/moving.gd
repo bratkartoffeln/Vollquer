@@ -19,6 +19,7 @@ var triangles := PackedVector3Array()
 @export_range(0.1,120.0) var frames_per_second := FPS
 var rest := Vector3.ZERO
 var route := PackedVector3Array()
+var wheel_path := PackedVector2Array() # Eigen render distance in local XZ
 @export_storage var angles := PackedVector3Array()
 @export_storage var marked := PackedVector3Array()
 @export_storage var bounds := AABB()
@@ -257,6 +258,10 @@ func move(time: float, dt: float, contact_time := NAN) -> void:
 	if not route.is_empty():
 		var phase := route_phase(time)
 		transform = route_pose(phase)
+		if not wheel_path.is_empty():
+			var i := int(phase)
+			var distance := wheel_path[i].lerp(wheel_path[mini(i+1,wheel_path.size()-1)],phase-i)
+			get_child(0).set_instance_shader_parameter("wheel_travel",distance)
 		# 0x4226c6 checks the vehicle before 0x417830 updates POS.
 		# Retain the completed pose separately from the rendered mesh.
 		probing = original_centres and kind in CENTRE_KINDS and is_finite(contact_time)
