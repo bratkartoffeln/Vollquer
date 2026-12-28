@@ -12,6 +12,8 @@ InstallDir "$LOCALAPPDATA\Programs\Vollquer Classic\${VERSION}"
 SetCompressor /SOLID zlib
 ShowInstDetails show
 Var SourceDir
+!define MUI_ICON "${STAGE}/game/vollquer.ico"
+!define MUI_UNICON "${STAGE}/game/vollquer.ico"
 !define MUI_ABORTWARNING
 !ifdef ORIGINAL
 !define MUI_WELCOMEPAGE_TEXT "Vollquer Classic enthält deine lokale Spielkopie und Musik. Die Konvertierung kann einige Minuten dauern. Vorhandene Musik bleibt erhalten."
@@ -103,8 +105,9 @@ Section "Spiel"
     SetOutPath "$INSTDIR"
   !endif
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\${ENGINE}" '--path "$INSTDIR\Spiel"'
+  CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\${ENGINE}" '--path "$INSTDIR\Spiel"' "$INSTDIR\Spiel\vollquer.ico"
   WriteRegStr HKCU "${KEY}" "DisplayName" "${APP}"
+  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\Spiel\vollquer.ico"
   WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
