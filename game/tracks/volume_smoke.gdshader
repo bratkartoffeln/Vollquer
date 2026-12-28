@@ -3,6 +3,7 @@ render_mode unshaded, cull_front, depth_draw_never, depth_test_disabled, fog_dis
 
 uniform sampler3D density_field : filter_linear, repeat_enable;
 uniform sampler2D scene_depth : hint_depth_texture, filter_nearest, repeat_disable;
+uniform float sky_light = 0.0;
 uniform bool alpine_fog = false;
 uniform vec3 wind;
 #include "beam_frame.gdshaderinc"
@@ -53,6 +54,7 @@ void vertex() {
 	to_local = inverse(mat3(MODELVIEW_MATRIX));
 	phase = COLOR.rg;
 	tint = INSTANCE_CUSTOM;
+	tint.rgb += sky_light*vec3(0.38,0.43,0.48);
 	tint.rgb += illumination(MODEL_MATRIX[3].xyz);
 }
 

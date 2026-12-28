@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.232 · [Gewitter in Kanada](reports/0.0.232/README.md)** – Im Eigenmodus erhellt jeder Blitz nachts kurz die ganze Strecke. Am Einschlag ist das Licht besonders stark.
+
 **0.0.231 · [Vulkanglühen auf Cape Thor](reports/0.0.231/README.md)** – Im Eigenmodus beleuchten nachts Lavaadern, Krater und Lavabälle die Umgebung. Die Schiffscontainer bleiben dunkel.
 
 **0.0.230 · [Lichtkegel beim Salto](reports/0.0.230/README.md)** – Im Eigenmodus drehen sich die Scheinwerferkegel auf allen Nachtstrecken mit dem Wagen.

@@ -10,6 +10,8 @@ const BOLT_FRAMES := 6
 const MARK_FRAMES := 50
 # At most one new strike every six ticks. Matches terrain.gdshader.
 const MAX_MARKS := 9
+# One blue-white peak and a short decay on the existing six bolt ticks.
+const SKY_LIGHT := [0.72,1.0,0.73,0.45,0.22,0.08]
 const WHITE := [0.4,0.8,0.4,0.0]
 const STORM_COLOR := Color8(34,34,49)
 const PERIOD := 55
@@ -185,9 +187,17 @@ func impact_point(slot: int, ahead: int, dx: float, dz: float) -> Vector3:
 	var offset := Vector3(floorf(dx*200-100),0,floorf(dz*200-100))
 	return origin+offset*Grid.XZ
 
-func tint() -> Color:
+func sky_light() -> float:
+	if not bolt or not enabled or not flash_enabled or remaining<=0:
+		return 0.0
+	return SKY_LIGHT[BOLT_FRAMES-remaining]
+
+func tint(scene_light := false) -> Color:
 	if not bolt:
 		return Color.TRANSPARENT
+	if scene_light:
+		# Keep the rain tint without covering the lit scenery in white.
+		return Color(STORM_COLOR,precipitation.amount*0.01*(1.0-sky_light()))
 	var age := BOLT_FRAMES-remaining
 	if flash_enabled and age<WHITE.size():
 		return Color(1,1,1,WHITE[age])
