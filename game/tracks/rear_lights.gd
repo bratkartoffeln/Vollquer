@@ -62,7 +62,7 @@ func rival(field, i: int) -> int:
 		return int(effect.driver.locked)*BRAKE | int(effect.driver.reverse_gear)*REVERSE
 	return int(effect.braking)*BRAKE
 
-func show_on(shell: MeshInstance3D, model: int, state: int) -> void:
+func show_on(shell: MeshInstance3D, model: int, state: int, stunt := false) -> void:
 	if not shell or model<0 or model>=LENSES.size():
 		return
 	var pair := shell.get_node_or_null("RearLights") as Node3D
@@ -73,15 +73,20 @@ func show_on(shell: MeshInstance3D, model: int, state: int) -> void:
 		return
 	if not pair:
 		pair = _attach(shell,model)
-	elif pair.visible and pair.get_meta("state")==state and pair.get_meta("night")==night:
+	elif pair.visible and pair.get_meta("state")==state and pair.get_meta("night")==night and pair.get_meta("stunt")==stunt:
 		return
 	pair.show()
 	pair.set_meta("state",state)
+	pair.set_meta("stunt",stunt)
 	pair.set_meta("night",night)
 	if night and pair.get_child_count()==4:
 		_headlights(shell,pair,model)
-	for i in range(4,pair.get_child_count()):
+	for i in range(4,mini(6,pair.get_child_count())):
 		pair.get_child(i).visible = night
+	if night and stunt and pair.get_child_count()==6:
+		_shafts(pair)
+	if pair.get_child_count()>6:
+		pair.get_child(6).visible = night and stunt
 	for i in 4:
 		var lamp := pair.get_child(i) as MeshInstance3D
 		lamp.visible = i<2 or bool(state&REVERSE)
@@ -154,11 +159,31 @@ func _headlights(shell: MeshInstance3D, pair: Node3D, model: int) -> void:
 		lamp.position = Vector3(origin.x,origin.y,(depth if is_finite(depth) else origin.z+1)-0.055)
 		pair.add_child(lamp)
 
+# A faint volume keeps the beams visible when neither hits the road.
+func _shafts(pair: Node3D) -> void:
+	var left := (pair.get_child(4) as Node3D).position
+	var right := (pair.get_child(5) as Node3D).position
+	var box := BoxMesh.new()
+	box.size = Vector3(16,12,19)
+	var beam := ShaderMaterial.new()
+	beam.shader = preload("lighthouse.gdshader")
+	beam.set_shader_parameter("lens_spacing",absf(right.x-left.x)*0.5)
+	box.material = beam
+	var volume := MeshInstance3D.new()
+	volume.mesh = box
+	volume.position = (left+right)*0.5+Vector3.FORWARD*9.5
+	volume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pair.add_child(volume)
+
 # The road is unshaded. Supply each viewport with its own visible
 # light sources in the same height space as the rendered scenery.
 func project(paint: ShaderMaterial, level: Level = null, view := Transform3D.IDENTITY,
 		canada: CanadaLights = null, trails: Trails = null, tick := 0, town: TownLights = null) -> void:
 	var fronts := PackedVector4Array()
+	var backs := PackedVector4Array()
+	var rights := PackedVector4Array()
+	backs.resize(8)
+	rights.resize(8)
 	var lenses := PackedVector2Array()
 	var beacons := PackedVector4Array()
 	var lamps := PackedVector4Array()
@@ -183,7 +208,11 @@ func project(paint: ShaderMaterial, level: Level = null, view := Transform3D.IDE
 		var a: Vector3 = pair.get_child(0).position
 		var b: Vector3 = pair.get_child(1).position
 		var mount := pose
-		if night and level:
+		if night and pair.get_meta("stunt"):
+			var frame := pose.basis.orthonormalized()
+			backs[lamps.size()] = Vector4(frame.z.x,frame.z.y,frame.z.z,1)
+			rights[lamps.size()] = Vector4(frame.x.x,frame.x.y,frame.x.z,0)
+		elif night and level:
 			pose = _road_pose(pose,level,view)
 		var p := pose*((a+b)*0.5)
 		if night:
@@ -198,6 +227,8 @@ func project(paint: ShaderMaterial, level: Level = null, view := Transform3D.IDE
 		lamps.append(Vector4(p.x,p.y,p.z,absf(a.x-b.x)*0.5*(pose.basis.x.length() if night else 1.0)))
 		var tail := 0.59 if night else 0.24
 		axes.append(Vector4(axis.x,axis.z,1.05 if state&BRAKE else tail,1.25 if state&REVERSE else 0.0))
+	paint.set_shader_parameter("stunt_back",backs)
+	paint.set_shader_parameter("stunt_right",rights)
 	if night and trails and level:
 		var camera := level.get_viewport().get_camera_3d()
 		effects.project(paint,trails,view,camera.global_position if camera else Vector3.ZERO)
@@ -208,6 +239,9 @@ func project(paint: ShaderMaterial, level: Level = null, view := Transform3D.IDE
 		canada.project(level,view,trails,tick,fronts,lamps,axes)
 		var profiles := PackedVector4Array()
 		for i in fronts.size():
+			if backs[i].w>0:
+				profiles.resize(profiles.size()+2)
+				continue
 			var heights := lenses[i] if i<lenses.size() else Vector2.ONE*fronts[i].y
 			profiles.append_array(effects.profile(level,view,fronts[i],axes[i],heights))
 		profiles.resize(16)
@@ -231,9 +265,7 @@ func project(paint: ShaderMaterial, level: Level = null, view := Transform3D.IDE
 		paint.set_shader_parameter("rear_axes",axes)
 		paint.set_shader_parameter("rear_intensity",1.0 if night else 0.24)
 
-# Only the road pools follow the deck. The luminous lenses stay on the
-# animated shell. Pitch can rotate the longitudinal axis through vertical
-# and back, so use the axle to preserve heading throughout a somersault.
+# Keep the existing road pools on ordinary jumps and steep slopes.
 func _road_pose(pose: Transform3D, level: Level, view: Transform3D) -> Transform3D:
 	var tilted := pose.basis.y.normalized().y<0.85
 	var ground := INF

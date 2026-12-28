@@ -177,32 +177,43 @@ func all_courses() -> void:
 			gold = gold or sparks[i].w>0
 			blue = blue or sparks[i].w<0
 		check(gold and blue,"Beide Sternlichter "+str(index))
+		stunts()
 
 func stunts() -> void:
 	game.spawn(6)
 	var car := game.car
 	var paint := game.level.paint
 	var start := car.transform
-	for angle in [0.0,PI/2,PI,1.5*PI,TAU]:
+	for step in 9:
+		var angle := step*TAU/8
 		car.transform = start
-		game.flipping = angle>0 and angle<TAU
-		game.jump = Drive.Flight.CREST if angle<TAU else -1
-		if game.jump>=0:
-			car.position.y += 3
-			car.rotation.x = -angle
+		game.flipping = step<8
+		car.flight.somersault = game.flipping
+		game.jump = Drive.Flight.CREST if game.flipping else -1
+		if game.flipping:
+			car.position.y += 5
+			car.rotate_object_local(Vector3.RIGHT,-angle)
 		else:
 			car.squash()
 			game._flat_model()
 		car.reset_physics_interpolation()
-		game.rear_lights.show_on(car.shell,3,game.rear_state())
-		game.rear_lights.project(paint,game.level)
+		game._process(0.01)
+		game.rear_lights.project(paint,game.level,Transform3D.IDENTITY,game.canada_lights,game.trails)
 		var group := car.shell.get_node("RearLights")
 		check(group.get_child(0).is_visible_in_tree() and group.get_child(4).is_visible_in_tree(),"Lampen "+str(angle))
 		var front: Vector4 = paint.get_shader_parameter("headlights")[0]
 		var rear: Vector4 = paint.get_shader_parameter("rear_lamps")[0]
-		var direction := Vector3(rear.x-front.x,0,rear.z-front.z)
-		check(direction.dot(start.basis.z)>2.5,"Lichtkegel bleibt in Fahrtrichtung")
-		check(absf(front.y-start.origin.y)<1.3 and absf(rear.y-start.origin.y)<1.3,"Licht auf Fahrbahnhöhe")
+		var back: Vector4 = paint.get_shader_parameter("stunt_back")[0]
+		check(group.get_child(6).visible==game.flipping,"Lichtvolumen nur beim Salto")
+		if game.flipping:
+			var axis := car.shell.global_basis.z.normalized()
+			check(back.w==1 and Vector3(back.x,back.y,back.z).is_equal_approx(axis),"Kegel folgt Fahrzeug "+str(angle))
+			var centre: Vector3 = (group.get_child(4).global_position+group.get_child(5).global_position)*0.5
+			check(centre.distance_to(Vector3(front.x,front.y,front.z))<0.001,"Kegel beginnt an den Linsen")
+			check(axis.dot(Vector3(rear.x-front.x,rear.y-front.y,rear.z-front.z))>2.5,"Heck dreht mit")
+		else:
+			check(back.w==0,"Nach Landung wieder Straßenprofil")
+			check(absf(front.y-start.origin.y)<1.3 and absf(rear.y-start.origin.y)<1.3,"Licht auf Fahrbahnhöhe")
 
 func run() -> void:
 	var cfg := ConfigFile.new()
@@ -220,7 +231,6 @@ func run() -> void:
 	game.race.config.set_value("night","1",true)
 	check(game.choose(1) and not game.canada_lights,"Nur Kanada")
 	check(not game.trails.cone_glow,"Streckenwechsel ohne Hütchen")
-	stunts()
 	all_courses()
 	game.race.config.set_value("night","0",false)
 	check(game.choose(0) and not game.canada_lights,"Am Tag aus")

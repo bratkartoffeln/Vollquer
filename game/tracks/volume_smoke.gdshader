@@ -5,6 +5,7 @@ uniform sampler3D density_field : filter_linear, repeat_enable;
 uniform sampler2D scene_depth : hint_depth_texture, filter_nearest, repeat_disable;
 uniform bool alpine_fog = false;
 uniform vec3 wind;
+#include "beam_frame.gdshaderinc"
 uniform int car_count = 0;
 uniform vec4 headlights[8];
 uniform vec4 rear_lamps[8];
@@ -21,7 +22,12 @@ vec3 illumination(vec3 p) {
 	vec3 light = vec3(0.0);
 	for (int i=0; i<car_count; i++) {
 		vec3 rel = p-headlights[i].xyz;
-		vec2 axis = -normalize(rear_axes[i].xy);
+		vec2 axis = vec2(0.0,-1.0);
+		if (stunt_back[i].w>0.5) {
+			rel = beam_local(i,rel);
+		} else {
+			axis = -normalize(rear_axes[i].xy);
+		}
 		float ahead = dot(rel.xz,axis);
 		if (ahead>0.0 && ahead<19.0) {
 			float side = abs(dot(rel.xz,vec2(axis.y,-axis.x)));
