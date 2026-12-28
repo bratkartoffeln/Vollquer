@@ -52,7 +52,7 @@ func run() -> void:
 	menu.page = menu.HOME
 	menu.row = 0
 	menu.choose_car(0)
-	check(menu.preview.hd_skin==HD.fetch("menu/Menucar"),"HD-Vorschau")
+	check(menu.preview.hd_skin==HD.fetch("cars"),"HD-Vorschau")
 	await picture("car")
 	game.race.unlock = 3
 	keypress(KEY_ENTER)

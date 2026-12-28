@@ -396,7 +396,7 @@ func choose_car(index: int) -> void:
 	if not preview:
 		preview = Showroom.new()
 		add_child(preview)
-		preview.setup()
+		preview.setup(host.fleet if host.variants.active=="eigen" else null)
 		update_resolution()
 	player = index
 	var model: int = Fleet.ORDER[race.slot if player==0 else second]

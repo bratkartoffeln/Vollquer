@@ -15,7 +15,14 @@ var angles := PackedFloat32Array()
 var hd_skin: ImageTexture
 var hd := false
 
-func setup() -> void:
+# The menu uses model units, +X towards the rear, and a per-model pivot.
+# Values come from matching the imported body corners in both scenes.
+const PIVOTS := [Vector3(2,8,0),Vector3(0,6,1),Vector3(-5,10,0),
+	Vector3(2,8,0),Vector3(4,7,0),Vector3(-6,11,0),Vector3(1,16,0),
+	Vector3(0,4,0),Vector3(-23,10,0),Vector3(2,8,0),Vector3(3,6,0)]
+var race_skin: Texture2D
+
+func setup(fleet = null) -> void:
 	size = Vector2i(320,110)
 	own_world_3d = true
 	transparent_bg = true
@@ -46,16 +53,31 @@ void fragment() {
 }
 """
 	var skin := load("res://assets/menu/Menucar.png")
+	if fleet and fleet.lighting:
+		race_skin = fleet.car_atlas
+		msaa_3d = Viewport.MSAA_4X
+		skin = race_skin
+		shader = preload("showroom.gdshader")
 	for mesh in models.vehicles:
 		var paint := ShaderMaterial.new()
 		paint.shader = shader
 		paint.set_shader_parameter("skin",skin)
 		var car := MeshInstance3D.new()
-		car.mesh = mesh
+		var base := cars.size()*5
+		car.mesh = fleet.visual_mesh(base) if race_skin else mesh
 		car.material_override = paint
 		car.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		car.visible = false
 		add_child(car)
+		if race_skin:
+			for axle in range(1,5):
+				var wheel := MeshInstance3D.new()
+				wheel.mesh = fleet.visual_mesh(base+axle)
+				wheel.material_override = paint
+				wheel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				wheel.position = fleet.visual_mount(base+axle)-fleet.visual_mount(base)
+				car.add_child(wheel)
+				wheel.set_instance_shader_parameter("tyre",true)
 		if cars.size()==8:
 			add_exhaust(car)
 		cars.append(car)
@@ -65,7 +87,8 @@ func add_exhaust(car: MeshInstance3D) -> void:
 	# Matching cab corners in Cars.msh and Menucar.msh give (z-23, y+10, -x).
 	var mount := Node3D.new()
 	mount.name = "Exhaust"
-	mount.transform = Transform3D(Basis(Vector3.UP,PI/2).scaled(Vector3.ONE/Nitro.UNIT),Vector3(-23,10,0))
+	if not race_skin:
+		mount.transform = Transform3D(Basis(Vector3.UP,PI/2).scaled(Vector3.ONE/Nitro.UNIT),Vector3(-23,10,0))
 	car.add_child(mount)
 	Nitro.add_stacks(mount)
 	for part: MeshInstance3D in mount.get_children():
@@ -112,6 +135,9 @@ func advance(dt: float) -> void:
 		angles[id] = fmod(angles[id]+dt*speed,360)
 		car.position = Vector3(0,-int(240/zoom),-ceilf(460/zoom))
 		car.basis = Basis(Vector3.UP,-deg_to_rad(angles[id])).scaled(Vector3(222.0/182,1,1))
+		if race_skin:
+			car.position += car.basis*PIVOTS[id]
+			car.basis = car.basis*Basis(Vector3.UP,PI/2).scaled(Vector3.ONE/Nitro.UNIT)
 		car.material_override.set_shader_parameter("shift",(81*place-1)/160)
 
 func badge() -> int:
@@ -123,9 +149,9 @@ func badge_scale() -> float:
 func set_hd(active: bool) -> void:
 	if hd==active:
 		return
-	var skin := load("res://assets/menu/Menucar.png") as Texture2D
+	var skin := race_skin if race_skin else load("res://assets/menu/Menucar.png") as Texture2D
 	if active and not hd_skin:
-		hd_skin = preload("../tracks/hd.gd").fetch("menu/Menucar") as ImageTexture
+		hd_skin = preload("../tracks/hd.gd").fetch("cars" if race_skin else "menu/Menucar") as ImageTexture
 		if not hd_skin:
 			hd_skin = preload("../tracks/hd.gd").enlarge(skin,false)
 	hd = active and hd_skin!=null
