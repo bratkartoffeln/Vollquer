@@ -1,11 +1,12 @@
 extends RefCounted
-## Eigen only. Each side picks up mud where its own tyres touch the road.
+## Eigen only. Each side picks up mud or dry dust at its own tyres.
 const Level = preload("level.gd")
 const Car = preload("../drive/kiesel.gd")
 const Flight = preload("flight.gd")
 const Precipitation = preload("precipitation.gd")
 const MUD := [2,12,22]
 const WATER := [6,16,26]
+const DUST := [1,11,21]
 
 class Layer:
 	var amount := Vector2.ZERO
@@ -45,16 +46,18 @@ class Layer:
 var level: Level
 var weather: Precipitation
 var sample_treads := false
+var gold_rush := false
 
 func _init(course: Level, precipitation: Precipitation) -> void:
 	level = course
 	weather = precipitation
+	gold_rush = Level.FILES[course.course_index]=="usa"
 	# Check the actual course once. Even without mud or water the
 	# per-car distance and local weather still drive ash and wipers.
 	if course.surface_grid:
 		var strips := course.surface_grid.strips
 		for i in range(5,strips.size(),Level.SurfaceGrid.STRIDE):
-			if strips[i] in MUD or strips[i] in WATER:
+			if strips[i] in MUD or strips[i] in WATER or (gold_rush and strips[i] in DUST):
 				sample_treads = true
 				break
 
@@ -71,6 +74,9 @@ func layer_for(shell: MeshInstance3D) -> Layer:
 # Preserve the full SRF code. Canada's four small puddles use 26, while
 # the fifth shares code 6 with the river but sits on a separate side road.
 func _per_metre(code: int, slot: int) -> float:
+	# Most of Gold Rush is unpaved. Let a dry film build over several bends.
+	if gold_rush and code in DUST:
+		return 0.0016
 	if code in MUD:
 		return 0.012
 	if Level.FILES[level.course_index]=="canada" and (code==26 or (code==6 and slot==-161)):
@@ -96,8 +102,18 @@ func advance(shell: MeshInstance3D, point: Vector3, grounded: bool, dt: float) -
 		return
 	layer.distance = distance
 	var grid := level.surface_grid
+	# Weather belongs to this driver, even when the camera follows a rival.
+	if weather.course in [0,4]:
+		var inside := weather.continuous
+		if not inside and grid:
+			inside = Precipitation.active(weather.course,int(grid.contact(point,level.reflected,true).z))
+		layer.raining = inside and weather.course==0
+		layer.snowing = inside and weather.course==4
 	var change := Vector2.ZERO
-	if sample_treads and grounded and grid and distance>0.0001 and not layer.sides.is_empty():
+	# Gold Rush has no water crossings. Rain settles the dust and washes
+	# the car even while driving. A fully coated car needs no more probes.
+	var sample := sample_treads and not (gold_rush and (layer.raining or layer.amount==Vector2.ONE))
+	if sample and grounded and grid and distance>0.0001 and not layer.sides.is_empty():
 		var axes := shell.get_parent_node_3d().basis
 		for i in layer.sides.size():
 			var at := point+axes*layer.treads[i]
@@ -108,17 +124,10 @@ func advance(shell: MeshInstance3D, point: Vector3, grounded: bool, dt: float) -
 				if rate<0:
 					layer.water += 1.0/layer.sides.size()
 		change *= distance*2.0/layer.sides.size()
-	# Weather belongs to this driver, even when the camera follows a rival.
-	if weather.course in [0,4]:
-		var inside := weather.continuous
-		if not inside and grid:
-			inside = Precipitation.active(weather.course,int(grid.contact(point,level.reflected,true).z))
-		layer.raining = inside and weather.course==0
-		layer.snowing = inside and weather.course==4
-		if layer.raining and layer.amount!=Vector2.ZERO:
-			for side in 2:
-				if change[side]<=0.0:
-					change[side] -= dt*0.075
+	if layer.raining and layer.amount!=Vector2.ZERO:
+		for side in 2:
+			if change[side]<=0.0:
+				change[side] -= dt*0.075
 	layer.apply(shell,(layer.amount+change).clampf(0.0,1.0))
 
 func mirror(source: MeshInstance3D, copy: MeshInstance3D) -> void:

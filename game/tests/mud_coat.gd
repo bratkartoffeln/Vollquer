@@ -44,6 +44,29 @@ func canada() -> void:
 	cross_patch(Vector3(-65.925,-5.20,191.49))
 	check(layer.amount.x<damp.x-0.05,"Fluss wäscht schneller")
 
+func gold_rush() -> void:
+	var asphalt := Vector3(42,1.92,129)
+	var track := Vector3(87.2775,1.3125,26.73)
+	cross_patch(asphalt)
+	check(layer.amount==Vector2.ZERO,"Gold Rush bleibt auf Asphalt sauber")
+	# All three unpaved road codes, including the two crossing decks.
+	for point in [track,Vector3(-147.3975,22.365,-45.54),Vector3(-129.3525,9.912,-85.68)]:
+		var before := layer.amount
+		cross_patch(point)
+		check(layer.amount.x>before.x and layer.amount.y>before.y,"Staub auf Gold Rush "+str(point))
+	for wheel in layer.wheels:
+		check(wheel.get_instance_shader_parameter("mud_cover").x>0,"Gold Rush Reifenstaub")
+	var dirty := layer.amount
+	cross_patch(asphalt)
+	game.jump = 0
+	cross_patch(track)
+	game.jump = -1
+	check(layer.amount==dirty,"Asphalt und Sprünge verändern den Staub nicht")
+	game.weather.precipitation.course = 0
+	game.weather.precipitation.continuous = true
+	cross_patch(track)
+	check(layer.amount==Vector2.ZERO,"Regen wäscht auch während der Fahrt über staubige Wege")
+
 func brazil() -> void:
 	for id in 11:
 		select_model(id)
@@ -119,9 +142,13 @@ func run() -> void:
 					check(game.mud_coat==null and not game.car.shell.has_meta(&"mud_coat"),"Classic")
 					continue
 				select_model(7)
-				check(game.mud_coat.sample_treads==(index in [0,2,3]),"Matsch- und Wasserkontakte "+str(index))
+				check(game.mud_coat.sample_treads==(index in [0,1,2,3]),"Reifenkontakte für Beläge "+str(index))
 				match index:
 					0: canada()
+					1:
+						gold_rush()
+						if DisplayServer.get_name()!="headless":
+							await compare()
 					2:
 						layer.apply(shell,Vector2.ONE)
 						cross_patch(Vector3(-199.845,-39.417,182.52))

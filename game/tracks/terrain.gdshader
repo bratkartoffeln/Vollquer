@@ -366,7 +366,7 @@ void fragment() {
 					texel.rgb = winter_finish(texel.rgb,surface,ink,axis,pane,specular_ray.w);
 				}
 				if (mud_cover.x+mud_cover.y>0.0) {
-					texel.rgb = muddy_finish(texel.rgb,UV,surface,face,tyre,pane,specular_ray.w);
+					texel.rgb = muddy_finish(texel.rgb,UV,surface,face,tyre,pane,gold_rush,specular_ray.w);
 				}
 				if (ash_cover>0.0) {
 					texel.rgb = ashen_finish(texel.rgb,UV,surface,axis,tyre,pane,specular_ray.w);
