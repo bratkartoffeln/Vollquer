@@ -117,12 +117,47 @@ func inspect_gold(game: Drive) -> void:
 		check(lights[5].distance_to(view*lift.train.position)<2,"Licht folgt der Lore")
 		previous = lights
 
+func inspect_lava(game: Drive) -> void:
+	var lights := game.town_lights
+	var lava := lights.lava
+	var paint := game.level.paint
+	for tile in [72,104]:
+		check(not lights.houses.windows.has(tile),"Container ohne Fenster "+str(tile))
+	check(lights.houses.windows.has(91),"Brückenfenster erhalten")
+	var sources := 0
+	for lamp in lights.houses.lamps:
+		if lamp.w==lava.HEAT:
+			sources += 1
+	check(sources>500,"Lichtquellen entlang der Lavaadern")
+	check(lava.balls.size()==2,"Zwei Lavabälle")
+	var view := Transform3D(Basis.from_scale(Vector3(1,2,1)),Vector3.UP*7)
+	var previous := PackedVector4Array()
+	for time in [0.0,1.1]:
+		game.level.clock = time
+		for ball in lava.balls:
+			ball.move(time,0)
+			ball.reset_physics_interpolation()
+		lights.project(game.level,view,PackedVector4Array(),PackedVector4Array(),PackedVector4Array())
+		var crater: Vector3 = paint.get_shader_parameter("crater")
+		check((crater.x<0)==game.level.reflected,"Krater gespiegelt")
+		var lamps: PackedVector4Array = paint.get_shader_parameter("lava_balls")
+		for i in 2:
+			var p := view*lava.balls[i].position
+			check(lamps[i].is_equal_approx(Vector4(p.x,p.y,p.z,1)),"Licht am Lavaball")
+			if not previous.is_empty():
+				check(lamps[i].distance_to(previous[i])>1,"Licht bewegt sich mit")
+		previous = lamps
+	lava.balls[0].hide()
+	check(lava.project(game.level,view)[1].w==0,"Kein Restlicht am ausgeblendeten Ball")
+
 func inspect(game: Drive, index: int) -> void:
 	var lights := game.town_lights
 	var houses := lights.houses
 	print(index," sources ",houses.lamps.size()," grid ",houses._grid().get_size())
 	check(not houses.lamps.is_empty(),"Lichtquellen")
 	check(game.level.paint.get_shader_parameter("houses")==true,"Fenster aktiv")
+	if index==5:
+		inspect_lava(game)
 	if index==3:
 		check(lights.campfires.size()==4,"Vier Feuerstellen")
 		var fires := lights.fires
@@ -187,6 +222,8 @@ func run() -> void:
 				game.race.config.set_value("night",str(index),night)
 				for mirror in [false,true]:
 					check(game.choose(index,mirror),"Karte laden")
+					var volcanic: bool = mode=="eigen" and night and index==5
+					check((game.level.paint.get_shader_parameter("volcano")==true)==volcanic,"Vulkanglühen nur nachts in Eigen auf Cape Thor")
 					if index==3:
 						game._process(0.01)
 						check((game.level.paint.get_shader_parameter("rainforest")==true)==(mode=="eigen"),"Glut nur in Eigen")

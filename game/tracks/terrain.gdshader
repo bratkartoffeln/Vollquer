@@ -55,6 +55,7 @@ float incidence(vec3 normal, vec3 from_light) {
 	return 0.30+0.70*max(0.0,dot(normal,-from_light)/max(length(from_light),0.001));
 }
 
+#include "lava.gdshaderinc"
 #include "windows.gdshaderinc"
 #include "night_effects.gdshaderinc"
 #include "beam_frame.gdshaderinc"
@@ -94,6 +95,10 @@ vec3 wind_offset(vec3 p, vec4 weights) {
 void vertex() {
 	if (gold_rush && !vehicle && !overview) {
 		VERTEX = lift_vertex(VERTEX,UV);
+	}
+	rock_position = vec3(0.0);
+	if (volcano && !vehicle && dot(MODEL_MATRIX[1].xyz,MODEL_MATRIX[1].xyz)>=2.0) {
+		rock_position = (inverse(MODEL_MATRIX)*vec4(VERTEX,1.0)).xyz*vec3(1.0,0.045/0.021,1.0);
 	}
 	map_y = VERTEX.y;
 	if (!vehicle) {
@@ -287,6 +292,9 @@ void fragment() {
 			}
 			vec3 lit = vec3(1.0,0.955,0.84) * (road*0.74+0.32);
 			texel.rgb = mix(ambient,max(ambient,lit),illumination);
+			if (volcano) {
+				texel.rgb += lava_light(world,road,face,uv,dot(up,up)>=2.0);
+			}
 			if (gold_rush) {
 				texel.rgb += gold_light(world,road,face,uv);
 			}

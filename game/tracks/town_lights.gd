@@ -5,6 +5,8 @@ const IslandLights = preload("island_lights.gd")
 var island: IslandLights
 const GoldLift = preload("gold_lift.gd")
 var lift: GoldLift
+const Lava = preload("lava.gd")
+var lava: Lava
 var mouths := PackedVector3Array()
 const STREET := 10
 const SIGNAL := 11
@@ -25,6 +27,8 @@ var used := 0
 func setup(level: Level, index: int) -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	houses = TownWindows.new(index)
+	if index==5:
+		lava = Lava.new(level)
 	var terrain := level.get_node("Terrain") as MeshInstance3D
 	var arrays := terrain.mesh.surface_get_arrays(0)
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -36,6 +40,8 @@ func setup(level: Level, index: int) -> void:
 			continue
 		var tile := Vector2i(uv[i]*houses.atlas_size/64)
 		var id := tile.x+tile.y*16
+		if lava:
+			lava.face(id,terrain.transform,points,uv,i)
 		if index==3 and id in [82,125]:
 			# Each painted fire bed spans two triangles. Their shared
 			# diagonal passes through the embers, even on sloped ground.
@@ -98,6 +104,8 @@ func setup(level: Level, index: int) -> void:
 		fires.setup(campfires,level.reflected)
 		for i in range(campfires.size(),fires.anchors.size()):
 			houses.radial(fires.anchors[i]+Vector3.UP*0.9,CAMPFIRE+4+i%4)
+	if lava:
+		lava.bind(houses,level.paint)
 	houses.bind(level.paint)
 
 func _glow(point: Vector3, colour: Vector3, diameter: float) -> void:
@@ -148,6 +156,13 @@ func project(level: Level, view: Transform3D, fronts: PackedVector4Array,
 			var t := level.clock+2.37*i
 			power[i] = 0.88+0.12*sin(3.1*t)+0.07*sin(8.7*t)+0.035*sin(17.3*t)
 		level.paint.set_shader_parameter("campfire_power",power)
+	if lava:
+		used = 0
+		for ball in lava.project(level,view):
+			if ball.w>0:
+				_glow(Vector3(ball.x,ball.y,ball.z),Vector3(1.0,0.22,0.015),14.0)
+		for i in range(used,halos.size()):
+			halos[i].hide()
 	if houses.course!=1:
 		return
 	used = 0

@@ -52,6 +52,7 @@ vec3 house_light(vec2 uv, vec3 point, vec3 surface, bool moving, vec3 face) {
 	}
 	cell.x *= stride;
 	int count = int(texelFetch(window_grid,cell,0).r);
+	float heat_spill = 0.0;
 	float spill = 0.0;
 	vec3 signals = vec3(0.0);
 	float pools = 0.0;
@@ -68,6 +69,11 @@ vec3 house_light(vec2 uv, vec3 point, vec3 surface, bool moving, vec3 face) {
 		vec3 source = vec3(lamp.x,lamp.y*elevation.x+elevation.y,lamp.z);
 		vec3 ray = point-source;
 		float r2 = dot(ray.xz,ray.xz);
+		if (lamp.w==21.0) {
+			float fade = max(0.0,1.0-dot(ray,ray)/81.0);
+			heat_spill += fade*fade*incidence(face,ray);
+			continue;
+		}
 		if (lamp.w>=13.0) {
 			bool brazier = lamp.w>=17.0;
 			float power = campfire_power[(int(lamp.w)-13)%4];
@@ -120,6 +126,10 @@ vec3 house_light(vec2 uv, vec3 point, vec3 surface, bool moving, vec3 face) {
 			float transmission = mix(0.63,1.2,glass);
 			spill += incidence(face,ray)*beam*fade*transmission*window_visibility(source,ray,sqrt(r2),moving);
 		}
+	}
+	if (heat_spill>0.0) {
+		float pulse = 0.95+0.08*sin(3.2*lava_time+point.x*0.4+point.z*0.2);
+		glow += vec3(1.0,0.19,0.018)*(0.29+0.72*surface)*pulse*heat_spill/(1.3+heat_spill);
 	}
 	glow += min(signals,vec3(1.0))*(0.32+0.48*surface);
 	glow += vec3(1.0,0.72,0.39)*(0.31+0.56*surface)*min(pools,1.15);
