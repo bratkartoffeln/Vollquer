@@ -129,6 +129,10 @@ func inspect_lava(game: Drive) -> void:
 		if lamp.w==lava.HEAT:
 			sources += 1
 	check(sources>500,"Lichtquellen entlang der Lavaadern")
+	check(lights.harbour.size()==11,"Elf Hafenlaternen")
+	for point in lights.lanterns:
+		check((point.x<0)==game.level.reflected,"Laterne gespiegelt")
+		check(lights.houses.lamps.has(Vector4(point.x,point.y,point.z,lights.STREET)),"Licht auf Straße und Wagen")
 	check(lava.balls.size()==2,"Zwei Lavabälle")
 	var view := Transform3D(Basis.from_scale(Vector3(1,2,1)),Vector3.UP*7)
 	var previous := PackedVector4Array()
@@ -138,6 +142,8 @@ func inspect_lava(game: Drive) -> void:
 			ball.move(time,0)
 			ball.reset_physics_interpolation()
 		lights.project(game.level,view,PackedVector4Array(),PackedVector4Array(),PackedVector4Array())
+		for i in lights.harbour.size():
+			check(lights.harbour[i].position.is_equal_approx(view*lights.lanterns[i]),"Kegel am Lampenkopf")
 		var crater: Vector3 = paint.get_shader_parameter("crater")
 		check((crater.x<0)==game.level.reflected,"Krater gespiegelt")
 		var lamps: PackedVector4Array = paint.get_shader_parameter("lava_balls")
