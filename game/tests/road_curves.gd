@@ -51,6 +51,53 @@ func _forest(level: Level) -> Dictionary:
 	check(crowns.size()>=94*6 and phases.size()>90,"Bewegliche Astkränze mit individuellen Windphasen")
 	return crowns
 
+func _gold_rush(level: Level, label: String) -> Array:
+	var terrain := level.get_node("Terrain") as MeshInstance3D
+	var arrays := terrain.mesh.surface_get_arrays(0)
+	var solid: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var cliffs := 0
+	var sand := 0
+	for i in range(0,solid.size(),3):
+		var k := solid[i]
+		if floori(16*uv[k].x)+16*floori(16*uv[k].y) in [97,103]:
+			check(false,label+" alte Pflanzenflächen noch sichtbar")
+			break
+		cliffs += int(colors[k].a<0.25)
+		sand += int(colors[k].a>0.25 and colors[k].a<0.75)
+	check(cliffs>12000 and sand>1500,label+" unterteilte Fels- und Sandflächen")
+	var phases := {}
+	var bases := 0
+	var tips := 0
+	for path in ["GoldVegetation","Terrain/GoldProps","Terrain/GoldTown"]:
+		var group := level.get_node(path)
+		check(group.get_child_count()>1,label+" räumliche Gruppen "+path)
+		for part: MeshInstance3D in group.get_children():
+			check(part.material_override==level.paint,label+" gemeinsame Beleuchtung")
+			var data := part.mesh.surface_get_arrays(0)
+			var tags: PackedVector2Array = data[Mesh.ARRAY_TEX_UV2]
+			var weights: PackedColorArray = data[Mesh.ARRAY_COLOR]
+			for j in tags.size():
+				if tags[j].x!=3 or ((tags[j].y<0)!=(path=="GoldVegetation")):
+					check(false,label+" Material "+path)
+					break
+				if tags[j].y<0:
+					phases[tags[j].y] = true
+					bases += int(weights[j].a==0.0)
+					tips += int(weights[j].a>0.0)
+	check(phases.size()>100 and bases>100 and tips>100,label+" feste Wurzeln und individuelle Windphasen")
+	var rolling := 0
+	for actor in level.actors:
+		if actor.kind==153:
+			rolling += 1
+			var model := actor.get_child(0) as MeshInstance3D
+			check(model.mesh.surface_get_array_index_len(0)>0 and model.material_override==level.paint,
+					label+" Steppenläufer am beweglichen Hindernis")
+	check(rolling==6,label+" sechs Steppenläufer")
+	print(label," | Fels ",cliffs," Sand ",sand," Wind ",phases.size())
+	return [cliffs,sand,phases,bases,tips]
+
 func _relief_layouts() -> void:
 	var relief := Curves.Relief.new()
 	for mask in 8:
@@ -165,6 +212,7 @@ func run() -> void:
 	_relief_layouts()
 	var original := {}
 	var trees := {}
+	var desert := []
 	for mode: String in ["classic","eigen"]:
 		var cfg := ConfigFile.new()
 		cfg.set_value("start","variant",mode)
@@ -185,6 +233,8 @@ func run() -> void:
 				check(level.rounded_roads==eigen,label+" Variante")
 				for path in ["CanadaForest","Terrain/CanadianDetails","Terrain/RiverAndBridges","Terrain/Shore"]:
 					check(level.has_node(path)==(eigen and i==0),label+" "+path)
+				for path in ["GoldVegetation","Terrain/GoldProps","Terrain/GoldTown","Terrain/CanyonShore"]:
+					check(level.has_node(path)==(eigen and i==1),label+" "+path)
 				var id := 2*i+int(mirror)
 				var g := level.surface_grid
 				if not eigen:
@@ -197,6 +247,11 @@ func run() -> void:
 						check(_forest(level)==trees,"Gleicher Wind im gespiegelten Wald bei Nacht")
 					else:
 						trees = _forest(level)
+				if i==1:
+					if mirror:
+						check(_gold_rush(level,label)==desert,label+" gespiegeltes Gelände und gleicher Wind")
+					else:
+						desert = _gold_rush(level,label)
 				var base: Array = original[id]
 				check(not base[6].is_empty() and _panel_tags(level)==base[6],label+" Schildseiten und Schwarzmasken")
 				check(level.road.size()>base[0]*2,label+" zusätzliche Kurvensegmente")
