@@ -591,6 +591,8 @@ func restore(after_crash := false) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if seat or event.is_echo():
 		return
+	if race.state!=Competition.MENU and hud.fps.toggle(event,hud.fps_key):
+		return
 	if event is InputEventKey and event.pressed:
 		var code: Key = Competition.result_code(event) if race.state==Competition.RESULTS else event.keycode
 		if race.input_key(code):

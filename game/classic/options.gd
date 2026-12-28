@@ -3,10 +3,10 @@ extends RefCounted
 const Preferences = preload("preferences.gd")
 const Variants = preload("variants.gd")
 enum {LIST, GAME, GRAPHICS, SOUND, PLAYER, KEYS, CONFIRM, CALIBRATE}
-const COUNTS := [7,6,6,4,7,8,2,1]
+const COUNTS := [7,6,6,4,7,9,2,1]
 const LEFT := [37,24,21,16,33,22,140]
 const RIGHT := [0,180,196,201,180,188,0]
-const TOP := [52,48,60,60,52,14,103]
+const TOP := [52,48,60,60,52,5,103]
 var menu
 var prefs: Preferences
 var variants: Variants
@@ -59,10 +59,9 @@ func back() -> void:
 	else:
 		open(LIST,selection)
 
-func key_name(index: int) -> String:
-	var key := prefs.keys[index]
+func key_name(key: int) -> String:
 	if key==KEY_SHIFT:
-		return "R SHIFT" if index<8 else "L SHIFT"
+		return "R SHIFT" if owner==0 else "L SHIFT"
 	if key==KEY_CTRL:
 		return "L CTRL"
 	if key>=33 and key<127:
@@ -78,6 +77,8 @@ func titles() -> Array:
 		return names+["RUNDEN","INTRO","VARIANTE"]+(["DEBUG"] if OS.is_debug_build() else [])
 	if section==SOUND:
 		return names+["MUSIK-LAUTST."]
+	if section==KEYS:
+		return names+["FPS DUELL" if owner else "FPS-ANZEIGE"]
 	return names
 
 func labels() -> Array:
@@ -100,7 +101,8 @@ func labels() -> Array:
 		KEYS:
 			var result := []
 			for i in 8:
-				result.append(key_name(8*owner+i))
+				result.append(key_name(prefs.keys[8*owner+i]))
+			result.append(key_name(prefs.fps_keys[owner]))
 			return result
 	return []
 
@@ -307,11 +309,21 @@ func edit(code: Key, event: InputEvent) -> void:
 			draft = draft.left(2)+String.chr(code)
 	elif event is InputEventKey:
 		var candidate: int = event.physical_keycode if event.physical_keycode else code
+		if menu.row==8:
+			if not prefs.fps_available(candidate,owner==1):
+				conflict = true
+				menu.sound("2_no")
+				return
+			prefs.fps_keys[owner] = candidate
+			prefs.save(race)
+			editing = false
+			return
 		var idx: int = 8*owner+menu.row
 		var other := prefs.keys.find(candidate,8*owner if candidate==KEY_SHIFT else 0)
 		if candidate==KEY_SHIFT and other>8*owner+7:
 			other = -1
-		if candidate in [KEY_P,KEY_R,KEY_K,KEY_8,KEY_SPACE,KEY_ENTER,KEY_KP_ENTER,KEY_BACKSPACE] or (other>=0 and other!=idx):
+		var fps_conflict := candidate==prefs.fps_keys[1] or (owner==0 and candidate==prefs.fps_keys[0])
+		if fps_conflict or candidate in [KEY_P,KEY_R,KEY_K,KEY_8,KEY_SPACE,KEY_ENTER,KEY_KP_ENTER,KEY_BACKSPACE] or (other>=0 and other!=idx):
 			conflict = true
 			menu.sound("2_no")
 			return

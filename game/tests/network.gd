@@ -95,6 +95,12 @@ func run() -> void:
 	var player := pair.players[seat]
 	check(pair.local_seat==seat and pair.players.size()==2 and pair.field.cars.size()==6,"Sechs Fahrzeuge")
 	check(pair.views[seat].size==Vector2i(1280,720) and not player.hud.panel.split,"Volles Sichtfeld")
+	var fps_key := InputEventKey.new()
+	fps_key.pressed = true
+	fps_key.keycode = KEY_F
+	pair._unhandled_input(fps_key)
+	check(pair.fps.is_visible_in_tree() and not pair.request_reset,"FPS nur auf dem lokalen Bildschirm")
+	pair._unhandled_input(fps_key)
 	var initial := pair.players[1].car.position
 	var line := pair.field.line
 	var progress := Network.Field.FIRST_ROW

@@ -4,6 +4,8 @@ const INK := Color("0d1926ed")
 const GOLD := Color("ffbe37")
 const MINT := Color("43e8bb")
 var panel := preload("panel.gd").new()
+var fps := preload("fps_display.gd").new()
+var fps_key := KEY_F
 var racing := false
 var has_races := false
 var expanded := false
@@ -31,6 +33,9 @@ var yaw := 0.0
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(panel)
+	fps.instruments = panel.instruments
+	fps.position = Vector2(1252,6)
+	add_child(fps)
 	add_child(map)
 	map.show_behind_parent = true
 	map.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -112,6 +117,8 @@ func _draw() -> void:
 		_text(Vector2(38,157),"STRECKEN",17,MINT)
 		for i in titles.size():
 			_text(Vector2(38,192+31*i),"%d    %s" % [i+1,titles[i]],18)
+		draw_rect(Rect2(20,562,269,44),INK)
+		_text(Vector2(38,590),OS.get_keycode_string(fps_key)+"   FPS ein/aus",17,MINT)
 	if ratings != Vector4.ZERO and (expanded or inspect_car or (speed < 4 and not panel.sheet)):
 		var top := 416 if expanded else 114
 		draw_rect(Rect2(20,top,269,132),INK)

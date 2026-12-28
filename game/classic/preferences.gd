@@ -15,6 +15,8 @@ const DEFAULTS := {
 }
 const KEYS := [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN,KEY_SLASH,KEY_PERIOD,KEY_SHIFT,KEY_APOSTROPHE,
 	KEY_C,KEY_B,KEY_F,KEY_V,KEY_SHIFT,KEY_CTRL,KEY_Z,KEY_S]
+# Solo and LAN share the first keyboard. In a local duel F is the second throttle.
+const FPS_KEYS := [KEY_F,KEY_F10]
 const SCANS := {203:KEY_LEFT,205:KEY_RIGHT,200:KEY_UP,208:KEY_DOWN,53:KEY_SLASH,52:KEY_PERIOD,
 	54:KEY_SHIFT,42:KEY_SHIFT,29:KEY_CTRL,157:KEY_CTRL,40:KEY_APOSTROPHE,51:KEY_COMMA,
 	57:KEY_SPACE,56:KEY_ALT,15:KEY_TAB,199:KEY_HOME,207:KEY_END,201:KEY_PAGEUP,209:KEY_PAGEDOWN}
@@ -22,6 +24,7 @@ const ROWS := {2:"1234567890-=",16:"QWERTYUIOP",30:"ASDFGHJKL",44:"ZXCVBNM"}
 var art: Art
 var values := {}
 var keys := PackedInt32Array()
+var fps_keys := PackedInt32Array(FPS_KEYS)
 var names := PackedStringArray()
 var seat := 0
 var split := false
@@ -36,6 +39,17 @@ func decode(scan: int, fallback: int) -> int:
 		if scan>=start and scan<start+row.length():
 			return row.unicode_at(scan-start)
 	return SCANS.get(scan,fallback)
+
+func fps_available(code: int, duel: bool) -> bool:
+	if code in [KEY_NONE,KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER,KEY_BACKSPACE,KEY_SPACE,KEY_SHIFT,
+			KEY_CTRL,KEY_ALT,KEY_META,KEY_P,KEY_R,KEY_K,KEY_8,KEY_J,KEY_N,KEY_TAB,KEY_QUOTELEFT,
+			KEY_ASCIICIRCUM,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT]:
+		return false
+	if not duel and (code in [KEY_A,KEY_D,KEY_W,KEY_S,KEY_Q,KEY_C,KEY_V,KEY_G,KEY_M] or
+			(code>=KEY_1 and code<=KEY_7) or (code>=KEY_F1 and code<=KEY_F3)):
+		return false
+	var other := keys.find(code)
+	return other<0 or (not duel and other>=8)
 
 func setup(race, index: int) -> void:
 	art = load(PATH)
@@ -56,6 +70,14 @@ func setup(race, index: int) -> void:
 	var saved = race.config.get_value("options","keys",keys)
 	if saved is PackedInt32Array and saved.size()==16:
 		keys = saved
+	# Keep all sixteen driving bindings intact, including older custom profiles.
+	for i in 2:
+		var code := int(race.config.get_value("options","fps_key"+str(i),FPS_KEYS[i]))
+		if not fps_available(code,i==1):
+			code = KEY_F10
+			while not fps_available(code,i==1):
+				code += 1
+		fps_keys[i] = code
 	race.records = race.records.duplicate()
 	for i in 2:
 		var name := str(race.config.get_value("options","name"+str(i),race.records.initials[i])).left(3)
@@ -86,6 +108,7 @@ func apply(race) -> void:
 		race.host.music.volume_linear = values.music_volume*0.1
 		race.host.music.configure(bool(values.cd),values.track)
 	race.records.initials = names.duplicate()
+	race.host.hud.fps_key = fps_keys[0] as Key
 	var panel = race.host.hud.panel
 	panel.board.set_initials(panel.instruments,art,names[seat])
 	AudioServer.set_bus_volume_linear(effects_bus(),values.volume*0.1)
@@ -100,12 +123,14 @@ func save(race) -> void:
 	for i in 2:
 		race.config.set_value("options","name"+str(i),names[i])
 		race.config.set_value("options","center"+str(i),neutral[i])
+		race.config.set_value("options","fps_key"+str(i),fps_keys[i])
 	if race.config.save(race.save_path)!=OK:
 		push_warning("Optionen konnten nicht gespeichert werden")
 
 func reset(race) -> void:
 	values = DEFAULTS.duplicate()
 	keys = PackedInt32Array(KEYS)
+	fps_keys = PackedInt32Array(FPS_KEYS)
 	names = PackedStringArray(["PL1","PL2"])
 	neutral = [Vector2.ZERO,Vector2.ZERO]
 	race.skill = 0
