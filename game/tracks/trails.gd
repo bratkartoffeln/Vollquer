@@ -41,6 +41,14 @@ class Mark:
 	var c: Vector3
 	var d: Vector3
 	var time: float
+	var radius: float
+
+	func outside(at: Vector3, scale_y: float, planes: Array[Plane]) -> bool:
+		var reach := radius*maxf(1,scale_y)
+		for plane in planes:
+			if plane.distance_to(at)>reach:
+				return true
+		return false
 
 class Star:
 	var at: Vector3
@@ -430,6 +438,8 @@ func track(id: int, p: Vector3, side: Vector3) -> void:
 			mark.b = last[id]+edges[id]
 			mark.c = p+side
 			mark.d = p-side
+			if volume:
+				mark.radius = maxf(mark.a.distance_to(mark.b),maxf(mark.a.distance_to(mark.c),mark.a.distance_to(mark.d)))
 			mark.time = now
 			marks.append(mark)
 			if marks.size()>LIMIT:
@@ -843,15 +853,24 @@ func _draw_spray(drops: Array[Drop], time: float, camera: Camera3D) -> void:
 
 func _draw_trails(lines: Array[Mark], sparks: Array[Star], time: float, camera: Camera3D) -> void:
 	var drawing := false
+	var eye := camera.position
 	for m in lines:
-		if m.a.distance_squared_to(camera.position)>10000:
+		if m.a.distance_squared_to(eye)>10000:
+			continue
+		var a := terrain*m.a
+		if volume and m.outside(a,terrain.basis.y.y,volume.frustum):
 			continue
 		if not drawing:
 			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,rubber)
 			drawing = true
 		batch.surface_set_color(Color(0.075,0.046,0.03,0.49*(1-smoothstep(5,LIFE,time-m.time))))
-		for v in [m.a,m.b,m.c,m.a,m.c,m.d]:
-			batch.surface_add_vertex(terrain*v)
+		var c := terrain*m.c
+		batch.surface_add_vertex(a)
+		batch.surface_add_vertex(terrain*m.b)
+		batch.surface_add_vertex(c)
+		batch.surface_add_vertex(a)
+		batch.surface_add_vertex(c)
+		batch.surface_add_vertex(terrain*m.d)
 	if drawing:
 		batch.surface_end()
 	if composite:

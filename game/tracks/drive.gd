@@ -204,6 +204,8 @@ func _ready() -> void:
 			previous_msaa = get_viewport().msaa_3d
 			if previous_msaa<Viewport.MSAA_4X and DisplayServer.get_name()!="headless":
 				get_viewport().msaa_3d = Viewport.MSAA_4X
+			if seat!=2:
+				preload("effect_warmup.gd").prepare(self,trails.rubber)
 			start_glow = ColorRect.new()
 			start_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			start_glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1650,7 +1652,7 @@ func _drive_input(dt: float, grounded: bool) -> Frame:
 
 # Keep the road probe and window occlusion in map coordinates. Only
 # the last component of the bounds carries the rendered base height.
-func _shadow(pose: Transform3D, box: AABB, vehicle: Node3D) -> void:
+func _shadow(pose: Transform3D, box: AABB, vehicle: Node3D, planes: Array[Plane] = []) -> void:
 	var axis := Vector2(pose.basis.z.x,pose.basis.z.z).normalized()
 	if axis==Vector2.ZERO:
 		axis = Vector2(-pose.basis.x.z,pose.basis.x.x).normalized()
@@ -1665,6 +1667,10 @@ func _shadow(pose: Transform3D, box: AABB, vehicle: Node3D) -> void:
 	var height := 0.0
 	if day_shadows and not overview:
 		height = (camera.terrain*pose.origin).y
+		if not planes.is_empty():
+			var ground := camera.terrain*Vector3(center.x,y,center.y)
+			if not VehicleShadows.reaches_view(planes,ground,height-ground.y):
+				return
 		day_shadows.project(shadow_axes.size(),vehicle,Vector3(center.x,height,center.y))
 	shadow_axes.append(Vector4(center.x,center.y,axis.x,axis.y))
 	shadow_bounds.append(Vector4(box.size.z*0.5,box.size.x*0.5,y,height))
@@ -1684,10 +1690,13 @@ func _ground_effects(pose: Transform3D, fraction: float, opponent: Node3D = null
 		_shadow(pose.translated(Vector3.DOWN*car.height),footprint,car)
 	var field := race.field
 	if field and field.course==level:
+		var planes: Array[Plane] = []
+		if day_shadows and not overview and race.state==Competition.RUNNING:
+			planes = camera.get_frustum()
 		if opponent:
 			field = field.duel_field
 			if opponent.visible and not other_return:
-				_shadow(opponent.get_global_transform_interpolated(),field.bodies[0].bounds,opponent)
+				_shadow(opponent.get_global_transform_interpolated(),field.bodies[0].bounds,opponent,planes)
 		for i in range(field.first_cpu if opponent else 1,mini(field.cars.size(),MAX_SHADOWS)):
 			var source := copies[i-field.first_cpu] if opponent else field.cars[i]
 			if not source.visible:
@@ -1696,7 +1705,7 @@ func _ground_effects(pose: Transform3D, fraction: float, opponent: Node3D = null
 				continue
 			var other := source.get_global_transform_interpolated()
 			other.origin = _rival_position(field,i,fraction)
-			_shadow(other,field.bodies[i].bounds,source)
+			_shadow(other,field.bodies[i].bounds,source,planes)
 	if day_shadows:
 		day_shadows.finish()
 	level.paint.set_shader_parameter("shadow_count",shadow_axes.size())

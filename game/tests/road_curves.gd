@@ -120,6 +120,25 @@ func _panel_tags(level: Level) -> Dictionary:
 			tags[i] = Vector3(sides[i].x,sides[i].y,planes[i])
 	return tags
 
+func _tread_heights(game: Drive, label: String) -> void:
+	var camera := game.camera
+	var index := camera.tread_cells
+	var level := game.level
+	check(not index.is_empty(),label+" Reifenraster")
+	# Compare the original ordered search at seams and inside triangles,
+	# including slopes, junctions and the upper decks of crossings.
+	for i in range(0,level.sectors.size(),41):
+		var j := i*3
+		var at := level.road[j]
+		var middle := (at+level.road[j+1]+level.road[j+2])/3
+		var deck := int(level.surfaces[i]/10)
+		for p: Vector3 in [at,middle]:
+			var height := camera._tread_delta(level,deck,p,Vector3.ZERO)
+			camera.tread_cells = {}
+			var reference := camera._tread_delta(level,deck,p,Vector3.ZERO)
+			camera.tread_cells = index
+			check(height==reference,label+" gleiche Reifenhöhe an Fläche "+str(i))
+
 func _rendered(level: Level, label: String) -> void:
 	var terrain := level.get_node("Terrain") as MeshInstance3D
 	var arrays := terrain.mesh.surface_get_arrays(0)
@@ -169,6 +188,7 @@ func run() -> void:
 				var id := 2*i+int(mirror)
 				var g := level.surface_grid
 				if not eigen:
+					check(game.camera.tread_cells.is_empty(),label+" klassisches Reifenraster")
 					check(g.bases.is_empty(),label+" ursprüngliches Raster")
 					original[id] = [level.road.size(),level.start_center(),level.lips,level.landings,g,g.strips.duplicate(),_panel_tags(level)]
 					continue
@@ -188,6 +208,7 @@ func run() -> void:
 					check(g.strips==grid.strips and g.entries==grid.entries and g.slots==grid.slots and g.offsets==grid.offsets and g.bases==grid.bases,label+" gespiegelte Kontakte")
 				else:
 					grid = g
+				_tread_heights(game,label)
 				_collision(level,label)
 				_rendered(level,label)
 				await physics_frame

@@ -18,6 +18,8 @@ var course := 0
 var eye: Vector3
 var direction: Vector3
 var entries: Array[Puff] = []
+var pool: Array[Puff] = []
+var frustum: Array[Plane] = []
 var road: ShaderMaterial
 
 class Puff:
@@ -70,6 +72,14 @@ func begin(camera: Camera3D) -> void:
 	entries.clear()
 	eye = camera.global_position
 	direction = -camera.global_basis.z
+	frustum = camera.get_frustum()
+
+# entries is sorted back to front every frame. Keep the allocation order
+# separate so reusing one item can never overwrite another active puff.
+func _next_puff() -> Puff:
+	if pool.size()==entries.size():
+		pool.append(Puff.new())
+	return pool[entries.size()]
 
 func surface(code: int) -> int:
 	if code%10 not in [1,3,4]:
@@ -84,12 +94,17 @@ func puff(kind: int, at: Vector3, radius: float, progress: float, origin: Vector
 	var strength := (1-smoothstep(0.38,1,t))*lerpf(0.55,1,smoothstep(0,0.12,t))
 	if strength<0.005 or radius<=0:
 		return
-	var seed_value := fposmod(origin.dot(Vector3(0.27,0.43,0.19)),1.0)
-	var item := Puff.new()
 	var size := Vector3(1,FLATNESS[kind],0.92)*radius
 	# Lift the densest part of ground dust above the tyre contact.
 	if kind in [TYRE,DUST,SNOW,FUNNEL]:
 		at.y += size.y*0.32
+	# The shader integrates an ellipsoid inside the rotated box.
+	var bound := maxf(size.x,size.y)
+	for plane in frustum:
+		if plane.distance_to(at)>bound:
+			return
+	var seed_value := fposmod(origin.dot(Vector3(0.27,0.43,0.19)),1.0)
+	var item := _next_puff()
 	item.pose = Transform3D(Basis(Vector3.UP,seed_value*TAU).scaled_local(size),at)
 	item.depth = depth
 	item.tint = NIGHT[kind] if night else DAY[kind]

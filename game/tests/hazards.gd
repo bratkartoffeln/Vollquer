@@ -47,6 +47,7 @@ func nearest(at: Vector3) -> Vector3:
 	return point
 
 func run() -> void:
+	nearby_rivals()
 	var args := OS.get_cmdline_user_args()
 	if args.size() and not args[0].begins_with("--"):
 		folder = args[0]
@@ -394,6 +395,33 @@ func effects() -> void:
 	print("Bremsen | ",trails.marks.size()," Segmente")
 	trails.advance(9)
 	check(trails.marks.is_empty(),"Gummi verblasst")
+
+func nearby_rivals() -> void:
+	var level := Drive.Level.new()
+	var field := Field.new()
+	for x in [200,0,20]:
+		var car := Node3D.new()
+		car.position.x = x
+		level.add_child(car)
+		field.cars.append(car)
+	for kind in [150,154,300,302,304,300]:
+		var actor := Moving.new()
+		actor.kind = kind
+		actor.position.x = 200
+		level.add_child(actor)
+		level.actors.append(actor)
+	var actors := level.actors
+	actors[0].position.x = 29
+	actors[2].position.x = -40
+	actors[4].probing = true
+	actors[4].probe_pose.origin.x = 60
+	field._nearby(level,true)
+	check(field.nearby_props==[actors[0]],"Hütchen beim letzten Gegner")
+	check(field.nearby_traffic==[actors[2],actors[3],actors[4]],"Randkontakte, Trichter und letzte POS-Probe in Reihenfolge")
+	actors[0].prop_tick = false
+	field._nearby(level,false)
+	check(field.nearby_props.is_empty() and field.nearby_traffic.is_empty(),"Kein veralteter Kontakt")
+	level.free()
 
 func rivals() -> void:
 	drive.choose(0)

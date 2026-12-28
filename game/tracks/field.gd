@@ -35,6 +35,9 @@ var grid_center := Vector3.INF
 var bodies: Array[Contact.Body] = []
 var lateral := PackedFloat32Array([0])
 var motion_scale := 1.0
+const TRAFFIC := [300,302,303,304,357]
+var nearby_props: Array[Moving] = []
+var nearby_traffic: Array[Moving] = []
 var line: Line
 const MERGE_OFFSET := 0.65
 var divided_merges: Array[Line.Road] = []
@@ -1395,7 +1398,34 @@ func react(i: int, kind: int, actor: Moving = null) -> void:
 		300:
 			_crash(i)
 
+# Share one broad phase between the rivals on the detailed courses.
+# Keep the imported order and the exact per-car distance tests below.
+func _nearby(level: Level, obstacles: bool) -> void:
+	nearby_props.clear()
+	nearby_traffic.clear()
+	var pack := AABB(cars[first_cpu].position,Vector3.ZERO)
+	for i in range(first_cpu+1,cars.size()):
+		pack = pack.expand(cars[i].position)
+	var props := pack.grow(10.01)
+	var traffic := pack.grow(40.01)
+	for actor in level.actors:
+		if actor.kind>=150 and actor.kind<=154:
+			if actor.prop_tick and not actor.thrown and props.has_point(actor.position):
+				nearby_props.append(actor)
+		elif obstacles and actor.kind in TRAFFIC:
+			# The funnel must also clear the flags for cars that left it.
+			if actor.kind==302 or traffic.has_point(actor.obstacle_position()):
+				nearby_traffic.append(actor)
+
 func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
+	if cars.size()<=first_cpu:
+		return
+	var props := level.actors
+	var traffic := level.actors
+	if level.rounded_roads:
+		_nearby(level,weather.enabled)
+		props = nearby_props
+		traffic = nearby_traffic
 	for i in order:
 		if i<first_cpu:
 			continue
@@ -1416,7 +1446,7 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 		var flying := effect.flight.jump>=0
 		if finish_times[i]<0 and guard[i]<=0 and node.visible and effect.airtime<=0:
 			if not flying:
-				for prop in level.actors:
+				for prop in props:
 					if prop.kind>=150 and prop.kind<=154 and prop.position.distance_squared_to(node.position)<100:
 						if prop.scatter(node.transform,bodies[i].hull,bodies[i].velocity,bodies[i].spin,bodies[i].axle_step):
 							bodies[i].spin += prop.yaw_impulse
@@ -1424,10 +1454,10 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 				react(i,301 if weather.bolt else 305)
 				trails.explosions.strike(node.position)
 			elif weather.enabled and (not flying or level.course_index==5):
-				for actor in level.actors:
+				for actor in traffic:
 					if flying and not actor.rolling_rock:
 						continue
-					if actor.kind not in [300,302,303,304,357] or (actor.kind!=302 and actor.obstacle_position().distance_squared_to(node.position)>1600):
+					if actor.kind not in TRAFFIC or (actor.kind!=302 and actor.obstacle_position().distance_squared_to(node.position)>1600):
 						continue
 					if actor.vehicle_contact(node,node.transform,box):
 						react(i,actor.kind,actor)

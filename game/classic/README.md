@@ -165,6 +165,18 @@ Beim Bremsen und Driften zeichnen die Hinterräder Spuren auf die Fahrbahn. In K
 
 Bei einem verfehlten Sprung zählt der Abschnitt der Absprungrampe. Bei einem Sturz ins Wasser spritzt Gischt auf. Am Felsen kann der Wagen explodieren. In beiden Fällen bewegt sich die Kamera zum Rückkehrpunkt. Der Wagen fällt dort mit blauen Sternen auf die Fahrbahn. Ist der Platz in der Luft besetzt, wartet der nächste Fahrer.
 
+### Bildzeiten im Eigenmodus prüfen
+
+Im Ordner der lokal aufbereiteten Spielversion startet dieser Befehl eine automatische Fahrt mit fünf Gegnern auf der Schneestrecke bei Nacht.
+
+```sh
+godot4.8 --path . --disable-vsync --audio-driver Dummy --resolution 1280x720 --script res://tests/frame_times.gd -- 4 nacht 16
+```
+
+Die drei Argumente nach `--` wählen Strecke (0–6), Tageszeit (`tag` oder `nacht`) und Fahrdauer in Sekunden. Ohne diese Argumente fährt der Test alle sieben Strecken bei Tag und Nacht. Er nutzt ein eigenes Profil und misst ab dem Startsignal. Auf der Schneestrecke fährt er 16 Sekunden bis in den Schneefall, auf den anderen Strecken jeweils sechs Sekunden. Der erste Ladevorgang kann etwas länger dauern, weil Godot die Grafikeffekte vorab zeichnet.
+
+P95 und P99 geben die Zeit an, die 95 bzw. 99 Prozent der Bilder höchstens benötigen. Die letzte Spalte zählt Bilder über 33,3 ms. Für einen Vergleich dieselbe Grafikhardware, Fenstergröße und Godot-Version verwenden und andere Tests vorher beenden.
+
 ## Spiel anpassen
 
 - In `classic/rules.tres` bestimmt `Surface Grip` die Haftung der zehn Beläge. Beim Wechsel zwischen zwei Belägen zählt der Mittelwert an den vier Fahrzeugecken. Bei Felskontakt gilt der letzte vollständige Wert weiter. Für den Spieler zählt zusätzlich der Haftwert der Fahrzeugvorlage. Bei den Gegnern enthält `Rival Grip` zuerst den gemeinsamen Faktor für den Antrieb, dann vier Gruppen mit je elf Faktoren für die Seitenführung. Die Gruppen folgen den vier Klassen, die Wagen innerhalb jeder Gruppe der Reihenfolge von `Car Scenes`.
