@@ -57,7 +57,7 @@ func bug_arches(fleet, arrays: Array) -> void:
 		check(heights.size()==1,"Bug genau ein Kotflügel über Rad "+str(wheel))
 
 # Every segment around the old cutout needs both a body triangle and a
-# matching wing (or Monster side panel). UV seams use separate indices.
+# matching wing. UV seams use separate indices.
 func arches(fleet, slot: int, mesh: Mesh) -> void:
 	if slot==7:
 		bug_arches(fleet,mesh.surface_get_arrays(0))
@@ -150,8 +150,10 @@ func suspension(game: Drive, slot: int, shell: MeshInstance3D) -> void:
 			swept = maxf(swept,reach+Vector2(shift.y,shift.z).length()+shoulder)
 			travel = maxf(travel,absf(shift.y))
 		check(travel>0.005 and travel<=radius*0.151,label+" bewegliche Federung mit Anschlag")
-		if slot!=6 and not tandem:
+		if not tandem:
 			var lip := lip_radius(arrays,hub)
+			if slot==6:
+				check(lip<radius*1.6,label+" eigener Radlauf über dem Reifen")
 			check(is_finite(lip) and lip-swept>0.001,label+" Freiraum am Kotflügel "+str(lip-swept))
 
 func inspect(game: Drive, eigen: bool) -> void:

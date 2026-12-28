@@ -361,21 +361,52 @@ func _reverse(edge: Array) -> Array:
 	copy.reverse()
 	return copy
 
-# Monster's raised body ends above the tread. Continue the painted panel
-# to the sill, interpolating the original flame graphics and chrome strip.
-func _close_panel(rim: Array, side: float) -> void:
+# Monster's high sills only need a shallow flare. Follow the actual panel
+# seams and carry the flame graphics out to a rolled graphite edge.
+func _monster_arch(rim: Array, hub: Vector3, r: float) -> void:
 	if rim.is_empty():
 		return
-	var k := points.size()
-	var a: int = rim[STEPS]
-	var b: int = rim[-STEPS-1]
-	points.append((points[rim[0]]+points[a]+points[b]+points[rim[-1]])*0.25)
-	normals.append(Vector3.RIGHT*side)
-	uv.append((uv[rim[0]]+uv[a]+uv[b]+uv[rim[-1]])*0.25)
-	finish.append(Vector2(1,0))
-	colors.append(Color.WHITE)
+	const GRAPHITE := Color("292b32")
+	const WIDTH := 7
+	var side := Vector3.RIGHT*signf(hub.x)
+	var a := points[rim[0]]/UNIT
+	var b := points[rim[-1]]/UNIT
+	var top_a: int = rim[STEPS]
+	var top_b: int = rim[-STEPS-1]
+	var rise := 0.42*r
 	for i in rim.size():
-		indices.append_array(PackedInt32Array([k,rim[i-1],rim[i]]))
+		var t := float(i)/(rim.size()-1)
+		var bow := 4*t*(1-t)
+		var sill := a.lerp(b,t)
+		var crown := sill+Vector3.UP*rise*bow
+		crown.x = lerpf(sill.x,hub.x,0.25+0.75*bow)+side.x*1.6*bow
+		var tangent := b-a+Vector3.UP*4*rise*(1-2*t)
+		var radial := Vector3(0,-tangent.z,tangent.y).normalized()
+		var start := points.size()
+		# Round off the corners of the old cutout before rolling the panel
+		# outwards. Keep the paint and the solid edge on separate UVs.
+		var height := lerpf(points[top_a].y,points[top_b].y,t)/UNIT-sill.y
+		var bottom_uv := uv[rim[0]].lerp(uv[rim[-1]],t)
+		var top_uv := uv[top_a].lerp(uv[top_b],t)
+		var shoulder := 0.6*r*bow
+		_vertex(sill+Vector3.UP*shoulder+side*(0.5+0.35*bow),side,Color.WHITE,1)
+		uv[start] = bottom_uv.lerp(top_uv,shoulder/height)
+		_vertex(crown,(side+radial).normalized(),Color.WHITE,1)
+		uv[start+1] = bottom_uv.lerp(top_uv,rise*bow/height)
+		_vertex(crown,radial,GRAPHITE)
+		_vertex(crown+side*0.65-radial*0.3,(side+radial).normalized(),GRAPHITE)
+		_vertex(crown+side*0.75-radial*1.35,side,GRAPHITE)
+		_vertex(crown+side*0.25-radial*1.75,-radial,Wheels.RECESS)
+		# Return the liner inwards to the recessed chassis.
+		_vertex(Vector3(hub.x/3,crown.y,crown.z)-radial*1.75,-radial,Wheels.RECESS)
+		if i:
+			indices.append_array(PackedInt32Array([rim[i-1],start-WIDTH,start,rim[i-1],start,rim[i]]))
+			_quad(start+1,WIDTH)
+			for j in range(3,WIDTH):
+				_quad(start+j,WIDTH)
+		if i==0 or i==rim.size()-1:
+			for j in range(3,WIDTH-1):
+				indices.append_array(PackedInt32Array([start+2,start+j,start+j+1]))
 
 # The half shafts and dampers belong to the sprung shell, so they never
 # rotate with the tread or steer through the fender.
@@ -401,7 +432,7 @@ func _chassis(hubs: PackedVector4Array, model: int) -> void:
 		var centre := Vector3(hub.x,hub.y,hub.z)
 		var rim := _opening(centre,hub.w)
 		if model==6:
-			_close_panel(rim,signf(hub.x))
+			_monster_arch(rim,outer,r)
 			var arm := outer*Vector3(0.57,1,1)
 			var top := arm*Vector3(0.75,1,1)+Vector3.UP*r*1.65
 			_rail(arm,top,0.83,Wheels.CHROME)
