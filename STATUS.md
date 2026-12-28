@@ -334,6 +334,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.176 · Aufprall auf der unteren Straße](reports/0.0.176/README.md) prüft die Vulkanfahrt mit dem Spielerwagen. Bei 120 Hz entfällt der Rücksprung von 31,3 cm mit Spielerwerten und 33,5 cm mit Gegnerwerten. Der Aufprall bleibt im 67. Originalschritt.
 
+[0.0.236 · Startampel](reports/0.0.236/README.md) – Farbiger Lichtschein im Eigenmodus mit stärkerer Nachtbeleuchtung.
+
 [0.0.235 · Hafenlichter](reports/0.0.235/README.md) – Beleuchtete Krankabine, rotes Warnlicht und sechs Positionslichter auf Cape Thor.
 
 [0.0.234 · HD-Texturen](reports/0.0.234/README.md) – Sieben Strecken und Fahrzeuge mit dreifacher Texturauflösung je Achse im Eigenmodus.
