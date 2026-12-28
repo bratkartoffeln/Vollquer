@@ -16,6 +16,8 @@ Auf der Strecke **Österreich** beleuchten in **Eigen → Nacht** Fenster und St
 
 Auf **Österreich** und **Island** starten die Rennwagen in **Eigen** bei Tag und Nacht mit Schneeflecken und vereisten Scheibenrändern. Auf verschneiter Fahrbahn und in Schneeschauern sammelt sich mehr Schnee an. Auf Island findest du die Schneeflächen auf der Nebenstrecke. Nitro bläst den lockeren Schnee nach hinten weg. Der Scheibenfrost bleibt erhalten. Das Fahrverhalten bleibt gleich.
 
+In **Eigen** sammelt sich bei Tag und Nacht Schlamm an Rädern und Karosserie. Die beiden Fahrzeugseiten verschmutzen getrennt, je nachdem, welche Räder durch den Matsch fahren. Probier dafür die Schlammwege in **Brasilien** oder die fünf Pfützen in **Kanada** aus. Regen wäscht den Belag langsam ab. Schneller geht es im kanadischen Bach, in der Furt der **Karibik** und unter den Wasserfällen in Brasilien. Nitro entfernt nur den lockeren Schnee.
+
 In **Eigen** siehst du räumlichen Reifenqualm, Staub, Rauch, Nebel, Schneewolken und Dampf. Nachts färben die Fahrzeuglichter nahe Wolken ein. Die Rauchoption schaltet weiterhin nur bestimmte Effekte ab. Nebel und Geysire bleiben sichtbar.
 
 Beim ersten Wechsel zu Eigen legt das Spiel die Vorlage `eigen.json` im Ordner `user://Varianten` an. Unter Windows liegt er normalerweise in `%APPDATA%\Godot\app_userdata\Vollquer Klassik\Varianten`, unter Linux in `~/.local/share/godot/app_userdata/Vollquer Klassik/Varianten`. Bearbeite die Datei oder kopiere sie zum Beispiel als `sprint.json`. Nach einem Neustart steht dann auch **Sprint** zur Wahl.

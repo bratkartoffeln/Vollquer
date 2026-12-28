@@ -29,8 +29,6 @@ func setup(index: int, night: bool, material: ShaderMaterial) -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(powder)
 	powder.setup(index,night,material)
-	if DisplayServer.get_name()!="headless":
-		material.set_shader_parameter("snow_grain",Volume.density_field())
 	var batch := MeshInstance3D.new()
 	batch.mesh = flakes
 	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

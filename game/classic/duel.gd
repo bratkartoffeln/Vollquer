@@ -183,8 +183,7 @@ func _sync() -> void:
 		copy.transform = car.transform
 		copy.position = car.position-Vector3.UP*car.height
 		Squash.model(copy,car.flattened())
-		if players[i].snow_coat:
-			players[i].snow_coat.mirror(car.shell,copy.get_child(0))
+		players[i].mirror_coats(car.shell,copy.get_child(0))
 		if players[i].rear_lights:
 			var other := players[1-i]
 			players[i].rear_lights.show_on(copy.get_child(0),field.models[1-i],other.rear_state(),other.airborne_lights())
@@ -203,8 +202,7 @@ func _sync() -> void:
 		copy.transform = source.transform
 		var effect := field.effects[id]
 		Squash.model(copy,effect.flat>0)
-		if second.snow_coat:
-			second.snow_coat.mirror(source.get_child(0),copy.get_child(0))
+		second.mirror_coats(source.get_child(0),copy.get_child(0))
 		for wheel in range(1,5):
 			copy.get_child(wheel).set_meta("steering",source.get_child(wheel).get_meta("steering",Basis.IDENTITY))
 		if second.rear_lights:
