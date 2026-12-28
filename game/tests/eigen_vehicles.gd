@@ -25,9 +25,43 @@ func detailed(mesh: Mesh, label: String) -> void:
 				check(false,label+" ungültige Normale")
 				break
 
+# The Bug has no imported panels under the new bodywork. Cast down
+# through each fender to detect a second painted arch above the tyre.
+func bug_arches(fleet, arrays: Array) -> void:
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var finish: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var panes := {}
+	for tag in finish:
+		if tag.x==1:
+			check(false,"Bug ohne alte Karosserie")
+			return
+		if tag.x==4:
+			panes[tag.y] = true
+	check(panes.size()==3,"Bug Front-, Seiten- und Heckscheiben")
+	var base := 7*5
+	for wheel in range(1,5):
+		var centre: Vector3 = fleet.visual_mount(base+wheel)-fleet.visual_mount(base)
+		var radius: float = -fleet.meshes[base+wheel].get_aabb().position.y
+		var origin := Vector3(signf(centre.x)*19*0.045,2,centre.z)
+		var heights := {}
+		for i in range(0,indices.size(),3):
+			var a := indices[i]
+			if finish[a].x!=2 or colors[a].a<0.99:
+				continue
+			var hit = Geometry3D.ray_intersects_triangle(origin,Vector3.DOWN,
+				points[a],points[indices[i+1]],points[indices[i+2]])
+			if hit!=null and hit.y>centre.y+radius:
+				heights[roundi(hit.y*1000)] = true
+		check(heights.size()==1,"Bug genau ein Kotflügel über Rad "+str(wheel))
+
 # Every segment around the old cutout needs both a body triangle and a
 # matching wing (or Monster side panel). UV seams use separate indices.
 func arches(fleet, slot: int, mesh: Mesh) -> void:
+	if slot==7:
+		bug_arches(fleet,mesh.surface_get_arrays(0))
+		return
 	var base := slot*5
 	var source: ArrayMesh = fleet.meshes[base]
 	var shell := preload("../tracks/eigen_body.gd").new()
@@ -203,6 +237,41 @@ func reflections(view: SubViewport, paint: ShaderMaterial) -> void:
 		check(Vector3(change.r,change.g,change.b).length()>0.05,material+" reflektiert blickabhängig")
 		check(samples[0].is_equal_approx(samples[2]),material+" bei gleicher Blickrichtung")
 
+# The track renderer also uses UV2 for moving obstacles. Check the actual
+# Bug with both shaders so windows and headlamps cannot become traffic trim.
+func compare_bug(view: SubViewport, game: Drive) -> void:
+	var lens := view.get_camera_3d()
+	lens.position = Vector3(-3.2,2.1,-5.4)
+	lens.look_at(Vector3.ZERO)
+	lens.reset_physics_interpolation()
+	var body := game.fleet.part(7*5)
+	var track := body.material_override.duplicate() as ShaderMaterial
+	track.set_shader_parameter("overview",true) # Isolate the finish from local lights.
+	track.set_shader_parameter("night",false)
+	view.add_child(body)
+	body.material_override = track
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var race := view.get_texture().get_image()
+	body.material_override = view.cars[7].material_override
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var menu := view.get_texture().get_image()
+	body.free()
+	var samples := 0
+	var changed := 0
+	for y in race.get_height():
+		for x in race.get_width():
+			var pixel := menu.get_pixel(x,y)
+			if pixel.a<0.99:
+				continue
+			var delta := pixel-race.get_pixel(x,y)
+			samples += 1
+			if Vector3(delta.r,delta.g,delta.b).length()>0.05:
+				changed += 1
+	print("Bug | Vorschau und Rennen | abweichend ",changed," von ",samples)
+	check(samples>1000 and changed<samples*0.01,"Bug gleiche Materialien in Menü und Rennen")
+
 func showroom(game: Drive, eigen: bool) -> void:
 	var view := preload("../classic/showroom.gd").new()
 	root.add_child(view)
@@ -217,6 +286,7 @@ func showroom(game: Drive, eigen: bool) -> void:
 			check(car.mesh==view.models.vehicles[id],"Classic-Vorschau "+str(id))
 	if eigen and DisplayServer.get_name()!="headless":
 		await reflections(view,view.cars[0].material_override)
+		await compare_bug(view,game)
 	view.free()
 
 func run() -> void:

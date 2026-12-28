@@ -14,7 +14,7 @@ const LENSES := [
 	[Vector4(47,1,10,5),Vector4(31,1,5,5),0,1.58], # Redneck
 	[Vector4(66,-2,8,8),Vector4(46,-2,8,8),1,3.70], # School Bus
 	[Vector4(64,2,9,7),Vector4(64,16,8,5),-2,2.04], # Monster
-	[Vector4(52,6,6,4),Vector4(40,5,5,4),1,1.19], # Bug
+	[Vector4(61,-9,6,6),Vector4(61,-16,5,2),0,1.34], # Bug
 	[Vector4(49,-37,17,5),Vector4(24,-37,6,5),1,3.80], # Smoke
 	[Vector4(51,7,13,4),Vector4(25,7,8,4),-2,1.58], # Vegas
 	[Vector4(53,9,8,6),Vector4(39,9,5,6),0,1.47], # Ignition
@@ -22,8 +22,8 @@ const LENSES := [
 # Front lens spacing, height and horizontal centre, same scale as LENSES.
 const FRONT := [
 	Vector3(46,-2,-3),Vector3(56,4,0),Vector3(27,5,-3),Vector3(45,-15,-3),
-	Vector3(52,-2,0),Vector3(37,-3,2),Vector3(63,20,-2),Vector3(56,7,0),
-	Vector3(64,-12,2),Vector3(50,-28,-2),Vector3(48,2,1)
+	Vector3(52,-2,0),Vector3(37,-3,2),Vector3(63,20,-2),Vector3(59,-8,0),
+	Vector3(64,-12,2),Vector3(50,-9,-2),Vector3(48,2,1)
 ]
 const HEADLIGHT := 3
 const OFF := -1

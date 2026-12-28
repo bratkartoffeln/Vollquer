@@ -101,15 +101,16 @@ vec3 wind_offset(vec3 p, vec4 weights) {
 }
 
 void vertex() {
-	bool traffic = UV2.x>3.5;
-	if (UV2.x>7.0) {
+	// Player and rival meshes use their own UV2 tags for glass and lamps.
+	bool traffic = !vehicle && UV2.x>3.5;
+	if (traffic && UV2.x>7.0) {
 		// Spoke coordinates are (height, forward) relative to the axle.
 		vec2 forward = vec2(cos(UV2.y),sin(UV2.y));
 		float roll = dot(wheel_travel,forward)/(UV2.x-7.0);
 		vec2 d = mat2(vec2(cos(roll),sin(roll)),vec2(-sin(roll),cos(roll)))*UV-UV;
 		VERTEX += mat3(MODEL_MATRIX)*vec3(forward.x*d.y,d.x*0.021/0.045,forward.y*d.y);
 		UV = vec2(0.0);
-	} else if (UV2.x>5.5) {
+	} else if (traffic && UV2.x>5.5) {
 		// Rotate in the local fan plane, before the craft's course pose.
 		float angle = wind_time*13.0;
 		vec2 d = mat2(vec2(cos(angle),sin(angle)),vec2(-sin(angle),cos(angle)))*UV-UV;
@@ -207,8 +208,8 @@ void fragment() {
 	if (side < 0.0) {
 		discard;
 	}
-	bool traffic = UV2.x>3.5;
-	bool hardware = UV2.x>4.5;
+	bool traffic = !vehicle && UV2.x>3.5;
+	bool hardware = traffic && UV2.x>4.5;
 	bool water = !vehicle && UV.x < 0.0;
 	vec2 uv = affine && !traffic ? linear_uv.xy / linear_uv.z : UV;
 	// One double-sided cloth mesh. Mirror the print on the reverse
@@ -310,7 +311,7 @@ void fragment() {
 			// Untextured metal parts are Smoke's exhaust stacks.
 			vec2 surface = paint_texture ? UV2 : vec2(2.0,0.0);
 			vec4 ink = paint_texture ? COLOR : vec4(texel.rgb,texel.r<0.15 ? 0.25 : 0.5);
-			float gloss = tyre || surface.x>1.5 ? (ink.a>0.375 && ink.a<0.875 ? 1.8 : 0.045) : 0.92;
+			float gloss = tyre || (surface.x>1.5 && surface.x<2.5) ? (ink.a>0.375 && ink.a<0.875 ? 1.8 : 0.045) : 0.92;
 			specular_ray = vec4(reflect(-eye,face),gloss);
 			texel.rgb = vehicle_finish(texel.rgb,UV,surface,ink,face,eye,tyre,night);
 		}
