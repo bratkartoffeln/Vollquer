@@ -13,6 +13,9 @@ const STEPS := 5
 const FRONT_ARCH := 1.24
 const REAR_ARCH := 1.18
 const LINER := -1.35
+# Outside the front lip, and from the rear hub to the lip, in tyre radii.
+const FRONT_OVERHANG := 0.32
+const REAR_FLARE := 0.52
 # Leave room for the chords between arc samples and a running gap.
 const FRONT_STROKE := FRONT_ARCH-1.12-0.02
 const REAR_STROKE := REAR_ARCH-1.0-0.03
@@ -47,7 +50,7 @@ static func suspension(tilt: Basis, hubs: PackedVector4Array) -> Transform3D:
 		tilt = Basis(Quaternion(v.x,v.y,v.z,sqrt(1.0-v.length_squared())))
 	return Transform3D(tilt,pivot-tilt*pivot)
 
-static func build(mesh: ArrayMesh, model: int, hubs: PackedVector4Array) -> ArrayMesh:
+static func build(mesh: ArrayMesh, model: int, hubs: PackedVector4Array, front_edges: Vector2) -> ArrayMesh:
 	if mesh.get_surface_count()!=1 or mesh.surface_get_array_index_len(0):
 		return mesh
 	var body := new()
@@ -60,7 +63,7 @@ static func build(mesh: ArrayMesh, model: int, hubs: PackedVector4Array) -> Arra
 	body._shell(mesh.surface_get_arrays(0),mesh.get_aabb(),model)
 	var coachwork := Cars if model in [0,1,3,9,10] else Utility
 	body._shape(coachwork,model)
-	body._chassis(hubs,model)
+	body._chassis(hubs,model,front_edges)
 	body._axles(hubs)
 	body._trim(model)
 	body._floor(hubs,model)
@@ -379,7 +382,7 @@ func _monster_arch(rim: Array, hub: Vector3, r: float) -> void:
 		var bow := 4*t*(1-t)
 		var sill := a.lerp(b,t)
 		var crown := sill+Vector3.UP*rise*bow
-		crown.x = lerpf(sill.x,hub.x,0.25+0.75*bow)+side.x*1.6*bow
+		crown.x = lerpf(sill.x,hub.x,0.25+0.75*bow)+side.x*0.8*bow
 		var tangent := b-a+Vector3.UP*4*rise*(1-2*t)
 		var radial := Vector3(0,-tangent.z,tangent.y).normalized()
 		var start := points.size()
@@ -419,12 +422,13 @@ func _axles(hubs: PackedVector4Array) -> void:
 		_rail(outer*Vector3(0,1,1),outer,r*0.22,IRON)
 		_rail(inner,inner+Vector3.UP*r*0.84,r*0.21,Wheels.RECESS)
 
-func _chassis(hubs: PackedVector4Array, model: int) -> void:
+func _chassis(hubs: PackedVector4Array, model: int, front_edges: Vector2) -> void:
 	var panels := {}
 	for index in indices:
 		panels[points[index]] = true
 	var clearance := {}
-	for hub in hubs:
+	for i in hubs.size():
+		var hub := hubs[i]
 		var outer := Vector3(hub.x,hub.y,hub.z)/UNIT
 		var r := hub.w/UNIT
 		if model==8 and outer.z>0:
@@ -439,7 +443,10 @@ func _chassis(hubs: PackedVector4Array, model: int) -> void:
 			_rail(arm.lerp(top,0.42),top,1.32,Color(0.88,0.22,0.035,0.75))
 		else:
 			var arch := FRONT_ARCH if outer.z<0 else REAR_ARCH
-			_fender(outer,r,model,rim,arch)
+			# Leave the steering shoulder visible from above. The rear
+			# tyres are already wider, so keep more of their painted flare.
+			var lip := front_edges[i]/hub.w-FRONT_OVERHANG if i<2 else REAR_FLARE
+			_fender(outer,r,model,rim,arch,lip)
 			# Include the bevel samples beside the opening. The old polygonal
 			# tyres could clear tighter corners than the new round shoulders.
 			var limit := hub.w*(arch+0.055)
@@ -504,7 +511,7 @@ func _floor(hubs: PackedVector4Array, model: int) -> void:
 const FENDERS := ["990f09","f9cb05","0c580f","12161f","941610","e89a05",
 	"000000","086fac","8e0e08","12151b","c9290b"]
 
-func _fender(hub: Vector3, r: float, model: int, rim: Array, arch: float) -> void:
+func _fender(hub: Vector3, r: float, model: int, rim: Array, arch: float, lip: float) -> void:
 	var ink := Color(FENDERS[model])
 	var side := Vector3.RIGHT*signf(hub.x)
 	# Recess the inner splash shield beyond the swept width of the tyre.
@@ -514,18 +521,20 @@ func _fender(hub: Vector3, r: float, model: int, rim: Array, arch: float) -> voi
 	uv.append(Vector2.ZERO)
 	finish.append(Vector2(2,0))
 	colors.append(Wheels.RECESS)
-	# Lateral offset and distance from the axle, in tyre radii. The first
-	# profile point is only a fallback for shells without an open edge.
-	var profile := [Vector2(-0.38,1.69),Vector2(0.19,1.47),Vector2(0.54,arch+0.14),
-			Vector2(0.61,arch+0.09),Vector2(0.61,arch+0.02),Vector2(0.54,arch),Vector2(LINER,arch)]
-	var width := profile.size()
+	# Only narrow the outer skin. Preserve the radial clearance and the
+	# liner, even where the side panel already projects beyond the hub.
+	var radii: Array[float] = [1.69,1.47,arch+0.14,arch+0.09,arch+0.02,arch,arch]
+	var width := radii.size()
 	var count := 17 if rim.is_empty() else rim.size()
 	for i in count:
 		var arc := Vector2.from_angle(lerpf(0.15,PI-0.15,float(i)/(count-1)))
 		var radial := Vector3(0,arc.y,arc.x)
 		var taper := 0.44+0.56*arc.y
+		var sill := (points[rim[i]].x/UNIT-hub.x)*side.x/r if not rim.is_empty() else -0.38
+		var edge := maxf(lip*taper,sill+0.09)
+		var bevel := edge-0.06
+		var offsets: Array[float] = [sill,lerpf(sill,bevel,0.55),bevel,edge,edge,bevel,LINER]
 		for j in width:
-			var sample: Vector2 = profile[j]
 			var k := points.size()
 			var normal := radial
 			if j==0:
@@ -536,8 +545,7 @@ func _fender(hub: Vector3, r: float, model: int, rim: Array, arch: float) -> voi
 				normal = side
 			elif j==2:
 				normal = (radial+side).normalized()
-			var lateral := sample.x*taper if j!=width-1 else LINER
-			var p := hub+(side*lateral+radial*sample.y)*r
+			var p := hub+(side*offsets[j]+radial*radii[j])*r
 			p.z = clampf(p.z,FRONT[model].z+0.8,BACK[model].z-0.8)
 			points.append(points[rim[i]] if j==0 and not rim.is_empty() else p*UNIT)
 			normals.append(normal)

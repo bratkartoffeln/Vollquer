@@ -117,6 +117,7 @@ func suspension(game: Drive, slot: int, shell: MeshInstance3D) -> void:
 	var base := slot*5
 	var treads := fleet.tread_points(slot)
 	var arrays := shell.mesh.surface_get_arrays(0)
+	var body := shell.mesh.generate_triangle_mesh()
 	var poses: Array[Transform3D] = []
 	for road in [Basis.IDENTITY,Basis.from_euler(Vector3(0.31,1.3,-0.22))]:
 		var angles: Vector3 = road.get_euler()
@@ -133,6 +134,14 @@ func suspension(game: Drive, slot: int, shell: MeshInstance3D) -> void:
 		var label := fleet.names[slot]+" Rad "+str(i+1)
 		var radius := -fleet.visual_mesh(part).get_aabb().position.y
 		var rim := fleet.visual_mesh(part).surface_get_arrays(i%2 if tandem else 0)
+		# Look up from inside the shoulder. At either lock, check the
+		# end of the tread that swings out beyond the side of the car.
+		var tyre := fleet.tread(part)
+		var x := tyre.x+signf(hub.x)*tyre.y*0.75
+		for angle in ([-40,0,40] if i<2 else [0]):
+			var z := signf(angle*hub.x)*radius*0.5
+			var point := hub+Basis(Vector3.UP,deg_to_rad(angle))*Vector3(x,radius*0.75,z)
+			check(body.intersect_ray(point,Vector3.UP).is_empty(),label+" von oben sichtbar bei %d°"%angle)
 		# A sphere around the front hub contains every steering angle and
 		# spin. On the fixed rear axles project the full width under roll.
 		var reach := 0.0
