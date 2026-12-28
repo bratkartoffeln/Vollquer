@@ -1,5 +1,6 @@
 extends RefCounted
 ## Indexed result strips. The panel shader applies the current course palette.
+const Letters = preload("../classic/lettering.gd")
 const SCALE := 720.0/600
 const DIGITS := "0123456789:-"
 var texture: Texture2D
@@ -24,6 +25,7 @@ var next_course := false
 var celebration := false
 var ceremony := preload("ceremony.gd").new()
 var duel_final: Texture2D
+var duel_rows := []
 var retries := -1
 var quit_selected := false
 var review_age := 0.0
@@ -38,7 +40,27 @@ var random_cd := false
 func has_pause() -> bool:
 	return texture!=null and texture.get_height()>=1098
 
+func _title(canvas: CanvasItem, label: String, x: float, y: float, width: float, style := Letters.GOLD, blue := false) -> void:
+	var start := Vector2(640,0)+Vector2(x-160,y)*SCALE
+	Letters.bar(canvas,start,SCALE,width,blue)
+	Letters.text(canvas,label,Rect2(start+Vector2(14,4)*SCALE,Vector2(width,16)*SCALE),style)
+
+func _note(canvas: CanvasItem, label: String, y: int) -> void:
+	var width := minf(480,label.length()*9)*SCALE
+	Letters.text(canvas,label,Rect2(640-width/2,y*SCALE,width,13*SCALE),Letters.WHITE)
+
 func draw_pause(canvas: CanvasItem) -> void:
+	if hd_results:
+		if confirming:
+			_title(canvas,"NEUSTART? J/N" if pause_row==1 else "BEENDEN? J/N",58,293,176)
+			return
+		for row in 4:
+			var style := Letters.LOCKED if row==1 and pause_retries==0 else int(row==pause_row)
+			_title(canvas,["WEITER","NEUSTART","BEENDEN","CD-TITEL"][row],56,258+row*19,[73,101,90,93][row],style)
+		_title(canvas,"ZUFbLLIG" if random_cd else "NORMAL",179,315,99,Letters.WHITE,true)
+		for i in maxi(0,pause_retries):
+			part(canvas,207+26*i,277,Rect2(204,0,28,25))
+		return
 	if confirming:
 		part(canvas,0,293,Rect2(0,1050 if pause_row==1 else 1074,320,24))
 		return
@@ -82,7 +104,9 @@ func name_texture(data: Instruments, art, name: String) -> Texture2D:
 				pixels[start+i] = art.frames[0][0x9340+j]
 		var center := 253 if y==272 else 251
 		art.caption(pixels,center-art.width(name)/2,y+4,name,art.fonts[1])
-	return ImageTexture.create_from_image(Image.create_from_data(320,data.results.get_height(),false,Image.FORMAT_R8,pixels))
+	var result := ImageTexture.create_from_image(Image.create_from_data(320,data.results.get_height(),false,Image.FORMAT_R8,pixels))
+	result.set_meta("initials",name)
+	return result
 
 func clear_trial() -> void:
 	trial_order.clear()
@@ -127,8 +151,26 @@ func reveal(row: int) -> int:
 func part(canvas: CanvasItem, x: int, y: int, src: Rect2, limit := 320, name_strip: Texture2D = null) -> void:
 	if x>=limit:
 		return
+	if hd_results and src.size==Vector2(72,24) and src.position.y in [224,248,272,480,504,528] and limit>=x+72:
+		var code := int(src.position.x)/72+4*((int(src.position.y)-224)%256/24)
+		var driver: String = ["COO","BAN","VAC","ENF","RED","BUS","MON","BUG","SMO","VEG","IGN",initials][code]
+		if name_strip and code==11:
+			driver = name_strip.get_meta("initials","PL2")
+		_title(canvas,driver,x,y,40)
+		return
 	src.size.x = minf(src.size.x,limit-x)
 	var pos := Vector2(640,0)+Vector2(x-160,y)*SCALE
+	if hd_results and src.size.y==44 and src.position.y<224 and src.position.x<204:
+		var id := int(src.position.x)/51+int(src.position.y)/44*4
+		if id<12:
+			var area := Rect2(Vector2(preload("dashboard.gd").badge_origin(id)),Vector2(40*src.size.x/51,34))
+			canvas.draw_texture_rect_region(preload("dashboard.gd").awards,Rect2(pos,src.size*SCALE),
+					Rect2(area.position*Letters.DIM,area.size*Letters.DIM),Color.GREEN)
+			return
+	if hd_results and src.position.x in [227,228] and src.position.y>=80 and src.size.y==24 and src.size.x>=28:
+		var place := int(src.position.y-80)/24+1
+		Letters.text(canvas,str(place),Rect2(pos,src.size*SCALE),Letters.GOLD)
+		return
 	var page := name_strip if name_strip else texture
 	# Personalised name strips retain the user’s initials.
 	if hd_results and not name_strip and not src.intersects(Rect2(232,272,40,24)) and not src.intersects(Rect2(232,528,40,24)):
@@ -144,8 +186,14 @@ func draw_retry(canvas: CanvasItem) -> void:
 	if not retries:
 		part(canvas,84,game_over_y(),Rect2(0,700,153,50))
 		return
-	part(canvas,0,240,Rect2(0,552,320,27))
-	part(canvas,0,280,Rect2(0,642 if quit_selected else 584,320,58))
+	if hd_results:
+		_note(canvas,"SIE MhSSEN MINDESTENS DEN DRITTEN",240)
+		_note(canvas,"PLATZ ERREICHEN UM WEITERZUKOMMEN.",255)
+		_title(canvas,"NOCHMAL",49,288,95,int(not quit_selected))
+		_title(canvas,"BEENDEN",49,307,90,int(quit_selected))
+	else:
+		part(canvas,0,240,Rect2(0,552,320,27))
+		part(canvas,0,280,Rect2(0,642 if quit_selected else 584,320,58))
 	for i in retries:
 		part(canvas,186+25*i,288,Rect2(204,0,28,25))
 
@@ -159,6 +207,7 @@ func _bar(page: Image, x: int, y: int, width: int) -> void:
 # 0x43b820 builds a separate 320 x 480 indexed page for the two humans.
 # Rank and trophy refer to the full field, including the four AI drivers.
 func prepare_duel_final(skill: int, art, names: PackedStringArray) -> void:
+	duel_rows.clear()
 	var page := Image.create_empty(320,480,false,Image.FORMAT_R8)
 	page.blit_rect(atlas,Rect2i(0,408,320,24),Vector2i(0,9))
 	for row in 2:
@@ -177,6 +226,7 @@ func prepare_duel_final(skill: int, art, names: PackedStringArray) -> void:
 		page.blit_rect(atlas,Rect2i(227,80+rank*24,29,24),Vector2i(70,y))
 		_bar(page,100,y,45)
 		var value := "%d PUNKT." % scores[id]
+		duel_rows.append([rank,skill,names[id],value,art.width(value)])
 		_bar(page,175,y,art.width(value))
 		var pixels := page.get_data()
 		art.caption(pixels,135-art.width(names[id])/2,y+4,names[id],art.fonts[1])
@@ -184,26 +234,57 @@ func prepare_duel_final(skill: int, art, names: PackedStringArray) -> void:
 		page.set_data(320,480,false,Image.FORMAT_R8,pixels)
 	duel_final = ImageTexture.create_from_image(page)
 
+func _duel_hd(canvas: CanvasItem) -> void:
+	_title(canvas,"PUNKTE GESAMT",68,9,156)
+	for row in duel_rows.size():
+		var entry: Array = duel_rows[row]
+		var rank: int = entry[0]
+		var y := 210+180*row
+		if rank in [0,1,2] and ceremony.hd_trophies:
+			var src: Rect2i = ceremony.ROWS[entry[1]]
+			src.position.x = rank*src.size.x
+			var center := Vector2(640,0)+Vector2(-120,212+188*row)*SCALE
+			var size := Vector2(src.size)*SCALE
+			preload("dashboard.gd").prize(canvas,Rect2(center-size/2,size),rank+1,true)
+		part(canvas,70,y,Rect2(227,80+rank*24,29,24))
+		_title(canvas,entry[2],100,y,45)
+		_title(canvas,entry[3],175,y,entry[4])
+	_note(canvas,"ENTER DRhCKEN",584)
+
 func draw(canvas: CanvasItem) -> void:
+	if duel_final and hd_results and not duel_rows.is_empty():
+		_duel_hd(canvas)
+		return
 	if duel_final:
 		part(canvas,0,0,Rect2(0,0,320,480),320,duel_final)
 		part(canvas,0,584,Rect2(0,432,320,12))
 		return
 	if celebration and ceremony.captions:
 		ceremony.draw(canvas,review_age)
-		part(canvas,0,580,Rect2(0,432,320,12))
+		if hd_results:
+			_note(canvas,"ENTER DRhCKEN",580)
+		else:
+			part(canvas,0,580,Rect2(0,432,320,12))
 		return
 	if retries>=0 and has_retry():
 		draw_retry(canvas)
 		return
 	var scored := not scores.is_empty()
 	var title := 336 if not scored else (384 if ranking.is_empty() else 408)
-	part(canvas,0,1,Rect2(0,title,320,24))
+	if hd_results:
+		var label: String = {336:"STRECKENERGEBNISSE",384:"STRECKENERGEBNIS",408:"PUNKTE GESAMT"}[title]
+		var w := label.length()*12
+		_title(canvas,label,146-w/2,1,w)
+	else:
+		part(canvas,0,1,Rect2(0,title,320,24))
 	if not ranking.is_empty() and not next_course and ceremony.final_prompt:
 		ceremony.draw_prompt(canvas)
 	elif replay or has_scores():
 		var footer := 360 if replay else (372 if next_course else 432)
-		part(canvas,0,584,Rect2(0,footer,320,12))
+		if hd_results:
+			_note(canvas,{360:"NOCHMAL FAHREN? (J/N)",372:"MIT ENTER GEHTS ZUR NbCHSTEN STRECKE",432:"ENTER DRhCKEN"}[footer],584)
+		else:
+			part(canvas,0,584,Rect2(0,footer,320,12))
 	if pursuit:
 		# In pursuit, places fill from the bottom. No time window.
 		for row in field.models.size():
@@ -245,7 +326,10 @@ func draw(canvas: CanvasItem) -> void:
 		var x := (207 if scored else 206)-width/2
 		for c in value:
 			var j := DIGITS.find(c)
-			part(canvas,x,y+4,Rect2(j*16,296,widths[j],15),limit)
+			if hd_results and limit>=x+widths[j]:
+				Letters.text(canvas,c,Rect2(Vector2(640,0)+Vector2(x-160,y+4)*SCALE,Vector2(widths[j],15)*SCALE),Letters.GOLD)
+			else:
+				part(canvas,x,y+4,Rect2(j*16,296,widths[j],15),limit)
 			x += widths[j]
 
 func set_hd(active: bool) -> void:

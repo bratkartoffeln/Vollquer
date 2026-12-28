@@ -101,6 +101,11 @@ func effects(trails, splash, active: bool) -> void:
 
 func instruments(hud, trails, active: bool) -> void:
 	var panel = hud.panel
+	panel.hd = active
+	panel.pursuit.hd = active
+	if active:
+		preload("../classic/lettering.gd").bind(panel.paint)
+		preload("dashboard.gd").bind(panel.paint)
 	panel.sheet = select("panel",panel.sheet,active)
 	trails.gold.albedo_texture = panel.sheet
 	trails.fire.albedo_texture = panel.sheet

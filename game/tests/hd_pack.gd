@@ -30,7 +30,27 @@ func run() -> void:
 	game.preferences.values.resolution = 3
 	menu.update_resolution()
 	check(menu.images.front==HD.fetch("menu/front"),"HD-Menü")
+	check(menu.hd and menu.Lettering.atlas.get_width()==2048,"Vektorschrift geladen")
 	await picture("menu")
+	game.preferences.values.resolution = 5
+	menu.update_resolution()
+	check(menu.hd and menu.get_viewport().size==Vector2i(1920,1080),"HD-Menü in Full HD")
+	await picture("full")
+	game.preferences.values.resolution = 3
+	menu.update_resolution()
+	menu.page = menu.OPTIONS
+	for section in [menu.Options.LIST,menu.Options.GAME,menu.Options.GRAPHICS,menu.Options.SOUND,menu.Options.PLAYER,menu.Options.KEYS]:
+		menu.options.open(section)
+		await picture("options"+str(section))
+	menu.page = menu.RECORDS
+	menu.row = 0
+	await picture("records")
+	menu.page = menu.NETWORK
+	await picture("network")
+	menu.page = menu.QUIT
+	await picture("quit")
+	menu.page = menu.HOME
+	menu.row = 0
 	menu.choose_car(0)
 	check(menu.preview.hd_skin==HD.fetch("menu/Menucar"),"HD-Vorschau")
 	await picture("car")
@@ -54,13 +74,59 @@ func run() -> void:
 	game.race.countdown = game.race.duration*0.2
 	game.race.queue_redraw()
 	await picture("grid")
+	check(panel.hd and panel.paint.get_shader_parameter("lettering")==menu.Lettering.atlas,"HD-Instrumente")
+	game.race.state = Race.PAUSED
+	panel.board.pause_row = 1
+	panel.queue_redraw()
+	await picture("pause")
+	game.set_process(false)
+	game.race.light = -1
+	game.race.queue_redraw()
+	panel.board.pause_row = -1
+	panel.board.field = game.race.field
+	panel.board.age = 10
+	panel.board.scores = [12,10,8,6,4,2]
+	panel.queue_redraw()
+	await picture("results")
+	panel.board.ranking = [0,1,2,3,4,5]
+	panel.board.prepare_duel_final(0,game.preferences.art,PackedStringArray(["AN1","PL2"]))
+	panel.queue_redraw()
+	await picture("duel")
+	panel.board.duel_final = null
+	panel.board.field = null
+	panel.warning = 15
+	panel.lap_notice = true
+	panel.energy = 55
+	panel.speed = 128
+	panel.queue_redraw()
+	await picture("wrong")
+	panel.warning = 1
+	panel.queue_redraw()
+	await picture("turn")
+	panel.board.scores = []
+	game.set_process(true)
+	game.race.state = Race.GRID
 	game.preferences.values.resolution = 2
 	menu.update_resolution()
 	check(game.choose(0),"Zurück zu 800 × 600")
 	check(game.level.paint.get_shader_parameter("hd_road")==null,"Kein HD unterhalb der Grenze")
 	check(game.hud.minimap.hd_sheet==null and panel.sheet.get_width()==1024,"Originalanzeigen")
 	check(game.trails.masks.get_width()==256 and game.splashes.strip.get_width()==64,"Originaleffekte")
-	check(menu.images.front.get_width()==320,"Originalmenü")
+	check(not panel.hd and not panel.pursuit.hd,"Originalinstrumente")
+	check(not menu.hd and menu.images.front.get_width()==320,"Originalmenü")
+	game.queue_free()
+	await process_frame
+	cfg.set_value("start","variant","classic")
+	cfg.save("user://pack-start.cfg")
+	game = load("res://classic/main.tscn").instantiate()
+	game.race.save_path = "user://pack.cfg"
+	game.play_intro = false
+	root.add_child(game)
+	game.preferences.values.resolution = 5
+	game.front.update_resolution()
+	check(game.variants.active=="classic" and not game.front.hd and game.front.images.front.get_width()==320,"Classic in Full HD")
+	await picture("classic")
+	check(game.choose(0) and not game.hud.panel.hd and game.hud.panel.board.hd_results==null,"Classic HUD in Full HD")
 	game.queue_free()
 	await process_frame
 	if DisplayServer.get_name()!="headless":

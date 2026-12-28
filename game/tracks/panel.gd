@@ -1,6 +1,9 @@
 extends Control
 ## Locally converted indexed panels and frame strips.
 const Level = preload("level.gd")
+const Dashboard = preload("dashboard.gd")
+const Letters = preload("../classic/lettering.gd")
+var hd := false
 var sheet: Texture2D
 var lights := false
 var timer := 0.0
@@ -105,7 +108,10 @@ func advance(dt: float, gear: int, charge: float, active: bool) -> void:
 func start_lights(canvas: CanvasItem, state: int, center: Vector2, factor: float) -> void:
 	if state<0:
 		return
-	if lights:
+	if hd and state<=3:
+		var size_hd := Vector2(104,33)*factor
+		canvas.draw_texture_rect(preload("../classic/menu_art.gd").traffic_light(state),Rect2(center-size_hd*0.5,size_hd),false)
+	elif lights:
 		var extent := Vector2(104,33)*factor
 		preload("hd.gd").draw(canvas,sheet,Rect2(center-extent*0.5,extent),
 			Rect2(544+104*(state%2),400+33*(state>>1),104,33))
@@ -128,7 +134,16 @@ func clock_at(y: int, seconds: float) -> void:
 func _part(at: Vector2, rect: Rect2) -> void:
 	preload("hd.gd").draw(self,masks,Rect2(at,rect.size*SCALE),rect)
 
+func _label(at: Vector2, slot: int, value: String) -> void:
+	if hd:
+		Letters.text(self,value,Rect2(at,instruments.rect(slot).size*SCALE),Letters.GOLD)
+	else:
+		_part(at,instruments.rect(slot))
+
 func _time_at(y: int, seconds: float) -> void:
+	if hd:
+		Letters.text(self,"--:--:--" if waiting else Results.clock(seconds),Rect2(Vector2(6,y)*SCALE,Vector2(160,24)*SCALE),Letters.WHITE)
+		return
 	var value := Results.clock(seconds)
 	for i in value.length():
 		var n := 10 if value[i]==":" else (11 if waiting else value[i].to_int())
@@ -162,42 +177,72 @@ func _indexed() -> void:
 	if pursuit.field and pursuit.texture:
 		pursuit.draw(self,masks,board.initials)
 	else:
-		_part(Vector2(7,7)*SCALE,data.rect(0))
+		_label(Vector2(7,7)*SCALE,0,"TOTAL TIME")
 		_time_at(data.labels[0],timer)
-		_part(Vector2(7,66)*SCALE,data.rect(1))
+		_label(Vector2(7,66)*SCALE,1,"LAP TIME")
 		for row in lap_count():
 			_time_at(data.labels[1+row],lap_seconds(row))
 		if rank>0 and rank<=6:
-			_part(Vector2(12,790 if split else 490)*SCALE,data.rect(2))
-			_part(Vector2(16,820 if split else 520)*SCALE,Rect2(256+(rank-1)*46,384,46,66))
+			_label(Vector2(12,790 if split else 490)*SCALE,2,"POS")
+			var place := Vector2(16,820 if split else 520)*SCALE
+			if hd:
+				Letters.text(self,str(rank),Rect2(place,Vector2(46,66)*SCALE),Letters.GOLD)
+			else:
+				_part(place,Rect2(256+(rank-1)*46,384,46,66))
 	if warning>=0:
 		var sign := data.rect(34)
 		sign.position += Vector2(512+warning%4*sign.size.x,(warning>>2)*sign.size.y)
-		_part(Vector2(center-sign.size.x*SCALE*0.5,data.positions[27]*SCALE),sign)
-	_part(origin+data.anchor(5)*SCALE,data.rect(3))
+		var sign_at := Vector2(center-sign.size.x*SCALE*0.5,data.positions[27]*SCALE)
+		if hd and warning<16:
+			Dashboard.sprite(self,sign_at,Rect2((warning%4)*60,192+(warning/4)*60,56,56),SCALE)
+			if warning==15:
+				Letters.text(self,"WRONG",Rect2(sign_at+Vector2(2,10)*SCALE,Vector2(52,17)*SCALE),Letters.GOLD)
+				Letters.text(self,"WAY",Rect2(sign_at+Vector2(8,28)*SCALE,Vector2(40,17)*SCALE),Letters.GOLD)
+		else:
+			_part(sign_at,sign)
+	if hd:
+		Dashboard.sprite(self,origin+data.anchor(5)*SCALE,Rect2(0,0,157,130),SCALE)
+	else:
+		_part(origin+data.anchor(5)*SCALE,data.rect(3))
 	var axis := origin+data.anchor(9)*SCALE
 	var dir := Vector2.DOWN.rotated(clampf(rpm,0,1)*1.5*PI)
 	var edge := dir.orthogonal()*data.positions[11]*SCALE
 	draw_colored_polygon(PackedVector2Array([axis+edge,axis-edge,axis+dir*data.positions[12]*SCALE]),Color.BLACK)
-	_part(origin+data.anchor(7)*SCALE,data.rect(26))
+	if hd:
+		Dashboard.sprite(self,origin+data.anchor(7)*SCALE,Rect2(1,136,30,30),SCALE)
+	else:
+		_part(origin+data.anchor(7)*SCALE,data.rect(26))
 	var digits := "%03d" % clampi(speed,0,999)
 	for i in 3:
 		var at := origin+Vector2(data.labels[6]+19*i,data.labels[7])*SCALE
-		_part(at,Rect2(256+int(digits[i])*18,320,18,29))
-	_part(origin+data.anchor(3)*SCALE,data.rect(4+int(lever)))
-	paint.set_shader_parameter("fill_rect",fill_region())
-	_part(origin+data.anchor(13)*SCALE,data.rect(27))
-	_part(origin+data.anchor(15)*SCALE,data.rect(29 if charged else 28))
+		if hd:
+			Letters.text(self,digits[i],Rect2(at+Vector2(-7,6)*SCALE,Vector2(18,27)*SCALE),Letters.GOLD)
+		else:
+			_part(at,Rect2(256+int(digits[i])*18,320,18,29))
+	if hd:
+		Dashboard.controls(self,origin,SCALE)
+	else:
+		_part(origin+data.anchor(3)*SCALE,data.rect(4+int(lever)))
+		paint.set_shader_parameter("fill_rect",fill_region())
+		_part(origin+data.anchor(13)*SCALE,data.rect(27))
+		_part(origin+data.anchor(15)*SCALE,data.rect(29 if charged else 28))
 	if notices:
 		var line := 0
 		for i in 2:
 			if lap_notice if i==0 else total_notice:
-				preload("hd.gd").draw(self,notices,Rect2(center-80*SCALE,origin.y-(36+line*24)*SCALE,160*SCALE,12*SCALE),Rect2(0,i*12,160,12))
+				var box := Rect2(center-80*SCALE,origin.y-(36+line*24)*SCALE,160*SCALE,12*SCALE)
+				if hd:
+					Letters.text(self,"STRECKENREKORD" if i else "RUNDENREKORD",box,Letters.GOLD)
+				else:
+					preload("hd.gd").draw(self,notices,box,Rect2(0,i*12,160,12))
 				line += 1
 	if laurels and rank in [1,2,3] and award_scale>0:
 		var factor := award_scale*SCALE
 		var dest := Rect2(Vector2(center,origin.y/2)-Vector2(44,42)*factor,Vector2(89,84)*factor)
-		preload("hd.gd").draw(self,laurels,dest,Rect2((rank-1)*89,0,89,84))
+		if hd:
+			Dashboard.prize(self,dest,rank,false)
+		else:
+			preload("hd.gd").draw(self,laurels,dest,Rect2((rank-1)*89,0,89,84))
 
 func _draw() -> void:
 	if not sheet or show_points:

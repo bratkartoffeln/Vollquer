@@ -68,6 +68,9 @@ func _route() -> void:
 			map.draw_primitive(PackedVector2Array([a,b,c]),PackedColorArray([Color("b1d3d9")]),PackedVector2Array())
 
 func _text(at: Vector2, value: String, size: int, color := Color.WHITE) -> void:
+	if panel.hd:
+		preload("../classic/lettering.gd").hint(self,at,value,size,color)
+		return
 	draw_string(ThemeDB.fallback_font,at,value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
 
 func _draw() -> void:
@@ -119,4 +122,7 @@ func _draw() -> void:
 			draw_rect(Rect2(114,y+4,clampf(ratings[i],0,12)*13,10),MINT)
 	if info or hazard:
 		draw_rect(Rect2(440,118,400,44),INK)
-		draw_string(ThemeDB.fallback_font,Vector2(440,148),info if info else hazard,HORIZONTAL_ALIGNMENT_CENTER,400,21,GOLD)
+		if panel.hd:
+			preload("../classic/lettering.gd").hint(self,Vector2(440,148),info if info else hazard,21,GOLD,HORIZONTAL_ALIGNMENT_CENTER,400)
+		else:
+			draw_string(ThemeDB.fallback_font,Vector2(440,148),info if info else hazard,HORIZONTAL_ALIGNMENT_CENTER,400,21,GOLD)

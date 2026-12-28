@@ -3,6 +3,8 @@ extends RefCounted
 const Field = preload("field.gd")
 const Instruments = preload("instruments.gd")
 const SCALE := 720.0/600
+const Letters = preload("../classic/lettering.gd")
+var hd := false
 var texture: Texture2D
 var field: Field
 var age := 0.0
@@ -24,6 +26,9 @@ func label(canvas: CanvasItem, message: String, y: int) -> void:
 	for c in message:
 		w += data.pursuit_widths[clampi(c.unicode_at(0)-32,0,95)]
 	var x := (480 if seat else 640)-floori(w*0.5)*SCALE
+	if hd:
+		Letters.text(canvas,message,Rect2(x,y*SCALE,w*SCALE,12*SCALE),Letters.GOLD)
+		return
 	for c in message:
 		var i := clampi(c.unicode_at(0)-32,0,95)
 		var width := data.pursuit_widths[i]
@@ -53,16 +58,23 @@ func notice(initials: String) -> String:
 		code = names[i]
 	return data.pursuit_text[1].replace("%s",code)
 
+func _rank(canvas: CanvasItem, masks: Texture2D, x: int, y: int, src: Rect2, place: int) -> void:
+	var box := Rect2(Vector2(x,y)*SCALE,src.size*SCALE)
+	if hd:
+		Letters.text(canvas,str(place),box,Letters.GOLD)
+	else:
+		preload("hd.gd").draw(canvas,masks,box,src)
+
 func draw(canvas: CanvasItem, masks: Texture2D, initials: String) -> void:
 	var player := maxi(0,seat-1)
 	var rank := field.pursuit_place(player)
 	var bottom := 820 if seat else 520
 	var number := Rect2(256+46*(rank-1),384,46,66)
-	preload("hd.gd").draw(canvas,masks,Rect2(Vector2(16,bottom)*SCALE,number.size*SCALE),number)
+	_rank(canvas,masks,16,bottom,number,rank)
 	if player in field.order and field.order.size()>1:
 		part(canvas,68,bottom,Rect2(0,40,36,66))
 		number.position.x = 256+46*(field.order.size()-1)
-		preload("hd.gd").draw(canvas,masks,Rect2(Vector2(110,bottom)*SCALE,number.size*SCALE),number)
+		_rank(canvas,masks,110,bottom,number,field.order.size())
 	# Draw the local model on top of overlapping markers.
 	preload("hd.gd").draw(canvas,masks,Rect2(Vector2(8,8)*SCALE,Vector2(7,300)*SCALE),Rect2(481,0,7,300))
 	for n in range(field.models.size()-1,-1,-1):

@@ -1,5 +1,7 @@
 extends Control
 ## Keyboard, gamepad and mouse share the same selection and activation paths.
+const MenuArt = preload("menu_art.gd")
+const Lettering = preload("lettering.gd")
 const Race = preload("../tracks/competition.gd")
 const Fleet = preload("../tracks/fleet.gd")
 const Showroom = preload("showroom.gd")
@@ -81,6 +83,7 @@ func setup(game) -> void:
 	paint.shader = Shader.new()
 	paint.shader.code = """
 shader_type canvas_item;
+uniform bool hd = false;
 varying vec4 tint;
 void vertex() {
 	tint = COLOR;
@@ -91,7 +94,19 @@ void fragment() {
 	vec2 boundary = floor(texel + 0.5);
 	vec2 edge = clamp((texel - boundary) / footprint, vec2(-0.5), vec2(0.5));
 	vec2 sample_at = (boundary + edge) * TEXTURE_PIXEL_SIZE;
-	COLOR = tint * texture(TEXTURE, sample_at);
+	if (hd) {
+		// Filter the original moving background separately from the lettering.
+		vec4 center = texture(TEXTURE,UV);
+		if (textureSize(TEXTURE,0)==ivec2(320,200)) {
+			vec2 d = TEXTURE_PIXEL_SIZE * 0.85;
+			vec4 near = texture(TEXTURE,UV+d.xy)+texture(TEXTURE,UV-d.xy)
+				+texture(TEXTURE,UV+vec2(d.x,-d.y))+texture(TEXTURE,UV+vec2(-d.x,d.y));
+			center.rgb += 0.24*(center.rgb-0.25*near.rgb);
+		}
+		COLOR = tint * center;
+	} else {
+		COLOR = tint * texture(TEXTURE, sample_at);
+	}
 }
 """
 	material = paint
@@ -119,6 +134,13 @@ func update_resolution() -> void:
 	var active := preload("../tracks/hd.gd").enabled(host.variants.active,target)
 	if hd!=active:
 		hd = active
+		if hd:
+			Lettering.prepare()
+		texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if hd else TEXTURE_FILTER_LINEAR
+		material.set_shader_parameter("hd",hd)
+		options.dirty = true
+		record_view = -1
+		course_view = -1
 		for title: String in images:
 			var source := load("res://assets/menu/"+title+".png") as Texture2D
 			images[title] = preload("../tracks/hd.gd").fetch("menu/"+title,source) if hd else source
@@ -439,6 +461,9 @@ func draw_corners() -> void:
 
 func plate(pic: Texture2D, pos: Vector2, src: Rect2, scale_by := 1.0) -> void:
 	var zoom := SCREEN.size.x/320
+	if hd and pic==images.front and src.size==Vector2(320,60):
+		draw_texture_rect(MenuArt.logo(),Rect2(SCREEN.position+Vector2(77,2)*zoom,Vector2(170,58)*zoom),false)
+		return
 	var rect := Rect2(SCREEN.position+pos*zoom,src.size*zoom)
 	if scale_by!=1:
 		rect = Rect2(rect.get_center()-rect.size*scale_by/2,rect.size*scale_by)
@@ -460,17 +485,20 @@ func setup_courses() -> void:
 
 func draw_night_button(zoom: float) -> void:
 	var enabled: bool = host.night_course(row)
-	if not night_labels.has(enabled):
+	if not hd and not night_labels.has(enabled):
 		var art := options.prefs.art
 		var text := "NACHT" if enabled else "  TAG  "
 		var image := art.picture(art.column(0,0,[text],0,true))
 		night_labels[enabled] = ImageTexture.create_from_image(image.get_region(image.get_used_rect()))
-	var label: Texture2D = night_labels[enabled]
 	var left := maxf(207,course_widths[6]+51)
 	var center := SCREEN.position+Vector2((left+301)*0.5,184)*zoom
 	var button_size := Vector2(301-left-16,20)*zoom
 	night_button = Rect2(SCREEN.position+Vector2(left,174)*zoom,Vector2(301-left,20)*zoom)
-	draw_texture_rect(label,Rect2(center-button_size*0.5,button_size),false)
+	if hd:
+		var w := maxf(24,button_size.x/zoom-23)
+		Lettering.button(self,(left+301-w)*0.5,172,w,"NACHT" if enabled else "TAG",Lettering.WHITE,true)
+	else:
+		draw_texture_rect(night_labels[enabled],Rect2(center-button_size*0.5,button_size),false)
 	for side in [-1,1]:
 		var edge := center+Vector2(side*(button_size.x*0.5+2*zoom),0)
 		draw_colored_polygon(PackedVector2Array([edge+Vector2(side*6,0)*zoom,
@@ -482,7 +510,9 @@ func draw_selection() -> void:
 	if page==COURSES:
 		plate(images.course_maps,Vector2(193,78),Minimap.region(row))
 		var index: int = [0,5,11][count()-5]+row
-		if not custom_courses:
+		if hd:
+			Lettering.column(self,34,51,course_labels,row,false,-1,count())
+		elif not custom_courses:
 			plate(images.courses,Vector2.ZERO,Rect2(0,index*200,320,200))
 		else:
 			if index!=course_view:
@@ -496,13 +526,29 @@ func draw_selection() -> void:
 		for i in count():
 			boxes.append(Rect2(SCREEN.position+Vector2(21,59+i*19)*zoom,Vector2(course_widths[i]+29,19)*zoom))
 		return
-	plate(images.ratings,Vector2(67,59),Rect2(0,61*preview.badge(),186,61),preview.badge_scale())
-	plate(images.Car_sel,Vector2(32,122),Rect2(0,0,255,74))
+	if hd:
+		MenuArt.showroom(self,zoom)
+	else:
+		plate(images.ratings,Vector2(67,59),Rect2(0,61*preview.badge(),186,61),preview.badge_scale())
+		plate(images.Car_sel,Vector2(32,122),Rect2(0,0,255,74))
 	draw_texture_rect(preview.get_texture(),Rect2(SCREEN.position+Vector2(0,103)*zoom,Vector2(320,110)*zoom),false)
 	if duel:
-		plate(images.players,Vector2(0,192),Rect2(0,8*player,320,8))
+		if hd:
+			Lettering.text(self,"SPIELER %d, WAGEN WbHLEN" % (player+1),Rect2(SCREEN.position+Vector2(88,190)*zoom,Vector2(144,10)*zoom),Lettering.WHITE,options.prefs.art)
+		else:
+			plate(images.players,Vector2(0,192),Rect2(0,8*player,320,8))
 	for i in 3:
 		boxes.append(Rect2(SCREEN.position+Vector2(36+81*i,122)*zoom,Vector2(81,74)*zoom))
+
+func hd_records() -> void:
+	Lettering.column(self,26,21,["STRECKE","ZEIT"],row)
+	Lettering.column(self,142,21,[course_labels[record_track],"RUNDE" if record_lap else "GESAMT"],row,true)
+	var rows := race.records.table(race.config,record_track,record_lap)
+	for i in 5:
+		var y := 73+19*i
+		Lettering.button(self,52,y,15,str(i+1),Lettering.BLUE,true)
+		Lettering.button(self,94,y,45,rows[i][0] if i<rows.size() else "",Lettering.WHITE,true)
+		Lettering.button(self,166,y,102,Race.Records.Results.clock(rows[i][1]) if i<rows.size() else "",Lettering.WHITE,true)
 
 func draw_front() -> void:
 	draw_rect(Rect2(0,0,1280,720),Color.BLACK)
@@ -521,26 +567,44 @@ func draw_front() -> void:
 		return
 	if page==RECORDS:
 		var view := 4*record_track+2*int(record_lap)+row
-		if record_view!=view:
+		if hd:
+			hd_records()
+		elif record_view!=view:
 			var image := race.records.page(boards,rules.widths,race.config,record_track,record_lap,row)
 			if not record_page:
 				record_page = ImageTexture.create_from_image(image)
 			else:
 				record_page.update(image)
 			record_view = view
-		draw_texture_rect(record_page,SCREEN,false)
+		if not hd:
+			draw_texture_rect(record_page,SCREEN,false)
 		for i in 2:
 			boxes.append(Rect2(SCREEN.position+Vector2(13,29+19*i)*zoom,Vector2(294 if i==0 else 222,19)*zoom))
 		return
 	if page==QUIT:
 		var src := Rect2(0,Race.Records.QUIT_Y+row*100,320,100)
 		var dest := Rect2(SCREEN.position+Vector2(0,60)*zoom,src.size*zoom)
-		preload("../tracks/hd.gd").draw(self,images.boards,dest,src)
+		if hd:
+			Lettering.column(self,109,58,["BEENDEN?"],-1,true)
+			Lettering.column(self,140,103,["JA","NEIN"],row)
+		else:
+			preload("../tracks/hd.gd").draw(self,images.boards,dest,src)
 		for i in 2:
 			boxes.append(Rect2(SCREEN.position+Vector2(127,111+19*i)*zoom,Vector2(55+20*i,19)*zoom))
 		return
 	var first: int = SOLO_PAGE if page==MODES and not duel else PAGES[page]
-	preload("../tracks/hd.gd").draw(self,images.front,SCREEN,Rect2(0,(first+row)*200,320,200))
+	if hd:
+		plate(images.front,Vector2.ZERO,Rect2(0,0,320,60))
+		var labels := ["EINZELSPIELER","MEHRSPIELER","OPTIONEN","REKORDE","BEENDEN"]
+		if page==MODES:
+			labels = ["MEISTERSCHAFT","EINZELRENNEN","ZEITRENNEN","VERFOLGERMODUS"]
+			if not duel:
+				labels.append("FREIE FAHRT")
+		elif page==MULTI:
+			labels = ["SPLIT-SCREEN","NETZWERKSPIEL"]
+		Lettering.column(self,LEFT[page]+13,60,labels,row)
+	else:
+		preload("../tracks/hd.gd").draw(self,images.front,SCREEN,Rect2(0,(first+row)*200,320,200))
 	for i in count():
 		var origin := SCREEN.position+Vector2(LEFT[page],68+i*19)*zoom
 		var width: int = FREE_WIDTH if page==MODES and i==ORDER.size() else WIDTHS[page][i]
