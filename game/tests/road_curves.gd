@@ -4,6 +4,31 @@ const Level = preload("../tracks/level.gd")
 const Grid = preload("../tracks/surface_grid.gd")
 const Curves = preload("../tracks/road_curves.gd")
 
+func _subcells() -> void:
+	# Both span directions, shared edges, a zero-height lip and tied
+	# surfaces. Only the first two cells of the imported grid own them.
+	var coarse := Grid.new()
+	coarse.strips = PackedInt32Array([
+		64,0,-32768,65536,512,1,10,0,0,0,0,0,0,
+		64,0,-32768,65536,512,1,10,0,0,0,0,0,1,
+		64,0,-32768,65536,512,1,10,0,0,0,0,0,1,
+		512,511,65537,-32768,-511,1,30,0,0,0,0,0,1])
+	coarse.entries = PackedInt32Array([0,2,1,3,0,2,1,3])
+	coarse.offsets.resize(Grid.CELLS+1)
+	coarse.offsets.fill(coarse.entries.size())
+	coarse.offsets[0] = 0
+	coarse.offsets[1] = 4
+	var builder := preload("../tracks/curve_grid.gd").new()
+	builder.refined.strips = coarse.strips
+	builder._index(coarse,PackedInt32Array([0,1,2,3]))
+	var fine := builder.refined
+	for z in [0,1,63,64,65,127,128,255,256,447,448,510,511,512]:
+		for x in [0,1,63,64,65,127,128,255,256,447,448,511,512,513,575,576,767,768]:
+			for y in [10,30]:
+				for support in [false,true]:
+					check(fine.select(x,y,z,support)==coarse.select(x,y,z,support),
+							"Unterzelle %d/%d/%d Kontakt %s" % [x,y,z,support])
+
 func _forest(level: Level) -> Dictionary:
 	var crowns := {}
 	var roots := 0
@@ -117,6 +142,7 @@ func _rendered(level: Level, label: String) -> void:
 	check(matched>level.sectors.size()*0.8,label+" Straßenmaterial und Geometrie")
 
 func run() -> void:
+	_subcells()
 	_relief_layouts()
 	var original := {}
 	var trees := {}
@@ -143,6 +169,7 @@ func run() -> void:
 				var id := 2*i+int(mirror)
 				var g := level.surface_grid
 				if not eigen:
+					check(g.bases.is_empty(),label+" ursprüngliches Raster")
 					original[id] = [level.road.size(),level.start_center(),level.lips,level.landings,g,g.strips.duplicate(),_panel_tags(level)]
 					continue
 				if i==0:
@@ -156,8 +183,9 @@ func run() -> void:
 				check(level.start_center()==base[1] and level.lips==base[2] and level.landings==base[3],label+" Start und Sprünge")
 				check(g!=base[4] and base[4].strips==base[5] and g.strips.size()>base[5].size(),label+" eigenes Kontaktraster")
 				check(g.slots.size()*Grid.STRIDE==g.strips.size() and g.offsets[-1]==g.entries.size(),label+" Rastergröße")
+				check(g.bases.size()==Grid.CELLS,label+" Unterzellen")
 				if mirror:
-					check(g.strips==grid.strips and g.entries==grid.entries and g.slots==grid.slots and g.offsets==grid.offsets,label+" gespiegelte Kontakte")
+					check(g.strips==grid.strips and g.entries==grid.entries and g.slots==grid.slots and g.offsets==grid.offsets and g.bases==grid.bases,label+" gespiegelte Kontakte")
 				else:
 					grid = g
 				_collision(level,label)

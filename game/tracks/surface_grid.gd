@@ -2,6 +2,8 @@ extends Resource
 ## SRF strips in map coordinates. Each cell has an ordered list of candidates.
 const SIDE := 101
 const CELLS := SIDE*SIDE
+const SUB_SHIFT := 6
+const SUB_SIDE := 512>>SUB_SHIFT
 const STRIDE := 13
 const XZ := 0.045
 const Y := 0.021
@@ -13,6 +15,9 @@ const NO_SLOT := 10000
 @export_storage var offsets := PackedInt32Array()
 @export_storage var entries := PackedInt32Array()
 @export_storage var strips := PackedInt32Array()
+# Only the runtime grid for rounded roads subdivides the imported cells.
+# Each base addresses SUB_SIDE rows of SUB_SIDE consecutive offset pairs.
+@export_storage var bases := PackedInt32Array()
 
 # A crossing wall catches cars on the lower road only. This gate
 # is shared by the moving corner probes and the debug view.
@@ -52,6 +57,7 @@ func read(path: String) -> bool:
 		for slot in slots:
 			if slot!=NO_SLOT and absi(slot)>=slot_count:
 				return false
+	bases.clear()
 	offsets = cells
 	entries = ids
 	strips = data
@@ -63,6 +69,8 @@ func select(x: int, y: int, z: int, support := false) -> int:
 	if x<0 or z<0 or x>=SIDE*512 or z>=SIDE*512:
 		return EMPTY
 	var cell := (z>>9)*SIDE+(x>>9)
+	if not bases.is_empty():
+		cell = bases[cell]+((z>>SUB_SHIFT)&(SUB_SIDE-1))*SUB_SIDE+((x>>SUB_SHIFT)&(SUB_SIDE-1))
 	var chosen := EMPTY
 	var best := INF
 	var scenery := true
