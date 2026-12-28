@@ -109,7 +109,8 @@ func instruments(hud, trails, active: bool) -> void:
 	panel.sheet = select("panel",panel.sheet,active)
 	trails.gold.albedo_texture = panel.sheet
 	trails.fire.albedo_texture = panel.sheet
-	hud.minimap.hd_sheet = fetch("menu/Trk_spr") if active else null
+	hud.minimap.hd = active
+	hud.map.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if active else CanvasItem.TEXTURE_FILTER_NEAREST
 	panel.masks = select("masks",panel.masks,active)
 	panel.laurels = select("laurels",panel.laurels,active)
 	panel.pursuit.texture = select("pursuit",panel.pursuit.texture,active)

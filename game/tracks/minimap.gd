@@ -1,5 +1,5 @@
 extends RefCounted
-## The track selector and both driving views share one strip of menu artwork.
+## Keep projection tied to the imported sheet even when displaying vector art.
 const Level = preload("level.gd")
 const ORDER := [1,2,3,6,4,0,5]
 const SIZE := Vector2(115,99)
@@ -16,7 +16,7 @@ const LIMITS := [
 	Vector4(24.375,8.5,96.375,85.75),Vector4(10.625,11.25,98.75,77.375),
 	Vector4(35.625,9.5,93.5,85.5)]
 var sheet: Texture2D
-var hd_sheet: Texture2D
+var hd := false
 var track := -1
 var mirror := false
 var origin: Vector2
@@ -26,6 +26,9 @@ var corrections := PackedVector2Array()
 
 static func region(index: int) -> Rect2:
 	return Rect2(Vector2(0,ORDER[index]*SIZE.y),SIZE)
+
+static func artwork(index: int) -> Texture2D:
+	return preload("map_art.gd").plate(index,START[index])
 
 static func load_sheet() -> Texture2D:
 	if ResourceLoader.exists(PATH):
@@ -103,5 +106,9 @@ func project(point: Vector3, frame := FRAME) -> Vector2:
 
 func draw(canvas: CanvasItem, frame := FRAME) -> void:
 	canvas.draw_set_transform(frame.get_center(),0,Vector2(-1 if mirror else 1,1))
-	preload("hd.gd").draw(canvas,hd_sheet if hd_sheet else sheet,Rect2(-frame.size/2,frame.size),region(track))
+	var dest := Rect2(-frame.size/2,frame.size)
+	if hd:
+		canvas.draw_texture_rect(artwork(track),dest,false)
+	else:
+		canvas.draw_texture_rect_region(sheet,dest,region(track))
 	canvas.draw_set_transform(Vector2.ZERO)
