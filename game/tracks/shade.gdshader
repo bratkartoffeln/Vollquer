@@ -10,7 +10,8 @@ varying flat float side;
 
 void vertex() {
 	VERTEX.y = projected_height(VERTEX.y, MODEL_MATRIX, elevation);
-	side = dot(UV2, CAMERA_POSITION_WORLD.xz - VERTEX.xz);
+	side = sign_side(UV2,CUSTOM0.x,CAMERA_POSITION_WORLD,
+			INV_VIEW_MATRIX[2].xyz,PROJECTION_MATRIX[3].w>0.5);
 	vec2 uv = UV.x < 0.0 ? UV + vec2(2.0,0.0) : UV;
 	if (uv.y >= 0.0) {
 		UV = frame_uv(uv, textureSize(indices, 0));

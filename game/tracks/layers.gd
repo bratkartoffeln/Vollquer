@@ -57,11 +57,13 @@ func frame_at(seconds: float) -> int:
 # A sign may have a sloping top or a leaning post. Pair triangles by
 # their shared diagonal, then require exactly the same four vertices on
 # the reverse side. The two sides need not use the same diagonal.
-func sign_normals(points: PackedVector3Array, uv: PackedVector2Array, pose: Transform3D, mirrored: bool) -> PackedVector2Array:
+func sign_normals(points: PackedVector3Array, uv: PackedVector2Array, pose: Transform3D,
+		mirrored: bool, planes: PackedFloat32Array) -> PackedVector2Array:
 	var halves := {}
 	var panels := {}
 	var normals := PackedVector2Array()
 	normals.resize(points.size())
+	planes.resize(points.size())
 	for i in range(0,points.size(),3):
 		var a := points[i]
 		var b := points[i+1]
@@ -111,10 +113,17 @@ func sign_normals(points: PackedVector3Array, uv: PackedVector2Array, pose: Tran
 			directions.append(-n if mirrored else n)
 		if directions[0].is_zero_approx() or not (directions[0]+directions[1]).is_zero_approx():
 			continue
+		# Use one plane for all four triangles, even with different
+		# diagonals and slightly skewed posts on opposite sides.
+		var center := Vector3.ZERO
+		for p: Vector3 in corners:
+			center += pose*p*0.25
+		var distance := directions[0].dot(Vector2(center.x,center.z))
 		for j in 2:
 			for i: int in pairs[j]:
 				for corner in 3:
-					normals[i+corner] = directions[j]
+					normals[i+corner] = directions[0] if j==0 else -directions[0]
+					planes[i+corner] = distance if j==0 else -distance
 	return normals
 
 # Keep existing rectangular panels. Accept skewed ones only if each
@@ -644,9 +653,10 @@ func _skirt(points: PackedVector3Array, solid: PackedInt32Array) -> bool:
 func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, shade: ShaderMaterial,
 		traffic := false, terrain := false, mirrored := false, course := -1) -> void:
 	var arrays := node.mesh.surface_get_arrays(0)
+	var planes := PackedFloat32Array()
 	if terrain:
 		arrays[Mesh.ARRAY_TEX_UV2] = sign_normals(arrays[Mesh.ARRAY_VERTEX],
-				arrays[Mesh.ARRAY_TEX_UV],node.transform,mirrored)
+				arrays[Mesh.ARRAY_TEX_UV],node.transform,mirrored,planes)
 	var actor := node.get_parent() as Moving
 	if traffic and actor and actor.tractor:
 		# Omit just the collision plate. Flat tyre tread triangles stay opaque.
@@ -697,12 +707,17 @@ func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, 
 			_solid_black(arrays,course)
 	if actor and actor.kind==300 and count==74 and ids.size()==20 and _skirt(arrays[Mesh.ARRAY_VERTEX],solid):
 		node.set_instance_shader_parameter("opaque_skirt",true)
+	var flags := 0
+	if terrain:
+		planes.resize(arrays[Mesh.ARRAY_VERTEX].size())
+		arrays[Mesh.ARRAY_CUSTOM0] = planes
+		flags = Mesh.ARRAY_CUSTOM_R_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 	var split := ArrayMesh.new()
 	arrays[Mesh.ARRAY_INDEX] = solid
-	split.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	split.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},flags)
 	split.surface_set_material(0,paint)
 	arrays[Mesh.ARRAY_INDEX] = overlay
-	split.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	split.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},flags)
 	split.surface_set_material(1,shade)
 	node.material_override = null
 	node.mesh = split

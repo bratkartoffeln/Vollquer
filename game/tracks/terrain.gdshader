@@ -98,7 +98,8 @@ void vertex() {
 	}
 	world = VERTEX;
 	solid_black = UV2.x > 1.5 ? 1.0 : 0.0;
-	side = vehicle || solid_black > 0.5 ? 0.0 : dot(UV2, CAMERA_POSITION_WORLD.xz - world.xz);
+	side = vehicle ? 1.0 : sign_side(UV2,CUSTOM0.x,CAMERA_POSITION_WORLD,
+			INV_VIEW_MATRIX[2].xyz,PROJECTION_MATRIX[3].w>0.5);
 	if (!vehicle && UV.x >= 0.0) {
 		UV = frame_uv(UV, textureSize(atlas, 0));
 	}
@@ -128,6 +129,16 @@ void fragment() {
 	}
 	bool water = !vehicle && UV.x < 0.0;
 	vec2 uv = affine ? linear_uv.xy / linear_uv.z : UV;
+	// One double-sided cloth mesh. Mirror the print on the reverse
+	// face, treating the two adjacent finish tiles as a single banner.
+	if (island_wind && !vehicle && COLOR.a>0.25 && COLOR.a<0.75 && FRONT_FACING) {
+		float tile = floor(UV.y*16.0)*16.0+floor(UV.x*16.0);
+		if (tile==185.0 || tile==186.0) {
+			uv.x = 20.0/16.0-uv.x;
+		} else if (tile!=168.0) {
+			uv.x = (2.0*floor(UV.x*16.0)+1.0)/16.0-uv.x;
+		}
+	}
 	if (water) {
 		uv.x += 2.0;
 	}

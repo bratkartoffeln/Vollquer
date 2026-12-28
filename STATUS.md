@@ -334,6 +334,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.176 · Aufprall auf der unteren Straße](reports/0.0.176/README.md) prüft die Vulkanfahrt mit dem Spielerwagen. Bei 120 Hz entfällt der Rücksprung von 31,3 cm mit Spielerwerten und 33,5 cm mit Gegnerwerten. Der Aufprall bleibt im 67. Originalschritt.
 
+[0.0.224 · Schilder und Fahnen](reports/0.0.224/README.md) korrigiert die Seitenwahl der Tafeln in beiden Modi sowie die wehenden Karibik-Fahnen im Eigenmodus.
+
 [0.0.223 · Leuchtturmkurve](reports/0.0.223/README.md) schließt die Nähte am Felsen und Dach in beiden Modi und begrenzt das Nachtlicht auf die beiden horizontalen Kegel.
 
 [0.0.222 · Inselwind](reports/0.0.222/README.md) ergänzt im Eigenmodus die Windbewegung auf der Karibik-Karte und beleuchtet die FISH-Hütte.

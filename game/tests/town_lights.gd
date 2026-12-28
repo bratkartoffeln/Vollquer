@@ -15,6 +15,8 @@ func inspect_wind(game: Drive, enabled: bool) -> void:
 	var tips := {}
 	var anchors := {}
 	var cloth := {}
+	var cloth_vertices := {}
+	var sides: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
 	for k in weights.size():
 		var w := weights[k]
 		if w.a>0.75:
@@ -25,12 +27,19 @@ func inspect_wind(game: Drive, enabled: bool) -> void:
 		elif tile==98 and w.g>0.98:
 			tips[points[k]] = true
 		elif w.a>0.4:
+			cloth_vertices[tile] = cloth_vertices.get(tile,0)+1
+			check(sides[k]==Vector2.ZERO,"Fahne von beiden Seiten sichtbar")
 			if w.r==0:
 				anchors[tile] = true
 			elif w.r>0.25 and w.r<0.85:
 				cloth[tile] = true
 	check(bases.size()==126 and tips.size()==126,"42 verankerte Palmen und 126 Blattspitzen")
-	for tile in [137,168,184,185,186]:
+	# Two subdivided triangles per panel, including each half of the finish.
+	const STEPS := preload("../tracks/island_wind.gd").STEPS
+	var panels := {137:5,168:4,184:3,185:1,186:1}
+	for tile: int in panels:
+		check(cloth_vertices.get(tile,0)==panels[tile]*(STEPS+1)*(STEPS+2),
+				"Eine Stofflage pro Fahnentafel "+str(tile))
 		check(anchors.has(tile) and cloth.has(tile),"Fester Saum und beweglicher Stoff "+str(tile))
 
 func inspect_island(game: Drive) -> void:
