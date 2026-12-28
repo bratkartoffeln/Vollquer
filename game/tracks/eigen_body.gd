@@ -5,6 +5,14 @@ const Glass = preload("eigen_glass.gd")
 const Wheels = preload("eigen_wheels.gd")
 const UNIT := 0.045
 const STEPS := 5
+# The steering tyres sweep a sphere of at most 1.12 radii. Rear tyres
+# turn only about X, so allow separately for their shoulders when rolling.
+const FRONT_ARCH := 1.24
+const REAR_ARCH := 1.18
+const LINER := -1.35
+# Leave room for the chords between arc samples and a running gap.
+const FRONT_STROKE := FRONT_ARCH-1.12-0.02
+const REAR_STROKE := REAR_ARCH-1.0-0.03
 var points := PackedVector3Array()
 var normals := PackedVector3Array()
 var uv := PackedVector2Array()
@@ -12,14 +20,38 @@ var finish := PackedVector2Array()
 var colors := PackedColorArray()
 var indices := PackedInt32Array()
 var boundary := {}
+var floor_faces := PackedInt32Array()
+
+# Rotate the sprung body about axle height. For a unit quaternion (v,w),
+# 2 |v x p| is the exact displacement of p. Bound each wheel independently,
+# including the last pair on Smoke, and ease into the tightest stop.
+static func suspension(tilt: Basis, hubs: PackedVector4Array) -> Transform3D:
+	var pivot := Vector3.UP*hubs[0].y
+	var q := tilt.get_rotation_quaternion()
+	var v := Vector3(q.x,q.y,q.z)
+	var lean := Vector2(v.y,v.z).length()
+	var stroke := 0.0
+	for i in hubs.size():
+		var hub := hubs[i]
+		var offset := Vector3(hub.x,hub.y,hub.z)-pivot
+		var travel := 2.0*v.cross(offset).length()/hub.w
+		if i>=2:
+			# Rear half-width including the centre offset is at most 1.17 R.
+			travel += 2.0*lean*1.17
+		stroke = maxf(stroke,travel/(FRONT_STROKE if i<2 else REAR_STROKE))
+	if stroke>0.8:
+		v *= (1.0-0.2*exp((0.8-stroke)/0.2))/stroke
+		tilt = Basis(Quaternion(v.x,v.y,v.z,sqrt(1.0-v.length_squared())))
+	return Transform3D(tilt,pivot-tilt*pivot)
 
 static func build(mesh: ArrayMesh, model: int, hubs: PackedVector4Array) -> ArrayMesh:
 	if mesh.get_surface_count()!=1 or mesh.surface_get_array_index_len(0):
 		return mesh
 	var body := new()
 	body._shell(mesh.surface_get_arrays(0),mesh.get_aabb(),model)
-	body._trim(model)
 	body._chassis(hubs,model)
+	body._trim(model)
+	body._floor(hubs,model)
 	return body._mesh()
 
 func _mesh() -> ArrayMesh:
@@ -66,6 +98,8 @@ func _shell(arrays: Array, bounds: AABB, model: int) -> void:
 		if face.is_zero_approx():
 			continue
 		var i := 3*tri
+		var frame := (model==6 or model==8) and tri<10
+		var start := indices.size()
 		var surface := Vector2(1,0)
 		if Glass.is_glass(model,tri):
 			surface.y = 1
@@ -114,6 +148,10 @@ func _shell(arrays: Array, bounds: AABB, model: int) -> void:
 				var crown := 1.0-minf(1.0,outward.length_squared())
 				if model!=5:
 					p += n*curve*0.17*crown
+				# Recess the frame between Monster's tall tyres and the bed
+				# between Smoke's two exposed rear axles.
+				if frame:
+					p.x *= 0.74 if model==6 else 0.84
 				var k := points.size()
 				points.append(p)
 				normals.append((n.lerp(face,0.42)+outward*curve).normalized())
@@ -125,6 +163,11 @@ func _shell(arrays: Array, bounds: AABB, model: int) -> void:
 					if col:
 						indices.append_array(PackedInt32Array([prev+col,k,k-1]))
 			prev = first
+		# Keep the same bevel samples on both sides of the sill. Defer
+		# just the floor triangles until we know the final panel edges.
+		if not frame and face.y< -0.75 and vertices[i].y<0:
+			floor_faces.append_array(indices.slice(start))
+			indices.resize(start)
 
 # Rolled strips with an elliptical cross section. Model dimensions below
 # are in the same 45 mm units as the source body and bumper mounts.
@@ -256,6 +299,9 @@ func _close_panel(rim: Array, side: float) -> void:
 # rotate with the tread or steer through the fender.
 func _chassis(hubs: PackedVector4Array, model: int) -> void:
 	const IRON := Color(0.18,0.19,0.22,0.25)
+	var panels := {}
+	for index in indices:
+		panels[points[index]] = true
 	var clearance := {}
 	for hub in hubs:
 		var outer := Vector3(hub.x,hub.y,hub.z)/UNIT
@@ -274,28 +320,76 @@ func _chassis(hubs: PackedVector4Array, model: int) -> void:
 			_rail(arm,top,0.83,Wheels.CHROME)
 			_rail(arm.lerp(top,0.42),top,1.32,Color(0.88,0.22,0.035,0.75))
 		else:
-			_fender(outer,r,model,rim)
-			# The original polygonal tyres fit tighter corners than round ones.
-			for k: int in rim:
-				var radial := (points[k]-centre)*Vector3(0,1,1)
-				if radial.length()<hub.w*1.12:
-					clearance[points[k]] = points[k]+radial.normalized()*(hub.w*1.12-radial.length())
+			var arch := FRONT_ARCH if outer.z<0 else REAR_ARCH
+			_fender(outer,r,model,rim,arch)
+			# Include the bevel samples beside the opening. The old polygonal
+			# tyres could clear tighter corners than the new round shoulders.
+			var limit := hub.w*(arch+0.055)
+			for point: Vector3 in panels:
+				if absf(point.x-centre.x)>-hub.w*LINER:
+					continue
+				var radial := (point-centre)*Vector3(0,1,1)
+				if radial.length()<limit:
+					clearance[point] = point+radial.normalized()*(limit-radial.length())
 	# Move all copies, including those on the other side of a UV seam.
 	if not clearance.is_empty():
 		for i in points.size():
 			if clearance.has(points[i]):
 				points[i] = clearance[points[i]]
 
+# Clip in plan view. Interpolate the original height and UV for every
+# new corner, including the ramps at the front and back of the floor.
+func _floor(hubs: PackedVector4Array, model: int) -> void:
+	if floor_faces.is_empty():
+		return
+	var cuts := []
+	for hub in hubs:
+		if model==8 and hub.z>0:
+			continue
+		var side := signf(hub.x)
+		var x := hub.x+side*LINER*hub.w
+		var z := hub.w*(FRONT_ARCH if hub.z<0 else REAR_ARCH)
+		cuts.append(PackedVector2Array([Vector2(x,hub.z-z),Vector2(x,hub.z+z),
+				Vector2(2*hub.x,hub.z+z),Vector2(2*hub.x,hub.z-z)]))
+	for i in range(0,floor_faces.size(),3):
+		var ia := floor_faces[i]
+		var ib := floor_faces[i+1]
+		var ic := floor_faces[i+2]
+		var a := points[ia]
+		var b := points[ib]
+		var c := points[ic]
+		var n := (b-a).cross(c-a).normalized()
+		if is_zero_approx(n.y):
+			continue
+		var pieces := [PackedVector2Array([Vector2(a.x,a.z),Vector2(b.x,b.z),Vector2(c.x,c.z)])]
+		for cut in cuts:
+			var rest := []
+			for piece in pieces:
+				rest.append_array(Geometry2D.clip_polygons(piece,cut))
+			pieces = rest
+		for polygon: PackedVector2Array in pieces:
+			var first := points.size()
+			for p in polygon:
+				var pos := Vector3(p.x,0,p.y)
+				pos.y = n.dot(a-pos)/n.y
+				var t := Geometry3D.get_triangle_barycentric_coords(pos,a,b,c)
+				points.append(pos)
+				normals.append(n)
+				uv.append(uv[ia]*t.x+uv[ib]*t.y+uv[ic]*t.z)
+				finish.append(Vector2(1,0))
+				colors.append(Color.WHITE)
+			for j in Geometry2D.triangulate_polygon(polygon):
+				indices.append(first+j)
+
 # A rolled fender over each exposed wheel. The outside lip clears the
 # turning tread, the dark inside return hides the old rectangular cutout.
 const FENDERS := ["990f09","f9cb05","0c580f","12161f","941610","e89a05",
 	"000000","086fac","8e0e08","12151b","c9290b"]
 
-func _fender(hub: Vector3, r: float, model: int, rim: Array) -> void:
+func _fender(hub: Vector3, r: float, model: int, rim: Array, arch: float) -> void:
 	var ink := Color(FENDERS[model])
 	var side := Vector3.RIGHT*signf(hub.x)
 	# Recess the inner splash shield beyond the swept width of the tyre.
-	const LINER := -1.35
 	var backing := points.size()
 	points.append((hub+side*r*LINER)*UNIT)
 	normals.append(side)
@@ -304,8 +398,8 @@ func _fender(hub: Vector3, r: float, model: int, rim: Array) -> void:
 	colors.append(Wheels.RECESS)
 	# Lateral offset and distance from the axle, in tyre radii. The first
 	# profile point is only a fallback for shells without an open edge.
-	var profile := [Vector2(-0.38,1.69),Vector2(0.19,1.47),Vector2(0.54,1.31),
-			Vector2(0.61,1.25),Vector2(0.61,1.16),Vector2(0.54,1.14),Vector2(LINER,1.14)]
+	var profile := [Vector2(-0.38,1.69),Vector2(0.19,1.47),Vector2(0.54,arch+0.14),
+			Vector2(0.61,arch+0.09),Vector2(0.61,arch+0.02),Vector2(0.54,arch),Vector2(LINER,arch)]
 	var width := profile.size()
 	var count := 17 if rim.is_empty() else rim.size()
 	for i in count:

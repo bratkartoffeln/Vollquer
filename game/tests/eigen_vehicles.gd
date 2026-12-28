@@ -55,6 +55,71 @@ func arches(fleet, slot: int, mesh: Mesh) -> void:
 			var nearest := Geometry2D.get_closest_point_to_segment(Vector2(centre.y,centre.z),Vector2(a.y,a.z),Vector2(b.y,b.z))
 			check(nearest.distance_to(Vector2(centre.y,centre.z))>radius*1.05,label+" Reifenfreiheit")
 
+# Measure the chords of the painted lip, including the edge where it
+# returns into the dark liner. The left and right hub offsets can differ.
+func lip_radius(arrays: Array, hub: Vector3) -> float:
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var finish: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var radius := INF
+	for i in range(0,indices.size(),3):
+		var painted := false
+		for j in 3:
+			var k := indices[i+j]
+			if finish[k].x==2 and colors[k].a>0.99 and points[k].x*hub.x>0:
+				painted = true
+		if not painted:
+			continue
+		for j in 3:
+			var a := points[indices[i+j]]-hub
+			var b := points[indices[i+(j+1)%3]]-hub
+			var p := Geometry2D.get_closest_point_to_segment(Vector2.ZERO,Vector2(a.y,a.z),Vector2(b.y,b.z))
+			radius = minf(radius,p.length())
+	return radius
+
+func suspension(game: Drive, slot: int, shell: MeshInstance3D) -> void:
+	var fleet := game.fleet
+	var base := slot*5
+	var treads := fleet.tread_points(slot)
+	var arrays := shell.mesh.surface_get_arrays(0)
+	var poses: Array[Transform3D] = []
+	for road in [Basis.IDENTITY,Basis.from_euler(Vector3(0.31,1.3,-0.22))]:
+		var angles: Vector3 = road.get_euler()
+		for i in 16:
+			for amplitude in [0.0,0.015,0.8]:
+				var grade := Vector2.from_angle(i*TAU/16)*float(amplitude)-Vector2(angles.x,angles.z)
+				var pose := game.camera.shell_pose(road,grade,treads,shell)
+				poses.append(pose.affine_inverse())
+	for i in treads.size():
+		var tandem := slot==8 and i>=2
+		var part := base+1+((i-2)/2+2 if tandem else i)
+		var offset := fleet.visual_mount(part)-fleet.visual_mount(base)
+		var hub := Vector3(offset.x,offset.y,treads[i].z)
+		var label := fleet.names[slot]+" Rad "+str(i+1)
+		var radius := -fleet.meshes[part].get_aabb().position.y
+		var rim := fleet.visual_mesh(part).surface_get_arrays(i%2 if tandem else 0)
+		# A sphere around the front hub contains every steering angle and
+		# spin. On the fixed rear axles project the full width under roll.
+		var reach := 0.0
+		var width := 0.0
+		for v: Vector3 in rim[Mesh.ARRAY_VERTEX]:
+			var p := v+offset-hub
+			reach = maxf(reach,p.length() if i<2 else Vector2(p.y,p.z).length())
+			width = maxf(width,absf(p.x))
+		var travel := 0.0
+		var swept := 0.0
+		for inverse in poses:
+			var shift := inverse*hub-hub
+			var axis := inverse.basis.x
+			var shoulder := width*Vector2(axis.y,axis.z).length() if i>=2 else 0.0
+			swept = maxf(swept,reach+Vector2(shift.y,shift.z).length()+shoulder)
+			travel = maxf(travel,absf(shift.y))
+		check(travel>0.005 and travel<=radius*0.151,label+" bewegliche Federung mit Anschlag")
+		if slot!=6 and not tandem:
+			var lip := lip_radius(arrays,hub)
+			check(is_finite(lip) and lip-swept>0.001,label+" Freiraum am Kotflügel "+str(lip-swept))
+
 func inspect(game: Drive, eigen: bool) -> void:
 	var fleet := game.fleet
 	var first := reference.is_empty()
@@ -75,9 +140,14 @@ func inspect(game: Drive, eigen: bool) -> void:
 					check(is_equal_approx(part.mesh.get_aabb().position.y,original.get_aabb().position.y),name+" Bodenkontakt")
 				else:
 					arches(fleet,slot,part.mesh)
+					suspension(game,slot,part)
+					var ghost := fleet.part(index,true)
+					check(not ghost.has_meta("arch_hubs"),name+" Geist ohne Eigen-Federung")
+					ghost.free()
 				rendered.append(part.mesh)
 			else:
 				check(part.mesh==original,name+" Classic-Original")
+				check(not part.has_meta("arch_hubs"),name+" Classic-Federung")
 			part.free()
 		if first:
 			reference.append(geometry)
