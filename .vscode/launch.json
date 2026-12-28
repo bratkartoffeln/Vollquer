@@ -1,0 +1,13 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Vollquer – aktuelles Spiel",
+            "type": "godot",
+            "request": "launch",
+            "editor_path": "${userHome}/.local/bin/godot4.8",
+            "project": "${workspaceFolder}/build/Klassik-Godot-F5/current",
+            "preLaunchTask": "Vollquer vorbereiten"
+        }
+    ]
+}
