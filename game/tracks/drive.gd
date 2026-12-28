@@ -4,6 +4,8 @@ const Weather = preload("weather.gd")
 var weather: Weather
 const Preferences = preload("../classic/preferences.gd")
 var preferences: Preferences
+const HD = preload("hd.gd")
+var hd := HD.new()
 const RearLights = preload("rear_lights.gd")
 var rear_lights: RearLights
 const CanadaLights = preload("canada_lights.gd")
@@ -262,15 +264,21 @@ func choose(i: int, mirror := false) -> bool:
 		alpine_fog.bind(level,rear_lights.night)
 	if rear_lights and level.shade and Level.FILES[i]=="japan":
 		level.shade.set_shader_parameter("tokyo_day",not rear_lights.night)
+	var use_hd := preferences!=null and HD.enabled(variants.active,preferences.pixels())
+	if rear_lights:
+		hd.effects(trails,splashes,use_hd)
 	if i==0 and trails.masks:
 		level.paint.set_shader_parameter("mark_masks",trails.masks)
 	if preferences:
 		preferences.graphics(get_viewport(),level.paint,trails)
 		camera.resolution = mini(preferences.values.resolution,Preferences.CLASSIC_WIDTHS.size()-1)
-		if preload("hd.gd").enabled(variants.active,preferences.pixels()):
-			preload("hd.gd").bind(level.paint,i)
+		if use_hd:
+			HD.bind(level.paint,i,Level.FILES[i])
 			if level.shade:
 				level.shade.set_shader_parameter("hd_layers",true)
+				var indices := HD.fetch(Level.FILES[i]+"_layers")
+				if indices:
+					level.shade.set_shader_parameter("indices",indices)
 	trails.cones.clear()
 	for actor in level.actors:
 		if actor.kind==154:
@@ -286,6 +294,8 @@ func choose(i: int, mirror := false) -> bool:
 	trails.bind_palette(level.shade,level.layers.remap if level.layers else null)
 	trails.fragment_colors = level.layers.colors if level.layers else null
 	hud.panel.bind(i,level.shade)
+	if rear_lights:
+		hd.instruments(hud,trails,use_hd)
 	camera.bind_course(level)
 	free_line = Line.new(level.route,level)
 	free_distance = 0

@@ -107,7 +107,7 @@ func start_lights(canvas: CanvasItem, state: int, center: Vector2, factor: float
 		return
 	if lights:
 		var extent := Vector2(104,33)*factor
-		canvas.draw_texture_rect_region(sheet,Rect2(center-extent*0.5,extent),
+		preload("hd.gd").draw(canvas,sheet,Rect2(center-extent*0.5,extent),
 			Rect2(544+104*(state%2),400+33*(state>>1),104,33))
 	else:
 		for i in 3:
@@ -117,7 +117,7 @@ func start_lights(canvas: CanvasItem, state: int, center: Vector2, factor: float
 			canvas.draw_circle(point,13*factor,[Color.RED,Color.YELLOW,Color.GREEN][i] if lit else Color.DIM_GRAY)
 
 func region(x: float, y: float, u: float, v: float, w: float, h: float, scale_by := 1.0) -> void:
-	draw_texture_rect_region(sheet,Rect2(x,y,w*scale_by,h*scale_by),Rect2(u,v,w,h))
+	preload("hd.gd").draw(self,sheet,Rect2(x,y,w*scale_by,h*scale_by),Rect2(u,v,w,h))
 
 func clock_at(y: int, seconds: float) -> void:
 	var value := Results.clock(seconds)
@@ -126,7 +126,7 @@ func clock_at(y: int, seconds: float) -> void:
 		region(16+24*i,y,256+n*20,352,20,24,1.35)
 
 func _part(at: Vector2, rect: Rect2) -> void:
-	draw_texture_rect_region(masks,Rect2(at,rect.size*SCALE),rect)
+	preload("hd.gd").draw(self,masks,Rect2(at,rect.size*SCALE),rect)
 
 func _time_at(y: int, seconds: float) -> void:
 	var value := Results.clock(seconds)
@@ -157,7 +157,7 @@ func _indexed() -> void:
 	var center := 480 if split else 640
 	if arrow_tip.is_finite():
 		var extent := Vector2(72,66)*SCALE
-		draw_texture_rect_region(masks,Rect2(arrow_tip/scale-extent*Vector2(0.5,1),extent),Rect2(416,208,44,38))
+		preload("hd.gd").draw(self,masks,Rect2(arrow_tip/scale-extent*Vector2(0.5,1),extent),Rect2(416,208,44,38))
 	var origin := Vector2(960,1080) if split else Vector2(1280,664 if free_drive else 720)
 	if pursuit.field and pursuit.texture:
 		pursuit.draw(self,masks,board.initials)
@@ -192,12 +192,12 @@ func _indexed() -> void:
 		var line := 0
 		for i in 2:
 			if lap_notice if i==0 else total_notice:
-				draw_texture_rect_region(notices,Rect2(center-80*SCALE,origin.y-(36+line*24)*SCALE,160*SCALE,12*SCALE),Rect2(0,i*12,160,12))
+				preload("hd.gd").draw(self,notices,Rect2(center-80*SCALE,origin.y-(36+line*24)*SCALE,160*SCALE,12*SCALE),Rect2(0,i*12,160,12))
 				line += 1
 	if laurels and rank in [1,2,3] and award_scale>0:
 		var factor := award_scale*SCALE
 		var dest := Rect2(Vector2(center,origin.y/2)-Vector2(44,42)*factor,Vector2(89,84)*factor)
-		draw_texture_rect_region(laurels,dest,Rect2((rank-1)*89,0,89,84))
+		preload("hd.gd").draw(self,laurels,dest,Rect2((rank-1)*89,0,89,84))
 
 func _draw() -> void:
 	if not sheet or show_points:

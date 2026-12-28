@@ -37,6 +37,7 @@ var host
 var race: Race
 var rules: Fleet.Rules
 var images := {}
+var hd := false
 var clicks := AudioStreamPlayer.new()
 var sfx := {}
 var options := Options.new()
@@ -115,6 +116,13 @@ void fragment() {
 # in the same logical coordinates as the root window.
 func update_resolution() -> void:
 	var target := options.prefs.pixels()
+	var active := preload("../tracks/hd.gd").enabled(host.variants.active,target)
+	if hd!=active:
+		hd = active
+		for title: String in images:
+			var source := load("res://assets/menu/"+title+".png") as Texture2D
+			images[title] = preload("../tracks/hd.gd").fetch("menu/"+title,source) if hd else source
+		queue_redraw()
 	var canvas := get_viewport() as SubViewport
 	if canvas.size!=target:
 		canvas.size = target
@@ -123,7 +131,7 @@ func update_resolution() -> void:
 	if preview:
 		var width := maxi(320,roundi(minf(target.x*0.9,target.y*1.6)))
 		preview.size = Vector2i(width,roundi(width*110.0/320))
-		preview.set_hd(preload("../tracks/hd.gd").enabled(host.variants.active,target))
+		preview.set_hd(hd)
 
 func update_preview() -> void:
 	if preview:
@@ -434,7 +442,7 @@ func plate(pic: Texture2D, pos: Vector2, src: Rect2, scale_by := 1.0) -> void:
 	var rect := Rect2(SCREEN.position+pos*zoom,src.size*zoom)
 	if scale_by!=1:
 		rect = Rect2(rect.get_center()-rect.size*scale_by/2,rect.size*scale_by)
-	draw_texture_rect_region(pic,rect,src)
+	preload("../tracks/hd.gd").draw(self,pic,rect,src)
 
 func setup_courses() -> void:
 	custom_courses = rules.track_names!=PackedStringArray(Fleet.Rules.TRACK_NAMES)
@@ -527,12 +535,12 @@ func draw_front() -> void:
 	if page==QUIT:
 		var src := Rect2(0,Race.Records.QUIT_Y+row*100,320,100)
 		var dest := Rect2(SCREEN.position+Vector2(0,60)*zoom,src.size*zoom)
-		draw_texture_rect_region(images.boards,dest,src)
+		preload("../tracks/hd.gd").draw(self,images.boards,dest,src)
 		for i in 2:
 			boxes.append(Rect2(SCREEN.position+Vector2(127,111+19*i)*zoom,Vector2(55+20*i,19)*zoom))
 		return
 	var first: int = SOLO_PAGE if page==MODES and not duel else PAGES[page]
-	draw_texture_rect_region(images.front,SCREEN,Rect2(0,(first+row)*200,320,200))
+	preload("../tracks/hd.gd").draw(self,images.front,SCREEN,Rect2(0,(first+row)*200,320,200))
 	for i in count():
 		var origin := SCREEN.position+Vector2(LEFT[page],68+i*19)*zoom
 		var width: int = FREE_WIDTH if page==MODES and i==ORDER.size() else WIDTHS[page][i]

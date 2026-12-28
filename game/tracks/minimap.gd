@@ -16,6 +16,7 @@ const LIMITS := [
 	Vector4(24.375,8.5,96.375,85.75),Vector4(10.625,11.25,98.75,77.375),
 	Vector4(35.625,9.5,93.5,85.5)]
 var sheet: Texture2D
+var hd_sheet: Texture2D
 var track := -1
 var mirror := false
 var origin: Vector2
@@ -102,5 +103,5 @@ func project(point: Vector3, frame := FRAME) -> Vector2:
 
 func draw(canvas: CanvasItem, frame := FRAME) -> void:
 	canvas.draw_set_transform(frame.get_center(),0,Vector2(-1 if mirror else 1,1))
-	canvas.draw_texture_rect_region(sheet,Rect2(-frame.size/2,frame.size),region(track))
+	preload("hd.gd").draw(canvas,hd_sheet if hd_sheet else sheet,Rect2(-frame.size/2,frame.size),region(track))
 	canvas.draw_set_transform(Vector2.ZERO)

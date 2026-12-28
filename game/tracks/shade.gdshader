@@ -41,7 +41,7 @@ void vertex() {
 	side = sign_side(UV2,CUSTOM0.x,CAMERA_POSITION_WORLD,
 			INV_VIEW_MATRIX[2].xyz,PROJECTION_MATRIX[3].w>0.5);
 	if (uv.y >= 0.0) {
-		UV = frame_uv(uv, textureSize(indices, 0));
+		UV = frame_uv(uv, textureSize(indices, 0)/max(1,textureSize(indices,0).x/1024));
 	}
 }
 
@@ -58,8 +58,9 @@ vec4 layer_sample(ivec2 p, int base) {
 vec4 smooth_layer(vec2 uv, int base) {
 	ivec2 size = textureSize(indices,0);
 	vec2 pixel = uv*vec2(size);
-	ivec2 low = clamp(ivec2(floor(pixel/64.0))*64,ivec2(0),size-64);
-	ivec2 high = low+63;
+	int side_px = size.x/16;
+	ivec2 low = clamp(ivec2(floor(pixel/float(side_px)))*side_px,ivec2(0),size-side_px);
+	ivec2 high = low+side_px-1;
 	ivec2 p = ivec2(floor(pixel-0.5));
 	ivec2 a = clamp(p,low,high);
 	ivec2 b = clamp(p+1,low,high);

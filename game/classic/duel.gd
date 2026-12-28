@@ -144,6 +144,7 @@ func _start_round() -> void:
 	var panel := players[0].hud.panel
 	board = Results.new()
 	board.setup(panel.instruments)
+	board.set_hd(panel.board.hd_results!=null)
 	board.set_initials(panel.instruments,players[0].preferences.art,players[0].preferences.names[0])
 	board.second_name = players[1].hud.panel.board.texture
 	board.field = field

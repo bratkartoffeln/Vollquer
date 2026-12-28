@@ -125,7 +125,9 @@ func set_hd(active: bool) -> void:
 		return
 	var skin := load("res://assets/menu/Menucar.png") as Texture2D
 	if active and not hd_skin:
-		hd_skin = preload("../tracks/hd.gd").enlarge(skin,false)
+		hd_skin = preload("../tracks/hd.gd").fetch("menu/Menucar") as ImageTexture
+		if not hd_skin:
+			hd_skin = preload("../tracks/hd.gd").enlarge(skin,false)
 	hd = active and hd_skin!=null
 	for car in cars:
 		var paint := car.material_override as ShaderMaterial
