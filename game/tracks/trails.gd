@@ -297,7 +297,9 @@ func configure_volume(level: Level, night: bool) -> void:
 	if wake:
 		level.add_child(wake)
 	cone_glow = null
-	if night and cone_map and not cones.is_empty():
+	# Eigen uses transparent fog by day too. The Classic palette pass
+	# samples the opaque scene and would erase the fog within the flash.
+	if cone_map and not cones.is_empty():
 		cone_glow = ShaderMaterial.new()
 		cone_glow.shader = preload("cone_glow.gdshader")
 		cone_glow.set_shader_parameter("masks",cone_map)

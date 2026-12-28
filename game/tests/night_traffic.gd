@@ -40,13 +40,19 @@ func windows(mirror: bool) -> void:
 func cone_pass() -> void:
 	var trails := game.trails
 	var glow := trails.cone_glow
-	check(glow!=null and glow.render_priority<trails.volume.paint.render_priority,"Blinklicht vor Rauch")
+	check(glow!=null,"Eigener Lichtdurchgang für Blinkhütchen bei Tag und Nacht")
+	if not glow:
+		return
+	check(glow.render_priority<trails.volume.paint.render_priority,"Blinklicht vor Rauch")
 	check(glow.render_priority<game.alpine_fog.paint.render_priority,"Blinklicht vor Höhennebel")
 	check(glow.get_shader_parameter("masks")==trails.cone_map,"Originalmasken")
 	var camera := game.camera
+	# Don't inherit the previous course's vertical camera offset.
+	trails.terrain = Transform3D.IDENTITY
 	var at := trails.warning_point(trails.cones[10])
 	camera.position = at+Vector3(0,13,9)
 	camera.look_at(at)
+	camera.reset_physics_interpolation()
 	trails.composite.begin(camera)
 	game.weather.frame = 23
 	trails.batch.clear_surfaces()
@@ -279,12 +285,36 @@ func stunts() -> void:
 			check(back.w==0,"Nach Landung wieder Straßenprofil")
 			check(absf(front.y-start.origin.y)<1.3 and absf(rear.y-start.origin.y)<1.3,"Licht auf Fahrbahnhöhe")
 
+func cone_fog() -> void:
+	# Freeze the fog and camera. Only the blink phase changes. Sampling
+	# the opaque scene in the halo used to leave a dark disc here.
+	var trails := game.trails
+	var at := trails.warning_point(trails.cones[10])
+	var fog := game.alpine_fog
+	fog.panels.clear()
+	fog.panels.append(Transform3D(Basis.from_scale(Vector3(11,3,9)),at+Vector3.UP*2))
+	fog.project(game.camera,trails.terrain,4,false)
+	var shots: Array[Image] = []
+	for tick in [11,23]:
+		game.weather.frame = tick
+		await process_frame
+		await RenderingServer.frame_post_draw
+		shots.append(root.get_texture().get_image())
+	var centre := shots[0].get_size()/2
+	var radius := centre.y/4
+	var dark := 0
+	var bright := 0
+	for y in range(centre.y-radius,centre.y+radius):
+		for x in range(centre.x-radius,centre.x+radius):
+			var delta := shots[1].get_pixel(x,y).get_luminance()-shots[0].get_pixel(x,y).get_luminance()
+			dark += int(delta < -0.02)
+			bright += int(delta > 0.02)
+	print("Blinkhütchen im Nebel | heller ",bright," | dunkler ",dark)
+	check(bright>0 and dark==0,"Blinklicht hellt den Nebel ohne dunklen Rand auf")
+
 func footprints() -> void:
 	# Isolate actual surface lighting from the glowing bulbs and volumetric
 	# shafts. A suspended car must not leave the same pools on a flat deck.
-	game.set_process(false)
-	game.set_physics_process(false)
-	game.hud.hide()
 	game.level.hide()
 	var camera := game.camera
 	camera.set_orthogonal(24,0.1,50)
@@ -348,9 +378,13 @@ func run() -> void:
 	all_courses()
 	game.race.config.set_value("night","0",false)
 	check(game.choose(0) and not game.canada_lights,"Am Tag aus")
-	check(not game.trails.cone_glow,"Am Tag originale Blinklichter")
+	cone_pass()
 	check(game.level.paint.get_shader_parameter("houses")!=true,"Keine Fensterbeleuchtung am Tag")
 	if DisplayServer.get_name()!="headless":
+		game.set_process(false)
+		game.set_physics_process(false)
+		game.hud.hide()
+		await cone_fog()
 		await footprints()
 	game.queue_free()
 	await process_frame

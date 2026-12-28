@@ -127,11 +127,13 @@ func run() -> void:
 		for i in 7:
 			if mode=="classic":
 				check(drive.choose(i) and not drive.trails.volume and not drive.trails.wake,"Classic")
+				check(not drive.trails.cone_glow,"Classic nutzt die Palettenüberlagerung für Blinkhütchen")
 				continue
 			for night in [false,true]:
 				drive.race.config.set_value("night",str(i),night)
 				for mirror in [false,true]:
 					check(drive.choose(i,mirror),"Strecke")
+					check((drive.trails.cone_glow!=null)==(i in [0,2,6]),"Blinkhütchen vor dem Nebel auf Kurs "+str(i))
 					check((drive.trails.wake!=null)==(i==2),"Gischt nur auf der Insel")
 					inspect_volumes(i,night)
 					if i==2:
