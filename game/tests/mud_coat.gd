@@ -119,6 +119,7 @@ func run() -> void:
 					check(game.mud_coat==null and not game.car.shell.has_meta(&"mud_coat"),"Classic")
 					continue
 				select_model(7)
+				check(game.mud_coat.sample_treads==(index in [0,2,3]),"Matsch- und Wasserkontakte "+str(index))
 				match index:
 					0: canada()
 					2:

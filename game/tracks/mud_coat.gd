@@ -4,6 +4,8 @@ const Level = preload("level.gd")
 const Car = preload("../drive/kiesel.gd")
 const Flight = preload("flight.gd")
 const Precipitation = preload("precipitation.gd")
+const MUD := [2,12,22]
+const WATER := [6,16,26]
 
 class Layer:
 	var amount := Vector2.ZERO
@@ -42,10 +44,19 @@ class Layer:
 
 var level: Level
 var weather: Precipitation
+var sample_treads := false
 
 func _init(course: Level, precipitation: Precipitation) -> void:
 	level = course
 	weather = precipitation
+	# Check the actual course once. Even without mud or water the
+	# per-car distance and local weather still drive ash and wipers.
+	if course.surface_grid:
+		var strips := course.surface_grid.strips
+		for i in range(5,strips.size(),Level.SurfaceGrid.STRIDE):
+			if strips[i] in MUD or strips[i] in WATER:
+				sample_treads = true
+				break
 
 static func has_road_contact(flight: Flight, jump: int, spring: float) -> bool:
 	return jump<0 and spring<0 and not flight.somersault and not flight.tyres_clear()
@@ -60,11 +71,11 @@ func layer_for(shell: MeshInstance3D) -> Layer:
 # Preserve the full SRF code. Canada's four small puddles use 26, while
 # the fifth shares code 6 with the river but sits on a separate side road.
 func _per_metre(code: int, slot: int) -> float:
-	if code in [2,12,22]:
+	if code in MUD:
 		return 0.012
 	if Level.FILES[level.course_index]=="canada" and (code==26 or (code==6 and slot==-161)):
 		return 0.12
-	if code in [6,16,26]:
+	if code in WATER:
 		return -0.10
 	return 0.0
 
@@ -86,7 +97,7 @@ func advance(shell: MeshInstance3D, point: Vector3, grounded: bool, dt: float) -
 	layer.distance = distance
 	var grid := level.surface_grid
 	var change := Vector2.ZERO
-	if grounded and grid and distance>0.0001 and not layer.sides.is_empty():
+	if sample_treads and grounded and grid and distance>0.0001 and not layer.sides.is_empty():
 		var axes := shell.get_parent_node_3d().basis
 		for i in layer.sides.size():
 			var at := point+axes*layer.treads[i]

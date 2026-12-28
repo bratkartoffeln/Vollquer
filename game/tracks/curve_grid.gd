@@ -4,6 +4,8 @@ extends RefCounted
 const SurfaceGrid = preload("surface_grid.gd")
 const STEP := SurfaceGrid.STRIDE
 const SIDE := SurfaceGrid.SIDE
+const SUB := SurfaceGrid.SUB_SIDE
+const SHIFT := SurfaceGrid.SUB_SHIFT
 const UNIT := Vector3(SurfaceGrid.XZ,SurfaceGrid.Y,SurfaceGrid.XZ)
 const OFFSET := Vector3i(int(SurfaceGrid.ORIGIN),0,int(SurfaceGrid.ORIGIN))
 
@@ -133,7 +135,13 @@ func _index(grid: SurfaceGrid, remap: PackedInt32Array) -> void:
 	var entries := grid.entries
 	@warning_ignore("integer_division")
 	var stride := refined.strips.size()/STEP
-	refined.offsets.append(0)
+	# All empty regions share the first block. Reuse the buckets while
+	# packing the occupied ones in the original order, including ties.
+	refined.bases.resize(SurfaceGrid.CELLS)
+	refined.offsets.resize(SUB*SUB+1)
+	var bins: Array[Array] = []
+	for i in SUB*SUB:
+		bins.append([])
 	for cell in SurfaceGrid.CELLS:
 		var ids: Array = cells.get(cell,[])
 		var changed := not ids.is_empty()
@@ -141,11 +149,39 @@ func _index(grid: SurfaceGrid, remap: PackedInt32Array) -> void:
 			var id := remap[entries[k]]
 			if id>=0:
 				ids.append(id)
+		if ids.is_empty():
+			continue
 		if changed:
 			for i in ids.size():
 				if refined.strips[ids[i]*STEP+4]<0:
 					ids[i] += stride
 			ids.sort()
-		for id: int in ids:
-			refined.entries.append(id%stride)
-		refined.offsets.append(refined.entries.size())
+		refined.bases[cell] = refined.offsets.size()-1
+		_distribute(cell,ids,stride,bins)
+		for bin in bins:
+			for id: int in bin:
+				refined.entries.append(id)
+			refined.offsets.append(refined.entries.size())
+			bin.clear()
+
+func _distribute(cell: int, ids: Array, stride: int, bins: Array[Array]) -> void:
+	var s := refined.strips
+	var origin_x := (cell%SIDE)*512
+	@warning_ignore("integer_division")
+	var origin_z := (cell/SIDE)*512
+	for key: int in ids:
+		var id := key%stride
+		var i := id*STEP
+		var x := s[i]-origin_x
+		var z := s[i+1]-origin_z
+		var low := z+mini(0,s[i+4])
+		var high := z+maxi(0,s[i+4])
+		# Clip to the original cell, then bound each row by the two ends
+		# of its linear edges. Use select's inclusive signed 16.16 limits.
+		for row in range(maxi(0,low>>SHIFT),mini(SUB,1+(high>>SHIFT))):
+			var first := maxi(low,row<<SHIFT)-z
+			var last := mini(high,((row+1)<<SHIFT)-1)-z
+			var left := x+(mini(first*s[i+2],last*s[i+2])>>16)
+			var right := x+(maxi(first*s[i+3],last*s[i+3])>>16)
+			for col in range(maxi(0,left>>SHIFT),mini(SUB,1+(right>>SHIFT))):
+				bins[row*SUB+col].append(id)
