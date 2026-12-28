@@ -57,6 +57,7 @@ float incidence(vec3 normal, vec3 from_light) {
 
 #include "windows.gdshaderinc"
 #include "night_effects.gdshaderinc"
+#include "beam_frame.gdshaderinc"
 
 uniform bool rainforest = false;
 uniform bool island_wind = false;
@@ -262,20 +263,24 @@ void fragment() {
 					axis = craft_axes[i-rear_count];
 				}
 				vec3 delta = world-lamp.xyz;
-				if (follow_road) {
+				bool stunt = i<rear_count && stunt_back[min(i,7)].w>0.5;
+				vec3 local = stunt ? beam_local(min(i,7),delta) : delta;
+				if (stunt) {
+					axis = vec2(0.0,-1.0);
+				} else if (follow_road) {
 					axis = normalize(axis);
 				}
-				float ahead = dot(delta.xz,axis);
+				float ahead = dot(local.xz,axis);
 				if (ahead< -0.15 || ahead>19.0) {
 					continue;
 				}
-				float lateral = dot(delta.xz,vec2(axis.y,-axis.x));
+				float lateral = dot(local.xz,vec2(axis.y,-axis.x));
 				float across = abs(lateral);
 				float width = 0.6+0.29*ahead;
 				float edge = abs(across-lamp.w-0.045*ahead)/width;
 				float cone = 1.0-smoothstep(0.14,1.15,edge);
-				float height = follow_road ? beam_height(i,world.y,lateral,ahead)
-						: 1.0-smoothstep(1.0,2.4+ahead*0.19,abs(delta.y+0.55));
+				float height = follow_road && !stunt ? beam_height(i,world.y,lateral,ahead)
+						: 1.0-smoothstep(1.0,2.4+ahead*0.19,abs(local.y+0.55));
 				float beam = cone*height*smoothstep(-0.15,0.4,ahead)*(1.0-smoothstep(3.0,19.0,ahead));
 				// Keep road markings legible when cones overlap on the grid.
 				illumination += (1.0-illumination)*beam*incidence(face,delta);
@@ -351,9 +356,14 @@ void fragment() {
 				continue;
 			}
 			vec4 axis = rear_axes[i];
-			float along = dot(delta.xz,axis.xy);
-			float across = abs(dot(delta.xz,vec2(axis.y,-axis.x)));
-			float height = 1.0-smoothstep(0.55,2.1,abs(delta.y));
+			vec3 local = delta;
+			if (night && stunt_back[i].w>0.5) {
+				local = beam_local(i,delta);
+				axis.xy = vec2(0.0,1.0);
+			}
+			float along = dot(local.xz,axis.xy);
+			float across = abs(dot(local.xz,vec2(axis.y,-axis.x)));
+			float height = 1.0-smoothstep(0.55,2.1,abs(local.y));
 			float sweep = smoothstep(-0.25,0.3,along)*height;
 			vec2 red = vec2((across-lamp.w)/1.25,along/2.5);
 			vec2 white = vec2(across/2.4,along/4.7);

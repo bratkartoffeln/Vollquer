@@ -1609,12 +1609,12 @@ func _process(dt: float) -> void:
 	# The pause key can arrive before the first frame of a new grid.
 	frame_ready = true
 	if rear_lights:
-		rear_lights.show_on(car.shell,model-3,rear_state())
+		rear_lights.show_on(car.shell,model-3,rear_state(),car.flight.somersault)
 		var field := race.field
 		if field and field.course==level:
 			for i in range(field.first_cpu,field.cars.size()):
 				var state := rear_lights.rival(field,i) if race.state!=Competition.GRID else rear_lights.grid_state()
-				rear_lights.show_on(field.cars[i].get_child(0),field.models[i],state)
+				rear_lights.show_on(field.cars[i].get_child(0),field.models[i],state,field.effects[i].flight.somersault)
 	var render_fraction := Engine.get_physics_interpolation_fraction()
 	var fraction := render_fraction if race.state==Competition.RUNNING or race.focus>0 else 1.0
 	if inspect_car:
