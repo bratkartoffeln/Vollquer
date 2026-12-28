@@ -1634,6 +1634,9 @@ func rear_state() -> int:
 		return RearLights.OFF
 	return rear_lights.player(car.reversing)
 
+func airborne_lights() -> bool:
+	return RearLights.uses_air_beams(car.flight,jump,car.spring_time)
+
 func _start_glow() -> void:
 	var active := race.state==Competition.GRID or race.state==Competition.RUNNING
 	start_glow.visible = active and race.light in [1,2,3]
@@ -1680,12 +1683,12 @@ func _process(dt: float) -> void:
 	# The pause key can arrive before the first frame of a new grid.
 	frame_ready = true
 	if rear_lights:
-		rear_lights.show_on(car.shell,model-3,rear_state(),car.flight.somersault)
+		rear_lights.show_on(car.shell,model-3,rear_state(),airborne_lights())
 		var field := race.field
 		if field and field.course==level:
 			for i in range(field.first_cpu,field.cars.size()):
 				var state := rear_lights.rival(field,i) if race.state!=Competition.GRID else rear_lights.grid_state()
-				rear_lights.show_on(field.cars[i].get_child(0),field.models[i],state,field.effects[i].flight.somersault)
+				rear_lights.show_on(field.cars[i].get_child(0),field.models[i],state,rear_lights.rival_airborne(field,i))
 	var render_fraction := Engine.get_physics_interpolation_fraction()
 	var fraction := render_fraction if race.state==Competition.RUNNING or race.focus>0 else 1.0
 	if inspect_car:

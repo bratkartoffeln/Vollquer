@@ -203,6 +203,45 @@ func all_courses() -> void:
 			blue = blue or sparks[i].w<0
 		check(gold and blue,"Beide Sternlichter "+str(index))
 		stunts()
+		jump_lights()
+
+func jump_lights() -> void:
+	game.spawn(5) # Red and white lenses sit at different heights on Evac.
+	var car := game.car
+	var paint := game.level.paint
+	var start := car.transform
+	game.jump = 0
+	car.position.y += 5.0
+	car.rotate_object_local(Vector3.RIGHT,0.24)
+	car.rotate_object_local(Vector3.BACK,0.17)
+	car.reset_physics_interpolation()
+	car.reversing = true
+	game.rear_lights.pedal = true
+	game._process(0.01)
+	game.rear_lights.project(paint,game.level,game.camera.terrain,game.canada_lights,game.trails)
+	var pair := car.shell.get_node("RearLights")
+	check(not car.flight.somersault and pair.get_child(6).visible,"Lichtvolumen beim normalen Sprung")
+	var back: Vector4 = paint.get_shader_parameter("stunt_back")[0]
+	check(back.w==1 and Vector3(back.x,back.y,back.z).is_equal_approx(car.shell.global_basis.z.normalized()),
+		"Kegel folgt der Neigung beim Sprung")
+	var axes: Vector4 = paint.get_shader_parameter("rear_axes")[0]
+	check(axes.z>1 and axes.w>1,"Brems- und Rückfahrlicht bleiben an")
+	var pairs := {"rear_lamps":0,"reverse_lamps":2,"headlights":4}
+	for key in pairs:
+		var first: int = pairs[key]
+		var centre: Vector3 = (pair.get_child(first).global_position+pair.get_child(first+1).global_position)*0.5
+		var source: Vector4 = paint.get_shader_parameter(key)[0]
+		check(centre.distance_to(Vector3(source.x,source.y,source.z))<0.001,"Licht an der Karosserie "+key)
+	if game.canada_lights:
+		check(paint.get_shader_parameter("beam_profiles")[0]==Vector4.ZERO,"Kein Straßenprofil in der Luft")
+	game.jump = -1
+	car.reversing = false
+	game.rear_lights.pedal = false
+	car.transform = start
+	car.reset_physics_interpolation()
+	game._process(0.01)
+	game.rear_lights.project(paint,game.level,Transform3D.IDENTITY,game.canada_lights,game.trails)
+	check(not pair.get_child(6).visible and paint.get_shader_parameter("stunt_back")[0].w==0,"Licht nach der Landung")
 
 func stunts() -> void:
 	game.spawn(6)
@@ -229,7 +268,7 @@ func stunts() -> void:
 		var front: Vector4 = paint.get_shader_parameter("headlights")[0]
 		var rear: Vector4 = paint.get_shader_parameter("rear_lamps")[0]
 		var back: Vector4 = paint.get_shader_parameter("stunt_back")[0]
-		check(group.get_child(6).visible==game.flipping,"Lichtvolumen nur beim Salto")
+		check(group.get_child(6).visible==game.flipping,"Lichtvolumen beim Salto, aus nach der Landung")
 		if game.flipping:
 			var axis := car.shell.global_basis.z.normalized()
 			check(back.w==1 and Vector3(back.x,back.y,back.z).is_equal_approx(axis),"Kegel folgt Fahrzeug "+str(angle))
@@ -239,6 +278,56 @@ func stunts() -> void:
 		else:
 			check(back.w==0,"Nach Landung wieder Straßenprofil")
 			check(absf(front.y-start.origin.y)<1.3 and absf(rear.y-start.origin.y)<1.3,"Licht auf Fahrbahnhöhe")
+
+func footprints() -> void:
+	# Isolate actual surface lighting from the glowing bulbs and volumetric
+	# shafts. A suspended car must not leave the same pools on a flat deck.
+	game.set_process(false)
+	game.set_physics_process(false)
+	game.hud.hide()
+	game.level.hide()
+	var camera := game.camera
+	camera.set_orthogonal(24,0.1,50)
+	camera.position = Vector3(0,30,-5)
+	camera.rotation = Vector3(-PI/2,0,0)
+	camera.reset_physics_interpolation()
+	var deck := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE*48
+	deck.mesh = plane
+	var paint := ShaderMaterial.new()
+	paint.shader = preload("../tracks/terrain.gdshader")
+	var atlas := Image.create_empty(64,64,false,Image.FORMAT_RGB8)
+	atlas.fill(Color(0.35,0.35,0.35))
+	paint.set_shader_parameter("atlas",ImageTexture.create_from_image(atlas))
+	deck.material_override = paint
+	game.add_child(deck)
+	var lights := Drive.RearLights.new()
+	lights.night = true
+	var shell := game.fleet.part(0)
+	game.add_child(shell)
+	var readings := PackedVector4Array()
+	for height in [1.0,2.1,7.0]:
+		shell.show()
+		shell.position.y = height
+		shell.reset_physics_interpolation()
+		lights.show_on(shell,0,3,true)
+		lights.project(paint)
+		shell.hide()
+		await process_frame
+		await RenderingServer.frame_post_draw
+		var image := root.get_texture().get_image()
+		var scale := Vector2(image.get_size())/root.get_visible_rect().size
+		var near := image.get_pixelv(Vector2i(scale*camera.unproject_position(Vector3(0.6,0,-6))))
+		var far := image.get_pixelv(Vector2i(scale*camera.unproject_position(Vector3(0.6,0,-12))))
+		var tail := image.get_pixelv(Vector2i(scale*camera.unproject_position(Vector3(0.6,0,2.5))))
+		readings.append(Vector4(near.g,far.g,tail.r,tail.b))
+	print("Licht am Boden | Abblendlicht nah und fern, Heck rot und weiß ",readings)
+	check(readings[0].x>readings[1].x+0.12 and readings[1].y>readings[2].y+0.08
+		and absf(readings[2].x-readings[2].y)<0.01,
+		"Licht trifft beim Abheben zuerst weiter vorn, dann gar nicht mehr auf die Straße")
+	check(readings[0].z>readings[1].z+0.12 and readings[0].w>readings[1].w+0.08,
+		"Rote und weiße Lichtflecken werden mit der Höhe schwächer")
 
 func run() -> void:
 	var cfg := ConfigFile.new()
@@ -261,7 +350,12 @@ func run() -> void:
 	check(game.choose(0) and not game.canada_lights,"Am Tag aus")
 	check(not game.trails.cone_glow,"Am Tag originale Blinklichter")
 	check(game.level.paint.get_shader_parameter("houses")!=true,"Keine Fensterbeleuchtung am Tag")
+	if DisplayServer.get_name()!="headless":
+		await footprints()
 	game.queue_free()
 	await process_frame
+	if DisplayServer.get_name()!="headless":
+		OS.delay_msec(350)
+		await process_frame
 	print("Nachtverkehr | Fehler ",failures)
 	quit(1 if failures else 0)

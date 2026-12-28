@@ -24,7 +24,8 @@ vec3 illumination(vec3 p) {
 	for (int i=0; i<car_count; i++) {
 		vec3 rel = p-headlights[i].xyz;
 		vec2 axis = vec2(0.0,-1.0);
-		if (stunt_back[i].w>0.5) {
+		bool airborne = stunt_back[i].w>0.5;
+		if (airborne) {
 			rel = beam_local(i,rel);
 		} else {
 			axis = -normalize(rear_axes[i].xy);
@@ -34,8 +35,14 @@ vec3 illumination(vec3 p) {
 			float side = abs(dot(rel.xz,vec2(axis.y,-axis.x)));
 			float spread = 0.9+ahead*0.30;
 			float beam = 1.0-smoothstep(0.0,spread,abs(side-headlights[i].w));
-			beam *= 1.0-smoothstep(1.0,3.0+0.38*ahead,abs(rel.y));
+			beam *= airborne ? air_beam_height(ahead,rel.y) : 1.0-smoothstep(1.0,3.0+0.38*ahead,abs(rel.y));
 			light += vec3(0.52,0.46,0.34)*beam*(1.0-smoothstep(2.0,19.0,ahead));
+		}
+		if (airborne) {
+			float red = air_rear_light(i,p-rear_lamps[i].xyz,rear_lamps[i].w,3.2);
+			float white = air_rear_light(i,p-reverse_lamps[i].xyz,reverse_lamps[i].w,4.7);
+			light += vec3(0.43,0.025,0.008)*rear_axes[i].z*red+vec3(0.24,0.28,0.32)*rear_axes[i].w*white;
+			continue;
 		}
 		float rear = 1.0-smoothstep(0.3,4.0,length(p-rear_lamps[i].xyz));
 		light += rear*(vec3(0.43,0.025,0.008)*rear_axes[i].z+vec3(0.24,0.28,0.32)*rear_axes[i].w);

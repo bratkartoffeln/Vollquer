@@ -116,7 +116,7 @@ func finish() -> void:
 	var cars := int(road.get_shader_parameter("rear_count")) if night and road.get_shader_parameter("rear_count") else 0
 	paint.set_shader_parameter("car_count",cars)
 	if cars>0:
-		for key in ["headlights","rear_axes","rear_lamps","stunt_back","stunt_right"]:
+		for key in ["headlights","rear_axes","rear_lamps","stunt_back","stunt_right","reverse_lamps"]:
 			paint.set_shader_parameter(key,road.get_shader_parameter(key))
 	var blasts := int(road.get_shader_parameter("flash_count")) if night and road.get_shader_parameter("flash_count") else 0
 	paint.set_shader_parameter("flash_count",blasts)

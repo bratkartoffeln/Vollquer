@@ -4,6 +4,7 @@ render_mode unshaded, blend_add, cull_front, depth_draw_never, depth_test_disabl
 uniform sampler2D scene_depth : hint_depth_texture, filter_nearest, repeat_disable;
 uniform float lens_spacing = 0.0;
 uniform bool street = false;
+#include "air_beam.gdshaderinc"
 varying flat mat3 local_axes;
 varying flat vec3 centre;
 
@@ -47,8 +48,8 @@ void fragment() {
 	for (int i=0; i<steps; i++) {
 		if (stunt) {
 			float ahead = 9.5-p.z;
-			vec2 radius = vec2(0.46+0.29*ahead,0.42+0.19*ahead);
-			vec2 uv = vec2(abs(p.x)-lens_spacing-0.045*ahead,p.y)/radius;
+			float side = (abs(p.x)-lens_spacing-0.045*ahead)/(0.46+0.29*ahead);
+			vec2 uv = vec2(side,air_beam_y(ahead,p.y));
 			sum += exp(-3.0*dot(uv,uv))*(1.0-smoothstep(2.0,19.0,ahead))/(1.0+0.3*ahead);
 			p += dir*step_length;
 			continue;
