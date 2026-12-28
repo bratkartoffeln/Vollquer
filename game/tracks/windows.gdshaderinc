@@ -1,5 +1,6 @@
 // The scenery is unshaded. Attenuate only the light arriving from
 // this window, leaving headlights and the other windows independent.
+uniform bool crane_flash = false;
 uniform vec2 signal_power;
 uniform vec4 campfire_power;
 uniform vec4 cabins[2];
@@ -69,6 +70,16 @@ vec3 house_light(vec2 uv, vec3 point, vec3 surface, bool moving, vec3 face) {
 		vec3 source = vec3(lamp.x,lamp.y*elevation.x+elevation.y,lamp.z);
 		vec3 ray = point-source;
 		float r2 = dot(ray.xz,ray.xz);
+		// Cape Thor crane beacon and port/starboard lights.
+		if (lamp.w>=22.0) {
+			bool crane = lamp.w==22.0;
+			if (!crane || crane_flash) {
+				vec3 tint = lamp.w==24.0 ? vec3(0.01,1.0,0.24) : vec3(1.0,0.015,0.005);
+				float fade = 1.0-smoothstep(0.0,crane ? 5.0 : 3.8,length(ray));
+				signals += tint*incidence(face,ray)*fade*fade;
+			}
+			continue;
+		}
 		if (lamp.w==21.0) {
 			float fade = max(0.0,1.0-dot(ray,ray)/81.0);
 			heat_spill += fade*fade*incidence(face,ray);

@@ -129,6 +129,21 @@ func inspect_lava(game: Drive) -> void:
 		if lamp.w==lava.HEAT:
 			sources += 1
 	check(sources>500,"Lichtquellen entlang der Lavaadern")
+	var panes := 0
+	for pane in lights.houses.panes:
+		if Rect2(640,256,64,64).has_point(pane.position):
+			panes += 1
+	check(panes==4,"Vier leuchtende Scheiben der Krankabine")
+	check((lights.crane_tip.x<0)==game.level.reflected,"Kranspitze gespiegelt")
+	check(lights.navigation.size()==6,"Zwei Positionslichter pro Schiff")
+	var bow := Vector3(-1 if game.level.reflected else 1,0,-1)
+	for i in lights.navigation.size():
+		var lamp := lights.navigation[i]
+		var side := lights.PORT if i%2==0 else lights.STARBOARD
+		check(lights.houses.lamps.has(Vector4(lamp.x,lamp.y,lamp.z,side)),"Positionslicht im Lichtgitter")
+		if i%2==1:
+			var heading := -bow if i==3 else bow
+			check((lamp-lights.navigation[i-1]).dot(heading.cross(Vector3.UP))>0,"Grün an Steuerbord")
 	check(lights.harbour.size()==11,"Elf Hafenlaternen")
 	for point in lights.lanterns:
 		check((point.x<0)==game.level.reflected,"Laterne gespiegelt")
@@ -142,6 +157,9 @@ func inspect_lava(game: Drive) -> void:
 			ball.move(time,0)
 			ball.reset_physics_interpolation()
 		lights.project(game.level,view,PackedVector4Array(),PackedVector4Array(),PackedVector4Array())
+		check(paint.get_shader_parameter("crane_flash")==(time==0.0),"Kran blitzt nur kurz")
+		for i in lights.navigation.size():
+			check(lights.halos[i].position.is_equal_approx(view*lights.navigation[i]),"Positionslicht auf dem Dach")
 		for i in lights.harbour.size():
 			check(lights.harbour[i].position.is_equal_approx(view*lights.lanterns[i]),"Kegel am Lampenkopf")
 		var crater: Vector3 = paint.get_shader_parameter("crater")
