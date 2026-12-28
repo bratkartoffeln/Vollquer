@@ -74,7 +74,7 @@ func project(index: int, vehicle: Node3D, center: Vector3) -> void:
 		# transparent quads for beacons, headlights or particle effects.
 		if not part is MeshInstance3D or part.has_meta("stacks"):
 			for child in part.get_children():
-				if child is MeshInstance3D and not child.mesh is QuadMesh:
+				if child is MeshInstance3D and not child.mesh is QuadMesh and child.name!=&"Wipers":
 					_part(child,pose*child.transform,cell)
 
 func finish() -> void:

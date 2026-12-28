@@ -22,6 +22,8 @@ float coat_pane(vec2 st, vec2 surface) {
 }
 #include "snow_coat.gdshaderinc"
 #include "mud_coat.gdshaderinc"
+#include "ash_coat.gdshaderinc"
+#include "wipers.gdshaderinc"
 // The hovercraft's solid faces (21) use palette index zero as black.
 // The fan and its supports (23) still use the separate shade pass.
 instance uniform bool opaque_skirt = false;
@@ -138,7 +140,7 @@ void vertex() {
 	}
 	rock_position = vec3(0.0);
 	coat_position = vec3(0.0);
-	if (vehicle && (snow_cover>=0.0 || mud_cover.x+mud_cover.y>0.0)) {
+	if (vehicle && (snow_cover>=0.0 || mud_cover.x+mud_cover.y+ash_cover>0.0)) {
 		coat_position = (inverse(MODEL_MATRIX)*vec4(VERTEX,1.0)).xyz;
 	}
 	if (volcano && !vehicle && dot(MODEL_MATRIX[1].xyz,MODEL_MATRIX[1].xyz)>=2.0) {
@@ -344,12 +346,24 @@ void fragment() {
 			float gloss = tyre || (surface.x>1.5 && surface.x<2.5) ? (ink.a>0.375 && ink.a<0.875 ? 1.8 : 0.045) : 0.92;
 			specular_ray = vec4(reflect(-eye,face),gloss);
 			texel.rgb = vehicle_finish(texel.rgb,UV,surface,ink,face,eye,tyre,night);
-			if (snow_cover>=0.0 && !tyre) {
+			if (snow_cover>=0.0 || mud_cover.x+mud_cover.y+ash_cover>0.0) {
+				vec3 clean = texel.rgb;
+				float pane = tyre ? 100.0 : coat_pane(UV,surface);
 				vec3 axis = normalize(transpose(mat3(MODEL_MATRIX))*face);
-				texel.rgb = winter_finish(texel.rgb,UV,surface,ink,axis,specular_ray.w);
-			}
-			if (mud_cover.x+mud_cover.y>0.0) {
-				texel.rgb = muddy_finish(texel.rgb,UV,surface,face,tyre,specular_ray.w);
+				if (snow_cover>=0.0 && !tyre) {
+					texel.rgb = winter_finish(texel.rgb,surface,ink,axis,pane,specular_ray.w);
+				}
+				if (mud_cover.x+mud_cover.y>0.0) {
+					texel.rgb = muddy_finish(texel.rgb,UV,surface,face,tyre,pane,specular_ray.w);
+				}
+				if (ash_cover>0.0) {
+					texel.rgb = ashen_finish(texel.rgb,UV,surface,axis,tyre,pane,specular_ray.w);
+				}
+				if (pane<0.0 && wiper_trace.x>0.0) {
+					float swept = wiped_glass(UV,surface);
+					texel.rgb = mix(texel.rgb,clean,swept);
+					specular_ray.w = mix(specular_ray.w,gloss,swept);
+				}
 			}
 		}
 	}

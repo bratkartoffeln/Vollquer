@@ -6,6 +6,8 @@ const SnowCoat = preload("snow_coat.gd")
 var snow_coat: SnowCoat
 const MudCoat = preload("mud_coat.gd")
 var mud_coat: MudCoat
+const AshCoat = preload("ash_coat.gd")
+var ash_coat: AshCoat
 const Preferences = preload("../classic/preferences.gd")
 var preferences: Preferences
 const TRACK_BACKGROUND := Color("243f50")
@@ -346,6 +348,7 @@ func choose(i: int, mirror := false) -> bool:
 	weather.precipitation.child_entered_tree.connect(Preferences.route_sfx)
 	weather.setup(level,index,variants.extras.weather if variants.extras else "original")
 	mud_coat = MudCoat.new(level,weather.precipitation) if eigen else null
+	ash_coat = AshCoat.new(mud_coat,weather,trails) if eigen else null
 	if eigen and Level.FILES[i]=="austria" and weather.precipitation.course==4:
 		weather.precipitation.add_showers(level,rear_lights.night)
 	snow_coat = null
@@ -1214,26 +1217,35 @@ func weather_slot() -> int:
 		return probes[0]
 	return signs.current if signs.confirmed>=0 else Level.SurfaceGrid.NO_SLOT
 
+func _coat(shell: MeshInstance3D, point: Vector3, grounded: bool, boost: bool, dt: float) -> void:
+	mud_coat.advance(shell,point,grounded,dt)
+	ash_coat.advance(shell,point,grounded,dt)
+	if snow_coat:
+		snow_coat.advance(shell,point,boost,dt)
+	var blades := shell.get_node_or_null("Wipers") as Fleet.Wipers
+	if blades:
+		var snow_load := snow_coat.layer_for(shell).amount if snow_coat else -1.0
+		var ash := ash_coat.layer_for(shell)
+		blades.advance(ash.road,snow_load,ash.amount,dt)
+
 func _advance_coats(dt: float) -> void:
 	if model>=3:
 		var point := car.position-Vector3.UP*car.height
 		var grounded := not flipping and not returning and MudCoat.has_road_contact(car.flight,jump,car.spring_time)
-		mud_coat.advance(car.shell,point,grounded,dt)
-		if snow_coat:
-			snow_coat.advance(car.shell,point,car.systems.boosting,dt)
+		_coat(car.shell,point,grounded,car.systems.boosting,dt)
 	var field := race.field
 	if field and field.course==level:
 		for i in range(field.first_cpu,field.cars.size()):
 			var rival := field.cars[i]
 			var effect := field.effects[i]
 			var grounded := not effect.returning and MudCoat.has_road_contact(effect.flight,effect.flight.jump,effect.spring_time)
-			mud_coat.advance(rival.get_child(0),rival.position,grounded,dt)
-			if snow_coat:
-				snow_coat.advance(rival.get_child(0),rival.position,effect.turbo,dt)
+			_coat(rival.get_child(0),rival.position,grounded,effect.turbo,dt)
 
 func mirror_coats(source: MeshInstance3D, copy: MeshInstance3D) -> void:
 	if mud_coat:
 		mud_coat.mirror(source,copy)
+		ash_coat.mirror(source,copy)
+		Fleet.Wipers.mirror(source,copy)
 	if snow_coat:
 		snow_coat.mirror(source,copy)
 

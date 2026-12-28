@@ -1,7 +1,7 @@
 // Left and right tyre loads, bottom and inverse height of the shell.
 instance uniform vec4 mud_cover = vec4(0.0);
 
-vec3 muddy_finish(vec3 paint, vec2 st, vec2 surface, vec3 normal, bool wheel, inout float gloss) {
+vec3 muddy_finish(vec3 paint, vec2 st, vec2 surface, vec3 normal, bool wheel, float pane, inout float gloss) {
 	if (!wheel && surface.x>4.5) {
 		return paint;
 	}
@@ -21,8 +21,11 @@ vec3 muddy_finish(vec3 paint, vec2 st, vec2 surface, vec3 normal, bool wheel, in
 	float aa = clamp(0.52*fwidth(edge),0.016,0.115);
 	float cover = smoothstep(-aa,aa,edge)*smoothstep(0.0,0.18,amount);
 	if (!wheel) {
-		float pane = coat_pane(st,surface);
-		cover *= mix(0.13,1.0,smoothstep(-1.6,0.2,pane));
+		if (pane<0.0) {
+			// Droplets on glass merge into a thin film between wipes.
+			float drops = smoothstep(0.57-aa,0.63+aa,dirt+0.27*amount);
+			cover = (0.23+0.58*drops)*smoothstep(0.0,0.6,amount);
+		}
 		if (surface.x<1.5 && surface.y>1.5) {
 			cover *= smoothstep(0.98,1.15,headlamp_coords(st).z);
 		}
