@@ -372,15 +372,18 @@ func _render(level, terrain: MeshInstance3D) -> void:
 	_pin_junctions(level,v)
 	_banks(v)
 	var relief: Relief
-	if level.course_index in [0,1]:
+	var palms: bool = level.has_node("IslandPalms")
+	if level.course_index in [0,1,2]:
 		relief = Relief.new()
 		relief.gold_rush = level.course_index==1
+		if level.course_index==2:
+			relief.island_vertices = level.layers.faces*3
 		relief.prepare(self,v,coords,solid,level.reflected)
 	_limit(v,solid)
 	if relief:
 		relief.refine(self,v,solid)
 		relief.shore(self,terrain,level.paint)
-		colors = relief.shading(v,coords,solid)
+		colors = relief.shading(v,coords,solid,colors if colors!=null else PackedColorArray())
 	for i in range(0,solid.size(),3):
 		var a := solid[i]
 		var b := solid[i+1]
@@ -394,7 +397,8 @@ func _render(level, terrain: MeshInstance3D) -> void:
 				outcrops.append_array([v[a],v[b],v[c]])
 				continue
 			# Replacement plants use the original vertices as anchors.
-			if (relief.gold_rush and tile in [97,103]) or (not relief.gold_rush and tile in [75,119]):
+			if (level.course_index==0 and tile in [75,119]) or (relief.gold_rush and tile in [97,103]) \
+					or (palms and tile in [83,97,98,99]):
 				continue
 		var tri := [v[a],v[b],v[c]]
 		var code: int = codes.get(tri,-1)

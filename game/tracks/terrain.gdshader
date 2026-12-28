@@ -90,6 +90,7 @@ uniform float wind_time;
 #include "course_lights.gdshaderinc"
 #include "road_finish.gdshaderinc"
 #include "gold_finish.gdshaderinc"
+#include "island_finish.gdshaderinc"
 
 // Wind moves across the island. Neighbouring palm crowns feel the same
 // gust, while smaller ripples follow the individual leaves and fabrics.
@@ -155,8 +156,12 @@ void vertex() {
 	}
 	map_y = VERTEX.y;
 	if (!vehicle) {
+		if (island_wind && !traffic && UV2.x!=3.0 && COLOR.a>0.95 && COLOR.a<0.98) {
+			// Leave the horizon skirt and beach rim intact.
+			VERTEX.y = max(VERTEX.y,-39.51);
+		}
 		VERTEX.y = projected_height(VERTEX.y, MODEL_MATRIX, elevation);
-		if ((canada || gold_rush) && UV2.x==3.0) {
+		if ((canada || gold_rush || island_wind) && UV2.x==3.0) {
 			if (UV2.y<0.0 && !overview) {
 				// Stand coordinates are reflected once, including the wind.
 				float flip = MODEL_MATRIX[0].x;
@@ -166,7 +171,7 @@ void vertex() {
 				VERTEX.xz += vec2(0.055,0.032)*COLOR.a*sin(1.7*wind_time+VERTEX.x*0.19+VERTEX.z*0.25);
 			}
 		}
-		if (island_wind && !traffic && !overview && COLOR.a<0.75) {
+		if (island_wind && !traffic && UV2.x!=3.0 && !overview && COLOR.a<0.75) {
 			VERTEX += wind_offset(VERTEX,COLOR);
 		}
 	}
@@ -249,12 +254,12 @@ void fragment() {
 	}
 	bool traffic = !vehicle && UV2.x>3.5;
 	bool hardware = traffic && UV2.x>4.5;
-	bool prop = (canada || gold_rush) && !vehicle && abs(UV2.x-3.0)<0.05;
+	bool prop = (canada || gold_rush || island_wind) && !vehicle && abs(UV2.x-3.0)<0.05;
 	bool water = !vehicle && !prop && UV.x < 0.0;
 	vec2 uv = affine && !traffic ? linear_uv.xy / linear_uv.z : UV;
 	// One double-sided cloth mesh. Mirror the print on the reverse
 	// face, treating the two adjacent finish tiles as a single banner.
-	if (island_wind && !vehicle && !traffic && COLOR.a>0.25 && COLOR.a<0.75 && FRONT_FACING) {
+	if (island_wind && !vehicle && !traffic && !prop && COLOR.a>0.25 && COLOR.a<0.75 && FRONT_FACING) {
 		float tile = floor(UV.y*16.0)*16.0+floor(UV.x*16.0);
 		if (tile==185.0 || tile==186.0) {
 			uv.x = 20.0/16.0-uv.x;
@@ -279,7 +284,7 @@ void fragment() {
 		texel = vec4(gold_boulder(rock_position,n,UV2.y-3.0),1.0);
 	} else if (prop) {
 		texel = vec4(UV2.y>1.5 ? straw(COLOR.rgb,UV) : COLOR.rgb,1.0);
-		texel.rgb = canadian_forest(texel.rgb,UV,UV2,world.xz);
+		texel.rgb = island_wind ? palm_leaf(texel.rgb,UV,UV2) : canadian_forest(texel.rgb,UV,UV2,world.xz);
 	} else if (hardware) {
 		texel = vec4(COLOR.rgb,1.0);
 	} else if (vehicle) {
@@ -394,6 +399,8 @@ void fragment() {
 			texel.rgb = canadian_river(texel.rgb,UV,point,CAMERA_POSITION_WORLD-world,wind_time);
 		} else if (gold_rush) {
 			texel.rgb = gold_finish(texel.rgb,uv,UV2,point,COLOR);
+		} else if (island_wind) {
+			texel.rgb = island_finish(texel.rgb,uv,UV2,point,COLOR,CAMERA_POSITION_WORLD-world);
 		}
 	}
 	if (!overview && !night && sun_projection.z>0.0) {
@@ -539,7 +546,7 @@ void fragment() {
 			}
 			if (houses) {
 				bool moving = vehicle || hardware || dot(up,up)>=2.0;
-				texel.rgb += house_light(uv,world,road,moving,face)*(tokyo ? 0.36 : 1.0);
+				texel.rgb += house_light(uv,world,road,moving || (island_wind && prop),face)*(tokyo ? 0.36 : 1.0);
 				if (!vehicle && !hardware && moving && (cabins[0].w>0.0 || cabins[1].w>0.0)) {
 					texel.rgb += vec3(1.0,0.68,0.29)*texture(window_mask,uv).r;
 				}

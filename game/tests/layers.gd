@@ -290,19 +290,25 @@ func boards(index: int, mirror: bool) -> void:
 	var arrays := model.mesh.surface_get_arrays(0)
 	var sides: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
 	var texture_uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var solid: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var seams: int = model.get_meta("seams",0)
+	var terrain_end := 3*(drive.level.layers.faces+seams)
 	var scale := Vector2(drive.level.layers.masks.get_size())/64
 	var count := 0
 	var marked := {}
 	var planes: PackedFloat32Array = arrays[Mesh.ARRAY_CUSTOM0]
 	var faces := {}
-	for j in range(0,sides.size(),3):
+	# Count original sign pairs once. Subdivision copies some black
+	# masks and also uses UV2.x above 2.1 to identify road surfaces.
+	for j in range(0,terrain_end,3):
 		if sides[j]==Level.Layers.SOLID_BLACK:
 			var tile := Vector2i((texture_uv[j]+texture_uv[j+1]+texture_uv[j+2])*scale/3)
 			marked[tile] = marked.get(tile,0)+1
 			check(sides[j+1]==sides[j] and sides[j+2]==sides[j],"Komplettes schwarzes Dreieck")
 		else:
 			for k in 3:
-				if sides[j+k]!=Vector2.ZERO:
+				if sides[j+k]!=Vector2.ZERO and sides[j+k].x<2.1:
+					check(sides[j+k].is_normalized(),"Normale der Schildseite")
 					count += 1
 					var face := Vector3(sides[j+k].x,sides[j+k].y,planes[j+k])
 					faces[face] = faces.get(face,0)+1
@@ -316,16 +322,23 @@ func boards(index: int, mirror: bool) -> void:
 	elif index==6:
 		expected = {Vector2i(4,0):10,Vector2i(12,13):7,Vector2i(15,5):4}
 	check(marked==expected,"Deckende schwarze Flächen %s" % [marked])
-	var seams: int = model.get_meta("seams",0)
 	print(Level.FILES[index]," | Spiegel ",mirror," | Tafeln ",count/12," | Nähte ",seams)
 	var land: int = [236,166,275,152,146,130,216][index]
-	var terrain_end := 3*(drive.level.layers.faces+seams)
 	# Eigen appends the subdivided cloth after the ocean triangles.
 	var extra := 0
 	if index==2 and drive.level.paint.get_shader_parameter("island_wind")==true:
 		const STEPS := preload("../tracks/island_wind.gd").STEPS
 		extra = 14*(STEPS+1)*(STEPS+2)
-	check(sides.size()==terrain_end+extra,"Anzahl Gelände- und Fahnenpunkte")
+	# RoadCurves appends one vertex per index after the cloth. Account
+	# for every new vertex, including the island cliffs and sand banks.
+	var first := terrain_end+extra
+	var next := first
+	if drive.level.rounded_roads:
+		for k in solid:
+			if k>=first:
+				check(k==next,"Lückenlose Unterteilung "+Level.FILES[index])
+				next += 1
+	check(sides.size()==next,"Anzahl Gelände- und Fahnenpunkte")
 	if index==1:
 		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var prints := {}
@@ -370,11 +383,13 @@ func boards(index: int, mirror: bool) -> void:
 			if mirror and not Level.native():
 				tip.x *= -1
 			var neighbors := {}
-			for j in points.size():
-				if not points[j].is_equal_approx(tip):
+			# Test only the rendered fan. The original, coarser triangle
+			# vertices are retained in the buffer for contact queries.
+			for j in solid.size():
+				if not points[solid[j]].is_equal_approx(tip):
 					continue
 				for step in [1,2]:
-					var other := points[j-j%3+(j+step)%3]
+					var other := points[solid[j-j%3+(j+step)%3]]
 					neighbors[other] = neighbors.get(other,0)+1
 			check(neighbors.size()>=3 and neighbors.values().all(func(n): return n==2),
 					"Geschlossene Inselnaht %s, Spiegel %s" % [tip,mirror])
@@ -385,11 +400,11 @@ func boards(index: int, mirror: bool) -> void:
 			var facing := approach if j<2930 else -approach
 			for corner in 3:
 				check(sides[j*3+corner].dot(facing)>0.99,"Beach Wegweiser %d, Spiegel %s" % [j,mirror])
-		var first := 3*(drive.level.layers.faces+land)
+		var ocean_start := 3*(drive.level.layers.faces+land)
 		check(seams-land>=1000 and seams-land<=2500,"Begrenzte Erweiterung der Wasserfläche")
 		var probes := [Vector2(287.744,17.028),Vector2(152.62,44.678)]
 		var hits := [0,0]
-		for j in range(first,terrain_end,3):
+		for j in range(ocean_start,terrain_end,3):
 			var area := (points[j+1]-points[j]).cross(points[j+2]-points[j])
 			check(absf(area.y)>=0.00002,"Wasserfläche mit Inhalt")
 			for probe in probes.size():

@@ -1,5 +1,5 @@
 extends RefCounted
-## Eigen, Canada and Gold Rush. Build relief from the original mountains, keeping the
+## Eigen, Canada, Gold Rush and Snake Island. Build relief from the original mountains, keeping the
 ## banks of the river, jumps and roads connected to their adjoining faces.
 const PATCH := [Vector3.RIGHT,Vector3.UP,Vector3.BACK]
 const MEADOW := [216,218,219,233,244,245]
@@ -11,6 +11,10 @@ var banks := []
 var noise := FastNoiseLite.new()
 var mirror := 1.0
 var gold_rush := false
+var island_vertices := 0
+var island: bool:
+	get: return island_vertices>0
+var sea_vertices := PackedInt32Array()
 var rock_rim := {}
 
 # Exclude masonry, rail beds, tunnel arches and the thin sides of fields.
@@ -24,6 +28,14 @@ static func stone(id: int) -> bool:
 # and gravel. The last three cells of the cliff sheet are built structures.
 # Never deform the mine mouths, rail bed, blue pool or town sidewalks.
 func _ground(id: int) -> int:
+	if island:
+		# The rusty strips between the cliffs are bridge girders, not rock.
+		if id in [190,191,192,196,197,198,199,204,205,206,207,212,213,214,215,220,221,222,223,228,229,252,253] \
+				or (id>=236 and id<=243):
+			return 0
+		if id in [61,62,63,64,65,117,140,141]:
+			return 1
+		return -1
 	if gold_rush:
 		if id>=190 and id<=252:
 			return 0
@@ -51,6 +63,19 @@ func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: Packe
 			continue
 		# The elevated water tanks use the same tiles as the canyon pool.
 		var water := (id in [178,179] and v[solid[i]].y<0.0) if gold_rush else id in STREAM
+		if island:
+			var ocean := id in [74,75,88,89,90,91,104,105,106,107,120,121]
+			# The outer edge meets the deep sea. The inner edge is shared
+			# by the beach or rock and the sloped turquoise shallows.
+			water = (id>=131 and id<=135) or (id>=144 and id<=146) or (id>=148 and id<=154) \
+					or (id>=160 and id<=165) or id==167 or (id>=176 and id<=182)
+			# The seam filler is a second, deeper layer under the shore.
+			# Raising it to sea level would cut triangles out of the beach.
+			if (ocean or water) and solid[i]<island_vertices:
+				for j in 3:
+					sea_vertices.append(solid[i+j])
+				if ocean:
+					continue
 		if water:
 			for j in 3:
 				stream[curves._key(v[solid[i+j]],v[solid[i+(j+1)%3]])] = true
@@ -141,12 +166,15 @@ func shore(curves, terrain: MeshInstance3D, paint: ShaderMaterial) -> void:
 	var inverse := terrain.transform.affine_inverse()
 	var first := 0
 	for edge: Array in banks:
+		if island and (edge[0].y < -39.6 or edge[1].y < -39.6 or rng.randf()<0.68):
+			continue
 		var start: Vector3 = edge[0] if mirror>0 or edge[0].x==edge[1].x else edge[1]
 		var end: Vector3 = edge[1] if start==edge[0] else edge[0]
 		var bend = curves.bends.get(edge)
 		var length := start.distance_to(end)
 		var t := rng.randf_range(0.03,0.27)
-		while t<0.98:
+		var stop := t+rng.randf_range(0.13,0.42) if island else 0.98
+		while t<stop:
 			var radius := rng.randf_range(0.21,0.97)
 			var p := start.lerp(end,t)
 			if bend:
@@ -157,8 +185,10 @@ func shore(curves, terrain: MeshInstance3D, paint: ShaderMaterial) -> void:
 			t += (radius+rng.randf_range(0.10,0.55))/length
 			if rng.randf()<0.22:
 				t += rng.randf_range(0.06,0.25)
+	if first==0:
+		return
 	var rocks := MeshInstance3D.new()
-	rocks.name = "CanyonShore" if gold_rush else "Shore"
+	rocks.name = "IslandShore" if island else ("CanyonShore" if gold_rush else "Shore")
 	rocks.mesh = surface.commit()
 	rocks.material_override = paint
 	rocks.extra_cull_margin = 28
@@ -170,6 +200,8 @@ func _stone(mesh: SurfaceTool, first: int, inverse: Transform3D, p: Vector3, rad
 	var shift := Vector3(rng.randf_range(-0.3,0.3),0,rng.randf_range(-0.25,0.25))
 	var phase := rng.randf()*TAU
 	var tile := Vector2(rng.randi_range(0,3),13) if gold_rush else Vector2(rng.randi_range(13,15),8)
+	if island:
+		tile = Vector2(rng.randi_range(12,15),14)
 	tile += Vector2.ONE*0.5
 	for row in 3:
 		for i in (1 if row==2 else 8):
@@ -181,7 +213,7 @@ func _stone(mesh: SurfaceTool, first: int, inverse: Transform3D, p: Vector3, rad
 			elif row==2:
 				v = Vector3.UP+shift
 			var n := (v/size).normalized()*0.5+Vector3.ONE*0.5
-			mesh.set_color(Color(n.x,n.y,n.z,0.0))
+			mesh.set_color(Color(n.x,n.y,n.z,0.8 if island else 0.0))
 			mesh.set_uv((tile+Vector2(v.x,v.z)*0.4)/16.0)
 			mesh.set_uv2(Vector2.ZERO)
 			mesh.add_vertex(inverse*(p+v*size))
@@ -227,13 +259,22 @@ func _layout(mask: int, steps: int) -> Array:
 
 # Pack the smooth world normal independently of the original UV seams.
 # Alpha marks stone (0), soil or grass (0.5) and untouched scenery (1).
-func shading(v: PackedVector3Array, uv: PackedVector2Array, solid: PackedInt32Array) -> PackedColorArray:
-	var colors := PackedColorArray()
-	colors.resize(v.size())
-	colors.fill(Color.WHITE)
+func shading(v: PackedVector3Array, uv: PackedVector2Array, solid: PackedInt32Array,
+		colors := PackedColorArray()) -> PackedColorArray:
+	if colors.is_empty():
+		colors.resize(v.size())
+		colors.fill(Color.WHITE)
+	# The original seabed slopes down from the shoreline. Use its height
+	# for the depth gradient, but draw the water at the hovercraft level.
+	for k in sea_vertices:
+		var depth := clampf((-39.41-v[k].y)/6.22,0.0,1.0)
+		colors[k] = Color(0,0,depth,0.96)
 	for i: int in faces:
 		var cell := Vector2i(uv[solid[i]]*16)
 		var kind := 0.5 if _ground(cell.x+16*cell.y)==1 else 0.0
+		# Snake Island reserves alpha below 0.75 for animated fabric.
+		if island:
+			kind = 0.8+kind*0.2
 		for j in 3:
 			var k := solid[i+j]
 			var n: Vector3 = normals[v[k]]*(0.5*mirror)+Vector3.ONE*0.5

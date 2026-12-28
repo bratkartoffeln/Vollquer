@@ -1,5 +1,5 @@
 extends SubViewport
-## Gold Rush daylight. One height map along the vehicle shadow direction.
+## Gold Rush and Snake Island daylight. One height map along the vehicle shadow direction.
 ## Keep it in map coordinates so changing camera elevation costs no redraw.
 const Shadows = preload("vehicle_shadows.gd")
 const SPAN := 480.0
@@ -11,29 +11,36 @@ static func bake(level, hooks: PackedVector4Array):
 	if DisplayServer.get_name()=="headless" or not level.shade or not level.has_node("Terrain"):
 		return null
 	var sun := new()
-	sun.name = "GoldSun"
+	var island: bool = level.course_index==2
+	var span := 800.0 if island else SPAN
+	sun.name = "IslandSun" if island else "GoldSun"
 	sun.world_3d = World3D.new()
 	sun.size = Vector2i(2048,2048)
 	sun.transparent_bg = true
 	sun.render_target_update_mode = UPDATE_ONCE
 	var camera := Camera3D.new()
-	camera.set_orthogonal(SPAN,0.1,200)
+	camera.set_orthogonal(span,0.1,200)
 	camera.position.y = 96
 	camera.rotation.x = -PI/2
 	sun.add_child(camera)
 	var height := ShaderMaterial.new()
 	height.shader = preload("gold_sun.gdshader")
 	height.set_shader_parameter("atlas",level.paint.get_shader_parameter("atlas"))
-	height.set_shader_parameter("hooks",hooks)
+	if island:
+		height.set_shader_parameter("island",true)
+	else:
+		height.set_shader_parameter("hooks",hooks)
 	height.set_shader_parameter("cast_axis",CAST)
 	var projection := Basis(Vector3.RIGHT,Vector3(CAST.x,1,CAST.y),Vector3.BACK)
-	for path in ["Terrain","GoldVegetation"]:
+	for path in ["Terrain","IslandPalms" if island else "GoldVegetation"]:
 		var group := level.get_node_or_null(path) as Node3D
 		if group:
 			sun._casters(group,Transform3D(projection,Vector3.ZERO),height)
 	level.add_child(sun)
 	level.paint.set_shader_parameter("sun_map",sun.get_texture())
-	level.paint.set_shader_parameter("sun_projection",Vector3(CAST.x,CAST.y,1.0/SPAN))
+	level.paint.set_shader_parameter("sun_projection",Vector3(CAST.x,CAST.y,1.0/span))
+	if island:
+		return sun
 	sun.footprints.resize(13)
 	for actor in level.actors:
 		if actor.kind in [152,303] and actor.get_child_count():

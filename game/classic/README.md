@@ -75,6 +75,12 @@ Markiere in **Eigen** eine Strecke und wechsle mit **← / →**, dem Steuerkreu
 
 Auf der zweiten Strecke (USA) haben die Sandflächen und die geschichteten Canyonwände ein feineres Geländeprofil. Tagsüber werfen die Felsen, die Häuser der Westernstadt und die Kakteen Schatten auf die Strecke. Die Schattenkarte entsteht einmal beim Laden. Gräser, Büsche und Kakteen bewegen sich im Wind, die Steppenläufer rollen auf ihren bisherigen Bahnen. Auch auf der gespiegelten Strecke bleiben Fahrbahn und Hindernisse an ihren bisherigen Positionen.
 
+### Snake Island in Eigen
+
+Auf der dritten Strecke (Karibik) läuft die Brandung entlang der abgerundeten Felsufer und Sandstrände. Die Wassertiefe bestimmt den Übergang von Türkis zu Dunkelblau. In der Furt bleiben die Reifenspuren und die Gischt der vier Hovercrafts sichtbar.
+
+An der Promenade bewegen sich die Wedel der 42 Palmen und die Gräser im Wind. Die Häuser haben Balkone, Fensterläden und Markisen. Brücken, Bootshäuser, Leuchtturm und Landeplatz haben zusätzliche 3D-Details. Bei Tag entsteht die Schattenkarte einmal beim Laden. Bei Nacht leuchten 26 Ausleger und 12 Kugellampen. Die Änderungen gelten auch auf der gespiegelten Strecke.
+
 ### Fahrzeugbeleuchtung in Eigen
 
 Alle elf Fahrzeuge haben rote Rückleuchten. Beim Bremsen oder mit der Handbremse leuchten sie heller. Im Rückwärtsgang schalten sich weiße Leuchten hinzu. Beim Polizeiwagen wechselt der Lichtschein auf der Strecke mit den roten und blauen Blinkphasen auf dem Dach. Bei Nacht schalten sich die Frontscheinwerfer ein. Die Rückleuchten werfen auch ohne Bremsen einen schwächeren roten Lichtschein auf die Straße. Classic verwendet weiterhin die ursprüngliche Darstellung.
