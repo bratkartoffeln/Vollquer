@@ -10,6 +10,7 @@ instance uniform bool vehicle = false;
 instance uniform bool paint_texture = false;
 instance uniform vec4 paint_colour : source_color = vec4(1.0);
 uniform bool mipmaps = false;
+#include "hd.gdshaderinc"
 // The hovercraft's solid faces (21) use palette index zero as black.
 // The fan and its supports (23) still use the separate shade pass.
 instance uniform bool opaque_skirt = false;
@@ -94,6 +95,10 @@ vec3 wind_offset(vec3 p, vec4 weights) {
 }
 
 void vertex() {
+	wheel_local = vec3(0.0);
+	if (tyre && hd_course>=0) {
+		wheel_local = (inverse(MODEL_MATRIX)*vec4(VERTEX,1.0)).xyz;
+	}
 	if (gold_rush && !vehicle && !overview) {
 		VERTEX = lift_vertex(VERTEX,UV);
 	}
@@ -165,10 +170,46 @@ void fragment() {
 	if (vehicle) {
 		texel = vec4(paint_colour.rgb,1.0);
 		if (paint_texture) {
-			texel.rgb *= texture(car_atlas,UV).rgb;
+			if (hd_course>=0) {
+				vec2 pixel = UV*vec2(textureSize(hd_cars,0));
+				float detail_lod = log2(max(1.0,max(length(dFdx(pixel)),length(dFdy(pixel)))));
+				vec3 coat = textureLod(hd_cars,UV,clamp(detail_lod-0.8,0.0,3.0)).rgb;
+				vec3 soft = textureLod(hd_cars,UV,clamp(detail_lod+1.0,2.0,4.0)).rgb;
+				coat = clamp(coat+0.38*(coat-soft),0.0,1.0);
+				if (tyre) {
+					// Tread faces often have a single black UV. Wrap in wheel space.
+					vec2 tread = vec2(wheel_local.x,atan(wheel_local.y,wheel_local.z)*0.63662);
+					vec2 span = fwidth(wheel_local.yz);
+					float rubber_lod = log2(max(1.0,192.0*length(span)));
+					coat = grain(max(coat,vec3(0.065)),fract(tread),7,1.85,rubber_lod);
+				} else {
+					coat = grain(coat,fract(UV*vec2(16.0,8.0)),6,0.55,detail_lod);
+				}
+				texel.rgb *= coat;
+			} else {
+				texel.rgb *= texture(car_atlas,UV).rgb;
+			}
 		}
 	} else {
-		texel = textureLod(atlas,uv,lod);
+		if (hd_course>=0) {
+			vec2 pixel = uv*vec2(textureSize(hd_road,0));
+			float detail_lod = log2(max(1.0,max(length(dFdx(pixel)),length(dFdy(pixel)))));
+			float level = clamp(detail_lod-0.55,0.0,mipmaps ? 5.0 : 1.5);
+			vec2 grid = vec2(textureSize(atlas,0))/64.0;
+			vec2 cell = floor(uv*grid);
+			vec2 margin = exp2(ceil(level))*0.5/vec2(textureSize(hd_road,0));
+			vec2 inside = clamp(uv,cell/grid+margin,(cell+1.0)/grid-margin);
+			texel = textureLod(hd_road,inside,level);
+			vec2 inset = max(margin,vec2(4.0)/vec2(textureSize(hd_road,0)));
+			vec2 tap = clamp(uv,cell/grid+inset,(cell+1.0)/grid-inset);
+			vec3 blurred = textureLod(hd_road,tap,clamp(level+1.0,2.0,3.0)).rgb;
+			texel.rgb = clamp(texel.rgb+0.28*(texel.rgb-blurred)*(1.0-smoothstep(1.0,2.5,level)),0.0,1.0);
+			vec3 n = normalize(cross(dFdx(world),dFdy(world)));
+			bool actor = dot(MODEL_MATRIX[1].xyz,MODEL_MATRIX[1].xyz)>=2.0;
+			texel.rgb = scenery(texel.rgb,uv,water,actor,abs(n.y),detail_lod);
+		} else {
+			texel = textureLod(atlas,uv,lod);
+		}
 	}
 	if (water) {
 		float wave = sin(1.7*world.x + 2.4*world.z - 2.0*TIME) * 0.08;

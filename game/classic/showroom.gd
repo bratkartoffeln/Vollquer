@@ -12,6 +12,8 @@ var direction := 0
 var progress := 1.0
 var cars: Array[MeshInstance3D] = []
 var angles := PackedFloat32Array()
+var hd_skin: ImageTexture
+var hd := false
 
 func setup() -> void:
 	size = Vector2i(320,110)
@@ -117,3 +119,14 @@ func badge() -> int:
 
 func badge_scale() -> float:
 	return absf(2*progress-1)
+
+func set_hd(active: bool) -> void:
+	if hd==active:
+		return
+	var skin := load("res://assets/menu/Menucar.png") as Texture2D
+	if active and not hd_skin:
+		hd_skin = preload("../tracks/hd.gd").enlarge(skin,false)
+	hd = active and hd_skin!=null
+	for car in cars:
+		var paint := car.material_override as ShaderMaterial
+		paint.set_shader_parameter("skin",hd_skin if hd else skin)

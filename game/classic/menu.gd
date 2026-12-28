@@ -123,6 +123,7 @@ func update_resolution() -> void:
 	if preview:
 		var width := maxi(320,roundi(minf(target.x*0.9,target.y*1.6)))
 		preview.size = Vector2i(width,roundi(width*110.0/320))
+		preview.set_hd(preload("../tracks/hd.gd").enabled(host.variants.active,target))
 
 func update_preview() -> void:
 	if preview:

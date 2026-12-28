@@ -257,6 +257,10 @@ func choose(i: int, mirror := false) -> bool:
 	if preferences:
 		preferences.graphics(get_viewport(),level.paint,trails)
 		camera.resolution = mini(preferences.values.resolution,Preferences.CLASSIC_WIDTHS.size()-1)
+		if preload("hd.gd").enabled(variants.active,preferences.pixels()):
+			preload("hd.gd").bind(level.paint,i)
+			if level.shade:
+				level.shade.set_shader_parameter("hd_layers",true)
 	trails.cones.clear()
 	for actor in level.actors:
 		if actor.kind==154:

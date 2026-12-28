@@ -452,6 +452,8 @@ func tandem(i: int) -> Node3D:
 		var tyre := MeshInstance3D.new()
 		tyre.mesh = _mesh(part.vertices,part.uv)
 		_paint(tyre,material if paints.is_empty() else paints[i])
+		if lighting:
+			tyre.set_instance_shader_parameter("tyre",true)
 		tyre.position.z = part.axle
 		pivot.add_child(tyre)
 	return pivot
@@ -504,6 +506,8 @@ func part(i: int) -> MeshInstance3D:
 		if physical and ARCH_HEIGHTS.has(i/5):
 			mesh.set_meta("wheel_tops",_wheel_tops(i,ARCH_HEIGHTS[i/5]))
 	_paint(mesh,material if paints.is_empty() else paints[i])
+	if lighting and i%5!=0:
+		mesh.set_instance_shader_parameter("tyre",true)
 	if lighting and mesh.has_meta("stacks"):
 		for pipe: MeshInstance3D in mesh.get_children():
 			_paint(pipe,pipe.material_override)
