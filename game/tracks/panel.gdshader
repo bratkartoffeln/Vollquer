@@ -16,7 +16,7 @@ void fragment() {
 	// uses a literal foreground index instead of a texture coordinate.
 	ivec2 p = ivec2(UV * vec2(1024.0,512.0));
 	int mask = needle > 0.5 ? 196 : int(round(texture(TEXTURE,UV).r*255.0));
-	bool filled = textureSize(TEXTURE,0).x == 1024 &&
+	bool filled = (textureSize(TEXTURE,0).x == 1024 || textureSize(TEXTURE,0).x == 3072) &&
 		all(greaterThanEqual(p,fill_rect.xy)) && all(lessThan(p,fill_rect.zw));
 	if (mask == 0 && !filled) {
 		discard;

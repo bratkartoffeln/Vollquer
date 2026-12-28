@@ -17,7 +17,7 @@ func setup(source: Instruments) -> void:
 	texture = ImageTexture.create_from_image(data.pursuit)
 
 func part(canvas: CanvasItem, x: int, y: int, src: Rect2) -> void:
-	canvas.draw_texture_rect_region(texture,Rect2(Vector2(x,y)*SCALE,src.size*SCALE),src)
+	preload("hd.gd").draw(canvas,texture,Rect2(Vector2(x,y)*SCALE,src.size*SCALE),src)
 
 func label(canvas: CanvasItem, message: String, y: int) -> void:
 	var w := 0
@@ -29,7 +29,7 @@ func label(canvas: CanvasItem, message: String, y: int) -> void:
 		var width := data.pursuit_widths[i]
 		if i and width:
 			var src := Rect2(48+(i%12)*16,40+(i/12)*12,width,12)
-			canvas.draw_texture_rect_region(texture,Rect2(x,y*SCALE,width*SCALE,12*SCALE),src)
+			preload("hd.gd").draw(canvas,texture,Rect2(x,y*SCALE,width*SCALE,12*SCALE),src)
 		x += width*SCALE
 
 func distance(i: int) -> int:
@@ -58,13 +58,13 @@ func draw(canvas: CanvasItem, masks: Texture2D, initials: String) -> void:
 	var rank := field.pursuit_place(player)
 	var bottom := 820 if seat else 520
 	var number := Rect2(256+46*(rank-1),384,46,66)
-	canvas.draw_texture_rect_region(masks,Rect2(Vector2(16,bottom)*SCALE,number.size*SCALE),number)
+	preload("hd.gd").draw(canvas,masks,Rect2(Vector2(16,bottom)*SCALE,number.size*SCALE),number)
 	if player in field.order and field.order.size()>1:
 		part(canvas,68,bottom,Rect2(0,40,36,66))
 		number.position.x = 256+46*(field.order.size()-1)
-		canvas.draw_texture_rect_region(masks,Rect2(Vector2(110,bottom)*SCALE,number.size*SCALE),number)
+		preload("hd.gd").draw(canvas,masks,Rect2(Vector2(110,bottom)*SCALE,number.size*SCALE),number)
 	# Draw the local model on top of overlapping markers.
-	canvas.draw_texture_rect_region(masks,Rect2(Vector2(8,8)*SCALE,Vector2(7,300)*SCALE),Rect2(481,0,7,300))
+	preload("hd.gd").draw(canvas,masks,Rect2(Vector2(8,8)*SCALE,Vector2(7,300)*SCALE),Rect2(481,0,7,300))
 	for n in range(field.models.size()-1,-1,-1):
 		var i := player if n==0 else (0 if n==player else n)
 		if not field.order.has(i):

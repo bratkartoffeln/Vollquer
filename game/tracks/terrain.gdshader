@@ -269,8 +269,9 @@ void fragment() {
 				// while the clouds rise. The last two cells dissolve the edges.
 				int tile = int(mark.w*153.0) >> 10;
 				ivec2 cell = ivec2(tile%4,12+tile/4);
-				ivec2 pixel = ivec2((offset/3.6+0.5)*64.0);
-				float mask = round(texelFetch(mark_masks,cell*64+pixel,0).r*255.0);
+				int width = textureSize(mark_masks,0).x/4;
+				ivec2 pixel = ivec2((offset/3.6+0.5)*float(width));
+				float mask = round(texelFetch(mark_masks,cell*width+pixel,0).r*255.0);
 				if (mask>0.0) {
 					texel.rgb *= 1.0-clamp((45.0-mask)*0.13,0.0,0.65)*(1.0-smoothstep(26.0,50.0,mark.w));
 				}

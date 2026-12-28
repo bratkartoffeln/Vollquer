@@ -6,6 +6,7 @@ const ROWS := [Rect2i(0,0,61,103),Rect2i(0,103,61,94),
 	Rect2i(0,197,69,136),Rect2i(0,333,61,93)]
 var data: Instruments
 var trophies: Texture2D
+var hd_trophies: Texture2D
 var captions: Texture2D
 var final_prompt: Texture2D
 var skill := -1
@@ -75,7 +76,7 @@ func draw(canvas: CanvasItem, age: float) -> void:
 	if src.has_area() and scale>0:
 		var center := Vector2(640,0)+Vector2(-108,240)*SCALE
 		var dest := Rect2(center-Vector2(src.size/2)*scale*SCALE,Vector2(src.size)*scale*SCALE)
-		canvas.draw_texture_rect_region(trophies,dest,Rect2(src))
+		preload("hd.gd").draw(canvas,hd_trophies if hd_trophies else trophies,dest,Rect2(src))
 	canvas.draw_texture_rect(captions,Rect2(Vector2(640,0)+Vector2(-256,195)*SCALE,
 		Vector2(captions.get_size())*SCALE),false)
 

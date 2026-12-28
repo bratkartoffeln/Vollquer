@@ -9,6 +9,25 @@ static var _skin: Texture2D
 static func enabled(variant: String, pixels: Vector2i) -> bool:
 	return variant=="eigen" and pixels.x>800 and pixels.y>600
 
+const PATH := "res://assets/hd/"
+
+static func fetch(key: String, fallback: Texture2D = null) -> Texture2D:
+	var path := PATH+key+".res"
+	if ResourceLoader.exists(path):
+		var texture := load(path) as Texture2D
+		if texture:
+			return texture
+	return fallback
+
+# Drawing coordinates stay in the original artwork's pixel units.
+static func draw(canvas: CanvasItem, texture: Texture2D, dest: Rect2, src: Rect2) -> void:
+	if texture.resource_path.begins_with(PATH):
+		if texture.resource_path in [PATH+"menu/courses.res",PATH+"menu/front.res"]:
+			src.position.x += floor(src.position.y/1200.0)*320
+			src.position.y = fmod(src.position.y,1200.0)
+		src = Rect2(src.position*SCALE,src.size*SCALE)
+	canvas.draw_texture_rect_region(texture,dest,src)
+
 static func enlarge(source: Texture2D, tiled: bool) -> ImageTexture:
 	if not source:
 		return null
@@ -34,13 +53,17 @@ static func enlarge(source: Texture2D, tiled: bool) -> ImageTexture:
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 
-static func bind(paint: ShaderMaterial, course: int) -> void:
-	var road := enlarge(paint.get_shader_parameter("atlas"),true)
+static func bind(paint: ShaderMaterial, course: int, key: String) -> void:
+	var road := fetch(key)
+	if not road:
+		road = enlarge(paint.get_shader_parameter("atlas"),true)
 	var cars := paint.get_shader_parameter("car_atlas") as Texture2D
 	if not road or not cars:
 		return
 	if _cars!=cars:
-		_skin = enlarge(cars,false)
+		_skin = fetch("cars")
+		if not _skin:
+			_skin = enlarge(cars,false)
 		_cars = cars
 	if not _skin:
 		return
@@ -55,3 +78,35 @@ static func bind(paint: ShaderMaterial, course: int) -> void:
 	paint.set_shader_parameter("hd_cars",_skin)
 	paint.set_shader_parameter("materials",_detail)
 	paint.set_shader_parameter("hd_course",course)
+
+# Persistent per-player materials survive a course change. Preserve their
+# original bindings when switching back to one of the low resolutions.
+var originals := {}
+
+func select(key: String, current: Texture2D, active: bool) -> Texture2D:
+	if not originals.has(key):
+		originals[key] = current
+	return fetch(key,originals[key]) if active else originals[key]
+
+func effects(trails, splash, active: bool) -> void:
+	trails.masks = select("particles",trails.masks,active)
+	trails.cone_map = select("cones",trails.cone_map,active)
+	trails.sparks_map = select("sparks",trails.sparks_map,active)
+	if trails.dust_shader:
+		trails.dust_shader.set_shader_parameter("indices",trails.masks)
+	trails.dark.albedo_texture = select("soot",trails.dark.albedo_texture,active)
+	splash.strip = select("splash",splash.strip,active)
+	for spray in splash.get_children():
+		spray.material_override.albedo_texture = splash.strip
+
+func instruments(hud, trails, active: bool) -> void:
+	var panel = hud.panel
+	panel.sheet = select("panel",panel.sheet,active)
+	trails.gold.albedo_texture = panel.sheet
+	trails.fire.albedo_texture = panel.sheet
+	hud.minimap.hd_sheet = fetch("menu/Trk_spr") if active else null
+	panel.masks = select("masks",panel.masks,active)
+	panel.laurels = select("laurels",panel.laurels,active)
+	panel.pursuit.texture = select("pursuit",panel.pursuit.texture,active)
+	panel.board.set_hd(active)
+	panel.notices = fetch("notices") if active else null

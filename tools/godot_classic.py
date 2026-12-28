@@ -349,6 +349,7 @@ def build(engine, source, output, bundle=False, *, installation=False):
         (dest / "assets/menu/widths.txt").unlink()
         preserve_record_shadows(dest)
         godot("--import")
+        godot("--script", "classic/render_hd.gd")
         test_args = ["--", "--installation"] if installation else []
         godot("--fixed-fps", "15", "--script", "tests/native.gd", *test_args)
         if bundle:

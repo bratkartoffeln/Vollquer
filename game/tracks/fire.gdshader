@@ -16,11 +16,13 @@ vec4 entry(int id) {
 
 int sample_mask(int tile, vec2 uv) {
 	if (tile >= 66) {
-		ivec2 pos = ivec2((tile-66)*64,0) + ivec2(uv * 64.0);
+		int side = textureSize(warnings,0).x/3;
+		ivec2 pos = ivec2((tile-66)*side,0) + ivec2(uv * float(side));
 		return int(round(texelFetch(warnings, pos, 0).r * 255.0));
 	}
 	if (tile < 56) {
-		ivec2 pos = ivec2(tile % 4, tile / 4) * 64 + ivec2(uv * 64.0);
+		int side = textureSize(indices,0).x/4;
+		ivec2 pos = ivec2(tile % 4, tile / 4) * side + ivec2(uv * float(side));
 		return int(round(texelFetch(indices, pos, 0).r * 255.0));
 	}
 	// DIVSPR uses two 33x33 stars and two rows of four 42x42 lights.
@@ -31,7 +33,8 @@ int sample_mask(int tile, vec2 uv) {
 		origin = ivec2(frame % 4, frame / 4) * 42;
 		width = 42;
 	}
-	return int(round(texelFetch(sparks, origin + ivec2(uv * float(width)), 0).r * 255.0));
+	int scale = textureSize(sparks,0).x/256;
+	return int(round(texelFetch(sparks, origin*scale + ivec2(uv * float(width*scale)), 0).r * 255.0));
 }
 
 void fragment() {

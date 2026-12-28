@@ -3,6 +3,8 @@ extends RefCounted
 const SCALE := 720.0/600
 const DIGITS := "0123456789:-"
 var texture: Texture2D
+var hd_results: Texture2D
+
 var atlas: Image
 var second_name: Texture2D
 # The ghost has a dedicated badge in N_sysgfx.pic, not a second physics body.
@@ -127,7 +129,11 @@ func part(canvas: CanvasItem, x: int, y: int, src: Rect2, limit := 320, name_str
 		return
 	src.size.x = minf(src.size.x,limit-x)
 	var pos := Vector2(640,0)+Vector2(x-160,y)*SCALE
-	canvas.draw_texture_rect_region(name_strip if name_strip else texture,Rect2(pos,src.size*SCALE),src)
+	var page := name_strip if name_strip else texture
+	# Personalised name strips retain the user’s initials.
+	if hd_results and not name_strip and not src.intersects(Rect2(232,272,40,24)) and not src.intersects(Rect2(232,528,40,24)):
+		page = hd_results
+	preload("hd.gd").draw(canvas,page,Rect2(pos,src.size*SCALE),src)
 
 # 0x435609 increases the angle by 0.1 for each of the first 16 ticks.
 func game_over_y() -> int:
@@ -241,3 +247,7 @@ func draw(canvas: CanvasItem) -> void:
 			var j := DIGITS.find(c)
 			part(canvas,x,y+4,Rect2(j*16,296,widths[j],15),limit)
 			x += widths[j]
+
+func set_hd(active: bool) -> void:
+	hd_results = preload("hd.gd").fetch("results") if active else null
+	ceremony.hd_trophies = preload("hd.gd").fetch("ceremony") if active else null
