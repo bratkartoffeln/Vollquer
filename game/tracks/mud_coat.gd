@@ -14,6 +14,8 @@ class Layer:
 	# The ash layer and the wipers use this same driver's road sample.
 	var distance := 0.0
 	var water := 0.0
+	var wet_points := PackedVector2Array()
+	var travel := Vector2.ZERO
 	var raining := false
 	var snowing := false
 	var treads: PackedVector3Array
@@ -89,6 +91,7 @@ func advance(shell: MeshInstance3D, point: Vector3, grounded: bool, dt: float) -
 	var layer := layer_for(shell)
 	layer.distance = 0.0
 	layer.water = 0.0
+	layer.wet_points.clear()
 	layer.raining = false
 	layer.snowing = false
 	var previous := layer.previous
@@ -96,7 +99,8 @@ func advance(shell: MeshInstance3D, point: Vector3, grounded: bool, dt: float) -
 	if dt<=0 or not layer.previous.is_finite() or not previous.is_finite():
 		return
 	var motion := point-previous
-	var distance := Vector2(motion.x,motion.z).length()
+	layer.travel = Vector2(motion.x,motion.z)
+	var distance := layer.travel.length()
 	# Don't drag a trail across the map on respawn or network corrections.
 	if distance>100.0*dt+0.5:
 		return
@@ -123,6 +127,8 @@ func advance(shell: MeshInstance3D, point: Vector3, grounded: bool, dt: float) -
 				change[layer.sides[i]] += rate
 				if rate<0:
 					layer.water += 1.0/layer.sides.size()
+					if level.course_index==2:
+						layer.wet_points.append(Vector2(at.x,at.z))
 		change *= distance*2.0/layer.sides.size()
 	if layer.raining and layer.amount!=Vector2.ZERO:
 		for side in 2:

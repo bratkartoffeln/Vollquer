@@ -60,6 +60,45 @@ func inspect_volumes(index: int, night: bool) -> void:
 		check(v.entries.size()==1,"Geysir")
 		weather.plumes.clear()
 
+func tyre_waves(view: Transform3D) -> void:
+	var trails := drive.trails
+	var wake := trails.wake
+	var level := drive.level
+	var ford := Vector3(-199.845,-39.417,182.52)
+	if level.reflected:
+		ford.x = -ford.x
+	var step := Vector3.RIGHT*0.25
+	var dt := 1.0/36
+	trails.show_marks = true
+	drive.spawn(11) # Smoke has two rear axles.
+	drive.car.basis = Basis.IDENTITY
+	var shell := drive.car.shell
+	level.clock = 3.0
+	drive._coat(shell,ford,true,false,dt)
+	drive._coat(shell,ford,true,false,dt)
+	drive._coat(shell,ford-step,false,false,dt)
+	check(wake.rings.is_empty(),"Keine Reifenwellen im Stand oder im Sprung")
+	drive._coat(shell,ford,true,false,dt)
+	check(wake.rings.size()==6,"Sechs Reifen am Wasserspiegel")
+	for ring in wake.rings:
+		check(wake.ripples.area.has_point(Vector2(ring.x,ring.y)) and ring.w>0,"Welle in der Furt")
+	wake.project(3.0,view,false)
+	check(wake.visible and wake.shade.get_shader_parameter("tyre_waves"),"Wellen ohne Hovercraft")
+	wake.project(3.1,view,true)
+	check(not wake.visible,"Keine Reifenwellen in der Übersicht")
+	drive._coat(shell,level.route[0],true,false,dt)
+	drive._coat(shell,level.route[0]+step,true,false,dt)
+	check(wake.rings.size()==6,"Keine Verbindung beim Versetzen oder auf Asphalt")
+	wake.project(3.3,view,false)
+	check(wake.visible,"Spur nach der Ausfahrt")
+	wake.project(3.0+wake.LIFE+dt,view,false)
+	check(not wake.visible and wake.rings.is_empty(),"Wellen abgeklungen")
+	trails.show_marks = false
+	drive._coat(shell,ford,true,false,dt)
+	drive._coat(shell,ford-step,true,false,dt)
+	check(wake.rings.is_empty(),"Reifenspuren deaktiviert")
+	trails.show_marks = true
+
 func inspect_wake(night: bool) -> void:
 	var trails := drive.trails
 	var wake := trails.wake
@@ -107,6 +146,7 @@ func inspect_wake(night: bool) -> void:
 	var sign_x := -1.0 if drive.level.reflected else 1.0
 	check(wake._wet(Vector3(-204*sign_x,0,184)),"Wasser in der Furt")
 	check(not wake._wet(Vector3(-175*sign_x,0,174)),"Keine Gischt auf der Straße")
+	tyre_waves(view)
 	for actor in wake.craft:
 		actor.show()
 	wake.project(2.5,view,true)
