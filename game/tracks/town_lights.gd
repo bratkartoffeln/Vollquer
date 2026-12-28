@@ -3,6 +3,9 @@ const Level = preload("level.gd")
 const TownWindows = preload("town_windows.gd")
 const IslandLights = preload("island_lights.gd")
 var island: IslandLights
+const GoldLift = preload("gold_lift.gd")
+var lift: GoldLift
+var mouths := PackedVector3Array()
 const STREET := 10
 const SIGNAL := 11
 const MINE := 12
@@ -15,6 +18,7 @@ var trucks: Array[Level.Moving] = []
 var lanterns := PackedVector3Array()
 var signals := PackedVector3Array()
 var mines := PackedVector3Array()
+var halos: Array[MeshInstance3D] = []
 var meshes := {}
 var used := 0
 
@@ -70,6 +74,7 @@ func setup(level: Level, index: int) -> void:
 			elif (index==1 and id==170) or (index==5 and id==117):
 				houses.lamps[before].w = STREET
 	if index==1:
+		lift = GoldLift.new(level)
 		for actor in level.actors:
 			if actor.kind==300 and actor.bounds.size.z>15:
 				trucks.append(actor)
@@ -85,6 +90,9 @@ func setup(level: Level, index: int) -> void:
 		for point in island.streets:
 			houses.radial(point,STREET)
 	elif index==3:
+		# Centres of the two openings in the carved stone faces (tile 205).
+		for p in [Vector3(-194.3,-4.65,-157.5),Vector3(-162.1,-5.52,-161.1)]:
+			mouths.append(Vector3(-p.x if level.reflected else p.x,p.y,p.z))
 		fires = ForestFires.new()
 		add_child(fires)
 		fires.setup(campfires,level.reflected)
@@ -103,12 +111,13 @@ func _glow(point: Vector3, colour: Vector3, diameter: float) -> void:
 		halo.set_shader_parameter("intensity",0.48 if diameter>3 else 0.9)
 		quad.material = halo
 		meshes[diameter] = quad
-	if used==get_child_count():
+	if used==halos.size():
 		var glow := MeshInstance3D.new()
 		glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		glow.extra_cull_margin = 2.2
 		add_child(glow)
-	var node := get_child(used) as MeshInstance3D
+		halos.append(glow)
+	var node := halos[used]
 	node.mesh = meshes[diameter]
 	node.position = point
 	node.show()
@@ -120,6 +129,20 @@ func project(level: Level, view: Transform3D, fronts: PackedVector4Array,
 		island.project(view,level.clock)
 	if fires:
 		fires.project(view,level.clock)
+		used = 0
+		var sources := PackedVector4Array()
+		for i in mouths.size():
+			var p := view*mouths[i]
+			var angle := (0.31 if i==0 else -0.21)*(-1.0 if level.reflected else 1.0)
+			sources.append(Vector4(p.x,p.y,p.z,angle))
+			var inside := p-Vector3(sin(angle),0,cos(angle))*3.0
+			var across := Vector3(cos(angle),0,-sin(angle))
+			for j in range(-2,3):
+				var t := level.clock+3.1*i+0.83*j
+				var rise := 0.54*sin(6.7*t)+0.26*sin(11.9*t)
+				var at := inside+across*(2.15*j)+Vector3.UP*(rise-2.0)
+				_glow(at,Vector3(0.54,0.115,0.012),13.0)
+		level.paint.set_shader_parameter("rock_mouths",sources)
 		var power := Vector4.ZERO
 		for i in campfires.size():
 			var t := level.clock+2.37*i
@@ -128,6 +151,8 @@ func project(level: Level, view: Transform3D, fronts: PackedVector4Array,
 	if houses.course!=1:
 		return
 	used = 0
+	for p in lift.project(level.paint,view,level.clock):
+		_glow(p,Vector3(1.0,0.61,0.055),4.8)
 	var frames := level.layers.frames
 	var frame := maxi(0,level.texture_frame)
 	var amber := frames.get_pixel(144,frame).r8==0
@@ -170,5 +195,5 @@ func project(level: Level, view: Transform3D, fronts: PackedVector4Array,
 	level.paint.set_shader_parameter("warning_count",markers.size())
 	markers.resize(12)
 	level.paint.set_shader_parameter("warnings",markers)
-	for i in range(used,get_child_count()):
-		get_child(i).hide()
+	for i in range(used,halos.size()):
+		halos[i].hide()

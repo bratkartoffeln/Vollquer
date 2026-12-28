@@ -91,6 +91,32 @@ func inspect_island(game: Drive) -> void:
 	island.project(view,3.0)
 	check(paint.get_shader_parameter("craft_count")==3 and not island.pairs[0].visible,"Verdecktes Hovercraft")
 
+func inspect_gold(game: Drive) -> void:
+	var lift := game.town_lights.lift
+	var paint := game.level.paint
+	var mirror := game.level.reflected
+	var previous := PackedVector3Array()
+	var view := Transform3D(Basis.from_scale(Vector3(1,2,1)),Vector3.UP*7)
+	for time in [0.0,9.0,18.0,27.0,36.0]:
+		lift.train.move(time,0)
+		lift.train.reset_physics_interpolation()
+		var lights := lift.project(paint,view,time)
+		var targets: PackedVector4Array = paint.get_shader_parameter("ore_targets")
+		check(lights.size()==7,"Vier Hängebehälter und drei Loren")
+		var last := -1.0
+		for i in 4:
+			var p := Vector3(targets[i].x,targets[i].y,targets[i].z)
+			check(p.distance_to(lift.cable.get_closest_point(p))<0.01,"Haken auf dem Seil")
+			var d := lift.cable.get_closest_offset(p)
+			check(d>last,"Reihenfolge am Seil")
+			last = d
+			check(lights[i].distance_to(view*p)<2,"Licht unter dem Haken")
+			if not previous.is_empty():
+				var dx := (lights[i].x-previous[i].x)*(-1 if mirror else 1)
+				check(dx>20 if time<=18 else dx< -20,"Gemeinsame Pendelrichtung")
+		check(lights[5].distance_to(view*lift.train.position)<2,"Licht folgt der Lore")
+		previous = lights
+
 func inspect(game: Drive, index: int) -> void:
 	var lights := game.town_lights
 	var houses := lights.houses
@@ -114,6 +140,8 @@ func inspect(game: Drive, index: int) -> void:
 			check(is_equal_approx(fires.flame.get_shader_parameter("clock"),t),"Flammen folgen der Spielzeit")
 			for i in fires.anchors.size():
 				check(fires.get_child(i).position==fires.anchors[i],"Flamme am Standort")
+			var mouths: PackedVector4Array = game.level.paint.get_shader_parameter("rock_mouths")
+			check(mouths.size()==2 and (mouths[0].x>0)==game.level.reflected,"Beide Felsausgänge gespiegelt")
 			var power: Vector4 = game.level.paint.get_shader_parameter("campfire_power")
 			powers.append(power)
 			for i in lights.campfires.size():
@@ -129,6 +157,7 @@ func inspect(game: Drive, index: int) -> void:
 		check(not lights.island,"Inselbeleuchtung nur in der Karibik")
 	if index!=1:
 		return
+	inspect_gold(game)
 	print("USA ",lights.lanterns.size()," ",lights.signals.size()," ",lights.mines.size()," ",lights.trucks.size())
 	check(lights.lanterns.size()==12 and lights.signals.size()==12,"Laternen und Ampeln")
 	check(lights.mines.size()==1,"Warnlicht")

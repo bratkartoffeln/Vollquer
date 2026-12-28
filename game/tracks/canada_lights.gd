@@ -5,7 +5,6 @@ const Level = preload("level.gd")
 const Trails = preload("trails.gd")
 const SIGNAL := 101
 const MAX_WARNINGS := 12 # Four signs and up to eight of the 22 cones.
-var effects := preload("night_effects.gd").new()
 var houses := preload("house_lights.gd").new()
 var signals: Array[PackedVector3Array] = []
 var train: Array[Node3D] = []
@@ -76,8 +75,6 @@ func _pair(centre: Vector3, back: Vector3, width: float, material: ShaderMateria
 func project(level: Level, view: Transform3D, trails: Trails, tick: int,
 		fronts: PackedVector4Array, lamps: PackedVector4Array, axes: PackedVector4Array) -> void:
 	used = 0
-	var camera := get_viewport().get_camera_3d()
-	effects.project(level.paint,trails,view,camera.global_position if camera else Vector3.ZERO)
 	var warnings := PackedVector4Array()
 	if level.layers and level.texture_frame>=0:
 		var side := int(level.layers.frames.get_pixel(SIGNAL,level.texture_frame).r8==6)

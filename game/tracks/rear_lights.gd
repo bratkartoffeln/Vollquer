@@ -29,6 +29,7 @@ const HEADLIGHT := 3
 const OFF := -1
 const BRAKE := 1
 const REVERSE := 2
+var effects := preload("night_effects.gd").new()
 var materials := {}
 var glows := {}
 var sources: Array[Node3D] = []
@@ -197,12 +198,18 @@ func project(paint: ShaderMaterial, level: Level = null, view := Transform3D.IDE
 		lamps.append(Vector4(p.x,p.y,p.z,absf(a.x-b.x)*0.5*(pose.basis.x.length() if night else 1.0)))
 		var tail := 0.59 if night else 0.24
 		axes.append(Vector4(axis.x,axis.z,1.05 if state&BRAKE else tail,1.25 if state&REVERSE else 0.0))
+	if night and trails and level:
+		var camera := level.get_viewport().get_camera_3d()
+		effects.project(paint,trails,view,camera.global_position if camera else Vector3.ZERO)
+	else:
+		paint.set_shader_parameter("flash_count",0)
+		paint.set_shader_parameter("spark_count",0)
 	if canada and night:
 		canada.project(level,view,trails,tick,fronts,lamps,axes)
 		var profiles := PackedVector4Array()
 		for i in fronts.size():
 			var heights := lenses[i] if i<lenses.size() else Vector2.ONE*fronts[i].y
-			profiles.append_array(canada.effects.profile(level,view,fronts[i],axes[i],heights))
+			profiles.append_array(effects.profile(level,view,fronts[i],axes[i],heights))
 		profiles.resize(16)
 		paint.set_shader_parameter("beam_profiles",profiles)
 		paint.set_shader_parameter("follow_road",true)

@@ -334,6 +334,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.176 · Aufprall auf der unteren Straße](reports/0.0.176/README.md) prüft die Vulkanfahrt mit dem Spielerwagen. Bei 120 Hz entfällt der Rücksprung von 31,3 cm mit Spielerwerten und 33,5 cm mit Gegnerwerten. Der Aufprall bleibt im 67. Originalschritt.
 
+[0.0.229 · Nachtlicht und Goldseilbahn](reports/0.0.229/README.md) ergänzt im Eigenmodus Explosions- und Sternenlicht auf allen Nachtstrecken, Feuerschein im Regenwald sowie bewegte und beleuchtete Goldladungen auf Gold Rush.
+
 [0.0.228 · Regenwald](reports/0.0.228/README.md) ergänzt im Eigenmodus bewegtes Laub, glimmende Kohlen bei Tag und brennende Lagerfeuer und Feuerschalen bei Nacht.
 
 [0.0.227 · Lagerfeuer](reports/0.0.227/README.md) ergänzt im Eigenmodus warmes, flackerndes Licht an den Feuerstellen der brasilianischen Nachtstrecke.
