@@ -1570,7 +1570,7 @@ func _ground_effects(pose: Transform3D, fraction: float) -> void:
 			level.paint.set_shader_parameter("marks",marks)
 
 func course_tint() -> Color:
-	var storm := weather.tint()
+	var storm := weather.tint(canada_lights!=null)
 	if rear_lights:
 		if rear_lights.night:
 			# Ambient road lighting is applied before the weather overlay.
@@ -1659,6 +1659,10 @@ func _process(dt: float) -> void:
 	splashes.sync(returning,other_return,race.field.duel_field if race.field and race.field.duel_field else race.field)
 	hud.racing = race.state != Competition.FREE
 	hud.has_races = race.available()
+	if canada_lights:
+		var strength := weather.sky_light() if not overview and not inspect_car and race.state!=Competition.MENU else 0.0
+		var strike := weather.target
+		level.paint.set_shader_parameter("lightning",Vector4(strike.x,strike.y,strike.z,strength))
 	if rear_lights and level.shade and Level.FILES[level.course_index]=="brazil":
 		level.paint.set_shader_parameter("wind_time",level.clock)
 		level.shade.set_shader_parameter("rainforest_wind",not overview)

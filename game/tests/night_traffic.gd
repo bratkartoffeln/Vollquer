@@ -55,6 +55,30 @@ func cone_pass() -> void:
 	check(trails.batch.get_surface_count()==1 and trails.batch.surface_get_material(0)==glow,"Eigener Lichtdurchgang")
 	trails.batch.clear_surfaces()
 
+func lightning() -> void:
+	var weather := game.weather
+	var paint := game.level.paint
+	var point := weather.impact_point(46,0,0.5,0.5)
+	var enabled := weather.flash_enabled
+	weather.flash_enabled = true
+	weather.strike(point)
+	var start := weather.frame
+	var previous := 0.0
+	for tick in 7:
+		weather.advance(game.car,(start+tick)/36.0,PackedInt32Array())
+		game._process(0.0)
+		var light: Vector4 = paint.get_shader_parameter("lightning")
+		check(Vector3(light.x,light.y,light.z).is_equal_approx(point),"Blitzlicht am Einschlag")
+		check(light.w>previous if tick<2 else light.w<previous,"Ein Lichtimpuls mit Ausklang")
+		check(light.w==0 if tick==6 else light.w>0,"Sechs beleuchtete Blitzbilder")
+		check(weather.tint(true).r<0.2,"Keine weiße Blende über der Nachtstrecke")
+		previous = light.w
+	weather.strike(point)
+	weather.flash_enabled = false
+	game._process(0.0)
+	check(paint.get_shader_parameter("lightning").w==0,"Blitzlicht abschaltbar")
+	weather.flash_enabled = enabled
+
 func crossing(mirror: bool) -> void:
 	check(game.choose(0,mirror),"Kanada laden")
 	windows(mirror)
@@ -90,6 +114,7 @@ func crossing(mirror: bool) -> void:
 	for i in 2:
 		check(fronts[i].distance_to(paint.get_shader_parameter("headlights")[i])>25,"Front folgt Bewegung")
 		check(rear[i].distance_to(paint.get_shader_parameter("rear_lamps")[i])>25,"Heck folgt Bewegung")
+	lightning()
 
 func slopes() -> void:
 	var level := game.level

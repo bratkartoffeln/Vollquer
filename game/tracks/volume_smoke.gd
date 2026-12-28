@@ -110,6 +110,9 @@ func finish() -> void:
 		multimesh.set_instance_custom_data(i,item.tint)
 		multimesh.set_instance_color(i,item.phase)
 	multimesh.visible_instance_count = entries.size()
+	if night and course==0:
+		var lightning = road.get_shader_parameter("lightning")
+		paint.set_shader_parameter("sky_light",lightning.w if lightning is Vector4 else 0.0)
 	var cars := int(road.get_shader_parameter("rear_count")) if night and road.get_shader_parameter("rear_count") else 0
 	paint.set_shader_parameter("car_count",cars)
 	if cars>0:

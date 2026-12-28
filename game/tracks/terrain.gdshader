@@ -19,6 +19,7 @@ varying vec3 linear_uv;
 uniform vec2 elevation = vec2(1.0,0.0);
 uniform vec3 driver;
 uniform bool night = false;
+uniform vec4 lightning = vec4(0.0);
 uniform bool tokyo = false;
 uniform vec4 headlights[8];
 uniform int craft_count = 0;
@@ -253,6 +254,17 @@ void fragment() {
 			// Preserve the painted vehicle detail under moonlight.
 			if (vehicle) {
 				ambient = road*(tokyo ? vec3(0.78,0.82,0.91) : vec3(0.57,0.64,0.76))+vec3(0.012,0.018,0.035);
+			}
+			if (lightning.w>0.0) {
+				// Diffuse sky light reaches the whole course, even outside
+				// the strike area. Preserve the underlying surface colours.
+				vec3 source = lightning.xyz;
+				source.y = source.y*elevation.x+elevation.y+3.0;
+				vec3 ray = world-source;
+				float near_bolt = 1.0-smoothstep(0.0,28.0,length(ray));
+				vec3 sky = road*vec3(1.13,1.22,1.36)+vec3(0.075,0.105,0.155);
+				ambient = mix(ambient,sky,lightning.w);
+				ambient += vec3(0.36,0.47,0.67)*near_bolt*lightning.w*incidence(face,ray);
 			}
 			unlit = ambient;
 			float illumination = 0.0;
