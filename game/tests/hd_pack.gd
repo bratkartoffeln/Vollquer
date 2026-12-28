@@ -1,5 +1,30 @@
 extends "res://tests/native.gd"
 const HD = preload("../tracks/hd.gd")
+const Dashboard = preload("../tracks/dashboard.gd")
+
+func warning_symbols() -> void:
+	# Check the actual raster at H_signs scale. A diagonal arrow can have
+	# the same bounding box as the falling car but has no glass or wheels.
+	var atlas := Dashboard.sheet.get_image()
+	var tiles: Array[Image] = []
+	for i in 16:
+		var origin := Vector2i((i%4)*60,192+(i/4)*60)
+		var tile := atlas.get_region(Rect2i(origin*Dashboard.Letters.DIM,Vector2i.ONE*56*Dashboard.Letters.DIM))
+		tile.resize(56,56,Image.INTERPOLATE_LANCZOS)
+		tiles.append(tile)
+	var cliff := tiles[14]
+	check(cliff.get_pixel(14,39).v<0.2 and cliff.get_pixel(23,39).r>0.6,"Senkrechte Klippenkante")
+	check(cliff.get_pixel(23,24).v<0.2 and cliff.get_pixel(36,38).v<0.2,"Beide Räder über dem Abgrund")
+	check(cliff.get_pixel(34,22).r>0.6 and cliff.get_pixel(38,26).r>0.6,"Getrennte Seitenscheiben")
+	check(tiles[0].get_pixel(37,16).v<0.2 and tiles[0].get_pixel(42,23).v>0.4
+		and tiles[2].get_pixel(42,23).v<0.2,"Leichte Kurve und rechtwinklige Kurve")
+	for i in [0,2,4,6,10]:
+		var different := 0
+		for x in range(9,47):
+			for y in range(9,47):
+				if (tiles[i].get_pixel(x,y).v<0.25)!=(tiles[i+1].get_pixel(55-x,y).v<0.25):
+					different += 1
+		check(different<10,"Gespiegeltes Kurvenpaar "+str(i))
 
 func picture(label: String) -> void:
 	var args := OS.get_cmdline_user_args()
@@ -75,6 +100,7 @@ func run() -> void:
 	game.race.queue_redraw()
 	await picture("grid")
 	check(panel.hd and panel.paint.get_shader_parameter("lettering")==menu.Lettering.atlas,"HD-Instrumente")
+	warning_symbols()
 	game.race.state = Race.PAUSED
 	panel.board.pause_row = 1
 	panel.queue_redraw()
@@ -103,6 +129,9 @@ func run() -> void:
 	panel.warning = 1
 	panel.queue_redraw()
 	await picture("turn")
+	panel.warning = 14
+	panel.queue_redraw()
+	await picture("cliff")
 	panel.board.scores = []
 	game.set_process(true)
 	game.race.state = Race.GRID

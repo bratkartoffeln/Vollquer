@@ -1,0 +1,263 @@
+extends RefCounted
+## Eigen, Canada. Build relief from the original mountains, keeping the
+## banks of the river, jumps and roads connected to their adjoining faces.
+const PATCH := [Vector3.RIGHT,Vector3.UP,Vector3.BACK]
+const MEADOW := [216,218,219,233,244,245]
+const STREAM := [30,31,44,45,46,65,66,67,80,81,82,83,96,97,98,99,112]
+var faces := {}
+var normals := {}
+var layouts := {}
+var banks := []
+var noise := FastNoiseLite.new()
+var mirror := 1.0
+
+# Exclude masonry, rail beds, tunnel arches and the thin sides of fields.
+# Several of those also carry rock textures.
+static func stone(id: int) -> bool:
+	return (id>=76 and id<=79) or id==123 or (id>=140 and id<=143) or (id>=156 and id<=159) \
+		or (id>=172 and id<=175) or (id>=187 and id<=189) or (id>=191 and id<=195) \
+		or (id>=208 and id<=211) or (id>=224 and id<=227) or (id>=240 and id<=242) or id==251
+
+func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: PackedInt32Array, reflected: bool) -> void:
+	mirror = -1.0 if reflected else 1.0
+	noise.seed = 264
+	noise.frequency = 0.125
+	noise.fractal_octaves = 2
+	var edges := {}
+	var stream := {}
+	for i in range(0,solid.size(),3):
+		var cell := Vector2i(uv[solid[i]]*16)
+		var id := cell.x+16*cell.y
+		if id in STREAM:
+			for j in 3:
+				stream[curves._key(v[solid[i+j]],v[solid[i+(j+1)%3]])] = true
+			continue
+		var meadow := id in MEADOW
+		if not meadow and not stone(id):
+			continue
+		var tri := [v[solid[i]],v[solid[i+1]],v[solid[i+2]]]
+		if curves.codes.has(tri):
+			continue
+		var a: Vector3 = tri[0]
+		var b: Vector3 = tri[1]
+		var c: Vector3 = tri[2]
+		var cross := (b-a).cross(c-a)
+		var width := maxf(a.distance_to(b),maxf(b.distance_to(c),c.distance_to(a)))
+		var height := cross.length()/maxf(width,0.01)
+		if height<1.6 or width<5.0 or width>40.0:
+			continue
+		var normal := cross.normalized()
+		faces[i] = (0.075 if meadow else 0.42)*smoothstep(1.6,6.0,height)
+		for j in 3:
+			var p: Vector3 = tri[j]
+			var q: Vector3 = tri[(j+1)%3]
+			normals[p] = normals.get(p,Vector3.ZERO)+normal
+			# River margins may meet the end of a road at a single point.
+			# A shared road vertex stays fixed, even on a curved bank.
+			if curves.pavement.has(p) and curves.pavement.has(q):
+				continue
+			var key: Array = curves._key(p,q)
+			if not edges.has(key):
+				edges[key] = []
+			edges[key].append(normal)
+	for p: Vector3 in normals:
+		normals[p] = normals[p].normalized()
+	# Project the two handles on the tangent planes, with just one cubic
+	# curve for both sides. Do not bend open boundaries or sharp creases.
+	for edge: Array in edges:
+		var pair: Array = edges[edge]
+		if pair.size()!=2 or pair[0].dot(pair[1])<0.08:
+			continue
+		var a: Vector3 = edge[0]
+		var b: Vector3 = edge[1]
+		if curves.anchors.has(a) or curves.anchors.has(b) or curves.pavement.has(a) or curves.pavement.has(b):
+			continue
+		var u: Vector3 = normals[a]
+		var w: Vector3 = normals[b]
+		var reach := minf(3.8,0.32*a.distance_to(b))
+		curves._link(a,b,(-u*u.dot(b-a)).limit_length(reach),(w*w.dot(b-a)).limit_length(reach))
+	_banks(curves,edges,stream)
+
+# Only round shared dry/wet edges, never an internal diagonal of the
+# channel. Heights and the vertical curtain at the lip stay unchanged.
+func _banks(curves, edges: Dictionary, stream: Dictionary) -> void:
+	var along := {}
+	for edge: Array in stream:
+		if not edges.has(edge) or edges[edge].size()!=1 or curves.bends.has(edge):
+			continue
+		for i in 2:
+			if not along.has(edge[i]):
+				along[edge[i]] = []
+			along[edge[i]].append(edge[1-i])
+		banks.append(edge)
+	for edge: Array in banks:
+		var a: Vector3 = edge[0]
+		var b: Vector3 = edge[1]
+		curves._link(a,b,_tangent(along[a],a,b),_tangent(along[b],b,a))
+
+func _tangent(adjacent: Array, a: Vector3, b: Vector3) -> Vector3:
+	if adjacent.size()!=2:
+		return Vector3.ZERO
+	var last: Vector3 = adjacent[0] if adjacent[1]==b else adjacent[1]
+	var enter := (a-last).slide(Vector3.UP).normalized()
+	var leave := (b-a).slide(Vector3.UP)
+	if enter.dot(leave.normalized())<0.05:
+		return Vector3.ZERO
+	return ((enter+leave.normalized()).normalized()*leave.length()-leave).limit_length(2.4)
+
+# Small partially submerged stones follow the actual curved shore.
+# They are decoration, like the grass, and never close the crossing.
+func shore(curves, terrain: MeshInstance3D, paint: ShaderMaterial) -> void:
+	if banks.is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 84
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var inverse := terrain.transform.affine_inverse()
+	var first := 0
+	for edge: Array in banks:
+		var start: Vector3 = edge[0] if mirror>0 or edge[0].x==edge[1].x else edge[1]
+		var end: Vector3 = edge[1] if start==edge[0] else edge[0]
+		var bend = curves.bends.get(edge)
+		var length := start.distance_to(end)
+		var t := rng.randf_range(0.03,0.27)
+		while t<0.98:
+			var radius := rng.randf_range(0.21,0.97)
+			var p := start.lerp(end,t)
+			if bend:
+				var k := floori(t*curves.STEPS)
+				p = bend.at(start,k).lerp(bend.at(start,k+1),t*curves.STEPS-k)
+			_stone(surface,first,inverse,p,radius,rng)
+			first += 17 # two rings of eight vertices and the crown
+			t += (radius+rng.randf_range(0.10,0.55))/length
+			if rng.randf()<0.22:
+				t += rng.randf_range(0.06,0.25)
+	var rocks := MeshInstance3D.new()
+	rocks.name = "Shore"
+	rocks.mesh = surface.commit()
+	rocks.material_override = paint
+	rocks.extra_cull_margin = 28
+	rocks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	terrain.add_child(rocks)
+
+func _stone(mesh: SurfaceTool, first: int, inverse: Transform3D, p: Vector3, radius: float, rng: RandomNumberGenerator) -> void:
+	var size := radius*Vector3(mirror,rng.randf_range(0.27,0.56),rng.randf_range(0.65,1.13))
+	var shift := Vector3(rng.randf_range(-0.3,0.3),0,rng.randf_range(-0.25,0.25))
+	var phase := rng.randf()*TAU
+	var tile := Vector2(rng.randi_range(13,15),8)+Vector2.ONE*0.5
+	for row in 3:
+		for i in (1 if row==2 else 8):
+			var angle := phase+TAU*i/8
+			var out := Vector3(cos(angle),0,sin(angle))
+			var v := out*rng.randf_range(0.86,1.1)-Vector3.UP*0.42
+			if row==1:
+				v = out*rng.randf_range(0.61,0.88)+Vector3.UP*rng.randf_range(0.54,0.82)
+			elif row==2:
+				v = Vector3.UP+shift
+			var n := (v/size).normalized()*0.5+Vector3.ONE*0.5
+			mesh.set_color(Color(n.x,n.y,n.z,0.0))
+			mesh.set_uv((tile+Vector2(v.x,v.z)*0.4)/16.0)
+			mesh.set_uv2(Vector2.ZERO)
+			mesh.add_vertex(inverse*(p+v*size))
+	for i in 8:
+		var a := first+i
+		var b := first+(i+1)%8
+		for k in [a,b,a+8,a+8,b,b+8,a+8,b+8,first+16]:
+			mesh.add_index(k)
+
+# Triangulate in barycentric space once per rim layout. The outer
+# samples are exactly the ones already validated by RoadCurves._limit.
+# A straight side remains a single edge, including at the water's edge.
+func _layout(mask: int, steps: int) -> Array:
+	if layouts.has(mask):
+		return layouts[mask]
+	var weights := PackedVector3Array()
+	for j in 3:
+		var count := steps if mask&(1<<j) else 1
+		for k in count:
+			weights.append(PATCH[j].lerp(PATCH[(j+1)%3],float(k)/count))
+	var rim := weights.size()
+	var rows := steps if mask==7 else 4
+	for u in range(1,rows-1):
+		for v in range(1,rows-u):
+			weights.append(Vector3(rows-u-v,u,v)/rows)
+	var xy := PackedVector2Array()
+	for w in weights:
+		xy.append(Vector2(w.y+w.z*0.5,w.z*sqrt(0.75)))
+	var indices := Geometry2D.triangulate_delaunay(xy)
+	var uv := PackedVector3Array()
+	for j in range(0,indices.size(),3):
+		var a := xy[indices[j]]
+		var b := xy[indices[j+1]]
+		var c := xy[indices[j+2]]
+		if (b-a).cross(c-a)<0.0:
+			var swap := indices[j+1]
+			indices[j+1] = indices[j+2]
+			indices[j+2] = swap
+	for index in indices:
+		uv.append(weights[index])
+	layouts[mask] = [weights,rim,indices,uv]
+	return layouts[mask]
+
+# Pack the smooth world normal independently of the original UV seams.
+# Alpha marks stone (0), grass (0.5) and untouched scenery (1).
+func shading(v: PackedVector3Array, uv: PackedVector2Array, solid: PackedInt32Array) -> PackedColorArray:
+	var colors := PackedColorArray()
+	colors.resize(v.size())
+	colors.fill(Color.WHITE)
+	for i: int in faces:
+		var cell := Vector2i(uv[solid[i]]*16)
+		var kind := 0.5 if cell.x+16*cell.y in MEADOW else 0.0
+		for j in 3:
+			var k := solid[i+j]
+			var n: Vector3 = normals[v[k]]*(0.5*mirror)+Vector3.ONE*0.5
+			colors[k] = Color(n.x,n.y,n.z,kind)
+	return colors
+
+func refine(curves, v: PackedVector3Array, solid: PackedInt32Array) -> void:
+	for i: int in faces:
+		var tri := [v[solid[i]],v[solid[i+1]],v[solid[i+2]]]
+		var points := PackedVector3Array()
+		var bows := PackedVector3Array([Vector3.ZERO,Vector3.ZERO,Vector3.ZERO])
+		var mask := 0
+		for j in 3:
+			var a: Vector3 = tri[j]
+			var b: Vector3 = tri[(j+1)%3]
+			var bend = curves.bends.get(curves._key(a,b))
+			if not bend:
+				points.append(a)
+				continue
+			mask |= 1<<j
+			for k in curves.STEPS:
+				points.append(bend.at(a,k))
+			bows[j] = bend.at(a,curves.STEPS>>1)-(a+b)*0.5
+		var layout := _layout(mask,curves.STEPS)
+		var weights: PackedVector3Array = layout[0]
+		var indices: PackedInt32Array = layout[2]
+		var normal: Vector3 = (tri[1]-tri[0]).cross(tri[2]-tri[0])
+		# Extend the three bows into the face. Shallow undulations follow
+		# the same strata in world space even across separate atlas tiles.
+		var axis := normal.normalized()*mirror*float(faces[i])
+		for j in range(layout[1],weights.size()):
+			var w := weights[j]
+			var p: Vector3 = tri[0]*w.x+tri[1]*w.y+tri[2]*w.z
+			p += 4.0*(bows[0]*w.x*w.y+bows[1]*w.y*w.z+bows[2]*w.z*w.x)
+			points.append(p+axis*noise.get_noise_3d(mirror*p.x,p.y*2.35,p.z))
+		# At a very steep cliff the new triangles can face back over
+		# the track. Preserve the existing safe triangulation in that case.
+		var patch := PackedVector3Array()
+		for j in range(0,indices.size(),3):
+			var a := points[indices[j]]
+			var b := points[indices[j+1]]
+			var c := points[indices[j+2]]
+			var n := (b-a).cross(c-a)
+			if normal.dot(n)<0.001*normal.length_squared() or (absf(normal.y)>0.05 and normal.y*n.y<=0.0):
+				patch.clear()
+				break
+			patch.append(a)
+			patch.append(b)
+			patch.append(c)
+		if not patch.is_empty():
+			curves.patches[i] = patch
+			curves.uv_weights[i] = layout[3]

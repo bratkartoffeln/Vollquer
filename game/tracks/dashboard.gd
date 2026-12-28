@@ -68,19 +68,23 @@ static func build() -> ImageTexture:
 	<path d="M170 145H192V167" fill="none" stroke="#181319" stroke-width="9" stroke-linecap="round"/>
 	<circle cx="222" cy="138" r="10" stroke="#1b0906" stroke-width="2" fill="url(#red)"/><ellipse cx="219" cy="133" rx="3.5" ry="2" fill="white"/><path d="M222 146Q228 145 229 140" stroke="#ffa66b" fill="none"/>
 	"""
-	# Order follows the 4 x 4 road-sign sheet, including the mirrored variants.
-	var symbols := [
-		"M13 42Q13 19 29 19V10L46 24L29 37V28Q22 28 22 42Z",
-		"M12 42V30Q12 17 26 17H30V9L46 22L30 35V27H25Q22 27 22 32V42Z",
-		"M13 43V26Q13 17 22 17H28L36 24L42 18V34H26L31 29L25 24H21V43Z",
-		"M11 40V24Q11 12 23 12H34Q44 12 44 24V32H50L39 45L28 32H34V25Q34 22 30 22H24Q21 22 21 25V40Z",
-		"M12 46V23L17 19L34 31V21H29L38 11L48 21H42V39L37 42L20 30V46Z",
-		"M22 44V33L11 21L6 26L7 9L25 10L19 15L28 25L37 15L32 10L50 9L50 26L45 21L33 33V44Z",
-		"M8 44V33H16Q27 14 38 33H48V44Z",
-		"M22 10H34L31 31H25ZM28 35A5 5 0 1 1 27.9 35Z",
-		"M10 44V29L21 20V28L16 32V38H40V32L35 28V20L46 29V44Z",
-		"M10 45V33L17 27V45ZM43 43L24 25L19 30V15H35L30 20L47 36Z"]
-	var codes := [0,0,1,1,2,2,3,3,8,5,4,4,7,6,9,-1]
+	svg += _signs()
+	return Letters.raster(svg,256,432)
+
+# H_signs uses the arrowhead angle to distinguish a bend, corner, sharp
+# turn and hairpin. Each left-hand tile mirrors the preceding right turn.
+static func _signs() -> String:
+	var symbols := {
+		0: "M19 44Q19 27 28 20L23 15H39V31L34 26Q27 31 27 44Z",
+		2: "M14 44V39Q14 19 34 19H35V12L46 23L35 34V27H34Q22 27 22 39V44Z",
+		4: "M13 42V25C13 13 24 9 32 17L36 21L42 15V32H25L30.5 26.5L26 22Q21 18 21 25V42Z",
+		6: "M10 41V30C10 5 42 5 42 30V31H48L38 42L28 31H34V30C34 15 18 15 18 30V41Z",
+		8: "M10 42V30Q10 26 14 24L22 19L25 24L16 30V36H40V30L31 24L34 19L42 24Q46 26 46 30V42Z",
+		9: "M23 44Q23 31 16 26L11 31V15H27L22 20Q26 24 28 29Q30 24 34 20L29 15H45V31L40 26Q33 31 33 44Z",
+		10: "M12 44V26Q12 18 20 21L31 30V22H25L35 11L46 22H39V34Q39 42 32 39L20 30V44Z",
+		12: "M22 17Q22 11 28 11T34 17Q33 34 28 34T22 17ZM28 37A4.5 4.5 0 1 1 27.9 37Z",
+		13: "M11 44V32H17C20 19 36 19 39 32H45V44Z"}
+	var svg := ""
 	for i in 16:
 		var color := "#14943b" if i in [0,1,9] else ("#ffcf00" if i in [2,3,4,5,13] else "#e6260e")
 		svg += '<g transform="translate(%d %d)">' % [(i%4)*60,192+(i/4)*60]
@@ -88,11 +92,24 @@ static func build() -> ImageTexture:
 		svg += '<path d="M6 22Q5 6 18 6H38" stroke="#fff9cd" stroke-width="3" fill="none"/>'
 		svg += '<path d="M5 34V40Q5 51 18 51H39Q51 51 51 38V16" stroke="#230704" stroke-opacity=".44" stroke-width="5" fill="none"/>'
 		svg += '<path d="M5 30V17Q5 5 17 5H39Q49 5 50 14Q21 14 5 30Z" fill="url(#shine)"/>'
-		if codes[i]>=0:
-			var flip := "translate(56 0) scale(-1 1)" if i in [1,3,5,7,11] else ""
-			svg += '<path transform="%s" d="%s" fill="#100c0b"/>' % [flip,symbols[codes[i]]]
+		if i==14:
+			# The original shows a car dropping nose first past a vertical
+			# ledge. Keep the two wheels and cut the windows out of the roof.
+			svg += """
+			<g fill="#100c0b">
+			<path d="M9 30H22V34L20 36V45H9Z"/>
+			<g transform="translate(31 30) rotate(45)">
+			<path fill-rule="evenodd" d="M-15 0V-5L-11-6L-7-11Q-6-12-4-12H3Q5-12 6-11L10-6L14-5Q16-5 16-2V0Z
+				M-8-6L-5-10H-1V-6ZM1-10H4L7-6H1Z"/>
+			<circle cx="-9.5" cy="0.5" r="3.6"/><circle cx="10" cy="0.5" r="3.6"/>
+			</g></g>
+			"""
+		elif i!=15: # WRONG WAY is lettered separately by the panel.
+			var mirror := not symbols.has(i)
+			var flip := "translate(56 0) scale(-1 1)" if mirror else ""
+			svg += '<path transform="%s" d="%s" fill="#100c0b"/>' % [flip,symbols[i-int(mirror)]]
 		svg += '</g>'
-	return Letters.raster(svg,256,432)
+	return svg
 
 static func sprite(panel: CanvasItem, at: Vector2, src: Rect2, scale: float) -> void:
 	panel.draw_texture_rect_region(sheet,Rect2(at,src.size*scale),Rect2(src.position*Letters.DIM,src.size*Letters.DIM),Color.RED)

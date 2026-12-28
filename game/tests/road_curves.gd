@@ -2,6 +2,34 @@ extends "res://tests/course.gd"
 const Drive = preload("../tracks/drive.gd")
 const Level = preload("../tracks/level.gd")
 const Grid = preload("../tracks/surface_grid.gd")
+const Curves = preload("../tracks/road_curves.gd")
+
+func _relief_layouts() -> void:
+	var relief := Curves.Relief.new()
+	for mask in 8:
+		var layout := relief._layout(mask,Curves.STEPS)
+		var rim: int = layout[1]
+		var indices: PackedInt32Array = layout[2]
+		var weights: PackedVector3Array = layout[3]
+		var edges := {}
+		var area := 0.0
+		for i in range(0,indices.size(),3):
+			var cross := (weights[i+1]-weights[i]).cross(weights[i+2]-weights[i])
+			check(cross.x>0.0001,"Orientierung im Hang "+str(mask))
+			area += cross.x
+			for j in 3:
+				var a := indices[i+j]
+				var b := indices[i+(j+1)%3]
+				var key := Vector2i(mini(a,b),maxi(a,b))
+				edges[key] = edges.get(key,0)+1
+		check(is_equal_approx(area,1.0),"Vollständige Hangfläche "+str(mask))
+		for j in rim:
+			var k := (j+1)%rim
+			var key := Vector2i(mini(j,k),maxi(j,k))
+			check(edges.get(key,0)==1,"Gemeinsame Hangkante "+str(mask))
+			edges.erase(key)
+		for count in edges.values():
+			check(count==2,"Geschlossene Innenkante "+str(mask))
 
 func _collision(level: Level, label: String) -> void:
 	var faces := PackedVector3Array()
@@ -32,6 +60,19 @@ func _collision(level: Level, label: String) -> void:
 		if actor.kind in [150,152,153,154]:
 			check(actor.grid==level.surface_grid,label+" bewegliche Hindernisse")
 
+func _panel_tags(level: Level) -> Dictionary:
+	var terrain := level.get_node("Terrain") as MeshInstance3D
+	var arrays := terrain.mesh.surface_get_arrays(0)
+	var sides: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var planes: PackedFloat32Array = arrays[Mesh.ARRAY_CUSTOM0]
+	var tags := {}
+	# Subdivision appends vertices. Compare the original sign planes and
+	# opaque black masks even on faces also listed as contact triangles.
+	for i in level.layers.faces*3:
+		if sides[i].is_normalized() or sides[i]==Level.Layers.SOLID_BLACK:
+			tags[i] = Vector3(sides[i].x,sides[i].y,planes[i])
+	return tags
+
 func _rendered(level: Level, label: String) -> void:
 	var terrain := level.get_node("Terrain") as MeshInstance3D
 	var arrays := terrain.mesh.surface_get_arrays(0)
@@ -54,6 +95,7 @@ func _rendered(level: Level, label: String) -> void:
 	check(matched>level.sectors.size()*0.8,label+" Straßenmaterial und Geometrie")
 
 func run() -> void:
+	_relief_layouts()
 	var original := {}
 	for mode: String in ["classic","eigen"]:
 		var cfg := ConfigFile.new()
@@ -73,14 +115,15 @@ func run() -> void:
 				var level := game.level
 				var eigen := mode=="eigen"
 				check(level.rounded_roads==eigen,label+" Variante")
-				for path in ["CanadaForest","Terrain/CanadianDetails","Terrain/RiverAndBridges"]:
+				for path in ["CanadaForest","Terrain/CanadianDetails","Terrain/RiverAndBridges","Terrain/Shore"]:
 					check(level.has_node(path)==(eigen and i==0),label+" "+path)
 				var id := 2*i+int(mirror)
 				var g := level.surface_grid
 				if not eigen:
-					original[id] = [level.road.size(),level.start_center(),level.lips,level.landings,g,g.strips.duplicate()]
+					original[id] = [level.road.size(),level.start_center(),level.lips,level.landings,g,g.strips.duplicate(),_panel_tags(level)]
 					continue
 				var base: Array = original[id]
+				check(not base[6].is_empty() and _panel_tags(level)==base[6],label+" Schildseiten und Schwarzmasken")
 				check(level.road.size()>base[0]*2,label+" zusätzliche Kurvensegmente")
 				check(level.start_center()==base[1] and level.lips==base[2] and level.landings==base[3],label+" Start und Sprünge")
 				check(g!=base[4] and base[4].strips==base[5] and g.strips.size()>base[5].size(),label+" eigenes Kontaktraster")
