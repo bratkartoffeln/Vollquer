@@ -51,8 +51,18 @@ static func _cloth(first: int, id: int, points: PackedVector3Array, coords: Pack
 	var b := points[first+1]
 	var c := points[first+2]
 	var normal := (b-a).cross(c-a).slide(Vector3.UP).normalized()
-	if normal.x<0 or (normal.x==0 and normal.z<0):
-		normal = -normal
+	# Opposite sides use different diagonals. Subdivide only one sheet
+	# so folds cannot reveal a second, independently moving surface.
+	var reversed_face := normal.x<0 or (normal.x==0 and normal.z<0)
+	if id==168:
+		# The mast pennants have one upside-down print. Keep the upright
+		# one, with the transparent tip pointing away from the pole.
+		if (b.y-a.y)*(coords[first+1].y-coords[first].y)+(c.y-a.y)*(coords[first+2].y-coords[first].y)>0:
+			return
+		if reversed_face:
+			normal = -normal
+	elif reversed_face:
+		return
 	var start := points.size()
 	var freedom := Vector3.ZERO
 	for corner in 3:
@@ -74,7 +84,8 @@ static func _cloth(first: int, id: int, points: PackedVector3Array, coords: Pack
 				free *= along if id==185 else 1.0-along
 			points.append(point)
 			coords.append(uv)
-			sides.append(sides[first])
+			# The shared sheet must not inherit one-sided sign culling.
+			sides.append(Vector2.ZERO)
 			weights.append(Color(free,normal.x*0.5+0.5,normal.z*0.5+0.5,0.5))
 			var k := start+col
 			if col<length-1:

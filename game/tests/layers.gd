@@ -293,6 +293,8 @@ func boards(index: int, mirror: bool) -> void:
 	var scale := Vector2(drive.level.layers.masks.get_size())/64
 	var count := 0
 	var marked := {}
+	var planes: PackedFloat32Array = arrays[Mesh.ARRAY_CUSTOM0]
+	var faces := {}
 	for j in range(0,sides.size(),3):
 		if sides[j]==Level.Layers.SOLID_BLACK:
 			var tile := Vector2i((texture_uv[j]+texture_uv[j+1]+texture_uv[j+2])*scale/3)
@@ -302,6 +304,12 @@ func boards(index: int, mirror: bool) -> void:
 			for k in 3:
 				if sides[j+k]!=Vector2.ZERO:
 					count += 1
+					var face := Vector3(sides[j+k].x,sides[j+k].y,planes[j+k])
+					faces[face] = faces.get(face,0)+1
+	for face: Vector3 in faces:
+		check(faces[face]%6==0 and faces.get(-face,0)==faces[face],
+				"Gemeinsame Ebene für beide Schildseiten "+Level.FILES[index])
+	check(count==12*[9,9,20,1,8,16,61][index],"Alle Schildpaare "+Level.FILES[index])
 	var expected := {}
 	if index==5:
 		expected = {Vector2i(2,14):16,Vector2i(2,12):12}
@@ -311,7 +319,13 @@ func boards(index: int, mirror: bool) -> void:
 	var seams: int = model.get_meta("seams",0)
 	print(Level.FILES[index]," | Spiegel ",mirror," | Tafeln ",count/12," | Nähte ",seams)
 	var land: int = [236,166,275,152,146,130,216][index]
-	check(sides.size()==3*(drive.level.layers.faces+seams),"Anzahl Geländeflächen")
+	var terrain_end := 3*(drive.level.layers.faces+seams)
+	# Eigen appends the subdivided cloth after the ocean triangles.
+	var extra := 0
+	if index==2 and drive.level.paint.get_shader_parameter("island_wind")==true:
+		const STEPS := preload("../tracks/island_wind.gd").STEPS
+		extra = 14*(STEPS+1)*(STEPS+2)
+	check(sides.size()==terrain_end+extra,"Anzahl Gelände- und Fahnenpunkte")
 	if index==2:
 		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		# The roof apex and cliff corners need a closed fan, including the join
@@ -341,7 +355,7 @@ func boards(index: int, mirror: bool) -> void:
 		check(seams-land>=1000 and seams-land<=2500,"Begrenzte Erweiterung der Wasserfläche")
 		var probes := [Vector2(287.744,17.028),Vector2(152.62,44.678)]
 		var hits := [0,0]
-		for j in range(first,points.size(),3):
+		for j in range(first,terrain_end,3):
 			var area := (points[j+1]-points[j]).cross(points[j+2]-points[j])
 			check(absf(area.y)>=0.00002,"Wasserfläche mit Inhalt")
 			for probe in probes.size():
@@ -397,10 +411,19 @@ func boards(index: int, mirror: bool) -> void:
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
+	var eigen := args.has("--eigen")
+	args.erase("--eigen")
 	if args.size():
 		folder = args[0]
 	drive = Drive.new()
+	if eigen:
+		var cfg := ConfigFile.new()
+		cfg.set_value("start","variant","eigen")
+		cfg.save("user://layers-test-start.cfg")
+		drive.race.save_path = "user://layers-test.cfg"
 	root.add_child(drive)
+	if eigen:
+		check(drive.variants.active=="eigen","Eigen aktiv")
 	drive.set_physics_process(false)
 	drive.set_process(false)
 	drive.hud.hide()

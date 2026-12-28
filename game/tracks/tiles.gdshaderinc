@@ -1,3 +1,12 @@
+// All triangles on either side use the same camera test. For a
+// parallel projection only the view direction matters.
+float sign_side(vec2 axis, float plane, vec3 eye, vec3 back, bool ortho) {
+	if (dot(axis,axis)<0.5 || axis.x>1.5) { return 1.0; }
+	float facing = ortho ? dot(axis,back.xz) : dot(axis,eye.xz)-plane;
+	if (facing==0.0) { return axis.x!=0.0 ? axis.x : axis.y; }
+	return facing;
+}
+
 // Section 250 stores a rotation of 64-pixel tiles, including repeated frames.
 uniform sampler2D tiles : filter_nearest, repeat_disable;
 uniform int frame = -1;
