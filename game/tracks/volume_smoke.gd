@@ -1,15 +1,15 @@
 extends MultiMeshInstance3D
 ## Eigen. Each instance bounds an ellipsoid of moving density. The
 ## renderer is read-only with respect to the original 36 Hz simulation.
-enum { TYRE, DUST, SNOW, MIST, STEAM, SOOT, ASH, FUNNEL }
+enum { TYRE, DUST, SNOW, MIST, STEAM, SOOT, ASH, FUNNEL, SPRAY }
 const DAY := [
 	Color("b7bec4"),Color("c4a682"),Color("edf6ff"),Color("c1d5d9"),
-	Color("e1e9ed"),Color("39383c"),Color("69635f"),Color("a58865")]
+	Color("e1e9ed"),Color("39383c"),Color("69635f"),Color("a58865"),Color("def6fc")]
 const NIGHT := [
 	Color("545f75"),Color("68594e"),Color("8095b3"),Color("566b81"),
-	Color("768ba6"),Color("191d28"),Color("363441"),Color("534638")]
-const OPACITY := [0.34,0.31,0.36,0.31,0.37,0.53,0.42,0.39]
-const FLATNESS := [0.76,0.65,0.82,0.64,1.22,1.12,1.03,0.72]
+	Color("768ba6"),Color("191d28"),Color("363441"),Color("534638"),Color("7e9fbd")]
+const OPACITY := [0.34,0.31,0.36,0.31,0.37,0.53,0.42,0.39,0.72]
+const FLATNESS := [0.76,0.65,0.82,0.64,1.22,1.12,1.03,0.72,0.75]
 const LIMIT := 1536
 static var noise: ImageTexture3D
 var paint := ShaderMaterial.new()

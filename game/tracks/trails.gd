@@ -2,6 +2,8 @@ extends MeshInstance3D
 ## Bounded world-space effects, independent of engine sounds and HUD visibility.
 const Volume = preload("volume_smoke.gd")
 var volume: Volume
+const HoverWake = preload("hover_wake.gd")
+var wake: HoverWake
 const Level = preload("level.gd")
 const MASK_SIZE := Vector2(256,896)
 var masks: Texture2D
@@ -284,11 +286,14 @@ func lights(shell: Node3D, active: bool, charge: float) -> void:
 	if active and composite and not lamps.has(lamp):
 		lamps.append(lamp)
 
-func configure_volume(index: int, night: bool, material: ShaderMaterial) -> void:
+func configure_volume(level: Level, night: bool) -> void:
 	if not volume:
 		volume = Volume.new()
 		add_child(volume)
-	volume.setup(index,night,material)
+	volume.setup(level.course_index,night,level.paint)
+	wake = HoverWake.new(level,night) if level.course_index==2 and level.shade else null
+	if wake:
+		level.add_child(wake)
 	cone_glow = null
 	if night and cone_map and not cones.is_empty():
 		cone_glow = ShaderMaterial.new()
@@ -574,6 +579,8 @@ func _process(_dt: float) -> void:
 	batch.clear_surfaces()
 	if volume:
 		gather_volumes(camera)
+	if wake:
+		wake.spray(batch,rubber,camera,terrain)
 	if composite:
 		composite.begin(camera)
 		_atmosphere()
@@ -934,6 +941,8 @@ func gather_volumes(camera: Camera3D) -> void:
 	_vehicle_volumes(self)
 	if is_instance_valid(other):
 		_vehicle_volumes(other)
+	if wake and show_smoke:
+		wake.mist(volume,terrain)
 	volume.finish()
 
 func _vehicle_volumes(source) -> void:

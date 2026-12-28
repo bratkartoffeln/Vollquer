@@ -300,7 +300,7 @@ func choose(i: int, mirror := false) -> bool:
 		if eigen:
 			preload("traffic_detail.gd").actor(actor,i,level.paint)
 	if rear_lights:
-		trails.configure_volume(i,rear_lights.night,level.paint)
+		trails.configure_volume(level,rear_lights.night)
 	trails.bind_palette(level.shade,level.layers.remap if level.layers else null)
 	trails.fragment_colors = level.layers.colors if level.layers else null
 	hud.panel.bind(i,level.shade)
@@ -1802,6 +1802,8 @@ func _process(dt: float) -> void:
 		if returning and returning.avalanche:
 			fx.explosions = car.systems.explosions
 		fx.update(car,dt,returning!=null and returning.water,not returning and jump<0 and not flipping and not snow)
+	if trails.wake:
+		trails.wake.project(level.clock,camera.terrain,overview or inspect_car)
 	hud.hazard = ""
 	if weather.mist.obscured(car.position):
 		hud.hazard = "Nebel   ·   Sicht eingeschränkt"
