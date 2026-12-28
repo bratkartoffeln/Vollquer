@@ -3,17 +3,34 @@ extends RefCounted
 const Letters = preload("../classic/lettering.gd")
 static var sheet: ImageTexture
 static var awards: ImageTexture
+static var pending: Array[Image] = []
+static var task := -1
+
+# Render the two independent SVG sheets alongside the first course build.
+# Only CPU images cross the worker boundary. Upload on the render thread.
+static func prepare() -> void:
+	if sheet or task>=0:
+		return
+	pending.resize(2)
+	task = WorkerThreadPool.add_group_task(_raster,2)
+
+static func _raster(i: int) -> void:
+	pending[i] = build() if i==0 else build_awards()
 
 static func bind(paint: ShaderMaterial) -> void:
+	if not sheet:
+		prepare()
+		WorkerThreadPool.wait_for_group_task_completion(task)
+		task = -1
+		sheet = ImageTexture.create_from_image(pending[0])
+		awards = ImageTexture.create_from_image(pending[1])
+		pending.clear()
 	if not paint:
 		return
-	if not sheet:
-		sheet = build()
-		awards = build_awards()
 	paint.set_shader_parameter("awards",awards)
 	paint.set_shader_parameter("dashboard",sheet)
 
-static func build() -> ImageTexture:
+static func build() -> Image:
 	var svg := """
 	<defs>
 	<linearGradient id="chrome" x2="0.35" y2="1">
@@ -69,7 +86,7 @@ static func build() -> ImageTexture:
 	<circle cx="222" cy="138" r="10" stroke="#1b0906" stroke-width="2" fill="url(#red)"/><ellipse cx="219" cy="133" rx="3.5" ry="2" fill="white"/><path d="M222 146Q228 145 229 140" stroke="#ffa66b" fill="none"/>
 	"""
 	svg += _signs()
-	return Letters.raster(svg,256,432)
+	return Letters.raster_image(svg,256,432)
 
 # H_signs uses the arrowhead angle to distinguish a bend, corner, sharp
 # turn and hairpin. Each left-hand tile mirrors the preceding right turn.
@@ -136,7 +153,7 @@ static func controls(panel, origin: Vector2, scale: float) -> void:
 static func badge_origin(id: int) -> Vector2i:
 	return Vector2i((id%6)*42,184+(id/6)*36)
 
-static func build_awards() -> ImageTexture:
+static func build_awards() -> Image:
 	var svg := ""
 	for i in 3:
 		var color: String = ["ffc418","ceddea","dd834d"][i]
@@ -166,7 +183,7 @@ static func build_awards() -> ImageTexture:
 		svg += '<g transform="translate(%d %d)" stroke="#120f13">' % [origin.x,origin.y]
 		svg += '<ellipse cx="20" cy="17" rx="19" ry="16" fill="white"/><ellipse cx="20" cy="17" rx="17" ry="14" fill="#%s"/>' % color
 		svg += '<g transform="translate(6 9)">'+(preload("../classic/menu_art.gd").EMBLEMS[id] if id<11 else '<path fill="white" d="M4 16V10Q4 -2 14 0Q24 0 24 10V16L19 13L14 16L9 13Z"/><path d="M10 6V9M18 6V9"/>')+'</g></g>'
-	return Letters.raster(svg,256,256)
+	return Letters.raster_image(svg,256,256)
 
 static func prize(canvas: CanvasItem, dest: Rect2, place: int, cup: bool) -> void:
 	var src := Rect2((place-1)*80,0 if cup else 102,80,100 if cup else 80)

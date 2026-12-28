@@ -155,11 +155,10 @@ func update_resolution() -> void:
 		options.dirty = true
 		record_view = -1
 		course_view = -1
-		for title: String in images:
-			if title=="course_maps":
-				continue
-			var source := load("res://assets/menu/"+title+".png") as Texture2D
-			images[title] = preload("../tracks/hd.gd").fetch("menu/"+title,source) if hd else source
+		# HD draws the course list, scores and showroom controls from vector
+		# art. Keep the original sheets for switching back to low resolution.
+		var source := load("res://assets/menu/front.png") as Texture2D
+		images.front = preload("../tracks/hd.gd").fetch("menu/front",source) if hd else source
 		queue_redraw()
 	var canvas := get_viewport() as SubViewport
 	if canvas.size!=target:

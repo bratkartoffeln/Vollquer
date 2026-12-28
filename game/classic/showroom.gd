@@ -53,7 +53,7 @@ void fragment() {
 }
 """
 	var skin := load("res://assets/menu/Menucar.png")
-	if fleet and fleet.lighting:
+	if fleet and fleet.car_atlas:
 		race_skin = fleet.car_atlas
 		msaa_3d = Viewport.MSAA_4X
 		skin = race_skin

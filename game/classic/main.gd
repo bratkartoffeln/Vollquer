@@ -8,8 +8,7 @@ const Menu = preload("menu.gd")
 @onready var front: Menu = $Interface/MenuCanvas/Menu
 
 func _ready() -> void:
-	super()
-	if not fleet.rules or not imported or not level:
+	if not _setup_driver() or not fleet.rules or not imported or Level.first()<0:
 		front.hide()
 		hud.info = "Bitte das konvertierte Projekt öffnen"
 		return
@@ -46,37 +45,31 @@ func enter_menu() -> void:
 	race.state = Competition.MENU
 	race.hide()
 	hud.hide()
+	# The menu film covers the window. Only the showroom viewport needs
+	# a 3D car, and it has its own camera and world.
+	_release_course()
 	front.show()
-	preview()
-
-func preview() -> void:
-	inspect_car = false
-	if not choose(race.cup_track(0) if race.mode==Competition.CUP else race.track):
-		return
-	spawn(3+Fleet.ORDER[race.slot])
-	_inspect()
-	orbit = -0.75
-	if fx:
-		fx.muted = true
 
 func go(free: bool) -> void:
 	front.hide()
 	hud.show()
 	race.show()
-	camera.h_offset = 0
 	inspect_car = false
 	race.reset_series()
 	if free:
 		race.state = Competition.FREE
 		race.field = null
-		choose(race.track)
-		spawn(3+Fleet.ORDER[race.slot])
+		if not choose(race.track,false,3+Fleet.ORDER[race.slot]):
+			enter_menu()
+			return
 		weather.enabled = race.obstacles
 		for actor in level.actors:
 			if actor.kind in [300,302,303,304,305,357]:
 				actor.visible = weather.enabled
 	else:
 		race.start()
+		if race.state==Competition.MENU:
+			enter_menu()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not fleet.rules or event.is_echo():
@@ -118,11 +111,3 @@ func _process(dt: float) -> void:
 		front.page = Menu.HOME
 		front.row = 0
 		enter_menu()
-	if front.visible and car:
-		var size: Vector3 = car.shell.mesh.get_aabb().size
-		var distance := maxf(10.3,1.96*size.z+size.y*0.7)
-		var target := car.position+Vector3.UP*0.54
-		camera.position = target+Vector3(0,0.50,-1).rotated(Vector3.UP,car.rotation.y+orbit)*distance
-		camera.look_at(target)
-		camera.h_offset = -distance*0.405
-		camera.fov = 43
