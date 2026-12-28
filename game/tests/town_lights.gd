@@ -91,18 +91,29 @@ func inspect_island(game: Drive) -> void:
 	island.project(view,3.0)
 	check(paint.get_shader_parameter("craft_count")==3 and not island.pairs[0].visible,"Verdecktes Hovercraft")
 
-func inspect_gold(game: Drive) -> void:
-	var lift := game.town_lights.lift
+func inspect_gold(game: Drive, night: bool) -> Array:
+	var lift := game.gold_lift
 	var paint := game.level.paint
 	var mirror := game.level.reflected
-	var previous := PackedVector3Array()
+	var journey := []
 	var view := Transform3D(Basis.from_scale(Vector3(1,2,1)),Vector3.UP*7)
 	for time in [0.0,9.0,18.0,27.0,36.0]:
+		game.level.clock = time
 		lift.train.move(time,0)
 		lift.train.reset_physics_interpolation()
-		var lights := lift.project(paint,view,time)
+		game._process(0.01)
 		var targets: PackedVector4Array = paint.get_shader_parameter("ore_targets")
-		check(lights.size()==7,"Vier Hängebehälter und drei Loren")
+		check(targets.size()==4,"Vier Hängebehälter")
+		var lights := PackedVector3Array()
+		if night:
+			lights = lift.project(paint,view)
+			check(lights.size()==7,"Vier Hängebehälter und drei Loren")
+			check(lights[5].distance_to(view*lift.train.position)<2,"Licht folgt der Lore")
+		# OpenGL supplies zeroes for unset uniforms, headless returns null.
+		var lamps: Variant = paint.get_shader_parameter("ore_lights")
+		if lamps!=null:
+			for lamp: Vector4 in lamps:
+				check(lamp.w==float(night),"Goldlicht nur bei Nacht")
 		var last := -1.0
 		for i in 4:
 			var p := Vector3(targets[i].x,targets[i].y,targets[i].z)
@@ -110,12 +121,15 @@ func inspect_gold(game: Drive) -> void:
 			var d := lift.cable.get_closest_offset(p)
 			check(d>last,"Reihenfolge am Seil")
 			last = d
-			check(lights[i].distance_to(view*p)<2,"Licht unter dem Haken")
-			if not previous.is_empty():
-				var dx := (lights[i].x-previous[i].x)*(-1 if mirror else 1)
+			if night:
+				check(lights[i].distance_to(view*p)<2,"Licht unter dem Haken")
+			if not journey.is_empty():
+				var dx: float = (p.x-journey.back()[i].x)*(-1 if mirror else 1)
 				check(dx>20 if time<=18 else dx< -20,"Gemeinsame Pendelrichtung")
-		check(lights[5].distance_to(view*lift.train.position)<2,"Licht folgt der Lore")
-		previous = lights
+		# The lift reuses its shader buffer. Keep independent frame snapshots.
+		journey.append(targets.duplicate())
+	check(journey.front()==journey.back(),"Rückkehr zur Startposition")
+	return journey
 
 func inspect_lava(game: Drive) -> void:
 	var lights := game.town_lights
@@ -216,7 +230,6 @@ func inspect(game: Drive, index: int) -> void:
 		check(not lights.island,"Inselbeleuchtung nur in der Karibik")
 	if index!=1:
 		return
-	inspect_gold(game)
 	print("USA ",lights.lanterns.size()," ",lights.signals.size()," ",lights.mines.size()," ",lights.trucks.size())
 	check(lights.lanterns.size()==12 and lights.signals.size()==12,"Laternen und Ampeln")
 	check(lights.mines.size()==1,"Warnlicht")
@@ -241,11 +254,21 @@ func run() -> void:
 		root.add_child(game)
 		game.set_physics_process(false)
 		game.set_process(false)
+		var night_journeys := {}
 		for index in [1,2,3,5,6]:
 			for night in [true,false]:
 				game.race.config.set_value("night",str(index),night)
 				for mirror in [false,true]:
 					check(game.choose(index,mirror),"Karte laden")
+					var moving: bool = mode=="eigen" and index==1
+					check((game.gold_lift!=null)==moving,"Seilbahn nur in Eigen auf Gold Rush")
+					check((game.level.paint.get_shader_parameter("gold_rush")==true)==moving,"Seilbahn im Gelände")
+					if moving:
+						var journey := inspect_gold(game,night)
+						if night:
+							night_journeys[mirror] = journey
+						else:
+							check(journey==night_journeys[mirror],"Gleiche Korbpositionen und Winkel bei Tag und Nacht")
 					var volcanic: bool = mode=="eigen" and night and index==5
 					check((game.level.paint.get_shader_parameter("volcano")==true)==volcanic,"Vulkanglühen nur nachts in Eigen auf Cape Thor")
 					if index==3:

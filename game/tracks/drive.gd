@@ -17,6 +17,8 @@ const AustriaLights = preload("austria_lights.gd")
 var austria_lights: AustriaLights
 const TownLights = preload("town_lights.gd")
 var town_lights: TownLights
+const GoldLift = preload("gold_lift.gd")
+var gold_lift: GoldLift
 const AlpineFog = preload("alpine_fog.gd")
 var alpine_fog: AlpineFog
 var variants := preload("../classic/variants.gd").new()
@@ -319,6 +321,7 @@ func choose(i: int, mirror := false) -> bool:
 	canada_lights = null
 	austria_lights = null
 	town_lights = null
+	gold_lift = GoldLift.new(level) if eigen and Level.FILES[i]=="usa" else null
 	if rear_lights and rear_lights.night and Level.FILES[i]=="canada":
 		canada_lights = CanadaLights.new()
 		level.add_child(canada_lights)
@@ -330,7 +333,7 @@ func choose(i: int, mirror := false) -> bool:
 	elif rear_lights and rear_lights.night:
 		town_lights = TownLights.new()
 		level.add_child(town_lights)
-		town_lights.setup(level,i)
+		town_lights.setup(level,i,gold_lift)
 	# A solo race advances the atmosphere once. Split-screen uses two
 	# synchronized copies and must not consume the same draws twice.
 	if seat==0:
@@ -1733,6 +1736,8 @@ func _process(dt: float) -> void:
 		level.paint.set_shader_parameter("wind_time",level.clock)
 		level.shade.set_shader_parameter("rainforest_wind",not overview)
 		level.shade.set_shader_parameter("wind_time",level.clock+preload("island_wind.gd").phase)
+	if gold_lift:
+		gold_lift.move(level.paint,level.clock)
 	if fx:
 		var pose := car.get_global_transform_interpolated()
 		_ground_effects(pose,fraction)
