@@ -79,6 +79,11 @@ float incidence(vec3 normal, vec3 from_light) {
 #include "beam_frame.gdshaderinc"
 
 uniform bool rainforest = false;
+uniform bool canada = false;
+#include "canada_props.gdshaderinc"
+#include "canada_forest.gdshaderinc"
+#include "canada_river.gdshaderinc"
+#include "road_finish.gdshaderinc"
 uniform bool island_wind = false;
 uniform float wind_time;
 #include "course_lights.gdshaderinc"
@@ -141,15 +146,18 @@ void vertex() {
 	map_y = VERTEX.y;
 	if (!vehicle) {
 		VERTEX.y = projected_height(VERTEX.y, MODEL_MATRIX, elevation);
+		if (canada && UV2.x==3.0 && UV2.y==0.0) {
+			VERTEX.xz += vec2(0.055,0.032)*COLOR.a*sin(1.7*wind_time+VERTEX.x*0.19+VERTEX.z*0.25);
+		}
 		if (island_wind && !traffic && !overview && COLOR.a<0.75) {
 			VERTEX += wind_offset(VERTEX,COLOR);
 		}
 	}
 	world = VERTEX;
-	solid_black = (traffic ? UV2.y>15.5 : UV2.x>1.5) ? 1.0 : 0.0;
+	solid_black = (traffic ? UV2.y>15.5 : UV2.x>1.5 && UV2.x<2.1) ? 1.0 : 0.0;
 	side = vehicle ? 1.0 : sign_side(UV2,CUSTOM0.x,CAMERA_POSITION_WORLD,
 			INV_VIEW_MATRIX[2].xyz,PROJECTION_MATRIX[3].w>0.5);
-	if (!vehicle && UV2.x<4.5 && UV.x >= 0.0) {
+	if (!vehicle && UV2.x<4.5 && UV2.x!=3.0 && UV.x >= 0.0) {
 		UV = frame_uv(UV, textureSize(atlas, 0));
 	}
 	linear_uv = vec3(UV, 1.0) * (PROJECTION_MATRIX * VIEW_MATRIX * vec4(VERTEX, 1.0)).w;
@@ -247,7 +255,11 @@ void fragment() {
 		lod = clamp(floor(log2(max(1.0,span))+0.5), 0.0, 5.0);
 	}
 	vec4 texel;
-	if (hardware) {
+	bool prop = canada && !vehicle && abs(UV2.x-3.0)<0.05;
+	if (prop) {
+		texel = vec4(UV2.y>1.5 ? straw(COLOR.rgb,UV) : COLOR.rgb,1.0);
+		texel.rgb = canadian_forest(texel.rgb,UV,UV2,world.xz);
+	} else if (hardware) {
 		texel = vec4(COLOR.rgb,1.0);
 	} else if (vehicle) {
 		texel = vec4(paint_colour.rgb,1.0);
@@ -280,7 +292,10 @@ void fragment() {
 			texel.rgb = clamp(texel.rgb+0.28*(texel.rgb-blurred)*(1.0-smoothstep(1.0,2.5,level)),0.0,1.0);
 			vec3 n = normalize(cross(dFdx(world),dFdy(world)));
 			bool actor = dot(MODEL_MATRIX[1].xyz,MODEL_MATRIX[1].xyz)>=2.0;
-			texel.rgb = scenery(texel.rgb,uv,water,actor || traffic,abs(n.y),detail_lod);
+			// Road grain is continuous in metres across atlas boundaries.
+			if (UV2.x<2.1 || actor || traffic) {
+				texel.rgb = scenery(texel.rgb,uv,water,actor || traffic,abs(n.y),detail_lod);
+			}
 		} else {
 			texel = textureLod(atlas,uv,lod);
 		}
@@ -335,6 +350,15 @@ void fragment() {
 			if (mud_cover.x+mud_cover.y>0.0) {
 				texel.rgb = muddy_finish(texel.rgb,UV,surface,face,tyre,specular_ray.w);
 			}
+		}
+	}
+	if (!vehicle && !traffic && !overview && !prop && dot(MODEL_MATRIX[1].xyz,MODEL_MATRIX[1].xyz)<2.0) {
+		vec3 point = vec3(world.x,map_y,world.z);
+		if (UV2.x>2.1 || canada) {
+			texel.rgb = road_finish(texel.rgb,uv,UV2,point);
+		}
+		if (canada) {
+			texel.rgb = canadian_river(texel.rgb,UV,point,CAMERA_POSITION_WORLD-world,wind_time);
 		}
 	}
 	vec3 unlit = texel.rgb;
