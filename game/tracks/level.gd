@@ -34,6 +34,8 @@ var guardrails := preload("rails.gd").new()
 var debug_rails: MeshInstance3D
 var debug_footprint: MeshInstance3D
 var road := PackedVector3Array()
+var rounded_roads := false
+var original_start := Vector3.INF
 var sectors := PackedInt32Array()
 var centers := PackedVector3Array()
 var retry_x := -0.9
@@ -339,6 +341,7 @@ func build(index: int, mirror := false) -> bool:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	var terrain := MeshInstance3D.new()
+	terrain.name = "Terrain"
 	terrain.mesh = mesh
 	terrain.material_override = paint
 	terrain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -518,6 +521,8 @@ func deck_at(point: Vector3) -> int:
 # origin from the same weighted corners as import_levels.navigation_center.
 # Signed truncation differs from the shifted coordinates used for respawns.
 func start_center() -> Vector3:
+	if original_start.is_finite():
+		return original_start
 	var last := route.size()-1
 	if last<0 or last>=recovery_angles.size() or sectors.size()*3!=road.size() or surfaces.size()!=sectors.size():
 		return Vector3.INF

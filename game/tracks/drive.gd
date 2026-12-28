@@ -11,6 +11,7 @@ var preferences: Preferences
 const TRACK_BACKGROUND := Color("243f50")
 const GAP_BACKGROUND := Color("ff1493")
 var track_environment: Environment
+var previous_msaa := Viewport.MSAA_DISABLED
 const HD = preload("hd.gd")
 var hd := HD.new()
 const RearLights = preload("rear_lights.gd")
@@ -196,6 +197,9 @@ func _ready() -> void:
 		fleet.rules = variants.apply(fleet.rules)
 		if variants.active=="eigen":
 			rear_lights = RearLights.new()
+			previous_msaa = get_viewport().msaa_3d
+			if previous_msaa<Viewport.MSAA_4X and DisplayServer.get_name()!="headless":
+				get_viewport().msaa_3d = Viewport.MSAA_4X
 			start_glow = ColorRect.new()
 			start_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			start_glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -221,6 +225,10 @@ func _ready() -> void:
 					race.menu()
 				return
 	hud.info = "Import fehlt oder ist beschädigt"
+
+func _exit_tree() -> void:
+	if rear_lights and previous_msaa<Viewport.MSAA_4X and get_viewport().msaa_3d==Viewport.MSAA_4X:
+		get_viewport().msaa_3d = previous_msaa
 
 func _resize_view() -> void:
 	preferences.scale_view(get_viewport())
@@ -254,6 +262,7 @@ func choose(i: int, mirror := false) -> bool:
 	level = next
 	if rear_lights:
 		fleet.bind_lighting(level.paint)
+		level.paint.set_shader_parameter("canada",i==0)
 		rear_lights.night = night_course(i)
 		level.paint.set_shader_parameter("tokyo",Level.FILES[i]=="japan")
 		level.paint.set_shader_parameter("night",rear_lights.night)
@@ -269,6 +278,13 @@ func choose(i: int, mirror := false) -> bool:
 	for actor in level.actors:
 		actor.prepare_contacts(i,centres)
 	level.setup_layers(i,eigen)
+	if eigen:
+		if i==0:
+			preload("canada_props.gd").add_to(level)
+			preload("canada_river.gd").add_to(level)
+			preload("canada_forest.gd").add_to(level)
+		# Moving obstacles also need the finished grid for ground contact.
+		preload("road_curves.gd").new().build(level)
 	alpine_fog = null
 	if rear_lights and level.shade and Level.FILES[i] in AlpineFog.TILES:
 		alpine_fog = AlpineFog.new()
@@ -1772,6 +1788,8 @@ func _process(dt: float) -> void:
 		var strength := weather.sky_light() if not overview and not inspect_car and race.state!=Competition.MENU else 0.0
 		var strike := weather.target
 		level.paint.set_shader_parameter("lightning",Vector4(strike.x,strike.y,strike.z,strength))
+	if rear_lights and level.course_index==0:
+		level.paint.set_shader_parameter("wind_time",level.clock)
 	if rear_lights and level.shade and Level.FILES[level.course_index]=="brazil":
 		level.paint.set_shader_parameter("wind_time",level.clock)
 		level.shade.set_shader_parameter("rainforest_wind",not overview)

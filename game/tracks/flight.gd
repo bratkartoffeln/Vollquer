@@ -986,7 +986,9 @@ func guardrail(level: Level, prior: Vector3, road: Vector3, heading: float, mass
 		rail_kmh = absf(velocity.dot(Vector3.FORWARD.rotated(Vector3.UP,angle)))*3.6/TRAVEL
 		if blocked or spring_time>=0 or not level.guardrails.repairs.is_empty():
 			var hit := level.guardrails.strike(at,angle,corners,mass,velocity,yaw_rate,kmh,false,not blocked,rail_upper)
-			if not hit and spring_time>=0:
+			# On a tight bend the speed-expanded footprint can straddle
+			# both walls. Retry with the actual hull on this same deck.
+			if not hit and (spring_time>=0 or (blocked and level.rounded_roads)):
 				hit = level.guardrails.contact(at,angle,corners,mass,velocity,yaw_rate,rail_upper)
 			if hit:
 				rail_rebound = true
