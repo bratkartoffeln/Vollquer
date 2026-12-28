@@ -13,6 +13,7 @@ var course_view := -1
 var course_page: ImageTexture
 var night_button := Rect2()
 var button_captions := {}
+var version_stamp: ImageTexture
 enum {HOME, OPTIONS, RECORDS, MODES, MULTI, QUIT, CARS, COURSES, NETWORK}
 var network := false
 var lobby := preload("lan_menu.gd").new()
@@ -121,6 +122,16 @@ void fragment() {
 	visibility_changed.connect(update_preview)
 	clicks.volume_db = -8
 	options.setup(self)
+	var version := "V"+String(ProjectSettings.get_setting("application/config/version"))
+	if game.hud.panel.instruments:
+		version_stamp = game.hud.panel.instruments.version_label(version)
+	if not version_stamp:
+		# Older local conversions may only include the larger menu bitmap font.
+		var art := options.prefs.art
+		var pixels := PackedByteArray()
+		pixels.resize(320*200)
+		art.caption(pixels,0,0,version,art.fonts[1])
+		version_stamp = ImageTexture.create_from_image(art.picture(pixels).get_region(Rect2i(0,0,art.width(version),15)))
 	setup_courses()
 	var output: TextureRect = $"../../Output"
 	output.texture = get_viewport().get_texture()
@@ -607,10 +618,8 @@ func draw_front() -> void:
 	else:
 		preload("../tracks/hd.gd").draw(self,images.front,SCREEN,Rect2(0,(first+row)*200,320,200))
 	if page==HOME:
-		var version := "v"+String(ProjectSettings.get_setting("application/config/version"))
-		var baseline := SCREEN.end-Vector2(184,21)
-		draw_string_outline(ThemeDB.fallback_font,baseline,version,HORIZONTAL_ALIGNMENT_RIGHT,140,21,5,Color.BLACK)
-		draw_string(ThemeDB.fallback_font,baseline,version,HORIZONTAL_ALIGNMENT_RIGHT,140,21,Color("fff9ed"))
+		var size := version_stamp.get_size()*24.0/version_stamp.get_height()
+		draw_texture_rect(version_stamp,Rect2(SCREEN.end-Vector2(44,18)-size,size),false)
 	for i in count():
 		var origin := SCREEN.position+Vector2(LEFT[page],68+i*19)*zoom
 		var width: int = FREE_WIDTH if page==MODES and i==ORDER.size() else WIDTHS[page][i]

@@ -94,6 +94,37 @@ func read_file(path: String) -> bool:
 			pursuit_text.append(line)
 	return true
 
+# The six rows below the trophies contain the original small.LFT glyphs.
+func small_caption(image: Image, text: String, x: int, y: int) -> void:
+	for c in text:
+		var i := clampi(c.unicode_at(0)-32,0,95)
+		var w := ceremony_widths[i]
+		if i and w:
+			image.blit_rect(ceremony,Rect2i((i%16)*16,426+(i/16)*12,w,12),Vector2i(x,y))
+		x += w
+
+func version_label(version: String) -> ImageTexture:
+	if not ceremony or tables.is_empty():
+		return null
+	var width := 0
+	for c in version:
+		var advance := ceremony_widths[clampi(c.unicode_at(0)-32,0,95)]
+		if not advance:
+			return null
+		width += advance
+	var indices := Image.create_empty(width,12,false,Image.FORMAT_R8)
+	small_caption(indices,version,0,0)
+	var label := Image.create_empty(width,12,false,Image.FORMAT_RGBA8)
+	for y in 12:
+		for x in width:
+			var ink := indices.get_pixel(x,y).r8
+			if ink:
+				# PAN indices 1–5 darken the moving background along glyph edges.
+				var color := Color(0,0,0,ink/6.0) if ink<=5 else tables[0].get_pixel(0,ink)
+				label.set_pixel(x,y,color)
+	label.resize(width*2,24,Image.INTERPOLATE_NEAREST)
+	return ImageTexture.create_from_image(label)
+
 func rect(slot: int) -> Rect2:
 	var offset := 256 if slot>=4 and slot<=12 else 0
 	var j := slot*4
