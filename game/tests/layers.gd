@@ -309,7 +309,7 @@ func boards(index: int, mirror: bool) -> void:
 	for face: Vector3 in faces:
 		check(faces[face]%6==0 and faces.get(-face,0)==faces[face],
 				"Gemeinsame Ebene für beide Schildseiten "+Level.FILES[index])
-	check(count==12*[9,9,20,1,8,16,61][index],"Alle Schildpaare "+Level.FILES[index])
+	check(count==12*[9,9,21,1,8,16,61][index],"Alle Schildpaare "+Level.FILES[index])
 	var expected := {}
 	if index==5:
 		expected = {Vector2i(2,14):16,Vector2i(2,12):12}
@@ -328,6 +328,21 @@ func boards(index: int, mirror: bool) -> void:
 	check(sides.size()==terrain_end+extra,"Anzahl Gelände- und Fahnenpunkte")
 	if index==2:
 		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		# FISH uses the same cutout on both faces. U must increase to
+		# the viewer's right on both sides, including the mirrored route.
+		var fish_faces := 0
+		for j in range(0,terrain_end,3):
+			if Vector2i(texture_uv[j]*scale)!=Vector2i(12,0):
+				continue
+			fish_faces += 1
+			var right := Vector3(sides[j].y,0,-sides[j].x)
+			for k in 3:
+				var a := j+k
+				var b := j+(k+1)%3
+				if texture_uv[a].y==texture_uv[b].y:
+					var edge := model.transform.basis*(points[b]-points[a])
+					check(edge.dot(right)*(texture_uv[b].x-texture_uv[a].x)>0,"FISH lesbar")
+		check(fish_faces==4,"Zwei vollständige FISH-Seiten")
 		# The roof apex and cliff corners need a closed fan, including the join
 		# to the long bottom edge of the parapet.
 		for tip: Vector3 in [Vector3(192.96,-24.675,-5.67),Vector3(219.87,-26.481,-11.88),
