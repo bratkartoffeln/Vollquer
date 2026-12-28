@@ -33,12 +33,7 @@ func _line(image: Image, text: String, y: int, centered := false) -> void:
 		x -= width/2
 	if image.get_height()>12:
 		lines_hd.append([text,x,y])
-	for c in text:
-		var i := clampi(c.unicode_at(0)-32,0,95)
-		var w := data.ceremony_widths[i]
-		if i and w:
-			image.blit_rect(data.ceremony,Rect2i((i%16)*16,426+(i/16)*12,w,12),Vector2i(x,y))
-		x += w
+	data.small_caption(image,text,x,y)
 
 func prepare(series: int, rank: int, score: int) -> void:
 	if not trophies or (skill==series and place==rank and points==score):
