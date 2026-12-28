@@ -18,7 +18,7 @@ var craft: Array[Level.Moving] = []
 var bows := PackedVector3Array()
 var pairs: Array[Node3D] = []
 
-func _part(parent: Node3D, mesh: Mesh, at: Vector3) -> MeshInstance3D:
+static func _part(parent: Node3D, mesh: Mesh, at: Vector3) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.mesh = mesh
 	part.position = at
@@ -26,7 +26,7 @@ func _part(parent: Node3D, mesh: Mesh, at: Vector3) -> MeshInstance3D:
 	parent.add_child(part)
 	return part
 
-func _halo(parent: Node3D, at: Vector3, colour: Vector3, diameter: float) -> MeshInstance3D:
+static func _halo(parent: Node3D, at: Vector3, colour: Vector3, diameter: float) -> MeshInstance3D:
 	var quad := QuadMesh.new()
 	var glow := ShaderMaterial.new()
 	glow.shader = preload("rear_glow.gdshader")
@@ -117,6 +117,10 @@ func street_lamps(globes: PackedVector3Array, posts: PackedVector3Array) -> void
 				tip.append(p)
 		if tip.size()==3:
 			streets.append((tip[0]+tip[1]+tip[2])/3.0-Vector3.UP*0.08)
+	fixtures = street_fixtures(self,streets.size())
+
+static func street_fixtures(parent: Node3D, count: int) -> Array[Node3D]:
+	var nodes: Array[Node3D] = []
 	var bounds := BoxMesh.new()
 	bounds.size = Vector3(14,14,14)
 	var shaft := ShaderMaterial.new()
@@ -131,13 +135,14 @@ func street_lamps(globes: PackedVector3Array, posts: PackedVector3Array) -> void
 	glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glass.albedo_color = Color("fff3bc")
 	bulb.material = glass
-	for i in streets.size():
+	for i in count:
 		var fixture := Node3D.new()
-		add_child(fixture)
-		fixtures.append(fixture)
+		parent.add_child(fixture)
+		nodes.append(fixture)
 		_part(fixture,bounds,Vector3.DOWN*7)
 		_part(fixture,bulb,Vector3.ZERO)
 		_halo(fixture,Vector3.ZERO,Vector3(1,0.78,0.44),3.4)
+	return nodes
 
 func _add_craft(actor: Level.Moving) -> void:
 	# Two hulls use different local origins. Both bows face slightly left

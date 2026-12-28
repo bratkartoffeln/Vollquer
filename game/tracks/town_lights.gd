@@ -18,6 +18,7 @@ var campfires := PackedVector3Array()
 var houses: TownWindows
 var trucks: Array[Level.Moving] = []
 var lanterns := PackedVector3Array()
+var harbour: Array[Node3D] = []
 var signals := PackedVector3Array()
 var mines := PackedVector3Array()
 var halos: Array[MeshInstance3D] = []
@@ -63,7 +64,18 @@ func setup(level: Level, index: int) -> void:
 		# The hanging signals and the mine sign tilt further than walls.
 		var tilted := index==1 and id in [144,169]
 		houses.face(tile,terrain.transform,points,uv,i,0.5 if tilted else 0.3)
-		if index==1 and id==108:
+		if index==5 and id==108:
+			# Four lower glass faces share the tip on the post. The upper
+			# cap (110) and post (109) stay dark.
+			var tip := points[i]
+			for j in [1,2]:
+				if points[i+j].y<tip.y:
+					tip = points[i+j]
+			var bulb := terrain.transform*tip+Vector3.UP*0.27
+			if not lanterns.has(bulb):
+				lanterns.append(bulb)
+				houses.radial(bulb,STREET)
+		elif index==1 and id==108:
 			var bulb := terrain.transform*points[i+2]+Vector3.UP*0.32
 			if not lanterns.has(bulb):
 				lanterns.append(bulb)
@@ -105,6 +117,7 @@ func setup(level: Level, index: int) -> void:
 		for i in range(campfires.size(),fires.anchors.size()):
 			houses.radial(fires.anchors[i]+Vector3.UP*0.9,CAMPFIRE+4+i%4)
 	if lava:
+		harbour = IslandLights.street_fixtures(self,lanterns.size())
 		lava.bind(houses,level.paint)
 	houses.bind(level.paint)
 
@@ -158,6 +171,8 @@ func project(level: Level, view: Transform3D, fronts: PackedVector4Array,
 		level.paint.set_shader_parameter("campfire_power",power)
 	if lava:
 		used = 0
+		for i in harbour.size():
+			harbour[i].position = view*lanterns[i]
 		for ball in lava.project(level,view):
 			if ball.w>0:
 				_glow(Vector3(ball.x,ball.y,ball.z),Vector3(1.0,0.22,0.015),14.0)

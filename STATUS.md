@@ -334,6 +334,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.176 · Aufprall auf der unteren Straße](reports/0.0.176/README.md) prüft die Vulkanfahrt mit dem Spielerwagen. Bei 120 Hz entfällt der Rücksprung von 31,3 cm mit Spielerwerten und 33,5 cm mit Gegnerwerten. Der Aufprall bleibt im 67. Originalschritt.
 
+[0.0.233 · Cape Thor](reports/0.0.233/README.md) – Elf Hafenlaternen mit warmen Lichtkegeln im Eigenmodus bei Nacht.
+
 [0.0.232 · Gewitter in Kanada](reports/0.0.232/README.md) ergänzt im Eigenmodus bei Nacht ein kurzes, blauweißes Blitzlicht auf der gesamten ersten Strecke.
 
 [0.0.231 · Cape Thor](reports/0.0.231/README.md) ergänzt im Eigenmodus die nächtliche Lavabeleuchtung und korrigiert die Fensterzuordnung am Frachter.

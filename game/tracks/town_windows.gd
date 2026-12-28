@@ -95,6 +95,9 @@ func _mask(atlas: Image) -> Image:
 	var mask := super._mask(atlas)
 	if course==1:
 		mask.fill_rect(Rect2i(768,385,64,61),Color(0.94,0,0))
+	elif course==5:
+		mask.fill_rect(Rect2i(12*64,6*64,64,64),Color(0.94,0,0))
+	if course in [1,5]:
 		mask.generate_mipmaps()
 	return mask
 
