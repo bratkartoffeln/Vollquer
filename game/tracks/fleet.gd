@@ -26,6 +26,7 @@ var paints: Array[Material] = []
 # Per view. Never edit the materials shared by the imported car scenes.
 var lighting: ShaderMaterial
 var car_atlas: Texture2D
+var detailed_models := false
 # Per fleet, independent of the current level material. Keep meshes[] as
 # the authoritative source for handling, bounds, tyre contacts and ghosts.
 const Wheels = preload("eigen_wheels.gd")
@@ -439,10 +440,16 @@ func _tandem_parts(i: int) -> Array[Dictionary]:
 		parts.append({vertices=vertices,uv=uv,axle=axle})
 	return parts
 
-func bind_lighting(paint: ShaderMaterial) -> void:
-	lighting = paint
+# The showroom uses the same detailed bodies and wheels before a race
+# has a terrain material to bind to.
+func prepare_details() -> void:
+	detailed_models = true
 	var stock := (material if paints.is_empty() else paints[0]) as StandardMaterial3D
 	car_atlas = stock.albedo_texture if stock else null
+
+func bind_lighting(paint: ShaderMaterial) -> void:
+	lighting = paint
+	prepare_details()
 	lighting.set_shader_parameter("car_atlas",car_atlas)
 
 func _paint(part: MeshInstance3D, source: Material) -> void:
@@ -467,7 +474,7 @@ func _rear_pair(i: int) -> Array:
 	return rear_pairs[i]
 
 func visual_mesh(i: int) -> ArrayMesh:
-	if not lighting:
+	if not detailed_models:
 		return meshes[i]
 	if detailed.has(i):
 		return detailed[i]
@@ -521,7 +528,7 @@ func tandem(i: int) -> Node3D:
 # retaining the original hub, radius, lateral offset and contact height.
 func _tyre_bounds(i: int) -> AABB:
 	var bounds := meshes[i].get_aabb()
-	if lighting and i in [31,32,33,34]:
+	if detailed_models and i in [31,32,33,34]:
 		# Monster uses one tyre size. Keep each axle's own lateral centre,
 		# with the front radius and the narrower steering clearance.
 		var front := meshes[31].get_aabb()
@@ -529,7 +536,7 @@ func _tyre_bounds(i: int) -> AABB:
 		var half := minf(front.size.x*0.5,radius*0.60-absf(front.get_center().x))
 		if half>0:
 			return AABB(Vector3(bounds.get_center().x-half,-radius,-radius),Vector3(half,radius,radius)*2.0)
-	if lighting and physical and i%5 in [1,2]:
+	if detailed_models and physical and i%5 in [1,2]:
 		var centre := bounds.get_center().x
 		var half := -bounds.position.y*0.60-absf(centre)
 		if half>0 and 2*half<bounds.size.x:

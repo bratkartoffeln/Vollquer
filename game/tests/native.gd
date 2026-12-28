@@ -626,7 +626,7 @@ func run() -> void:
 	game = load("res://classic/main.tscn").instantiate()
 	game.race.save_path = "user://native-test.cfg"
 	root.add_child(game)
-	if not game.fleet.rules or not game.level or not game.imported:
+	if not game.fleet.rules or not game.imported:
 		printerr("Konvertierung fehlt")
 		quit(1)
 		return
@@ -634,6 +634,7 @@ func run() -> void:
 	for sound in game.fleet.sounds:
 		check(sound!=null and sound.get_length()>0,"Motor")
 	check(game.front.visible and not game.front.intro,"Menü ohne erneuten Vorspann")
+	check(not game.level and not game.car and not game.fx,"Hauptmenü ohne Streckenaufbau")
 	await shot("hauptmenue")
 	var menu := game.front
 	check(menu.movie!=null and menu.film.frames.size()==1124,"Menüfilm")
@@ -735,6 +736,7 @@ func run() -> void:
 	keypress(KEY_8)
 	joy(JOY_BUTTON_A)
 	check(game.front.visible and game.race.state==Race.MENU,"Zurück zur Auswahl")
+	check(not game.level and not game.car and not game.race.field and not game.fx,"Rennen und Ton beendet")
 	keypress(KEY_ESCAPE)
 	check(menu.page==Main.Menu.MODES and menu.row==1,"Zurück zum Einzelrennen")
 	keypress(KEY_F)

@@ -155,6 +155,18 @@ func bump(at: Vector3, closing: float, axle_step: Vector3) -> void:
 		fx.bump(at-_listener(),closing,hard)
 
 func _ready() -> void:
+	# Standalone driving scenes need a default course. In split screen and
+	# LAN, Duel starts the selected race immediately after adding each seat.
+	if not _setup_driver() or race.duel:
+		return
+	for i in Level.FILES.size():
+		if (Level.native() or FileAccess.file_exists(Level.path(i))) and choose(i):
+			if "--serie" in OS.get_cmdline_user_args():
+				race.menu()
+			return
+	hud.info = "Import fehlt oder ist beschädigt"
+
+func _setup_driver() -> bool:
 	var canvas := CanvasLayer.new()
 	add_child(canvas)
 	weather_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -165,6 +177,7 @@ func _ready() -> void:
 	add_child(splashes)
 	add_child(trails)
 	trails.setup(hud.panel.sheet)
+	trails.set_process(false)
 	race.host = self
 	if Level.native():
 		race.save_path = variants.setup(race.save_path)
@@ -179,18 +192,6 @@ func _ready() -> void:
 			track_environment.background_color = TRACK_BACKGROUND
 	if DisplayServer.get_name() != "headless":
 		Preferences.effects_bus()
-		fx = Effects.new()
-		fx.child_entered_tree.connect(Preferences.route_sfx)
-		add_child(fx)
-		if Level.native():
-			fx.boost_sample.stream = load("res://assets/boost.wav")
-			fx.boost_sample.volume_db = -6
-			fx.crash_sample = load("res://assets/crash.wav")
-			if ResourceLoader.exists("res://assets/splash.wav"):
-				fx.splash_sample = load("res://assets/splash.wav")
-		else:
-			fx.import_sounds(Level.path(0).get_base_dir())
-		fx.road_sounds(Level.path(0).get_base_dir())
 		trails.explosions.tiny.connect(_tiny_sound)
 	add_child(blast)
 	imported = fleet.load_file()
@@ -202,6 +203,7 @@ func _ready() -> void:
 	if fleet.rules and imported:
 		fleet.rules = variants.apply(fleet.rules)
 		if variants.active=="eigen":
+			fleet.prepare_details()
 			rear_lights = RearLights.new()
 			previous_msaa = get_viewport().msaa_3d
 			if previous_msaa<Viewport.MSAA_4X and DisplayServer.get_name()!="headless":
@@ -220,19 +222,30 @@ func _ready() -> void:
 		race.laps = clampi(fleet.rules.default_laps,1,9)
 		hud.titles = fleet.rules.track_names
 		if ResourceLoader.exists(Preferences.PATH):
-			if fx and seat!=2:
+			if DisplayServer.get_name()!="headless" and seat!=2:
 				music = Music.new()
 				add_child(music)
 			preferences = Preferences.new()
 			preferences.setup(race,seat)
 			get_viewport().size_changed.connect(_resize_view)
-	if data.load_files().is_empty():
-		for i in Level.FILES.size():
-			if (Level.native() or FileAccess.file_exists(Level.path(i))) and choose(i):
-				if "--serie" in OS.get_cmdline_user_args():
-					race.menu()
-				return
-	hud.info = "Import fehlt oder ist beschädigt"
+	if not data.load_files().is_empty():
+		hud.info = "Import fehlt oder ist beschädigt"
+		return false
+	return true
+
+func _setup_race_audio() -> void:
+	fx = Effects.new()
+	fx.child_entered_tree.connect(Preferences.route_sfx)
+	add_child(fx)
+	if Level.native():
+		fx.boost_sample.stream = load("res://assets/boost.wav")
+		fx.boost_sample.volume_db = -6
+		fx.crash_sample = load("res://assets/crash.wav")
+		if ResourceLoader.exists("res://assets/splash.wav"):
+			fx.splash_sample = load("res://assets/splash.wav")
+	else:
+		fx.import_sounds(Level.path(0).get_base_dir())
+	fx.road_sounds(Level.path(0).get_base_dir())
 
 func _exit_tree() -> void:
 	if rear_lights and previous_msaa<Viewport.MSAA_4X and get_viewport().msaa_3d==Viewport.MSAA_4X:
@@ -248,7 +261,48 @@ func night_course(track: int) -> bool:
 	var default_night: bool = time=="night" or (time=="original" and Level.FILES[track]=="japan")
 	return race.config.get_value("night",str(track),default_night)==true
 
-func choose(i: int, mirror := false) -> bool:
+func _release_course() -> void:
+	if not level:
+		return
+	# Stop independent renderers before their weather, emitters and cars
+	# disappear. Keep the menu music, profiles and shared artwork alive.
+	trails.set_process(false)
+	trails.clear()
+	trails.cones.clear()
+	trails.weather = null
+	trails.wake = null
+	trails.falls = null
+	if trails.volume:
+		trails.volume.road = null
+	splashes.sync(null,null,null)
+	blast.show_at(0,-1,Vector3.ZERO,0)
+	weather_tint.hide()
+	if start_glow:
+		start_glow.hide()
+	if fx:
+		fx.free()
+		fx = null
+		ambience = preload("course_audio.gd").Mixer.new()
+		paused_audio = false
+	race.field = null
+	race.ghost = null
+	race.trial = null
+	hud.panel.board.field = null
+	hud.panel.pursuit.field = null
+	fleet.lighting = null
+	free_line = null
+	snow_coat = null
+	mud_coat = null
+	ash_coat = null
+	gold_lift = null
+	gold_sun = null
+	weather = null
+	car.free()
+	car = null
+	level.free()
+	level = null
+
+func choose(i: int, mirror := false, vehicle := -1) -> bool:
 	var next: Level
 	var loaded := false
 	if Level.native():
@@ -268,6 +322,11 @@ func choose(i: int, mirror := false) -> bool:
 	if level:
 		level.free()
 	level = next
+	var use_hd := preferences!=null and HD.enabled(variants.active,preferences.pixels())
+	if use_hd:
+		hd.request_course(Level.FILES[i])
+	if not fx and DisplayServer.get_name()!="headless":
+		_setup_race_audio()
 	if rear_lights:
 		fleet.bind_lighting(level.paint)
 		level.paint.set_shader_parameter("canada",i==0)
@@ -305,7 +364,6 @@ func choose(i: int, mirror := false) -> bool:
 		alpine_fog.bind(level,rear_lights.night)
 	if rear_lights and level.shade and Level.FILES[i]=="japan":
 		level.shade.set_shader_parameter("tokyo_day",not rear_lights.night)
-	var use_hd := preferences!=null and HD.enabled(variants.active,preferences.pixels())
 	if rear_lights:
 		hd.effects(trails,splashes,use_hd)
 	if i==0 and trails.masks:
@@ -314,7 +372,7 @@ func choose(i: int, mirror := false) -> bool:
 		preferences.graphics(get_viewport(),level.paint,trails)
 		camera.resolution = mini(preferences.values.resolution,Preferences.CLASSIC_WIDTHS.size()-1)
 		if use_hd:
-			HD.bind(level.paint,i,Level.FILES[i])
+			hd.bind(level.paint,i,Level.FILES[i])
 			if level.shade:
 				level.shade.set_shader_parameter("hd_layers",true)
 				var indices := HD.fetch(Level.FILES[i]+"_layers")
@@ -391,8 +449,9 @@ func choose(i: int, mirror := false) -> bool:
 	if fx and seat!=2:
 		ambience.bind(fx,level)
 	trails.weather = weather
+	trails.set_process(true)
 	safe = 0
-	spawn(model)
+	spawn(model if vehicle<0 else vehicle)
 	return true
 
 func spawn(i: int) -> void:

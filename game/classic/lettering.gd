@@ -61,13 +61,38 @@ const ROW_HEIGHT := 19.0
 const CAPS := 28
 
 static func raster(svg: String, width: int, height: int) -> ImageTexture:
+	var image := raster_image(svg,width,height,true)
+	return ImageTexture.create_from_image(image) if image else null
+
+static func raster_image(svg: String, width: int, height: int, parallel := false) -> Image:
 	var image := Image.new()
 	var source := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d">%s</svg>' % [width,height,svg]
 	if image.load_svg_from_string(source,DIM)!=OK:
 		return null
-	image.fix_alpha_edges()
+	if parallel:
+		_fix_edges(image)
+	else:
+		image.fix_alpha_edges()
 	image.generate_mipmaps()
-	return ImageTexture.create_from_image(image)
+	return image
+
+static func _fix_edges(image: Image) -> void:
+	# Edge colour dilation dominates rasterization of the large transparent
+	# atlases. Give workers independent strips with a shared border so the
+	# result at each seam is the same as for the whole image.
+	const ROWS_PER_STRIP := 256
+	const BORDER := 8
+	var size := image.get_size()
+	if size.x*size.y<2000000 or OS.get_processor_count()<=2:
+		image.fix_alpha_edges()
+		return
+	var strips: Array[Image] = []
+	for y in range(0,size.y,ROWS_PER_STRIP):
+		strips.append(image.get_region(Rect2i(0,y-BORDER,size.x,ROWS_PER_STRIP+2*BORDER)))
+	var task := WorkerThreadPool.add_group_task(func(i: int): strips[i].fix_alpha_edges(),strips.size(),-1,true)
+	WorkerThreadPool.wait_for_group_task_completion(task)
+	for i in strips.size():
+		image.blit_rect(strips[i],Rect2i(0,BORDER,size.x,ROWS_PER_STRIP),Vector2i(0,i*ROWS_PER_STRIP))
 
 static func prepare() -> void:
 	if atlas:

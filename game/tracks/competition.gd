@@ -295,10 +295,9 @@ func start(first_frame_ms := -1) -> void:
 	if host.fx:
 		host.fx.signal_player.stop()
 	host.inspect_car = false
-	if not host.choose(track,skill==3):
+	if not host.choose(track,skill==3,3+Fleet.ORDER[slot]):
 		state = MENU
 		return
-	host.spawn(3+Fleet.ORDER[slot])
 	if host.car.handling:
 		host.car.handling.select_class(skill)
 	host.car.freeze = true

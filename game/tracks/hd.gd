@@ -53,8 +53,19 @@ static func enlarge(source: Texture2D, tiled: bool) -> ImageTexture:
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 
-static func bind(paint: ShaderMaterial, course: int, key: String) -> void:
-	var road := fetch(key)
+# Decompress just the selected atlas while the main thread builds the
+# course geometry. Always collect a successful request in bind().
+var pending_atlas := ""
+
+func request_course(key: String) -> void:
+	preload("dashboard.gd").prepare()
+	var path := PATH+key+".res"
+	if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path)==OK:
+		pending_atlas = path
+
+func bind(paint: ShaderMaterial, course: int, key: String) -> void:
+	var road := ResourceLoader.load_threaded_get(pending_atlas) as Texture2D if pending_atlas else fetch(key)
+	pending_atlas = ""
 	if not road:
 		road = enlarge(paint.get_shader_parameter("atlas"),true)
 	var cars := paint.get_shader_parameter("car_atlas") as Texture2D

@@ -77,6 +77,8 @@ func run() -> void:
 	menu.page = menu.HOME
 	menu.row = 0
 	menu.choose_car(0)
+	check(not game.level and not game.car and not game.trails.is_processing(),"HD-Auswahl ohne laufende Strecke")
+	check(menu.preview.cars[0].mesh!=game.fleet.meshes[0],"Detailliertes Modell vor der ersten Streckenwahl")
 	check(menu.preview.hd_skin==HD.fetch("cars"),"HD-Vorschau")
 	await picture("car")
 	game.race.unlock = 3
@@ -143,6 +145,13 @@ func run() -> void:
 	check(game.trails.masks.get_width()==256 and game.splashes.strip.get_width()==64,"Originaleffekte")
 	check(not panel.hd and not panel.pursuit.hd,"Originalinstrumente")
 	check(menu.separate_buttons() and not menu.hd and menu.images.front.get_width()==320,"Originalmenü")
+	game.race.state = Race.FREE
+	keypress(KEY_ESCAPE)
+	check(menu.visible and menu.page==menu.COURSES and menu.row==0,"Freie Fahrt zurück zur Streckenauswahl")
+	check(not game.level and not game.car and not game.trails.is_processing() and not game.fx,"Strecke und Effekte beendet")
+	await process_frame
+	keypress(KEY_ENTER)
+	check(game.level and game.car and game.trails.is_processing() and game.race.state==Race.FREE,"Wieder in freier Fahrt")
 	game.queue_free()
 	await process_frame
 	cfg.set_value("start","variant","classic")
