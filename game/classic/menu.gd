@@ -13,6 +13,7 @@ var course_view := -1
 var course_page: ImageTexture
 var night_button := Rect2()
 var night_labels := {}
+var classic_buttons := {}
 enum {HOME, OPTIONS, RECORDS, MODES, MULTI, QUIT, CARS, COURSES, NETWORK}
 var network := false
 var lobby := preload("lan_menu.gd").new()
@@ -593,22 +594,34 @@ func draw_front() -> void:
 			boxes.append(Rect2(SCREEN.position+Vector2(127,111+19*i)*zoom,Vector2(55+20*i,19)*zoom))
 		return
 	var first: int = SOLO_PAGE if page==MODES and not duel else PAGES[page]
+	plate(images.front,Vector2.ZERO,Rect2(0,first*200,320,60))
+	var labels := ["EINZELSPIELER","MEHRSPIELER","OPTIONEN","REKORDE","BEENDEN"]
+	if page==MODES:
+		labels = ["MEISTERSCHAFT","EINZELRENNEN","ZEITRENNEN","VERFOLGERMODUS"]
+		if not duel:
+			labels.append("FREIE FAHRT")
+	elif page==MULTI:
+		labels = ["SPLIT-SCREEN","NETZWERKSPIEL"]
 	if hd:
-		plate(images.front,Vector2.ZERO,Rect2(0,0,320,60))
-		var labels := ["EINZELSPIELER","MEHRSPIELER","OPTIONEN","REKORDE","BEENDEN"]
-		if page==MODES:
-			labels = ["MEISTERSCHAFT","EINZELRENNEN","ZEITRENNEN","VERFOLGERMODUS"]
-			if not duel:
-				labels.append("FREIE FAHRT")
-		elif page==MULTI:
-			labels = ["SPLIT-SCREEN","NETZWERKSPIEL"]
 		Lettering.column(self,LEFT[page]+13,60,labels,row)
-	else:
-		preload("../tracks/hd.gd").draw(self,images.front,SCREEN,Rect2(0,(first+row)*200,320,200))
+	if page==HOME:
+		var version := "v"+String(ProjectSettings.get_setting("application/config/version"))
+		var baseline := SCREEN.end-Vector2(184,21)
+		draw_string_outline(ThemeDB.fallback_font,baseline,version,HORIZONTAL_ALIGNMENT_RIGHT,140,21,5,Color.BLACK)
+		draw_string(ThemeDB.fallback_font,baseline,version,HORIZONTAL_ALIGNMENT_RIGHT,140,21,Color("fff9ed"))
 	for i in count():
 		var origin := SCREEN.position+Vector2(LEFT[page],68+i*19)*zoom
 		var width: int = FREE_WIDTH if page==MODES and i==ORDER.size() else WIDTHS[page][i]
-		boxes.append(Rect2(origin,Vector2(width+29,19)*zoom))
+		var box := Rect2(origin,Vector2(width+29,19)*zoom)
+		boxes.append(box)
+		if not hd:
+			# The original sheet joins adjacent rims. Build each row from its original frame and font.
+			var key := Vector2i(first+i,int(i==row))
+			if not classic_buttons.has(key):
+				var art := options.prefs.art
+				var image := art.picture(art.column(0,0,[labels[i]],0 if i==row else 1,false))
+				classic_buttons[key] = ImageTexture.create_from_image(image.get_region(image.get_used_rect()))
+			draw_texture_rect(classic_buttons[key],box.grow_individual(0,-zoom*0.5,0,-zoom*0.5),false)
 
 func _draw() -> void:
 	if not rules:

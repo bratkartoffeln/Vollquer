@@ -123,13 +123,18 @@ static func text(canvas: CanvasItem, label: String, box: Rect2, style: int, art 
 static func button(menu, x: float, y: float, width: float, label: String, style: int, blue: bool) -> void:
 	var zoom: float = menu.SCREEN.size.x/320
 	var start: Vector2 = menu.SCREEN.position+Vector2(x-14,y)*zoom
-	bar(menu,start,zoom,width,blue,false)
-	text(menu,label,Rect2(start+Vector2(14,4)*zoom,Vector2(width,16)*zoom),style,menu.options.prefs.art)
+	# Red menu rows are 19 units apart. Keep the rim inside the hit box.
+	var height := 24.0 if blue else 18.0
+	var caption := 16.0 if blue else 14.0
+	if not blue:
+		start.y += 0.5*zoom
+	bar(menu,start,zoom,width,blue,false,height)
+	text(menu,label,Rect2(start+Vector2(14,(height-caption)*0.5)*zoom,Vector2(width,caption)*zoom),style,menu.options.prefs.art)
 
-static func bar(canvas: CanvasItem, start: Vector2, zoom: float, width: float, blue: bool, indexed := true) -> void:
+static func bar(canvas: CanvasItem, start: Vector2, zoom: float, width: float, blue: bool, indexed := true, height := 24.0) -> void:
 	for segment in [Vector3(0,0,14),Vector3(14,14,width),Vector3(26,14+width,14)]:
 		var source := Rect2(segment.x,26*int(blue),12 if segment.x==14 else 14,24)
-		var dest := Rect2(start+Vector2(segment.y*zoom,0),Vector2(segment.z,24)*zoom)
+		var dest := Rect2(start+Vector2(segment.y*zoom,0),Vector2(segment.z,height)*zoom)
 		canvas.draw_texture_rect_region(rims,dest,Rect2(source.position*DIM,source.size*DIM),Color.BLUE if indexed else Color.WHITE)
 
 static func bind(paint: ShaderMaterial) -> void:
