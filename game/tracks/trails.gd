@@ -309,6 +309,8 @@ func configure_volume(level: Level, night: bool) -> void:
 func clear() -> void:
 	if volume:
 		volume.reset()
+	if is_instance_valid(wake):
+		wake.rings.clear()
 	lamps.clear()
 	explosions.clear()
 	last.clear()

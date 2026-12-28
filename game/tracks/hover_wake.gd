@@ -8,6 +8,46 @@ const WATERLINE := -39.459
 # The submerged crossing uses regular atlas tiles, including its banks.
 const FORD := [6,7,20,21,208,209,210,211,224,225,226,227]
 const BACK := Vector3(0.1,0,1)
+const LIFE := 1.15
+const LIMIT := 1536
+const SIZE := 384
+var rings: Array[Vector4] = []
+var mask := SubViewport.new()
+var ripples := Ripples.new()
+
+# Accumulate expanding rings once over the ford, instead of looping over
+# every tyre sample in every water fragment. The water mesh clips the banks.
+class Ripples extends Node2D:
+	var stamp := GradientTexture2D.new()
+	var area := Rect2()
+	var time := 0.0
+	var local: Array[Vector4]
+	var remote: Array[Vector4]
+
+	func _init() -> void:
+		material = CanvasItemMaterial.new()
+		material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		stamp.fill = GradientTexture2D.FILL_RADIAL
+		stamp.fill_from = Vector2(0.5,0.5)
+		stamp.fill_to = Vector2(1.0,0.5)
+		stamp.gradient = Gradient.new()
+		# Red is the turbulent centre, green the crest, blue the trough.
+		stamp.gradient.offsets = PackedFloat32Array([0,0.26,0.53,0.66,0.76,0.90,1])
+		stamp.gradient.colors = PackedColorArray([Color.RED,Color(0.3,0,0),
+				Color.BLUE,Color(0,0,0.25),Color.GREEN,Color(0,0.08,0),Color.BLACK])
+
+	func _draw() -> void:
+		var scale_xz := Vector2.ONE*SIZE/area.size
+		for source: Array[Vector4] in [local,remote]:
+			for ring in source:
+				var age := (time-ring.z)/LIFE
+				if age<0 or age>=1:
+					continue
+				var centre := (Vector2(ring.x,ring.y)-area.position)*scale_xz
+				var radius := scale_xz*(0.41+2.25*age)
+				var power := ring.w*(1.0-smoothstep(0.0,1.0,age))/(1.0+4.0*age)
+				draw_texture_rect(stamp,Rect2(centre-radius,2*radius),false,Color(power,power,power))
+
 var craft: Array[Level.Moving] = []
 var hulls: Array[Transform3D] = []
 var water: Dictionary[Vector2i,PackedVector2Array] = {}
@@ -29,6 +69,16 @@ func _init(level: Level, night: bool) -> void:
 		if actor.kind==300:
 			craft.append(actor)
 	_channel(level)
+	mask.size = Vector2i(SIZE,SIZE)
+	mask.disable_3d = true
+	mask.transparent_bg = true
+	mask.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(mask)
+	mask.add_child(ripples)
+	shade.set_shader_parameter("tyre_mask",mask.get_texture())
+	var area := ripples.area.grow(2.5)
+	ripples.area = area
+	shade.set_shader_parameter("ford",Vector4(area.position.x,area.position.y,area.size.x,area.size.y))
 	# A private set of launch parameters keeps both views in sync without
 	# consuming any draws from the race simulation.
 	var rng := RandomNumberGenerator.new()
@@ -59,6 +109,11 @@ func _channel(level: Level) -> void:
 				triangle.append(Vector2(p.x,p.z))
 		if triangle.size()!=3:
 			continue
+		if uv[i].x>=0:
+			if not ripples.area.has_area():
+				ripples.area = Rect2(triangle[0],Vector2.ZERO)
+			for p in triangle:
+				ripples.area = ripples.area.expand(p)
 		for j in 3:
 			surface.add_vertex(terrain.transform*points[i+j]+Vector3.UP*0.012)
 		var low := Vector2i((triangle[0].min(triangle[1]).min(triangle[2])/CELL).floor())
@@ -82,9 +137,42 @@ func _wet(at: Vector3) -> bool:
 			return true
 	return false
 
-func project(time: float, view: Transform3D, hidden: bool) -> void:
+func tyres(points: PackedVector2Array, travel: Vector2, time: float, dt: float) -> void:
+	if points.is_empty() or dt<=0:
+		return
+	var distance := travel.length()
+	var speed := distance/dt
+	if speed<0.7:
+		return
+	# Bridge rapid motion between the 36 Hz contacts. Scale by distance
+	# per stamp so slow tyres do not pile up a solid white stripe.
+	var count := clampi(ceili(distance/0.4),1,8)
+	var power := minf(0.36,distance/count)*smoothstep(0.7,9.0,speed)
+	for point in points:
+		for i in count:
+			var p := point-travel*(float(i)/count)
+			rings.append(Vector4(p.x,p.y,time,power))
+	if rings.size()>LIMIT:
+		rings = rings.slice(-LIMIT)
+
+func project(time: float, view: Transform3D, hidden: bool, other = null, marks := true) -> void:
 	transform = view
+	if time<clock or not marks:
+		rings.clear()
 	clock = time
+	while rings and time-rings[0].z>=LIFE:
+		rings.pop_front()
+	ripples.local = rings
+	if is_instance_valid(other):
+		ripples.remote = other.rings
+	else:
+		ripples.remote = []
+	var wet := not hidden and marks and (not rings.is_empty() or not ripples.remote.is_empty())
+	shade.set_shader_parameter("tyre_waves",wet)
+	if wet:
+		ripples.time = time
+		ripples.queue_redraw()
+		mask.render_target_update_mode = SubViewport.UPDATE_ONCE
 	hulls.clear()
 	var poses := PackedVector4Array()
 	for actor in craft:
@@ -101,11 +189,12 @@ func project(time: float, view: Transform3D, hidden: bool) -> void:
 			right = -right
 		hulls.append(Transform3D(Basis(right,Vector3.UP,back),centre))
 		poses.append(Vector4(centre.x,centre.z,back.x,back.z))
-	visible = not poses.is_empty()
+	visible = wet or not poses.is_empty()
 	shade.set_shader_parameter("wake_count",poses.size())
 	if poses.size():
 		poses.resize(4)
 		shade.set_shader_parameter("wake_hulls",poses)
+	if visible:
 		shade.set_shader_parameter("wake_time",clock)
 
 func mist(volume: Volume, view: Transform3D) -> void:

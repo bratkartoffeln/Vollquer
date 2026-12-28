@@ -5,6 +5,9 @@ uniform int wake_count = 0;
 uniform vec4 wake_hulls[4]; // skirt centre and stern direction in map XZ
 uniform float wake_time;
 uniform bool wake_night = false;
+uniform bool tyre_waves = false;
+uniform sampler2D tyre_mask : filter_linear, repeat_disable;
+uniform vec4 ford;
 varying vec2 map_position;
 
 float foam_noise(vec2 p) {
@@ -54,6 +57,19 @@ void fragment() {
 	}
 	vec3 churned = wake_night ? vec3(0.08,0.32,0.48) : vec3(0.18,0.78,0.89);
 	vec3 white = wake_night ? vec3(0.54,0.76,0.90) : vec3(0.91,1.0,1.0);
+	if (tyre_waves) {
+		vec2 uv = (point-ford.xy)/ford.zw;
+		if (all(greaterThan(uv,vec2(0.0))) && all(lessThan(uv,vec2(1.0)))) {
+			float eddy = foam_noise(point*2.7+vec2(wake_time,-wake_time));
+			vec3 wave = texture(tyre_mask,uv+vec2(0.003,0.002)*(eddy-0.5)).rgb;
+			float grain = foam_noise(point*9.0+eddy);
+			float crest = max(0.0,wave.g-0.39*wave.b);
+			float froth = (1.45*crest+0.74*wave.r)*(0.12+0.95*grain+0.78*eddy);
+			foam = max(foam,0.92*smoothstep(0.08,0.62,froth));
+			wash = max(wash,min(0.72,wave.r*0.70+wave.g*0.65+wave.b*0.29));
+			churned *= 1.0-0.78*wave.b;
+		}
+	}
 	float opacity = mix(wash,1.0,foam);
 	ALBEDO = mix(churned,white,foam/max(0.001,opacity));
 	ALPHA = opacity;

@@ -1219,6 +1219,9 @@ func weather_slot() -> int:
 
 func _coat(shell: MeshInstance3D, point: Vector3, grounded: bool, boost: bool, dt: float) -> void:
 	mud_coat.advance(shell,point,grounded,dt)
+	if trails.wake and trails.show_marks:
+		var contact := mud_coat.layer_for(shell)
+		trails.wake.tyres(contact.wet_points,contact.travel,level.clock,dt)
 	ash_coat.advance(shell,point,grounded,dt)
 	if snow_coat:
 		snow_coat.advance(shell,point,boost,dt)
@@ -1907,7 +1910,8 @@ func _process(dt: float) -> void:
 			fx.explosions = car.systems.explosions
 		fx.update(car,dt,returning!=null and returning.water,not returning and jump<0 and not flipping and not snow)
 	if trails.wake:
-		trails.wake.project(level.clock,camera.terrain,overview or inspect_car)
+		var other_wake = trails.other.wake if is_instance_valid(trails.other) else null
+		trails.wake.project(level.clock,camera.terrain,overview or inspect_car,other_wake,trails.show_marks)
 	hud.hazard = ""
 	if weather.mist.obscured(car.position):
 		hud.hazard = "Nebel   ·   Sicht eingeschränkt"
