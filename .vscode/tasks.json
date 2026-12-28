@@ -1,0 +1,13 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Vollquer vorbereiten",
+            "type": "process",
+            "command": "python3",
+            "args": ["${workspaceFolder}/tools/vscode_game.py", "${file}"],
+            "problemMatcher": [],
+            "presentation": { "reveal": "silent", "panel": "dedicated" }
+        }
+    ]
+}
