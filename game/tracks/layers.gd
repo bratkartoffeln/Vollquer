@@ -58,7 +58,7 @@ func frame_at(seconds: float) -> int:
 # their shared diagonal, then require exactly the same four vertices on
 # the reverse side. The two sides need not use the same diagonal.
 func sign_normals(points: PackedVector3Array, uv: PackedVector2Array, pose: Transform3D,
-		mirrored: bool, planes: PackedFloat32Array) -> PackedVector2Array:
+		mirrored: bool, planes: PackedFloat32Array, course: int) -> PackedVector2Array:
 	var halves := {}
 	var panels := {}
 	var normals := PackedVector2Array()
@@ -100,7 +100,12 @@ func sign_normals(points: PackedVector3Array, uv: PackedVector2Array, pose: Tran
 	var scale := Vector2(masks.get_size())/64
 	for corners: Array in panels:
 		var pairs: Array = panels[corners]
-		if pairs.size()!=2 or not _sign_faces(corners,pairs,uv,scale):
+		if pairs.size()!=2:
+			continue
+		# The leaning FISH sign reuses tile 12 with opposite U on the
+		# reverse. Swap its faces on mirrored tracks to keep the text legible.
+		var fish := course==2 and Vector2i(uv[pairs[0][0]]*scale)==Vector2i(12,0)
+		if not _sign_faces(corners,pairs,uv,scale,fish):
 			continue
 		var directions := PackedVector2Array()
 		for pair: Array in pairs:
@@ -110,7 +115,7 @@ func sign_normals(points: PackedVector3Array, uv: PackedVector2Array, pose: Tran
 				var b := pose.basis*(points[i+2]-points[i])
 				sum += a.cross(b)
 			var n := Vector2(sum.x,sum.z).normalized()
-			directions.append(-n if mirrored else n)
+			directions.append(-n if mirrored and not fish else n)
 		if directions[0].is_zero_approx() or not (directions[0]+directions[1]).is_zero_approx():
 			continue
 		# Use one plane for all four triangles, even with different
@@ -126,9 +131,9 @@ func sign_normals(points: PackedVector3Array, uv: PackedVector2Array, pose: Tran
 					planes[i+corner] = distance if j==0 else -distance
 	return normals
 
-# Keep existing rectangular panels. Accept skewed ones only if each
-# face has its own single atlas tile. This excludes waves and foliage.
-static func _sign_faces(corners: Array, pairs: Array, uv: PackedVector2Array, scale: Vector2) -> bool:
+# Keep existing rectangular panels. Accept skewed ones only with
+# distinct atlas tiles or a known two-sided print. This excludes waves and foliage.
+static func _sign_faces(corners: Array, pairs: Array, uv: PackedVector2Array, scale: Vector2, shared_print: bool) -> bool:
 	var heights := {}
 	var columns := {}
 	for p: Vector3 in corners:
@@ -139,7 +144,7 @@ static func _sign_faces(corners: Array, pairs: Array, uv: PackedVector2Array, sc
 	var tiles := []
 	for pair: Array in pairs:
 		var tile := Vector2i(uv[pair[0]]*scale)
-		if tile.x<0 or tile in tiles:
+		if tile.x<0 or (tile in tiles and not shared_print):
 			return false
 		for i: int in pair:
 			for j in 3:
@@ -656,7 +661,7 @@ func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, 
 	var planes := PackedFloat32Array()
 	if terrain:
 		arrays[Mesh.ARRAY_TEX_UV2] = sign_normals(arrays[Mesh.ARRAY_VERTEX],
-				arrays[Mesh.ARRAY_TEX_UV],node.transform,mirrored,planes)
+				arrays[Mesh.ARRAY_TEX_UV],node.transform,mirrored,planes,course)
 	var actor := node.get_parent() as Moving
 	if traffic and actor and actor.tractor:
 		# Omit just the collision plate. Flat tyre tread triangles stay opaque.
