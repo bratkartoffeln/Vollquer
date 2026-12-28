@@ -8,6 +8,8 @@ Unter **Optionen → Spiel-Optionen → Variante** wechselst du mit ← oder →
 
 In **Eigen** fällt das Licht von Scheinwerfern, Rückleuchten, Warnlichtern, Fenstern und Effekten auch auf die Fahrzeuge. Das ist besonders beim Hinterherfahren und unter Straßenlaternen sichtbar.
 
+Bei Tag werfen die Rennwagen in **Eigen** Schatten mit den Umrissen von Karosserie, Rädern und Anbauteilen. Die Reifen zeichnen sich direkt auf der Fahrbahn ab. Beim Abheben löst sich der Schatten vom Auto, wird weicher und verblasst mit zunehmender Höhe. Nachts bleiben die Bodenschatten ausgeschaltet.
+
 Auf **Eigen → Karibik → Nacht** drehen sich die beiden Lichtkegel des Leuchtturms in acht Sekunden einmal um die Insel. Am Landeplatz blinken die roten Leuchten abwechselnd. Achte auf die vier Hovercrafts mit ihren Scheinwerfern.
 
 Wähle **Eigen → USA → Nacht**, um die gelb blinkenden Ampeln und die Straßenlaternen an der Kreuzung zu sehen. Die beiden Sattelzüge tragen Scheinwerfer, rote Heckleuchten und gelbe Seitenleuchten am Auflieger.

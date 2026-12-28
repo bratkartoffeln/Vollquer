@@ -78,6 +78,8 @@ var restored_at := Vector3.ZERO
 var air := 0.0
 var footprint := AABB()
 const MAX_SHADOWS := 6
+const VehicleShadows = preload("vehicle_shadows.gd")
+var day_shadows: VehicleShadows
 var shadow_axes := PackedVector4Array()
 var shadow_bounds := PackedVector4Array()
 var tipped := 0.0
@@ -330,6 +332,11 @@ func choose(i: int, mirror := false) -> bool:
 	free_line = Line.new(level.route,level)
 	free_distance = 0
 	add_child(level)
+	day_shadows = null
+	if rear_lights and not rear_lights.night:
+		day_shadows = VehicleShadows.new()
+		level.add_child(day_shadows)
+		day_shadows.bind(level.paint)
 	index = i
 	weather = Weather.new()
 	weather.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -1624,9 +1631,9 @@ func _drive_input(dt: float, grounded: bool) -> Frame:
 		fx.gear_change()
 	return frame
 
-# Use the individual tyre and body bounds, including the offset of the
-# model origin. All coordinates here are before the camera's Y scaling.
-func _shadow(pose: Transform3D, box: AABB) -> void:
+# Keep the road probe and window occlusion in map coordinates. Only
+# the last component of the bounds carries the rendered base height.
+func _shadow(pose: Transform3D, box: AABB, vehicle: Node3D) -> void:
 	var axis := Vector2(pose.basis.z.x,pose.basis.z.z).normalized()
 	if axis==Vector2.ZERO:
 		axis = Vector2(-pose.basis.x.z,pose.basis.x.x).normalized()
@@ -1638,22 +1645,43 @@ func _shadow(pose: Transform3D, box: AABB) -> void:
 		if not is_finite(hit.y) or hit.x<0 or hit.x>=40 or hit.y>y+1.0:
 			return
 		y = hit.y
+	var height := 0.0
+	if day_shadows and not overview:
+		height = (camera.terrain*pose.origin).y
+		day_shadows.project(shadow_axes.size(),vehicle,Vector3(center.x,height,center.y))
 	shadow_axes.append(Vector4(center.x,center.y,axis.x,axis.y))
-	shadow_bounds.append(Vector4(box.size.z*0.5,box.size.x*0.5,y,0.0))
+	shadow_bounds.append(Vector4(box.size.z*0.5,box.size.x*0.5,y,height))
 
-func _ground_effects(pose: Transform3D, fraction: float) -> void:
+func _rival_position(field: Competition.Field, i: int, fraction: float) -> Vector3:
+	# In a duel, both views must sample the second human and their
+	# shadow at the same instant, even between two physics updates.
+	if day_shadows and i<field.first_cpu:
+		return field.cars[i].get_global_transform_interpolated().origin
+	return field.display_position(i,fraction)
+
+func _ground_effects(pose: Transform3D, fraction: float, opponent: Node3D = null,
+		copies: Array[Node3D] = []) -> void:
 	shadow_axes.clear()
 	shadow_bounds.clear()
 	if car.visible and not returning:
-		_shadow(pose.translated(Vector3.DOWN*car.height),footprint)
+		_shadow(pose.translated(Vector3.DOWN*car.height),footprint,car)
 	var field := race.field
 	if field and field.course==level:
-		for i in range(1,mini(field.cars.size(),MAX_SHADOWS)):
-			if not field.cars[i].visible:
+		if opponent:
+			field = field.duel_field
+			if opponent.visible and not other_return:
+				_shadow(opponent.get_global_transform_interpolated(),field.bodies[0].bounds,opponent)
+		for i in range(field.first_cpu if opponent else 1,mini(field.cars.size(),MAX_SHADOWS)):
+			var source := copies[i-field.first_cpu] if opponent else field.cars[i]
+			if not source.visible:
 				continue
-			var other := field.cars[i].get_global_transform_interpolated()
-			other.origin = field.display_position(i,fraction)
-			_shadow(other,field.bodies[i].bounds)
+			if day_shadows and (other_return if i<field.first_cpu else field.effects[i].returning):
+				continue
+			var other := source.get_global_transform_interpolated()
+			other.origin = _rival_position(field,i,fraction)
+			_shadow(other,field.bodies[i].bounds,source)
+	if day_shadows:
+		day_shadows.finish()
 	level.paint.set_shader_parameter("shadow_count",shadow_axes.size())
 	if not shadow_axes.is_empty():
 		shadow_axes.resize(MAX_SHADOWS)
@@ -1798,7 +1826,8 @@ func _process(dt: float) -> void:
 		gold_lift.move(level.paint,level.clock)
 	if fx:
 		var pose := car.get_global_transform_interpolated()
-		_ground_effects(pose,fraction)
+		if not day_shadows:
+			_ground_effects(pose,fraction)
 		camera.scenery(model>=3 and not overview and not inspect_car)
 		var view := camera.terrain
 		if OS.is_debug_build() and preferences:
@@ -1822,10 +1851,13 @@ func _process(dt: float) -> void:
 				pose = race.field.cars[race.focus].get_global_transform_interpolated()
 				pose.origin = view*race.field.display_position(race.focus,fraction)
 			for i in range(1,race.field.cars.size()):
-				camera.vehicle(race.field.cars[i],race.field.display_position(i,fraction),level,
+				camera.vehicle(race.field.cars[i],_rival_position(race.field,i,fraction),level,
 						race.field.display_motor(i),fraction,race.field.display_lift(i,fraction),dt)
 			if is_instance_valid(race.ghost):
 				camera.vehicle(race.ghost,Vector3.INF,level)
+		# The second split-screen camera aligns its copies later in Duel.
+		if day_shadows and not (race.field and race.field.duel_field):
+			_ground_effects(car.get_global_transform_interpolated(),fraction)
 		level.paint.set_shader_parameter("cutaway",(model<3 or classic_cutaway) and not snow and not returning)
 		level.paint.set_shader_parameter("driver",pose.origin)
 		level.paint.set_shader_parameter("overview",overview)

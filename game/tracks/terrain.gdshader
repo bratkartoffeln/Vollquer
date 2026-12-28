@@ -52,6 +52,7 @@ uniform float rear_intensity;
 uniform int shadow_count = 0;
 uniform vec4 shadow_axes[6];
 uniform vec4 shadow_bounds[6];
+#include "vehicle_shadows.gdshaderinc"
 uniform sampler2D mark_masks : filter_nearest, repeat_disable;
 uniform int mark_count = 0;
 uniform vec4 marks[9];
@@ -373,11 +374,20 @@ void fragment() {
 		if (!vehicle && dot(up,up)<2.0) {
 			// At night the same bounds still occlude window light.
 			int contact_shadows = night ? 0 : shadow_count;
+			float shade = 0.0;
 			for (int i=0; i<contact_shadows; i++) {
 				vec4 pose = shadow_axes[i];
 				vec2 delta = world.xz - pose.xy;
 				vec4 bounds = shadow_bounds[i];
-				if (dot(delta,delta)>dot(bounds.xy,bounds.xy) || abs(map_y-bounds.z)>1.25) {
+				if (abs(map_y-bounds.z)>1.25) {
+					continue;
+				}
+				if (shadow_projection.z>0.0) {
+					float road_y = bounds.z*elevation.x+elevation.y;
+					shade = max(shade,vehicle_shade(i,delta,bounds,world.y,road_y));
+					continue;
+				}
+				if (dot(delta,delta)>dot(bounds.xy,bounds.xy)) {
 					continue;
 				}
 				vec2 local = vec2(dot(delta,pose.zw),dot(delta,vec2(pose.w,-pose.z)));
@@ -386,6 +396,7 @@ void fragment() {
 					break;
 				}
 			}
+			texel.rgb *= vec3(1.0)-shade*vec3(1.0,0.97,0.89);
 			for (int i=0; i<mark_count; i++) {
 				vec4 mark = marks[i];
 				vec2 offset = world.xz-mark.xz;
