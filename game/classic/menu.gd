@@ -12,8 +12,7 @@ var custom_courses := false
 var course_view := -1
 var course_page: ImageTexture
 var night_button := Rect2()
-var night_labels := {}
-var classic_buttons := {}
+var button_captions := {}
 enum {HOME, OPTIONS, RECORDS, MODES, MULTI, QUIT, CARS, COURSES, NETWORK}
 var network := false
 var lobby := preload("lan_menu.gd").new()
@@ -127,6 +126,9 @@ void fragment() {
 	output.texture = get_viewport().get_texture()
 	visibility_changed.connect(func(): output.visible = visible)
 	update_resolution()
+
+func separate_buttons() -> bool:
+	return host.variants.active=="eigen"
 
 # Compose at the selected resolution while keeping all menu hit boxes
 # in the same logical coordinates as the root window.
@@ -463,7 +465,8 @@ func draw_corners() -> void:
 func plate(pic: Texture2D, pos: Vector2, src: Rect2, scale_by := 1.0) -> void:
 	var zoom := SCREEN.size.x/320
 	if hd and pic==images.front and src.size==Vector2(320,60):
-		draw_texture_rect(MenuArt.logo(),Rect2(SCREEN.position+Vector2(77,2)*zoom,Vector2(170,58)*zoom),false)
+		var size := Vector2(170,58)*zoom*scale_by
+		draw_texture_rect(MenuArt.logo(),Rect2(SCREEN.position+Vector2(162,31)*zoom-size*0.5,size),false)
 		return
 	var rect := Rect2(SCREEN.position+pos*zoom,src.size*zoom)
 	if scale_by!=1:
@@ -486,20 +489,12 @@ func setup_courses() -> void:
 
 func draw_night_button(zoom: float) -> void:
 	var enabled: bool = host.night_course(row)
-	if not hd and not night_labels.has(enabled):
-		var art := options.prefs.art
-		var text := "NACHT" if enabled else "  TAG  "
-		var image := art.picture(art.column(0,0,[text],0,true))
-		night_labels[enabled] = ImageTexture.create_from_image(image.get_region(image.get_used_rect()))
 	var left := maxf(207,course_widths[6]+51)
 	var center := SCREEN.position+Vector2((left+301)*0.5,184)*zoom
 	var button_size := Vector2(301-left-16,20)*zoom
 	night_button = Rect2(SCREEN.position+Vector2(left,174)*zoom,Vector2(301-left,20)*zoom)
-	if hd:
-		var w := maxf(24,button_size.x/zoom-23)
-		Lettering.button(self,(left+301-w)*0.5,172,w,"NACHT" if enabled else "TAG",Lettering.WHITE,true)
-	else:
-		draw_texture_rect(night_labels[enabled],Rect2(center-button_size*0.5,button_size),false)
+	var w := maxf(24,button_size.x/zoom-23)
+	Lettering.button(self,(left+301-w)*0.5,174.5,w,"NACHT" if enabled else "TAG",Lettering.WHITE,true)
 	for side in [-1,1]:
 		var edge := center+Vector2(side*(button_size.x*0.5+2*zoom),0)
 		draw_colored_polygon(PackedVector2Array([edge+Vector2(side*6,0)*zoom,
@@ -511,7 +506,7 @@ func draw_selection() -> void:
 	if page==COURSES:
 		plate(images.course_maps,Vector2(193,78),Minimap.region(row))
 		var index: int = [0,5,11][count()-5]+row
-		if hd:
+		if separate_buttons():
 			Lettering.column(self,34,51,course_labels,row,false,-1,count())
 		elif not custom_courses:
 			plate(images.courses,Vector2.ZERO,Rect2(0,index*200,320,200))
@@ -541,14 +536,14 @@ func draw_selection() -> void:
 	for i in 3:
 		boxes.append(Rect2(SCREEN.position+Vector2(36+81*i,122)*zoom,Vector2(81,74)*zoom))
 
-func hd_records() -> void:
-	Lettering.column(self,26,21,["STRECKE","ZEIT"],row)
+func draw_record_buttons() -> void:
+	Lettering.column(self,26,21,["STRECKE","ZEIT"],row,false,-1,-1,142,2)
 	Lettering.column(self,142,21,[course_labels[record_track],"RUNDE" if record_lap else "GESAMT"],row,true)
 	var rows := race.records.table(race.config,record_track,record_lap)
 	for i in 5:
 		var y := 73+19*i
-		Lettering.button(self,52,y,15,str(i+1),Lettering.BLUE,true)
-		Lettering.button(self,94,y,45,rows[i][0] if i<rows.size() else "",Lettering.WHITE,true)
+		Lettering.button(self,52,y,14,str(i+1),Lettering.BLUE,true)
+		Lettering.button(self,94,y,44,rows[i][0] if i<rows.size() else "",Lettering.WHITE,true)
 		Lettering.button(self,166,y,102,Race.Records.Results.clock(rows[i][1]) if i<rows.size() else "",Lettering.WHITE,true)
 
 func draw_front() -> void:
@@ -568,8 +563,8 @@ func draw_front() -> void:
 		return
 	if page==RECORDS:
 		var view := 4*record_track+2*int(record_lap)+row
-		if hd:
-			hd_records()
+		if separate_buttons():
+			draw_record_buttons()
 		elif record_view!=view:
 			var image := race.records.page(boards,rules.widths,race.config,record_track,record_lap,row)
 			if not record_page:
@@ -577,7 +572,7 @@ func draw_front() -> void:
 			else:
 				record_page.update(image)
 			record_view = view
-		if not hd:
+		if not separate_buttons():
 			draw_texture_rect(record_page,SCREEN,false)
 		for i in 2:
 			boxes.append(Rect2(SCREEN.position+Vector2(13,29+19*i)*zoom,Vector2(294 if i==0 else 222,19)*zoom))
@@ -585,7 +580,7 @@ func draw_front() -> void:
 	if page==QUIT:
 		var src := Rect2(0,Race.Records.QUIT_Y+row*100,320,100)
 		var dest := Rect2(SCREEN.position+Vector2(0,60)*zoom,src.size*zoom)
-		if hd:
+		if separate_buttons():
 			Lettering.column(self,109,58,["BEENDEN?"],-1,true)
 			Lettering.column(self,140,103,["JA","NEIN"],row)
 		else:
@@ -594,16 +589,18 @@ func draw_front() -> void:
 			boxes.append(Rect2(SCREEN.position+Vector2(127,111+19*i)*zoom,Vector2(55+20*i,19)*zoom))
 		return
 	var first: int = SOLO_PAGE if page==MODES and not duel else PAGES[page]
-	plate(images.front,Vector2.ZERO,Rect2(0,first*200,320,60))
-	var labels := ["EINZELSPIELER","MEHRSPIELER","OPTIONEN","REKORDE","BEENDEN"]
-	if page==MODES:
-		labels = ["MEISTERSCHAFT","EINZELRENNEN","ZEITRENNEN","VERFOLGERMODUS"]
-		if not duel:
-			labels.append("FREIE FAHRT")
-	elif page==MULTI:
-		labels = ["SPLIT-SCREEN","NETZWERKSPIEL"]
-	if hd:
+	if separate_buttons():
+		plate(images.front,Vector2.ZERO,Rect2(0,first*200,320,60))
+		var labels := ["EINZELSPIELER","MEHRSPIELER","OPTIONEN","REKORDE","BEENDEN"]
+		if page==MODES:
+			labels = ["MEISTERSCHAFT","EINZELRENNEN","ZEITRENNEN","VERFOLGERMODUS"]
+			if not duel:
+				labels.append("FREIE FAHRT")
+		elif page==MULTI:
+			labels = ["SPLIT-SCREEN","NETZWERKSPIEL"]
 		Lettering.column(self,LEFT[page]+13,60,labels,row)
+	else:
+		preload("../tracks/hd.gd").draw(self,images.front,SCREEN,Rect2(0,(first+row)*200,320,200))
 	if page==HOME:
 		var version := "v"+String(ProjectSettings.get_setting("application/config/version"))
 		var baseline := SCREEN.end-Vector2(184,21)
@@ -612,16 +609,7 @@ func draw_front() -> void:
 	for i in count():
 		var origin := SCREEN.position+Vector2(LEFT[page],68+i*19)*zoom
 		var width: int = FREE_WIDTH if page==MODES and i==ORDER.size() else WIDTHS[page][i]
-		var box := Rect2(origin,Vector2(width+29,19)*zoom)
-		boxes.append(box)
-		if not hd:
-			# The original sheet joins adjacent rims. Build each row from its original frame and font.
-			var key := Vector2i(first+i,int(i==row))
-			if not classic_buttons.has(key):
-				var art := options.prefs.art
-				var image := art.picture(art.column(0,0,[labels[i]],0 if i==row else 1,false))
-				classic_buttons[key] = ImageTexture.create_from_image(image.get_region(image.get_used_rect()))
-			draw_texture_rect(classic_buttons[key],box.grow_individual(0,-zoom*0.5,0,-zoom*0.5),false)
+		boxes.append(Rect2(origin,Vector2(width+29,19)*zoom))
 
 func _draw() -> void:
 	if not rules:
