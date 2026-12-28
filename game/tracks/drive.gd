@@ -1912,6 +1912,8 @@ func _process(dt: float) -> void:
 	if trails.wake:
 		var other_wake = trails.other.wake if is_instance_valid(trails.other) else null
 		trails.wake.project(level.clock,camera.terrain,overview or inspect_car,other_wake,trails.show_marks)
+	if trails.falls:
+		trails.falls.project(camera,camera.terrain,level.clock,overview or inspect_car)
 	hud.hazard = ""
 	if weather.mist.obscured(car.position):
 		hud.hazard = "Nebel   ·   Sicht eingeschränkt"

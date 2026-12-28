@@ -4,6 +4,8 @@ const Volume = preload("volume_smoke.gd")
 var volume: Volume
 const HoverWake = preload("hover_wake.gd")
 var wake: HoverWake
+const WaterfallSpray = preload("waterfall_spray.gd")
+var falls: WaterfallSpray
 const Level = preload("level.gd")
 const MASK_SIZE := Vector2(256,896)
 var masks: Texture2D
@@ -296,6 +298,7 @@ func configure_volume(level: Level, night: bool) -> void:
 	wake = HoverWake.new(level,night) if level.course_index==2 and level.shade else null
 	if wake:
 		level.add_child(wake)
+	falls = WaterfallSpray.new(level,night) if level.shade and level.course_index in WaterfallSpray.TILES else null
 	cone_glow = null
 	# Eigen uses transparent fog by day too. The Classic palette pass
 	# samples the opaque scene and would erase the fog within the flash.
@@ -949,6 +952,8 @@ func gather_volumes(camera: Camera3D) -> void:
 		_vehicle_volumes(other)
 	if wake and show_smoke:
 		wake.mist(volume,terrain)
+	if falls and show_smoke:
+		falls.mist(volume)
 	volume.finish()
 
 func _vehicle_volumes(source) -> void:
