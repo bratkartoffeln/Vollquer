@@ -1,7 +1,5 @@
 // Negative on all ordinary meshes. Zero leaves only the frost on the panes.
 instance uniform float snow_cover = -1.0;
-uniform sampler3D snow_grain : filter_linear, repeat_enable;
-varying vec3 snow_position;
 
 vec3 winter_finish(vec3 paint, vec2 st, vec2 surface, vec4 ink, vec3 axis, inout float gloss) {
 	// Leave lights, rubber, bumpers and brightwork clear.
@@ -11,18 +9,13 @@ vec3 winter_finish(vec3 paint, vec2 st, vec2 surface, vec4 ink, vec3 axis, inout
 	}
 	// Reuse the noise volume of the airborne powder. Local
 	// coordinates keep drifts continuous across UV seams and during stunts.
-	vec3 p = snow_position*vec3(0.27,0.35,0.22)+vec3(0.14,0.73,0.31);
-	float drift = textureLod(snow_grain,p,0.0).r;
-	float grain = textureLod(snow_grain,p.zxy*4.3,0.0).r;
+	vec3 p = coat_position*vec3(0.27,0.35,0.22)+vec3(0.14,0.73,0.31);
+	float drift = textureLod(coat_grain,p,0.0).r;
+	float grain = textureLod(coat_grain,p.zxy*4.3,0.0).r;
 	float detail = 1.0-smoothstep(0.003,0.018,length(fwidth(p)));
-	float crystal = (textureLod(snow_grain,p.yzx*14.1,0.0).r-0.5)*detail;
+	float crystal = (textureLod(coat_grain,p.yzx*14.1,0.0).r-0.5)*detail;
 	float ridges = mix(drift,grain,0.28)+0.16*crystal;
-	float pane = 100.0;
-	if (surface.x>3.5) {
-		pane = bug_window(st,surface.y);
-	} else if (surface.x<1.5 && surface.y>0.5) {
-		pane = glass_distance(st);
-	}
+	float pane = coat_pane(st,surface);
 	if (pane<0.0) {
 		// Thin ice persists after the slipstream has lifted the loose snow.
 		float edge = 1.0-smoothstep(0.0,1.7+1.6*snow_cover,-pane);

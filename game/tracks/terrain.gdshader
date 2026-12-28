@@ -12,7 +12,16 @@ instance uniform vec4 paint_colour : source_color = vec4(1.0);
 uniform bool mipmaps = false;
 #include "hd.gdshaderinc"
 #include "eigen_finish.gdshaderinc"
+// Both deposits use the same local coordinates and seamless noise volume.
+uniform sampler3D coat_grain : filter_linear, repeat_enable;
+varying vec3 coat_position;
+float coat_pane(vec2 st, vec2 surface) {
+	if (surface.x>3.5 && surface.x<4.5) { return bug_window(st,surface.y); }
+	if (surface.x<1.5 && surface.y>0.5 && surface.y<1.5) { return glass_distance(st); }
+	return 100.0;
+}
 #include "snow_coat.gdshaderinc"
+#include "mud_coat.gdshaderinc"
 // The hovercraft's solid faces (21) use palette index zero as black.
 // The fan and its supports (23) still use the separate shade pass.
 instance uniform bool opaque_skirt = false;
@@ -122,9 +131,9 @@ void vertex() {
 		VERTEX = lift_vertex(VERTEX,UV,NORMAL);
 	}
 	rock_position = vec3(0.0);
-	snow_position = vec3(0.0);
-	if (vehicle && snow_cover>=0.0) {
-		snow_position = (inverse(MODEL_MATRIX)*vec4(VERTEX,1.0)).xyz;
+	coat_position = vec3(0.0);
+	if (vehicle && (snow_cover>=0.0 || mud_cover.x+mud_cover.y>0.0)) {
+		coat_position = (inverse(MODEL_MATRIX)*vec4(VERTEX,1.0)).xyz;
 	}
 	if (volcano && !vehicle && dot(MODEL_MATRIX[1].xyz,MODEL_MATRIX[1].xyz)>=2.0) {
 		rock_position = (inverse(MODEL_MATRIX)*vec4(VERTEX,1.0)).xyz*vec3(1.0,0.045/0.021,1.0);
@@ -322,6 +331,9 @@ void fragment() {
 			if (snow_cover>=0.0 && !tyre) {
 				vec3 axis = normalize(transpose(mat3(MODEL_MATRIX))*face);
 				texel.rgb = winter_finish(texel.rgb,UV,surface,ink,axis,specular_ray.w);
+			}
+			if (mud_cover.x+mud_cover.y>0.0) {
+				texel.rgb = muddy_finish(texel.rgb,UV,surface,face,tyre,specular_ray.w);
 			}
 		}
 	}

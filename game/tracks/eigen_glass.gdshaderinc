@@ -94,9 +94,9 @@ vec2 glass_mask(vec2 uv) {
 	return vec2(1.0)-smoothstep(vec2(-aa),vec2(aa),vec2(d,d-0.60));
 }
 
-// Replace blurry lamp prints with a chrome rim, fluted glass and a reflector.
-// Coordinates are measured on the front panels, independent of atlas scale.
-vec3 headlamp(vec3 paint, vec2 st, vec3 env, bool dark) {
+// Lens coordinates and distance to the rim in the original atlas cells.
+// The light and the dirt mask share the same outline on a painted panel.
+vec3 headlamp_coords(vec2 st) {
 	vec2 pixel = st*vec2(1024.0,512.0);
 	ivec2 cell = ivec2(floor(pixel/64.0));
 	int tile = cell.y*16+cell.x;
@@ -115,12 +115,20 @@ vec3 headlamp(vec3 paint, vec2 st, vec3 env, bool dark) {
 	else if (tile==71 || tile==103) { lens = vec4(17,17,15,8.6); p.x = mod(pixel.x,64.0); }
 	else if (tile==12) { lens = vec4(22.5,27,4,2); }
 	else if (tile==41) { lens = vec4(22,8,8,4); }
-	else { return paint; }
+	else { return vec3(0.0,0.0,100.0); }
 	vec2 q = (p-lens.xy)/lens.zw;
 	bool twin = tile==44 || tile==71 || tile==103;
 	float d = twin ? max(abs(q.x),abs(q.y)) : length(q);
-	float aa = clamp(0.45*fwidth(d),0.025,0.38);
 	if (twin) { q.x = abs(q.x)*2.0-1.0; }
+	return vec3(q,d);
+}
+
+// Replace blurry lamp prints with a chrome rim, fluted glass and a reflector.
+vec3 headlamp(vec3 paint, vec2 st, vec3 env, bool dark) {
+	vec3 lens = headlamp_coords(st);
+	vec2 q = lens.xy;
+	float d = lens.z;
+	float aa = clamp(0.45*fwidth(d),0.025,0.38);
 	float ring = length(q);
 	vec3 bezel = 0.23+0.84*env;
 	float prism = 0.075*cos(q.x*29.0)*(1.0-smoothstep(0.04,0.22,fwidth(q.x)));

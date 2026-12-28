@@ -291,6 +291,8 @@ func configure_volume(level: Level, night: bool) -> void:
 		volume = Volume.new()
 		add_child(volume)
 	volume.setup(level.course_index,night,level.paint)
+	if DisplayServer.get_name()!="headless":
+		level.paint.set_shader_parameter("coat_grain",Volume.density_field())
 	wake = HoverWake.new(level,night) if level.course_index==2 and level.shade else null
 	if wake:
 		level.add_child(wake)

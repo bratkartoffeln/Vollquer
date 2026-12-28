@@ -4,6 +4,8 @@ const Weather = preload("weather.gd")
 var weather: Weather
 const SnowCoat = preload("snow_coat.gd")
 var snow_coat: SnowCoat
+const MudCoat = preload("mud_coat.gd")
+var mud_coat: MudCoat
 const Preferences = preload("../classic/preferences.gd")
 var preferences: Preferences
 const TRACK_BACKGROUND := Color("243f50")
@@ -320,6 +322,7 @@ func choose(i: int, mirror := false) -> bool:
 	weather.child_entered_tree.connect(Preferences.route_sfx)
 	weather.precipitation.child_entered_tree.connect(Preferences.route_sfx)
 	weather.setup(level,index,variants.extras.weather if variants.extras else "original")
+	mud_coat = MudCoat.new(level,weather.precipitation) if eigen else null
 	if eigen and Level.FILES[i]=="austria" and weather.precipitation.course==4:
 		weather.precipitation.add_showers(level,rear_lights.night)
 	snow_coat = null
@@ -1188,6 +1191,29 @@ func weather_slot() -> int:
 		return probes[0]
 	return signs.current if signs.confirmed>=0 else Level.SurfaceGrid.NO_SLOT
 
+func _advance_coats(dt: float) -> void:
+	if model>=3:
+		var point := car.position-Vector3.UP*car.height
+		var grounded := not flipping and not returning and MudCoat.has_road_contact(car.flight,jump,car.spring_time)
+		mud_coat.advance(car.shell,point,grounded,dt)
+		if snow_coat:
+			snow_coat.advance(car.shell,point,car.systems.boosting,dt)
+	var field := race.field
+	if field and field.course==level:
+		for i in range(field.first_cpu,field.cars.size()):
+			var rival := field.cars[i]
+			var effect := field.effects[i]
+			var grounded := not effect.returning and MudCoat.has_road_contact(effect.flight,effect.flight.jump,effect.spring_time)
+			mud_coat.advance(rival.get_child(0),rival.position,grounded,dt)
+			if snow_coat:
+				snow_coat.advance(rival.get_child(0),rival.position,effect.turbo,dt)
+
+func mirror_coats(source: MeshInstance3D, copy: MeshInstance3D) -> void:
+	if mud_coat:
+		mud_coat.mirror(source,copy)
+	if snow_coat:
+		snow_coat.mirror(source,copy)
+
 # Weather and the animated textures keep their elapsed time at green.
 # The separate POS clock controls only the motion of the placed meshes.
 func _advance_course(dt: float, grid: bool) -> void:
@@ -1216,15 +1242,8 @@ func _advance_course(dt: float, grid: bool) -> void:
 	var pos_clock := race.time+race.finish_age if racing else level.clock
 	var delay := race.field.grid_delay if race.field and race.state!=Competition.FREE else 0.0
 	var next := weather.course_frame(level.clock,pos_clock,delay,race.grid_motion if racing else 0.0)
-	if snow_coat and next!=weather.frame:
-		var elapsed := clampf((next-weather.frame)/Moving.FPS,0.0,0.25)
-		if model>=3:
-			snow_coat.advance(car.shell,car.position-Vector3.UP*car.height,car.systems.boosting,elapsed)
-		var field := race.field
-		if field and field.course==level:
-			for i in range(field.first_cpu,field.cars.size()):
-				var rival := field.cars[i]
-				snow_coat.advance(rival.get_child(0),rival.position,field.effects[i].turbo,elapsed)
+	if mud_coat and next!=weather.frame:
+		_advance_coats(clampf((next-weather.frame)/Moving.FPS,0.0,0.25))
 	if next<weather.frame or (weather.replicated and next-weather.frame>weather.mist.LONGEST):
 		# Let Weather bound the work after a large network correction.
 		weather.advance(car,next/Moving.FPS,storm_slots,motion,trails.show_smoke)
