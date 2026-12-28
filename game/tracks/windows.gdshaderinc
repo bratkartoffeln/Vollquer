@@ -69,14 +69,15 @@ vec3 house_light(vec2 uv, vec3 point, vec3 surface, bool moving, vec3 face) {
 		vec3 ray = point-source;
 		float r2 = dot(ray.xz,ray.xz);
 		if (lamp.w>=13.0) {
-			float power = campfire_power[int(lamp.w)-13];
+			bool brazier = lamp.w>=17.0;
+			float power = campfire_power[(int(lamp.w)-13)%4];
 			float d = length(ray);
 			float fade = 1.0-smoothstep(0.0,9.0,d);
 			float visibility = window_visibility(source,ray,max(sqrt(r2),0.001),moving);
-			glow += vec3(1.0,0.35,0.06)*power*fade*visibility
+			glow += vec3(1.0,0.42,0.095)*power*1.35*fade*visibility
 					*incidence(face,ray)*(0.29+0.62*surface);
 			// Preserve the dark logs; only the red coals emit light.
-			if (!moving && r2<9.0) {
+			if (!brazier && !moving && r2<9.0) {
 				float coal = smoothstep(0.04,0.27,surface.r-surface.g);
 				float heat = coal*power*(1.0-smoothstep(1.1,3.0,d));
 				glow += vec3(1.35,0.22+0.32*heat,0.055)*heat;

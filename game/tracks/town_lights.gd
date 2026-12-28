@@ -7,6 +7,8 @@ const STREET := 10
 const SIGNAL := 11
 const MINE := 12
 const CAMPFIRE := 13
+const ForestFires = preload("forest_fires.gd")
+var fires: ForestFires
 var campfires := PackedVector3Array()
 var houses: TownWindows
 var trucks: Array[Level.Moving] = []
@@ -82,6 +84,12 @@ func setup(level: Level, index: int) -> void:
 		island.street_lamps(globes,posts)
 		for point in island.streets:
 			houses.radial(point,STREET)
+	elif index==3:
+		fires = ForestFires.new()
+		add_child(fires)
+		fires.setup(campfires,level.reflected)
+		for i in range(campfires.size(),fires.anchors.size()):
+			houses.radial(fires.anchors[i]+Vector3.UP*0.9,CAMPFIRE+4+i%4)
 	houses.bind(level.paint)
 
 func _glow(point: Vector3, colour: Vector3, diameter: float) -> void:
@@ -110,7 +118,8 @@ func project(level: Level, view: Transform3D, fronts: PackedVector4Array,
 		lamps: PackedVector4Array, axes: PackedVector4Array) -> void:
 	if island:
 		island.project(view,level.clock)
-	if not campfires.is_empty():
+	if fires:
+		fires.project(view,level.clock)
 		var power := Vector4.ZERO
 		for i in campfires.size():
 			var t := level.clock+2.37*i

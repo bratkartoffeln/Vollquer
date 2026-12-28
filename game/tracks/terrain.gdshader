@@ -58,6 +58,7 @@ float incidence(vec3 normal, vec3 from_light) {
 #include "windows.gdshaderinc"
 #include "night_effects.gdshaderinc"
 
+uniform bool rainforest = false;
 uniform bool island_wind = false;
 uniform float wind_time;
 
@@ -221,6 +222,15 @@ void fragment() {
 				if (mask>0.0) {
 					texel.rgb *= 1.0-clamp((45.0-mask)*0.13,0.0,0.65)*(1.0-smoothstep(26.0,50.0,mark.w));
 				}
+			}
+		}
+		if (rainforest && !night && !vehicle && !water) {
+			vec2 cell = floor(UV*16.0);
+			float tile = cell.y*16.0+cell.x;
+			if (tile==82.0 || tile==125.0) {
+				float coal = smoothstep(0.055,0.28,texel.r-texel.g);
+				float pulse = 0.81+0.12*sin(3.1*wind_time+world.x)+0.07*sin(6.7*wind_time+world.z);
+				texel.rgb += vec3(0.66,0.14,0.015)*coal*pulse;
 			}
 		}
 		if (night) {

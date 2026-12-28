@@ -7,12 +7,38 @@ uniform bool alpine_fog = false;
 uniform bool tokyo_day = false;
 uniform vec2 elevation = vec2(1.0,0.0);
 varying flat float side;
+uniform bool rainforest_wind = false;
+uniform float wind_time;
+varying flat float foliage;
+varying vec2 canopy_position;
+
+// A shared gust crosses neighbouring crowns. Use unprojected positions
+// so camera elevation changes never reset or accelerate the movement.
+vec3 leaf_offset(vec3 p, float tip) {
+	float wave = dot(p.xz,vec2(0.14,0.091));
+	float phase = dot(p,vec3(0.47,0.81,-0.36));
+	float gust = 0.55+0.29*sin(1.37*wind_time-wave)+0.16*sin(2.19*wind_time+phase);
+	float sway = sin(2.4*wind_time-wave)+0.37*sin(3.61*wind_time+phase);
+	float lift = sin(4.1*wind_time+phase)+0.4*sin(6.7*wind_time-wave);
+	return gust*tip*vec3(0.48*sway,0.23*lift,0.29*sway+0.16*lift);
+}
 
 void vertex() {
+	vec2 uv = UV.x < 0.0 ? UV + vec2(2.0,0.0) : UV;
+	foliage = 0.0;
+	canopy_position = VERTEX.xz;
+	vec3 rest = VERTEX;
 	VERTEX.y = projected_height(VERTEX.y, MODEL_MATRIX, elevation);
+	if (rainforest_wind) {
+		vec2 cell = floor(uv*16.0);
+		float tile = cell.y*16.0+cell.x;
+		if (tile==85.0 || (tile>=88.0 && tile<=91.0)) {
+			foliage = 1.0;
+			VERTEX += leaf_offset(rest,smoothstep(0.05,0.95,fract(uv.y*16.0)));
+		}
+	}
 	side = sign_side(UV2,CUSTOM0.x,CAMERA_POSITION_WORLD,
 			INV_VIEW_MATRIX[2].xyz,PROJECTION_MATRIX[3].w>0.5);
-	vec2 uv = UV.x < 0.0 ? UV + vec2(2.0,0.0) : UV;
 	if (uv.y >= 0.0) {
 		UV = frame_uv(uv, textureSize(indices, 0));
 	}
@@ -23,7 +49,16 @@ void fragment() {
 		discard;
 	}
 	// The untextured footprint should darken the rails under the train.
-	int mask = UV.y < 0.0 ? 42 : int(round(texture(indices, UV).r * 255.0));
+	vec2 sample_uv = UV;
+	if (foliage>0.5) {
+		// Flutter within each leaf cluster, fading at atlas boundaries.
+		vec2 local = fract(UV*16.0);
+		vec2 edge = smoothstep(vec2(0.0),vec2(0.16),min(local,1.0-local));
+		float phase = dot(canopy_position,vec2(1.27,-0.86));
+		vec2 ripple = sin(vec2(6.8,5.3)*wind_time+vec2(phase,1.63*phase));
+		sample_uv += ripple*edge.x*edge.y*local.y*vec2(0.028,0.018)/16.0;
+	}
+	int mask = UV.y < 0.0 ? 42 : int(round(texture(indices, sample_uv).r * 255.0));
 	if (mask == 0 || (alpine_fog && mask>=144 && mask<=153)) {
 		discard;
 	}

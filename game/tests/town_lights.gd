@@ -99,10 +99,21 @@ func inspect(game: Drive, index: int) -> void:
 	check(game.level.paint.get_shader_parameter("houses")==true,"Fenster aktiv")
 	if index==3:
 		check(lights.campfires.size()==4,"Vier Feuerstellen")
+		var fires := lights.fires
+		check(fires.anchors.size()==16 and fires.get_child_count()==16,"Vier Lagerfeuer und zwölf Schalen")
+		for i in fires.BOWLS.size():
+			var p: Vector3 = fires.BOWLS[i]
+			if game.level.reflected:
+				p.x = -p.x
+			check(fires.anchors[i+4]==p,"Position der Schale")
+			check(houses.lamps.has(Vector4(p.x,p.y+0.9,p.z,17+i%4)),"Licht an der Schale")
 		var powers := []
 		for t in [0.0,0.33]:
 			game.level.clock = t
 			lights.project(game.level,Transform3D.IDENTITY,PackedVector4Array(),PackedVector4Array(),PackedVector4Array())
+			check(is_equal_approx(fires.flame.get_shader_parameter("clock"),t),"Flammen folgen der Spielzeit")
+			for i in fires.anchors.size():
+				check(fires.get_child(i).position==fires.anchors[i],"Flamme am Standort")
 			var power: Vector4 = game.level.paint.get_shader_parameter("campfire_power")
 			powers.append(power)
 			for i in lights.campfires.size():
@@ -147,6 +158,10 @@ func run() -> void:
 				game.race.config.set_value("night",str(index),night)
 				for mirror in [false,true]:
 					check(game.choose(index,mirror),"Karte laden")
+					if index==3:
+						game._process(0.01)
+						check((game.level.paint.get_shader_parameter("rainforest")==true)==(mode=="eigen"),"Glut nur in Eigen")
+						check((game.level.shade.get_shader_parameter("rainforest_wind")==true)==(mode=="eigen"),"Blattwind nur in Eigen")
 					if index==2:
 						inspect_wind(game,mode=="eigen")
 					if mode=="eigen" and night:

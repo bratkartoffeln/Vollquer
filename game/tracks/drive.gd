@@ -234,6 +234,8 @@ func choose(i: int, mirror := false) -> bool:
 		rear_lights.night = night_course(i)
 		level.paint.set_shader_parameter("tokyo",Level.FILES[i]=="japan")
 		level.paint.set_shader_parameter("night",rear_lights.night)
+		if Level.FILES[i]=="brazil":
+			level.paint.set_shader_parameter("rainforest",true)
 		if Level.FILES[i]=="carib":
 			level.paint.set_shader_parameter("island_wind",true)
 	level.course_index = i
@@ -1657,6 +1659,10 @@ func _process(dt: float) -> void:
 	splashes.sync(returning,other_return,race.field.duel_field if race.field and race.field.duel_field else race.field)
 	hud.racing = race.state != Competition.FREE
 	hud.has_races = race.available()
+	if rear_lights and level.shade and Level.FILES[level.course_index]=="brazil":
+		level.paint.set_shader_parameter("wind_time",level.clock)
+		level.shade.set_shader_parameter("rainforest_wind",not overview)
+		level.shade.set_shader_parameter("wind_time",level.clock+preload("island_wind.gd").phase)
 	if fx:
 		var pose := car.get_global_transform_interpolated()
 		_ground_effects(pose,fraction)
