@@ -14,6 +14,8 @@ Wähle **Eigen → USA → Nacht**, um die gelb blinkenden Ampeln und die Straß
 
 Auf der Strecke **Österreich** beleuchten in **Eigen → Nacht** Fenster und Straßenlaternen das Dorf. Beide Gondeln haben eine mitfahrende Innenbeleuchtung. Bei Tag und Nacht ziehen Nebelbänke über die Strecke. Am Anstieg vor dem Tunnel, nach der Sprunglandung und in der Kehre fällt in **Eigen** dichterer Schnee. Die Kartenübersicht bleibt frei.
 
+Auf **Österreich** und **Island** starten die Rennwagen in **Eigen** bei Tag und Nacht mit Schneeflecken und vereisten Scheibenrändern. Auf verschneiter Fahrbahn und in Schneeschauern sammelt sich mehr Schnee an. Auf Island findest du die Schneeflächen auf der Nebenstrecke. Nitro bläst den lockeren Schnee nach hinten weg. Der Scheibenfrost bleibt erhalten. Das Fahrverhalten bleibt gleich.
+
 In **Eigen** siehst du räumlichen Reifenqualm, Staub, Rauch, Nebel, Schneewolken und Dampf. Nachts färben die Fahrzeuglichter nahe Wolken ein. Die Rauchoption schaltet weiterhin nur bestimmte Effekte ab. Nebel und Geysire bleiben sichtbar.
 
 Beim ersten Wechsel zu Eigen legt das Spiel die Vorlage `eigen.json` im Ordner `user://Varianten` an. Unter Windows liegt er normalerweise in `%APPDATA%\Godot\app_userdata\Vollquer Klassik\Varianten`, unter Linux in `~/.local/share/godot/app_userdata/Vollquer Klassik/Varianten`. Bearbeite die Datei oder kopiere sie zum Beispiel als `sprint.json`. Nach einem Neustart steht dann auch **Sprint** zur Wahl.

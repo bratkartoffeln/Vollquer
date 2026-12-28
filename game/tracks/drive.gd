@@ -2,6 +2,8 @@ extends Node3D
 const Fleet = preload("fleet.gd")
 const Weather = preload("weather.gd")
 var weather: Weather
+const SnowCoat = preload("snow_coat.gd")
+var snow_coat: SnowCoat
 const Preferences = preload("../classic/preferences.gd")
 var preferences: Preferences
 const TRACK_BACKGROUND := Color("243f50")
@@ -320,6 +322,9 @@ func choose(i: int, mirror := false) -> bool:
 	weather.setup(level,index,variants.extras.weather if variants.extras else "original")
 	if eigen and Level.FILES[i]=="austria" and weather.precipitation.course==4:
 		weather.precipitation.add_showers(level,rear_lights.night)
+	snow_coat = null
+	if eigen and Level.FILES[i] in ["austria","iceland"]:
+		snow_coat = SnowCoat.new(level,weather.precipitation,rear_lights.night)
 	canada_lights = null
 	austria_lights = null
 	town_lights = null
@@ -407,6 +412,8 @@ func spawn(i: int) -> void:
 				car.systems.classic_turbo.premature.connect(fx.turbo_signal.bind(false))
 			car.systems.refill_rate = car.handling.refill_rate()
 		fleet.body(car,model-3)
+		if snow_coat:
+			snow_coat.layer_for(car.shell)
 	else:
 		art.body(car)
 	shell_y = car.shell.position.y
@@ -1209,6 +1216,15 @@ func _advance_course(dt: float, grid: bool) -> void:
 	var pos_clock := race.time+race.finish_age if racing else level.clock
 	var delay := race.field.grid_delay if race.field and race.state!=Competition.FREE else 0.0
 	var next := weather.course_frame(level.clock,pos_clock,delay,race.grid_motion if racing else 0.0)
+	if snow_coat and next!=weather.frame:
+		var elapsed := clampf((next-weather.frame)/Moving.FPS,0.0,0.25)
+		if model>=3:
+			snow_coat.advance(car.shell,car.position-Vector3.UP*car.height,car.systems.boosting,elapsed)
+		var field := race.field
+		if field and field.course==level:
+			for i in range(field.first_cpu,field.cars.size()):
+				var rival := field.cars[i]
+				snow_coat.advance(rival.get_child(0),rival.position,field.effects[i].turbo,elapsed)
 	if next<weather.frame or (weather.replicated and next-weather.frame>weather.mist.LONGEST):
 		# Let Weather bound the work after a large network correction.
 		weather.advance(car,next/Moving.FPS,storm_slots,motion,trails.show_smoke)
@@ -1779,6 +1795,8 @@ func _process(dt: float) -> void:
 		level.update_layers()
 		if rear_lights:
 			rear_lights.project(level.paint,level,view,canada_lights,trails,weather.frame,town_lights)
+		if snow_coat:
+			snow_coat.plume.advance(dt)
 		if town_lights:
 			town_lights.visible = not overview
 		if austria_lights:
