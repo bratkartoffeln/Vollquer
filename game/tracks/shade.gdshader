@@ -4,6 +4,7 @@ render_mode world_vertex_coords, unshaded, cull_disabled, fog_disabled, depth_dr
 
 #include "palette.gdshaderinc"
 uniform bool alpine_fog = false;
+uniform bool hd_layers = false;
 uniform bool tokyo_day = false;
 uniform vec2 elevation = vec2(1.0,0.0);
 varying flat float side;
@@ -44,6 +45,30 @@ void vertex() {
 	}
 }
 
+// Interpolate the four palette results, never the numerical indices.
+// Empty texels retain the background. Clamp to the animated cell.
+vec4 layer_sample(ivec2 p, int base) {
+	int mask = int(round(texelFetch(indices,p,0).r*255.0));
+	if (mask==0 || (alpine_fog && mask>=144 && mask<=153)) {
+		return vec4(0.0);
+	}
+	return vec4(texelFetch(shades,ivec2(base,mask),0).rgb,1.0);
+}
+
+vec4 smooth_layer(vec2 uv, int base) {
+	ivec2 size = textureSize(indices,0);
+	vec2 pixel = uv*vec2(size);
+	ivec2 low = clamp(ivec2(floor(pixel/64.0))*64,ivec2(0),size-64);
+	ivec2 high = low+63;
+	ivec2 p = ivec2(floor(pixel-0.5));
+	ivec2 a = clamp(p,low,high);
+	ivec2 b = clamp(p+1,low,high);
+	vec2 w = smoothstep(vec2(0.0),vec2(1.0),fract(pixel-0.5));
+	vec4 top = mix(layer_sample(a,base),layer_sample(ivec2(b.x,a.y),base),w.x);
+	vec4 bottom = mix(layer_sample(ivec2(a.x,b.y),base),layer_sample(b,base),w.x);
+	return mix(top,bottom,w.y);
+}
+
 void fragment() {
 	if (side < 0.0) {
 		discard;
@@ -58,12 +83,19 @@ void fragment() {
 		vec2 ripple = sin(vec2(6.8,5.3)*wind_time+vec2(phase,1.63*phase));
 		sample_uv += ripple*edge.x*edge.y*local.y*vec2(0.028,0.018)/16.0;
 	}
-	int mask = UV.y < 0.0 ? 42 : int(round(texture(indices, sample_uv).r * 255.0));
-	if (mask == 0 || (alpine_fog && mask>=144 && mask<=153)) {
-		discard;
+	if (hd_layers && UV.y>=0.0) {
+		vec4 layer = smooth_layer(sample_uv,background_index(SCREEN_UV));
+		if (layer.a<0.01) { discard; }
+		ALBEDO = layer.rgb/layer.a;
+		ALPHA = layer.a;
+	} else {
+		int mask = UV.y < 0.0 ? 42 : int(round(texture(indices, sample_uv).r * 255.0));
+		if (mask == 0 || (alpine_fog && mask>=144 && mask<=153)) {
+			discard;
+		}
+		ALBEDO = lookup_shade(mask, SCREEN_UV);
+		ALPHA = 1.0;
 	}
-	ALBEDO = lookup_shade(mask, SCREEN_UV);
-	ALPHA = 1.0;
 	if (tokyo_day && UV.y>=0.0 && UV.y<1.0/16.0) {
 		// In JAPAN the lamp halo and the cutout fence use adjacent tiles.
 		int tile = int(floor(UV.x*16.0));
@@ -71,7 +103,7 @@ void fragment() {
 			discard;
 		}
 		if (tile==9) {
-			ALPHA = 0.56;
+			ALPHA *= 0.56;
 		}
 	}
 }
