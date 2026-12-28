@@ -124,7 +124,8 @@ static func _wing_point(u: float, v: float, sign_x: float, z: float, inner: bool
 		var j := mini(floori(t),PROFILE.size()-2)
 		p = PROFILE[j].cubic_interpolate(PROFILE[j+1],PROFILE[maxi(j-1,0)],PROFILE[mini(j+2,PROFILE.size()-1)],t-j)
 	var flare := smoothstep(10,22.55,p.x)
-	p.x += flare*((1.4 if z>0 else 0.0)-1.9*pow(cos(theta),4))
+	# Pull the crown in above the tread, keeping the inner liner fixed.
+	p.x += flare*lerpf(-0.75 if z>0 else -2.7,-3.15,pow(cos(theta),4))
 	return Vector3(sign_x*p.x,-10.5+p.y*sin(theta),z+p.y*cos(theta))
 
 static func _wing(body, hub: Vector4) -> void:
@@ -151,8 +152,8 @@ static func _wing(body, hub: Vector4) -> void:
 
 static func _trim(body, side: int) -> void:
 	# Chrome-edged black running boards, door handles and round mirrors.
-	body._box(Vector3(side*17.4,-8,-0.5),Vector3(3.55,0.55,12.65),RUBBER)
-	body._rail(Vector3(side*20.85,-8,-13),Vector3(side*20.85,-8,12),0.35,CHROME)
+	body._box(Vector3(side*16.8,-8,-0.5),Vector3(3,0.55,12.65),RUBBER)
+	body._rail(Vector3(side*19.7,-8,-13),Vector3(side*19.7,-8,12),0.35,CHROME)
 	body._rail(Vector3(side*16.15,2.1,1),Vector3(side*16.15,2.1,4.55),0.38,CHROME)
 	body._rail(Vector3(side*14.75,6.2,-11.2),Vector3(side*18.6,8.25,-11.2),0.27,CHROME)
 	body._oval(Vector3(side*18.9,8.6,-11.2),Vector3(1.65,1.53,0.54),CHROME)
@@ -161,7 +162,7 @@ static func _trim(body, side: int) -> void:
 	var rake := Basis(Vector3.RIGHT,0.48)
 	body._oval(lens,Vector3(3.47,3.47,1.9),CHROME,rake)
 	body._oval(lens-rake.z*0.98,Vector3(2.94,2.94,1.26),Color(0.81,0.9,0.97,0.75),rake,5)
-	body._oval(Vector3(side*16.8,2.87,-24.3),Vector3(1.02,0.73,2.01),AMBER)
+	body._oval(Vector3(side*15.8,2.87,-24.3),Vector3(1.02,0.73,2.01),AMBER)
 	var tail := Vector3(side*17,-2.65,32.15)
 	var slope := Basis(Vector3.RIGHT,-0.48)
 	body._oval(tail,Vector3(2.11,2.8,1.3),CHROME,slope)

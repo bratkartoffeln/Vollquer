@@ -2,7 +2,7 @@
 config_version=5
 
 [application]
-config/version="0.0.256"
+config/version="0.0.257"
 config/name="Vollquer – Nachtschicht in Funkenau"
 run/main_scene="res://scenes/start.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")

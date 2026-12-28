@@ -472,6 +472,7 @@ func visual_mesh(i: int) -> ArrayMesh:
 		return detailed[i]
 	if i%5==0:
 		var hubs := PackedVector4Array()
+		var front_edges := Vector2.ZERO
 		for j in range(i+1,i+5):
 			var mount_point := visual_mount(j)-visual_mount(i)
 			if j in [43,44]:
@@ -479,8 +480,12 @@ func visual_mesh(i: int) -> ArrayMesh:
 					var centre := mount_point+Vector3.BACK*float(part.axle)
 					hubs.append(Vector4(centre.x,centre.y,centre.z,-meshes[j].get_aabb().position.y))
 			else:
-				hubs.append(Vector4(mount_point.x,mount_point.y,mount_point.z,-_tyre_bounds(j).position.y))
-		detailed[i] = Body.build(meshes[i],i/5,hubs)
+				var tyre := _tyre_bounds(j)
+				hubs.append(Vector4(mount_point.x,mount_point.y,mount_point.z,-tyre.position.y))
+				if j<=i+2:
+					# Some tyre centres are offset from the steering pivot.
+					front_edges[j-i-1] = tyre.size.x*0.5+signf(mount_point.x)*tyre.get_center().x
+		detailed[i] = Body.build(meshes[i],i/5,hubs,front_edges)
 		if physical and detailed[i]!=meshes[i]:
 			arch_hubs[i] = hubs
 	elif i in [43,44]:
