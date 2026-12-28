@@ -775,6 +775,9 @@ func step(dt: float) -> bool:
 	return state==RUNNING
 
 func label(x: int,y: int,s: String,size := 22,color := Color.WHITE) -> void:
+	if host and host.hud.panel.hd:
+		preload("../classic/lettering.gd").hint(self,Vector2(x,y),s,size,color)
+		return
 	draw_string(ThemeDB.fallback_font,Vector2(x,y),s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
 
 func box(x: int,y: int,w: int,h: int) -> void:

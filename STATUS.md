@@ -334,6 +334,8 @@ Die [Version 0.0.12](reports/0.0.12/README.md) ergänzt elf lokale Fahrzeugmodel
 
 [0.0.176 · Aufprall auf der unteren Straße](reports/0.0.176/README.md) prüft die Vulkanfahrt mit dem Spielerwagen. Bei 120 Hz entfällt der Rücksprung von 31,3 cm mit Spielerwerten und 33,5 cm mit Gegnerwerten. Der Aufprall bleibt im 67. Originalschritt.
 
+[0.0.240 · HD-Oberfläche](reports/0.0.240/README.md) – Skalierbare Schrift, Auswahlmenüs und Rennanzeigen für den Eigenmodus.
+
 [0.0.237 · HD-Texturen](reports/0.0.237/README.md) – Vorberechnete Texturen für sieben Strecken, Fahrzeuge, Menüs, Anzeigen und Effekte im Eigenmodus oberhalb von 800 × 600.
 
 [0.0.236 · Startampel](reports/0.0.236/README.md) – Farbiger Lichtschein im Eigenmodus mit stärkerer Nachtbeleuchtung.

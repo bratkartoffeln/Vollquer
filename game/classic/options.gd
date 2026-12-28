@@ -104,17 +104,23 @@ func labels() -> Array:
 			return result
 	return []
 
-func layer() -> PackedByteArray:
+func _column(vector: bool, x: int, y: int, rows: Array, selected: int, blue: bool, blank := -1) -> PackedByteArray:
+	if vector:
+		preload("lettering.gd").column(menu,x,y,rows,selected,blue,blank)
+		return PackedByteArray()
+	return prefs.art.column(x,y,rows,selected,blue,blank)
+
+func layer(vector := false) -> PackedByteArray:
 	var art := prefs.art
 	if section==CALIBRATE:
-		return art.column(0,58,art.words[15+hardware],-1,true)
+		return _column(vector,0,58,art.words[15+hardware],-1,true)
 	if conflict:
-		return art.column(83,78,[art.words[7][2]],0,false)
-	var left := art.column(LEFT[section],TOP[section],titles(),menu.row,false)
+		return _column(vector,83,78,[art.words[7][2]],0,false)
+	var left := _column(vector,LEFT[section],TOP[section],titles(),menu.row,false)
 	var right := PackedByteArray()
 	if section==CONFIRM:
 		var question: String = art.words[7][selection-5]
-		right = art.column(160-art.width(question)/2,58,[question],0,true)
+		right = _column(vector,160-art.width(question)/2,58,[question],0,true)
 	elif section!=LIST:
 		var values := labels()
 		var blank := -1
@@ -123,7 +129,9 @@ func layer() -> PackedByteArray:
 		if section==PLAYER and editing and not draft:
 			values[0] = prefs.names[owner]
 			blank = 0
-		right = art.column(RIGHT[section],TOP[section],values,menu.row,true,blank)
+		right = _column(vector,RIGHT[section],TOP[section],values,menu.row,true,blank)
+	if vector:
+		return left
 	# At the first full-width player row the red frame covers the
 	# shadow below the shorter column on the right.
 	var seam := (TOP[PLAYER]+8+4*19)*320
@@ -142,7 +150,7 @@ func layer() -> PackedByteArray:
 	return left
 
 func paint(zoom: float) -> void:
-	if dirty:
+	if dirty and not menu.hd:
 		var image := prefs.art.picture(layer())
 		if texture:
 			texture.update(image)
@@ -151,13 +159,19 @@ func paint(zoom: float) -> void:
 		dirty = false
 	if section!=KEYS:
 		menu.plate(menu.images.front,Vector2.ZERO,Rect2(0,0,320,60))
-	menu.draw_texture_rect(texture,menu.SCREEN,false)
+	if menu.hd:
+		layer(true)
+	else:
+		menu.draw_texture_rect(texture,menu.SCREEN,false)
 	if section==GAME and menu.row in [4,5]:
 		var note := "Intro beim Spielstart · Im Hauptmenü mit I abspielen"
 		if menu.row==5:
 			note = "Eigener Spielstand je Variante · Wechsel beim Verlassen der Optionen"
 		menu.draw_rect(Rect2(264,690,752,30),Color("08080aca"))
-		menu.draw_string(ThemeDB.fallback_font,Vector2(264,712),note,HORIZONTAL_ALIGNMENT_CENTER,752,19,menu.GOLD)
+		if menu.hd:
+			preload("lettering.gd").hint(menu,Vector2(264,712),note,19,menu.GOLD,HORIZONTAL_ALIGNMENT_CENTER,752)
+		else:
+			menu.draw_string(ThemeDB.fallback_font,Vector2(264,712),note,HORIZONTAL_ALIGNMENT_CENTER,752,19,menu.GOLD)
 	if section==CALIBRATE or section==SOUND:
 		var hint := "Keine lokalen MP3-Titel gefunden"
 		var music = menu.host.music
@@ -167,7 +181,10 @@ func paint(zoom: float) -> void:
 			hint = "Gerät zentrieren und Enter drücken" if Input.get_connected_joypads().size()>owner else "Kein Gerät erkannt · Esc zurück"
 		var area := Rect2(305,605,670,52)
 		menu.draw_rect(area,Color("08080aca"))
-		menu.draw_string(ThemeDB.fallback_font,area.position+Vector2(0,34),hint,HORIZONTAL_ALIGNMENT_CENTER,area.size.x,21,menu.GOLD)
+		if menu.hd:
+			preload("lettering.gd").hint(menu,area.position+Vector2(0,34),hint,21,menu.GOLD,HORIZONTAL_ALIGNMENT_CENTER,area.size.x)
+		else:
+			menu.draw_string(ThemeDB.fallback_font,area.position+Vector2(0,34),hint,HORIZONTAL_ALIGNMENT_CENTER,area.size.x,21,menu.GOLD)
 	if section==CALIBRATE or editing:
 		return
 	var values := labels()

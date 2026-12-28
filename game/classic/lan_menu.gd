@@ -100,7 +100,7 @@ func draw(menu, zoom: float) -> void:
 			line = "ESC ZURhCK"
 			note = link.failure
 	var key := str([rows,selected,line,note])
-	if previous!=key:
+	if not menu.hd and previous!=key:
 		previous = key
 		var art = menu.host.preferences.art
 		var page: Image = art.picture(art.column(0,55,rows,selected,false))
@@ -108,7 +108,11 @@ func draw(menu, zoom: float) -> void:
 		page.blend_rect(help,Rect2i(0,0,320,200),Vector2i.ZERO)
 		picture = ImageTexture.create_from_image(page)
 	menu.plate(menu.images.front,Vector2.ZERO,Rect2(0,0,320,60))
-	menu.draw_texture_rect(picture,menu.SCREEN,false)
+	if menu.hd:
+		preload("lettering.gd").column(menu,0,55,rows,selected)
+		preload("lettering.gd").column(menu,0,120,[line,note],-1,true)
+	else:
+		menu.draw_texture_rect(picture,menu.SCREEN,false)
 	if not link:
 		for i in 2:
 			menu.boxes.append(Rect2(menu.SCREEN.position+Vector2(70,63+i*19)*zoom,Vector2(180,19)*zoom))

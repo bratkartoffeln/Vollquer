@@ -413,6 +413,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			player.set_meta("reset_requested",true)
 
 func _label(x: float, y: float, title: String, size: int, color := Color.WHITE) -> void:
+	if not players.is_empty() and players[0].hud.panel.hd:
+		preload("lettering.gd").hint(overlay,Vector2(x,y),title,size,color)
+		return
 	overlay.draw_string(ThemeDB.fallback_font,Vector2(x,y),title,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
 
 func _display() -> void:

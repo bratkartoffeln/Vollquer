@@ -8,6 +8,7 @@ var data: Instruments
 var trophies: Texture2D
 var hd_trophies: Texture2D
 var captions: Texture2D
+var lines_hd := []
 var final_prompt: Texture2D
 var skill := -1
 var place := 0
@@ -30,6 +31,8 @@ func _line(image: Image, text: String, y: int, centered := false) -> void:
 		for c in text:
 			width += data.ceremony_widths[clampi(c.unicode_at(0)-32,0,95)]
 		x -= width/2
+	if image.get_height()>12:
+		lines_hd.append([text,x,y])
 	for c in text:
 		var i := clampi(c.unicode_at(0)-32,0,95)
 		var w := data.ceremony_widths[i]
@@ -47,6 +50,7 @@ func prepare(series: int, rank: int, score: int) -> void:
 	var title := lines[2] % lines[7+skill]
 	# Compose the static lettering once. 0x43b404 reuses the class line
 	# when the driver has qualified but has no overall podium place.
+	lines_hd.clear()
 	var page := Image.create_empty(512,144,false,Image.FORMAT_R8)
 	_line(page,lines[0],0)
 	_line(page,lines[1],23)
@@ -76,10 +80,31 @@ func draw(canvas: CanvasItem, age: float) -> void:
 	if src.has_area() and scale>0:
 		var center := Vector2(640,0)+Vector2(-108,240)*SCALE
 		var dest := Rect2(center-Vector2(src.size/2)*scale*SCALE,Vector2(src.size)*scale*SCALE)
-		preload("hd.gd").draw(canvas,hd_trophies if hd_trophies else trophies,dest,Rect2(src))
+		if hd_trophies:
+			preload("dashboard.gd").prize(canvas,dest,place,true)
+		else:
+			canvas.draw_texture_rect_region(trophies,dest,Rect2(src))
+	if hd_trophies:
+		for line: Array in lines_hd:
+			_caption(canvas,line[0],line[1],195+line[2])
+		return
 	canvas.draw_texture_rect(captions,Rect2(Vector2(640,0)+Vector2(-256,195)*SCALE,
 		Vector2(captions.get_size())*SCALE),false)
 
+func _caption(canvas: CanvasItem, label: String, x: int, y: int) -> void:
+	var w := 0
+	for c in label:
+		w += data.ceremony_widths[clampi(c.unicode_at(0)-32,0,95)]
+	var origin := Vector2(640,0)+Vector2(x-256,y)*SCALE
+	preload("../classic/lettering.gd").text(canvas,label,Rect2(origin,Vector2(w,12)*SCALE),1)
+
 func draw_prompt(canvas: CanvasItem) -> void:
+	if hd_trophies:
+		var label: String = data.ceremony_text[15]
+		var width := 0
+		for c in label:
+			width += data.ceremony_widths[clampi(c.unicode_at(0)-32,0,95)]
+		_caption(canvas,label,256-width/2,584)
+		return
 	canvas.draw_texture_rect(final_prompt,Rect2(Vector2(640,0)+Vector2(-256,584)*SCALE,
 		Vector2(final_prompt.get_size())*SCALE),false)
