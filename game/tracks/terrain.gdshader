@@ -85,10 +85,11 @@ uniform bool rainforest = false;
 uniform bool canada = false;
 #include "canada_props.gdshaderinc"
 #include "canada_river.gdshaderinc"
-#include "road_finish.gdshaderinc"
 uniform bool island_wind = false;
 uniform float wind_time;
 #include "course_lights.gdshaderinc"
+#include "road_finish.gdshaderinc"
+#include "gold_finish.gdshaderinc"
 
 // Wind moves across the island. Neighbouring palm crowns feel the same
 // gust, while smaller ripples follow the individual leaves and fabrics.
@@ -140,7 +141,7 @@ void vertex() {
 		VERTEX += mat3(MODEL_MATRIX)*(normalize(vec3(1.0,0.0,-0.1))*d.x+vec3(0.0,d.y*0.021/0.045,0.0));
 		UV = vec2(0.0);
 	}
-	if (gold_rush && !vehicle && !overview) {
+	if (gold_rush && !vehicle && UV2.x!=3.0 && !overview) {
 		VERTEX = lift_vertex(VERTEX,UV,NORMAL);
 	}
 	rock_position = vec3(0.0);
@@ -154,7 +155,7 @@ void vertex() {
 	map_y = VERTEX.y;
 	if (!vehicle) {
 		VERTEX.y = projected_height(VERTEX.y, MODEL_MATRIX, elevation);
-		if (canada && UV2.x==3.0) {
+		if ((canada || gold_rush) && UV2.x==3.0) {
 			if (UV2.y<0.0 && !overview) {
 				// Stand coordinates are reflected once, including the wind.
 				float flip = MODEL_MATRIX[0].x;
@@ -247,7 +248,8 @@ void fragment() {
 	}
 	bool traffic = !vehicle && UV2.x>3.5;
 	bool hardware = traffic && UV2.x>4.5;
-	bool water = !vehicle && UV.x < 0.0;
+	bool prop = (canada || gold_rush) && !vehicle && abs(UV2.x-3.0)<0.05;
+	bool water = !vehicle && !prop && UV.x < 0.0;
 	vec2 uv = affine && !traffic ? linear_uv.xy / linear_uv.z : UV;
 	// One double-sided cloth mesh. Mirror the print on the reverse
 	// face, treating the two adjacent finish tiles as a single banner.
@@ -270,7 +272,6 @@ void fragment() {
 		lod = clamp(floor(log2(max(1.0,span))+0.5), 0.0, 5.0);
 	}
 	vec4 texel;
-	bool prop = canada && !vehicle && abs(UV2.x-3.0)<0.05;
 	if (prop) {
 		texel = vec4(UV2.y>1.5 ? straw(COLOR.rgb,UV) : COLOR.rgb,1.0);
 		texel.rgb = canadian_forest(texel.rgb,UV,UV2,world.xz);
@@ -386,7 +387,12 @@ void fragment() {
 		}
 		if (canada) {
 			texel.rgb = canadian_river(texel.rgb,UV,point,CAMERA_POSITION_WORLD-world,wind_time);
+		} else if (gold_rush) {
+			texel.rgb = gold_finish(texel.rgb,uv,UV2,point,COLOR);
 		}
+	}
+	if (!overview && !night && sun_projection.z>0.0) {
+		texel.rgb *= vec3(1.0)-vec3(0.43,0.36,0.23)*canyon_shade(world);
 	}
 	vec3 unlit = texel.rgb;
 	if (!overview) {

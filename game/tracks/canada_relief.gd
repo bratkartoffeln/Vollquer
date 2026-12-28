@@ -1,5 +1,5 @@
 extends RefCounted
-## Eigen, Canada. Build relief from the original mountains, keeping the
+## Eigen, Canada and Gold Rush. Build relief from the original mountains, keeping the
 ## banks of the river, jumps and roads connected to their adjoining faces.
 const PATCH := [Vector3.RIGHT,Vector3.UP,Vector3.BACK]
 const MEADOW := [216,218,219,233,244,245]
@@ -10,6 +10,7 @@ var layouts := {}
 var banks := []
 var noise := FastNoiseLite.new()
 var mirror := 1.0
+var gold_rush := false
 
 # Exclude masonry, rail beds, tunnel arches and the thin sides of fields.
 # Several of those also carry rock textures.
@@ -17,6 +18,20 @@ static func stone(id: int) -> bool:
 	return (id>=76 and id<=79) or id==123 or (id>=140 and id<=143) or (id>=156 and id<=159) \
 		or (id>=172 and id<=175) or (id>=187 and id<=189) or (id>=191 and id<=195) \
 		or (id>=208 and id<=211) or (id>=224 and id<=227) or (id>=240 and id<=242) or id==251
+
+# On Gold Rush the upper part of the sheet contains rolling desert soil
+# and gravel. The last three cells of the cliff sheet are built structures.
+# Never deform the mine mouths, rail bed, blue pool or town sidewalks.
+func _ground(id: int) -> int:
+	if gold_rush:
+		if id>=190 and id<=252:
+			return 0
+		if id in [6,136,137,143,153,154,166,167,168,172,173,174,175,181,188]:
+			return 1
+		return -1
+	if id in MEADOW:
+		return 1
+	return 0 if stone(id) else -1
 
 func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: PackedInt32Array, reflected: bool) -> void:
 	mirror = -1.0 if reflected else 1.0
@@ -28,12 +43,14 @@ func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: Packe
 	for i in range(0,solid.size(),3):
 		var cell := Vector2i(uv[solid[i]]*16)
 		var id := cell.x+16*cell.y
-		if id in STREAM:
+		# The elevated water tanks use the same tiles as the canyon pool.
+		var water := (id in [178,179] and v[solid[i]].y<0.0) if gold_rush else id in STREAM
+		if water:
 			for j in 3:
 				stream[curves._key(v[solid[i+j]],v[solid[i+(j+1)%3]])] = true
 			continue
-		var meadow := id in MEADOW
-		if not meadow and not stone(id):
+		var ground := _ground(id)
+		if ground<0:
 			continue
 		var tri := [v[solid[i]],v[solid[i+1]],v[solid[i+2]]]
 		if curves.codes.has(tri):
@@ -47,7 +64,8 @@ func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: Packe
 		if height<1.6 or width<5.0 or width>40.0:
 			continue
 		var normal := cross.normalized()
-		faces[i] = (0.075 if meadow else 0.42)*smoothstep(1.6,6.0,height)
+		var depth := (0.15 if ground else 0.58) if gold_rush else (0.075 if ground else 0.42)
+		faces[i] = depth*smoothstep(1.6,6.0,height)
 		for j in 3:
 			var p: Vector3 = tri[j]
 			var q: Vector3 = tri[(j+1)%3]
@@ -134,7 +152,7 @@ func shore(curves, terrain: MeshInstance3D, paint: ShaderMaterial) -> void:
 			if rng.randf()<0.22:
 				t += rng.randf_range(0.06,0.25)
 	var rocks := MeshInstance3D.new()
-	rocks.name = "Shore"
+	rocks.name = "CanyonShore" if gold_rush else "Shore"
 	rocks.mesh = surface.commit()
 	rocks.material_override = paint
 	rocks.extra_cull_margin = 28
@@ -145,7 +163,8 @@ func _stone(mesh: SurfaceTool, first: int, inverse: Transform3D, p: Vector3, rad
 	var size := radius*Vector3(mirror,rng.randf_range(0.27,0.56),rng.randf_range(0.65,1.13))
 	var shift := Vector3(rng.randf_range(-0.3,0.3),0,rng.randf_range(-0.25,0.25))
 	var phase := rng.randf()*TAU
-	var tile := Vector2(rng.randi_range(13,15),8)+Vector2.ONE*0.5
+	var tile := Vector2(rng.randi_range(0,3),13) if gold_rush else Vector2(rng.randi_range(13,15),8)
+	tile += Vector2.ONE*0.5
 	for row in 3:
 		for i in (1 if row==2 else 8):
 			var angle := phase+TAU*i/8
@@ -201,14 +220,14 @@ func _layout(mask: int, steps: int) -> Array:
 	return layouts[mask]
 
 # Pack the smooth world normal independently of the original UV seams.
-# Alpha marks stone (0), grass (0.5) and untouched scenery (1).
+# Alpha marks stone (0), soil or grass (0.5) and untouched scenery (1).
 func shading(v: PackedVector3Array, uv: PackedVector2Array, solid: PackedInt32Array) -> PackedColorArray:
 	var colors := PackedColorArray()
 	colors.resize(v.size())
 	colors.fill(Color.WHITE)
 	for i: int in faces:
 		var cell := Vector2i(uv[solid[i]]*16)
-		var kind := 0.5 if cell.x+16*cell.y in MEADOW else 0.0
+		var kind := 0.5 if _ground(cell.x+16*cell.y)==1 else 0.0
 		for j in 3:
 			var k := solid[i+j]
 			var n: Vector3 = normals[v[k]]*(0.5*mirror)+Vector3.ONE*0.5

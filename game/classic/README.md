@@ -71,6 +71,10 @@ Die Farbstimmung gilt für die einzelne Rennansicht. Im geteilten Bild bleibt di
 
 Markiere in **Eigen** eine Strecke und wechsle mit **← / →**, dem Steuerkreuz oder einem Klick auf den blauen Schalter unter der Karte zwischen **Tag** und **Nacht**. Mit **Enter** startest du wie gewohnt. Das Spiel speichert die Wahl pro Strecke lokal. Sie gilt auch für die Spiegelrichtung. In Tokio kannst du so bei Tageslicht mit ausgeschalteten Straßenlampen fahren.
 
+### Gold Rush in Eigen
+
+Auf der zweiten Strecke (USA) haben die Sandflächen und die geschichteten Canyonwände ein feineres Geländeprofil. Tagsüber werfen die Felsen, die Häuser der Westernstadt und die Kakteen Schatten auf die Strecke. Die Schattenkarte entsteht einmal beim Laden. Gräser, Büsche und Kakteen bewegen sich im Wind, die Steppenläufer rollen auf ihren bisherigen Bahnen. Auch auf der gespiegelten Strecke bleiben Fahrbahn und Hindernisse an ihren bisherigen Positionen.
+
 ### Fahrzeugbeleuchtung in Eigen
 
 Alle elf Fahrzeuge haben rote Rückleuchten. Beim Bremsen oder mit der Handbremse leuchten sie heller. Im Rückwärtsgang schalten sich weiße Leuchten hinzu. Beim Polizeiwagen wechselt der Lichtschein auf der Strecke mit den roten und blauen Blinkphasen auf dem Dach. Bei Nacht schalten sich die Frontscheinwerfer ein. Die Rückleuchten werfen auch ohne Bremsen einen schwächeren roten Lichtschein auf die Straße. Classic verwendet weiterhin die ursprüngliche Darstellung.
