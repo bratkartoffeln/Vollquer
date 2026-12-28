@@ -12,6 +12,7 @@ instance uniform vec4 paint_colour : source_color = vec4(1.0);
 uniform bool mipmaps = false;
 #include "hd.gdshaderinc"
 #include "eigen_finish.gdshaderinc"
+#include "snow_coat.gdshaderinc"
 // The hovercraft's solid faces (21) use palette index zero as black.
 // The fan and its supports (23) still use the separate shade pass.
 instance uniform bool opaque_skirt = false;
@@ -121,6 +122,10 @@ void vertex() {
 		VERTEX = lift_vertex(VERTEX,UV,NORMAL);
 	}
 	rock_position = vec3(0.0);
+	snow_position = vec3(0.0);
+	if (vehicle && snow_cover>=0.0) {
+		snow_position = (inverse(MODEL_MATRIX)*vec4(VERTEX,1.0)).xyz;
+	}
 	if (volcano && !vehicle && dot(MODEL_MATRIX[1].xyz,MODEL_MATRIX[1].xyz)>=2.0) {
 		rock_position = (inverse(MODEL_MATRIX)*vec4(VERTEX,1.0)).xyz*vec3(1.0,0.045/0.021,1.0);
 	}
@@ -314,6 +319,10 @@ void fragment() {
 			float gloss = tyre || (surface.x>1.5 && surface.x<2.5) ? (ink.a>0.375 && ink.a<0.875 ? 1.8 : 0.045) : 0.92;
 			specular_ray = vec4(reflect(-eye,face),gloss);
 			texel.rgb = vehicle_finish(texel.rgb,UV,surface,ink,face,eye,tyre,night);
+			if (snow_cover>=0.0 && !tyre) {
+				vec3 axis = normalize(transpose(mat3(MODEL_MATRIX))*face);
+				texel.rgb = winter_finish(texel.rgb,UV,surface,ink,axis,specular_ray.w);
+			}
 		}
 	}
 	vec3 unlit = texel.rgb;

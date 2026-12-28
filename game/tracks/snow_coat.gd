@@ -1,0 +1,81 @@
+extends RefCounted
+## Per-shell snow in Eigen. Sample the unprojected road, never the spectator camera.
+const Level = preload("level.gd")
+const Precipitation = preload("precipitation.gd")
+const Plume = preload("snow_plume.gd")
+
+class Layer:
+	var amount := 0.0
+	var previous := Vector3.INF
+	var boosting := false
+
+var level: Level
+var weather: Precipitation
+var plume := Plume.new()
+
+func _init(course: Level, flakes: Precipitation, night: bool) -> void:
+	level = course
+	weather = flakes
+	level.add_child(plume)
+	plume.setup(level.course_index,night,level.paint)
+
+func layer_for(shell: MeshInstance3D) -> Layer:
+	if shell.has_meta(&"snow_coat"):
+		return shell.get_meta(&"snow_coat")
+	var layer := Layer.new()
+	layer.amount = 0.34 if Level.FILES[level.course_index]=="austria" else 0.23
+	shell.set_meta(&"snow_coat",layer)
+	shell.set_instance_shader_parameter(&"snow_cover",layer.amount)
+	return layer
+
+func _deposit(point: Vector3, distance: float, dt: float) -> float:
+	if not level.surface_grid:
+		return 0.0
+	var road := level.surface_grid.contact(point,level.reflected,true)
+	# Iceland's branch uses 4/14. Austria also has the snow ramp (9/19).
+	var alpine: bool = Level.FILES[level.course_index]=="austria"
+	var snowy: bool = int(road.x) in [4,14] or (alpine and int(road.x) in [24,9,19])
+	var gain := 0.0
+	if snowy and absf(road.y-point.y)<0.85:
+		# The Iceland snowfield is short. The Alpine circuit is snowy throughout.
+		gain = distance*(0.0024 if alpine else 0.009)
+	if weather.course!=4 or not (weather.continuous or Precipitation.active(4,int(road.z))):
+		return gain
+	var density := 0.0
+	if weather.showers:
+		# Same centres and falloff as snow_shower.gdshader, including mirrored tracks.
+		for slot in Precipitation.SHOWER_SLOTS:
+			var delta := level.route[slot]-point
+			density = maxf(density,1.0-smoothstep(25.0,65.0,Vector2(delta.x,delta.z).length()))
+	return gain+(0.008*dt+0.001*distance)*(1.0+3.0*density)
+
+func _show(shell: MeshInstance3D, layer: Layer, amount: float, boost: bool) -> void:
+	if boost and not layer.boosting and layer.amount>0.025:
+		plume.burst(shell,layer.amount)
+	layer.boosting = boost
+	if layer.amount!=amount:
+		layer.amount = amount
+		shell.set_instance_shader_parameter(&"snow_cover",amount)
+
+func advance(shell: MeshInstance3D, point: Vector3, boost: bool, dt: float) -> void:
+	var layer := layer_for(shell)
+	var previous := layer.previous
+	layer.previous = point if shell.is_visible_in_tree() else Vector3.INF
+	if dt<=0 or not layer.previous.is_finite():
+		return
+	var amount := layer.amount
+	if boost:
+		amount = maxf(0.0,amount-3.6*dt)
+	elif amount<1.0 and previous.is_finite():
+		var delta := point-previous
+		var travel := Vector2(delta.x,delta.z).length()
+		# Teleports, course resets and large network corrections are not driving.
+		if travel<=100.0*dt+0.5:
+			amount = minf(1.0,amount+_deposit(point,travel,dt))
+	_show(shell,layer,amount,boost)
+
+func mirror(source: MeshInstance3D, copy: MeshInstance3D) -> void:
+	if not source.has_meta(&"snow_coat"):
+		return
+	var original: Layer = source.get_meta(&"snow_coat")
+	_show(copy,layer_for(copy),original.amount,original.boosting)

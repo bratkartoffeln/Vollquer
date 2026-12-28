@@ -5,12 +5,11 @@ float pane_distance(vec2 p, vec4 bounds, float radius) {
 	return length(max(d, vec2(0.0))) + min(max(d.x,d.y),0.0) - radius;
 }
 
-vec2 glass_mask(vec2 uv) {
+float glass_distance(vec2 uv) {
 	vec2 pixel = uv * vec2(1024.0,512.0);
 	ivec2 cell = ivec2(floor(pixel / 64.0));
 	int tile = cell.y * 16 + cell.x;
 	vec2 p = mod(pixel,64.0);
-	float aa = clamp(0.45*length(fwidth(pixel)),0.13,0.75);
 	float d = 100.0;
 	if (tile == 8 || tile == 70) {
 		// Divided windscreen on the bus and Smoke.
@@ -85,7 +84,13 @@ vec2 glass_mask(vec2 uv) {
 			d = max(d,roof-0.003*pow(abs(p.x-32.0),2.0)-p.y);
 		}
 	}
+	return d;
+}
+
+vec2 glass_mask(vec2 uv) {
 	// Glass and the slightly wider rubber seal, in atlas pixels.
+	float d = glass_distance(uv);
+	float aa = clamp(0.45*length(fwidth(uv*vec2(1024.0,512.0))),0.13,0.75);
 	return vec2(1.0)-smoothstep(vec2(-aa),vec2(aa),vec2(d,d-0.60));
 }
 
