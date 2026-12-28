@@ -4,6 +4,9 @@ const Weather = preload("weather.gd")
 var weather: Weather
 const Preferences = preload("../classic/preferences.gd")
 var preferences: Preferences
+const TRACK_BACKGROUND := Color("243f50")
+const GAP_BACKGROUND := Color("ff1493")
+var track_environment: Environment
 const HD = preload("hd.gd")
 var hd := HD.new()
 const RearLights = preload("rear_lights.gd")
@@ -157,8 +160,9 @@ func _ready() -> void:
 	art.lighting(self)
 	for child in get_children():
 		if child is WorldEnvironment:
-			child.environment.fog_enabled = false
-			child.environment.background_color = Color("243f50")
+			track_environment = child.environment
+			track_environment.fog_enabled = false
+			track_environment.background_color = TRACK_BACKGROUND
 	if DisplayServer.get_name() != "headless":
 		Preferences.effects_bus()
 		fx = Effects.new()
@@ -1628,6 +1632,12 @@ func _start_glow() -> void:
 	glow.set_shader_parameter("duel",race.duel and not race.network)
 
 func _process(dt: float) -> void:
+	var debug: bool = OS.is_debug_build() and preferences!=null and preferences.values.debug_rails==1 and race.state!=Competition.MENU
+	if OS.is_debug_build() and track_environment:
+		# Only uncovered pixels change, even on mirrored tracks and during jumps.
+		var backdrop := GAP_BACKGROUND if debug else TRACK_BACKGROUND
+		if track_environment.background_color!=backdrop:
+			track_environment.background_color = backdrop
 	if start_glow:
 		_start_glow()
 	if not car:
@@ -1715,7 +1725,6 @@ func _process(dt: float) -> void:
 		camera.scenery(model>=3 and not overview and not inspect_car)
 		var view := camera.terrain
 		if OS.is_debug_build() and preferences:
-			var debug: bool = preferences.values.debug_rails==1 and race.state!=Competition.MENU
 			level.show_rails(debug,view,jump>=0 and jump!=Flight.CREST and upper_deck)
 			if debug and car.handling and car.visible and not returning and race.focus<=0:
 				var kmh := car.flight.landing_kmh if jump>=0 else car.flight.rail_kmh

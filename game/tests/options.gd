@@ -264,6 +264,7 @@ func run() -> void:
 		joy(JOY_BUTTON_DPAD_RIGHT)
 		await snap("debug")
 		check(prefs.values.debug_rails==1 and panel.labels()[6]==prefs.art.words[9][1],"Debug an")
+		check(game.get_world_3d().environment.background_color==Color("243f50"),"Menü ohne rosa Hintergrund")
 		game.level.show_rails(true,game.camera.terrain)
 		check(game.level.debug_rails.visible,"Begrenzungen sichtbar")
 		click(game.front.boxes[6].get_center())
@@ -403,6 +404,14 @@ func run() -> void:
 	keypress(KEY_ENTER)
 	keypress(KEY_ENTER)
 	check(game.race.state==Race.FREE,"Testfahrt mit gewählten Einstellungen")
+	if OS.is_debug_build():
+		game.preferences.values.debug_rails = 1
+		await process_frame
+		await process_frame
+		check(game.get_world_3d().environment.background_color==Color("ff1493"),"Mesh-Lücken rosa")
+		game.preferences.values.debug_rails = 0
+		await process_frame
+		check(game.get_world_3d().environment.background_color==Color("243f50"),"Normaler Hintergrund wiederhergestellt")
 	check(not game.trails.show_marks and not game.trails.show_smoke,"Reifen und Rauch aus")
 	game.trails.track(1,Vector3.ZERO,Vector3.RIGHT)
 	game.trails.track(1,Vector3.FORWARD,Vector3.RIGHT)
