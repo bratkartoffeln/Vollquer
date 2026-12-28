@@ -8,6 +8,7 @@ const HEIGHT := 800*UNIT
 const MAX_PAIRS := 50
 const RAIN_FIRST := 46
 const RAIN_LAST := 119
+const SHOWER_SLOTS := [35,60,83]
 const UV := [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]
 var course := -1
 var continuous := false
@@ -22,6 +23,41 @@ var paint := ShaderMaterial.new()
 var offset := Vector3.ZERO
 var rng := RandomNumberGenerator.new()
 var mirror := 1
+var showers: MultiMeshInstance3D
+
+func add_showers(level: Level, night: bool) -> void:
+	# Open slopes and the hairpin, clear of the tunnel and the split-level jump.
+	if level.route.size()<=SHOWER_SLOTS[-1]:
+		return
+	var centres := PackedVector2Array()
+	var bounds := AABB(level.route[SHOWER_SLOTS[0]],Vector3.ZERO)
+	for slot in SHOWER_SLOTS:
+		var at := level.route[slot]
+		centres.append(Vector2(at.x,at.z))
+		bounds = bounds.expand(at)
+	var snow := ShaderMaterial.new()
+	snow.shader = preload("snow_shower.gdshader")
+	snow.render_priority = paint.render_priority
+	snow.set_shader_parameter("centres",centres)
+	snow.set_shader_parameter("night",night)
+	snow.set_shader_parameter("mirror",float(mirror))
+	var flakes := MultiMesh.new()
+	flakes.transform_format = MultiMesh.TRANSFORM_3D
+	flakes.mesh = QuadMesh.new()
+	flakes.instance_count = 4096
+	# Static seeds for the vertex shader. Leave the original weather RNG alone.
+	var seeds := RandomNumberGenerator.new()
+	seeds.seed = 254
+	for i in flakes.instance_count:
+		var point := Vector3(seeds.randf()*PERIOD,seeds.randf()*HEIGHT,seeds.randf()*PERIOD)
+		flakes.set_instance_transform(i,Transform3D(Basis.IDENTITY,point))
+	showers = MultiMeshInstance3D.new()
+	showers.multimesh = flakes
+	showers.material_override = snow
+	showers.custom_aabb = bounds.grow(90)
+	showers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	showers.hide()
+	add_child(showers)
 
 # Windows 0x4344ff, 0x4345e1 and 0x4346cd use the signed road slot.
 static func active(index: int, slot: int) -> bool:
@@ -114,6 +150,10 @@ func mix(muted: bool, paused: bool) -> void:
 
 func draw_weather(camera: Camera3D, enabled: bool) -> void:
 	batch.clear_surfaces()
+	if showers:
+		showers.visible = enabled and amount>0
+		if showers.visible:
+			showers.material_override.set_shader_parameter("clock",frame/Level.Moving.FPS)
 	if not enabled or amount==0 or pairs.is_empty():
 		return
 	var eye := camera.global_position

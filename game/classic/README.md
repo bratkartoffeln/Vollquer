@@ -12,7 +12,7 @@ Auf **Eigen → Karibik → Nacht** drehen sich die beiden Lichtkegel des Leucht
 
 Wähle **Eigen → USA → Nacht**, um die gelb blinkenden Ampeln und die Straßenlaternen an der Kreuzung zu sehen. Die beiden Sattelzüge tragen Scheinwerfer, rote Heckleuchten und gelbe Seitenleuchten am Auflieger.
 
-Auf der Strecke **Österreich** beleuchten in **Eigen → Nacht** Fenster und Straßenlaternen das Dorf. Beide Gondeln haben eine mitfahrende Innenbeleuchtung. Bei Tag und Nacht ziehen Nebelbänke über die Strecke. Die Kartenübersicht bleibt frei.
+Auf der Strecke **Österreich** beleuchten in **Eigen → Nacht** Fenster und Straßenlaternen das Dorf. Beide Gondeln haben eine mitfahrende Innenbeleuchtung. Bei Tag und Nacht ziehen Nebelbänke über die Strecke. Am Anstieg vor dem Tunnel, nach der Sprunglandung und in der Kehre fällt in **Eigen** dichterer Schnee. Die Kartenübersicht bleibt frei.
 
 In **Eigen** siehst du räumlichen Reifenqualm, Staub, Rauch, Nebel, Schneewolken und Dampf. Nachts färben die Fahrzeuglichter nahe Wolken ein. Die Rauchoption schaltet weiterhin nur bestimmte Effekte ab. Nebel und Geysire bleiben sichtbar.
 

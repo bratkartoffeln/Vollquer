@@ -318,6 +318,8 @@ func choose(i: int, mirror := false) -> bool:
 	weather.child_entered_tree.connect(Preferences.route_sfx)
 	weather.precipitation.child_entered_tree.connect(Preferences.route_sfx)
 	weather.setup(level,index,variants.extras.weather if variants.extras else "original")
+	if eigen and Level.FILES[i]=="austria" and weather.precipitation.course==4:
+		weather.precipitation.add_showers(level,rear_lights.night)
 	canada_lights = null
 	austria_lights = null
 	town_lights = null
