@@ -1,0 +1,263 @@
+extends "res://tests/course.gd"
+## Run against the converted project at --fixed-fps 120.
+## --full covers every model, --field adds two three-lap races.
+## --lap substitutes uninterrupted player laps for isolated jumps.
+const Drive = preload("../tracks/drive.gd")
+const Field = preload("../tracks/field.gd")
+const Course = preload("../classic/germany/course.gd")
+var drive: Drive
+var layout := Course.new()
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	drive = Drive.new()
+	drive.race.save_path = "user://blitz-driving.cfg"
+	root.add_child(drive)
+	drive.set_process(false)
+	for mirror in [false,true]:
+		if not drive.choose(Drive.Level.GERMANY,mirror):
+			check(false,"Bratwurst Blitz im konvertierten Projekt nicht geladen")
+			break
+		await physics_frame
+		await physics_frame
+		var level := drive.level
+		print("Spiegel ",mirror," | Länge ",drive.free_line.length," m | Rücksetzpunkte ",level.centers.size())
+		routes()
+		if "--field" in args:
+			race(3)
+			if "--full" in args:
+				for first in [0,4,8]:
+					race(1,first)
+		# Isolate the jumps and both arms of each fork from unrelated
+		# obstacles. Advance the moving deck to a known phase by hand.
+		drive.weather.enabled = false
+		level.actors.clear()
+		Course.update_bridge(level,0)
+		var settings := drive.preferences
+		drive.preferences = null
+		var models := range(11) if "--full" in args else [5]
+		for model: int in models:
+			drive.spawn(3+model)
+			await physics_frame
+			if "--lap" in args:
+				await lap()
+				continue
+			if model==5:
+				for k in range(1,6):
+					var road := drive.free_line.roads[k]
+					var longer := await passage(road,0)
+					var shorter := await passage(road,road.bit)
+					print("Abzweig ",k," | Gewinn ",snappedf(longer-shorter,0.01)," s")
+					check(shorter>0 and longer>shorter,"Zeitgewinn "+str(k))
+			for j in 7:
+				var normal := await jump(j,false)
+				if j==6:
+					var boosted := await jump(j,true)
+					check(boosted>normal+5,"Turbo am Talsprung")
+		drive.preferences = settings
+	drive.queue_free()
+	await process_frame
+	print("Bratwurst Blitz | Fehler ",failures)
+	quit(1 if failures else 0)
+
+func routes() -> void:
+	var line := drive.free_line
+	var level := drive.level
+	var grid := level.surface_grid
+	var mirror := level.reflected
+	var axis := Vector3(-1,1,1) if mirror else Vector3.ONE
+	check(absf(line.length-Course.LENGTH)<10 and line.roads.size()==6,"Länge und Nebenrouten")
+	check(level.lips.size()==7 and line.main.ramps.size()==7,"Sieben Sprungkorridore")
+	var bounds := drive.fleet.footprint(5)
+	for i in level.centers.size():
+		var pose = level.placement(i,null,0,bounds)
+		check(pose!=null and pose.origin.distance_to(level.centers[i])<2,"Rücksetzung "+str(i))
+	for branch in layout.lengths.size():
+		var road := line.roads[branch]
+		var standing := Field.Standing.new(grid.slot_count)
+		var d := 0.0
+		var side := false
+		while d<line.length:
+			var sample := grid.contact(line.at(d,road.bit),mirror)
+			if sample.x>=0 and sample.x<30:
+				var slot := int(sample.z)
+				if slot<-(road.first+5) and slot>-(road.exit-5):
+					side = true
+				standing.observe([slot,slot,slot,slot],true)
+			d = line.move(d,2,road.bit)
+		check(standing.laps==1 and side==bool(branch),"Sektoren und Rundenzählung "+str(branch))
+		for pos in layout.stations(branch):
+			if layout.gap(pos,branch):
+				continue
+			# Include the shoulders to catch crossing rail strips at forks.
+			var section := layout.frame(pos,branch)
+			for lane: float in [-0.42,0.0,0.42]:
+				var p := (section*Vector3(lane*layout.width(pos,branch),0,0))*axis
+				var hit := grid.contact(p,mirror)
+				check(hit.x>=0 and hit.x<30 and absf(hit.y-p.y)<0.33,"Fahrbahn "+str([branch,pos,lane]))
+	var tractor := layout.frame(2272)
+	var deck := layout.frame(4150).origin*axis
+	Course.update_bridge(level,5)
+	for x: float in [-2.5,2.5]:
+		var surface := grid.contact((tractor*Vector3(x,0,0))*axis,mirror)
+		check(surface.x==(Course.MATERIALS.slurry if x>0 else Course.MATERIALS.asphalt),"Güllespur")
+	check(grid.contact(deck,mirror).y>deck.y+1,"Angehobene Zugbrücke")
+	Course.update_bridge(level,0)
+	check(absf(grid.contact(deck,mirror).y-deck.y)<0.05,"Abgesenkte Zugbrücke")
+
+func place(at: Vector3, yaw: float, speed: float) -> void:
+	var ray := PhysicsRayQueryParameters3D.create(at+Vector3.UP*4,at-Vector3.UP*4,1)
+	var hit := drive.car.get_world_3d().direct_space_state.intersect_ray(ray)
+	check(not hit.is_empty(),"Anfahrt "+str(at))
+	if hit.is_empty():
+		return
+	drive.restore()
+	drive.place_on_road(hit.position,hit.normal,yaw,speed)
+	if speed>0:
+		drive.car.handling.gear = 2
+	drive.car.systems.interrupt_boost()
+	drive.car.systems.energy = 100
+	drive.camera.reset(yaw)
+	drive.camera.ground_y = hit.position.y
+
+# Follow the main line from a standing start. The line supplies a steering
+# command and speed limits only. Wheel probes decide the actual lap.
+func lap() -> void:
+	var car := drive.car
+	var line := drive.free_line
+	var standing := Field.Standing.new(drive.level.surface_grid.slot_count)
+	var pose := line.pose(0,0)
+	place(pose.origin,pose.basis.get_euler().y,0)
+	var d := 0.0
+	var elapsed := 0.0
+	var crashes := car.systems.explosions
+	for tick in 260*120:
+		var v := car.classic_speed()
+		var steer := line.run_out_steer(car.transform,d,0,v,car.angular_velocity.y)
+		var limit := Course._speed_limit(d+12)
+		var target := limit/3.6 if limit else 49.0
+		pedals(clampf((target-v)*0.45,0,1),clampf((v-target)*0.22,0,1),steer if drive.jump<0 else 0.0)
+		await physics_frame
+		standing.observe(car.flight.road_slots,true,drive.jump>=0)
+		d = line.project(car.position,d) if tick%4==0 else d+v/120
+		if d>line.length:
+			elapsed = (tick+1)/120.0
+			break
+	pedals(0,0,0)
+	check(standing.laps==1 and elapsed>0 and car.systems.explosions==crashes,"Spielerrunde "+str(drive.model-3))
+	print("Spielerrunde ",drive.model-3," | ",snappedf(elapsed,0.01)," s | Landungen ",car.systems.landings)
+
+# Identical approaches, target speed and finish for both roads.
+func passage(road: Field.Line.Road, mask: int) -> float:
+	var line := drive.free_line
+	var car := drive.car
+	var d := road.lengths[0]-25.0
+	var pose := line.pose(d,0)
+	place(pose.origin,pose.basis.get_euler().y,28)
+	var before := car.systems.explosions
+	var side := false
+	var elapsed := 0.0
+	for tick in 2400:
+		var v := car.classic_speed()
+		var steer := line.run_out_steer(car.transform,d,mask,v,car.angular_velocity.y)
+		pedals(clampf((28-v)*0.45,0,1),clampf((v-28)*0.22,0,1),steer if drive.jump<0 else 0.0)
+		await physics_frame
+		var slot := car.flight.steering_slot
+		if slot<-(road.first+5) and slot>-(road.exit-5):
+			side = true
+		if tick%2:
+			continue
+		d = line.project(car.position,d)
+		if d>road.lengths[-1]+20:
+			elapsed = (tick+1)/120.0
+			break
+	pedals(0,0,0)
+	check(before==car.systems.explosions and elapsed>0 and side==bool(mask),"Durchfahrt "+str([road.bit,mask]))
+	return elapsed
+
+func jump(j: int, boost: bool) -> float:
+	var car := drive.car
+	var lip := drive.level.lips[j]
+	var direction := (drive.level.landings[j]-lip).slide(Vector3.UP).normalized()
+	Course.update_bridge(drive.level,5 if j==5 else 0)
+	await physics_frame
+	place(lip-direction*(25 if j==6 else 9),atan2(-direction.x,-direction.z),50)
+	var before := car.systems.landings
+	var crashes := car.systems.explosions
+	pedals(1,0,0)
+	for tick in 180:
+		if boost and tick==6:
+			Input.action_press("boost")
+		await physics_frame
+		if drive.jump>=0:
+			break
+	pedals(0,0,0)
+	Input.action_release("boost")
+	check(drive.jump==j,"Absprung "+str([drive.model-3,j+1]))
+	if drive.jump!=j:
+		return 0
+	var elapsed := 0.0
+	var start := drive.takeoff
+	for tick in 360:
+		await physics_frame
+		if drive.jump<0:
+			break
+		elapsed = drive.elapsed_time
+	var span := (car.position-start).slide(Vector3.UP).length()
+	print("Modell ",drive.model-3," | Sprung ",j+1," | Turbo ",boost," | ",snappedf(span,0.1)," m | ",snappedf(elapsed,0.01)," s")
+	for tick in 35:
+		await physics_frame
+	check(car.systems.landings>before and car.systems.explosions==crashes,"Landung "+str([drive.model-3,j+1]))
+	if j==6 and not boost:
+		check(span>=45 and span<=80 and elapsed>=1.5 and elapsed<=2.5,"Talsprung")
+	return span
+
+# An empty human starting box leaves five real rivals. Optional extra
+# batches replace the entry list so every car drives a complete lap.
+func race(laps: int, first := -1) -> void:
+	var level := drive.level
+	var fleet := drive.fleet
+	var field := Field.new()
+	var order := fleet.rival_order
+	var n := 5 if first<0 else mini(4,11-first)
+	if first>=0:
+		fleet.rival_order = order.duplicate()
+		for i in n:
+			fleet.rival_order[20+i] = first+i
+	field.setup(level,fleet,2 if first==4 else 5,false,2)
+	fleet.rival_order = order
+	field.lap_limit = laps
+	while field.order.size()>n+1:
+		field.cars[field.order.pop_back()].hide()
+	drive.car.freeze = true
+	drive.car.hide()
+	drive.race.field = field
+	drive.weather.enabled = true
+	var last := field.progress.duplicate()
+	var idle := PackedInt32Array([0,0,0,0,0,0])
+	for tick in 72*260*laps:
+		var time := tick*Field.STEP
+		for actor in level.actors:
+			if actor is Drive.Attractions:
+				actor.prepare_view(drive)
+				actor.move(time,Field.STEP)
+		field.advance(Field.STEP,level,drive.car,2,false)
+		field.hazards(level,drive.weather,drive.trails,tick)
+		if tick%72:
+			continue
+		var done := true
+		for i in range(1,n+1):
+			if field.racers[i].laps>=laps:
+				continue
+			done = false
+			idle[i] = idle[i]+1 if absf(last[i]-field.progress[i])<5 else 0
+			last[i] = field.progress[i]
+			check(idle[i]!=15,"Stillstand Modell %d bei %.1f m" % [field.models[i],last[i]])
+		if done:
+			break
+	for i in range(1,n+1):
+		check(field.racers[i].laps==laps,"KI im Ziel "+str(field.models[i]))
+		print("KI ",field.models[i]," | ",field.racers[i].laps," Runden | ",snappedf(field.finish_times[i],0.01)," s")
+	for i in range(1,field.cars.size()):
+		field.cars[i].free()
+	drive.race.field = null

@@ -8,6 +8,7 @@ const Contact = preload("contact.gd")
 const Car = preload("../drive/kiesel.gd")
 const Fleet = preload("fleet.gd")
 const Level = preload("level.gd")
+const Germany = preload("../classic/germany/course.gd")
 const Line = preload("racing_line.gd")
 const RivalFlight = preload("rival_flight.gd")
 const Driver = preload("rival_driver.gd")
@@ -890,7 +891,13 @@ func _move_ground(i: int, dt: float, level: Level) -> void:
 	effect.measured_speed = velocity.dot(facing)
 	if effect.flight.ramp>=0:
 		driver.motor.grade = Vector2(effect.flight.pitch,effect.flight.bank)
+	var chute := Germany.chute(level,effect.flight.steering_slot) if level.course_index==Level.GERMANY else Vector3.ZERO
+	var lock := driver.motor.lock_angle
+	if chute!=Vector3.ZERO:
+		velocity = Germany.slide(velocity,chute,dt)
+		driver.motor.lock_angle *= Germany.CHUTE_STEER
 	var result := driver.integrate(dt,velocity,facing,body.spin,pace)
+	driver.motor.lock_angle = lock
 	body.spin = result.y
 	result.y = 0
 	effect.braking = driver.locked and velocity.dot(facing)>2
@@ -1420,6 +1427,7 @@ func _nearby(level: Level, obstacles: bool) -> void:
 func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 	if cars.size()<=first_cpu:
 		return
+	var attractions := level.get_node_or_null("Attractions") if level.course_index==Level.GERMANY else null
 	var props := level.actors
 	var traffic := level.actors
 	if level.rounded_roads:
@@ -1446,6 +1454,8 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 		var flying := effect.flight.jump>=0
 		if finish_times[i]<0 and guard[i]<=0 and node.visible and effect.airtime<=0:
 			if not flying:
+				if attractions and weather.enabled:
+					attractions.rival(self,i,box)
 				for prop in props:
 					if prop.kind>=150 and prop.kind<=154 and prop.position.distance_squared_to(node.position)<100:
 						if prop.scatter(node.transform,bodies[i].hull,bodies[i].velocity,bodies[i].spin,bodies[i].axle_step):

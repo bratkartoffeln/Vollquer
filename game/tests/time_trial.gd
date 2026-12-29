@@ -88,6 +88,29 @@ func codec() -> void:
 		check(Trial.read_file(long_run.path+".invalid",track).is_empty(),"Ungültiger Geisterwagen")
 		DirAccess.remove_absolute(long_run.path+".invalid")
 
+func germany_codec() -> void:
+	var tape := Trial.new()
+	tape.begin(PROFILE,7,9,false)
+	var point := Vector3(610,119,-731)
+	tape.record(540,point,Vector3.ZERO,true,4237)
+	tape.record(540.75,point+Vector3.RIGHT,Vector3.ZERO,true,4238)
+	check(tape.finish(540.75,4,"VQG")==OK,"Mehrrundengeist über fünf Minuten")
+	var replay := Trial.new()
+	replay.begin(PROFILE,7,9,true)
+	check(replay.best==540.75 and replay.model==4 and replay.initials=="VQG","Erweiterter Zeitstempel")
+	if replay.saved.is_empty():
+		return
+	var tick := 540*Trial.HZ+53
+	check(replay.pose(tick).origin.distance_to(Vector3(-611,119,-731))<0.07,"Gespeicherte Pose nach 540 Sekunden")
+	check(replay.place(tick,4237)==2 and replay.place(tick,4238)==1,"Sektionsvergleich einschließlich Gleichstand")
+	check(replay.pose(tick+100)==replay.pose(tick),"Zielposition bleibt erhalten")
+	check(Trial.read_file(tape.path,6).is_empty() and Trial.filename(PROFILE,7,3)!=tape.path,"Kurs und Rundenzahl getrennt")
+	var broken := FileAccess.open(tape.path+".invalid",FileAccess.WRITE)
+	broken.store_buffer(replay.saved.slice(0,-1))
+	broken.close()
+	check(Trial.read_file(tape.path+".invalid",7).is_empty(),"Unvollständige VQG-Aufnahme")
+	DirAccess.remove_absolute(tape.path+".invalid")
+
 # Compare the actual file with the car poses at the start of each
 # running tick. GST step one is due at 1/72 s. At green the car rests.
 func check_trace(path: String, trace: PackedVector3Array) -> void:
@@ -127,6 +150,7 @@ func run() -> void:
 	Trial.clear(PROFILE)
 	sample_clock()
 	codec()
+	germany_codec()
 	drive = Drive.new()
 	drive.race.save_path = PROFILE
 	root.add_child(drive)
@@ -243,7 +267,8 @@ func run() -> void:
 	check(race.trial.path!=path and race.trial.best==INF,"Andere Rundenzahl")
 	if "--keep" not in args:
 		Trial.clear(PROFILE)
-		check(not FileAccess.file_exists(path) and not FileAccess.file_exists(Trial.filename(PROFILE,4,3)),"Geister zurückgesetzt")
+		check(not FileAccess.file_exists(path) and not FileAccess.file_exists(Trial.filename(PROFILE,4,3))
+				and not FileAccess.file_exists(Trial.filename(PROFILE,7,9)),"Geister zurückgesetzt")
 	drive.queue_free()
 	await process_frame
 	if DisplayServer.get_name()!="headless":

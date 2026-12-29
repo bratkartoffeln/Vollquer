@@ -12,8 +12,8 @@ enum {TIMES, HEAT, TOTAL, REVIEW, DUEL_FINAL}
 const CUP_TRACKS := [
 	[0,1,2,3,4],
 	[3,2,0,4,1,5],
-	[4,3,5,1,0,2,6],
-	[5,0,4,6,2,1,3],
+	[4,3,5,1,0,2,6,Level.GERMANY],
+	[5,0,4,6,2,1,3,Level.GERMANY],
 ]
 const RETRIES := 3
 const LABELS := ["Modus","Strecke","Wagen","Runden","Klasse","Hindernisse"]
@@ -128,7 +128,7 @@ func select(delta: int) -> void:
 		0: mode = posmod(mode+delta,4)
 		1:
 			if mode != CUP:
-				track = posmod(track+delta,7)
+				track = posmod(track+delta,Level.course_count())
 		2: slot = posmod(slot+delta,Fleet.ORDER.size())
 		3: laps = 1+posmod(laps-1+delta,9)
 		4: skill = posmod(skill+delta,unlock+1)
@@ -265,7 +265,7 @@ func suspend() -> void:
 	host.car.freeze = true
 
 func cup_length() -> int:
-	return CUP_TRACKS[skill].size()
+	return mini(CUP_TRACKS[skill].size(),Level.course_count())
 
 func cup_track(round_index: int) -> int:
 	return CUP_TRACKS[skill][round_index]
@@ -399,7 +399,9 @@ func ghost_step() -> void:
 	var score := 0
 	if not field.racers.is_empty():
 		progress = field.racers[0].section_progress()
-		score = field.racers[0].score()
+		# VQG stores sections for both drivers. Preserve the Windows
+		# comparison against the full score for legacy GST files.
+		score = progress if track==Level.GERMANY else field.racers[0].score()
 	var point: Vector3 = host.car.position-Vector3.UP*host.car.height
 	trial.record(time,point,host.car.rotation,host.car.visible,progress)
 	if ghost:

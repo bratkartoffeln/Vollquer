@@ -1,0 +1,115 @@
+extends "res://tests/native.gd"
+## Exercise both profiles, all race starts and the three fixed cameras.
+## Shorten the countdown and call the results handler after the start.
+const TRACK := Main.Level.GERMANY
+
+func solo(variant: String) -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("start","variant",variant)
+	check(cfg.save("user://blitz-modes-start.cfg")==OK,"Testprofil")
+	game = load("res://classic/main.tscn").instantiate()
+	game.race.save_path = "user://blitz-modes.cfg"
+	root.add_child(game)
+	var race := game.race
+	var hd := variant=="eigen"
+	check(game.variants.active==variant,"Variante "+variant)
+	game.preferences.values.resolution = 3
+	game.front.update_resolution()
+	race.unlock = 3
+	race.laps = 1
+	race.track = TRACK
+	race.show_ghost = true
+	Race.Trial.clear(race.save_path)
+	for mirror in [false,true]:
+		var title := variant+("-spiegel" if mirror else "-normal")
+		race.skill = 3 if mirror else 2
+		race.config.set_value("night",str(TRACK),mirror)
+		race.obstacles = false
+		var menu := game.front
+		menu.free_mode = true
+		menu.page = Main.Menu.COURSES
+		menu.row = TRACK
+		menu.queue_redraw()
+		await shot(title+"-auswahl")
+		check(menu.count()==8 and menu.boxes.size()==8,"Kurswahl "+title)
+		keypress(KEY_ENTER)
+		check(race.state==Race.FREE and game.index==TRACK and game.level.reflected==mirror,"Freie Fahrt "+title)
+		check(not game.weather.enabled and game.night_course(TRACK)==(hd and mirror),"Hindernisse und Tageszeit "+title)
+		await shot(title+"-frei")
+		keypress(KEY_ESCAPE)
+		race.obstacles = true
+		for mode in [Race.SINGLE,Race.TRIAL,Race.PURSUIT,Race.CUP]:
+			var label: String = title+"-"+Race.MODES[mode]
+			race.mode = mode
+			race.reset_series()
+			if mode==Race.CUP:
+				race.cup_round = race.cup_length()-1
+			menu.hide()
+			game.hud.show()
+			race.show()
+			race.start(0)
+			check(game.index==TRACK and race.state==Race.GRID and game.level.reflected==mirror,"Start "+label)
+			check(game.level.shade!=null and game.hud.panel.paint!=null and game.hud.panel.hd==hd,"Instrumente "+label)
+			if hd:
+				var paint := game.level.paint
+				check(paint.get_shader_parameter("hd_cars")!=null and paint.get_shader_parameter("hd_road")
+					==paint.get_shader_parameter("atlas"),"HD-Fahrzeuge und gemeinsame Geländetextur "+label)
+			check(game.hud.minimap.track==TRACK and game.hud.minimap.mirror==mirror,"Karte "+label)
+			check(game.weather.enabled and not game.level.rounded_roads,"Streckenaufbau "+label)
+			if mode==Race.TRIAL:
+				check((race.ghost!=null)==mirror and race.field.cars.size()==1,"Geist der vorigen Fahrt "+label)
+			else:
+				check(race.field.cars.size()==6,"Startfeld "+label)
+			race.countdown = 0
+			var start := game.car.position
+			pedals(1,0,0)
+			await split_ticks(120)
+			pedals(0,0,0)
+			check(race.state==Race.RUNNING and game.car.position.distance_to(start)>1,"Fahrt "+label)
+			await shot(label)
+			race.field.finish_times.fill(race.time+1)
+			race.finish()
+			race.finish_age = Race.FINISH_SECONDS+1
+			check(race.state==Race.RESULTS,"Ziel "+label)
+			if mode==Race.SINGLE:
+				await shot(title+"-ergebnis")
+				keypress(KEY_ASCIICIRCUM)
+				for page in 3:
+					await shot(title+"-ziel"+str(page))
+					check(race.fixed_camera()==page and race.table_hidden,"Zielkamera "+label)
+					keypress(KEY_TAB)
+			game.enter_menu()
+		print("Deutschland | ",title," | alle Einzelspielermodi")
+	game.queue_free()
+	await process_frame
+
+func split(mode: int) -> void:
+	set_meta("duel",[TRACK,0,4,1,true,3,mode])
+	var pair := load("res://classic/duel.tscn").instantiate() as Duel
+	root.add_child(pair)
+	remove_meta("duel")
+	if mode==Race.CUP:
+		pair.cup_round = pair.players[0].race.cup_length()-1
+		pair._start_round()
+	for player in pair.players:
+		player.race.countdown = 0
+	await split_ticks(84)
+	for player in pair.players:
+		check(player.race.state==Race.RUNNING and player.race.track==TRACK and player.level.reflected,"Duell "+Race.MODES[mode])
+		check(player.hud.panel.split and player.hud.minimap.track==TRACK,"Geteilte Ansicht")
+	check(pair.field.cars.size()==(2 if mode==Race.TRIAL else 6),"Gemeinsames Feld")
+	await shot("duell-"+Race.MODES[mode])
+	pair.queue_free()
+	await process_frame
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size():
+		folder = args[0]
+	set_meta("classic_started",true)
+	for variant in ["classic","eigen"]:
+		await solo(variant)
+	for mode in [Race.SINGLE,Race.TRIAL,Race.PURSUIT,Race.CUP]:
+		await split(mode)
+	print("Deutschland | Spielmodi | Fehler ",failures)
+	quit(1 if failures else 0)

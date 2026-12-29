@@ -1,0 +1,172 @@
+extends "village.gd"
+## Stands use spatially grouped MultiMeshes. Large numbers of trees use
+## a handful of reusable silhouettes and a single terrain material.
+const Land = preload("land.gd")
+const NEEDLES := [Color("315d38"),Color("245c41"),Color("3d753b")]
+const LEAVES := [Color("5c942d"),Color("81a734"),Color("477e30")]
+var meshes: Array[Mesh] = []
+var stands := {}
+var points := PackedVector3Array()
+
+func build() -> void:
+	for i in 3:
+		meshes.append(_pine(i))
+	for i in 3:
+		meshes.append(_fruit(i))
+	meshes.append(_bush())
+	meshes.append(_grass())
+	# Avoid regular rows even along the planted windbreaks.
+	for i in 28500:
+		var p := Vector3(rng.randf_range(-220,1320),0,rng.randf_range(-1140,144))
+		var k: int = land.cell(p)
+		var d: float = land.region[k]
+		var side: float = land.distance[k]
+		var crown := 1.0
+		if d<0 or Land.shore(Vector2(p.x,p.z))<1.09 or side<9.5:
+			continue
+		if d<560 and side<22 or d>4100 and d<4650 and side<55:
+			continue
+		if d>=4850 and d<=5930 and (d<5020 or d>5140) and side<43 or d>=850 and d<2250 and side<41:
+			continue
+		var deep := p.z< -654 or (d>=2930 and d<4110)
+		var density: float = land.noise.get_noise_2d(p.x-265,p.z+171)
+		if not deep and (density<.08 or rng.randf()<.58):
+			continue
+		if d>=2250 and d<2930 and side<28:
+			continue
+		if deep and density<-.31 and side>26:
+			continue
+		if p.z< -710 and p.z> -901 and p.x>140 and p.x<354 and side<61:
+			continue
+		var scale_factor := rng.randf_range(.62,1.52)
+		if side>52:
+			crown = 1.24
+		_plant(p,(0 if deep or i%4==0 else 3)+i%3,crown*scale_factor)
+	for d in range(2934,4102,4):
+		var face: Transform3D = course.frame(d)
+		for s: int in SIDES:
+			if d<2990 and s<0 or d<2944:
+				continue
+			if d>3205 and d<3254 and s>0 or d>3364 and d<3444 or d>3480 and d<=3550:
+				continue
+			var x: float = course.width(d)*.5
+			if rng.randf()>.32:
+				_plant(face*Vector3(s*(x+rng.randf_range(4.6,10.6)),0,rng.randf_range(-1,1)),d%3,rng.randf_range(.7,1.34))
+			_plant(face*Vector3(s*(x+rng.randf_range(1.7,3)),0,0),6,rng.randf_range(.38,1.24))
+	# Orchards, picnic groves and pairs of clipped shrubs round the town.
+	for d in range(0,6200,5):
+		if Land.bridge(d) or (d>4890 and d<5920) or (d>1390 and d<2170) or d>=4100 and d<4650:
+			continue
+		var s := -1 if d%10 else 1
+		var frame: Transform3D = course.frame(d)
+		var w: float = course.width(d)*.5
+		# Keep the sheds, machinery and the entrances to the cattle
+		# crossing open. Carry the orchard into a second staggered row.
+		var orchard := (s>0 and d>=2290 and d<2310) or (d>=2360 and d<2450) or (d>=2555 and d<2635) \
+			or (d>=2695 and d<2720) or (s>0 and d>=2790 and d<2845)
+		if orchard:
+			_plant(frame*Vector3(s*(w+11),0,0),3+d%3,rng.randf_range(.79,1.2))
+			_plant(frame*Vector3(s*(w+20),0,5),4,rng.randf_range(.82,1.13))
+		if (d<538 or d>2160 and d<4090 or d>5010 and d<5140) and course.rail(d,s):
+			for j in 3:
+				_plant(frame*Vector3(s*(w+1.4+rng.randf()),0,j*1.41),7,rng.randf_range(.67,1.48))
+	for key: Vector3i in stands:
+		var data: Array = stands[key]
+		var forest := MultiMesh.new()
+		forest.transform_format = MultiMesh.TRANSFORM_3D
+		forest.mesh = meshes[key.z]
+		forest.instance_count = data.size()
+		# The headless renderer does not retain MultiMesh's GPU buffer.
+		# Store the rows explicitly and upload them when loading the track.
+		var rows := PackedFloat32Array()
+		for pose: Transform3D in data:
+			for i in 3:
+				rows.append_array([pose.basis.x[i],pose.basis.y[i],pose.basis.z[i],pose.origin[i]])
+		forest.set_meta("placements",rows)
+		var patch := MultiMeshInstance3D.new()
+		patch.name = "Grove_%d_%d_%d" % [key.x,key.y,key.z]
+		patch.multimesh = forest
+		patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		patch.extra_cull_margin = 13
+		root.add_child(patch)
+
+func _plant(p: Vector3,kind: int,factor: float) -> void:
+	var k: int = land.cell(p)
+	if land.banks[k]<INF or land.distance[k]<4 and kind<6:
+		return
+	if p.x>=-26 and p.x<557 and p.z> -31 and p.z<1 or p.x>567 and p.x<700 and p.z>29 and p.z<72:
+		return
+	p.y = land.ground(p)
+	if p.y<Land.WATER*M.Y and Land.shore(Vector2(p.x,p.z))<1.24:
+		return
+	var angle := rng.randf()*TAU
+	var basis := Basis(Vector3.UP,angle)*Basis.from_scale(Vector3(1,Y*rng.randf_range(.88,1.19),1)*factor)
+	var group := Vector3i(floori(p.x/280),floori(p.z/280),kind)
+	if not stands.has(group):
+		stands[group] = []
+	stands[group].append(Transform3D(basis,p))
+	if kind<6:
+		points.append(Vector3(p.x,p.y/Y,p.z))
+
+func _pine(i: int) -> Mesh:
+	var tree := M.new()
+	tree.tile = M.BARK
+	tree.cylinder(Vector3.UP*2,.4,6,BEAM,5,.25)
+	tree.tile = M.FOLIAGE
+	for layer in 4:
+		var high := 2+layer*2.35
+		var r := 3.14-layer*.49
+		var crown := Vector3(.13*layer,high+5.23+.72*i,0)
+		var boughs := PackedVector3Array()
+		for j in 12:
+			var radius := r*(.67 if j%2 else 1.1)
+			var theta := TAU*j/12+layer*.8
+			boughs.append(Vector3(radius*cos(theta),high+rng.randf_range(-.46,.53)+(j%2)*.8,radius*sin(theta)))
+		for j in 12:
+			var tint: Color = NEEDLES[i].lightened(.03*layer+rng.randf_range(0,.15))
+			tree.tri(boughs[j],boughs[(j+1)%12],crown,tint)
+			tree.tri(boughs[j],boughs[(j+1)%12],Vector3.UP*(high+.23),NEEDLES[i])
+	return tree.mesh()
+
+func _fruit(i: int) -> Mesh:
+	var tree := M.new()
+	tree.tile = M.BARK
+	tree.cylinder(Vector3.UP*1.78,.44,5.48,BEAM,6,.22)
+	for j in 4:
+		var center := Vector3(1.6,4.35+j*.73,0).rotated(Vector3.UP,j*2.74)
+		tree.tile = M.FOLIAGE
+		tree.cylinder(center,1.84,2.52,LEAVES[i],7,2.41)
+		tree.cylinder(center+Vector3.UP*2,2.41,1.52,LEAVES[i].lightened(.084),7,.78)
+		if i==1:
+			for k in 5:
+				tree.cylinder(center+Vector3.RIGHT.rotated(Vector3.UP,k*1.27)*2.22,.19,.42,RED,5)
+	return tree.mesh()
+
+func _bush() -> Mesh:
+	var bush := M.new()
+	bush.tile = M.FOLIAGE
+	for i in 7:
+		var across := Vector3.BACK.rotated(Vector3.UP,i*TAU/7)*1.5
+		bush.tri(Vector3.LEFT*.35,Vector3.RIGHT*.35,across+Vector3.UP*1.87,GREEN)
+		bush.tri(across+Vector3.UP*.95,Vector3.UP*1.3,Vector3.ZERO,LEAVES[i%3])
+	bush.cylinder(Vector3.UP*.65,.78,1.83,GRASS,7,.13)
+	return bush.mesh()
+
+func _grass() -> Mesh:
+	var grass := M.new()
+	grass.tile = M.FOLIAGE
+	for i in 9:
+		var v := Vector3.RIGHT.rotated(Vector3.UP,TAU*i/9)
+		var u := v.cross(Vector3.UP)
+		grass.tri(v*.3-u*.16,v*.3+u*.16,v*.59+Vector3.UP*(.6+i%3*.24),LEAVES[i%3])
+		if i in [3,7]:
+			grass.cylinder(v*.6+Vector3.UP*.93,.12,.17,GOLD if i==3 else WHITE,5)
+	# Extra flower spikes sway in Eigen. Keep the coarse tufts in Classic.
+	grass.tile = M.WILDFLOWERS
+	for i in 5:
+		var v := Vector3.RIGHT.rotated(Vector3.UP,TAU*i/5)
+		var u := v.cross(Vector3.UP)
+		var top := v*1.1+Vector3.UP*(.83+i*.18)
+		grass.tri(v*.39-u*.12,v*.39+u*.12,top,GREEN)
+		grass.tri(top-u*.15,top+u*.15,top+Vector3.UP*.29,WHITE if i%2 else Color("af7ddd"))
+	return grass.mesh()

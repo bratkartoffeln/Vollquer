@@ -102,12 +102,16 @@ func repairs(drive: Drive) -> void:
 	var rails := level.guardrails
 	var probe := Flight.new()
 	probe.configure(drive.fleet.meshes[25].get_aabb(),level)
-	check(rails.repairs.size()==2*[1,4,2,11,1,8,3][drive.index],"Ergänzte Randstücke "+str(drive.index))
+	check(rails.repairs.size()==2*[1,4,2,11,1,8,3,0][drive.index],"Ergänzte Randstücke "+str(drive.index))
 	if OS.is_debug_build():
 		var active := rails._active_edges(level.surface_grid,level.reflected)
 		var points := active.size()+rails.repairs.size()
-		check(active.size()>rails.debug_edges.size()*0.9 and active.size()<rails.debug_edges.size(),
-				"Feste Kanten ohne offene Übergänge")
+		if drive.index==Drive.Level.GERMANY:
+			# The generated mesh already omits the gaps at all five forks.
+			check(not active.is_empty() and active==rails.debug_edges,"Alle erzeugten Banden wirksam")
+		else:
+			check(active.size()>rails.debug_edges.size()*0.9 and active.size()<rails.debug_edges.size(),
+					"Feste Kanten ohne offene Übergänge")
 		level.show_rails(true,drive.camera.terrain)
 		var display := level.debug_rails
 		check(display and display.visible and display.mesh.surface_get_array_len(0)==points*9,"Wirksame Kanten sichtbar")
@@ -218,7 +222,7 @@ func open_landing(drive: Drive) -> void:
 				"Offene obere Fahrbahn bei "+str(at))
 
 func tracks(drive: Drive) -> void:
-	for i in drive.level.FILES.size():
+	for i in drive.level.course_count():
 		for mirror in [false,true]:
 			check(drive.choose(i,mirror),"Strecke "+str(i))
 			drive.spawn(8)
@@ -233,7 +237,8 @@ func tracks(drive: Drive) -> void:
 			for pairs: PackedVector3Array in level.guardrails.cells.values():
 				var a := pairs[0]
 				var b := pairs[1]
-				if a.distance_to(b)<10:
+				# The generated course samples the guardrail every four metres.
+				if a.distance_to(b)<(3 if i==Drive.Level.GERMANY else 10):
 					continue
 				var tangent := (b-a).slide(Vector3.UP).normalized()
 				var across := tangent.cross(Vector3.UP)
@@ -252,7 +257,7 @@ func tracks(drive: Drive) -> void:
 				found = true
 				break
 			check(found,"Seitlicher Kontakt "+str([i,mirror]))
-	print("Sieben Strecken normal und gespiegelt geprüft")
+	print(drive.level.course_count()," Strecken normal und gespiegelt geprüft")
 
 func drive_by(drive: Drive) -> void:
 	check(drive.choose(0),"Kanada")

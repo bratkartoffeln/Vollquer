@@ -45,7 +45,7 @@ func run() -> void:
 	var menu := game.front
 	game.variants.extras.time_of_day = "original"
 	check(game.night_course(6) and not game.night_course(0),"Tokio startet nachts")
-	check(menu.boxes.size()==7 and menu.night_button.has_area(),"Sieben Strecken und Tageszeit")
+	check(menu.boxes.size()==8 and menu.night_button.has_area(),"Acht Strecken und Tageszeit")
 	for box in menu.boxes:
 		check(not box.intersects(menu.night_button),"Freie Kartenwahl")
 	keypress(KEY_RIGHT)
@@ -63,13 +63,14 @@ func run() -> void:
 	await process_frame
 	await open_courses("eigen")
 	check(game.race.config.has_section_key("night","6") and not game.night_course(6),"Gespeicherte Wahl")
-	for track in 7:
+	for track in Main.Level.course_count():
 		game.front.row = track
 		if not game.night_course(track):
 			keypress(KEY_RIGHT)
 		check(game.choose(track,track%2==1) and game.rear_lights.night,"Nacht auf Strecke "+str(track))
 		check(game.level.paint.get_shader_parameter("tokyo")==bool(track==6),"Tokio-Farben nur in Japan")
-	check(not game.level.shade.get_shader_parameter("tokyo_day"),"Laternen bei Nacht an")
+		if track==6:
+			check(not game.level.shade.get_shader_parameter("tokyo_day"),"Laternen bei Nacht an")
 	game.race.track = 6
 	game.race.mode = Race.SINGLE
 	game.go(false)

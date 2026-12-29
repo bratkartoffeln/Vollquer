@@ -155,7 +155,8 @@ func lobby_packet(packet: PackedByteArray) -> void:
 				weather_seed&255,(weather_seed>>8)&255,weather_seed>>16])
 		send(GRID,offer+players[0].to_ascii_buffer())
 	elif not hosting and not joined and packet[0]==GRID and packet.size() in [11,12,13] and packet[1]==VERSION \
-			and packet[2]<7 and packet[3]<11 and packet[4]>=1 and packet[4]<=9 and packet[5]<=1 and packet[6]<=3:
+			and packet[2]<preload("../tracks/level.gd").course_count() and packet[3]<11 \
+			and packet[4]>=1 and packet[4]<=9 and packet[5]<=1 and packet[6]<=3:
 		players[0] = initials(packet.slice(10).get_string_from_ascii())
 		grid = [int(packet[2]),int(packet[3]),grid[2],int(packet[4]),bool(packet[5]),int(packet[6]),0]
 		weather_seed = packet[7]+(packet[8]<<8)+(packet[9]<<16)

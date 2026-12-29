@@ -420,7 +420,8 @@ func run() -> void:
 		root.add_child(game)
 		game.set_physics_process(false)
 		game.set_process(false)
-		for i in Level.FILES.size():
+		# Only converted original roads are subdivided in Eigen.
+		for i in Level.GERMANY:
 			var grid: Grid
 			for mirror in [false,true]:
 				var label := "%s %s Spiegel %s" % [mode,Level.FILES[i],mirror]

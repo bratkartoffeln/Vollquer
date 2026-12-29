@@ -127,6 +127,8 @@ func _start_round() -> void:
 				var prop := game.level.actors[j]
 				if prop.kind in [150,152,153,154]:
 					prop.shared_prop = players[0].level.actors[j]
+				elif prop is Drive.Attractions:
+					prop.shared = players[0].level.actors[j]
 			var other := Field.vehicle(game.fleet,field.models[0])
 			game.add_child(other)
 			others.append(other)

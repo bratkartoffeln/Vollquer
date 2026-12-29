@@ -67,7 +67,11 @@ func bind(paint: ShaderMaterial, course: int, key: String) -> void:
 	var road := ResourceLoader.load_threaded_get(pending_atlas) as Texture2D if pending_atlas else fetch(key)
 	pending_atlas = ""
 	if not road:
-		road = enlarge(paint.get_shader_parameter("atlas"),true)
+		# The generated terrain reads its tiled atlas directly in blitz_colour.
+		# Only the imported courses need the enlarged road texture.
+		road = paint.get_shader_parameter("atlas")
+		if not paint.get_shader_parameter("germany"):
+			road = enlarge(road,true)
 	var cars := paint.get_shader_parameter("car_atlas") as Texture2D
 	if not road or not cars:
 		return

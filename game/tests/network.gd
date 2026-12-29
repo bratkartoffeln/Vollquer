@@ -21,6 +21,9 @@ func reject() -> void:
 	socket.hosting = true
 	socket.lobby_packet(PackedByteArray([Link.HELLO,Link.VERSION,11,65]))
 	check(not socket.joined and not socket.failure.is_empty(),"Unbekannter Wagen")
+	var client := Link.new()
+	client.lobby_packet(PackedByteArray([Link.GRID,Link.VERSION,8,1,1,1,1,1,1,1,65]))
+	check(not client.joined and not client.failure.is_empty(),"Unbekannte Strecke")
 	var state := Network.State.new()
 	check(not state.accept(PackedByteArray([0,1])),"Kurzes Paket")
 
@@ -37,6 +40,7 @@ func run() -> void:
 	var island := args.has("--island")
 	var snow := args.has("--snow")
 	var lightning := args.has("--storm")
+	var germany := args.has("--germany")
 	if args.size()>2 and not args[2].begins_with("--"):
 		folder = args[2]
 	set_meta("classic_started",true)
@@ -44,10 +48,10 @@ func run() -> void:
 	await scene_changed
 	var game := current_scene as Main
 	game.race.laps = 1
-	game.race.obstacles = island or lightning or snow
-	if island or snow:
+	game.race.obstacles = island or lightning or snow or germany
+	if island or snow or germany:
 		game.race.unlock = 2
-		game.race.track = 4 if snow else 5
+		game.race.track = 7 if germany else (4 if snow else 5)
 	game.race.skill = 2
 	game.preferences.names[0] = "BUS" if host else "CAR"
 	game.race.slot = 0 if host else 4
@@ -81,7 +85,8 @@ func run() -> void:
 		quit(1)
 		return
 	check(link.players==PackedStringArray(["BUS","CAR"]),"Beide Namen")
-	check(link.grid==[4 if snow else (5 if island else 0),0,4,1,island or lightning or snow,2,Race.SINGLE],"Wagen, Strecke, Runden und Gegnerklasse")
+	var expected := 7 if germany else (4 if snow else (5 if island else 0))
+	check(link.grid==[expected,0,4,1,island or lightning or snow or germany,2,Race.SINGLE],"Wagen, Strecke, Runden und Gegnerklasse")
 	if host:
 		await create_timer(0.3).timeout
 		capture("lobby")
@@ -158,7 +163,7 @@ func run() -> void:
 				check(pair.players[0].weather.bolt.transform.is_equal_approx(guest.weather.bolt.transform),"Beide Blitzmodelle")
 			if guest.flipping and guest.hud.info=="Blitztreffer!":
 				struck = true
-		elif not island and not snow and not full and not abort and not moved and player.race.time>1:
+		elif not island and not snow and not germany and not full and not abort and not moved and player.race.time>1:
 			for prop in pair.players[0].level.actors:
 				if prop.kind==154:
 					if host and not placed:
@@ -249,6 +254,8 @@ func run() -> void:
 	elif lightning:
 		print("GEWITTER Blitz ",saw_bolt," Salto ",struck)
 		check(saw_bolt and struck and not player.weather.bolt.visible,"Synchroner Blitztreffer")
+	elif germany:
+		check(player.level.course_index==7 and player.hud.minimap.track==7,"Gast und Host auf Bratwurst Blitz")
 	elif not full:
 		check(moved,"Bewegtes Hütchen auf beiden Rechnern")
 	check(not full or seen==15,"Vier Streckenviertel")

@@ -95,6 +95,8 @@ func _initialize() -> void:
 				cell = Vector2i(186,61)
 			bake(key,image,cell,false,key in Level.FILES or key in ["cars","menu/Menucar"])
 	for course in Level.FILES:
+		if course=="germany" and not ResourceLoader.exists("res://geometry/germany_layers.res"):
+			continue
 		var layers := load("res://geometry/"+course+"_layers.res") as Level.Layers
 		bake(course+"_layers",layers.masks,Vector2i(64,64),true)
 	for key in ["cones","particles","sparks"]:

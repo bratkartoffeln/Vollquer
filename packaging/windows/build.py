@@ -44,7 +44,8 @@ def prepare(stage):
         if (rel.startswith("game/Music/") and rel != "game/Music/.gdignore") or (
                 Path(rel).suffix not in {".gd", ".uid", ".tscn", ".tres", ".md", ".godot", ".cfg",
                                          ".gdshader", ".gdshaderinc", ".json", ".py"}
-                and rel not in {"game/tracks/materials.webp", "game/vollquer.png", "game/vollquer.ico"}
+                and rel not in {"game/tracks/materials.webp", "game/vollquer.png", "game/vollquer.ico",
+                                "game/classic/germany/preview.png"}
                 and Path(rel).name not in {"LICENSE", ".gdignore"}):
             raise ValueError(rel)
         target = stage / rel

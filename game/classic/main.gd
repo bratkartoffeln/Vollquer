@@ -3,7 +3,7 @@ extends "../tracks/drive.gd"
 const Menu = preload("menu.gd")
 @export var open_menu := true
 @export var play_intro := true
-@export_range(1,7) var starting_track := 1
+@export_range(1,8) var starting_track := 1
 @export_range(1,11) var starting_car := 1
 @onready var front: Menu = $Interface/MenuCanvas/Menu
 
@@ -14,13 +14,13 @@ func _ready() -> void:
 		return
 	var title := fleet.rules.game_title.strip_edges()
 	get_window().title = title if title else str(ProjectSettings.get_setting("application/config/name"))
-	race.track = starting_track-1
+	race.track = clampi(starting_track-1,0,Level.course_count()-1)
 	race.slot = starting_car-1
 	race.include_loading = true
 	if get_tree().has_meta("preview_scene"):
 		var path: String = get_tree().get_meta("preview_scene")
 		get_tree().remove_meta("preview_scene")
-		for i in Level.FILES.size():
+		for i in Level.course_count():
 			if path==Level.path(i):
 				race.track = i
 		for i in Fleet.ORDER.size():
@@ -59,7 +59,7 @@ func go(free: bool) -> void:
 	if free:
 		race.state = Competition.FREE
 		race.field = null
-		if not choose(race.track,false,3+Fleet.ORDER[race.slot]):
+		if not choose(race.track,race.track==Level.GERMANY and race.skill==3,3+Fleet.ORDER[race.slot]):
 			enter_menu()
 			return
 		weather.enabled = race.obstacles
@@ -80,6 +80,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	var code := KEY_NONE
 	if event is InputEventKey and event.pressed:
 		code = event.keycode
+	if race.state==Competition.FREE and code==KEY_8 and Level.course_count()>Level.GERMANY:
+		race.track = Level.GERMANY
+		race.slot = maxi(0,Fleet.ORDER.find(model-3))
+		go(true)
+		return
 	if race.state==Competition.FREE and (code in [KEY_ENTER,KEY_8,KEY_ESCAPE] or event.is_action_pressed("pause")):
 		race.track = index
 		race.slot = maxi(0,Fleet.ORDER.find(model-3))

@@ -13,6 +13,7 @@ const MESSAGES := ["","Sprung!","Geysir!","Vulkankugel getroffen","Wirbelsturm!"
 enum {X, Y, Z, RX, RY, RZ, VX, VY, VZ, VISIBLE, FLAT, TURBO, STEER, WHEEL, BODY}
 const VEHICLES := HEADER+2*DRIVER
 const LENGTH := VEHICLES+6*BODY
+const BLITZ_LENGTH := LENGTH+Drive.Attractions.CHANNELS+6
 var previous := PackedFloat64Array()
 var frame := PackedFloat64Array()
 var blend := 1.0
@@ -118,15 +119,30 @@ static func encode(game, tick: int) -> PackedByteArray:
 		var a := node.rotation
 		data.append_array(PackedFloat64Array([p.x,p.y,p.z,a.x,a.y,a.z,velocity.x,velocity.y,velocity.z,
 			visibility,int(flat),int(turbo),steer,wheel]))
+	# Only Bratwurst Blitz needs event timestamps. The other seven
+	# layouts keep their original, fixed-size network frame.
+	var attractions := field.course.get_node_or_null("Attractions") as Drive.Attractions
+	if attractions:
+		data.append_array(attractions.events)
+		for i in 6:
+			var body: Node3D = game.players[i].car.shell if i<2 else field.cars[i].get_child(0)
+			data.append(body.get_meta(&"spray_index",-1))
 	return data.to_byte_array()
 
 func accept(bytes: PackedByteArray) -> bool:
-	if bytes.size()!=8*LENGTH:
+	if bytes.size()!=8*LENGTH and bytes.size()!=8*BLITZ_LENGTH:
 		return false
 	var next := bytes.to_float64_array()
 	for value in next:
 		if not is_finite(value) or absf(value)>10000000:
 			return false
+	if next.size()==BLITZ_LENGTH:
+		for i in range(LENGTH,BLITZ_LENGTH-6):
+			if next[i]<Drive.Attractions.REST or next[i]>next[TIME+HEADER]+120:
+				return false
+		for i in range(BLITZ_LENGTH-6,BLITZ_LENGTH):
+			if next[i]< -1 or next[i]>=Drive.Attractions.Paint.COLOURS.size() or next[i]!=int(next[i]):
+				return false
 	if not frame.is_empty() and next[TICK]<=frame[TICK]:
 		return false
 	if next[CLOCK]<0 or int(next[FOCUS]) not in [-1,2,3,4,5] or int(next[RESULTS]) not in [0,1]:
@@ -164,6 +180,14 @@ func accept(bytes: PackedByteArray) -> bool:
 
 func apply(game) -> void:
 	var field: Race.Field = game.field
+	if frame.size()==BLITZ_LENGTH and field.course.course_index==Drive.Level.GERMANY:
+		var actor := field.course.get_node_or_null("Attractions") as Drive.Attractions
+		if actor:
+			actor.events = frame.slice(LENGTH,BLITZ_LENGTH-6)
+			for i in 6:
+				var driver := game.players[i] as Drive if i<2 else game.players[0] as Drive
+				var body: MeshInstance3D = driver.car.shell if i<2 else field.cars[i].get_child(0)
+				driver.level.get_node("Attractions").wash._tint(body,int(frame[BLITZ_LENGTH-6+i]))
 	field.race_clock = frame[CLOCK]
 	game.winner = int(frame[WINNER])
 	for i in 6:

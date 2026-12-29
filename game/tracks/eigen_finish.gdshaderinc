@@ -66,7 +66,7 @@ float bug_window(vec2 st, float panel) {
 
 // The geometry stores surface IDs in UV2, and material IDs in vertex alpha.
 // Never write ALPHA: the windows, frames and recessed hubs all occlude.
-vec3 vehicle_finish(vec3 base, vec2 st, vec2 surface, vec4 ink, vec3 n, vec3 eye, bool wheel, bool dark) {
+vec3 vehicle_finish(vec3 base, vec2 st, vec2 surface, vec4 ink, vec3 n, vec3 eye, bool wheel, bool dark, bool sprayed) {
 	vec3 r = reflect(-eye,n);
 	vec3 sun = normalize(vec3(-0.47,0.81,-0.35));
 	float diffuse = 0.65+0.14*n.y+0.26*max(0.0,dot(n,sun));
@@ -102,7 +102,8 @@ vec3 vehicle_finish(vec3 base, vec2 st, vec2 surface, vec4 ink, vec3 n, vec3 eye
 	vec3 env = reflected_sky(r,dark);
 	float alignment = clamp(dot(r,sun),0.0,1.0);
 	float glint = 0.34*pow(alignment,95.0)+0.10*pow(alignment,12.0);
-	vec3 paint = body_pigment(base,st)*diffuse+env*(0.105+0.34*rim)+vec3(glint);
+	vec3 pigment = sprayed ? base : body_pigment(base,st);
+	vec3 paint = pigment*diffuse+env*(0.105+0.34*rim)+vec3(glint);
 	if (surface.y>1.5) {
 		paint = headlamp(paint,st,env,dark);
 	} else if (surface.y>0.5) {

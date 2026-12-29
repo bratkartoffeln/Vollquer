@@ -69,9 +69,56 @@ static func details(i: int) -> String:
 		svg += '<g transform="translate(%s %s)"><rect x="-7" y="-3" width="14" height="6" fill="#59321d" stroke="#382616"/><path d="M-5 -2v4M-2 -2v4M1 -2v4M4 -2v4" stroke="#e9b470" stroke-width="1.4"/></g>' % [pos.x,pos.y]
 	return svg
 
+static func germany() -> String:
+	var svg := """
+	<path d="M2 32L19 12L33 23L46 5L67 25L81 8L112 28V0H0Z" fill="#728482"/>
+	<path d="M33 21L46 5L57 16L48 13L44 16L42 13ZM74 16L81 8L93 17L81 13Z" fill="#f3f5e6"/>
+	<path d="M46 48Q50 36 57 42Q61 45 60 53L54 57Q45 57 46 48Z" fill="#3996b8" stroke="#9cd7ca" stroke-width="1.3"/>
+	<path d="M49 46Q25 37 19 54T8 70M48 44Q46 40 51 35L56 30" fill="none" stroke="#3996b8" stroke-width="2.7"/>
+	<path d="M51 46h5M48 49h6M54 52h4" stroke="#bce6f6" stroke-width=".6"/>
+	<path d="M85 50L103 47L102 64L79 65Z" fill="#b9a146"/>
+	<path d="M85 52L101 49M84 55L101 52M83 58L101 55M82 61L101 58M81 64L101 61" stroke="#f3d16e" stroke-width="1.4"/>
+	<path d="M16 72L35 72L56 75H106" stroke="#6b6d6a" stroke-width="6"/>
+	<path d="M16 72L35 72L56 75H106" stroke="#f8eaca" stroke-width=".65"/>
+	"""
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 427
+	for i in 94:
+		var x := rng.randi_range(10,98)
+		var y := rng.randi_range(12,39 if x>33 else 68)
+		svg += '<g transform="translate(%d %d)"><path fill="#185036" d="M-3 3L0-4L3 3Z"/><path fill="#4a8f3d" d="M-3 2L0-4V1Z"/></g>' % [x,y]
+	svg += """
+	<g transform="translate(78 16)" stroke="#4c3826" stroke-width=".55">
+	<path d="M-8 9V-1H-4V3H-2V-5H3V3H5V-1H9V9Z" fill="#f8e6ae"/>
+	<path d="M-9-1L-6-6L-3-1ZM-3-5L0-10L4-5ZM4-1L7-6L10-1Z" fill="#cb4321"/>
+	<path d="M-6 2V4M0-3V0M7 2V4M-1 9V6Q0 3 2 6V9Z" fill="#482414"/>
+	</g>
+	<g transform="translate(52 61)" stroke-width=".8" fill="none">
+	<circle r="5.6" stroke="#19314e" fill="#6ba6c8"/>
+	<path d="M-5 0H5M0-5V5M-4-4L4 4M-4 4L4-4" stroke="#f2d658"/>
+	<path d="M-3 7L0 0L3 7" stroke="#762518" stroke-width="1.6"/>
+	<circle r="5" stroke="#e8e5cb"/>
+	</g>
+	<g transform="translate(71 63)" stroke="#61261f" stroke-width=".6">
+	<path d="M0 5V-2L3-6L6-2V5Z" fill="#fbdd9a"/>
+	<path d="M6 5H15V-2H6Z" fill="#a75230"/>
+	<path d="M3-6H12L16-2H6Z" fill="#cb4321"/>
+	<path d="M1 5V0H5V5Z" fill="#61261f"/>
+	</g>
+	"""
+	return svg
+
 static func plate(i: int, start: Vector2) -> Texture2D:
 	if plates.has(i):
 		return plates[i]
+	# Tokyo has tightly spaced parallel lanes downtown.
+	var strokes := [4.1,2.7,1.55] if i==6 else [5.2,3.5,2.0]
+	var svg := layout(BASE[i],DEEP[i],LAND[i]+details(i),ROADS[i],strokes,start,ANGLE[i])
+	plates[i] = Raster.raster(svg,115,99)
+	return plates[i]
+
+static func layout(base: String, deep: String, land: String, roads: String, strokes: Array,
+		start: Vector2, angle: float) -> String:
 	var svg := """
 	<defs>
 	<linearGradient id="rim" x2=".28" y2="1"><stop stop-color="#fff"/><stop offset=".27" stop-color="#98a5b1"/><stop offset=".44" stop-color="#fff"/><stop offset=".55" stop-color="#524539"/><stop offset=".85" stop-color="#fff"/><stop offset="1" stop-color="#9d948d"/></linearGradient>
@@ -82,14 +129,12 @@ static func plate(i: int, start: Vector2) -> Texture2D:
 	<ellipse cx="57.5" cy="51" rx="56" ry="47" fill="#472d1c" stroke="#170e0a"/>
 	<g clip-path="url(#face)">
 	<rect width="115" height="99" fill="url(#ground)"/>
-	""" % [BASE[i],DEEP[i]]
-	svg += LAND[i]+details(i)
+	""" % [base,deep]
+	svg += land
 	svg += '<g fill="none" stroke-linecap="round" stroke-linejoin="round">'
-	# Tokyo has tightly spaced parallel lanes downtown.
-	var strokes := [4.1,2.7,1.55] if i==6 else [5.2,3.5,2.0]
 	for line in [["260e0a",strokes[0]],["930800",strokes[1]],["ef2016",strokes[2]]]:
-		svg += '<path d="%s" stroke="#%s" stroke-width="%s"/>' % [ROADS[i],line[0],line[1]]
-	svg += '</g><g transform="translate(%s %s) rotate(%s)">' % [start.x,start.y,ANGLE[i]]
+		svg += '<path d="%s" stroke="#%s" stroke-width="%s"/>' % [roads,line[0],line[1]]
+	svg += '</g><g transform="translate(%s %s) rotate(%s)">' % [start.x,start.y,angle]
 	svg += """
 	<circle r="5.8" fill="url(#pin)" stroke="#180e05" stroke-width="1.2"/>
 	<path d="M-4 -1H0V-3L4 0L0 3V1H-4Z" fill="#261505"/>
@@ -98,5 +143,4 @@ static func plate(i: int, start: Vector2) -> Texture2D:
 	<ellipse cx="57.5" cy="48" rx="54.5" ry="45" fill="none" stroke="url(#rim)" stroke-width="3.8"/>
 	<ellipse cx="57.5" cy="48" rx="54.5" ry="45" fill="none" stroke="#322a28" stroke-width=".85"/>
 	"""
-	plates[i] = Raster.raster(svg,115,99)
-	return plates[i]
+	return svg

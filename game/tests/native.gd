@@ -510,12 +510,13 @@ func split_final() -> void:
 	await process_frame
 
 func direct_start() -> void:
-	for path in ["res://levels/austria.tscn","res://cars/Coop.tscn"]:
+	for path in ["res://levels/austria.tscn","res://levels/germany.tscn","res://cars/Coop.tscn"]:
 		change_scene_to_file(path)
 		for j in 6:
 			await process_frame
 		var active := current_scene as Main
-		check(active!=null and not active.front.visible and (active.index==4 if path.contains("austria") else active.model==3),"F6 "+path)
+		var valid := active!=null and not active.front.visible
+		check(valid and (Main.Level.path(active.index)==path if path.contains("levels") else active.model==3),"F6 "+path)
 	unload_current_scene()
 	await process_frame
 
@@ -747,7 +748,8 @@ func run() -> void:
 	keypress(KEY_F)
 	check(game.hud.fps.visible,"Bildrate in der freien Fahrt")
 	keypress(KEY_F)
-	for i in 7:
+	check(Main.Level.course_count()==8,"Alle acht regulären Strecken vorhanden")
+	for i in Main.Level.course_count():
 		check(game.choose(i),"Strecke")
 		check(game.level.shade!=null and game.hud.panel.paint!=null,"Farbtabellen und Instrumentenglas %d" % i)
 		var at := game.level.points[0]

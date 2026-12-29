@@ -98,7 +98,7 @@ func _initialize() -> void:
 	save(fleet.material,"res://cars/paint.tres")
 	for i in 11:
 		vehicle(fleet,i)
-	for i in Level.FILES.size():
+	for i in Level.GERMANY:
 		var level := Level.new()
 		if not level.build(i):
 			level.free()
@@ -106,9 +106,21 @@ func _initialize() -> void:
 			return
 		course(level,Level.FILES[i])
 		level.free()
+	germany()
 	save(rules,"res://classic/rules.tres")
-	print("7 Strecken und 11 Fahrzeuge konvertiert")
+	print("8 Strecken und 11 Fahrzeuge konvertiert")
 	quit(1 if failed else 0)
+
+func germany() -> void:
+	var level := Level.new()
+	var layout := preload("germany/course.gd").new()
+	layout.build(level)
+	preload("germany/world.gd").new().build(level,layout)
+	save(level.surface_grid,"res://geometry/germany_surface.res")
+	if preload("../tracks/minimap.gd").save_route(level,"res://geometry/germany_map.res")!=OK:
+		failed = true
+	course(level,"germany")
+	level.free()
 
 func save(res: Resource, path: String) -> void:
 	var flags := ResourceSaver.FLAG_CHANGE_PATH
@@ -187,9 +199,22 @@ func course(level: Level, title: String) -> void:
 	level.reset_angles = level.angles
 	level.surface_ids = level.surfaces
 	var base := "res://geometry/"+title
-	save(level.paint,base+".tres")
+	if title!="germany":
+		save(level.paint,base+".tres")
 	var audio := preload("../tracks/course_audio.gd").new()
-	if not audio.read_file(Level.source_folder.path_join(title+".vqa")):
+	if title=="germany":
+		save(level.paint.get_shader_parameter("atlas"),base+"_atlas.res")
+		save(level.paint.get_shader_parameter("blitz_sun"),base+"_sun.res")
+		save(level.paint.get_shader_parameter("blitz_lamps"),base+"_lamps.res")
+		save(level.paint,base+".tres")
+		var n := 0
+		for model in level.find_children("*","GeometryInstance3D",true,false):
+			model.material_override = level.paint
+			var data: Resource = model.multimesh if model is MultiMeshInstance3D else model.mesh
+			if data.resource_path.is_empty():
+				save(data,base+"_mesh_%03d.res" % n)
+				n += 1
+	elif not audio.read_file(Level.source_folder.path_join(title+".vqa")):
 		push_error("Ungültige Streckengeräusche "+title)
 		failed = true
 	else:
@@ -214,6 +239,8 @@ func course(level: Level, title: String) -> void:
 	for child in level.get_children():
 		i += 1
 		var file := base+"_%03d.res" % i
+		if child is Moving and child.kind>=400:
+			continue
 		if child is Moving:
 			var kind: String = {150:"Cone",151:"Cone",152:"Prop",153:"Prop",154:"Cone",300:"Traffic",
 				302:"Tornado",303:"Rock",304:"Snow",357:"Snow",305:"Lava"}.get(child.kind,"Object")
@@ -228,7 +255,7 @@ func course(level: Level, title: String) -> void:
 			var collider := child.get_child(0) as CollisionShape3D
 			collider.name = "Collision"
 			save(collider.shape,file)
-		elif child is MeshInstance3D:
+		elif child is MeshInstance3D and title!="germany":
 			child.name = "Terrain"
 			save(child.mesh,file)
 	marker(level,"Start",level.points[0],level.angles[0])
@@ -242,7 +269,10 @@ func course(level: Level, title: String) -> void:
 	jumps.name = "Jumps"
 	level.add_child(jumps)
 	for j in level.lips.size():
-		var ramp := marker(jumps,"Ramp_%02d" % j,level.lips[j])
+		var id := "Ramp_%02d" % j
+		if title=="germany":
+			id = ["StoneBridge","FestivalRamp","Hill01","Hill02","Hill03","Drawbridge","ValleyJump"][j]
+		var ramp := marker(jumps,id,level.lips[j])
 		marker(ramp,"Landing",level.landings[j]-level.lips[j],level.directions[j])
 	var mist := Node3D.new()
 	mist.name = "Mist"

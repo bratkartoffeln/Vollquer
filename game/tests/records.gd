@@ -18,6 +18,11 @@ func check_ranking() -> void:
 	var rows := data.table(config,0,true)
 	check(rows.size()==5 and rows[0][0]=="PL1" and rows[1][0]=="PL2" and rows[4][1]==49.0,"Stabile Sortierung")
 	check(data.table(config,0,false).is_empty() and data.table(config,1,true).is_empty(),"Getrennte Wertungen")
+	var existing := data.table(config,0,true)
+	check(data.table(config,7,true).is_empty(),"Keine fremden Rekorde auf der neuen Strecke")
+	check(data.insert(config,7,false,1,584.19) and data.insert(config,7,true,0,180.45),"Deutsche Wertungen")
+	check(data.best(config,7,false)==584.19 and data.best(config,7,true)==180.45
+		and data.table(config,0,true)==existing,"Neue und alte Wertung getrennt")
 	for invalid in [0,-1,NAN,INF]:
 		check(not data.insert(config,0,true,0,invalid),"Keine ungültigen Zeiten")
 
@@ -32,7 +37,7 @@ func menus(game: Main) -> void:
 	press(KEY_ENTER)
 	check(menu.page==Main.Menu.RECORDS,"Rekorde öffnen")
 	for kind in 2:
-		for track in 7:
+		for track in 8:
 			check(menu.record_track==track and menu.record_lap==bool(kind),"Strecke und Zeit")
 			await snap("rekord-%d-%d" % [kind,track])
 			if folder:
@@ -45,7 +50,7 @@ func menus(game: Main) -> void:
 		press(KEY_ENTER)
 	check(menu.row==0 and menu.record_track==0 and not menu.record_lap,"Ringauswahl")
 	press(KEY_LEFT)
-	check(menu.record_track==6 and race.track==0,"Rückwärts ohne Streckenwechsel")
+	check(menu.record_track==7 and race.track==0,"Rückwärts ohne Streckenwechsel")
 	press(KEY_ESCAPE)
 	check(menu.page==Main.Menu.HOME and menu.row==3,"Zurück zu Rekorde")
 

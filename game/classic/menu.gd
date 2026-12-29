@@ -11,6 +11,8 @@ var course_widths := PackedInt32Array()
 var custom_courses := false
 var course_view := -1
 var course_page: ImageTexture
+var course_top := 51
+const PREVIEW := "res://classic/germany/preview.png"
 var night_button := Rect2()
 var button_captions := {}
 var version_stamp: ImageTexture
@@ -113,6 +115,8 @@ void fragment() {
 	material = paint
 	for title in ["front","Car_sel","players","courses","course_maps","ratings"]:
 		images[title] = load("res://assets/menu/"+title+".png")
+	if ResourceLoader.exists(PREVIEW):
+		images.germany = load(PREVIEW)
 	images.boards = load("res://assets/menu/boards.png")
 	boards = images.boards.get_image()
 	for title in ["0_sel","1_flip","2_no"]:
@@ -269,7 +273,7 @@ func count() -> int:
 	if page in WIDTHS:
 		return WIDTHS[page].size()
 	if page==COURSES:
-		return course_widths.size() if free_mode else mini(7,5+race.unlock)
+		return course_widths.size() if free_mode else mini(course_widths.size(),Race.CUP_TRACKS[race.unlock].size())
 	return 2
 
 func handle(event: InputEvent) -> void:
@@ -358,7 +362,7 @@ func select(delta: int) -> void:
 			push_warning("Nachtmodus konnte nicht gespeichert werden")
 	elif page==RECORDS:
 		if row==0:
-			record_track = posmod(record_track+delta,7)
+			record_track = posmod(record_track+delta,course_labels.size())
 		else:
 			record_lap = not record_lap
 	sound("1_flip")
@@ -478,7 +482,7 @@ func plate(pic: Texture2D, pos: Vector2, src: Rect2, scale_by := 1.0) -> void:
 	var zoom := SCREEN.size.x/320
 	if hd and pic==images.front and src.size==Vector2(320,60):
 		var size := Vector2(170,58)*zoom*scale_by
-		draw_texture_rect(MenuArt.logo(),Rect2(SCREEN.position+Vector2(162,31)*zoom-size*0.5,size),false)
+		draw_texture_rect(MenuArt.logo(),Rect2(SCREEN.position+(pos+Vector2(162,31))*zoom-size*0.5,size),false)
 		return
 	var rect := Rect2(SCREEN.position+pos*zoom,src.size*zoom)
 	if scale_by!=1:
@@ -486,7 +490,9 @@ func plate(pic: Texture2D, pos: Vector2, src: Rect2, scale_by := 1.0) -> void:
 	preload("../tracks/hd.gd").draw(self,pic,rect,src)
 
 func setup_courses() -> void:
-	custom_courses = rules.track_names!=PackedStringArray(Fleet.Rules.TRACK_NAMES)
+	var extended := rules.track_names.size()>Race.Level.GERMANY
+	course_top = 31 if extended else 51
+	custom_courses = extended or rules.track_names!=PackedStringArray(Fleet.Rules.TRACK_NAMES.slice(0,rules.track_names.size()))
 	course_labels.clear()
 	course_widths.clear()
 	course_view = -1
@@ -495,13 +501,13 @@ func setup_courses() -> void:
 		var title := Art.name_label(rules.track_names[i])
 		if title.is_empty():
 			title = Fleet.Rules.TRACK_NAMES[i].to_upper()
-		title = options.prefs.art.course_caption(title,i)
+		title = options.prefs.art.course_caption(title,i,extended)
 		course_labels.append(title)
-		course_widths.append(options.prefs.art.course_width(title,i))
+		course_widths.append(options.prefs.art.course_width(title,i,extended))
 
 func draw_night_button(zoom: float) -> void:
 	var enabled: bool = host.night_course(row)
-	var left := maxf(207,course_widths[6]+51)
+	var left := maxf(207,course_widths[-1]+51)
 	var center := SCREEN.position+Vector2((left+301)*0.5,184)*zoom
 	var button_size := Vector2(301-left-16,20)*zoom
 	night_button = Rect2(SCREEN.position+Vector2(left,174)*zoom,Vector2(301-left,20)*zoom)
@@ -512,30 +518,55 @@ func draw_night_button(zoom: float) -> void:
 		draw_colored_polygon(PackedVector2Array([edge+Vector2(side*6,0)*zoom,
 				edge+Vector2(0,-5)*zoom,edge+Vector2(0,5)*zoom]),GOLD)
 
+func draw_germany(zoom: float) -> void:
+	var pos := SCREEN.position
+	Lettering.button(self,211,38,90,"  DEUTSCHLAND",Lettering.WHITE,true)
+	# Reserve the first part of the blue country badge for the flag.
+	var flag := Rect2(pos+Vector2(201,42)*zoom,Vector2(13,10)*zoom)
+	draw_rect(flag.grow(zoom),Color("eae4d7"))
+	flag.size.y /= 3.0
+	for stripe: Color in [Color.BLACK,Color("d52919"),Color("ffcc00")]:
+		draw_rect(flag,stripe)
+		flag.position.y += flag.size.y
+	var frame := Rect2(pos+Vector2(193,68)*zoom,Minimap.SIZE*zoom)
+	if images.has("germany"):
+		var view := Rect2(pos+Vector2(197,60)*zoom,Vector2(109,49)*zoom)
+		draw_rect(view.grow(zoom*2),Color("130e0c"))
+		draw_rect(view.grow(zoom),Color("f7efe0"))
+		draw_texture_rect(images.germany,view,false)
+		frame = Rect2(pos+Vector2(216,112)*zoom,Minimap.SIZE*zoom*0.62)
+	draw_texture_rect(Minimap.artwork(row),frame,false)
+
 func draw_selection() -> void:
-	plate(images.front,Vector2.ZERO,Rect2(0,0,320,60))
+	if page==COURSES and course_top<51:
+		plate(images.front,Vector2(0,-11),Rect2(0,0,320,60),0.60)
+	else:
+		plate(images.front,Vector2.ZERO,Rect2(0,0,320,60))
 	var zoom := SCREEN.size.x/320
 	if page==COURSES:
-		if hd:
+		if row==Race.Level.GERMANY:
+			draw_germany(zoom)
+		elif hd:
 			draw_texture_rect(Minimap.artwork(row),Rect2(SCREEN.position+Vector2(193,78)*zoom,Minimap.SIZE*zoom),false)
 		else:
 			plate(images.course_maps,Vector2(193,78),Minimap.region(row))
-		var index: int = [0,5,11][count()-5]+row
 		if separate_buttons():
-			Lettering.column(self,34,51,course_labels,row,false,-1,count())
+			Lettering.column(self,34,course_top,course_labels,row,false,-1,count())
 		elif not custom_courses:
+			var index: int = [0,5,11][count()-5]+row
 			plate(images.courses,Vector2.ZERO,Rect2(0,index*200,320,200))
 		else:
+			var index := count()*course_labels.size()+row
 			if index!=course_view:
 				var art := options.prefs.art
-				var sheet := art.column(34,51,course_labels,row,false,-1,count())
+				var sheet := art.column(34,course_top,course_labels,row,false,-1,count())
 				course_page = ImageTexture.create_from_image(art.picture(sheet))
 				course_view = index
 			draw_texture_rect(course_page,SCREEN,false)
 		if host.rear_lights:
 			draw_night_button(zoom)
 		for i in count():
-			boxes.append(Rect2(SCREEN.position+Vector2(21,59+i*19)*zoom,Vector2(course_widths[i]+29,19)*zoom))
+			boxes.append(Rect2(SCREEN.position+Vector2(21,course_top+8+i*19)*zoom,Vector2(course_widths[i]+29,19)*zoom))
 		return
 	if hd:
 		MenuArt.showroom(self,zoom)
@@ -581,7 +612,8 @@ func draw_front() -> void:
 		if separate_buttons():
 			draw_record_buttons()
 		elif record_view!=view:
-			var image := race.records.page(boards,rules.widths,race.config,record_track,record_lap,row)
+			var image := race.records.page(boards,rules.widths,race.config,record_track,record_lap,row,
+					options.prefs.art,course_labels[record_track])
 			if not record_page:
 				record_page = ImageTexture.create_from_image(image)
 			else:

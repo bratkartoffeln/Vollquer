@@ -1,0 +1,571 @@
+extends "village.gd"
+## The railway leaves the valley through the hillside behind the train,
+## turns south and runs alongside the west wall of the assembly hall.
+const ZINC := Color("637883")
+const RUST := Color("a13f2b")
+const ENAMEL := Color("dad9c4")
+const NEON := Color("c2faff")
+const PINK := Color("f0398a")
+
+func build() -> void:
+	_viaduct()
+	batch("UnfinishedBridge")
+	_railway()
+	batch("FreightYard")
+	_sawmill()
+	batch("Watermill")
+	_slipway()
+	batch("TimberSlide")
+	_wood_yard()
+	batch("TimberYard")
+	_wood_bridge()
+	batch("TimberBridge")
+	_motor_works()
+	batch("Gatehouse")
+	_assembly()
+	batch("AssemblyHall")
+	_dispatch()
+	batch("Dispatch")
+
+func _viaduct() -> void:
+	for s: int in SIDES:
+		# Alternating red and white barriers mark both ends of the deck.
+		for d in [4901,4914,4926,4937,4972,4985,4998,5011]:
+			var edge: float = course.width(d)*.5
+			at(d,s*(edge+.52),0,0,false)
+			m.box(Vector3(0,1.1,-.17),Vector3(.32,2.4,.28),IRON)
+			for j in 6:
+				m.box(Vector3.UP*(.33+j*.40),Vector3(.93,.405,.24),RED if j%2 else WHITE,Basis(Vector3.BACK,s*.08))
+			m.cylinder(Vector3.UP*2.7,.32,.53,M.glow(ORANGE),8,.23)
+		for d in [4936,4984,5000]:
+			var x: float = course.width(d)*.5-2.0
+			at(d,s*x,0,0,false)
+			m.tile = M.STONE
+			m.cylinder(Vector3.DOWN*10,1.42,16.9,STONE,8,1.1)
+			m.box(Vector3.DOWN*2.14,Vector3(5,1.37,3.8),STONE)
+			m.tile = M.STEEL
+			if d==4936:
+				for i in 3:
+					m.bar(Vector3((i-1)*1.1,-.77,0),Vector3((i-1)*1.1,-.56,-5.51),.12,RUST)
+		for i in 7:
+			_arrow(4918+i*3,s*3.1)
+	at(4898,12.9,-.21)
+	plaque(Vector3.UP*4.8,"BAUEN SIE MIT!",10.4,2.6,ORANGE,INK)
+	for s: int in SIDES:
+		m.box(Vector3(s*3,1.9,0),Vector3(.33,4.7,.31),IRON)
+	# A lattice crane holds the missing bridge girder over the bank.
+	at(4930,-18,0,0,false)
+	m.tile = M.STEEL
+	m.box(Vector3.DOWN*6.2,Vector3(6,13,6),ZINC)
+	for s: int in SIDES:
+		for z: int in SIDES:
+			m.box(Vector3(s*1.16,9,z*1.16),Vector3(.32,18,.32),ORANGE)
+			for i in 5:
+				m.beam(Vector3(s*1.16,i*3.6,z*1.16),Vector3(-s*1.16,(i+1)*3.6,z*1.16),.21,GOLD)
+			m.box(Vector3(s*1.13,18+z,-5),Vector3(.28,.29,28),ORANGE)
+		for i in 14:
+			m.beam(Vector3(s*1.14,18+(-1 if i%2 else 1),9-i*2),Vector3(s*1.14,18+(1 if i%2 else -1),7-i*2),.2,GOLD)
+		m.bar(Vector3(s*.43,18,-16),Vector3(s*.43,9,-16),.08,IRON)
+		m.bar(Vector3(0,9,-16),Vector3(0,6,-16+s*4),.09,IRON)
+	glass(m,Vector3(2.6,16,-2),Vector3(2.8,2.1,3.1))
+	m.box(Vector3(0,17,7),Vector3(3.1,3.6,4.5),ZINC)
+	m.box(Vector3(0,5.4,-16),Vector3(.44,1.4,13),RUST)
+	for s: int in SIDES:
+		m.box(Vector3(0,5.4+s*.77,-16),Vector3(1.7,.18,13.2),RUST)
+	for d in [5058,5084,5110,5136]:
+		at(d,-course.width(d)*.5-1.6,.24)
+		m.box(Vector3.UP*2.1,Vector3(.21,5,.24),IRON)
+		m.box(Vector3.UP*3.4,Vector3(3.4,2.5,.18),RED)
+		for s: int in SIDES:
+			m.beam(Vector3(-.84,3.4+s,.16),Vector3(.62,3.4,.16),.55,WHITE)
+
+# Paint the arrow along the slope rather than placing a horizontal sign
+# through the steep ramp. The centres of both lanes stay unobstructed.
+func _arrow(d: float,x: float,branch := 0) -> void:
+	m.transform = Transform3D.IDENTITY
+	m.tile = M.PAINT
+	var a: Transform3D = course.frame(d-.98,branch)
+	var b: Transform3D = course.frame(d-.23,branch)
+	var c: Transform3D = course.frame(d+.42,branch)
+	var e: Transform3D = course.frame(d+1.17,branch)
+	for s: int in SIDES:
+		m.quad(a*Vector3(x+1.62*s,.055,0),b*Vector3(x+1.62*s,.055,0),
+			e*Vector3(x,.055,0),c*Vector3(x,.055,0),GOLD)
+
+func _railway() -> void:
+	# The locomotive rig owns the sleepers on the trestle itself.
+	for s: int in SIDES:
+		at(4957,s*64,-s*PI/2,0,false)
+		m.transform.origin.y = 18.5*Y
+		arch(7.5,8,4.1)
+		m.box(Vector3(0,3,-1.89),Vector3(7.7,10,.32),INK)
+		m.tile = M.ROCK
+		for i in 7:
+			m.cylinder(Vector3((i-3)*6,2,-10),8.6,24-absf(i-3)*2.1,STONE,8,4.1)
+		m.tile = M.PAINT
+		m.box(Vector3(4.27,2.3,4),Vector3(.34,5,.31),IRON)
+		m.box(Vector3(4.27,5,4),Vector3(1.28,2.7,.51),INK)
+		for i in 2:
+			m.cylinder(Vector3(4.27,5.46-.97*i,4.32),.39,.24,M.glow(GREEN) if i else RUST,8,-1,FACE)
+	m.transform = Transform3D.IDENTITY
+	var start: Vector3 = course.frame(4957)*Vector3(73,0,0)
+	var spline := Curve3D.new()
+	for p: Vector2 in [Vector2(start.x,start.z),Vector2(144,-938),Vector2(50,-934),
+			Vector2(-23,-831),Vector2(-55,-474),Vector2(-45,-360),
+			Vector2(-16,-320),Vector2(11,-260),Vector2(11,-94)]:
+		spline.add_point(Vector3(p.x,0,p.y))
+	for i in range(1,spline.point_count-1):
+		var arm := (spline.get_point_position(i+1)-spline.get_point_position(i-1)).normalized()*32
+		spline.set_point_in(i,-arm)
+		spline.set_point_out(i,arm)
+	var length := spline.get_baked_length()
+	var steps := ceili(length/1.49)
+	var last := Vector3.ZERO
+	var edge := Vector3.ZERO
+	var lift := Vector3.UP*Y
+	for i in steps+1:
+		var frame := spline.sample_baked_with_rotation(i*length/steps,true,false)
+		var p := frame.origin
+		p.y = lerpf(18.5*Y,land.ground(p)+.31,smoothstep(0,15,i))
+		var right := frame.basis.x
+		if i:
+			m.tile = M.GRAVEL
+			m.quad(last-edge*2.7,last+edge*2.7,p+right*2.7,p-right*2.7,ZINC)
+			m.tile = M.STEEL
+			for side: int in SIDES:
+				m.quad(last+edge*(side-.105)+lift*.34,last+edge*(side+.105)+lift*.34,
+					p+right*(side+.105)+lift*.34,p+right*(side-.105)+lift*.34,STEEL)
+				m.quad(last+edge*side,last+edge*side+lift*.34,p+right*side+lift*.34,p+right*side,IRON)
+		m.tile = M.BARK
+		var axis := frame.basis.z*.18
+		m.quad(p-right*1.95-axis+lift*.16,p+right*1.95-axis+lift*.16,
+			p+right*1.95+axis+lift*.16,p-right*1.95+axis+lift*.16,BEAM)
+		last = p
+		edge = right
+		if i%100==99:
+			batch("Tracks%d"%i)
+	for i in 6:
+		at(5720+i*16,33.3)
+		m.tile = M.STEEL
+		m.box(Vector3.UP*1.67,Vector3(4.4,.55,15.77),IRON)
+		for end: int in SIDES:
+			for side: int in SIDES:
+				wheel(m,Vector3(side*1.17,1.1,end*5),.75)
+				m.box(Vector3(side*1.83,2.54,end*5),Vector3(.24,2.7,.23),IRON)
+		if i%3==0:
+			m.cylinder(Vector3.UP*3.64,1.94,14,ENAMEL,12,-1,FACE)
+			m.cylinder(Vector3.UP*5.59,.66,.5,RUST,8)
+		else:
+			_container(Vector3.UP*1.98,RUST if i%2 else GREEN)
+
+func _beacon(side: int) -> void:
+	m.tile = M.STEEL
+	m.box(Vector3.UP*3.82,Vector3(.21,9,.21),ZINC)
+	m.box(Vector3.UP*7.7,Vector3(2.8,1.5,.7),INK)
+	m.box(Vector3(0,7.7,.46),Vector3(2.42,1.08,.24),M.glow(ORANGE),Basis(Vector3.RIGHT,.32))
+	for i in 3:
+		m.box(Vector3((i-1)*.7,7.62,.63),Vector3(.36,.86,.27),M.glow(BULB),Basis(Vector3.RIGHT,.32))
+	m.beam(Vector3.UP*5,Vector3(side*1.18,7.43,0),.14,IRON)
+
+func _logs(count: int, length := 11.0) -> void:
+	for layer in count:
+		for j in count-layer:
+			var p := Vector3((j-(count-layer-1)*.5)*1.36,.51+layer*1.18,rng.randf_range(-.42,.42))
+			m.tile = M.BARK
+			m.cylinder(p,.69,length,WOOD if j%2 else BEAM,8,-1,FACE)
+			m.tile = M.BOARDS
+			m.cylinder(p,.58,length+.06,Color("f1b56c"),8,-1,FACE)
+			m.cylinder(p,.34,length+.11,OAK,8,-1,FACE)
+			m.cylinder(p,.26,length+.16,Color("edc07e"),8,-1,FACE)
+	for s: int in SIDES:
+		m.box(Vector3(s*(count*.68+.13),1.1,0),Vector3(.27,3,1.2),IRON)
+
+func _boards() -> void:
+	m.tile = M.BOARDS
+	for row in 7:
+		var y := .24+row*.43
+		m.box(Vector3(0,y,0),Vector3(3.4,.38,8+rng.randf_range(-.44,0)),OAK if row%3 else LIME)
+	for s: int in SIDES:
+		m.box(Vector3(0,1.52,s*2.64),Vector3(3.55,3.14,.2),IRON)
+
+func _shed(width: float,depth: float,h: float,tint: Color) -> void:
+	var z := depth*.5
+	m.tile = M.BOARDS
+	m.box(Vector3.UP*(h*.5-2),Vector3(width,h+4,depth),tint)
+	m.tile = M.STONE
+	m.box(Vector3.DOWN*.86,Vector3(width+.3,3.32,depth+.3),STONE)
+	roof(width,depth,h,h*.38,Color("6d3432"),tint)
+	m.tile = M.BARK
+	for s: int in SIDES:
+		for i in 5:
+			var p := Vector3(s*width*.5,h*.5,(i*.25-.5)*depth)
+			m.box(p,Vector3(.47,h+.28,.5),BEAM)
+			if i:
+				m.beam(p-Vector3.UP*h*.48,p+Vector3.UP*h*.39-Vector3.BACK*depth*.25,.26,BEAM)
+		m.box(Vector3(width*.37*s,h*.5,z+.16),Vector3(.36,h,.31),BEAM)
+		m.box(Vector3(width*.23*s,h*.31,z+.1),Vector3(width*.45,h*.6,.37),BEAM)
+		m.box(Vector3(width*.23*s,h*.31,z+.35),Vector3(width*.42,h*.58,.22),tint.darkened(.25))
+		m.beam(Vector3(0,.53,z+.56),Vector3(width*.41*s,h*.58,z+.56),.44,BEAM)
+	m.tile = M.WINDOW
+	m.box(Vector3(0,h*.79,z+.06),Vector3(width*.86,h*.205,.28),GLASS)
+	m.tile = M.PAINT
+	for i in 9:
+		m.box(Vector3((i-4)*width*.107,h*.79,z+.24),Vector3(.23,h*.22,.16),WHITE)
+
+func _sawmill() -> void:
+	# Leave the mouth of the chute open between the mill and the yard.
+	at(5155,11,.16)
+	_logs(6)
+	at(5168,8.5)
+	_beacon(1)
+	at(5183,10,-.18)
+	_boards()
+	at(5200,-34,PI/2,0,false)
+	m.transform.origin.y = 25.9*Y
+	_shed(32,18,11,OAK)
+	m.tile = M.STONE
+	m.box(Vector3.DOWN*5.31,Vector3(32.4,11.8,18.3),STONE)
+	m.tile = M.BARK
+	# Timber flume and the bearing on the wall behind the wheel.
+	m.bar(Vector3(0,-4.6,8),Vector3(0,-4.6,12.2),.86,BEAM)
+	for s: int in SIDES:
+		m.box(Vector3(-10,1.67,13+s*1.19),Vector3(17.5,1.31,.23),BEAM)
+		m.beam(Vector3(-16,-9,13+s),Vector3(-16,1.63,13+s),.48,BEAM)
+	m.tile = M.WATER
+	m.box(Vector3(-10,1.56,13),Vector3(17.4,.29,2.38),SKY)
+	plaque(Vector3(0,11.1,10.19),"SÄGEWERK ASTREIN",22,2.6,GREEN)
+	for s: int in SIDES:
+		m.beam(Vector3(s*15,11.4,9.23),Vector3(0,15.2,9.23),.46,BEAM)
+	m.tile = M.BARK
+	for j in 9:
+		var p := Vector3((j%3)*1.44+6.6,-9.6,13+2.35*sin(j))
+		m.bar(p,p+Vector3.RIGHT*(4+j%4),.52,WOOD,8)
+	at(5238,-28,PI/2)
+	_shed(16,12,8,OAK)
+	at(5247,-9.1)
+	_beacon(-1)
+	# Powered roller table, toothed saw blade, drive belt and safety hood.
+	at(5224,-11,0,0,false)
+	m.tile = M.STEEL
+	for s: int in SIDES:
+		m.box(Vector3(s*1.9,1,0),Vector3(.32,1.2,17),BLUE)
+		for j in 4:
+			m.box(Vector3(s*1.81,-3.15,-7.5+5*j),Vector3(.49,9.3,.57),IRON)
+	for i in 16:
+		m.cylinder(Vector3(0,1.58,i-7.5),.36,3.8,STEEL,8,-1,AXLE)
+	m.tile = M.BARK
+	m.cylinder(Vector3(0,2.56,3.4),.73,9.8,WOOD,10,-1,FACE)
+	m.tile = M.STEEL
+	m.cylinder(Vector3(0,3.46,-1.7),2.33,.16,STEEL,18,-1,AXLE)
+	for i in 20:
+		var r := Basis(Vector3.RIGHT,TAU*i/20)
+		m.box(Vector3(0,3.46,-1.7)+r.y*2.39,Vector3(.22,.41,.42),WHITE,r*Basis(Vector3.RIGHT,.63))
+	m.bar(Vector3(-2,3.46,-1.7),Vector3(.41,3.46,-1.7),.67,IRON)
+	m.box(Vector3(-2,2.49,-1.7),Vector3(1.48,2.91,2.1),ORANGE)
+	m.box(Vector3(0,5.51,-1.7),Vector3(1.08,1.42,4.35),ORANGE)
+	for i in 2:
+		m.box(Vector3(-.57+i*1.2,2.3,-5.19),Vector3(.86,.64,4.7),OAK)
+
+func _slipway() -> void:
+	for d in [33,69,105,141]:
+		at(d,0,0,5,false)
+		m.tile = M.BARK
+		for s: int in SIDES:
+			m.box(Vector3(s*4.68,3.5,0),Vector3(.75,10,1.04),BEAM)
+			m.beam(Vector3(s*4.62,5.1,0),Vector3(s*1.79,8.14,0),.57,OAK)
+			m.beam(Vector3(s*5.53,7.79,0),Vector3(0,10.21,0),.69,WOOD)
+			m.box(Vector3(s*4.52,4.32,.68),Vector3(.43,1.41,.2),M.glow(BULB))
+		m.box(Vector3.UP*8.15,Vector3(10.27,.53,.74),BEAM)
+		if d==105:
+			plaque(Vector3(0,8.14,.44),"AUF DEM HOLZWEG",10.9,1.69,GREEN)
+		if d in [69,105]:
+			for s: int in SIDES:
+				at(d,s*10,s*.04,5)
+				_logs(4)
+	for d in range(24,153,4):
+		var a: Transform3D = course.frame(d,5)
+		var b: Transform3D = course.frame(d+4,5)
+		m.transform = Transform3D.IDENTITY
+		m.tile = M.BOARDS
+		for s: int in SIDES:
+			var p := a*Vector3(4.09*s,.08,0)
+			var q := b*Vector3(4.09*s,.08,0)
+			m.quad(p,q,q+Vector3.UP*.81+b.basis.x*s*.64,p+Vector3.UP*.81+a.basis.x*s*.64,OAK)
+		if not d%12:
+			_arrow(d,0,5)
+
+func _wood_yard() -> void:
+	for i in 2:
+		var s := -1 if i else 1
+		at(5270,s*13.4)
+		_logs(4,13)
+		at(5270,s*8.46,0,0,false)
+		for z: int in SIDES:
+			m.box(Vector3(0,-.52,z*3),Vector3(4.58,1.18,7.21),ZINC)
+		at(5255,s*9.1)
+		_boards()
+	for d in [5298,5329,5374,5398,5460]:
+		var side := 1 if d in [5298,5374] else -1
+		facing(d,side,13)
+		_shed(17,14,9,WOOD if d%2 else OAK)
+		if d==5298:
+			plaque(Vector3(0,9.19,7.95),"BRETTER VOR ORT",14,1.85,RUST)
+	at(5290,-10.7)
+	truck(m,Vector3.ZERO,1,GREEN)
+	at(5316,10)
+	_logs(4)
+	at(5349,9.6)
+	_logs(4)
+	at(5351,-9.7)
+	_beacon(-1)
+	at(5382,-10.87)
+	_boards()
+	at(5438,10.1)
+	_boards()
+	at(5453,11)
+	truck(m,Vector3.ZERO,1,ORANGE)
+	for i in 2:
+		at(5320+i*14,(-1 if i else 1)*12.7)
+		m.tile = M.STRAW
+		m.cylinder(Vector3.UP*1.45,5.1,4.0,Color("f1c270"),11,.53)
+	for i in 58:
+		at(rng.randf_range(5312,5328),rng.randf_range(-5.71,5.71),rng.randf_range(-PI,PI),0,false)
+		m.box(Vector3.UP*.067,Vector3(.22,.065,.37),LIME if i%2 else WOOD)
+
+func _wood_bridge() -> void:
+	for s: int in SIDES:
+		at(5510,0,0,0,false)
+		m.tile = M.BOARDS
+		for i in 7:
+			var p := Vector3(6.56*s,0,18-6*i)
+			m.box(p+Vector3.DOWN*2.8,Vector3(.77,11,.88),BEAM)
+			m.box(p+Vector3.UP*2.86,Vector3(1.15,.42,1.21),OAK)
+			if i:
+				for z: int in SIDES:
+					m.beam(p+Vector3.UP*(1.15+.93*z),p+Vector3(0,1.15-.93*z,6),.33,WOOD)
+			if i%2==0:
+				m.cylinder(p+Vector3.UP*3.47,.38,.76,M.glow(BULB),7,.26)
+		m.box(Vector3(6.56*s,2.44,0),Vector3(.66,.34,38),OAK)
+		m.box(Vector3(6.56*s,-.6,0),Vector3(.71,.95,38),BEAM)
+		# Little raft moored against the foot of the bridge.
+		for i in 6:
+			var p := Vector3(12*s,-3.07,i*.93-2.36)
+			m.bar(p,p+Vector3.RIGHT*s*6,.43,WOOD)
+		for x in [13,17]:
+			m.box(Vector3(x*s,-2.62,0),Vector3(.35,.25,5.84),OAK)
+		at(5483,8.8*s)
+		_beacon(s)
+
+func _container(p: Vector3,tone: Color) -> void:
+	m.tile = M.STEEL
+	m.box(p+Vector3.UP*1.92,Vector3(4.4,3.84,14.18),tone)
+	for s: int in SIDES:
+		for i in 13:
+			m.box(p+Vector3(s*2.25,1.94,i-6),Vector3(.18,3.66,.25),tone.lightened(.11))
+		m.box(p+Vector3(s*1.48,1.94,7.19),Vector3(.15,3.56,.12),STEEL)
+
+func _chimney(h: float) -> void:
+	m.tile = M.STONE
+	m.cylinder(Vector3.UP*(h*.5-1.6),3.7,h+3.2,RUST,12,2.4)
+	m.tile = M.STEEL
+	for j in 3:
+		m.cylinder(Vector3.UP*(h-2.0-j*4),2.52+j*.17,1.81,WHITE,12)
+	m.cylinder(Vector3.UP*h,2.89,1.48,IRON,12)
+	m.cylinder(Vector3.UP*(h+.81),2.25,.32,INK,12)
+	for s: int in SIDES:
+		m.cylinder(Vector3(2.56*s,h+.84,0),.28,.6,M.glow(RED),7)
+
+func _shop(span: int,tone: Color) -> void:
+	var w := span*9
+	m.tile = M.STONE
+	m.box(Vector3.UP*4,Vector3(w,14,18),tone)
+	for i in span:
+		var x := 9*(i-(span-1)*.5)
+		m.tile = M.STEEL
+		m.box(Vector3(x,11.86,0),Vector3(9.49,.51,19.5),ZINC,Basis(Vector3.BACK,.29))
+		m.box(Vector3(x,3.47,9.13),Vector3(7,6.41,.4),NAVY)
+		for j in 7:
+			m.box(Vector3(x,.66+j*.86,9.34),Vector3(6.7,.74,.12),ZINC)
+		m.tile = M.WINDOW
+		m.box(Vector3(x,8.48,9.12),Vector3(7.87,2.64,.52),GLASS)
+		m.box(Vector3(x+4.16,12.21,0),Vector3(.34,2,18),GLASS)
+		m.tile = M.STEEL
+		m.box(Vector3(x-4.3,5.6,9.16),Vector3(.45,11.4,.51),ENAMEL)
+		m.box(Vector3(x,6.68,9.91),Vector3(7.71,.26,2),ZINC)
+		m.box(Vector3(x,6.43,10.48),Vector3(5.83,.24,.31),M.glow(NEON))
+		for s: int in SIDES:
+			m.tri(Vector3(x-4.5,10.68,9*s),Vector3(x+4.5,10.68,9*s),Vector3(x+4.5,13.13,9*s),tone)
+			m.box(Vector3(x+s*1.48,8.56,9.52),Vector3(.28,2.8,.24),ENAMEL)
+		m.cylinder(Vector3(x,12.65,4),1.25,2.9,STEEL,8)
+		m.cylinder(Vector3(x,14.18,4),1.77,.68,IRON,8,1.04)
+
+func _signal() -> void:
+	m.tile = M.STEEL
+	m.box(Vector3.UP*2.39,Vector3(.39,5.3,.39),ZINC)
+	m.box(Vector3.UP*5.12,Vector3(1.33,3.5,.87),INK)
+	for j in 3:
+		var tint: Color = [M.glow(GREEN),Color("935123"),Color("7e1d1b")][j]
+		m.cylinder(Vector3(0,4.07+j*1.07,.51),.44,.32,tint,10,-1,FACE)
+		m.box(Vector3(0,4.54+j*1.07,.65),Vector3(1,.17,.78),INK)
+
+func _motor_works() -> void:
+	for s: int in SIDES:
+		at(5552,s*7.5)
+		_signal()
+		m.box(Vector3(1.2*s,4,0),Vector3(.34,10,.34),IRON)
+		for i in 9:
+			m.box(Vector3(1.2*s,1.2+i,0),Vector3(.53,1.01,.44),WHITE if i%2 else RED)
+	at(5559,11.41)
+	m.tile = M.STONE
+	m.box(Vector3.UP*.58,Vector3(6.26,3.53,7.37),RUST)
+	glass(m,Vector3.UP*3.48,Vector3(6.3,2.4,7.38))
+	m.box(Vector3.UP*4.86,Vector3(7.43,.67,8.4),ZINC)
+	plaque(Vector3(0,1.61,3.83),"TOR 8",5,1.4,NAVY)
+	facing(5586,1,16.3)
+	_shop(4,RUST)
+	at(5581,-13)
+	for s: int in SIDES:
+		_container(Vector3(s*2.41,0,0),BLUE if s>0 else RED)
+	_container(Vector3(1.39,3.83,0),ORANGE)
+	at(5604,-11.82,-.5)
+	truck(m,Vector3.ZERO,1,BLUE)
+	facing(5628,-1,15.3)
+	_shop(3,ENAMEL)
+	for j in 2:
+		at(5648+22*j,-32)
+		_chimney(31+j*6.5)
+	# The lettering faces the bend rather than the long axis of the hall.
+	at(5675,0,0,0,false)
+	m.tile = M.STONE
+	for s: int in SIDES:
+		m.box(Vector3(12.81*s,5.85,0),Vector3(11.39,16.7,4.61),RUST)
+		for j in 3:
+			m.tile = M.WINDOW
+			m.box(Vector3(12.81*s,2.9+j*3.8,2.34),Vector3(9.3,2.21,.45),GLASS)
+			m.tile = M.STEEL
+			for i in 4:
+				m.box(Vector3(12.81*s+(i-1.5)*2.3,2.96+j*3.8,2.67),Vector3(.27,2.4,.21),ENAMEL)
+		m.box(Vector3(7.29*s,3.76,2.27),Vector3(.85,8.41,.83),GOLD)
+		for i in 6:
+			m.box(Vector3(7.29*s,i*1.51,2.73),Vector3(.89,.7,.32),INK,Basis(Vector3.BACK,s*.26))
+	m.box(Vector3.UP*10.94,Vector3(37.53,6.05,4.93),NAVY)
+	m.box(Vector3.UP*14.14,Vector3(38.1,.66,5.68),STEEL)
+	plaque(Vector3(0,12.12,2.7),"VOLLQUER MOTORENWERKE",27.5,3.15,NAVY)
+	m.box(Vector3(0,9.15,2.83),Vector3(31,2.15,.42),NAVY)
+	m.label(Vector3(0,9.15,3.07),"Deutsche Ingenieurskunst seit gestern.",29.25,1.59,M.glow(GOLD))
+	for s: int in SIDES:
+		at(5658,s*7.58)
+		_signal()
+
+func _tyres(square := false) -> void:
+	for i in 3:
+		for j in (5 if i%2 else 4):
+			var p := Vector3((i-1)*1.95,j*.68+.34,0)
+			if square:
+				for s: int in SIDES:
+					m.box(p+Vector3(.63*s,0,0),Vector3(.44,.62,1.7),INK)
+					m.box(p+Vector3(0,0,.63*s),Vector3(.86,.62,.44),INK)
+			else:
+				m.cylinder(p,.95,.66,INK,10)
+				m.cylinder(p,.5,.68,ZINC,8)
+			if not j%3:
+				m.box(p+Vector3.BACK*.91,Vector3(.63,.39,.09),GOLD)
+
+func _forklift() -> void:
+	m.tile = M.PAINT
+	m.box(Vector3.UP*1.11,Vector3(2.84,1.62,4.48),PINK)
+	m.cylinder(Vector3(0,1.26,-1.98),1.47,1.87,PINK,10)
+	for s: int in SIDES:
+		for z: int in SIDES:
+			wheel(m,Vector3(s*1.27,.68,z*1.23),.77,PINK,PINK.lightened(.18))
+			m.box(Vector3(s*1.23,2.92,z*1.32),Vector3(.23,2.74,.23),PINK)
+		m.box(Vector3(s*.87,3.22,2.39),Vector3(.28,6.41,.29),PINK)
+		m.box(Vector3(s*.87,.87,3.7),Vector3(.31,.17,3.1),PINK)
+	m.box(Vector3.UP*4.24,Vector3(3.21,.24,3.12),PINK)
+	m.box(Vector3(0,2.38,-.88),Vector3(1.42,1.39,.31),PINK)
+	m.cylinder(Vector3.UP*4.58,.35,.55,M.glow(PINK),8)
+
+func _assembly() -> void:
+	# Two sawtooth roofs flank a long central skylight. The narrow beams
+	# leave the driver and the robots in view through the automatic cutaway.
+	at(5774,0,0,0,false)
+	for s: int in SIDES:
+		m.tile = M.ASPHALT
+		m.box(Vector3(s*12.01,-.39,0),Vector3(11.94,.76,176),Color("8b9196"))
+		m.tile = M.STEEL
+		m.box(Vector3(s*17.98,5.1,0),Vector3(.62,15,176),ZINC)
+		for i in 11:
+			var z := (i-5)*16
+			var p := Vector3(s*17.33,0,z)
+			m.tile = M.WINDOW
+			m.box(p+Vector3.UP*8.46,Vector3(.95,5.24,14.66),Color("80c6d6"))
+			m.tile = M.STEEL
+			m.box(p+Vector3.UP*4,Vector3(.94,1.07,15.71),GOLD)
+			m.box(p+Vector3(0,6.5,7.63),Vector3(1.53,13.25,.9),NAVY)
+			m.box(p+Vector3(-s*2.67,12.19,0),Vector3(7.58,.47,16.21),ZINC,Basis(Vector3.RIGHT,-.21))
+			m.box(p+Vector3(-s*2.69,12.34,-7.55),Vector3(7.6,3,.44),GLASS)
+			m.box(p+Vector3(-s*4.86,9.37,0),Vector3(1.08,.44,13.23),M.glow(NEON))
+			m.box(p+Vector3(-s*4.86,9.93,0),Vector3(1.46,.82,13.55),IRON)
+			m.beam(p+Vector3(-s,6.21,7.68),p+Vector3(-s*6.1,10.44,7.68),.7,ORANGE)
+			for k in 6:
+				m.box(Vector3(s*6.31,.06,z+2.67*k-6.46),Vector3(.47,.08,1.93),GOLD)
+			if not i%3:
+				m.box(p+Vector3(-s*.94,5.34,0),Vector3(.64,1.52,10.2),M.glow(NEON))
+		m.bar(Vector3(s*14.8,7.35,-87),Vector3(s*14.8,7.35,87),.47,RUST,8)
+		m.bar(Vector3(s*15.1,8.48,-87),Vector3(s*15.1,8.48,87),.32,STEEL,8)
+	for i in 4:
+		var z := 86-i*56
+		m.box(Vector3(0,10.94,z),Vector3(35,.76,.81),ORANGE)
+		m.box(Vector3(0,10.45,z+.2),Vector3(12.45,.32,.71),M.glow(NEON))
+	batch("Foundry")
+	for s: int in SIDES:
+		at(5694,s*10.36)
+		_tyres()
+		at(5778,s*11.06)
+		for i in 4:
+			m.cylinder(Vector3((i%2-.5)*2.62,2.4,(i/2-.5)*2.42),1.13,5.3,HUES[i+1],10)
+			m.cylinder(Vector3((i%2-.5)*2.62,5.34,(i/2-.5)*2.42),.72,.62,IRON,8)
+		at(5824,s*10.46)
+		_tyres(s>0)
+		if s>0:
+			plaque(Vector3.UP*4.83,"ECKIG HÄLT LÄNGER",9,1.47,RED)
+			for end: int in SIDES:
+				m.box(Vector3(end*3.23,2,.07),Vector3(.21,5,.25),ZINC)
+		at(5852,s*10.7)
+		m.box(Vector3.UP*1.23,Vector3(5.6,3.4,7),NAVY)
+		glass(m,Vector3.UP*3.81,Vector3(5.7,2.15,7))
+		plaque(Vector3(0,1.81,3.62),"TÜV",4,1.53,BLUE)
+	at(5799,-10.51,.71)
+	_forklift()
+	at(5807,11.4,-.23)
+	truck(m,Vector3.ZERO,0,RED)
+	# Prototype exhaust larger than the parked compact car.
+	m.bar(Vector3(0,.64,-2.61),Vector3(0,4.8,-2.61),.71,STEEL,10)
+	m.bar(Vector3(0,4.8,-2.61),Vector3(0,5.8,-2.38),1.18,IRON,12)
+	m.cylinder(Vector3(0,6.1,-.72),1.95,4.21,STEEL,16,-1,FACE)
+	m.cylinder(Vector3(0,6.1,1.4),1.72,.18,INK,16,-1,FACE)
+
+func _dispatch() -> void:
+	for s: int in SIDES:
+		at(5866,s*7.51)
+		_signal()
+		facing(5893,s,24.3)
+		_shop(5,ENAMEL if s>0 else RUST)
+		at(5919,s*10.43)
+		_container(Vector3.ZERO,RED if s<0 else BLUE)
+		at(5878,s*11.3,.17*s)
+		truck(m,Vector3.ZERO,1,GREEN if s<0 else ORANGE)
+	for i in 8:
+		var s := -1 if i%2 else 1
+		var d := 5889+6.46*(i/2)
+		at(d,s*12.01,-s*PI/2)
+		m.tile = M.ASPHALT
+		m.box(Vector3.DOWN*.58,Vector3(6.43,1.43,11),Color("636569"))
+		m.box(Vector3(-3.17,.16,0),Vector3(.19,.07,10.94),WHITE)
+		m.tile = M.PAINT
+		m.transform = m.transform.rotated_local(Vector3.UP,s*.28 if i%3 else -.59)
+		truck(m,Vector3.UP*.2,0,HUES[i%6])
+	for s: int in SIDES:
+		at(5928,s*8.39,0,0,false)
+		m.box(Vector3.UP*2.13,Vector3(.32,8.29,.34),IRON)
+		plaque(Vector3.UP*5.33,"VOLLGAS!",7.46,1.92,NAVY)

@@ -136,6 +136,8 @@ vec3 wind_offset(vec3 p, vec4 weights) {
 	return vec3(normal.x*bend,0.13*free_edge*abs(ripple),normal.y*bend);
 }
 
+#include "../classic/germany/finish.gdshaderinc"
+
 void vertex() {
 	// Player and rival meshes use their own UV2 tags for glass and lamps.
 	// PackedSnow stores the height at full load in UV.x. Retract along
@@ -196,6 +198,15 @@ void vertex() {
 		}
 		if (island_wind && !traffic && UV2.x!=3.0 && !overview && COLOR.a<0.75) {
 			VERTEX += wind_offset(VERTEX,COLOR);
+		}
+	}
+	if (german_eigen && !vehicle && !overview) {
+		if (UV2.y==8.0 || UV2.y==19.0 || UV2.y==22.0) {
+			float wave = sin(wind_time*2.0+VERTEX.x*0.3+VERTEX.z*0.25);
+			VERTEX.xz += wave*(UV2.y==19.0 ? 0.39*UV.x : 0.09)*vec2(1.0,0.65);
+		} else if (UV2.y==23.0 && night) {
+			float pulse = wind_time*2.2+COLOR.b*43.0;
+			VERTEX += vec3(cos(pulse)*0.7,sin(pulse*1.3)*0.47,sin(pulse)*0.7);
 		}
 	}
 	world = VERTEX;
@@ -278,8 +289,9 @@ void fragment() {
 	bool traffic = !vehicle && UV2.x>3.5;
 	bool hardware = traffic && UV2.x>4.5;
 	bool prop = (canada || gold_rush || island_wind || rainforest || alpine || iceland || tokyo) && !vehicle && abs(UV2.x-3.0)<0.05;
+	bool blitz = germany && !vehicle;
 	bool port = tokyo && !vehicle && abs(UV2.x-3.25)<0.05;
-	bool water = !vehicle && !prop && UV.x < 0.0;
+	bool water = !blitz && !vehicle && !prop && UV.x < 0.0;
 	vec2 uv = affine && !traffic ? linear_uv.xy / linear_uv.z : UV;
 	// One double-sided cloth mesh. Mirror the print on the reverse
 	// face, treating the two adjacent finish tiles as a single banner.
@@ -311,7 +323,9 @@ void fragment() {
 			wall = facade_slots[tile];
 		}
 	}
-	if (port) {
+	if (blitz) {
+		texel = blitz_colour(COLOR,UV,UV2.y,world,CAMERA_POSITION_WORLD-world);
+	} else if (port) {
 		texel = vec4(tokyo_basin(world,map_y,CAMERA_POSITION_WORLD-world,UV2.y),1.0);
 	} else if (wall>0) {
 		texel = vec4(facade_colour(wall-1,uv,world,CAMERA_POSITION_WORLD-world),1.0);
@@ -338,7 +352,8 @@ void fragment() {
 	} else if (hardware) {
 		texel = vec4(COLOR.rgb,1.0);
 	} else if (vehicle) {
-		texel = vec4(paint_colour.rgb,1.0);
+		bool sprayed = germany && paint_colour.a<0.5;
+		texel = sprayed ? vec4(1.0) : vec4(paint_colour.rgb,1.0);
 		if (paint_texture && !tyre && UV2.x<1.5) {
 			if (hd_course>=0) {
 				vec2 pixel = UV*vec2(textureSize(hd_cars,0));
@@ -351,6 +366,11 @@ void fragment() {
 			} else {
 				texel.rgb *= texture(car_atlas,UV).rgb;
 			}
+		}
+		if (sprayed) {
+			// Retain the shading of the panels even on dark base coats.
+			float brightness = dot(texel.rgb,vec3(0.30,0.59,0.11));
+			texel.rgb = paint_colour.rgb*(0.25+brightness*1.1);
 		}
 	} else {
 		if (hd_course>=0) {
@@ -411,7 +431,7 @@ void fragment() {
 		int finish = int(round(mod(UV2.y,16.0)));
 		float gloss = hardware ? (COLOR.a<0.375 ? 0.045 : 1.65) : (finish==4 ? 0.045 : 0.95);
 		specular_ray = vec4(reflect(-eye,face),gloss);
-		texel.rgb = hardware ? vehicle_finish(texel.rgb,uv,vec2(2.0,0.0),COLOR,face,eye,false,night)
+		texel.rgb = hardware ? vehicle_finish(texel.rgb,uv,vec2(2.0,0.0),COLOR,face,eye,false,night,false)
 				: traffic_finish(texel.rgb,uv,finish,face,eye);
 	} else if (vehicle) {
 		vec3 eye = normalize(CAMERA_POSITION_WORLD-world);
@@ -426,7 +446,13 @@ void fragment() {
 			vec4 ink = paint_texture ? COLOR : vec4(texel.rgb,texel.r<0.15 ? 0.25 : 0.5);
 			float gloss = tyre || (surface.x>1.5 && surface.x<2.5) ? (ink.a>0.375 && ink.a<0.875 ? 1.8 : 0.045) : 0.92;
 			specular_ray = vec4(reflect(-eye,face),gloss);
-			texel.rgb = vehicle_finish(texel.rgb,UV,surface,ink,face,eye,tyre,night);
+			// Some Eigen panels use vertex pigments instead of the atlas.
+			// Keep the window masks and metal fittings on both kinds.
+			bool coated = germany && paint_colour.a<0.5 && !tyre;
+			if (coated && ((surface.x>3.5 && surface.x<4.5) || ink.a>0.875)) {
+				ink.rgb = paint_colour.rgb;
+			}
+			texel.rgb = vehicle_finish(texel.rgb,UV,surface,ink,face,eye,tyre,night,coated);
 			if (snow_cover>=0.0 || mud_cover.x+mud_cover.y+ash_cover>0.0) {
 				vec3 clean = texel.rgb;
 				float pane = tyre ? 100.0 : coat_pane(UV,surface);
@@ -448,7 +474,7 @@ void fragment() {
 			}
 		}
 	}
-	if (!vehicle && !traffic && !overview && !prop && !port && dot(MODEL_MATRIX[1].xyz,MODEL_MATRIX[1].xyz)<2.0) {
+	if (!vehicle && !traffic && !overview && !prop && !port && !blitz && dot(MODEL_MATRIX[1].xyz,MODEL_MATRIX[1].xyz)<2.0) {
 		vec3 point = vec3(world.x,map_y,world.z);
 		if (UV2.x>2.1 || canada) {
 			texel.rgb = road_finish(texel.rgb,uv,UV2,point,COLOR);
@@ -472,10 +498,20 @@ void fragment() {
 	if (!overview && !night && sun_projection.z>0.0) {
 		texel.rgb *= vec3(1.0)-vec3(0.43,0.36,0.23)*canyon_shade(world);
 	}
+	if (blitz && !night) {
+		float shade = blitz_shade(vec3(world.x,map_y,world.z));
+		texel.rgb *= vec3(1.0)-vec3(0.43,0.38,0.25)*shade*(german_eigen ? 1.0 : 0.78);
+	}
 	vec3 unlit = texel.rgb;
 	if (!overview) {
 		// Cut a sight line through roofs and upper road decks.
 		vec3 rel = world - driver;
+		if (blitz && rel.y>1.3 && dot(rel,rel)<1350.0) {
+			vec3 eye = CAMERA_POSITION_WORLD-driver;
+			float t = clamp(dot(rel,eye)/dot(eye,eye),0.0,1.0);
+			vec3 radial = rel-eye*t;
+			if (dot(radial,radial)<36.0) { discard; }
+		}
 		if (!vehicle && cutaway && covers_driver(rel, CAMERA_POSITION_WORLD - driver)) {
 			discard;
 		}
@@ -694,6 +730,31 @@ void fragment() {
 		// Dark tyres and body trim absorb more light than bright paint.
 		float reflectance = 0.55+0.45*max(unlit.r,max(unlit.g,unlit.b));
 		texel.rgb = unlit+reflectance*(texel.rgb-unlit);
+	}
+	if (germany && night && !overview) {
+		vec2 rest = vec2(german_mirror ? -world.x : world.x,world.z);
+		vec3 light = textureLod(blitz_lamps,(rest+vec2(220.5,1260.5))/1536.0,0.0).rgb;
+		texel.rgb += light*(0.14+unlit*0.86);
+	}
+	if (blitz && !overview) {
+		if (night && UV2.y==21.0) {
+			texel.rgb += vec3(0.99,0.63,0.23)*(0.80+0.15*sin(world.x*3.0+world.z));
+		}
+		if (night && UV2.y==11.0) {
+			vec2 lake = (vec2(abs(world.x),world.z)-vec2(490.0,-418.0))/vec2(110.0,152.0);
+			float moon = 1.0-smoothstep(0.0,1.0,length(lake));
+			texel.rgb += unlit*(0.35+moon*vec3(0.31,0.44,0.72));
+		}
+		if (UV2.y==23.0) {
+			texel.rgb = vec3(0.86,1.0,0.26)*(0.65+0.35*sin(wind_time*3.1+COLOR.b*37.0));
+		}
+		if (COLOR.a<0.4 || (night && UV2.y>=32.0)) {
+			texel.rgb = max(texel.rgb,COLOR.rgb*(night ? 1.16 : 1.0));
+		}
+		if (german_eigen && world.z< -600.0 && abs(world.x)>550.0 && map_y<80.0) {
+			float mist = smoothstep(13.0,75.0,distance(driver,world))*smoothstep(600.0,700.0,-world.z);
+			texel.rgb = mix(texel.rgb,night ? vec3(0.09,0.14,0.20) : vec3(0.63,0.72,0.68),0.33*mist);
+		}
 	}
 	ALBEDO = texel.rgb;
 }
