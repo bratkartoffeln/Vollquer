@@ -1,0 +1,98 @@
+extends RefCounted
+## Orthographic sunlight baked at conversion. Trees use a crown proxy,
+## the roofs and arches cast the actual silhouette of their triangles.
+const M = preload("model.gd")
+const N := 3072
+const ORIGIN := Vector2(220,1260)
+const RAY := Vector2(.53,-.42)
+var heights := PackedByteArray()
+var lamps := {}
+var illumination := Image.create_empty(N/2,N/2,false,Image.FORMAT_RGBA8)
+
+static func _project(p: Vector3) -> Vector2:
+	return (ORIGIN+Vector2(p.x,p.z)+RAY*(p.y/M.Y))*2
+
+func bake(world: Node3D,trees: PackedVector3Array) -> ImageTexture:
+	heights.resize(N*N)
+	for part in world.find_children("*","MeshInstance3D",true,false):
+		if part.name==&"Fireflies":
+			continue
+		var arrays: Array = part.mesh.surface_get_arrays(0)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var ids: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var ink: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		var tags: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+		for i in points.size():
+			# One emitter per group of two metres. The buildings get a
+			# warm reflected light, the paint shop uses cold neon.
+			if ink[i].a<.4 or tags[i].y==M.WINDOW:
+				var p := points[i]
+				var key := Vector2i(roundi(p.x*.5),roundi(p.z*.5))
+				var color := Color("ffb556") if tags[i].y==M.WINDOW else ink[i]
+				if p.x<56 and p.z> -263 and p.z< -67:
+					color = Color("82d9ff")
+				elif p.z< -311 and p.z> -562 and p.x<150:
+					color = Color("ff8422")
+				elif p.z< -652 and p.x>398:
+					color = Color("ff8c35")
+				lamps[key] = color
+		for i in range(0,ids.size(),3):
+			var a := points[ids[i]]
+			var b := points[ids[i+1]]
+			var c := points[ids[i+2]]
+			_raster(a,b,c)
+	for p in trees:
+		for j in 3:
+			var y := 4+j*3
+			var center := _project(Vector3(p.x,(p.y+y)*M.Y,p.z))
+			var r := 6-j
+			for i in range(-r,r+1):
+				for k in range(-r,r+1):
+					if i*i+k*k<=r*r:
+						_stamp(roundi(center.x)+i,roundi(center.y)+k,p.y+y+.2)
+	# Amber washes on the keep, runway lamps and blue light in the factory.
+	for d in range(68,241,12):
+		lamps[Vector2i(17,-d/2)] = Color("93deff")
+	for i in 12:
+		var theta := TAU*i/12
+		lamps[Vector2i(248+8*cos(theta),-370+7*sin(theta))] = Color("ffb359")
+	for p: Vector2i in lamps:
+		var color: Color = lamps[p]
+		var x := p.x*2+int(ORIGIN.x)
+		var y := p.y*2+int(ORIGIN.y)
+		var flood := p.x<75 and p.y< -155 and p.y> -281
+		var span := 19 if flood else 12
+		for j in range(-span,span+1):
+			for i in range(-span,span+1):
+				var r := i*i+j*j
+				if r>=span*span or x+i<0 or y+j<0 or x+i>=N/2 or y+j>=N/2:
+					continue
+				var strength := (.72 if flood else .49)*pow(1-r/float(span*span),2.4)
+				var tint := illumination.get_pixel(x+i,y+j)
+				tint = Color(maxf(tint.r,color.r*strength),maxf(tint.g,color.g*strength),maxf(tint.b,color.b*strength))
+				illumination.set_pixel(x+i,y+j,tint)
+	return ImageTexture.create_from_image(Image.create_from_data(N,N,false,Image.FORMAT_R8,heights))
+
+func _stamp(x: int,z: int,y: float) -> void:
+	if x>=0 and x<N and z>=0 and z<N:
+		var j := z*N+x
+		heights[j] = maxi(heights[j],clampi(roundi(y+8),1,255))
+
+func _raster(a: Vector3,b: Vector3,c: Vector3) -> void:
+	var p := _project(a)
+	var q := _project(b)
+	var r := _project(c)
+	var m := q-p
+	var n := r-p
+	var area := m.cross(n)
+	if absf(area)<.12:
+		return
+	var lo := p.min(q).min(r)
+	var hi := p.max(q).max(r)
+	for j in range(ceili(lo.y),floori(hi.y)+1):
+		for i in range(ceili(lo.x),floori(hi.x)+1):
+			var s := Vector2(i,j)-p
+			var u := s.cross(n)/area
+			var v := m.cross(s)/area
+			if u>=0 and v>=0 and u+v<=1:
+				_stamp(i,j,(a.y+u*(b.y-a.y)+v*(c.y-a.y))/M.Y)

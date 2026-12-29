@@ -822,6 +822,14 @@ func _backdrop(terrain: MeshInstance3D, paint: ShaderMaterial, tile: Vector2i) -
 	floor_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	terrain.add_child(floor_mesh)
 
+func palette() -> ShaderMaterial:
+	var shade := ShaderMaterial.new()
+	shade.shader = preload("shade.gdshader")
+	shade.render_priority = -10
+	shade.set_shader_parameter("cube",ImageTexture.create_from_image(conversion))
+	shade.set_shader_parameter("shades",ImageTexture.create_from_image(colors))
+	return shade
+
 func apply(models: Array[MeshInstance3D], paint: ShaderMaterial, mirrored := false,
 		course := -1, eigen := false) -> ShaderMaterial:
 	if models.size()!=actors+1 or not models[0] or models[0].mesh.surface_get_array_len(0)!=3*faces:
@@ -831,12 +839,8 @@ func apply(models: Array[MeshInstance3D], paint: ShaderMaterial, mirrored := fal
 		if not node or not node.mesh or node.mesh.get_surface_count()!=1 \
 				or node.mesh.surface_get_array_index_len(0)>0 or 3*groups[id][-1]+2>=node.mesh.surface_get_array_len(0):
 			return null
-	var shade := ShaderMaterial.new()
-	shade.shader = preload("shade.gdshader")
-	shade.render_priority = -10
+	var shade := palette()
 	shade.set_shader_parameter("indices",ImageTexture.create_from_image(masks))
-	shade.set_shader_parameter("cube",ImageTexture.create_from_image(conversion))
-	shade.set_shader_parameter("shades",ImageTexture.create_from_image(colors))
 	if frames.get_height()>1:
 		var tiles := ImageTexture.create_from_image(frames)
 		for mat in [paint,shade]:

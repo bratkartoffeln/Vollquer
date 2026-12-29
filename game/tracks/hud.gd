@@ -13,7 +13,7 @@ var inspect_car := false
 var fleet := false
 var ratings := Vector4.ZERO
 var title := ""
-var titles := PackedStringArray(Level.TITLES)
+var titles := PackedStringArray(Level.TITLES.slice(0,Level.course_count()))
 var info := ""
 var hazard := ""
 var speed := 0
@@ -110,13 +110,14 @@ func _draw() -> void:
 		_text(Vector2(1078,684),"ENTER   Rennen" if has_races else "FREIE FAHRT",17,MINT)
 	elif not racing:
 		draw_rect(Rect2(20,656,1240,44),INK)
-		_text(Vector2(38,684),"1–7  Strecke    "+cars+"    "+view+"    R  Reset    Shift  Turbo    M  Karte    Esc  Menü",17)
+		_text(Vector2(38,684),"1–%d  Strecke    "%titles.size()+cars+"    "+view+"    R  Reset    Shift  Turbo    M  Karte    Esc  Menü",17)
 		_text(Vector2(1068,684),"ENTER   Rennen" if has_races else "FREIE FAHRT",17,MINT)
 	if expanded:
 		draw_rect(Rect2(20,124,206,278),INK)
 		_text(Vector2(38,157),"STRECKEN",17,MINT)
 		for i in titles.size():
-			_text(Vector2(38,192+31*i),"%d    %s" % [i+1,titles[i]],18)
+			var spacing := 28 if titles.size()>7 else 31
+			_text(Vector2(38,192+spacing*i),"%d    %s" % [i+1,titles[i]],18)
 		draw_rect(Rect2(20,562,269,44),INK)
 		_text(Vector2(38,590),OS.get_keycode_string(fps_key)+"   FPS ein/aus",17,MINT)
 	if ratings != Vector4.ZERO and (expanded or inspect_car or (speed < 4 and not panel.sheet)):

@@ -20,5 +20,5 @@ void fragment() {
 	vec3 paint = texture(skin,UV,-0.55).rgb;
 	vec2 surface = metal.a>0.0 ? vec2(2.0,0.0) : UV2;
 	vec4 ink = metal.a>0.0 ? vec4(metal.rgb,metal.r<0.15 ? 0.25 : 0.5) : COLOR;
-	ALBEDO = vehicle_finish(paint,UV,surface,ink,n,eye,tyre,false);
+	ALBEDO = vehicle_finish(paint,UV,surface,ink,n,eye,tyre,false,false);
 }

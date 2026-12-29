@@ -6,6 +6,8 @@ const HoverWake = preload("hover_wake.gd")
 var wake: HoverWake
 const WaterfallSpray = preload("waterfall_spray.gd")
 var falls: WaterfallSpray
+const Debris = preload("../classic/germany/debris.gd")
+var debris: Debris
 const Level = preload("level.gd")
 const MASK_SIZE := Vector2(256,896)
 var masks: Texture2D
@@ -134,6 +136,10 @@ var water_rng := RandomNumberGenerator.new()
 
 # Windows 0x43336f..0x43382d, two type 8 particles per wet corner at 36 Hz.
 func wet_tyre(code: int, point: Vector3, velocity: Vector3) -> void:
+	if debris:
+		if show_smoke:
+			debris.scatter(code,point,velocity,now)
+		return
 	if code not in [6,16,26]:
 		return
 	var horizontal := velocity.slide(Vector3.UP)
@@ -328,6 +334,8 @@ func clear() -> void:
 	edges.clear()
 	marks.clear()
 	spray.clear()
+	if debris:
+		debris.chips.clear()
 	puffs.clear()
 	clouds.clear()
 	stars.clear()
@@ -339,6 +347,8 @@ func advance(dt: float) -> void:
 
 func advance_tracks(dt: float) -> void:
 	now += dt
+	if debris:
+		debris.advance(now)
 	for i in range(clouds.size()-1,-1,-1):
 		if (now-clouds[i].time)*36>=clouds[i].life-1e-8:
 			clouds.remove_at(i)
@@ -626,6 +636,8 @@ func _process(_dt: float) -> void:
 func _draw_player(source, camera: Camera3D) -> void:
 	_draw_trails(source.marks,source.stars,source.now,camera)
 	_draw_spray(source.spray,source.now,camera)
+	if source.debris and show_smoke:
+		source.debris.draw(batch,rubber,terrain,camera,source.now)
 	_draw_bursts(source.explosions,camera)
 	if not composite:
 		if volume:

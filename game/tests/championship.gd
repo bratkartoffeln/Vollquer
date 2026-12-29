@@ -61,6 +61,9 @@ func run() -> void:
 	race.slot = 0
 	race.track = 0
 	var routes := ["01234","320415","4351026","5046213"]
+	if Drive.Level.course_count()==8:
+		routes[2] += "7"
+		routes[3] += "7"
 	for i in 4:
 		race.skill = i
 		race.reset_series()
@@ -239,7 +242,7 @@ func run() -> void:
 				check(saved.load(race.save_path)==OK and saved.get_value("cup","selected")==next,"Auswahl gespeichert")
 	if not folder.is_empty():
 		race.skill = 2
-		for j in 7:
+		for j in race.cup_length():
 			race.reset_series()
 			race.cup_round = Race.CUP_TRACKS[race.skill].find(j)
 			race.start()

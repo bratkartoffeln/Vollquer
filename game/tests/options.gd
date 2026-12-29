@@ -61,7 +61,8 @@ func course_pages(art: Main.Menu.Art) -> void:
 		return # Older projects use the original atlas for locked rows.
 	var atlas := Image.new()
 	check(atlas.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/menu/courses.png"))==OK,"Kursatlas")
-	var labels := Main.Fleet.Rules.TRACK_NAMES.map(Main.Menu.Art.name_label)
+	# The original sheet contains precisely the seven Windows courses.
+	var labels := Main.Fleet.Rules.TRACK_NAMES.slice(0,7).map(Main.Menu.Art.name_label)
 	var index := 0
 	for unlocked in range(5,8):
 		for row in unlocked:
@@ -106,11 +107,11 @@ func edited_rules(seed: ConfigFile) -> void:
 	course_pages(panel.prefs.art)
 	check(game.get_window().title=="Testserie" and race.laps==6,"Titel und Runden aus den Regeln")
 	check(menu.course_labels[0]=="cLSTRASSE" and menu.course_labels[1].begins_with("hBER DEN Lb"),"LFT-Umlaute")
-	check(menu.course_widths[0]<177 and menu.course_widths[1]==150 and menu.course_labels[1].ends_with("..."),"Angepasste Rahmenbreiten")
+	check(menu.course_widths[0]<140 and menu.course_widths[1]==140 and menu.course_labels[1].ends_with("..."),"Angepasste Rahmenbreiten")
 	menu.page = Main.Menu.COURSES
 	menu.row = 0
 	await shot("eigene-strecken")
-	check(menu.course_page!=null and menu.boxes.size()==7,"Eigene Kursliste")
+	check(menu.course_page!=null and menu.boxes.size()==8,"Eigene Kursliste")
 	check(is_equal_approx(menu.boxes[0].size.x,(menu.course_widths[0]+29)*menu.SCREEN.size.x/320),"Mausbereich des neuen Namens")
 	click(menu.boxes[1].get_center())
 	check(race.track==1 and race.state==Race.GRID and race.field.lap_limit==6,"Maus startet umbenannte Strecke")
@@ -147,7 +148,7 @@ func extra_content() -> void:
 	var copy := variants.apply(base)
 	copy.track_names.append("Test")
 	copy.car_scenes.append(null)
-	check(base.track_names.size()==7 and base.car_scenes.size()==11,"Classic behält alle Plätze")
+	check(base.track_names.size()==8 and base.car_scenes.size()==11,"Classic behält alle Plätze")
 	for category in ["Strecken","Fahrzeuge"]:
 		var path := folder.path_join(category).path_join("test.json")
 		var file := FileAccess.open(path,FileAccess.WRITE)

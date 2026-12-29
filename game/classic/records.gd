@@ -1,5 +1,6 @@
 extends Resource
 ## Local seed data. Updated lists live only in the player's ConfigFile.
+const Art = preload("option_art.gd")
 const Results = preload("../tracks/results.gd")
 const COUNT := 5
 const SIZE := 60
@@ -36,6 +37,8 @@ func table(config: ConfigFile, track: int, lap: bool) -> Array:
 	var index := (2*track+int(lap))*SIZE
 	var data: Variant = config.get_value("records",key(track,lap),PackedByteArray())
 	if not data is PackedByteArray or data.size()!=SIZE:
+		if index+SIZE>seed_data.size():
+			return [] # New tracks have no table in the Windows profile.
 		data = seed_data.slice(index,index+SIZE)
 	var rows := []
 	if data.size()==SIZE:
@@ -87,10 +90,19 @@ static func caption(dest: Image, atlas: Image, widths: PackedInt32Array, text: S
 			dest.blit_rect(atlas,src,Vector2i(x,y))
 		x += width if width else 5
 
-func page(atlas: Image, widths: PackedInt32Array, config: ConfigFile, track: int, lap: bool, row: int) -> Image:
+func page(atlas: Image, widths: PackedInt32Array, config: ConfigFile, track: int, lap: bool, row: int,
+		art: Art, title: String) -> Image:
 	var image := Image.create_empty(320,200,false,atlas.get_format())
 	var header := (4*track+2*int(lap)+row)*44
-	image.blit_rect(atlas,Rect2i(0,header,320,44),Vector2i(0,29))
+	if header<TABLE_Y:
+		image.blit_rect(atlas,Rect2i(0,header,320,44),Vector2i(0,29))
+	else:
+		var left := art.column(26,21,["STRECKE","ZEIT"],row,false)
+		var right := art.column(142,21,[title,"RUNDE" if lap else "GESAMT"],row,true)
+		for i in range(29*320,73*320):
+			if right[i]:
+				left[i] = right[i]
+		image.blit_rect(art.picture(left),Rect2i(0,29,320,44),Vector2i(0,29))
 	image.blit_rect(atlas,Rect2i(0,TABLE_Y,320,100),Vector2i(0,73))
 	var rows := table(config,track,lap)
 	for i in rows.size():

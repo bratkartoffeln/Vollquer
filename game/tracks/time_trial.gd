@@ -1,12 +1,20 @@
 extends RefCounted
 ## Local GST exchange. The game never writes into an original installation.
 const Grid = preload("surface_grid.gd")
-const FILES := ["MOOSEJAW","GOLDRUSH","SNAKEISL","LOSTRUIN","YODELPEA","CAPETHOR","TOKYOBUL"]
+const Level = preload("level.gd")
+const FILES := ["MOOSEJAW","GOLDRUSH","SNAKEISL","LOSTRUIN","YODELPEA","CAPETHOR","TOKYOBUL","BRATWURS"]
 const HZ := 72
 const LIMIT := 21600
 const HEADER := 10
 const STRIDE := 14
 const SIZE := HEADER+STRIDE*LIMIT+2
+# Three laps in Germany exceed both the GST frame budget and its signed
+# 16-bit time. VQG v1 reuses the 72 Hz samples, puts a version at offset 4
+# and a 32-bit time in hundredths after the last actual sample.
+const LONG_LIMIT := 6000*HZ
+const TRAILER := 4
+var limit := LIMIT
+var playback_count := LIMIT
 const LIFT := 5.0
 const HIDDEN := 5000
 const CUT_DISTANCE_SQUARED := 400.0
@@ -31,17 +39,30 @@ static func filename(profile: String, track: int, laps: int) -> String:
 	var folder := "user://Ghosts" if profile=="user://serie.cfg" else profile.get_basename()+"-Ghosts"
 	if laps!=3:
 		folder = folder.path_join(str(laps))
-	return folder.path_join(FILES[track]+".GST")
+	return folder.path_join(FILES[track]+(".VQG" if track==Level.GERMANY else ".GST"))
 
 # 0x42023e reads three signed words and a four-byte driver name. Two
 # trailing bytes belong to the file size but not to a motion sample.
 static func read_file(file_path: String, track: int) -> PackedByteArray:
 	var file := FileAccess.open(file_path,FileAccess.READ)
-	if not file or file.get_length()!=SIZE:
+	if not file:
 		return PackedByteArray()
-	var data := file.get_buffer(SIZE)
-	if data.size()!=SIZE or data.decode_u16(0)>10 or data.decode_s16(2)!=track \
-			or data.decode_s16(4)<=0 or data.decode_s16(4)>30000 or data[9]!=0:
+	var size := file.get_length()
+	if track==Level.GERMANY:
+		var payload := size-HEADER-TRAILER
+		if payload<STRIDE or payload>STRIDE*LONG_LIMIT or payload%STRIDE:
+			return PackedByteArray()
+	elif size!=SIZE:
+		return PackedByteArray()
+	var data := file.get_buffer(size)
+	if data.size()!=size or data.decode_u16(0)>10 or data.decode_s16(2)!=track or data[9]!=0:
+		return PackedByteArray()
+	if track==Level.GERMANY:
+		var ticks := (size-HEADER-TRAILER)/STRIDE
+		var time := data.decode_u32(size-TRAILER)
+		if data.decode_u16(4)!=1 or time==0 or absi(ticks-floori(time*0.01*HZ))>1:
+			return PackedByteArray()
+	elif data.decode_s16(4)<=0 or data.decode_s16(4)>30000:
 		return PackedByteArray()
 	return data
 
@@ -56,13 +77,19 @@ static func clear(profile: String) -> void:
 func begin(profile: String, track: int, laps: int, mirror: bool) -> void:
 	path = filename(profile,track,laps)
 	reflected = mirror
+	limit = LONG_LIMIT if track==Level.GERMANY else LIMIT
 	saved = read_file(path,track)
 	if not saved.is_empty():
-		best = saved.decode_s16(4)*0.01
+		best = _seconds(saved)
+		if limit==LONG_LIMIT:
+			playback_count = (saved.size()-HEADER-TRAILER)/STRIDE
 		model = saved.decode_s16(0)
 		initials = saved.slice(6,9).get_string_from_ascii()
 	recording.resize(SIZE)
 	recording.encode_s16(2,track)
+
+func _seconds(data: PackedByteArray) -> float:
+	return (data.decode_u32(data.size()-TRAILER) if limit==LONG_LIMIT else data.decode_s16(4))*0.01
 
 # The Windows player faces (cos(a),sin(a)) in X/Z. Godot faces -Z.
 # Keep one file in map coordinates, including when driving a mirrored course.
@@ -75,9 +102,11 @@ func cut() -> void:
 func record(seconds: float, point: Vector3, angles: Vector3, visible: bool, progress: int) -> void:
 	# Windows 0x423548 calls 0x445ca0 after each 72 Hz movement. Retain
 	# even the Jolt frames that fall between successive GST samples.
-	if count>=LIMIT or seconds<=previous_time:
+	if count>=limit or seconds<=previous_time:
 		return
-	var due := mini(LIMIT,floori(seconds*HZ+1e-6))
+	var due := mini(limit,floori(seconds*HZ+1e-6))
+	if due*STRIDE+HEADER>recording.size():
+		recording.resize(HEADER+STRIDE*mini(limit,due+60*HZ))
 	var continuous := is_finite(previous_time) and previous_visible==visible \
 			and point.distance_squared_to(previous_point)<=CUT_DISTANCE_SQUARED
 	while count<due:
@@ -112,7 +141,7 @@ func _write_pose(point: Vector3, angles: Vector3, visible: bool, progress: int) 
 	recording.encode_s16(pos+12,progress)
 
 func pose(tick: int) -> Transform3D:
-	var i := HEADER+clampi(tick,0,LIMIT-1)*STRIDE
+	var i := HEADER+clampi(tick,0,playback_count-1)*STRIDE
 	var p := Vector3(saved.decode_s16(i)*Grid.XZ,(saved.decode_s16(i+2)-LIFT)*Grid.Y,saved.decode_s16(i+4)*Grid.XZ)
 	var angles := Vector3(-saved.decode_s16(i+6)/1024.0,-PI/2-saved.decode_s16(i+8)/1024.0,-saved.decode_s16(i+10)/1024.0)
 	if reflected:
@@ -124,7 +153,7 @@ func pose(tick: int) -> Transform3D:
 # 0x4410fe compares the stored section directly with the player's full
 # score including section age. Only a strictly greater value takes first.
 func place(tick: int, score: int) -> int:
-	return 2 if saved.decode_s16(HEADER+clampi(tick,0,LIMIT-1)*STRIDE+12)>score else 1
+	return 2 if saved.decode_s16(HEADER+clampi(tick,0,playback_count-1)*STRIDE+12)>score else 1
 
 # A screen texture only contains the opaque pass. Retain the five original
 # meshes in vehicle coordinates so overlapping faces can tint each other.
@@ -169,7 +198,7 @@ func play(node: Node3D, seconds: float, score: int) -> void:
 # 0x417695 skips rendering once the recording buffer runs out.
 func show_frame(node: Node3D, seconds: float) -> void:
 	var tick := floori(seconds*HZ+1e-6)
-	if tick>=LIMIT:
+	if tick>=limit:
 		node.hide()
 		return
 	var next := pose(tick)
@@ -187,22 +216,28 @@ func show_frame(node: Node3D, seconds: float) -> void:
 func finish(seconds: float, car: int, name: String) -> Error:
 	# 0x422220 saves only an improved total. Repeat the last pose to the
 	# end of the buffer, so a slower challenger still sees it at the line.
-	if count==0 or count>=LIMIT or seconds>=best or seconds<0.01 or seconds>=300:
+	if count==0 or count>=limit or seconds>=best or seconds<0.01 or seconds>=limit/float(HZ):
 		return OK
 	recording.encode_s16(0,car)
-	recording.encode_s16(4,int(seconds*100+1e-6))
+	var hundredths := int(seconds*100+1e-6)
 	var label := name.left(3).to_ascii_buffer()
 	for i in label.size():
 		recording[6+i] = label[i]
 	var end := HEADER+count*STRIDE
-	var block := recording.slice(end-STRIDE,end)
-	recording.resize(end)
-	while recording.size()<SIZE-2:
-		var remaining := SIZE-2-recording.size()
-		recording.append_array(block if remaining>=block.size() else block.slice(0,remaining))
-		if block.size()<STRIDE*1024:
-			block = block+block
-	recording.resize(SIZE)
+	if limit==LONG_LIMIT:
+		recording.encode_u16(4,1)
+		recording.resize(end+TRAILER)
+		recording.encode_u32(end,hundredths)
+	else:
+		recording.encode_s16(4,hundredths)
+		var block := recording.slice(end-STRIDE,end)
+		recording.resize(end)
+		while recording.size()<SIZE-2:
+			var remaining := SIZE-2-recording.size()
+			recording.append_array(block if remaining>=block.size() else block.slice(0,remaining))
+			if block.size()<STRIDE*1024:
+				block = block+block
+		recording.resize(SIZE)
 	var dir := path.get_base_dir()
 	var error := DirAccess.make_dir_recursive_absolute(dir)
 	if error!=OK:
@@ -216,5 +251,5 @@ func finish(seconds: float, car: int, name: String) -> Error:
 	file.close()
 	error = DirAccess.rename_absolute(temp,path)
 	if error==OK:
-		best = recording.decode_s16(4)*0.01
+		best = _seconds(recording)
 	return error

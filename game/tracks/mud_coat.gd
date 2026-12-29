@@ -57,6 +57,9 @@ func _init(course: Level, precipitation: Precipitation) -> void:
 	# Check the actual course once. Even without mud or water the
 	# per-car distance and local weather still drive ash and wipers.
 	if course.surface_grid:
+		if course.course_index==Level.GERMANY:
+			sample_treads = true
+			return
 		var strips := course.surface_grid.strips
 		for i in range(5,strips.size(),Level.SurfaceGrid.STRIDE):
 			if strips[i] in MUD or strips[i] in WATER or (gold_rush and strips[i] in DUST):
@@ -76,6 +79,17 @@ func layer_for(shell: MeshInstance3D) -> Layer:
 # Preserve the full SRF code. Canada's four small puddles use 26, while
 # the fifth shares code 6 with the river but sits on a separate side road.
 func _per_metre(code: int, slot: int) -> float:
+	# Bratwurst Blitz uses code 2 for cobbles and 6 for liquid manure.
+	# Wet planks at the waterfall and sawmill clean both treads.
+	if level.course_index==Level.GERMANY:
+		match code:
+			4: return 0.0016
+			5: return 0.003 if slot<0 else -0.035
+			6: return 0.05
+			7: return 0.012
+			8: return 0.016
+			9: return 0.002
+			_: return 0.0
 	# Most of Gold Rush is unpaved. Let a dry film build over several bends.
 	if gold_rush and code in DUST:
 		return 0.0016

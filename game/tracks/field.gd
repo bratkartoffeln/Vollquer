@@ -8,6 +8,7 @@ const Contact = preload("contact.gd")
 const Car = preload("../drive/kiesel.gd")
 const Fleet = preload("fleet.gd")
 const Level = preload("level.gd")
+const Germany = preload("../classic/germany/course.gd")
 const Line = preload("racing_line.gd")
 const RivalFlight = preload("rival_flight.gd")
 const Driver = preload("rival_driver.gd")
@@ -452,9 +453,21 @@ static func speed_zone(level: Level, section: int) -> int:
 			return level.speed_zones[k+1]
 	return 0
 
+# At the sawmill both tyre strips overlap for the first four gates.
+# A wheel can report the other arm before the divider. Honour the
+# chosen lane until then. Beyond the divider the actual tyres win.
+func _steering_slot(effect: Reaction) -> int:
+	var slot := effect.flight.steering_slot
+	if course.course_index==Level.GERMANY and effect.lock_choice:
+		var chute := line.roads[-1]
+		var step := absi(slot)-chute.first
+		if step>=1 and step<=4:
+			return -absi(slot) if effect.mask & chute.bit else absi(slot)
+	return slot
+
 func navigate(i: int, level: Level) -> void:
 	var effect := effects[i]
-	var section := line.steering_section(effect.flight.steering_slot,progress[i],effect.mask)
+	var section := line.steering_section(_steering_slot(effect),progress[i],effect.mask)
 	if section==effect.section:
 		return
 	effect.section = section
@@ -844,7 +857,7 @@ func _command(i: int, dt: float, decide: bool, level: Level, car: Car, skill: in
 func _follow_branch(i: int, point: Vector3) -> void:
 	var effect := effects[i]
 	var flight := effect.flight
-	var slot := flight.steering_slot
+	var slot := _steering_slot(effect)
 	if slot==Level.SurfaceGrid.NO_SLOT or flight.road_slots.size()!=4 or flight.landing_samples>0:
 		return
 	if flight.road_slots[0]!=slot or flight.road_slots[1]!=slot:
@@ -890,7 +903,13 @@ func _move_ground(i: int, dt: float, level: Level) -> void:
 	effect.measured_speed = velocity.dot(facing)
 	if effect.flight.ramp>=0:
 		driver.motor.grade = Vector2(effect.flight.pitch,effect.flight.bank)
+	var chute := Germany.chute(level,effect.flight.steering_slot) if level.course_index==Level.GERMANY else Vector3.ZERO
+	var lock := driver.motor.lock_angle
+	if chute!=Vector3.ZERO:
+		velocity = Germany.slide(velocity,chute,dt)
+		driver.motor.lock_angle *= Germany.CHUTE_STEER
 	var result := driver.integrate(dt,velocity,facing,body.spin,pace)
+	driver.motor.lock_angle = lock
 	body.spin = result.y
 	result.y = 0
 	effect.braking = driver.locked and velocity.dot(facing)>2
@@ -1109,6 +1128,10 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 		var flight := effect.flight
 		if flight.jump>=0:
 			_air_step(i,level,dt,pursuit)
+			continue
+		if level.course_index==Level.GERMANY and effect.driver and finish_times[i]<0 \
+				and effect.driver.needs_recovery(progress[i],dt):
+			_crash(i)
 			continue
 		# Keep the last driven section while crossing a lower road.
 		navigate(i,level)
@@ -1420,6 +1443,7 @@ func _nearby(level: Level, obstacles: bool) -> void:
 func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 	if cars.size()<=first_cpu:
 		return
+	var attractions := level.get_node_or_null("Attractions") if level.course_index==Level.GERMANY else null
 	var props := level.actors
 	var traffic := level.actors
 	if level.rounded_roads:
@@ -1446,6 +1470,8 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 		var flying := effect.flight.jump>=0
 		if finish_times[i]<0 and guard[i]<=0 and node.visible and effect.airtime<=0:
 			if not flying:
+				if attractions and weather.enabled:
+					attractions.rival(self,i,box)
 				for prop in props:
 					if prop.kind>=150 and prop.kind<=154 and prop.position.distance_squared_to(node.position)<100:
 						if prop.scatter(node.transform,bodies[i].hull,bodies[i].velocity,bodies[i].spin,bodies[i].axle_step):

@@ -192,7 +192,7 @@ static func bind(paint: ShaderMaterial) -> void:
 static func column(menu, x: int, y: int, labels: Array, selected: int, blue := false, blank := -1, unlocked := -1, next_x := 0, paired_rows := 0) -> void:
 	var art = menu.options.prefs.art
 	for i in labels.size():
-		var w: int = art.course_width(labels[i],i) if unlocked>=0 else clampi(art.width(labels[i]),1,304-x)
+		var w: int = art.course_width(labels[i],i,labels.size()>art.COURSE_LIMITS.size()) if unlocked>=0 else clampi(art.width(labels[i]),1,304-x)
 		if i<paired_rows:
 			w = next_x-x-CAPS
 		var style := 2*int(blue)+int(selected==i or selected<0)

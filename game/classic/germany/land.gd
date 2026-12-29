@@ -1,0 +1,311 @@
+extends RefCounted
+## A continuous relief under both lanes of each fork. Work in physical metres
+## until the last step. Decks and approaches have independent height fields.
+const M = preload("model.gd")
+const SCALE := preload("course.gd").MAP_SCALE
+const STEP := 6*SCALE
+const W := 292
+const H := 247
+const ORIGIN := Vector2(-330,-1248)*SCALE
+const LAKE := Vector2(490,-418)*SCALE
+const WATER := 7.5
+var terrain := PackedFloat32Array()
+var near := PackedFloat32Array()
+var distance := PackedFloat32Array()
+var region := PackedFloat32Array()
+var noise := FastNoiseLite.new()
+var roads: Array[Transform3D]
+var water := M.new()
+var banks := PackedFloat32Array()
+var rims := PackedFloat32Array()
+var level
+var course
+
+func _init(scene,layout) -> void:
+	level = scene
+	course = layout
+	noise.frequency = 0.016/SCALE
+	noise.fractal_octaves = 4
+	noise.seed = 1985
+	for data: PackedFloat32Array in [terrain,near,distance,region,banks,rims]:
+		data.resize(W*H)
+	distance.fill(INF)
+	near.fill(INF)
+	banks.fill(INF)
+	rims.fill(-INF)
+	for d in [1340,3400,3520,4144,4957,5200,5510]:
+		roads.append(layout.frame(d).affine_inverse())
+	for branch in course.lengths.size():
+		var length: float = course.lengths[branch]
+		for step in range(0,ceili(length),3):
+			var pose: Transform3D = course.frame(step,branch)
+			var radius: float = course.width(step,branch)*0.5
+			var xz := Vector2(pose.origin.x,pose.origin.z)
+			var cell := Vector2i(((xz-ORIGIN)/STEP).round())
+			var deck: bool = not branch and bridge(step)
+			var y := pose.origin.y/M.Y
+			# The underpasses must have open portals. Sample the ground
+			# from the lower road, never from the viaduct above it.
+			if not branch and ((step>579 and step<676) or (step>5910 and step<6020)):
+				continue
+			for iz in range(cell.y-18,cell.y+19):
+				for ix in range(cell.x-18,cell.x+19):
+					var k := iz*W+ix
+					var point := Vector2(ix,iz)*STEP+ORIGIN
+					var r := point.distance_to(xz)-radius
+					if not branch and (step<561 or step>=6176):
+						var median := xz-Vector2(pose.basis.x.x,pose.basis.x.z)*(radius+7.5)
+						r = minf(r,point.distance_to(median)-8.5)
+					if r<distance[k]:
+						distance[k] = r
+						region[k] = step if branch==0 else -branch
+						terrain[k] = y
+					if not deck and r<9:
+						near[k] = minf(near[k],y+maxf(0,r-4)*0.38)
+	# Trace channels before sampling the relief, then cut their beds
+	# again after smoothing so the tributaries cannot dry up.
+	_streams()
+	for iz in H:
+		for ix in W:
+			var k := iz*W+ix
+			var p := Vector2(ix,iz)*STEP+ORIGIN
+			var n := noise.get_noise_2d(p.x,p.y)
+			var plan := p/SCALE
+			var crag := _hill(plan,Vector2(686,-937),Vector2(390,375))
+			var hills := 8+crag*122+14*n+18*_hill(plan,Vector2(936,-693),Vector2(280,226))
+			var outer := maxf(absf(plan.x-490)/610,absf(plan.y+476)/635)
+			var peaks := noise.get_noise_2d(p.x*.48+15,p.y*.48)
+			hills += smoothstep(0.95,1.35,outer)*(161+82*peaks)
+			var y := lerpf(terrain[k]-0.36,hills,smoothstep(8,99*SCALE,distance[k]))
+			var rim := shore(p)
+			# Cut the tent and the fair into a level terrace above the lake.
+			var station := region[k]
+			if station>=1440 and station<=2136 or station==-2:
+				y = lerpf(terrain[k]-.34,y,smoothstep(30,53,distance[k]))
+				rim += 0.62*(1.0-smoothstep(36,61,distance[k]))
+			if rim<1.17:
+				y = lerpf(WATER-4+clampf((rim-0.8)*20,0,6),y,smoothstep(0.98,1.17,rim))
+			y = minf(near[k]-0.4,y)
+			terrain[k] = minf(near[k]-.4,minf(maxf(rims[k],_river(p,y)),banks[k]))
+	# Relax the joins between adjacent banks. Preserve a clear road prism.
+	for pass_id in 3:
+		var old := terrain.duplicate()
+		for iz in range(1,H-1):
+			for ix in range(1,W-1):
+				var k := iz*W+ix
+				var mean := (old[k-1]+old[k+1]+old[k+W]+old[k-W])*0.25
+				terrain[k] = minf(minf(near[k]-0.38,banks[k]),maxf(rims[k],lerpf(old[k],mean,0.68)))
+
+static func bridge(d: float) -> bool:
+	return (d>=590 and d<663) or (d>=1312 and d<1360) or (d>=2248 and d<2288) or (d>=3490 and d<3550) or (d>=4116 and d<4164) \
+		or (d>=4916 and d<5036) or (d>=5492 and d<5528) or (d>=5928 and d<6012)
+
+static func _hill(p: Vector2,center: Vector2,radii: Vector2) -> float:
+	return 1.0-smoothstep(0.26,1.0,((p-center)/radii).length())
+
+static func shore(p: Vector2) -> float:
+	var st := (p-LAKE)/(Vector2(108,150)*SCALE)
+	var angle := st.angle()
+	return st.length()+0.12*sin(3*angle)+0.085*sin(7*angle+0.9)+0.18*cos(angle*2.0) \
+		+0.36*_hill(p/SCALE,Vector2(546,-338),Vector2(74,54))
+
+func _river(p: Vector2,y: float) -> float:
+	for i in roads.size():
+		var local := roads[i]*Vector3(p.x,0,p.y)
+		var dist := absf(local.z+sin(local.x*.17)*1.6)
+		var reach: float = [34,41,33,26,63,46,43][i]
+		if absf(local.x)>reach:
+			continue
+		var width: float = [12,12,17,13,26,13,10][i]
+		if i==5:
+			dist = absf(local.x+21)
+			if absf(local.z)>32:
+				continue
+		if i==1 and local.x> -7:
+			continue
+		var bed: float = [4,35,34,101,12,10,9][i]
+		y = lerpf(y,minf(y,bed),(1-smoothstep(width*0.39,width,dist))*(1-smoothstep(reach*.74,reach,absf(local.x))))
+	return y
+
+func cell(p: Vector3) -> int:
+	var xy := Vector2i(((Vector2(p.x,p.z)-ORIGIN)/STEP).round())
+	return clampi(xy.y,0,H-1)*W+clampi(xy.x,0,W-1)
+
+func ground(p: Vector3) -> float:
+	var q := (Vector2(p.x,p.z)-ORIGIN)/STEP
+	var k := int(q.y)*W+int(q.x)
+	var f := q-q.floor()
+	if k<0 or k+W+1>=terrain.size():
+		return 0
+	if f.x>f.y:
+		return (terrain[k]*(1-f.x)+terrain[k+1]*(f.x-f.y)+terrain[k+W+1]*f.y)*M.Y
+	return (terrain[k]*(1-f.y)+terrain[k+W]*(f.y-f.x)+terrain[k+W+1]*f.x)*M.Y
+
+func _point(k: int) -> Vector3:
+	return Vector3(ORIGIN.x+(k%W)*STEP,terrain[k]*M.Y,ORIGIN.y+(k/W)*STEP)
+
+func _paving(k: int) -> float:
+	var d := region[k]
+	if d==-1 or d==-2:
+		return 1.0-smoothstep(4,12,distance[k])
+	var plaza := smoothstep(849,894,d)*(1.0-smoothstep(2110,2160,d))
+	# Broaden the apron around the town hall, rides and beer tent.
+	var width := 10.0+6.0*smoothstep(1100,1150,d)*(1.0-smoothstep(1270,1330,d))
+	width += 9.0*smoothstep(1410,1460,d)*(1.0-smoothstep(1760,1830,d))
+	width += 13.0*smoothstep(1910,1960,d)*(1.0-smoothstep(2070,2120,d))
+	return plaza*(1.0-smoothstep(width-3,width+6,distance[k]))
+
+func build(parent: Node3D) -> void:
+	for iz in range(0,H-1,36):
+		for ix in range(0,W-1,36):
+			var m := M.new()
+			for z in range(iz,mini(H-1,iz+36)):
+				for x in range(ix,mini(W-1,ix+36)):
+					var k := z*W+x
+					var a := _point(k)
+					var b := _point(k+1)
+					var c := _point(k+W+1)
+					var d := _point(k+W)
+					var slope := maxf(absf(a.y-c.y),absf(b.y-d.y))/M.Y
+					var tag := M.PASTURE
+					var col := Color("7aa63e")
+					var meter := region[k]
+					var p := Vector2(a.x,a.z)
+					var band := shore(p)
+					if slope>4 or a.y>155*M.Y:
+						tag = M.ROCK
+						col = Color("867566").lerp(Color("aea288"),smoothstep(5,16,slope)) if a.y<182*M.Y else Color("cccabb")
+					elif meter>=2950 and meter<4100:
+						col = Color("4b702f")
+					elif band<1.06:
+						col = Color("c9b276")
+						tag = M.GRAVEL
+					elif meter>=2250 and meter<2950 and distance[k]>12:
+						tag = M.FIELD
+						col = [Color("dcac3c"),Color("95bb31"),Color("d2c043"),Color("af7046")][(x/8+z/10)%4]
+					elif ((meter>=4100 and meter<=4640) or
+							(meter>=5150 and meter<5940)) and distance[k]<28:
+						tag = M.SETTS if meter<4700 else M.GRAVEL
+						col = Color("c5ab86") if meter<4700 else Color("a69170")
+					var plaza := tag==M.PASTURE and (meter>=830 and meter<=2200 or meter==-1 or meter==-2) and distance[k]<36
+					if plaza and _paving(k)>.35:
+						tag = M.SETTS
+					var tint := noise.get_noise_2d(p.x,p.y)
+					col = col.lightened(maxf(0,tint*.28)).darkened(maxf(0,-tint*.21))
+					# Keep texels the same world size as the road and orient
+					# adjoining tiles continuously across mesh boundaries.
+					var repeat := STEP/(3.2 if tag==M.SETTS else 6.7)
+					m.panel(a,b,c,d,col,tag,Vector2.ONE*repeat,Vector2(x,z)*repeat)
+					if plaza:
+						# Share the grass-to-stone gradient across adjacent quads.
+						var vertex := m.ink.size()-4
+						for corner in [k,k+1,k+W+1,k+W]:
+							m.ink[vertex] = col.lerp(Color("c5ab86"),_paving(corner))
+							vertex += 1
+			var patch := m.node(parent,"Contour_%d_%d" % [ix,iz])
+			# The shader expands hills vertically around the camera's
+			# ground plane. Include the raised peak in frustum culling.
+			var bounds := patch.get_aabb()
+			bounds.size.y += maxf(0,bounds.end.y)*(1.0/M.Y-1.0)
+			patch.custom_aabb = bounds
+	_lake(parent)
+
+func _lake(parent: Node3D) -> void:
+	var center := Vector3(LAKE.x,WATER*M.Y,LAKE.y)
+	for i in 72:
+		var a := TAU*i/72
+		var b := TAU*(i+1)/72
+		var p := center+Vector3(cos(a)*140,0,sin(a)*214)*SCALE
+		var q := center+Vector3(cos(b)*140,0,sin(b)*214)*SCALE
+		water.tile = M.WATER
+		water.size = 9
+		water._face(center,p,q,q,Color("328fae"),M.WATER,Vector2.ZERO,Vector2(p.x-center.x,p.z-center.z)/9,
+			Vector2(q.x-center.x,q.z-center.z)/9,Vector2.ZERO,true)
+	for i in roads.size():
+		if i in [1,2,4,5,6]:
+			continue
+		var pose := roads[i].affine_inverse()
+		var height := 6.0 if i==0 else 106.0
+		pose.origin.y = height*M.Y
+		var width := 32.0 if i==0 else 24.0
+		var depth := 12.0 if i==0 else 14.0
+		water.transform = pose
+		water.quad(Vector3(-width,0,-depth),Vector3(width,0,-depth),Vector3(width,0,depth),Vector3(-width,0,depth),Color("4095ac"))
+	water.node(parent,"Bergsee")
+
+func _streams() -> void:
+	# X, water level in metres, Z. The stream behind the falls feeds
+	# the lake. The eastern channel of the mill crosses the timber yard.
+	_tributary([Vector3(710,42,-708),Vector3(685,39,-681),Vector3(653,38,-648),
+		Vector3(615,38,-640),Vector3(598,38,-663),Vector3(556,11,-653),
+		Vector3(507,9,-586),Vector3(508,WATER,-543)],12)
+	_tributary([Vector3(467,26,-783),Vector3(411,17,-743),Vector3(362,16,-773),Vector3(288,16,-839),
+		Vector3(230,16,-891),Vector3(162,16,-866),Vector3(144,16,-820),
+		Vector3(182,16,-737),Vector3(170,16,-708),Vector3(156,16,-661),
+		Vector3(146,16,-626),Vector3(165,13,-584),Vector3(169,12,-525),
+		Vector3(110,12,-445),Vector3(65,12,-407),Vector3(27,12,-433),
+		Vector3(-23,12,-461),Vector3(-61,9,-459),Vector3(-131,5,-502),Vector3(-209,4,-479),Vector3(-297,2,-552)],10)
+	_tributary([Vector3(169,11.9,-525),Vector3(230,9,-481),Vector3(282,8,-467),
+		Vector3(333,7.6,-475),Vector3(387,7.5,-462),Vector3(455,7.5,-450)],7)
+	# Railway and sawmill are wider than the winding section upstream.
+	_channel(4,16,64,27)
+	_channel(5,16,33,10,true)
+	_channel(6,12,40,11)
+
+func _tributary(path: Array[Vector3],r: float) -> void:
+	for i in path.size():
+		path[i] *= Vector3(SCALE,1,SCALE)
+	_stream(path,r*SCALE)
+
+func _channel(i: int,h: float,length: float,span: float,along := false) -> void:
+	var pose := roads[i].affine_inverse()
+	var a := pose*(Vector3(-21,0,length) if along else Vector3.LEFT*length)
+	var b := pose*(Vector3(-21,0,-length) if along else Vector3.RIGHT*length)
+	a.y = h+.035
+	b.y = a.y
+	_stream([a,b],span)
+
+func _stream(path: Array,r: float) -> void:
+	water.tile = M.WATER
+	var edges := PackedVector3Array()
+	var prev: Vector3
+	var axis: Vector3
+	for i in path.size():
+		var a: Vector3 = path[maxi(0,i-1)]
+		var b: Vector3 = path[mini(i+1,path.size()-1)]
+		edges.append((b-a).cross(Vector3.UP).normalized()*(r+8))
+	for j in path.size()-1:
+		var a: Vector3 = path[j]
+		var b: Vector3 = path[j+1]
+		var n := ceili(a.distance_to(b)/4)
+		for step in range(0 if j==0 else 1,n+1):
+			var t := float(step)/n
+			var p := a.lerp(b,t)
+			var k := cell(p)
+			# Culverts must stay below both the main route and a narrower
+			# shortcut, including the diagonals along the bank.
+			var cells := ceili((r+12)/STEP)
+			for z in range(-cells,cells+1):
+				for x in range(-cells,cells+1):
+					p.y = minf(p.y,near[k+z*W+x]-2.0)
+			var extent := ceili((r+13)/STEP)
+			var radius := r+minf(r*.24,4.0)*noise.get_noise_2d(p.x*3,p.z*3)
+			if path.size()>2 and j==0:
+				radius *= smoothstep(0,.62,t)
+			if r>20:
+				radius *= .59+.41*smoothstep(0,.35,minf(t,1.0-t))
+			for iz in range(-extent,extent+1):
+				for ix in range(-extent,extent+1):
+					var idx := k+iz*W+ix
+					var q := _point(idx)
+					var span := Vector2(p.x-q.x,p.z-q.z).length()
+					if span<radius:
+						banks[idx] = minf(banks[idx],p.y-2.5+4*smoothstep(radius*.64,radius,span))
+					elif span<radius+12:
+						rims[idx] = maxf(rims[idx],p.y+1.4-0.18*(span-radius))
+			var side := edges[j].lerp(edges[j+1],t)
+			p.y *= M.Y
+			if step>0:
+				water.panel(prev-axis,prev+axis,p+side,p-side,Color("3a94a9"),M.WATER,Vector2(r*.25,.5))
+			prev = p
+			axis = side

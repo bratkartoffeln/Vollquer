@@ -1,6 +1,9 @@
 extends RefCounted
 ## Keep projection tied to the imported sheet even when displaying vector art.
 const Level = preload("level.gd")
+const MapArt = preload("map_art.gd")
+const GERMANY_MAP := "res://geometry/germany_map.res"
+static var germany: Texture2D
 const ORDER := [1,2,3,6,4,0,5]
 const SIZE := Vector2(115,99)
 const FRAME := Rect2(1045,36,207,178)
@@ -28,7 +31,57 @@ static func region(index: int) -> Rect2:
 	return Rect2(Vector2(0,ORDER[index]*SIZE.y),SIZE)
 
 static func artwork(index: int) -> Texture2D:
-	return preload("map_art.gd").plate(index,START[index])
+	if index==Level.GERMANY:
+		if not germany:
+			germany = load(GERMANY_MAP)
+		return germany
+	return MapArt.plate(index,START[index])
+
+# The new route has no hand-drawn Windows plate. Build it once during
+# conversion, and store the exact affine map with the texture. Rendering
+# the selector never needs to instantiate the scene or load the terrain.
+static func save_route(level: Level, path: String) -> Error:
+	if level.route.size()<3:
+		return ERR_INVALID_DATA
+	var projected := PackedVector2Array()
+	var bounds := Rect2(Vector2(level.route[0].x,level.route[0].z),Vector2.ZERO)
+	for route: PackedVector3Array in [level.route,level.side_route]:
+		for p in route:
+			var q := Vector2(p.x,p.z)
+			projected.append(q)
+			bounds = bounds.expand(q)
+	var center := bounds.get_center()
+	var radii := Vector2(49,39)
+	var size := bounds.size.max(Vector2.ONE)
+	var fit := 0.0
+	for p in projected:
+		fit = maxf(fit,((p-center)/size).length())
+	if fit==0:
+		return ERR_INVALID_DATA
+	var scale := radii/(size*fit)
+	var shift := Vector2(57.5,48)-center*scale
+	for i in projected.size():
+		projected[i] = shift+projected[i]*scale
+	var roads := PackedStringArray()
+	for i in level.route.size():
+		roads.append("%.2f %.2f" % [projected[i].x,projected[i].y])
+	var lines := "M"+" ".join(roads)+"Z"
+	for i in range(0,level.forks.size(),4):
+		var offset := level.route.size()+level.forks[i+2]
+		lines += "M"+roads[level.forks[i]]
+		for j in level.forks[i+3]:
+			var p := projected[offset+j]
+			lines += " %.2f %.2f" % [p.x,p.y]
+		lines += " "+roads[level.forks[i+1]]
+	var angle := rad_to_deg((projected[1]-projected[0]).angle())
+	var svg := MapArt.layout("a8c94e","2a602c",MapArt.germany(),lines,[2.8,1.9,1.25],projected[0],angle)
+	var texture := MapArt.Raster.raster(svg,115,99)
+	if not texture:
+		return ERR_CANT_CREATE
+	texture.set_meta("origin",shift)
+	texture.set_meta("scale_by",scale)
+	texture.set_meta("start",projected[0])
+	return ResourceSaver.save(texture,path,ResourceSaver.FLAG_COMPRESS)
 
 static func load_sheet() -> Texture2D:
 	if ResourceLoader.exists(PATH):
@@ -44,6 +97,11 @@ func setup(level: Level, index: int) -> void:
 	mirror = level.reflected
 	samples.clear()
 	corrections.clear()
+	if index==Level.GERMANY:
+		var plate := artwork(index)
+		origin = plate.get_meta("origin")
+		scale_by = plate.get_meta("scale_by")
+		return
 	if not sheet:
 		sheet = load_sheet()
 	if not sheet or level.route.is_empty():
@@ -107,7 +165,7 @@ func project(point: Vector3, frame := FRAME) -> Vector2:
 func draw(canvas: CanvasItem, frame := FRAME) -> void:
 	canvas.draw_set_transform(frame.get_center(),0,Vector2(-1 if mirror else 1,1))
 	var dest := Rect2(-frame.size/2,frame.size)
-	if hd:
+	if hd or track==Level.GERMANY:
 		canvas.draw_texture_rect(artwork(track),dest,false)
 	else:
 		canvas.draw_texture_rect_region(sheet,dest,region(track))

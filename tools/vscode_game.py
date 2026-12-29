@@ -29,17 +29,17 @@ def source_project():
     source = ROOT / "game"
     dest = RUN / "source"
     dest.mkdir(exist_ok=True)
-    # Merge the two directories that contain both source and generated files.
-    for sub in ("", "classic", "tracks"):
+    # Merge the directories that contain both source and generated files.
+    for sub in ("", "classic", "classic/germany", "tracks"):
         out = dest / sub
         out.mkdir(exist_ok=True)
         for old in out.iterdir():
             if old.is_symlink():
                 old.unlink()
         for item in (source / sub).iterdir():
-            if item.name not in (".godot", "classic", "tracks", "project.godot"):
+            if item.name not in (".godot", "classic", "tracks", "project.godot") and item != source / "classic/germany":
                 link(item, out / item.name)
-    for name in (*IMPORTS, ".godot", "tracks/materials.webp.import"):
+    for name in (*IMPORTS, ".godot", "tracks/materials.webp.import", "classic/germany/preview.png.import"):
         if (data / name).exists() and not (dest / name).exists():
             link(data / name, dest / name)
     config = (source / "project.godot").read_text()

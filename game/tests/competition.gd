@@ -44,7 +44,7 @@ func run() -> void:
 	if not race.available():
 		quit(1)
 		return
-	for i in 7:
+	for i in Drive.Level.course_count():
 		drive.choose(i)
 		var line := Line.new(drive.level.route)
 		checkpoints(line)

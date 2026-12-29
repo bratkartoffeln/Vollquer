@@ -32,6 +32,7 @@ var arm := 0.0
 var azimuth := 0.0
 var angle := 42.0
 var behind := 200.0
+var bridge_clearance := 0.0
 var frame_step := 0.0
 var older := Vector3.ZERO
 var older_arm := 0.0
@@ -523,7 +524,7 @@ func reset(yaw: float) -> void:
 	azimuth = yaw
 	arm = yaw
 	pivot = 400
-	behind = 200
+	behind = 200+bridge_clearance
 	angle = 42
 	_restart_blend()
 
@@ -579,6 +580,8 @@ func _index_treads() -> void:
 					tread_cells[cell].append(i)
 
 func bind_course(level: Level) -> void:
+	# Leave the rear of the bus in frame on the long valley descent.
+	bridge_clearance = 80.0 if level.course_index==Level.GERMANY else 0.0
 	cells.clear()
 	tread_cells.clear()
 	edges.clear()
@@ -672,7 +675,7 @@ func step(yaw: float, y: float, nose: float, kmh: float, road: float, code: int,
 	_snapshot()
 	last_pitch = nose
 	arm = azimuth
-	behind = distance_units*0.5
+	behind = distance_units*0.5+bridge_clearance
 	azimuth = lerp_angle(azimuth,yaw,0.125)
 	accident = lerpf(accident,150,1.0/30) if crash else accident*0.98
 	var across := sin(azimuth-road)
@@ -722,6 +725,21 @@ func retry(grid_pose: Transform3D) -> void:
 func results(grid_pose: Transform3D, level: Level, ground: float, data: PackedFloat32Array, page := 0) -> void:
 	ground_y = ground
 	var side := -1.0 if level.reflected else 1.0
+	if level.course_index==Level.GERMANY and level.lips.size()>=7 and level.landings.size()>=7:
+		# Follow edits to the grid, drawbridge and valley jump, including
+		# their mirrored positions. Keep the table clear of the main subject.
+		scenery(true)
+		var point := grid_pose.origin
+		var eye := Vector3(-19*side,22,16)
+		if page==1:
+			point = level.lips[5]+Vector3(-5*side,9,-56)
+			eye = Vector3(96*side,83,98)
+		elif page==2:
+			point = level.lips[6].lerp(level.landings[6],0.5)
+			eye = Vector3(-32*side,36,-55)
+		eye.y += 0.36*sin(level.clock*1.8)
+		_view(terrain*point+eye,Basis.looking_at(-eye).get_euler())
+		return
 	var j := level.course_index*5
 	if data.size()==105:
 		j = j*3+5*page

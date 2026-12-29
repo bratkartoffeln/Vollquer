@@ -42,6 +42,12 @@ func prepare(mirrored: bool) -> bool:
 			source_types.append(301)
 	paint = $Terrain.material_override.duplicate()
 	$Terrain.material_override = paint
+	if paint.get_shader_parameter("germany")==true:
+		paint.set_shader_parameter("german_mirror",mirrored)
+		for model in find_children("*","GeometryInstance3D",true,false):
+			model.material_override = paint
+			if model is MultiMeshInstance3D and model.multimesh.has_meta("placements"):
+				model.multimesh.buffer = model.multimesh.get_meta("placements")
 	for node in get_children():
 		if node is Moving:
 			actors.append(node)

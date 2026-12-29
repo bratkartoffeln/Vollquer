@@ -81,6 +81,7 @@ func bind(index: int, shade: ShaderMaterial) -> void:
 	if instruments.laurels and not laurels:
 		laurels = ImageTexture.create_from_image(instruments.laurels)
 	board.setup(instruments)
+	index = Level.palette_course(index)
 	paint = ShaderMaterial.new()
 	paint.shader = preload("panel.gdshader")
 	paint.set_shader_parameter("pan",ImageTexture.create_from_image(instruments.tables[index]))

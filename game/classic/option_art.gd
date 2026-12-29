@@ -37,12 +37,13 @@ static func name_label(text: String) -> String:
 
 # At x=34 leave room for the end cap and the curved map edge at x=193.
 const COURSE_LIMITS := [177,150,143,141,142,150,170]
+const EXTENDED_LIMIT := 140
 
-func course_width(text: String, row: int) -> int:
-	return clampi(width(text),1,COURSE_LIMITS[row])
+func course_width(text: String, row: int, extended := false) -> int:
+	return clampi(width(text),1,EXTENDED_LIMIT if extended else COURSE_LIMITS[row])
 
-func course_caption(text: String, row: int) -> String:
-	var limit := int(COURSE_LIMITS[row]*1.4)
+func course_caption(text: String, row: int, extended := false) -> String:
+	var limit := int((EXTENDED_LIMIT if extended else COURSE_LIMITS[row])*1.4)
 	if width(text)<=limit:
 		return text
 	var short := ""
@@ -98,7 +99,7 @@ func column(x: int, y: int, titles: Array, selected: int, blue: bool, blank := -
 	var left := PackedInt32Array()
 	var right := PackedInt32Array()
 	for row in titles.size():
-		var w := course_width(titles[row],row) if unlocked>=0 else clampi(width(titles[row]),1,304-x)
+		var w := course_width(titles[row],row,titles.size()>COURSE_LIMITS.size()) if unlocked>=0 else clampi(width(titles[row]),1,304-x)
 		var start := x if x else 160-w/2
 		left.append(start)
 		right.append(start+w)

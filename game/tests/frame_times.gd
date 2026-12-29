@@ -1,6 +1,6 @@
 extends SceneTree
 ## Run with a graphics device, --disable-vsync and without --fixed-fps.
-## Optional user arguments: zero-based course index, tag/nacht, seconds.
+## Optional user arguments: zero-based course index, tag/nacht, seconds, classic/eigen.
 const Drive = preload("../tracks/drive.gd")
 const Frame = preload("../race/input_frame.gd")
 var game: Drive
@@ -25,9 +25,9 @@ func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var track := int(args[0]) if args.size()>0 else -1
 	var duration := float(args[2]) if args.size()>2 else 0.0
-	if args.size()>3 or (args.size()>0 and (not args[0].is_valid_int() or track<0 or track>=Drive.Level.FILES.size())) \
+	if args.size()>4 or (args.size()>3 and args[3] not in ["classic","eigen"]) or (args.size()>0 and (not args[0].is_valid_int() or track<0 or track>=Drive.Level.course_count())) \
 			or (args.size()>1 and args[1] not in ["tag","nacht"]) or (args.size()>2 and (not is_finite(duration) or duration<=0)):
-		printerr("Aufruf mit -- [Strecke 0–6] [tag|nacht] [Sekunden]")
+		printerr("Aufruf mit -- [Strecke 0–7] [tag|nacht] [Sekunden] [classic|eigen]")
 		quit(1)
 		return
 	if DisplayServer.get_name()=="headless" or not Drive.Level.native():
@@ -36,20 +36,25 @@ func run() -> void:
 		return
 	root.unfocusable = true
 	var cfg := ConfigFile.new()
-	cfg.set_value("start","variant","eigen")
+	var variant := args[3] if args.size()>3 else "eigen"
+	if variant=="classic" and "nacht" in args:
+		printerr("Nachtfahrten gibt es nur in Eigen.")
+		quit(1)
+		return
+	cfg.set_value("start","variant",variant)
 	cfg.save("user://frame-times-start.cfg")
 	game = Drive.new()
 	game.race.save_path = "user://frame-times.cfg"
 	root.add_child(game)
 	game.preferences.values.resolution = 3
 	physics_frame.connect(steer)
-	print(ProjectSettings.get_setting("application/config/version")," ",root.size," ",RenderingServer.get_video_adapter_name())
+	print(ProjectSettings.get_setting("application/config/version")," ",variant," ",root.size," ",RenderingServer.get_video_adapter_name())
 	var success := true
-	for i in Drive.Level.FILES.size():
+	for i in Drive.Level.course_count():
 		if not success or (track>=0 and track!=i):
 			continue
 		for mode in ["tag","nacht"]:
-			if args.size()>1 and args[1]!=mode:
+			if (variant=="classic" and mode=="nacht") or (args.size()>1 and args[1]!=mode):
 				continue
 			var seconds := duration if duration>0 else (16.0 if i==4 else 6.0)
 			success = await measure(i,mode,seconds)
@@ -57,6 +62,7 @@ func run() -> void:
 				printerr("Testfahrt abgebrochen auf Strecke ",i," (",mode,")")
 				break
 	physics_frame.disconnect(steer)
+	game._release_course()
 	game.queue_free()
 	# Let pending audio and rendering work drain after the last sample.
 	await create_timer(0.35).timeout
@@ -70,8 +76,12 @@ func measure(course: int, mode: String, seconds: float) -> bool:
 	race.slot = 1
 	race.mode = race.SINGLE
 	race.config.set_value("night",str(course),mode=="nacht")
+	var before := Time.get_ticks_usec()
 	race.start(9999)
-	if race.state!=race.GRID or race.field.cars.size()!=6 or not game.rear_lights or game.rear_lights.night!=(mode=="nacht"):
+	print("Rennstart %.1f ms | statischer Speicher %.1f MiB" % [(Time.get_ticks_usec()-before)*.001,OS.get_static_memory_usage()/1048576.0])
+	if race.state!=race.GRID or race.field.cars.size()!=6:
+		return false
+	if game.variants.active=="eigen" and (not game.rear_lights or game.rear_lights.night!=(mode=="nacht")):
 		return false
 	game.parade_distance = race.field.progress[0]
 	var times := PackedFloat64Array()

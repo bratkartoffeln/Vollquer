@@ -149,7 +149,8 @@ func probe_drives() -> void:
 	quit(1 if failures else 0)
 
 func probe_targets(directory: String) -> void:
-	for index in Level.FILES.size():
+	# The probe files come from the seven Windows courses.
+	for index in Level.GERMANY:
 		var path := directory.path_join("%d-targets.json" % index)
 		var targets = JSON.parse_string(FileAccess.get_file_as_string(path))
 		if not targets is Array or not drive.choose(index):
@@ -202,7 +203,7 @@ func run() -> void:
 		return
 	var index := args[0].to_int()
 	var slot := args[2].to_int() if args.size()>2 else 0
-	if index<0 or index>=Level.FILES.size() or slot<0 or slot>=Fleet.NAMES.size():
+	if index<0 or index>=Level.course_count() or slot<0 or slot>=Fleet.NAMES.size():
 		quit(1)
 		return
 	if not drive.imported or not drive.fleet.physical or not drive.choose(index):

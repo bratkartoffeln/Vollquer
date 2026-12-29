@@ -6,8 +6,9 @@ var clock := 0.0
 var course_index := -1
 var surfaces := PackedByteArray()
 const Circuit = preload("../drive/circuit.gd")
-const FILES := ["canada","usa","carib","brazil","austria","iceland","japan"]
-const TITLES := ["Kanada","USA","Karibik","Brasilien","Österreich","Island","Japan"]
+const GERMANY := 7
+const FILES := ["canada","usa","carib","brazil","austria","iceland","japan","germany"]
+const TITLES := ["Kanada","USA","Karibik","Brasilien","Österreich","Island","Japan","Deutschland"]
 const AI_MARKERS := [-21,79,90,97]
 var paint := ShaderMaterial.new()
 const SurfaceGrid = preload("surface_grid.gd")
@@ -67,6 +68,15 @@ static var source_folder := ""
 
 static func native() -> bool:
 	return ResourceLoader.exists("res://classic/rules.tres")
+
+# The raw Windows archive and earlier local conversions contain seven tracks.
+static func course_count() -> int:
+	return FILES.size() if native() and ResourceLoader.exists(path(GERMANY)) else GERMANY
+
+# The PAN tables, cube and particle colours form a matching set. Use the
+# daylight palette on the generated course, without importing overlay faces.
+static func palette_course(index: int) -> int:
+	return 0 if index==GERMANY else index
 
 static func path(index: int) -> String:
 	if source_folder:
@@ -367,6 +377,10 @@ func setup_surfaces(index: int, eigen := false) -> void:
 				push_warning("Ungültiges Fahrbahnraster "+file)
 
 	if surface_grid:
+		if index==GERMANY:
+			# The generated section table already contains the bridge and forks.
+			surface_grid = surface_grid.duplicate() as SurfaceGrid
+			return
 		if eigen and FILES[index]=="brazil":
 			# The three wet spans use 6 between upper roads (11). Keep
 			# the wet surface digit but continue the upper deck across
@@ -435,7 +449,7 @@ func setup_layers(index: int, eigen := false) -> void:
 	if models.is_empty():
 		return
 	if native():
-		var file: String = "res://geometry/"+FILES[index]+"_layers.res"
+		var file: String = "res://geometry/"+FILES[palette_course(index)]+"_layers.res"
 		if ResourceLoader.exists(file):
 			layers = load(file) as Layers
 	else:
@@ -446,6 +460,9 @@ func setup_layers(index: int, eigen := false) -> void:
 				layers = null
 	if not layers:
 		return
+	if index==GERMANY:
+		shade = layers.palette()
+		return
 	for actor in actors:
 		models.append(actor.get_child(0) as MeshInstance3D if actor.get_child_count() else null)
 	shade = layers.apply(models,paint,reflected,index,eigen)
@@ -455,7 +472,7 @@ func setup_layers(index: int, eigen := false) -> void:
 	update_layers()
 
 func update_layers() -> void:
-	if not shade:
+	if not shade or course_index==GERMANY:
 		return
 	shade.set_shader_parameter("elevation",paint.get_shader_parameter("elevation"))
 	var frame := layers.frame_at(clock)

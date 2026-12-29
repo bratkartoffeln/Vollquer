@@ -110,6 +110,8 @@ var shell_scale := Vector3.ONE
 var shell_y := 0.0
 const Squash = preload("squash.gd")
 const Moving = preload("moving.gd")
+const Attractions = preload("../classic/germany/attractions.gd")
+const Germany = preload("../classic/germany/course.gd")
 var snow: Moving:
 	set(value):
 		snow = value
@@ -277,6 +279,7 @@ func _release_course() -> void:
 	trails.weather = null
 	trails.wake = null
 	trails.falls = null
+	trails.debris = null
 	if trails.volume:
 		trails.volume.road = null
 	splashes.sync(null,null,null)
@@ -350,6 +353,14 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 	var eigen := variants.active=="eigen"
 	var december := eigen and i==4 and _december()
 	level.setup_surfaces(i,eigen)
+	if i==Level.GERMANY:
+		Germany.set_grip(fleet)
+		level.paint.set_shader_parameter("german_eigen",eigen)
+		trails.debris = trails.Debris.new(level)
+	elif index==Level.GERMANY:
+		# Free driving changes the level directly, without a menu teardown.
+		fleet.handling.surfaces = fleet.rules.surface_grip
+		trails.debris = null
 	var centres := fleet.rules==null or fleet.rules.original_obstacle_centres
 	for actor in level.actors:
 		actor.prepare_contacts(i,centres)
@@ -389,7 +400,8 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 			level.paint.set_shader_parameter("river_sign",-1.0 if level.reflected else 1.0)
 			preload("tokyo_town.gd").add_to(level)
 		# Moving obstacles also need the finished grid for ground contact.
-		preload("road_curves.gd").new().build(level)
+		if i!=Level.GERMANY:
+			preload("road_curves.gd").new().build(level)
 		if i==1:
 			preload("gold_vegetation.gd").add_to(level)
 		elif i==4:
@@ -485,7 +497,7 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 		austria_lights = AustriaLights.new()
 		level.add_child(austria_lights)
 		austria_lights.setup(level)
-	elif rear_lights and rear_lights.night:
+	elif rear_lights and rear_lights.night and i!=Level.GERMANY:
 		town_lights = TownLights.new()
 		level.add_child(town_lights)
 		town_lights.setup(level,i,gold_lift)
@@ -1370,6 +1382,10 @@ func _advance_coats(dt: float) -> void:
 			_coat(rival.get_child(0),rival.position,grounded,effect.turbo,dt)
 
 func mirror_coats(source: MeshInstance3D, copy: MeshInstance3D) -> void:
+	if level.course_index==Level.GERMANY:
+		var actor := level.get_node_or_null("Attractions") as Attractions
+		if actor:
+			actor.wash.copy(source,copy)
 	if mud_coat:
 		mud_coat.mirror(source,copy)
 		ash_coat.mirror(source,copy)
@@ -1398,6 +1414,8 @@ func _advance_course(dt: float, grid: bool) -> void:
 			storm_slots.append(slot)
 	var motion := race.motion_time()
 	for actor in level.actors:
+		if actor is Attractions:
+			actor.prepare_view(self)
 		actor.move(motion,dt,sample_time)
 	# 0x43410e updates live fragments before 0x434224 emits exhaust
 	# and 0x434232 visits the funnel. Use the same clock during the grid.
@@ -1766,6 +1784,11 @@ func _drive_input(dt: float, grounded: bool) -> Frame:
 		car.flight_input(dt,flight_velocity,elapsed_time,frame.gas,frame.brake,
 				s.steering_for(frame.steer),frame.handbrake)
 	else:
+		if index==Level.GERMANY and grounded:
+			var chute := Germany.chute(level,car.flight.steering_slot)
+			if chute!=Vector3.ZERO:
+				frame.steer *= Germany.CHUTE_STEER
+				car.linear_velocity = Germany.slide(car.linear_velocity,chute,dt)
 		frame.apply(car,dt)
 	if rear_lights and car.handling:
 		rear_locked = frame.handbrake
@@ -1968,7 +1991,7 @@ func _process(dt: float) -> void:
 		var strength := weather.sky_light() if not overview and not inspect_car and race.state!=Competition.MENU else 0.0
 		var strike := weather.target
 		level.paint.set_shader_parameter("lightning",Vector4(strike.x,strike.y,strike.z,strength))
-	if rear_lights and level.course_index in [0,1,4,5,6]:
+	if rear_lights and level.course_index in [0,1,4,5,6,Level.GERMANY]:
 		level.paint.set_shader_parameter("wind_time",level.clock)
 	if rear_lights and level.shade and Level.FILES[level.course_index]=="brazil":
 		level.paint.set_shader_parameter("wind_time",level.clock)

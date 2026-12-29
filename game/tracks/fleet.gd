@@ -150,7 +150,12 @@ func split_grid(first: int, second: int, skill: int) -> Array[int]:
 
 func native_fleet() -> bool:
 	rules = load("res://classic/rules.tres")
-	if not rules or rules.car_scenes.size()!=11 or rules.surface_grip.size()!=10 or rules.track_names.size()!=7:
+	if not rules or rules.car_scenes.size()!=11 or rules.surface_grip.size()!=10:
+		return false
+	# Keep renamed slots from earlier imports when adding the new scene.
+	if rules.track_names.size()==Level.GERMANY and Level.course_count()>Level.GERMANY:
+		rules.track_names.append(Rules.TRACK_NAMES[Level.GERMANY])
+	if rules.track_names.size()!=Level.course_count():
 		return false
 	if not rules.return_curve.is_empty() and not set_return_curve(rules.return_curve):
 		return false

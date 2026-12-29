@@ -27,7 +27,7 @@ func run() -> void:
 		return
 	if "--fleet" not in args:
 		press(drive,KEY_F1)
-	for i in Level.FILES.size():
+	for i in Level.course_count():
 		var track: String = Level.FILES[i]
 		press(drive,KEY_1+i)
 		check(drive.index == i,track)
