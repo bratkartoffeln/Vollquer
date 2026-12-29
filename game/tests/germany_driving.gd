@@ -170,6 +170,20 @@ func place(at: Vector3, yaw: float, speed: float) -> void:
 	drive.camera.reset(yaw)
 	drive.camera.ground_y = hit.position.y
 
+# Reproduce the original no-turbo driving test independently of
+# the rival braking points. Keep the same speed inputs across builds.
+static func _test_speed(d: float) -> int:
+	for zone: Array in [
+		[380,535,138],[535,800,79],[840,1096,96],[1096,1264,83],
+		[1264,1380,151],[1380,1660,105],[1660,1792,86],[1792,2120,153],
+		[2120,2230,130],[2230,2360,112],[2360,2700,167],[2700,2810,144],[2810,3030,96],
+		[3030,3470,112],[3470,4070,82],[4070,4240,142],[4240,4600,92],
+		[4640,4870,125],[4870,4940,175],[5020,5440,96],[5470,5690,118],[5840,6140,78]
+	]:
+		if d>=zone[0] and d<zone[1]:
+			return zone[2]
+	return 0
+
 # Follow the main line from a standing start. The line supplies a steering
 # command and speed limits only. Wheel probes decide the actual lap.
 func lap() -> void:
@@ -184,7 +198,7 @@ func lap() -> void:
 	for tick in 260*120:
 		var v := car.classic_speed()
 		var steer := line.run_out_steer(car.transform,d,0,v,car.angular_velocity.y)
-		var limit := Course._speed_limit((d+12)/Course.MAP_SCALE)
+		var limit := _test_speed((d+12)/Course.MAP_SCALE)
 		var target := limit/3.6 if limit else 49.0
 		pedals(clampf((target-v)*0.45,0,1),clampf((v-target)*0.22,0,1),steer if drive.jump<0 else 0.0)
 		await physics_frame

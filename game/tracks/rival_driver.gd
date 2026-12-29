@@ -69,7 +69,8 @@ func bearings(level: Level, line: Line, section: int, mask: int, lock_choice := 
 		grades.append((line.grade_height(section,step,origin)-origin.height)/(40*step))
 
 func aim(position: Vector3, forward: Vector3, level: Level, skill: int, speed: float,
-		motion: Vector3, gap := INF, axle_delta := Vector2.ZERO, other_side := 0.0) -> void:
+		motion: Vector3, gap := INF, axle_delta := Vector2.ZERO, other_side := 0.0,
+		lane_offset := 0.0) -> void:
 	motor.select_class(skill)
 	var eye := Vector2(position.x,position.z)
 	var first := eye.distance_to(origin.side_a)+eye.distance_to(gates[0].side_a)
@@ -128,7 +129,21 @@ func aim(position: Vector3, forward: Vector3, level: Level, skill: int, speed: f
 				drift += 2*DRIVER_PI
 			facing = facing.rotated(sign_x*drift*0.15)
 	heading_error = angle_difference(facing.angle(),origin.heading)
+	if lane_offset and k>0:
+		# Offset the aim point, never the body. Restrict changes of
+		# line to visible pavement and unwind them through hairpins.
+		var edge := (gates[k].right-gates[k].left)*.5
+		var width := edge.length()
+		var shift := clampf(-lane_offset if level.reflected else lane_offset,-width,width)
+		shift *= 1.0-smoothstep(1.05,1.9,curve)
+		# Steer towards the passing lane over about 22 m even when
+		# the farthest visible road gate lies much farther ahead.
+		var current := (eye-origin.mid).dot((origin.right-origin.left).normalized())
+		var gain := clampf(ray.length()/22.0,1.0,4.0)
+		ray += edge.normalized()*(shift+(shift-current)*(gain-1.0))
 	steering = facing.angle_to(ray)*75*(1+0.25*(curve-1))
+	if track==Level.GERMANY:
+		steering *= 1.28
 	if motor.slot in [5,8]:
 		steering *= 1.2
 	steering = clampf(steering*[1.0,0.9,0.8,0.75][skill],-100,100)
@@ -215,6 +230,8 @@ func reset() -> void:
 
 func request(section: int, brake: bool, disabled: bool, ramp: bool, preference: float) -> bool:
 	if backing or brake or disabled or turbo.charge<100 or turbo.active:
+		return false
+	if track==Level.GERMANY and (sight<7 or curve>1.035):
 		return false
 	if track==4 and absi(section)>40 and absi(section)<54:
 		return false

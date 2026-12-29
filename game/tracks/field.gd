@@ -88,6 +88,7 @@ class RoutePlan:
 	var alternate := false
 	var mask := 0
 	var lock_choice := false
+	var last_gate := -1
 
 class Reaction extends RoutePlan:
 	var measured_speed := 0.0
@@ -115,6 +116,8 @@ class Reaction extends RoutePlan:
 	var slip_time := 0.0
 	var section := -999
 	var zone := 0
+	var passing := -1
+	var pass_lane := 0.0
 
 var effects: Array[Reaction] = [null]
 
@@ -479,15 +482,22 @@ func navigate(i: int, level: Level) -> void:
 # reconsider its choice, a fast one can skip the decision gate entirely.
 func plan_route(plan: RoutePlan, section: int, preference: float) -> void:
 	var level := course
+	var gate := absi(section)
+	var first := gate
+	if level.course_index==Level.GERMANY:
+		# A car at full boost can cross several of the 6 m gates
+		# between commands. Decide once when passing the marker.
+		first = maxi(plan.last_gate+1,gate-3)
+		plan.last_gate = gate
 	for k in range(0,level.decisions.size()-2,3):
-		if level.decisions[k]!=absi(section):
+		if level.decisions[k]<first or level.decisions[k]>gate:
 			continue
 		plan.lock_choice = level.decisions[k+2]!=0
 		# 0x413558 draws even for the fixed 0 and 100 percent entries.
 		plan.alternate = take_side(level.decisions[k+1],preference,route_random.draw())
 		# A decision inside a fork applies only to upcoming junctions.
 		for road in line.roads:
-			if road.bit and road.first+1>absi(section):
+			if road.bit and road.first+1>gate:
 				if plan.alternate:
 					plan.mask |= road.bit
 				else:
@@ -719,14 +729,23 @@ func _spring(i: int, dt: float, car: Car) -> void:
 		effect.spring_time = 0
 	pressed.emit(cars[i].position,true)
 
-# The Windows dispatcher visits one grid slot per 36 Hz step, including
-# the player's slot. Eliminations do not renumber the remaining drivers.
+# The imported tracks visit one grid slot per 36 Hz step. On Germany
+# the gates are about half as far apart. Sample two opponents per step,
+# retaining their grid order and the actual duration of a manoeuvre.
+func _command_interval() -> int:
+	return 3 if course and course.course_index==Level.GERMANY and cars.size()==6 else cars.size()
+
 func decisions(dt: float) -> int:
 	decision_phase += dt*Driver.Turbo.RATE
 	var due := 0
 	while decision_phase>=1-1e-8:
 		decision_phase -= 1
 		due |= 1<<decision_slot
+		var interval := _command_interval()
+		if interval<cars.size():
+			var other := (decision_slot+interval)%cars.size()
+			if other>=first_cpu:
+				due |= 1<<other
 		decision_slot = (decision_slot+1)%cars.size()
 	return due
 
@@ -739,9 +758,76 @@ func _heading(i: int, node: Node3D) -> Vector3:
 			return flight.horizontal_forward(flight.elapsed)
 	return -node.basis.z.slide(Vector3.UP).normalized()
 
+# Dense road gates on Bratwurst Blitz leave little time to react at
+# racing speed. Keep a passing line until the rear axle is clear. A car
+# behind can occupy a lane, but cannot hide a slower car ahead.
+func _passing_lane(i: int, car: Car, driver: Driver, speed_mps: float) -> float:
+	var effect := effects[i]
+	var room := INF
+	for gate in [driver.origin,driver.gates[0],driver.gates[1],driver.gates[2]]:
+		room = minf(room,gate.left.distance_to(gate.right)*.5)
+	# Three ordinary gates span 18 m. A longer gap contains a ramp.
+	if driver.gates[2].mid.distance_to(driver.origin.mid)>31 or room<1.6 \
+			or effect.section<0 or effect.returning or effect.flight.jump>=0:
+		effect.passing = -1
+		return 0
+	var d := progress[i]
+	var axes := _lane_axes(i)
+	var center := line.at(d,effect.mask)
+	var preferred := -1.0 if boxes[i]%2 else 1.0
+	if course.reflected:
+		preferred *= -1
+	var home := preferred*minf(2.95,room*.60)
+	var reach := clampf(speed_mps*1.1,24,36)
+	var nearest := reach
+	var leader := -1
+	var across := 0.0
+	var left := -room
+	var right := room
+	var hold := false
+	for j in order:
+		if i==j:
+			continue
+		var other: Node3D = car if j==0 else (duel_car if j==1 and first_cpu==2 else cars[j])
+		if not other.visible:
+			continue
+		var gap := wrapf(progress[j]-d,-line.length*.5,line.length*.5)
+		if gap< -8 or gap>reach:
+			continue
+		var delta := other.position-center
+		if absf(delta.y)>2.8 or absf(delta.dot(axes.x))>room+4:
+			continue
+		var side := lane[j] if j>=first_cpu else (other.position-line.at(progress[j])).dot(axes.x)
+		if j==effect.passing:
+			hold = true
+		if gap<4:
+			if side<lane[i] or (is_equal_approx(side,lane[i]) and preferred>0):
+				left = maxf(left,side+2.55)
+			else:
+				right = minf(right,side-2.55)
+		elif gap<nearest and absf(side-lane[i])<2.6:
+			leader = j
+			nearest = gap
+			across = side
+	if not hold:
+		effect.passing = -1
+		if leader>=0:
+			var dir := preferred if absf(lane[i]-across)<.5 else signf(lane[i]-across)
+			if across+dir*3.1<left or across+dir*3.1>right:
+				dir = -dir
+			if across+dir*2.6>=left and across+dir*2.6<=right:
+				effect.passing = leader
+				effect.pass_lane = across+dir*3.65
+	var goal := effect.pass_lane if effect.passing>=0 else home
+	return clampf(goal,left,right) if left<=right else clampf(lane[i],-room,room)
+
 func aim_driver(i: int, driver: Driver, car: Car, difficulty: int, speed_mps: float, motion: Vector3) -> void:
 	var node: Node3D = cars[i] if i else car
 	var facing := _heading(i,node)
+	if i>=first_cpu and course.course_index==Level.GERMANY:
+		var offset := _passing_lane(i,car,driver,speed_mps)
+		driver.aim(node.position,facing,course,difficulty,speed_mps,motion,INF,Vector2.ZERO,0.0,offset)
+		return
 	var front := node.position+facing*axles[models[i]].x
 	var nearest := INF
 	var delta := Vector2.ZERO
@@ -797,10 +883,15 @@ func _decide(i: int, level: Level, car: Car, difficulty: int, grid_motion := Vec
 	aim_driver(i,driver,car,difficulty,absf(forward),motion)
 	driver.motor.class_speed *= pace
 	# 0x413ed6 gates braking on signed forward speed, even in reverse.
-	driver.zone_command(effect.zone,forward)
+	var zone := effect.zone
+	# The seventh gate is normally 42 m ahead. The long launch gates
+	# need a straight approach before the driver loses steering.
+	if level.course_index==Level.GERMANY and driver.gates[4].mid.distance_to(driver.origin.mid)>52:
+		zone = 150
+	driver.zone_command(zone,forward)
 	if Squash.reversed_ai(effect.flat,difficulty):
 		driver.steering *= -1
-	driver.manoeuvre(effect.section,forward,cars.size(),flying,level.reflected)
+	driver.manoeuvre(effect.section,forward,_command_interval(),flying,level.reflected)
 
 # 0x4427b3 and 0x442e23 cut throttle and apply full brake only after
 # the deadline. The second viewport keeps its own clock but shares rank.
@@ -1094,7 +1185,7 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 				forward = effect.flight.forward_speed(effect.flight.velocity,effect.flight.elapsed)
 			if effect.snow and due & (1<<i):
 				driver.heading_error = 0
-				driver.manoeuvre(effect.section,forward,cars.size(),true,level.reflected)
+				driver.manoeuvre(effect.section,forward,_command_interval(),true,level.reflected)
 			if not flying and effect.flight.grid:
 				var heading := atan2(node.basis.z.x,node.basis.z.z)
 				effect.flight.tyres(driver.motor,node.position,heading,forward,dt)
@@ -1375,6 +1466,7 @@ func _crash(i: int, water := false) -> void:
 	effect.spring_time = -1
 	Squash.model(cars[i],false)
 	effect.braking = false
+	effect.passing = -1
 	effect.slip_time = 0
 	effect.snow = null
 	if effect.driver:

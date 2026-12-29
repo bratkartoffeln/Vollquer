@@ -101,6 +101,8 @@ Unter „Einzelspieler“ stehen Meisterschaft, Einzelrennen, Zeitrennen, Verfol
 
 **Bratwurst Blitz** ist in der freien Fahrt sofort verfügbar. Der 4,66 km lange Rundkurs hat sieben Sprünge und fünf ausgeschilderte Abkürzungen. Auf den Landstraßen weisen dir schwarz-weiße Leitpfosten den Weg durch die Kurven. Drücke dort **8** für Deutschland oder öffne im Godot-Editor `levels/germany.tscn` mit F6. Die Spiegelklasse spiegelt diesen Kurs auch in der freien Fahrt. Für die reguläre Streckenauswahl schaltet der Gesamtsieg als Amateur Deutschland und Japan frei. In **Eigen** wechselst du bei der Streckenvorschau zwischen Tag und Nacht.
 
+Seit **0.0.288** wählen die Computergegner auf dieser Strecke eigene Linien zum Überholen. Sie können durch die Bäckerei, den Kuhstall und über die Holzrutsche fahren. Vor Sprüngen richten sie sich zur Landung aus. Ein neuer Import erzeugt die geänderten Fahrpunkte und die geschlossenen Banden an den Abzweigungen und der Zugbrücke. Der [Fahrvergleich](../../reports/0.0.288/README.md) beschreibt die Unterschiede zu den anderen Classic-Strecken.
+
 Unter „Mehrspieler“ → „Netzwerkspiel“ fahren zwei Personen und vier Computergegner ein Einzelrennen. Verwendet dieselbe Klassikversion und dieselben Variantenregeln auf beiden Rechnern im selben vertrauenswürdigen lokalen Netz.
 
 1. Wähle auf dem ersten Rechner „Spiel hosten“. Mit ← und → wählst du die lokale IPv4-Adresse. Bestätige mit Enter und wähle Wagen und Strecke. Stufe, Runden und Hindernisse stammen aus den Optionen dieses Rechners.

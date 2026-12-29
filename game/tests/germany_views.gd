@@ -29,6 +29,8 @@ func run() -> void:
 		return
 	mirror = "spiegel" in args
 	prefix = ("nacht" if "nacht" in args else ("eigen" if "eigen" in args else "classic"))+("_m" if mirror else "")
+	if "banden" in args:
+		prefix += "_banden"
 	var cfg := ConfigFile.new()
 	cfg.set_value("start","variant","classic" if prefix.begins_with("classic") else "eigen")
 	cfg.save("user://blitz-views-start.cfg")
@@ -37,6 +39,7 @@ func run() -> void:
 	root.add_child(game)
 	await process_frame
 	game.preferences.values.resolution = 3
+	game.preferences.values.debug_rails = int("banden" in args)
 	var sample := []
 	for arg in args.slice(1):
 		if arg.is_valid_int():

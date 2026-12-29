@@ -9,10 +9,25 @@ var stands := {}
 var points := PackedVector3Array()
 var clock_frame: Transform3D
 var sign_frame: Transform3D
+var shortcuts: Array[PackedVector2Array] = []
 
 func build() -> void:
 	clock_frame = course.frame(3232).affine_inverse()
 	sign_frame = course.frame(3252).affine_inverse()
+	# A main-road verge can cross the side road well past a clipped
+	# rail end. Keep the full shrub and flower spread clear of both gates.
+	for branch in range(1,course.lengths.size()):
+		var stations: PackedFloat32Array = course.stations(branch)
+		var outline := PackedVector2Array()
+		outline.resize(stations.size()*2)
+		for i in stations.size():
+			var pose: Transform3D = course.frame(stations[i],branch)
+			var margin: float = course.width(stations[i],branch)*.5+2.0
+			var a := pose.origin-pose.basis.x*margin
+			var b := pose.origin+pose.basis.x*margin
+			outline[i] = Vector2(a.x,a.z)
+			outline[-1-i] = Vector2(b.x,b.z)
+		shortcuts.append(outline)
 	for i in 3:
 		meshes.append(_pine(i))
 	for i in 3:
@@ -121,6 +136,9 @@ func _plant(p: Vector3,kind: int,factor: float) -> void:
 		return
 	var angle := rng.randf()*TAU
 	var basis := Basis(Vector3.UP,angle)*Basis.from_scale(Vector3(1,Y*rng.randf_range(.88,1.19),1)*factor)
+	for outline in shortcuts:
+		if Geometry2D.is_point_in_polygon(Vector2(p.x,p.z),outline):
+			return
 	# Thin both random and roadside pines in the approach sightlines.
 	if kind<6:
 		var clock := clock_frame*p

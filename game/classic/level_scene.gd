@@ -75,7 +75,10 @@ func prepare(mirrored: bool) -> bool:
 				collider.shape = shape.duplicate()
 				collider.shape.set_faces(faces)
 			if rails and not collider.disabled:
-				guardrails.configure(node.transform*collider.transform*faces)
+				var bars: PackedVector3Array = node.transform*collider.transform*faces
+				guardrails.configure(bars)
+				if node.has_meta("splitter_edges"):
+					preload("germany/course.gd").register_splitters(guardrails,bars,node.get_meta("splitter_edges"),mirrored)
 	if mirrored:
 		$Terrain.scale.x *= -1
 		reflect_layout()
