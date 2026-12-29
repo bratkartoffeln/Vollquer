@@ -358,6 +358,11 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 			preload("island_town.gd").add_to(level)
 			preload("island_props.gd").add_to(level)
 			preload("island_palms.gd").add_to(level)
+		elif i==3:
+			level.paint.set_shader_parameter("river_sign",-1.0 if level.reflected else 1.0)
+			preload("ruins_facades.gd").bind(level.paint)
+			preload("ruins_town.gd").add_to(level)
+			preload("rainforest_foliage.gd").add_to(level)
 		# Moving obstacles also need the finished grid for ground contact.
 		preload("road_curves.gd").new().build(level)
 		if i==1:
@@ -433,7 +438,7 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 	town_lights = null
 	gold_lift = GoldLift.new(level) if eigen and Level.FILES[i]=="usa" else null
 	gold_sun = GoldSun.bake(level,gold_lift.hooks) if gold_lift and not night_course(i) else null
-	if eigen and i==2 and not night_course(i):
+	if eigen and i in [2,3] and not night_course(i):
 		GoldSun.bake(level,PackedVector4Array())
 	if rear_lights and rear_lights.night and Level.FILES[i]=="canada":
 		canada_lights = CanadaLights.new()
