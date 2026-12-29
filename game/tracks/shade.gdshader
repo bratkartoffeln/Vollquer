@@ -9,6 +9,7 @@ uniform bool tokyo_day = false;
 uniform vec2 elevation = vec2(1.0,0.0);
 varying flat float side;
 uniform bool rainforest_wind = false;
+uniform bool rainforest_foliage = false;
 uniform float wind_time;
 varying flat float foliage;
 varying vec2 canopy_position;
@@ -30,12 +31,18 @@ void vertex() {
 	canopy_position = VERTEX.xz;
 	vec3 rest = VERTEX;
 	VERTEX.y = projected_height(VERTEX.y, MODEL_MATRIX, elevation);
-	if (rainforest_wind) {
+	if (rainforest_wind || rainforest_foliage) {
 		vec2 cell = floor(uv*16.0);
 		float tile = cell.y*16.0+cell.x;
 		if (tile==85.0 || (tile>=88.0 && tile<=91.0)) {
-			foliage = 1.0;
-			VERTEX += leaf_offset(rest,smoothstep(0.05,0.95,fract(uv.y*16.0)));
+			if (rainforest_foliage) {
+				// Collapse each replaced panel before rasterisation.
+				// Leave waterfalls, fog and signs on the palette pass.
+				VERTEX = vec3(0.0);
+			} else {
+				foliage = 1.0;
+				VERTEX += leaf_offset(rest,smoothstep(0.05,0.95,fract(uv.y*16.0)));
+			}
 		}
 	}
 	side = sign_side(UV2,CUSTOM0.x,CAMERA_POSITION_WORLD,

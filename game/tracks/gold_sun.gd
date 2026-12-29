@@ -1,5 +1,5 @@
 extends SubViewport
-## Gold Rush and Snake Island daylight. One height map along the vehicle shadow direction.
+## Daylight. One height map along the vehicle shadow direction.
 ## Keep it in map coordinates so changing camera elevation costs no redraw.
 const Shadows = preload("vehicle_shadows.gd")
 const SPAN := 480.0
@@ -12,11 +12,12 @@ static func bake(level, hooks: PackedVector4Array):
 		return null
 	var sun := new()
 	var island: bool = level.course_index==2
-	var span := 800.0 if island else SPAN
-	sun.name = "IslandSun" if island else "GoldSun"
+	var jungle: bool = level.course_index==3
+	var span := 800.0 if island or jungle else SPAN
+	sun.name = "RuinsSun" if jungle else ("IslandSun" if island else "GoldSun")
 	sun.world_3d = World3D.new()
-	# Keep the longer island span below 20 cm per texel, including thin lamp posts.
-	sun.size = Vector2i.ONE*(4096 if island else 2048)
+	# Keep the larger spans below 20 cm per texel, including thin poles.
+	sun.size = Vector2i.ONE*(4096 if island or jungle else 2048)
 	sun.transparent_bg = true
 	sun.render_target_update_mode = UPDATE_ONCE
 	var camera := Camera3D.new()
@@ -27,20 +28,23 @@ static func bake(level, hooks: PackedVector4Array):
 	var height := ShaderMaterial.new()
 	height.shader = preload("gold_sun.gdshader")
 	height.set_shader_parameter("atlas",level.paint.get_shader_parameter("atlas"))
-	if island:
+	if jungle:
+		height.set_shader_parameter("rainforest",true)
+	elif island:
 		height.set_shader_parameter("island",true)
 	else:
 		height.set_shader_parameter("hooks",hooks)
 	height.set_shader_parameter("cast_axis",CAST)
 	var projection := Basis(Vector3.RIGHT,Vector3(CAST.x,1,CAST.y),Vector3.BACK)
-	for path in ["Terrain","IslandPalms" if island else "GoldVegetation"]:
+	var plants := "RainforestFoliage" if jungle else ("IslandPalms" if island else "GoldVegetation")
+	for path in ["Terrain",plants]:
 		var group := level.get_node_or_null(path) as Node3D
 		if group:
 			sun._casters(group,Transform3D(projection,Vector3.ZERO),height)
 	level.add_child(sun)
 	level.paint.set_shader_parameter("sun_map",sun.get_texture())
 	level.paint.set_shader_parameter("sun_projection",Vector3(CAST.x,CAST.y,1.0/span))
-	if island:
+	if island or jungle:
 		return sun
 	sun.footprints.resize(13)
 	for actor in level.actors:

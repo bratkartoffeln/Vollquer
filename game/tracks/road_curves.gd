@@ -404,9 +404,10 @@ func _render(level, terrain: MeshInstance3D) -> void:
 	var relief: Relief
 	var walls := {}
 	var palms: bool = level.has_node("IslandPalms")
-	if level.course_index in [0,1,2]:
+	if level.course_index in [0,1,2,3]:
 		relief = Relief.new()
 		relief.gold_rush = level.course_index==1
+		relief.rainforest = level.course_index==3
 		if level.course_index==2:
 			relief.island_vertices = level.layers.faces*3
 			walls = _lighthouse_wall(v,coords,solid,relief.island_vertices)

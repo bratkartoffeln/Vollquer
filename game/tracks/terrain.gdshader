@@ -90,7 +90,9 @@ uniform float wind_time;
 #include "course_lights.gdshaderinc"
 #include "road_finish.gdshaderinc"
 #include "gold_finish.gdshaderinc"
+#include "town_facades.gdshaderinc"
 #include "island_finish.gdshaderinc"
+#include "ruins_finish.gdshaderinc"
 
 // Wind moves across the island. Neighbouring palm crowns feel the same
 // gust, while smaller ripples follow the individual leaves and fabrics.
@@ -103,6 +105,7 @@ float wind_gust(float tick) {
 }
 
 #include "canada_forest.gdshaderinc"
+#include "rainforest_wind.gdshaderinc"
 
 vec3 wind_offset(vec3 p, vec4 weights) {
 	float t = wind_time;
@@ -161,12 +164,14 @@ void vertex() {
 			VERTEX.y = max(VERTEX.y,-39.51);
 		}
 		VERTEX.y = projected_height(VERTEX.y, MODEL_MATRIX, elevation);
-		if ((canada || gold_rush || island_wind) && UV2.x==3.0) {
+		if ((canada || gold_rush || island_wind || rainforest) && UV2.x==3.0) {
 			if (UV2.y<0.0 && !overview) {
 				// Stand coordinates are reflected once, including the wind.
 				float flip = MODEL_MATRIX[0].x;
 				vec2 rest = vec2(VERTEX.x*flip,VERTEX.z);
-				VERTEX += pine_wind(rest,-UV2.y-1.0,COLOR.a,UV.x)*vec3(flip,1.0,1.0);
+				vec3 offset = rainforest ? jungle_wind(rest,-UV2.y-1.0,COLOR.a,UV)
+						: pine_wind(rest,-UV2.y-1.0,COLOR.a,UV.x);
+				VERTEX += offset*vec3(flip,1.0,1.0);
 			} else if (UV2.y==0.0) {
 				VERTEX.xz += vec2(0.055,0.032)*COLOR.a*sin(1.7*wind_time+VERTEX.x*0.19+VERTEX.z*0.25);
 			}
@@ -254,7 +259,7 @@ void fragment() {
 	}
 	bool traffic = !vehicle && UV2.x>3.5;
 	bool hardware = traffic && UV2.x>4.5;
-	bool prop = (canada || gold_rush || island_wind) && !vehicle && abs(UV2.x-3.0)<0.05;
+	bool prop = (canada || gold_rush || island_wind || rainforest) && !vehicle && abs(UV2.x-3.0)<0.05;
 	bool water = !vehicle && !prop && UV.x < 0.0;
 	vec2 uv = affine && !traffic ? linear_uv.xy / linear_uv.z : UV;
 	// One double-sided cloth mesh. Mirror the print on the reverse
@@ -279,23 +284,27 @@ void fragment() {
 	}
 	vec4 texel;
 	int wall = 0;
-	if (island_wind && !vehicle && !traffic && !prop && !water && !overview) {
+	if ((island_wind || rainforest) && !vehicle && !traffic && !prop && !water && !overview) {
 		ivec2 cell = ivec2(floor(uv*16.0));
 		int tile = cell.y*16+cell.x;
 		// The lighthouse uses the hotel roof cell for its dark metal cap.
-		if (tile>=0 && tile<176 && !(tile==58 && world.z> -100.0)) {
-			wall = island_slots[tile];
+		if (tile>=0 && tile<192 && !(island_wind && tile==58 && world.z> -100.0)) {
+			wall = facade_slots[tile];
 		}
 	}
 	if (wall>0) {
-		texel = vec4(island_wall(wall-1,uv,world,CAMERA_POSITION_WORLD-world),1.0);
+		texel = vec4(facade_colour(wall-1,uv,world,CAMERA_POSITION_WORLD-world),1.0);
 	} else if (prop && gold_rush && UV2.y>2.5) {
 		vec3 n = normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
 		if (dot(n,CAMERA_POSITION_WORLD-world)<0.0) { n = -n; }
 		texel = vec4(gold_boulder(rock_position,n,UV2.y-3.0),1.0);
 	} else if (prop) {
 		texel = vec4(UV2.y>1.5 ? straw(COLOR.rgb,UV) : COLOR.rgb,1.0);
-		texel.rgb = island_wind ? palm_leaf(texel.rgb,UV,UV2) : canadian_forest(texel.rgb,UV,UV2,world.xz);
+		texel.rgb = rainforest ? jungle_leaf(texel.rgb,UV,UV2)
+				: island_wind ? palm_leaf(texel.rgb,UV,UV2) : canadian_forest(texel.rgb,UV,UV2,world.xz);
+		if (rainforest && UV2.y==1.0 && !overview) {
+			texel.rgb = ruins_trim(texel.rgb,vec3(world.x,map_y,world.z),CAMERA_POSITION_WORLD-world);
+		}
 	} else if (hardware) {
 		texel = vec4(COLOR.rgb,1.0);
 	} else if (vehicle) {
@@ -418,6 +427,8 @@ void fragment() {
 			texel.rgb = gold_finish(texel.rgb,uv,UV2,point,COLOR);
 		} else if (island_wind) {
 			texel.rgb = island_finish(texel.rgb,uv,UV2,point,COLOR,CAMERA_POSITION_WORLD-world);
+		} else if (rainforest) {
+			texel.rgb = ruins_finish(texel.rgb,uv,point,COLOR,CAMERA_POSITION_WORLD-world);
 		}
 	}
 	if (!overview && !night && sun_projection.z>0.0) {
@@ -476,7 +487,7 @@ void fragment() {
 				}
 			}
 		}
-		if (rainforest && !night && !vehicle && !water) {
+		if (rainforest && !night && !vehicle && !water && !prop) {
 			vec2 cell = floor(UV*16.0);
 			float tile = cell.y*16.0+cell.x;
 			if (tile==82.0 || tile==125.0) {
@@ -563,7 +574,7 @@ void fragment() {
 			}
 			if (houses) {
 				bool moving = vehicle || hardware || dot(up,up)>=2.0;
-				texel.rgb += house_light(uv,world,road,moving || (island_wind && prop),face)*(tokyo ? 0.36 : 1.0);
+				texel.rgb += house_light(uv,world,road,moving || ((island_wind || rainforest) && prop),face)*(tokyo ? 0.36 : 1.0);
 				if (!vehicle && !hardware && moving && (cabins[0].w>0.0 || cabins[1].w>0.0)) {
 					texel.rgb += vec3(1.0,0.68,0.29)*texture(window_mask,uv).r;
 				}

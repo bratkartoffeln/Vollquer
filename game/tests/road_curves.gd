@@ -99,6 +99,32 @@ func _island(level: Level, label: String) -> Dictionary:
 	check(grass>0,label+" Bewuchs an der Strandpromenade")
 	return crowns
 
+func _ruins(level: Level, label: String) -> Vector2i:
+	var terrain := level.get_node("Terrain") as MeshInstance3D
+	var arrays := terrain.mesh.surface_get_arrays(0)
+	var solid: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var relief := Vector2i.ZERO
+	var falls := Vector2i.ZERO
+	for i in range(0,solid.size(),3):
+		var k := solid[i]
+		var tile := floori(16*uv[k].x)+16*floori(16*uv[k].y)
+		if tile in [168,184]:
+			check(colors[k].a>0.99,label+" keine Felsstruktur im Wasserfall")
+			falls[int(tile==184)] += 1
+		elif colors[k].a<0.75:
+			relief[int(colors[k].a>0.25)] += 1
+	# Both sheets have twenty source triangles. Existing road bends and
+	# seam repairs contribute another six and two triangles respectively.
+	check(falls==Vector2i(26,22),label+" unveränderte obere und untere Wasserfälle")
+	check(relief.x>15000 and relief.y>10000,label+" feinere Regenwaldfelsen und Hänge")
+	var bank := terrain.get_node("RuinsShore") as MeshInstance3D
+	var bounds := bank.get_aabb()
+	check(bank.material_override==level.paint and bounds.position.y< -46.389 and bounds.end.y> -46.389 \
+			and bounds.end.y< -45.0,label+" Steine am Wasserspiegel unterhalb der Strecke")
+	return relief
+
 func _gold_rocks(level: Level, label: String) -> void:
 	var rocks := level.get_node("Terrain/GoldRocks") as MeshInstance3D
 	var arrays := rocks.mesh.surface_get_arrays(0)
@@ -321,6 +347,7 @@ func run() -> void:
 	var trees := {}
 	var palms := {}
 	var desert := []
+	var jungle := Vector2i.ZERO
 	for mode: String in ["classic","eigen"]:
 		var cfg := ConfigFile.new()
 		cfg.set_value("start","variant",mode)
@@ -345,6 +372,7 @@ func run() -> void:
 					check(level.has_node(path)==(eigen and i==1),label+" "+path)
 				for path in ["IslandPalms","Terrain/IslandTown","Terrain/IslandProps","Terrain/IslandShore"]:
 					check(level.has_node(path)==(eigen and i==2),label+" "+path)
+				check(level.has_node("Terrain/RuinsShore")==(eigen and i==3),label+" Felsufer")
 				var id := 2*i+int(mirror)
 				var g := level.surface_grid
 				if not eigen:
@@ -367,6 +395,11 @@ func run() -> void:
 						check(_island(level,label)==palms,label+" gespiegelte Palmen mit gleichen Windphasen")
 					else:
 						palms = _island(level,label)
+				if i==3:
+					if mirror:
+						check(_ruins(level,label)==jungle,label+" gespiegelte Regenwaldhänge")
+					else:
+						jungle = _ruins(level,label)
 				var base: Array = original[id]
 				check(not base[6].is_empty() and _panel_tags(level)==base[6],label+" Schildseiten und Schwarzmasken")
 				check(level.road.size()>base[0]*2,label+" zusätzliche Kurvensegmente")

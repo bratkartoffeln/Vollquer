@@ -38,8 +38,11 @@ func waterfall(active: PackedVector3Array) -> void:
 		elif row.result=="fall":
 			falls += 1
 		check(marked(active,edge[0],edge[1])==(row.result=="rail"),"Debug am Wasserfall "+str(p))
-	var expected := 4 if eigen else 2
-	check(walls==12-expected and falls==expected,"Wasserfall mit %d Absturzkanten" % expected)
+	# The rounded road has additional short edges at the two bends.
+	# Count every tested span, including the open ends of the curves.
+	var total := 36 if eigen else 12
+	var expected := 8 if eigen else 2
+	check(walls==total-expected and falls==expected,"Wasserfall mit %d Absturzkanten" % expected)
 
 # At the second waterfall only the strip of wet road has a rail on
 # the valley side. The cliff before and after it must stay open.
@@ -57,7 +60,7 @@ func cascade(active: PackedVector3Array) -> void:
 		check(row.result==("rail" if solid else "fall"),"Zweiter Wasserfall "+str(p))
 		check(marked(active,edge[0],edge[1])==solid,"Debug am zweiten Wasserfall "+str(p))
 		tested += 1
-	check(tested==14,"Beide Seiten des zweiten Wasserfalls")
+	check(tested==(59 if eigen else 14),"Beide Seiten des zweiten Wasserfalls")
 
 # Four consecutive short edges below the elevated road in Gold Rush.
 func gold_rush(axis: Vector3) -> void:

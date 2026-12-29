@@ -5,7 +5,7 @@ func inspect_wind(game: Drive, enabled: bool) -> void:
 	var mesh := (game.level.get_node("Terrain") as MeshInstance3D).mesh
 	var arrays := mesh.surface_get_arrays(0)
 	check((game.level.paint.get_shader_parameter("island_wind")==true)==enabled,"Wind nur in Eigen")
-	check((game.level.paint.get_shader_parameter("island_walls")!=null)==enabled,"Neue Inselhäuser nur in Eigen")
+	check((game.level.paint.get_shader_parameter("facade_atlas")!=null)==enabled,"Neue Inselhäuser nur in Eigen")
 	if not enabled:
 		check(arrays[Mesh.ARRAY_COLOR]==null,"Originalgeometrie in Classic")
 		return
@@ -46,7 +46,7 @@ func inspect_wind(game: Drive, enabled: bool) -> void:
 func inspect_panes(game: Drive) -> void:
 	var paint := game.level.paint
 	var houses := game.town_lights.houses
-	var slots: PackedInt32Array = paint.get_shader_parameter("island_slots")
+	var slots: PackedInt32Array = paint.get_shader_parameter("facade_slots")
 	var mask := (paint.get_shader_parameter("window_mask") as Texture2D).get_image()
 	var scale := mask.get_width()>>10
 	check(scale>=2 and mask.has_mipmaps(),"Hochauflösende Lichtmaske mit weichen Fernstufen")
@@ -220,6 +220,45 @@ func inspect_lava(game: Drive) -> void:
 	lava.balls[0].hide()
 	check(lava.project(game.level,view)[1].w==0,"Kein Restlicht am ausgeblendeten Ball")
 
+func inspect_ruins(game: Drive, enabled: bool) -> void:
+	var level := game.level
+	var paint := level.paint
+	check((paint.get_shader_parameter("rainforest")==true)==enabled,"Glut nur in Eigen")
+	check((level.shade.get_shader_parameter("rainforest_wind")==true)==enabled,"Blattwind nur in Eigen")
+	check((level.shade.get_shader_parameter("rainforest_foliage")==true)==enabled,"Ersatz der alten Blattebene")
+	check(level.has_node("RainforestFoliage")==enabled,"Räumliches Blätterdach nur in Eigen")
+	check(level.has_node("Terrain/RuinsTown")==enabled,"Tempel und Hütten nur in Eigen")
+	check((paint.get_shader_parameter("facade_atlas")!=null)==enabled,"Hüttenfassaden nur in Eigen")
+	if not enabled:
+		return
+	var tags := {}
+	var anchors := 0
+	var leaves := 0
+	for stand in level.get_node("RainforestFoliage").get_children():
+		var data: Array = stand.mesh.surface_get_arrays(0)
+		var uv: PackedVector2Array = data[Mesh.ARRAY_TEX_UV]
+		var phase: PackedVector2Array = data[Mesh.ARRAY_TEX_UV2]
+		var ink: PackedColorArray = data[Mesh.ARRAY_COLOR]
+		for i in uv.size():
+			if ink[i].a==0.0:
+				anchors += 1
+			if uv[i].x==2.0 and ink[i].a>0.0:
+				leaves += 1
+				tags[phase[i].y] = true
+	check(anchors>1000 and leaves>anchors and tags.size()>100,"Feste Ansätze und versetzte Blattspitzen")
+	var mask := (paint.get_shader_parameter("window_mask") as Texture2D).get_image()
+	var slots: PackedInt32Array = paint.get_shader_parameter("facade_slots")
+	check(slots[152]>0 and slots[164]>0 and slots[182]>0 and slots[84]==0,"Hütten und Inselhäuser getrennt")
+	var corner := Vector2i(536,594)
+	check(mask.get_pixelv((corner+Vector2i(4,10))*2).r>0.5,"Licht durch das Hüttenfenster")
+	check(mask.get_pixelv((corner+Vector2i(8,10))*2).r<0.12,"Mittelsteg wirft Schatten")
+	if game.town_lights:
+		var panes := 0
+		for rect in game.town_lights.houses.panes:
+			if rect.has_area():
+				panes += 1
+		check(panes==10,"Jedes Hüttenfenster wirft genau einmal Licht")
+
 func inspect(game: Drive, index: int) -> void:
 	var lights := game.town_lights
 	var houses := lights.houses
@@ -230,6 +269,17 @@ func inspect(game: Drive, index: int) -> void:
 		inspect_lava(game)
 	if index==3:
 		check(lights.campfires.size()==4,"Vier Feuerstellen")
+		# A split corner near the temple used to produce two neighbouring
+		# centres, displacing the fourth flame from the village entirely.
+		for bed: Vector3 in [Vector3(-203.11,-5.21,-77.76),Vector3(-199.17,-5.66,-97.99),
+				Vector3(-61.83,-19.85,-174.62),Vector3(145.51,-10.72,-19.76)]:
+			if game.level.reflected:
+				bed.x = -bed.x
+			var found := false
+			for point in lights.campfires:
+				if point.distance_to(bed)<0.02:
+					found = true
+			check(found,"Lagerfeuer am ursprünglichen Glutbett "+str(bed))
 		var fires := lights.fires
 		check(fires.anchors.size()==16 and fires.get_child_count()==16,"Vier Lagerfeuer und zwölf Schalen")
 		for i in fires.BOWLS.size():
@@ -305,8 +355,7 @@ func run() -> void:
 					check((game.level.paint.get_shader_parameter("volcano")==true)==volcanic,"Vulkanglühen nur nachts in Eigen auf Cape Thor")
 					if index==3:
 						game._process(0.01)
-						check((game.level.paint.get_shader_parameter("rainforest")==true)==(mode=="eigen"),"Glut nur in Eigen")
-						check((game.level.shade.get_shader_parameter("rainforest_wind")==true)==(mode=="eigen"),"Blattwind nur in Eigen")
+						inspect_ruins(game,mode=="eigen")
 					if index==2:
 						inspect_wind(game,mode=="eigen")
 					if mode=="eigen" and night:

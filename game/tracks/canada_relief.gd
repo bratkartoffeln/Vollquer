@@ -1,5 +1,5 @@
 extends RefCounted
-## Eigen, Canada, Gold Rush and Snake Island. Build relief from the original mountains, keeping the
+## Eigen. Build relief from the original mountains, keeping the
 ## banks of the river, jumps and roads connected to their adjoining faces.
 const PATCH := [Vector3.RIGHT,Vector3.UP,Vector3.BACK]
 const MEADOW := [216,218,219,233,244,245]
@@ -11,6 +11,7 @@ var banks := []
 var noise := FastNoiseLite.new()
 var mirror := 1.0
 var gold_rush := false
+var rainforest := false
 var island_vertices := 0
 var island: bool:
 	get: return island_vertices>0
@@ -32,6 +33,17 @@ static func stone(id: int) -> bool:
 # and gravel. The last three cells of the cliff sheet are built structures.
 # Never deform the mine mouths, rail bed, blue pool or town sidewalks.
 func _ground(id: int) -> int:
+	if rainforest:
+		# Preserve the temple ledges, tree attachments and waterfall
+		# curtains. The dark green hills beyond the gorge are larger
+		# than the strips of moss and exposed stone near the road.
+		if id in [192,193] or (id>=200 and id<=203) or (id>=212 and id<=215) \
+				or (id>=224 and id<=231) or (id>=240 and id<=247) or (id>=252 and id<=255):
+			return 0
+		if (id>=76 and id<=79) or (id>=92 and id<=95) or id in [106,108,123] \
+				or (id>=196 and id<=199) or (id>=208 and id<=211) or (id>=216 and id<=219):
+			return 1
+		return -1
 	if island:
 		# The rusty strips between the cliffs are bridge girders, not rock.
 		if id in [190,191,192,196,197,198,199,204,205,206,207,212,213,214,215,220,221,222,223,228,229,252,253] \
@@ -297,7 +309,9 @@ func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: Packe
 			continue
 		# The elevated water tanks use the same tiles as the canyon pool.
 		var water := (id in [178,179] and v[solid[i]].y<0.0) if gold_rush else id in STREAM
-		if island:
+		if rainforest:
+			water = id==126
+		elif island:
 			var ocean := _ocean(id)
 			# The outer edge meets the deep sea. The inner edge is shared
 			# by the beach or rock and the sloped turquoise shallows.
@@ -325,10 +339,12 @@ func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: Packe
 		var cross := (b-a).cross(c-a)
 		var width := maxf(a.distance_to(b),maxf(b.distance_to(c),c.distance_to(a)))
 		var height := cross.length()/maxf(width,0.01)
-		if height<1.6 or width<5.0 or width>40.0:
+		if height<1.6 or width<5.0 or width>(140.0 if rainforest else 40.0):
 			continue
 		var normal := cross.normalized()
 		var depth := (0.15 if ground else 0.58) if gold_rush else (0.075 if ground else 0.42)
+		if rainforest:
+			depth = lerpf(0.18,2.4,smoothstep(18.0,66.0,width)) if ground else 0.62
 		faces[i] = depth*smoothstep(1.6,6.0,height)
 		for j in 3:
 			var p: Vector3 = tri[j]
@@ -356,7 +372,7 @@ func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: Packe
 			continue
 		# Use the same sample order in map space. Reversing the lerp
 		# on mirrored cliffs can round an exact half-cell the other way.
-		if island and a.x*mirror>b.x*mirror:
+		if (island or rainforest) and a.x*mirror>b.x*mirror:
 			a = edge[1]
 			b = edge[0]
 		var u: Vector3 = normals[a]
@@ -384,7 +400,7 @@ func _banks(curves, edges: Dictionary, stream: Dictionary) -> void:
 		var b: Vector3 = edge[1]
 		if island and (curves.bends.has(edge) or curves.pavement.has(a) or curves.pavement.has(b)):
 			continue
-		if island and a.x*mirror>b.x*mirror:
+		if (island or rainforest) and a.x*mirror>b.x*mirror:
 			a = edge[1]
 			b = edge[0]
 		curves._link(a,b,_tangent(along[a],a,b),_tangent(along[b],b,a))
@@ -435,7 +451,13 @@ func shore(curves, terrain: MeshInstance3D, paint: ShaderMaterial) -> void:
 	if first==0:
 		return
 	var rocks := MeshInstance3D.new()
-	rocks.name = "IslandShore" if island else ("CanyonShore" if gold_rush else "Shore")
+	rocks.name = "Shore"
+	if island:
+		rocks.name = "IslandShore"
+	elif gold_rush:
+		rocks.name = "CanyonShore"
+	elif rainforest:
+		rocks.name = "RuinsShore"
 	rocks.mesh = surface.commit()
 	rocks.material_override = paint
 	rocks.extra_cull_margin = 28
@@ -449,6 +471,8 @@ func _stone(mesh: SurfaceTool, first: int, inverse: Transform3D, p: Vector3, rad
 	var tile := Vector2(rng.randi_range(0,3),13) if gold_rush else Vector2(rng.randi_range(13,15),8)
 	if island:
 		tile = Vector2(rng.randi_range(12,15),14)
+	elif rainforest:
+		tile = Vector2(rng.randi_range(0,3),15)
 	tile += Vector2.ONE*0.5
 	for row in 3:
 		for i in (1 if row==2 else 8):
