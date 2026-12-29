@@ -1,4 +1,4 @@
-// The generated route shares vehicle lights, cutaways and shadows with
+// The generated route shares vehicle lights and shadows with
 // terrain.gdshader. Its vertex colours tint repeating 64-pixel swatches.
 uniform sampler2D blitz_lamps : filter_linear, repeat_disable;
 uniform sampler2D blitz_sun : filter_nearest, repeat_disable;
@@ -28,18 +28,10 @@ vec4 blitz_colour(vec4 ink, vec2 st, float tag, vec3 point, vec3 eye) {
 	float pixel = max(length(dFdx(pattern)),length(dFdy(pattern)))*64.0;
 	float lod = mipmaps ? clamp(floor(log2(max(pixel,1.0))+0.25),0.0,4.0) : 0.0;
 	vec2 base = vec2(float(tile%16),float(tile/16))*64.0;
-	vec2 uv = base+fract(pattern)*64.0;
+	// Keep the full mip footprint in the same swatch at tile seams.
+	float border = exp2(lod)*0.5;
+	vec2 uv = base+clamp(fract(pattern)*64.0,vec2(border),vec2(64.0-border));
 	vec3 grain = textureLod(atlas,uv/vec2(1024.0,512.0),lod).rgb;
-	// Blend a second, oblique projection of natural materials. Its larger
-	// patches span road sections, field boundaries and the terrain grid.
-	if (tile==1 || tile==6 || tile==7 || tile==9 || tile==11) {
-		vec2 layer = mat2(vec2(.82,-.57),vec2(.57,.82))*point.xz;
-		layer += vec2(point.y*.49,-point.y*.87);
-		if (tile==11) { layer += vec2(.15,-.31)*wind_time; }
-		vec2 coarse = base+fract(layer*(tile==9 ? .14 : .069))*64.0;
-		vec3 sample2 = textureLod(atlas,coarse/vec2(1024.0,512.0),max(0.0,lod-1.0)).rgb;
-		grain = mix(grain,sample2,tile==9 ? .41 : .3);
-	}
 	vec3 normal = normalize(cross(dFdx(point),dFdy(point)));
 	if (dot(normal,eye)<0.0) { normal *= -1.0; }
 	float light = 0.77+0.18*normal.y+0.23*dot(normal,vec3(-0.67,0.51,0.54));

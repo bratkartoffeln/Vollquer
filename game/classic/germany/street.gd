@@ -83,7 +83,7 @@ func _street() -> void:
 		hand.box(Vector3.UP*size*0.4,Vector3(0.14 if i else 0.26,size*1.2,0.12),INK)
 		hand.cylinder(Vector3.UP*size,0.21,0.37,INK,4,0)
 		hand.cylinder(Vector3.ZERO,0.23,0.18,GOLD,8,-1,FACE)
-		hand.node(clock,"Hand%d"%i,Transform3D(Basis.IDENTITY,Vector3(0,14.61,5.08+i*0.16)))
+		hand.node(clock,"Hand%d"%i,Transform3D(Basis.IDENTITY,Vector3(-11.6,14.61,5.08+i*0.16)))
 	var rig := loose("MarketCart",1278,course.width(1278)*0.5-1.15,Vector3(2.31,2.84,4.41))
 	var cart := Model.new()
 	cart.box(Vector3.UP*1.03,Vector3(2.11,1.03,4.28),WOOD)
@@ -118,7 +118,7 @@ func _street() -> void:
 			boards.node(cargo,"Wood%d"%j)
 	var delivery := station("Delivery",1880,8,1)
 	var wagon := Model.new()
-	truck(wagon,Vector3(-course.width(1880)*.5-2.7,0,0),1,NAVY)
+	Vehicles.park(wagon,Vector3(-course.width(1880)*.5-2.7,0,0),Vehicles.TRUCK,NAVY)
 	wagon.node(delivery,"Lorry")
 	for i in 4:
 		var keg := Model.new()

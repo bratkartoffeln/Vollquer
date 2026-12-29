@@ -246,5 +246,5 @@ func run() -> void:
 			"Haftung und Reifeneffekte nach Deutschland zurückgesetzt")
 	drive.free()
 	_network()
-	print("Bratwurst Blitz | Attraktionen, Kontakte und Lackierung | Fehler ",failures)
+	print("Autobahnland | Attraktionen, Kontakte und Lackierung | Fehler ",failures)
 	quit(1 if failures else 0)

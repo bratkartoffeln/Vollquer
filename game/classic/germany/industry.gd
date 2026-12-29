@@ -8,94 +8,138 @@ func build() -> void:
 
 const Rail = preload("railway.gd")
 
-func _train() -> void:
-	var rig := station("Railway",5200,11)
-	var line := Rail.route(course)
-	rig.set_meta("rail_path",line)
-	var set_root := pivot(rig,"Freight")
-	set_root.transform = rig.transform.affine_inverse()
-	var train := pivot(set_root,"Train")
-	var loco := Model.new()
-	loco.tile = Model.STEEL
-	loco.box(Vector3(0,1.43,0),Vector3(11.9,0.62,3.47),RED)
-	loco.cylinder(Vector3(1,3,0),1.46,7.98,INK,16,-1,AXLE)
-	for x in [-2,1.5,4]:
-		loco.cylinder(Vector3(x,3,0),1.57,0.28,GOLD,14,-1,AXLE)
-	loco.cylinder(Vector3(3.41,4.76,0),0.56,1.44,INK,10,0.78)
-	loco.cylinder(Vector3(3.41,5.51,0),0.96,0.34,IRON,10)
-	loco.cylinder(Vector3(5.05,3,0),0.83,0.41,STEEL,10,-1,AXLE)
-	loco.cylinder(Vector3(5.29,3,0),0.66,0.17,Model.glow(BULB),10,-1,AXLE)
-	loco.box(Vector3(-4.1,2.38,0),Vector3(3.58,2.32,3.82),GREEN)
-	glass(loco,Vector3(-4.1,4.3,0),Vector3(3.58,1.64,3.82))
-	loco.box(Vector3(-4.1,5.25,0),Vector3(4.1,.29,4.25),IRON)
-	loco.box(Vector3(-4.1,5.54,0),Vector3(1.3,.33,2.4),INK)
-	loco.box(Vector3(-4.1,5.72,0),Vector3(1.52,.13,2.62),STEEL)
-	for side: int in [-1,1]:
-		for x in [-5.8,-4.1,-2.4]:
-			loco.box(Vector3(x,4.3,1.91*side),Vector3(.17,1.62,.12),GREEN)
-		loco.bar(Vector3(-5.4,1,1.3*side),Vector3(-6.48,1,1.3*side),0.32,IRON)
-		loco.label(Vector3(-4.1,2.7,1.93*side),"BB 287",2.84,0.82,CREAM,Basis(Vector3.UP,0 if side>0 else PI))
-		loco.bar(Vector3(-2.2,3.54,1.56*side),Vector3(4.23,3.54,1.56*side),.08,STEEL)
-		loco.cylinder(Vector3(5.43,1.92,1.21*side),.31,.41,Model.glow(BULB),8,-1,AXLE)
-	loco.cylinder(Vector3(.58,4.57,0),.63,.88,GOLD,12)
-	loco.cylinder(Vector3(.58,5.04,0),.74,.22,INK,12)
-	loco.node(train,"Engine")
-	var crank := Model.new()
-	for i in 8:
-		var r := Vector3.RIGHT.rotated(Vector3.BACK,PI*i/4)
-		crank.bar(r*0.13,r*0.92,0.1,RED)
-	ring(crank,Vector3.ZERO,0.9,0.12,RED,12)
-	crank.cylinder(Vector3.ZERO,0.25,0.43,GOLD,8,-1,FACE)
-	var wheel_mesh := crank.node(train,"Wheel0")
-	for i in 8:
-		var part := wheel_mesh if not i else wheel_mesh.duplicate() as MeshInstance3D
-		if i:
-			part.name = "Wheel%d"%i
-			train.add_child(part)
-		part.position = Vector3((i%4-1.5)*2.65,1,Rail.GAUGE if i<4 else -Rail.GAUGE)
-	var rod := Model.new()
-	for side: int in [-1,1]:
-		rod.bar(Vector3(-4,0,side*1.78),Vector3(4,0,side*1.78),0.17,STEEL)
-		for i in 4:
-			rod.cylinder(Vector3((i-1.5)*2.65,0,side*1.79),0.24,0.46,GOLD,8,-1,FACE)
-	rod.node(train,"Coupling")
-	var cloud := Model.new()
-	for j in 6:
-		var offset := Vector3(cos(j*2.7),sin(j*3.1),sin(j*2.7))*0.56
-		cloud.cylinder(offset,0.91,1.21,Color("d4d0c6"),6,0.44,Basis(Vector3.BACK,j*1.07))
-	var smoke := cloud.node(train,"Steam0")
-	for j in range(1,10):
-		var puff := smoke.duplicate()
-		puff.name = "Steam%d"%j
-		train.add_child(puff)
+const PORCELAIN := Color("eaebe7")
+const STRIPE := Color("c31f28")
+const WINDSCREEN := Color("192836")
+const SKIRT := Color("495663")
 
-	# Each wagon has its own bogie chord. Couplers span the clearance
-	# between the corners of adjacent timber racks in the valley bend.
-	for i in Rail.CARS:
-		var wagon := Model.new()
-		wagon.tile = Model.STEEL
-		wagon.box(Vector3(0,1.46,0),Vector3(9.86,.42,3.31),IRON)
-		wagon.box(Vector3.UP*1.23,Vector3(12.72,.26,.31),INK)
-		wagon.tile = Model.BOARDS
-		wagon.box(Vector3(0,2.46,0),Vector3(9.76,1.61,3.93),RED if i%2 else WOOD)
-		for j in 3:
-			wagon.tile = Model.BARK
-			wagon.cylinder(Vector3(0,3.41,-1.25+j*1.25),.61,9.78,WOOD,8,-1,AXLE)
-			wagon.tile = Model.BOARDS
-			wagon.cylinder(Vector3(0,3.41,-1.25+j*1.25),.49,9.84,OAK,8,-1,AXLE)
-		wagon.tile = Model.STEEL
-		for end: int in [-1,1]:
-			for side: int in [-1,1]:
-				wagon.cylinder(Vector3(3.68*end,.73,side*Rail.GAUGE),.74,.34,IRON,10,-1,FACE)
-				wagon.box(Vector3(3.16*end,2.81,side*2),Vector3(.17,2.74,.16),STEEL)
-			wagon.box(Vector3(3.16*end,4.07,0),Vector3(.17,.18,4.1),STEEL)
-			if i==Rail.CARS-1:
-				wagon.cylinder(Vector3(-5,1.75,1.42*end),.23,.29,Model.glow(RED),8,-1,AXLE)
-		wagon.node(set_root,"Wagon%d"%i)
+func _train() -> void:
+	var rig := station("Railway",5200,10)
+	rig.set_meta("rail_path",Rail.route(course))
+	rig.set_meta("rail_sound",preload("whistle.gd").sample())
+	var unit := pivot(rig,"ICE")
+	unit.transform = rig.transform.affine_inverse()
+	for j in Rail.CARS+1:
+		var cab := j==0 or j==Rail.CARS
+		var coach := Model.new()
+		if j==Rail.CARS:
+			coach.transform.basis = Basis(Vector3.UP,PI)
+		_body(coach,cab)
+		if cab:
+			_nose(coach,j==0)
+		else:
+			_roof(coach,j==2)
+		var car := coach.node(unit,("Cab" if cab else "Coach")+str(j))
+		if j:
+			var joint := Model.new()
+			joint.box(Vector3.ZERO,Vector3(1,2.68,1.81),Color("373b3e"))
+			joint.node(car,"Gangway")
 	for i in range(1,Rail.FLEET):
-		var other := set_root.duplicate()
-		other.name = "Freight%d"%i
+		var other := unit.duplicate()
+		other.name = "ICE%d"%i
 		rig.add_child(other)
+
+# A continuous section, from the undertray through the waist stripe and
+# window band to the rolled roof. Stripes occupy separate faces.
+const SECTION := [
+	Vector2(.49,1.23),Vector2(.94,1.45),Vector2(1.46,1.5),Vector2(1.75,1.51),
+	Vector2(2.07,1.52),Vector2(3.12,1.5),Vector2(3.52,1.42),Vector2(3.87,1.14),
+	Vector2(3.98,.83),Vector2(4.01,0)
+]
+
+static func _slice(x: float,side: int,width := 1.0,top := 4.01,lift := .49) -> PackedVector3Array:
+	var ring := PackedVector3Array()
+	for p: Vector2 in SECTION:
+		ring.append(Vector3(x,lerpf(lift,top,(p.x-.49)/3.52),side*width*p.y))
+	return ring
+
+static func _panels(m: Model,a: PackedVector3Array,b: PackedVector3Array,window: Color,
+		striped := true) -> void:
+	for i in SECTION.size()-1:
+		var tint := PORCELAIN
+		if i==0:
+			tint = SKIRT
+		elif i==2 and striped:
+			tint = STRIPE
+		elif i==4:
+			tint = window
+		m.tile = Model.GLASS if tint==WINDSCREEN else Model.PAINT
+		m.quad(a[i],b[i],b[i+1],a[i+1],tint)
+
+func _body(m: Model,cab: bool) -> void:
+	var start := -Rail.HALF
+	var end := .28 if cab else Rail.HALF
+	var windows := 2 if cab else 7
+	for side: int in [-1,1]:
+		var first := _slice(start,side)
+		var last := _slice(end,side)
+		var x := start+1.66
+		_panels(m,first,_slice(x,side),PORCELAIN)
+		# Recessed door and a narrow, upright pane in the vestibule.
+		var rot := Basis(Vector3.RIGHT,-.01*side)
+		m.box(Vector3(start+.9,2.15,side*1.52),Vector3(1.1,2.67,.054),SKIRT,rot)
+		m.box(Vector3(start+.9,2.15,side*1.555),Vector3(1.03,2.58,.04),PORCELAIN,rot)
+		m.box(Vector3(start+.9,1.605,side*1.585),Vector3(1.03,.29,.03),STRIPE)
+		m.box(Vector3(start+.9,2.61,side*1.585),Vector3(.58,.93,.04),WINDSCREEN)
+		var pitch := (end-x-(2.56 if cab else .38))/windows
+		for i in windows:
+			_panels(m,_slice(x,side),_slice(x+.12,side),Color("353e45"))
+			_panels(m,_slice(x+.12,side),_slice(x+pitch,side),WINDSCREEN)
+			x += pitch
+		_panels(m,_slice(x,side),last,PORCELAIN)
+		for i in SECTION.size()-1:
+			m.tri(first[i],first[i+1],Vector3(start,2,0),SKIRT)
+			if not cab:
+				m.tri(last[i],last[i+1],Vector3(end,2,0),SKIRT)
+		for bogie: int in [-1,1]:
+			var x0 := bogie*Rail.BOGIE
+			m.box(Vector3(x0,.62,side*.73),Vector3(2.28,.45,.82),IRON)
+			for axle: int in [-1,1]:
+				m.cylinder(Vector3(x0+.78*axle,.435,side*Rail.GAUGE),.435,.22,INK,10,-1,FACE)
+	m.box(Vector3(0,.62,0),Vector3(7.84,.5,2.45),SKIRT)
+	m.quad(Vector3(start,.49,-1.23),Vector3(start,.49,1.23),Vector3(end,.49,1.23),Vector3(end,.49,-1.23),SKIRT)
+
+# Taper both width and height in sections. The dark front panes follow
+# the changing camber of the nose instead of sitting on a vertical wall.
+func _nose(m: Model,leading: bool) -> void:
+	for side: int in [-1,1]:
+		var a := _slice(.28,side)
+		for shape: Vector4 in [Vector4(1.3,1,3.98,.49),Vector4(2.27,.99,3.76,.49),
+				Vector4(3.45,.943,3.22,.49),Vector4(4.57,.865,2.5,.51),
+				Vector4(5.73,.707,2.02,.58),Vector4(6.52,.46,1.77,.67),Vector4(Rail.HALF,.23,1.5,.89)]:
+			var b := _slice(shape.x,side,shape.y,shape.z,shape.w)
+			m.tile = Model.PAINT
+			m.quad(a[0],b[0],Vector3(b[0].x,b[0].y,0),Vector3(a[0].x,a[0].y,0),SKIRT)
+			if shape.x<2.3:
+				_panels(m,a,b,WINDSCREEN)
+			else:
+				for i in SECTION.size()-1:
+					var glass := shape.x<3.5 and i>=5 or shape.x<4.6 and i>=7
+					m.tile = Model.GLASS if glass else Model.PAINT
+					var tint := WINDSCREEN if glass else (SKIRT if i==0 else PORCELAIN)
+					if i==2 and shape.x<5.8:
+						tint = STRIPE
+					m.quad(a[i],b[i],b[i+1],a[i+1],tint)
+			a = b
+		m.tile = Model.PAINT
+		for i in SECTION.size()-1:
+			m.tri(a[i],a[i+1],Vector3(Rail.HALF,1.18,0),PORCELAIN)
+		var p := Vector3(6.04,1.47,side*.985)
+		var r := Basis(Vector3.UP,side*.56)*Basis(Vector3.BACK,-.24)
+		m.box(p,Vector3(.96,.27,.11),WINDSCREEN,r)
+		m.box(p+r.z*side*.066,Vector3(.73,.14,.045),Model.glow(Color("fffbe5") if leading else RED),r)
+		m.label(Vector3(-1.01,2.61,1.55*side),"ICE",2.05,.72,Color("7b8488"),Basis(Vector3.UP,0 if side==1 else PI))
+
+func _roof(m: Model,power: bool) -> void:
+	m.tile = Model.STEEL
+	m.box(Vector3(-2.32,4.05,0),Vector3(4.13,.19,1.74),STEEL)
+	for x in [-3.35,-1.34]:
+		m.cylinder(Vector3(x,4.16,0),.68,.09,SKIRT,10)
+	if power:
+		for side: int in [-1,1]:
+			m.bar(Vector3(3.3,4,side*.48),Vector3(1.95,5,side*.48),.075,IRON)
+			m.bar(Vector3(1.95,5,side*.48),Vector3(3.35,Rail.WIRE-.12,side*.48),.065,IRON)
+		m.box(Vector3(3.35,Rail.WIRE-.1,0),Vector3(.32,.09,1.75),IRON)
 
 func _mill() -> void:
 	var rig := station("Waterwheel",5200,7.8)
@@ -126,18 +170,23 @@ func _mill() -> void:
 	splash.node(rig,"Spray")
 	var crane := station("Grapple",5270,11,2)
 	var pier := Model.new()
+	# The moving bundle is over ten metres long. Place the support legs
+	# beyond each end, clear of the cargo even with the crane parked.
+	var oxide := Color("bd772e")
 	for side: int in [-1,1]:
-		var x: float = side*(course.width(5270)*0.5+3)
-		pier.box(Vector3(x,5.8,0),Vector3(1.37,14,1.66),ORANGE)
-		pier.bar(Vector3(x,7,0),Vector3(x-side*3,11.8,0),0.26,IRON)
-	pier.box(Vector3(0,12,0),Vector3(23,1.5,1.88),ORANGE)
-	pier.label(Vector3(0,12,0.98),"VORSICHT STAMMGÄSTE",14,1.21,INK)
+		var x: float = side*(course.width(5270)*0.5+3.46)
+		for end: int in [-1,1]:
+			pier.box(Vector3(x,5.96,6.12*end),Vector3(.71,11.93,.69),oxide)
+			pier.beam(Vector3(x,8.47,6.12*end),Vector3(x,11.81,2.14*end),.36,IRON)
+		pier.box(Vector3(x,11.97,0),Vector3(.83,.64,13.07),oxide)
+	pier.box(Vector3(0,12,0),Vector3(20.21,.56,.71),oxide)
+	pier.box(Vector3(0,12.39,0),Vector3(20.21,.19,.81),IRON)
 	pier.node(crane,"Beam")
 	var load := Model.new()
 	load.tile = Model.BARK
 	for i in 3:
-		load.cylinder(Vector3((i-1)*1.16,0,0),0.81,10.38,WOOD,10,-1,FACE)
-		load.cylinder(Vector3((i-1)*1.16,0,0),0.67,10.42,OAK,10,-1,FACE)
+		load.cylinder(Vector3((i-1)*1.3,0,0),.65,10.38,WOOD,10,-1,FACE)
+		load.cylinder(Vector3((i-1)*1.3,0,0),.53,10.42,OAK,10,-1,FACE)
 	load.tile = Model.STEEL
 	for side: int in [-1,1]:
 		for end: int in [-1,1]:
@@ -149,7 +198,7 @@ func _mill() -> void:
 	cable.bar(Vector3.DOWN*0.5,Vector3.UP*0.5,0.11,IRON)
 	cable.node(crane,"Cable")
 	shadow(crane,2.14,2.68)
-	lamp(crane,Vector3(course.width(5270)*0.5+1,4.28,1))
+	lamp(crane,Vector3(course.width(5270)*0.5+1.24,3.54,6.18))
 	var crossing := station("Logs",5356,7.5,1.2)
 	var log_model := Model.new()
 	log_model.tile = Model.BARK
@@ -181,9 +230,6 @@ func _factory() -> void:
 			forearm.box(Vector3(0,0,2.16),Vector3(0.91,0.94,4.51),ORANGE)
 			forearm.bar(Vector3(0,0.56,0),Vector3(0,0.54,4.11),0.17,INK)
 			forearm.bar(Vector3(0,0,4.15),Vector3(0,-1.42,4.15),0.47,IRON)
-			if side<0 and i==1:
-				forearm.cylinder(Vector3(0,-1.32,4.77),0.47,0.92,CREAM,8)
-				ring(forearm,Vector3(0,-1.28,5.21),0.32,0.08,CREAM,8,Basis(Vector3.UP,PI/2))
 			forearm.node(arm,"Elbow",Transform3D(Basis.IDENTITY,Vector3(0,3.27,2.23)))
 			var sparks := Model.new()
 			for j in 14:
@@ -192,52 +238,76 @@ func _factory() -> void:
 			sparks.node(arm.get_node("Elbow"),"Sparks")
 		for i in 6:
 			var body := Model.new()
-			var hue: Color = HUES[i] if side==1 else STEEL
-			body.box(Vector3(0,0.58,0),Vector3(2.92,0.95,5.51),hue)
-			body.box(Vector3(0,1.21,1.83),Vector3(2.87,0.48,1.81),hue)
-			for edge: int in [-1,1]:
-				body.bar(Vector3(edge*1.22,0.88,1.17),Vector3(edge,2.32,0.47),0.17,hue)
-				body.bar(Vector3(edge*1.22,0.88,-1.98),Vector3(edge,2.32,-1),0.17,hue)
-			body.box(Vector3(0,2.29,-0.31),Vector3(2.39,0.16,1.86),hue)
+			var hue: Color = [Color("717983"),Color("7c423e"),Color("ccd2d3")][i%3] if side==1 else STEEL
+			_shell(body,hue)
 			body.node(rig,"Chassis%d"%(6*(side+1)/2+i),Transform3D(Basis.IDENTITY,line+Vector3.UP*1.91))
 	model.node(rig,"Conveyors")
 	lamp(rig,Vector3(6.6,4.5,24))
 	for i in 2:
 		var booth := station("Wash" if i else "Paint",5837 if i else 5786,4)
 		var frame := Model.new()
-		var tone := BLUE if i else ORANGE
+		var tone := NAVY if i else Color("944c31")
 		for side: int in [-1,1]:
-			frame.box(Vector3(side*6.35,4,0),Vector3(0.91,8.73,12.41),tone)
-			frame.box(Vector3(side*5.82,4.7,0),Vector3(0.42,0.29,11.63),Model.glow(BULB))
+			var x := side*6.67
+			for z in [-4,0,4]:
+				frame.box(Vector3(x,1.97,z),Vector3(.59,4.77,.57),tone)
+				frame.box(Vector3(x,4.32,z),Vector3(.79,.24,.66),STEEL)
+				frame.box(Vector3(x-side*.32,3.54,z),Vector3(.17,.57,.29),Model.glow(BULB))
+			frame.box(Vector3(x,3.84,0),Vector3(.38,.39,9.24),tone)
+			frame.box(Vector3(x,2.13,0),Vector3(.24,.18,9.06),IRON)
 			if i:
 				var brush := Model.new()
-				for j in 11:
-					brush.cylinder(Vector3.UP*(0.28+j*0.54),1.9,0.54,BLUE if j%2 else CREAM,12)
+				for j in 9:
+					brush.cylinder(Vector3.UP*(.33+j*.51),1.81,.51,NAVY if j%3 else STEEL,14)
 				for k in 6:
 					var rot := Basis(Vector3.UP,k*PI/3)
-					brush.box(rot*Vector3(1.74,3,0),Vector3(0.5,5.65,0.38),RED,rot)
+					brush.box(rot*Vector3(1.73,2.37,0),Vector3(.45,4.38,.35),Color("53748c"),rot)
 				brush.node(booth,"Brush%d"%side,Transform3D(Basis.IDENTITY,Vector3(side*4.76,0,2)))
 			else:
-				for j in 4:
-					frame.cylinder(Vector3(side*5.63,2.76,-4+j*2.7),0.4,0.91,IRON,8,-1,AXLE)
-		frame.box(Vector3(0,7.43,0),Vector3(13.71,1.76,12.44),tone)
-		frame.label(Vector3(0,7.43,6.24),"BLITZWÄSCHE" if i else "RAUS MIT GRAU",12.53,1.2,Model.glow(CREAM))
-		frame.node(booth,"Arch")
+				for z in [-4,0,4]:
+					frame.cylinder(Vector3(side*6.12,2.76,z),.24,1.0,IRON,8,-1,AXLE)
+		frame.node(booth,"SidePosts")
 		for j in (1 if i else 5):
 			var spray := Model.new()
-			for k in 45:
+			for k in 36:
 				var part := Vector3((5.61-k%9*0.45)*(-1 if k%2 else 1),2.71-k%9*0.22,-4+8*fposmod(k*7.216,1))
-				var color: Color = Color("9af8ff") if i else preload("spray.gd").COLOURS[j]
-				spray.bar(part,part+Vector3.UP*0.41,0.145,Model.glow(color),4)
+				var color: Color = Color("a6c4cd") if i else preload("spray.gd").COLOURS[j]
+				spray.bar(part,part+Vector3.UP*.27,.074,color,4)
 			spray.node(booth,"Spray%d"%j)
 	var inspection := station("Inspection",5860,2.6)
 	var sign := Model.new()
 	for side: int in [-1,1]:
-		sign.box(Vector3(side*6.51,4,0),Vector3(0.57,8.97,0.67),STEEL)
-	sign.box(Vector3(0,7.51,0),Vector3(18,3.21,0.95),BLUE)
-	sign.box(Vector3(0,7.51,0.49),Vector3(17.39,2.61,0.17),INK)
+		sign.box(Vector3(11.9+side*2.9,1.57,0),Vector3(.2,5.47,.21),STEEL)
+	sign.box(Vector3(11.9,4.22,0),Vector3(9.7,1.89,.32),NAVY)
+	sign.box(Vector3(11.9,4.22,.19),Vector3(9.32,1.58,.13),INK)
 	sign.node(inspection,"Frame")
 	for i in SIGNS.size():
 		var text := Model.new()
-		text.label(Vector3(0,7.51,0.62),SIGNS[i],16.87,1.43,Model.glow(GREEN if i==4 else GOLD))
+		text.label(Vector3(11.9,4.22,.29),SIGNS[i],8.87,.82,Model.glow(GREEN if i==SIGNS.size()-1 else GOLD))
 		text.node(inspection,"Message%d"%i)
+
+# Untrimmed, unglazed bodyshells in different stages of paint.
+static func _shell(m: Model,hue: Color) -> void:
+	var profile := [Vector3(.72,.71,-2.14),Vector3(.95,.83,-1.92),Vector3(.97,.87,-1.09),
+		Vector3(.98,.86,1.32),Vector3(.89,.73,1.96),Vector3(.68,.57,2.24)]
+	for i in range(1,profile.size()):
+		var a: Vector3 = profile[i-1]
+		var b: Vector3 = profile[i]
+		var ax := a
+		var bx := b
+		var ax2 := Vector3(-a.x,a.y,a.z)
+		var bx2 := Vector3(-b.x,b.y,b.z)
+		var left := Vector3(ax.x-.08,.09,a.z)
+		var right := Vector3(bx.x-.08,.09,b.z)
+		m.quad(ax,bx,right,left,hue)
+		m.quad(ax2,bx2,Vector3(-right.x,.09,b.z),Vector3(-left.x,.09,a.z),hue)
+		m.quad(ax,ax2,bx2,bx,IRON if i==3 else hue)
+		if i==1 or i==profile.size()-1:
+			var end := ax if i==1 else bx
+			m.quad(end,Vector3(-end.x,end.y,end.z),Vector3(-end.x,.09,end.z),Vector3(end.x,.09,end.z),hue)
+	for side: int in [-1,1]:
+		m.beam(Vector3(side*.89,.84,-1.74),Vector3(side*.724,1.54,-1.03),.108,hue)
+		m.beam(Vector3(side*.95,.85,-.19),Vector3(side*.724,1.54,-.19),.082,hue)
+		m.beam(Vector3(side*.91,.84,1.27),Vector3(side*.724,1.54,.48),.094,hue)
+		m.box(Vector3(side*.896,.21,0),Vector3(.077,.16,3.76),hue.darkened(.17))
+	m.box(Vector3(0,1.54,-.27),Vector3(1.53,.1,1.58),hue)

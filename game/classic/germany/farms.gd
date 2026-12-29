@@ -4,7 +4,7 @@ extends "village.gd"
 const STRAW := Color("dcc37c")
 const CLOVER := Color("577345")
 const DAIRY := Color("934a34")
-const Country = preload("country.gd")
+const Cattle = preload("cattle.gd")
 
 func build() -> void:
 	# Shore, dairy and a fruit grower on the first ascent.
@@ -29,6 +29,7 @@ func build() -> void:
 	_cart(2426,1,false)
 	_coop()
 	_cattle_sign(2389)
+	_crossing()
 	_fence(2470,2482,-1)
 	_fence(2500,2544,1)
 	_fence(2500,2520,-1)
@@ -97,6 +98,34 @@ func _service_lane() -> void:
 			m.tile = M.STONE
 			m.cylinder(p-up*6,.72,12*Y,STONE,7)
 
+# Two stock paths meet the gravel shoulders. Ease their outer ends down
+# into the pasture so the herd has a continuous surface off the asphalt.
+func _crossing() -> void:
+	at(2490,0,0,0,false)
+	var local := m.transform.affine_inverse()
+	var grass := Color("7b974e")
+	for s: int in SIDES:
+		var prev := PackedVector3Array()
+		for d in range(2480,2501,4):
+			var road: Transform3D = course.frame(d)
+			var edge := local*(road*Vector3((course.width(d)*.5+.93)*s,.01*Y,0))
+			var width := 10.77+.67*sin(d*.72)
+			var path := Vector3(width*s,Cattle.crossing_height(width*s,edge.z),edge.z)
+			var verge := path+Vector3.RIGHT*(4.8+.65*cos(d*.67))*s
+			verge.y = (land.ground(m.transform*verge)-m.transform.origin.y)/Y-.2
+			var row := PackedVector3Array([edge,path,verge])
+			if not prev.is_empty():
+				m.panel(prev[0],edge,path,prev[1],Color("aa995f"),M.GRAVEL,Vector2(1.14,.77))
+				m.ink[-2] = grass
+				m.ink[-1] = grass
+				m.panel(prev[1],path,verge,prev[2],grass,M.PASTURE,Vector2.ONE)
+			if d in [2480,2500]:
+				for j in 2:
+					var a := row[j]
+					var b := row[j+1]
+					m.panel(a,b,b-Vector3.UP*2,a-Vector3.UP*2,grass,M.PASTURE,Vector2.ONE)
+			prev = row
+
 func _grazing() -> void:
 	# Keep the calves inside the pasture so they read differently
 	# from the herd which crosses the road by the poultry yard.
@@ -107,7 +136,22 @@ func _grazing() -> void:
 		at(d,side*(course.width(d)*.5+5+i%2),side*1.35+.47*cos(i*4.3))
 		if calf:
 			m.transform = m.transform.scaled_local(Vector3(.72,.74,.72))
-		Country.cow_body(m,WOOD if calf else INK)
+		# Follow the hillside with the body and settle each hoof on the
+		# actual triangle beneath it, including the calves' smaller stride.
+		var up := m.transform.basis.y.length()
+		var a := m.transform.origin
+		var x := m.transform.basis.x*.65
+		var roll := atan2(land.ground(a+x)-land.ground(a-x),1.3*up)
+		m.transform = m.transform.rotated_local(Vector3.BACK,roll)
+		var start := m.points.size()
+		Cattle.graze(m,calf,-1.15 if i in [0,2,4] else -.25)
+		var local := m.transform.affine_inverse()
+		for j in range(start,m.points.size()):
+			var q := m.points[j]
+			var h := (local*q).y
+			if h<.48:
+				q.y = lerpf(land.ground(q)+h*up,q.y,smoothstep(.04,.48,h))
+				m.points[j] = q
 
 func _fence(start: int,end: int,side: int) -> void:
 	var prior := Vector3.ZERO

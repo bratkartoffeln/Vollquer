@@ -258,7 +258,7 @@ func run() -> void:
 		print("GEWITTER Blitz ",saw_bolt," Salto ",struck)
 		check(saw_bolt and struck and not player.weather.bolt.visible,"Synchroner Blitztreffer")
 	elif germany:
-		check(player.level.course_index==7 and player.hud.minimap.track==7,"Gast und Host auf Bratwurst Blitz")
+		check(player.level.course_index==7 and player.hud.minimap.track==7,"Gast und Host auf Autobahnland")
 	elif not full:
 		check(moved,"Bewegtes Hütchen auf beiden Rechnern")
 	check(not full or seen==15,"Vier Streckenviertel")

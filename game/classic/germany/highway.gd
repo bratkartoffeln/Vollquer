@@ -17,8 +17,10 @@ const LEFT := -HALF+.9
 const RIGHT := LEFT+LANE_WIDTH*3
 const STEP := Course.STEP*Course.MAP_SCALE
 const RAMP := 6744
-const EXIT := 360
-const EXIT_END := 456
+const EXIT: int = Course.FORKS[Course.SERVICES-1][0]
+const FORECOURT := Vector3(245,0,72)
+const ACCESS_X := 267.0
+const ACCESS_END := 158.0
 
 # Lane zero is the overtaking lane on either carriageway. All transforms
 # face the direction of the race, including those for opposing traffic.
@@ -77,16 +79,24 @@ static func approach_poses(course) -> Array[Transform3D]:
 	raw.append(course.frame(FIRST))
 	return sample(raw)
 
-# The traffic takes the signed slip road just before the work zone.
-static func exit_offset(d: float) -> float:
-	return lerpf(lane(2),28.0,smoothstep(EXIT,EXIT_END-8,d))+20*smoothstep(400,EXIT_END,d)
-
+# Both convoys use the actual slip road. They peel off to the loading
+# bays on the right, beyond the forecourt and out of the racing line.
 static func exit_poses(course) -> Array[Transform3D]:
 	var raw: Array[Transform3D] = []
-	for d in range(EXIT,EXIT_END+1,Course.STEP):
-		var pose: Transform3D = course.frame(d)
-		raw.append(pose.translated_local(Vector3.RIGHT*exit_offset(d)))
-	for i in range(1,raw.size()-1):
-		var direction := (raw[i+1].origin-raw[i-1].origin).slide(Vector3.UP)
-		raw[i].basis = Basis.looking_at(direction)
-	return sample(raw)
+	var first: Transform3D = course.frame(EXIT)
+	first = first.translated_local(Vector3.RIGHT*lane(2))
+	for d: float in course.stations(Course.SERVICES):
+		var pose: Transform3D = course.frame(d,Course.SERVICES)
+		if pose.origin.x>=FORECOURT.x:
+			break
+		pose = pose.translated_local(Vector3.RIGHT*1.6)
+		var approach := first.translated_local(Vector3.FORWARD*d)
+		raw.append(approach.interpolate_with(pose,smoothstep(0,29,d)))
+	var radius := ACCESS_X-FORECOURT.x
+	var center := FORECOURT+Vector3.BACK*(radius+1.6)
+	for i in 12:
+		var turn := Basis(Vector3.UP,-i*PI/24)
+		raw.append(Transform3D(turn*Basis.looking_at(Vector3.RIGHT),center-turn.z*radius))
+	raw.append(Transform3D(Basis.looking_at(Vector3.BACK),center+Vector3.RIGHT*radius))
+	raw.append(Transform3D(Basis.looking_at(Vector3.BACK),Vector3(ACCESS_X,0,ACCESS_END)))
+	return raw

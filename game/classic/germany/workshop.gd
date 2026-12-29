@@ -15,7 +15,7 @@ const STEEL := Color("8fa4a8")
 const INK := Color("27212b")
 const WOOD := Color("7e4221")
 const OAK := Color("c88847")
-const SKIN := Color("f6ae6e")
+const Vehicles = preload("vehicles.gd")
 const BULB := Color("fff89b")
 const AXLE := Basis(Vector3.BACK,PI/2)
 const FACE := Basis(Vector3.RIGHT,PI/2)
@@ -77,15 +77,6 @@ static func barrel(model: Model, p: Vector3, size: float, color := OAK) -> void:
 		model.cylinder(p+Vector3.UP*(sign_y*size*0.4),size*0.53,size*0.10,IRON,12)
 	model.cylinder(p,0.58*size,0.075*size,IRON,12)
 
-static func person(model: Model, p: Vector3, shirt: Color) -> void:
-	model.cylinder(p+Vector3.UP*0.65,0.32,0.62,shirt,6,0.25)
-	model.box(p+Vector3.UP*1.14,Vector3(0.42,0.43,0.4),SKIN)
-	model.cylinder(p+Vector3.UP*1.38,0.34,0.16,WOOD,8,0.25)
-	for side: int in [-1,1]:
-		model.bar(p+Vector3(side*0.23,0.85,0),p+Vector3(side*0.45,0.72,0.38),0.105,SKIN)
-		model.box(p+Vector3(side*0.115,1.15,0.20),Vector3(0.065,0.08,0.05),INK)
-		model.bar(p+Vector3(side*0.17,0.38,0),p+Vector3(side*0.17,0.08,0.5),0.13,NAVY)
-
 static func shadow(parent: Node3D, radius: float, z_scale := 1.0) -> void:
 	var model := Model.new()
 	model.cylinder(Vector3.ZERO,radius,0.025,Color("473c32"),12,-1,
@@ -93,34 +84,14 @@ static func shadow(parent: Node3D, radius: float, z_scale := 1.0) -> void:
 	model.node(parent,"Shadow",Transform3D(Basis.IDENTITY,Vector3.UP*0.05))
 
 static func glass(model: Model, p: Vector3, size: Vector3) -> void:
-	model.box(p,size,GLASS)
+	var tile := model.tile
+	model.tile = Model.GLASS
+	model.box(p,size,Vehicles.WINDOW)
+	model.tile = Model.PAINT
 	# Body-coloured posts leave the rear glass readable from the chase view.
 	for side: int in [-1,1]:
 		for end: int in [-1,1]:
 			var corner := Vector3(size.x*side*0.48,0,size.z*end*0.48)
 			model.box(p+corner,Vector3(0.13,size.y+0.04,0.15),IRON)
-	model.box(p+Vector3.UP*size.y*0.51,Vector3(size.x+0.2,0.1,size.z+0.2),CREAM)
-
-static func truck(model: Model, p: Vector3, style: int, color: Color) -> void:
-	var half := [2.4,5.3,3.8][style] as float
-	model.box(p+Vector3.UP*0.61,Vector3(2.4,0.48,2*half),IRON)
-	model.box(p+Vector3.UP*1.01,Vector3(2.51,0.62,2*half),color)
-	for side: int in [-1,1]:
-		wheel(model,p+Vector3(1.13*side,0.54,half-1.16),0.54)
-		wheel(model,p+Vector3(1.13*side,0.54,-half+1.16),0.54)
-		model.box(p+Vector3(0.81*side,1.12,half),Vector3(0.5,0.31,0.09),Model.glow(BULB))
-		model.box(p+Vector3(0.91*side,0.9,-half),Vector3(0.4,0.29,0.1),Model.glow(RED))
-	if style==0:
-		glass(model,p+Vector3(0,1.73,-0.26),Vector3(2.18,0.81,2.66))
-		return
-	var back := 2*half-2.45
-	glass(model,p+Vector3(0,2.09,half-1.28),Vector3(2.41,1.55,2.23))
-	model.box(p+Vector3(0,2.55,-1.23),Vector3(2.56,2.55,back),CREAM)
-	model.box(p+Vector3(0,1.79,-1.23),Vector3(2.59,0.4,back),color)
-	for side: int in [-1,1]:
-		if style==1:
-			wheel(model,p+Vector3(1.13*side,0.54,-half+2.35),0.54)
-			model.label(p+Vector3(side*1.31,2.82,-1.23),"BLITZ EXPRESS",6.4,0.95,RED,Basis(Vector3.UP,side*PI/2))
-		else:
-			model.box(p+Vector3(1.28*side,2.81,-1.23),Vector3(0.08,0.85,3.03),GLASS)
-			model.box(p+Vector3(0.64*side,4.14,-1.43),Vector3(1.12,0.7,3.09),BLUE if side<0 else RED)
+	model.box(p+Vector3.UP*size.y*0.51,Vector3(size.x+0.2,0.1,size.z+0.2),Vehicles.ENAMEL)
+	model.tile = tile

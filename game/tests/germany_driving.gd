@@ -16,7 +16,7 @@ func run() -> void:
 	drive.set_process(false)
 	for mirror in [false,true]:
 		if not drive.choose(Drive.Level.GERMANY,mirror):
-			check(false,"Bratwurst Blitz im konvertierten Projekt nicht geladen")
+			check(false,"Autobahnland im konvertierten Projekt nicht geladen")
 			break
 		await physics_frame
 		await physics_frame
@@ -48,9 +48,9 @@ func run() -> void:
 				await lap()
 				continue
 			if model==5:
-				for k in range(1,6):
+				for k in range(1,layout.lengths.size()):
 					var road := drive.free_line.roads[k]
-					# The dungeon forks halfway around the tight castle bend.
+					# The castle service road forks halfway around the tight castle bend.
 					var target := 23.0 if k==4 else 28.0
 					var longer := await passage(road,0,target)
 					var shorter := await passage(road,road.bit,target)
@@ -64,7 +64,7 @@ func run() -> void:
 		drive.preferences = settings
 	drive.queue_free()
 	await process_frame
-	print("Bratwurst Blitz | Fehler ",failures)
+	print("Autobahnland | Fehler ",failures)
 	quit(1 if failures else 0)
 
 func routes() -> void:
@@ -73,7 +73,7 @@ func routes() -> void:
 	var grid := level.surface_grid
 	var mirror := level.reflected
 	var axis := Vector3(-1,1,1) if mirror else Vector3.ONE
-	check(absf(line.length-Course.DISTANCE)<10 and line.roads.size()==6,"Länge und Nebenrouten")
+	check(absf(line.length-Course.DISTANCE)<10 and line.roads.size()==7,"Länge und Nebenrouten")
 	check(level.lips.size()==7 and line.main.ramps.size()==7,"Sieben Sprungkorridore")
 	sawmill()
 	var bounds := drive.fleet.footprint(5)
@@ -227,7 +227,7 @@ func passage(road: Field.Line.Road, mask: int, target: float) -> float:
 	var before := car.systems.explosions
 	var side := false
 	var elapsed := 0.0
-	for tick in 2400:
+	for tick in 3600:
 		var v := car.classic_speed()
 		var steer := line.run_out_steer(car.transform,d,mask,v,car.angular_velocity.y)
 		pedals(clampf((target-v)*0.45,0,1),clampf((v-target)*0.22,0,1),steer if drive.jump<0 else 0.0)

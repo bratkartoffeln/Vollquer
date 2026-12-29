@@ -28,6 +28,12 @@ func run() -> void:
 	for d in range(Highway.FIRST+course.STEP,Highway.LAST+1,course.STEP):
 		main.append(course.frame(d))
 	_cross_section(Highway.sample(main),false)
+	# Follow both lanes of the service area, including both merges.
+	var branch := Highway.Course.SERVICES
+	for d in range(floori(course.lengths[branch])):
+		var pose := course.frame(d,branch)
+		for side: int in [-1,1]:
+			_wheels(pose,side*course.width(d,branch)*.25)
 	for rig in ["Motorists","Haulage"]:
 		var cars := actor.get_node("Diorama/"+rig)
 		var route: Array = cars.get_meta("poses")
@@ -99,7 +105,7 @@ func _test_mesh(mesh: MeshInstance3D) -> void:
 		var c := vertices[ids[i+2]]
 		var lo := a.min(b).min(c)
 		var hi := a.max(b).max(c)
-		if lo.z>90 or hi.z< -54:
+		if lo.z>Highway.ACCESS_END+6 or hi.z< -54:
 			continue
 		for z in range(floori(lo.z*.25),floori(hi.z*.25)+1):
 			for x in range(floori(lo.x*.25),floori(hi.x*.25)+1):

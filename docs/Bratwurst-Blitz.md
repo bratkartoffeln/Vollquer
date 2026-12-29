@@ -1,6 +1,6 @@
 # Codex-Auftrag – Vollquer Classic – Deutschland – Bratwurst Blitz
 
-> Dieser Entwurf beschreibt den ursprünglichen Auftrag. Ab [0.0.291](../reports/0.0.291/README.md) fährt man im Südharz durch die Altstadt, über die Salzbrücke und hinauf zum Schlossberg. Die jetzige Runde misst 5.545 m. Die [aktuelle Hindernisliste](Bratwurst-Blitz-Hindernisse.md) behält die bisherigen Nummern bei.
+> Dieser Entwurf beschreibt den ursprünglichen Auftrag. Ab [0.0.291](../reports/0.0.291/README.md) fährt man im Südharz durch die Altstadt, über die Salzbrücke und hinauf zum Schlossberg. Seit [0.0.292](../reports/0.0.292/README.md) heißt die Strecke **Autobahnland**. Die Runde misst 5.545 m und hat sechs Abkürzungen. Die [aktuelle Hindernisliste](Bratwurst-Blitz-Hindernisse.md) behält die bisherigen Nummern bei.
 
 ## 1. Aufgabenstellung
 

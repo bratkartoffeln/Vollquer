@@ -20,7 +20,7 @@ const START_SECONDS := 200.0/36
 @export var return_curve := PackedByteArray()
 @export var rival_engine := PackedFloat32Array()
 @export var drivers := PackedFloat32Array()
-const TRACK_NAMES := ["Moosejaw Falls","Gold Rush","Snake Island","Lost Ruins","Yodel Peaks","Cape Thor","Tokyo Bullet","Bratwurst Blitz"]
+const TRACK_NAMES := ["Moosejaw Falls","Gold Rush","Snake Island","Lost Ruins","Yodel Peaks","Cape Thor","Tokyo Bullet","Autobahnland"]
 @export var track_names := PackedStringArray(TRACK_NAMES)
 @export var car_scenes: Array[PackedScene] = []
 @export_storage var bus_reference: PackedFloat32Array

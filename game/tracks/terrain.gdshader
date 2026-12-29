@@ -672,16 +672,7 @@ void fragment() {
 	if (!overview) {
 		// Cut a sight line through roofs and upper road decks.
 		vec3 rel = world - driver;
-#ifdef GERMANY
-		// Traffic uses 3.25 so the roof cutaway never clips a truck beside us.
-		if (blitz && UV2.x<3.2 && rel.y>1.3 && dot(rel,rel)<1350.0) {
-			vec3 eye = CAMERA_POSITION_WORLD-driver;
-			float t = clamp(dot(rel,eye)/dot(eye,eye),0.0,1.0);
-			vec3 radial = rel-eye*t;
-			if (dot(radial,radial)<36.0) { discard; }
-		}
-#endif
-		if (!vehicle && cutaway && covers_driver(rel, CAMERA_POSITION_WORLD - driver)) {
+		if (!vehicle && !germany && cutaway && covers_driver(rel, CAMERA_POSITION_WORLD - driver)) {
 			discard;
 		}
 		// Moving meshes have a scaled up axis. Project onto static scenery only.

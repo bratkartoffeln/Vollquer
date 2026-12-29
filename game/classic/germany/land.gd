@@ -26,7 +26,7 @@ func _init(scene,layout) -> void:
 	level = scene
 	course = layout
 	noise.frequency = 0.016/SCALE
-	noise.fractal_octaves = 4
+	noise.fractal_octaves = 3
 	noise.seed = 1985
 	for data: PackedFloat32Array in [terrain,near,distance,region,banks,rims]:
 		data.resize(W*H)
@@ -57,9 +57,6 @@ func _init(scene,layout) -> void:
 					if not branch and (step<561 or step>=6784):
 						var median := xz-Vector2(pose.basis.x.x,pose.basis.x.z)*(radius+Highway.MEDIAN)
 						r = minf(r,point.distance_to(median)-Highway.HALF)
-						if step>=Highway.EXIT and step<Highway.EXIT_END+12:
-							var verge := xz+Vector2(pose.basis.x.x,pose.basis.x.z)*Highway.exit_offset(step)
-							r = minf(r,point.distance_to(verge)-5.0)
 					if r<distance[k]:
 						distance[k] = r
 						region[k] = step if branch==0 else -branch
@@ -76,15 +73,33 @@ func _init(scene,layout) -> void:
 			var n := noise.get_noise_2d(p.x,p.y)
 			var plan := p/SCALE
 			var crag := _hill(plan,Vector2(686,-937),Vector2(390,375))
-			var hills := 7+crag*167+12*n+21*_hill(plan,Vector2(936,-693),Vector2(280,226))
+			var hills := 7+crag*167+7*n+21*_hill(plan,Vector2(936,-693),Vector2(280,226))
+			# Broad, overlapping ridges lead up from the arable lowlands.
+			# The highway sits in a shallow cutting between two spurs.
+			hills += 38*_hill(plan,Vector2(-424,-231),Vector2(294,248))
+			hills += 27*_hill(plan,Vector2(-355,265),Vector2(419,205))
+			hills += 36*_hill(plan,Vector2(1148,-234),Vector2(238,326))
+			hills += 46*_hill(plan,Vector2(364,-1024),Vector2(285,177))
+			hills += 28*_hill(plan,Vector2(958,-788),Vector2(274,173))
 			var outer := maxf(absf(plan.x-200)/940,absf(plan.y+476)/635)
 			hills += 52*_hill(plan,Vector2(658,-1160),Vector2(340,222))
 			hills += 31*_hill(plan,Vector2(-302,-171),Vector2(360,171))
-			var peaks := noise.get_noise_2d(p.x*.48+15,p.y*.48)
-			hills += smoothstep(0.95,1.35,outer)*(161+82*peaks)
-			var y := lerpf(terrain[k]-0.36,hills,smoothstep(8,99*SCALE,distance[k]))
+			var peaks := noise.get_noise_2d(p.x*.29+15,p.y*.29)
+			hills += smoothstep(0.95,1.35,outer)*(125+45*peaks)
+			# Cut road beds into the hills. Leave a gentle shoulder around
+			# towns and yards, but let rock and pasture meet the open road.
+			var d := region[k]
+			var ridge := smoothstep(2880,3050,d)*(1-smoothstep(3980,4100,d))
+			var valley := smoothstep(4632,4700,d)*(1-smoothstep(4856,4916,d))
+			var fields := smoothstep(2200,2330,d)*(1-smoothstep(2860,2920,d))
+			fields += smoothstep(6032,6120,d)*(1-smoothstep(6580,6700,d))
+			var rate := lerpf(76,45,ridge+valley+fields*.47)
+			var shoulder := terrain[k]-.36
+			var y := lerpf(shoulder,hills,smoothstep(5,rate,distance[k]))
+			var bank := smoothstep(3,19,distance[k])*(1-smoothstep(20,54,distance[k]))
+			y += bank*((ridge+valley)*(2+6*n)+fields*(1+4*n))
 			# The service area shares the elevation of the hard shoulder.
-			var pad := (p-Vector2(-216,34)).abs()-Vector2(49,23)
+			var pad := (p-Vector2(316,108)).abs()-Vector2(96,61)
 			y = lerpf(-.37,y,smoothstep(0,14,maxf(pad.x,pad.y)))
 			var rim := shore(p)
 			# Cut the old town and the promenade into a level terrace above the lake.
@@ -186,7 +201,7 @@ func _paving(k: int) -> float:
 	if d==-1 or d==-2:
 		return 1.0-smoothstep(4,12,distance[k])
 	var plaza := smoothstep(849,894,d)*(1.0-smoothstep(2110,2160,d))
-	# Broaden the apron around the town hall, waterfront and covered bridge.
+	# Broaden the apron around the town hall, waterfront and timber bridge.
 	var width := 10.0+6.0*smoothstep(1100,1150,d)*(1.0-smoothstep(1270,1330,d))
 	width += 3.0*smoothstep(1410,1460,d)*(1.0-smoothstep(1760,1830,d))
 	width += 2.0*smoothstep(1910,1960,d)*(1.0-smoothstep(2070,2120,d))
@@ -210,28 +225,42 @@ func build(parent: Node3D) -> void:
 			var meter := region[k]
 			var p := ORIGIN+Vector2(x,z)*STEP
 			var band := shore(p)
-			if slope>4 or terrain[k]>187:
-				tag = M.ROCK
-				col = Color("7d7973").lerp(Color("a39c90"),smoothstep(5,16,slope)) if terrain[k]<204 else Color("aaa7a0")
-			elif meter>=2950 and meter<4100:
-				col = Color("526e3d")
+			var tint := noise.get_noise_2d(p.x,p.y)
+			var forest := smoothstep(2710,3160,meter)*(1-smoothstep(3990,4150,meter))
+			forest += smoothstep(4610,4740,meter)*(1-smoothstep(4900,5110,meter))
+			col = col.lerp(Color("576f44"),forest)
+			if slope>3 or terrain[k]>179:
+				var bare := maxf(smoothstep(3,8,slope),smoothstep(179,210,terrain[k]))
+				if bare>.35:
+					tag = M.ROCK
+				col = col.lerp(Color("928d83"),bare)
 			elif band<1.06:
-				col = Color("c9b276")
+				col = Color("baa87b")
 				tag = M.GRAVEL
-			elif (meter>=2250 and meter<2950 or meter>=6100 and meter<=6620) and distance[k]>12:
-				tag = M.FIELD
-				col = [Color("c7a364"),Color("8da050"),Color("b3ad68"),Color("936c49")][(x/18+z/14)%4]
-			elif ((meter>=4100 and meter<=4640) or
-					(meter>=5150 and meter<5940)) and distance[k]<28:
-				tag = M.SETTS if meter<4700 else M.GRAVEL
-				col = Color("c5ab86") if meter<4700 else Color("a69170")
+			elif (meter>=2160 and meter<3040 or meter>=6040 and meter<=6690) and distance[k]>9:
+				# Fields follow a rotated valley axis. Keep the verge grassy
+				# and soften the headlands near the forest and farmsteads.
+				var parcel := Vector2(p.x,p.y).rotated(.36)
+				var field := floori(parcel.x/68)+floori(parcel.y/91)*3
+				var crop: Color = [Color("b8a064"),Color("8b9956"),Color("aaa362"),Color("977650")][posmod(field,4)]
+				var amount := smoothstep(9,24,distance[k]+tint*4)
+				amount *= smoothstep(2160,2280,meter)*(1-smoothstep(2860,3040,meter)) if meter<4000 else smoothstep(6040,6136,meter)*(1-smoothstep(6560,6690,meter))
+				col = col.lerp(crop,amount)
+				if amount>.45:
+					tag = M.FIELD
+			elif (meter>=4096 and meter<=4680 or meter>=5100 and meter<6010) and distance[k]<32:
+				var castle := meter<4700
+				var weight := smoothstep(4096,4164,meter)*(1-smoothstep(4572,4680,meter)) if castle else smoothstep(5100,5250,meter)*(1-smoothstep(5880,6010,meter))
+				weight *= 1-smoothstep(15,32,distance[k])
+				col = col.lerp(Color("b9a98c") if castle else Color("a6977e"),weight)
+				if weight>.44:
+					tag = M.SETTS if castle else M.GRAVEL
 			if tag==M.PASTURE and (meter>=830 and meter<=2200 or meter==-1 or meter==-2):
 				var amount := _paving(k)
 				if amount>.35:
 					tag = M.SETTS
 				col = col.lerp(Color("bcaf98"),amount)
-			var tint := noise.get_noise_2d(p.x,p.y)
-			soil[k] = col.lightened(maxf(0,tint*.23)).darkened(maxf(0,-tint*.24))
+			soil[k] = col.lightened(maxf(0,tint*.14)).darkened(maxf(0,-tint*.16))
 			materials[k] = tag
 	for iz in range(0,H-1,36):
 		for ix in range(0,W-1,36):

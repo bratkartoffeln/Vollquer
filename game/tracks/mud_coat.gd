@@ -79,7 +79,7 @@ func layer_for(shell: MeshInstance3D) -> Layer:
 # Preserve the full SRF code. Canada's four small puddles use 26, while
 # the fifth shares code 6 with the river but sits on a separate side road.
 func _per_metre(code: int, slot: int) -> float:
-	# Bratwurst Blitz uses code 2 for cobbles and 6 for liquid manure.
+	# Autobahnland uses code 2 for cobbles and 6 for liquid manure.
 	# Wet planks at the waterfall and sawmill clean both treads.
 	if level.course_index==Level.GERMANY:
 		match code:

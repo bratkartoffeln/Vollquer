@@ -12,6 +12,7 @@ var directory: String
 var prefix: String
 var mirror := false
 var vehicle := -1
+var sample_time := -1.0
 
 func _initialize() -> void:
 	call_deferred("run")
@@ -33,6 +34,8 @@ func run() -> void:
 	if "banden" in args:
 		prefix += "_banden"
 	for arg in args:
+		if arg.begins_with("zeit="):
+			sample_time = float(arg.get_slice("=",1))
 		if arg.begins_with("wagen="):
 			vehicle = clampi(int(arg.get_slice("=",1)),0,10)
 			prefix += "_wagen%d"%vehicle
@@ -60,7 +63,7 @@ func run() -> void:
 	for d in sample:
 		await capture("%04d" % d,layout.frame(d))
 	if full or "abzweige" in args:
-		for branch in range(1,6):
+		for branch in range(1,layout.lengths.size()):
 			for part in [0.26,0.5,0.72]:
 				await capture("route_%d_%02d" % [branch,roundi(part*100)],layout.frame(layout.lengths[branch]*part,branch))
 	if full:
@@ -102,6 +105,9 @@ func capture(label: String, pose: Transform3D) -> void:
 	game.place_on_road(pose.origin,normal,heading,0)
 	game.camera.reset(heading)
 	game.camera.ground_y = pose.origin.y
+	if game.index==7 and sample_time>=0:
+		game.level.clock = sample_time
+		game._advance_course(0,false)
 	game.car.reset_physics_interpolation()
 	await shot(label)
 
@@ -129,9 +135,13 @@ func postcard() -> void:
 	var cam := Camera3D.new()
 	root.add_child(cam)
 	cam.far = 1400
-	cam.fov = 31.7
-	cam.position = Vector3(380,Course.SUMMIT+79,-558)
-	cam.look_at(Vector3(503,Course.SUMMIT+27,-717))
+	cam.fov = 22
+	cam.position = Vector3(57,15,28)
+	cam.look_at(Vector3(119,4,22))
+	var traffic := level.get_node("Attractions") as Drive.Attractions
+	traffic.setup_model()
+	traffic.enabled = true
+	traffic.move(6.6,0)
 	for i in 4:
 		await process_frame
 	await RenderingServer.frame_post_draw

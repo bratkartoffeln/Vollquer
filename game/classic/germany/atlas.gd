@@ -26,69 +26,69 @@ static func texture() -> ImageTexture:
 			for x in S:
 				var fine := random.randf_range(-1,1)
 				var wave := noise.get_noise_2d(x,y+tile*S)
-				var v := 0.88+0.07*fine+0.08*wave
+				var v := 0.88+0.018*fine+0.024*wave
 				var tint := Color.WHITE
 				var brick := (x+y/8%2*8)%16
 				match tile:
 					M.ASPHALT:
-						v = 0.84+0.135*fine+0.125*wave+0.048*noise.get_noise_2d(x*4,y*4)
+						v = 0.84+0.059*fine+0.046*wave
 					M.SETTS,M.STONE:
 						var w := 2 if tile==M.SETTS else 1
 						var row := y*w/8
 						var col := (x*w+(row%2)*8)%16
 						var grain := noise.get_noise_2d(x*w-col+row%2*8,row*11)
-						v = 0.78+0.18*grain+0.135*fine+0.11*wave
+						v = 0.8+0.105*grain+0.04*fine+0.044*wave
 						if col==0 or (w*y)%8==0:
-							v *= 0.72+0.08*wave
+							v *= 0.84+0.04*wave
 						elif col==1 or (w*y)%8==1:
-							v += 0.11
+							v += 0.048
 					M.BOARDS,M.BARK:
-						v = 0.80+0.11*fine+0.21*noise.get_noise_2d(x*0.3,y*3)+0.06*sin(y*3.1+wave)
+						v = 0.8+0.035*fine+0.093*noise.get_noise_2d(x*0.3,y*3)
 						if y%8==0:
-							v *= 0.53
+							v *= 0.73
 						elif y%8==1:
-							v += 0.12
+							v += 0.057
 						elif x%31==1 and y%8==4:
 							v *= 0.48
 					M.ROOF:
 						var r := brick%8
-						v = 0.68+0.24*sin(0.7*r)+0.09*fine+0.13*wave
+						v = 0.735+0.112*sin(0.7*r)+0.03*fine+0.073*wave
 						if y%8==0:
-							v *= 0.55
+							v *= 0.75
 						elif y%8==1:
-							v += 0.22
+							v += 0.086
 					M.PLASTER:
 						var patina := noise.get_noise_2d(x*1.7,y*.63)
-						v = .88+.063*fine+.076*wave+.061*patina
+						v = .88+.02*fine+.04*wave+.03*patina
 						tint = Color(1,.99,.97-.04*patina)
 					M.ROCK:
 						# Broken bedding, light upper lip and mineral flecks.
 						var split := noise.get_noise_2d(x*.9,y*2.7+x*.56+wave*7)
 						var seam := absf(split+.28*wave)
-						v = .73+.17*fine+.19*wave+.21*split
+						v = .76+.045*fine+.1*wave+.12*split
 						if seam<.091:
-							v *= .64
+							v *= .82
 						elif seam<.16 and split>0:
-							v += .13
+							v += .07
 						tint = Color(.94-.08*split,.96,1+.07*wave)
 					M.PASTURE,M.FOLIAGE,M.STRAW:
-						v = 0.77+0.16*fine+0.22*wave+0.15*noise.get_noise_2d(x*2,y*4)
-						tint = Color(1.0,0.98-wave*0.05,0.94-fine*0.09)
+						v = 0.8+0.071*fine+0.121*wave
+						tint = Color(1.0,0.98-wave*0.05,0.96-fine*0.028)
 						if tile==M.STRAW:
 							v += 0.09*sin(2*y+wave)
 					M.GRAVEL:
-						v = 0.77+0.27*fine+0.28*wave
+						v = 0.78+0.107*fine+0.115*wave
 					M.WATER,M.FOAM:
-						v = .78+.15*wave+.06*fine+.24*pow(absf(sin(y*.98+x*.19+wave*4)),14)
+						v = .78+.07*wave+.021*fine+.12*pow(absf(sin(y*.98+x*.19+wave*4)),14)
 						tint = Color(0.9+wave*0.15,0.97,1)
 					M.FIELD:
-						v = 0.72+0.17*fine+0.18*wave+0.14*sin(x*PI/4+0.3*wave)
+						v = 0.755+0.048*fine+0.076*wave+0.067*sin(x*PI/4+0.3*wave)
 					M.STEEL:
-						v = 0.78+0.04*fine+0.14*cos(x*PI/4)
+						v = 0.8+0.015*fine+0.06*cos(x*PI/4)
 					M.GLASS,M.WINDOW:
-						v = 0.92-0.18*sin((x+y)*PI/16)+0.03*fine
+						v = 0.915-0.07*sin((x+y)*PI/16)+0.03*fine
 					M.FABRIC:
-						v = 0.85+0.06*fine+0.12*sin(PI*x/8)
+						v = 0.85+0.03*fine+0.05*sin(PI*x/8)
 				var shade := clampf(snappedf(v,1.0/32),0.18,1)
 				image.set_pixel(tile%COLS*S+x,tile/COLS*S+y,Color(tint.r*shade,tint.g*shade,tint.b*shade))
 	assert(M.signs.size()<=128)

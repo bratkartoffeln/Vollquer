@@ -11,6 +11,7 @@ var ash_coat: AshCoat
 const Preferences = preload("../classic/preferences.gd")
 var preferences: Preferences
 const TRACK_BACKGROUND := Color("243f50")
+var horizon := TRACK_BACKGROUND
 const GAP_BACKGROUND := Color("ff1493")
 var track_environment: Environment
 var previous_msaa := Viewport.MSAA_DISABLED
@@ -348,10 +349,16 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 		hd.request_course(Level.FILES[i])
 	if not fx and DisplayServer.get_name()!="headless":
 		_setup_race_audio()
+	var night := night_course(i)
+	horizon = TRACK_BACKGROUND
+	if i==Level.GERMANY:
+		horizon = Color("172438") if night else Color("add1df")
+	if track_environment:
+		track_environment.background_color = horizon
 	if rear_lights:
 		fleet.bind_lighting(level.paint)
 		level.paint.set_shader_parameter("canada",i==0)
-		rear_lights.night = night_course(i)
+		rear_lights.night = night
 		level.paint.set_shader_parameter("tokyo",Level.FILES[i]=="japan")
 		level.paint.set_shader_parameter("night",rear_lights.night)
 		if Level.FILES[i]=="brazil":
@@ -1979,7 +1986,7 @@ func _process(dt: float) -> void:
 	var debug: bool = OS.is_debug_build() and preferences!=null and preferences.values.debug_rails==1 and race.state!=Competition.MENU
 	if OS.is_debug_build() and track_environment:
 		# Only uncovered pixels change, even on mirrored tracks and during jumps.
-		var backdrop := GAP_BACKGROUND if debug else TRACK_BACKGROUND
+		var backdrop := GAP_BACKGROUND if debug else horizon
 		if track_environment.background_color!=backdrop:
 			track_environment.background_color = backdrop
 	if start_glow:

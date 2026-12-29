@@ -1,6 +1,6 @@
-# Bratwurst Blitz – Aktionen für die Fahrzeuge
+# Autobahnland – Aktionen für die Fahrzeuge
 
-Stand 0.0.291. Die Einträge gelten für Spieler und Computergegner. Die Nummern bleiben für die weitere Abstimmung gleich. Die früheren Fahrgeschäfte und Ritter entfallen. Die freigewordenen Nummern 05, 06, 22, 35–41 und 44 bleiben unbesetzt.
+Stand 0.0.292. Die Einträge gelten für Spieler und Computergegner. Die Nummern bleiben für die weitere Abstimmung gleich. Die früheren Fahrgeschäfte und Ritter entfallen. Die freigewordenen Nummern 05, 06, 22, 35–41 und 44 bleiben unbesetzt.
 
 ## Hindernisse und Fahrbahneffekte
 
@@ -8,7 +8,7 @@ Ein kurzer Treffer nimmt dem Fahrzeug einmalig 22 % seines horizontalen Tempos. 
 
 Die Prozentwerte auf Belägen beziehen sich auf die Reifenhaftung auf Asphalt. Lose Hindernisse stehen nach fünf Sekunden wieder an ihrem Platz.
 
-| Nr. | Hindernis | Aktion in 0.0.291 |
+| Nr. | Hindernis | Aktion in 0.0.292 |
 |---|---|---|
 | 01 | Baustellenbaken (40) | Kurz verlangsamen |
 | 02 | Mülltonnen (3) | Kurz verlangsamen |
@@ -16,10 +16,10 @@ Die Prozentwerte auf Belägen beziehen sich auf die Reifenhaftung auf Asphalt. L
 | 04 | Bäckereitor | Kurz verlangsamen |
 | 07 | Fässer vom Lieferwagen | Kurz verlangsamen |
 | 08 | Transportkisten am Salzstadel (4) | Kurz verlangsamen |
-| 09 | Nasse Bohlen in der Durchfahrt | 50 % Haftung, kurz verlangsamen, einmal je Durchfahrt |
+| 09 | Nasse Bohlen auf der Salzbrücke | 50 % Haftung, kurz verlangsamen, einmal je Durchfahrt |
 | 10 | Gülletraktor mit Anhänger | Über den Fahrbahnrand schieben, dann Explosion und Rücksetzung |
 | 11 | Güllespur | Zeitweise 40 % Haftung auf der betroffenen Straßenseite, kurz verlangsamen |
-| 12 | Kühe (4) | Kurz verlangsamen |
+| 12 | Kühe an der Viehtrift (4) | Kurz verlangsamen |
 | 13 | Zinken des Heuwenders | Über den Fahrbahnrand schieben, dann Explosion und Rücksetzung |
 | 14 | Rollender Heuballen | 81 % Tempo, Seitenstoß und Drehung |
 | 15 | Weidezaun am Kuhstall | 97 % Tempo, Zaun zerbricht |
@@ -28,7 +28,7 @@ Die Prozentwerte auf Belägen beziehen sich auf die Reifenhaftung auf Asphalt. L
 | 17 | Holzlader mit Stammstapel | Um 180° drehen |
 | 18 | Zugbrücke | Winkel bis 10°, die Brücke verändert den Absprung |
 | 19 | Fallgitter | Über den Fahrbahnrand schieben, dann Explosion und Rücksetzung |
-| 20 | Kerkertor | 97 % Tempo, Tor zerbricht |
+| 20 | Burgtor am Nebenweg | 97 % Tempo, Tor zerbricht |
 | 21 | Steinschlag an der Talabfahrt | Nur der erste Treffer von oben drückt den Wagen platt. Nach dem Aufprall rollt der Stein ohne weitere Wirkung aus. |
 | 23 | Holzrutsche | 76 % Lenkwirkung, zusätzlicher Schub bergab bis 162 km/h |
 | 24 | Last am Holzgreifer | Über den Fahrbahnrand schieben, dann Explosion und Rücksetzung |
@@ -37,8 +37,8 @@ Die Prozentwerte auf Belägen beziehen sich auf die Reifenhaftung auf Asphalt. L
 | 27 | Roboterarme | Um 180° drehen |
 | 28 | Lackierkabine | Vorübergehend weinrot, dunkelgrün, kupferfarben, blau oder silbern lackieren. |
 | 29 | Waschanlage | Kurz verlangsamen und Lack sowie Schmutz abwaschen |
-| 49 | Kombis auf der Mittelspur (3) | Bei Auffahrunfällen auf das Tempo des Vordermanns abbremsen, bei Streifkontakt seitlich abdrängen |
-| 50 | Lkw rechts (4) | Wie bei 49. Die KI prüft beim Überholen auch den Platz neben den Lkw. |
+| 49 | Kombis auf der Mittelspur und der Raststättenzufahrt (3) | Bei Auffahrunfällen auf das Tempo des Vordermanns abbremsen, bei Streifkontakt seitlich abdrängen |
+| 50 | Lkw rechts und auf der Raststättenzufahrt (4) | Wie bei 49. Die KI prüft beim Überholen auch den Platz neben den Lkw. |
 
 ## Weitere mögliche Auslöser
 
@@ -53,7 +53,7 @@ Diese Objekte haben bisher keinen eigenen Stoß oder Einfluss auf die Fahrleistu
 | 34 | Rathausuhr | |
 | 42 | Hühner | |
 | 43 | Kuhbürsten | |
-| 45 | Dampflok mit Waggons und Pfeife | |
+| 45 | ICE mit Oberleitung und Vorbeifahrgeräusch | |
 | 46 | Wasserrad | |
 | 47 | Karosserien am Fließband und Schweißfunken | |
 | 48 | Wechselnde TÜV-Meldungen | |

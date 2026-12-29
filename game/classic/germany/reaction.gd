@@ -1,5 +1,5 @@
 extends RefCounted
-## Bratwurst Blitz. Keep the same timing and road-edge test for local
+## Autobahnland. Keep the same timing and road-edge test for local
 ## players and rivals. The host already replicates their resulting poses.
 enum { NONE, PUSH, FLAT, TURN, SLOW }
 const SLOW_FACTOR := .78

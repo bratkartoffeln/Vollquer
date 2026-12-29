@@ -1,28 +1,12 @@
 extends "workshop.gd"
 ## Farm machinery, timber handling, the drawbridge and rockfall.
+const Cattle = preload("cattle.gd")
 
 func build() -> void:
 	_farm()
 	_loader()
 	_bridge()
 	_rockfall()
-
-static func cow_body(cow: Model, hide_colour: Color) -> void:
-	cow.box(Vector3(0,1.37,0),Vector3(2.84,1.46,1.24),CREAM)
-	cow.cylinder(Vector3(-0.61,1.63,0),0.66,1.29,hide_colour,7,-1,FACE)
-	cow.cylinder(Vector3(0.63,1.31,0),0.38,1.29,hide_colour,6,-1,FACE)
-	cow.box(Vector3(1.44,1.94,0),Vector3(1.07,1.14,1.24),hide_colour)
-	cow.box(Vector3(2,1.66,0),Vector3(0.46,0.6,1.3),Color("ef978e"))
-	cow.bar(Vector3(-1.32,1.85,0),Vector3(-1.7,0.92,0),0.077,hide_colour)
-	cow.cylinder(Vector3(1.28,1.12,0),0.29,0.42,GOLD,8,0.17)
-	for hand: int in [-1,1]:
-		cow.cylinder(Vector3(1.24,2.62,hand*0.54),0.21,0.74,CREAM,6,0)
-		cow.box(Vector3(1.61,2.17,hand*0.6),Vector3(0.51,0.56,0.34),Color.WHITE)
-		cow.box(Vector3(1.68,2.17,hand*0.76),Vector3(0.17,0.23,0.1),INK)
-		cow.box(Vector3(2.24,1.67,hand*0.37),Vector3(0.06,0.15,0.16),INK)
-		for end: int in [-1,1]:
-			cow.cylinder(Vector3(end,0.39,hand*0.44),0.16,0.8,CREAM,6)
-			cow.cylinder(Vector3(end,0.11,hand*0.44),0.19,0.22,INK,6)
 
 func _farm() -> void:
 	preload("hens.gd").build(station("Birds",2462,3))
@@ -53,20 +37,10 @@ func _farm() -> void:
 	for i in 12:
 		pool.cylinder(Vector3(cos(i*2.7)*1.95,0.02,sin(i*2.7)*3.2),0.28+i%3*0.12,0.035,Color("75662c"),6)
 	pool.node(rig,"Slurry")
-	var herd := station("Herd",2490,12,1.5)
+	var herd := station("Herd",2490,Cattle.PERIOD,1.5)
 	lamp(herd,Vector3(course.width(2490)*0.5+0.7,2,5))
 	for i in 4:
-		var cow := Model.new()
-		var hide_colour := INK if i%2 else WOOD
-		cow_body(cow,hide_colour)
-		var body := cow.node(herd,"Cow%d"%i)
-		var startle := Model.new()
-		for side: int in [-1,1]:
-			startle.cylinder(Vector3(1.69,2.24,side*0.78),0.42,0.22,Color.WHITE,10,-1,FACE)
-			startle.cylinder(Vector3(1.79,2.28,side*0.91),0.18,0.09,INK,8,-1,FACE)
-			startle.cylinder(Vector3(1.55,3.54,side*0.46),0.11,0.72,GOLD,6,0.18)
-			startle.cylinder(Vector3(1.55,2.96,side*0.46),0.13,0.23,GOLD,6)
-		startle.node(body,"Startled").hide()
+		Cattle.build(herd,i)
 	var reaper := station("Tedder",2690,4)
 	# Keep both wheels outside the guardrail while the tines sweep the lane.
 	var x: float = course.width(2690)*0.5+2.7
