@@ -120,13 +120,16 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 			m.box(p,Vector3(3.2,0.015,0.15),WHITE,a.basis)
 			m.box(p+a.basis.x*side*1.52+a.basis.z*.75,Vector3(0.15,0.015,1.5),WHITE,a.basis)
 	for side: int in [-1,1]:
-		var x := la if side<0 else ra
-		var z := lb if side<0 else rb
+		var span: PackedVector3Array = course.rail_span(i,side,branch)
+		if span.is_empty():
+			continue
+		var x := span[0]
+		var z := span[1]
+		if branch:
+			x = course.merge_corner(x+Vector3.UP*y,d,branch)
+			z = course.merge_corner(z+Vector3.UP*y,end,branch)
 		var first := a.basis.x*side
 		var last := b.basis.x*side
-		var open: bool = not course.rail(d,side,branch)
-		if open:
-			continue
 		var urban := kind=="cobbles" or covered
 		var curb := (i%2==0 and not urban and not motorway and (d>=540 and d<848 or d>=3580 and d<4100))
 		var edge := WHITE if not urban else Color("e1c08c")
@@ -145,8 +148,10 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		if not urban and not bridge:
 			height = 0.85
 		var lip := base if urban else 0.01*up
-		var p := x+first*walk
-		var q := z+last*walk
+		# Taper the kerb where the two roads meet, just like the
+		# collision strips. A full-width slab there crosses the other arm.
+		var p := x+first*minf(walk,course.rail_reach(span[0]))
+		var q := z+last*minf(walk,course.rail_reach(span[1]))
 		if shoulder:
 			m.panel(x+lip,p+lip,q+lip,z+lip,Color("ac9b68"),M.GRAVEL,Vector2(.36,1))
 		else:

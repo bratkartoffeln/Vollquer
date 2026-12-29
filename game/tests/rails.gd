@@ -102,7 +102,9 @@ func repairs(drive: Drive) -> void:
 	var rails := level.guardrails
 	var probe := Flight.new()
 	probe.configure(drive.fleet.meshes[25].get_aabb(),level)
-	check(rails.repairs.size()==2*[1,4,2,11,1,8,3,0][drive.index],"Ergänzte Randstücke "+str(drive.index))
+	# Both sides of the divider at both ends of each German shortcut
+	# require a footprint check, even when all tyres are on the road.
+	check(rails.repairs.size()==2*[1,4,2,11,1,8,3,20][drive.index],"Ergänzte Randstücke "+str(drive.index))
 	if OS.is_debug_build():
 		var active := rails._active_edges(level.surface_grid,level.reflected)
 		var points := active.size()+rails.repairs.size()

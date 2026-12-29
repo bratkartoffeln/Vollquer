@@ -67,10 +67,7 @@ const FORKS := [
 	[1144,1296,-1,31,31], [1632,1832,1,39,34], [2736,2984,-1,61,57],
 	[4240,4520,-1,44,55], [5200,5432,1,52,42]
 ]
-# Distances before the two inner guardrails (including their sensor
-# strips) are clear of the other lane. The dungeon merges very gently.
-# [main in, main out] in plan stations, [branch in, branch out] in metres.
-const OPENINGS := [[20,20,16,16],[20,28,16,23],[32,24,29,21],[20,48,16,41],[28,28,26,30]]
+const RAIL_DEPTH := 2.7
 # Classic has ten grip slots per elevation. The damp pasture shares
 # the wet boards' 68% grip, with distinct tread effects on the fork.
 const MATERIALS := {
@@ -82,6 +79,8 @@ var lengths := PackedFloat32Array([LENGTH])
 var _routes: Array[PackedVector3Array] = []
 var _stations: Array[PackedFloat32Array] = []
 var _normals: Array[PackedVector3Array] = []
+var _trimmed := {}
+var _reach := {}
 
 func _init() -> void:
 	var road := PackedVector3Array([Vector3.ZERO])
@@ -108,6 +107,8 @@ func _init() -> void:
 	_register(road,s)
 	for i in FORKS.size():
 		_shortcut(i+1)
+		_junction(i+1,false)
+		_junction(i+1,true)
 
 func _register(road: PackedVector3Array, samples: PackedFloat32Array) -> void:
 	var normals := PackedVector3Array()
@@ -249,18 +250,97 @@ func material(d: float, branch := 0) -> String:
 func gap(d: float, branch := 0) -> bool:
 	return branch==0 and d>=4940 and d<4968
 
+func _edge(i: int, side: int, branch: int) -> Vector3:
+	var d := _stations[branch][i]
+	var pose := frame(d,branch)
+	return pose.origin+pose.basis.x*(side*width(d,branch)*.5)
+
+# The visible kerb, the Jolt wall and the Classic contact strip must
+# all end on exactly the same point, even halfway through a segment.
+func rail_span(i: int, side: int, branch := 0) -> PackedVector3Array:
+	var key := Vector3i(i,side,branch)
+	if _trimmed.has(key):
+		return _trimmed[key]
+	if gap(_stations[branch][i],branch):
+		return PackedVector3Array()
+	return PackedVector3Array([_edge(i,side,branch),_edge(i+1,side,branch)])
+
 func rail(d: float, side: int, branch := 0) -> bool:
-	if branch:
-		if side==FORKS[branch-1][2]:
-			return d>=10 and d<lengths[branch]-12
-		var opening: Array = OPENINGS[branch-1]
-		return d>=opening[2] and d<lengths[branch]-opening[3]
-	for i in FORKS.size():
-		var fork: Array = FORKS[i]
-		var opening: Array = OPENINGS[i]
-		if side==fork[2] and ((d>=fork[0]-4 and d<fork[0]+opening[0]) or (d>=fork[1]-opening[1] and d<fork[1]+4)):
-			return false
-	return not gap(d)
+	var last := _stations[branch].size()-1
+	var i := clampi(floori(d*last/lengths[branch]),0,last-1)
+	return not rail_span(i,side,branch).is_empty()
+
+func rail_reach(point: Vector3) -> float:
+	return _reach.get(point,RAIL_DEPTH)
+
+static func _xz(p: Vector3) -> Vector2:
+	return Vector2(p.x,p.z)
+
+func _trim(i: int, side: int, branch: int, tip: Vector3, keep_start: bool) -> void:
+	var edge := rail_span(i,side,branch)
+	# Don't leave a sub-pixel sliver at the point. In particular the
+	# final dungeon wall used to be just 3 mm long after clipping.
+	if edge[0 if keep_start else 1].distance_to(tip)<.5:
+		_trimmed[Vector3i(i,side,branch)] = PackedVector3Array()
+		i += -1 if keep_start else 1
+		edge = rail_span(i,side,branch)
+	edge[1 if keep_start else 0] = tip
+	_trimmed[Vector3i(i,side,branch)] = edge
+
+# The inside of a split can be much narrower than a tyre sensor.
+# Taper both sensors to the nose of the island so they cover the gap
+# without registering a wall in the other lane.
+func _taper(points: PackedVector3Array, opposite: PackedVector3Array) -> void:
+	for p in points:
+		var depth := RAIL_DEPTH
+		for i in opposite.size()-1:
+			var q := Geometry2D.get_closest_point_to_segment(_xz(p),_xz(opposite[i]),_xz(opposite[i+1]))
+			depth = minf(depth,.8*_xz(p).distance_to(q))
+		if depth<RAIL_DEPTH:
+			_reach[p] = depth
+
+# Intersect each edge of the shortcut with the near edge of the main
+# road. Keep the outside contour and a closed island between both arms.
+func _junction(branch: int, exit: bool) -> void:
+	var fork: Array = FORKS[branch-1]
+	var side: int = fork[2]
+	var gate: int = fork[int(exit)]/STEP
+	var step := -1 if exit else 1
+	var count := _stations[branch].size()-1
+	var start := count if exit else 0
+	var openings := PackedInt32Array()
+	for wall: int in [side,-side]:
+		for back in ceili((fork[1]-fork[0])*.5/STEP):
+			var i := gate+back*step-int(exit)
+			var a := _edge(i,side,0)
+			var b := _edge(i+1,side,0)
+			for along in ceili(count*.5):
+				var j := start+along*step-int(exit)
+				var u := _edge(j,wall,branch)
+				var v := _edge(j+1,wall,branch)
+				var hit = Geometry2D.segment_intersects_segment(_xz(a),_xz(b),_xz(u),_xz(v))
+				if hit==null:
+					continue
+				var tip := a.lerp(b,_xz(a).distance_to(hit)/_xz(a).distance_to(_xz(b)))
+				_trim(i,side,0,tip,exit==(wall!=side))
+				_trim(j,wall,branch,tip,exit)
+				openings.append(i)
+				for k in range(j+1,count) if exit else range(j):
+					_trimmed[Vector3i(k,wall,branch)] = PackedVector3Array()
+				if wall!=side:
+					var main := PackedVector3Array([tip])
+					var arm := PackedVector3Array([tip])
+					for n in range(1,9):
+						main.append(_edge(i+n*step+int(exit),side,0))
+						arm.append(_edge(j+n*step+int(exit),wall,branch))
+					_taper(main,arm)
+					_taper(arm,main)
+				break
+			if openings.size()==(1 if wall==side else 2):
+				break
+	assert(openings.size()==2,"Missing junction edges at "+str(fork))
+	for i in range(mini(openings[0],openings[1])+1,maxi(openings[0],openings[1])):
+		_trimmed[Vector3i(i,side,0)] = PackedVector3Array()
 
 static func bridge_angle(clock: float) -> float:
 	var phase := fposmod(clock,10.0)
@@ -301,6 +381,7 @@ func build(level) -> void:
 	var sections := {}
 	var surfaces := {}
 	var bars := PackedVector3Array()
+	var splitters := PackedInt32Array()
 	var bridge := PackedInt32Array()
 	var slurry := PackedInt32Array()
 	for branch in lengths.size():
@@ -360,10 +441,11 @@ func build(level) -> void:
 				for i in range(first,scan.refined.strips.size(),Grid.STRIDE):
 					bridge.append(i)
 			for side: int in [-1,1]:
-				if not rail(s[j],side,branch):
+				var edge := rail_span(j,side,branch)
+				if edge.is_empty():
 					continue
-				var p := a.origin+x*side
-				var q := b.origin+z*side
+				var p := edge[0]
+				var q := edge[1]
 				# At the two open ends the car can overlap the edge with
 				# only one axle supported. Continue the rail by a half
 				# body so the Classic footprint still has two crossings.
@@ -372,11 +454,17 @@ func build(level) -> void:
 				if not branch and s[j+1]==RAMPS[-1]:
 					q -= b.basis.z*2.8
 				var rise := Vector3.UP*1.4
+				if deck:
+					rise.y += (4152-4136)*MAP_SCALE*Y*tan(bridge_angle(5))
+				# Signed one-based wall number. The sign selects the side
+				# facing away from the driving lane, even on a left fork.
+				if rail_reach(p)==0 or rail_reach(q)==0:
+					splitters.append(side*(1+bars.size()/6))
 				bars.append_array([p,q,p+rise,q,q+rise,p+rise])
 				# The full tyre footprint sees the rail before the shorter
 				# suspension probes do. Only the guardrail itself is solid.
-				var u := p+a.basis.x*side*2.7
-				var v := q+b.basis.x*side*2.7
+				var u := p+a.basis.x*side*rail_reach(p)
+				var v := q+b.basis.x*side*rail_reach(q)
 				_scan(scan,PackedVector3Array([p,q,v,p,v,u]),80,slot)
 	var empty := Grid.new()
 	empty.offsets.resize(Grid.CELLS+1)
@@ -393,14 +481,31 @@ func build(level) -> void:
 		level.sectors.append_array(sections[code])
 		for i in sections[code].size():
 			level.surfaces.append(code)
-	Circuit.collision(level,"Bande",bars,4)
+	var wall := Circuit.collision(level,"Bande",bars,4)
+	wall.set_meta("splitter_edges",splitters)
 	level.guardrails.configure(bars)
+	register_splitters(level.guardrails,bars,splitters,false)
+
+# A car can straddle the nose of a divider with a tyre on either arm.
+# Clip those walls against the full footprint even when none of the
+# four corner probes reports a barrier. The walls are already indexed.
+static func register_splitters(rails, bars: PackedVector3Array, splitters: PackedInt32Array, mirrored: bool) -> void:
+	for index in splitters:
+		var i := (absi(index)-1)*6
+		var p := bars[i]
+		var q := bars[i+1]
+		var side := signi(index)*(-1 if mirrored else 1)
+		rails.add(p,q,rails.outward.size(),true)
+		rails.repairs.append_array([p,q])
+		rails.outward.append((q-p).cross(Vector3.UP).normalized()*side)
 
 static func _scan(scan: Scanner, vertices: PackedVector3Array, code: int, slot: int) -> void:
 	for i in [0,3]:
 		var a := vertices[i]
 		var b := vertices[i+1]
 		var c := vertices[i+2]
+		if a==b or b==c or c==a:
+			continue
 		for half in Scanner._triangle(a,b,c,Scanner.UNIT,true):
 			half[5] = code
 			half[6] = roundi((a.y+b.y+c.y)/(3*Grid.Y))
@@ -451,10 +556,11 @@ func _navigation(level) -> Array[PackedFloat32Array]:
 		var offset: int = level.side_route.size()
 		for j in range(first-2,first+1):
 			level.gate_splits[j] = 1 if fork[2]<0 else 2
-		# The slide has an open approach, gentle steering and a single
-		# straight exit. A late route decision leaves time to line up.
-		if branch==5:
-			level.decisions.append_array([first-4,38,1,end+3,0,1])
+		# Decide before the divided gates enter the sight line. Leave
+		# the two narrowest approaches to the player.
+		var weight: int = [32,0,38,0,40][branch-1]
+		if weight:
+			level.decisions.append_array([first-9,weight,1,end+3,0,1])
 		level.forks.append_array([first,end,offset,count-1])
 		var gates := PackedFloat32Array([0])
 		for i in range(1,count+1):
@@ -464,19 +570,24 @@ func _navigation(level) -> Array[PackedFloat32Array]:
 			level.side_route.append(frame(gates[j],branch).origin)
 			_gate(level,branch,gates[j],gates[j+1],next)
 		result.append(gates)
-	level.lookahead = PackedInt32Array([1,2,3,4,6,8])
-	for i in 11:
-		level.preferences.append(0.75)
-		level.driving_profiles.append_array([0.9,0.8,0.4,0.6,0.75,0.5,5,0.6,0.6])
+	level.lookahead = PackedInt32Array([1,2,3,5,7,10])
+	# Model-specific willingness to take a shortcut and use the turbo.
+	for risk: float in [0.62,0.89,0.52,0.84,0.66,0.38,0.54,0.72,0.48,0.8,0.95]:
+		level.preferences.append(risk)
+		level.driving_profiles.append_array([0.9,0.8,0.4,0.6,risk,0.5,5,0.6,0.6])
 	return result
 
+# Only lift off before a tight turn or a landing with a short exit.
+# Other sections use the driver's view through the road gates.
 static func _speed_limit(d: float) -> int:
 	for zone: Array in [
-		[380,535,138],[535,800,79],[840,1096,96],[1096,1264,83],
-		[1264,1380,151],[1380,1660,105],[1660,1792,86],[1792,2120,153],
-		[2120,2230,130],[2230,2360,112],[2360,2700,167],[2700,2810,144],[2810,3030,96],
-		[3030,3470,112],[3470,4070,82],[4070,4240,142],[4240,4600,92],
-		[4640,4870,125],[4870,4940,175],[5020,5440,96],[5470,5690,118],[5840,6140,78]
+		[490,565,130],[854,910,139],[1120,1192,109],[1356,1416,138],
+		[1610,1688,120],[1904,1952,144],[2144,2208,140],[2512,2576,164],
+		[2776,2856,144],[3064,3112,135],[3488,3560,122],
+		[3592,3656,104],[3712,3776,104],[3840,3904,104],[3960,4024,104],
+		[4176,4256,113],[4272,4352,105],[4704,4768,141],[4816,4864,156],
+		[5080,5160,137],[5264,5312,126],[5504,5568,153],
+		[5944,6008,110],[6048,6104,102]
 	]:
 		if d>=zone[0] and d<zone[1]:
 			return zone[2]
