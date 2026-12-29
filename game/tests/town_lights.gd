@@ -5,6 +5,7 @@ func inspect_wind(game: Drive, enabled: bool) -> void:
 	var mesh := (game.level.get_node("Terrain") as MeshInstance3D).mesh
 	var arrays := mesh.surface_get_arrays(0)
 	check((game.level.paint.get_shader_parameter("island_wind")==true)==enabled,"Wind nur in Eigen")
+	check((game.level.paint.get_shader_parameter("island_walls")!=null)==enabled,"Neue Inselhäuser nur in Eigen")
 	if not enabled:
 		check(arrays[Mesh.ARRAY_COLOR]==null,"Originalgeometrie in Classic")
 		return
@@ -42,7 +43,36 @@ func inspect_wind(game: Drive, enabled: bool) -> void:
 				"Eine Stofflage pro Fahnentafel "+str(tile))
 		check(anchors.has(tile) and cloth.has(tile),"Fester Saum und beweglicher Stoff "+str(tile))
 
+func inspect_panes(game: Drive) -> void:
+	var paint := game.level.paint
+	var houses := game.town_lights.houses
+	var slots: PackedInt32Array = paint.get_shader_parameter("island_slots")
+	var mask := (paint.get_shader_parameter("window_mask") as Texture2D).get_image()
+	var scale := mask.get_width()>>10
+	check(scale>=2 and mask.has_mipmaps(),"Hochauflösende Lichtmaske mit weichen Fernstufen")
+	var panes := 0
+	for pane in houses.panes:
+		if pane.has_area():
+			panes += 1
+	check(panes==370,"Jedes Inselglas projiziert genau einmal")
+	for id: int in houses.windows:
+		check(slots[id]>0,"Neue Fassade für Fenstertyp %d" % id)
+		var origin := Vector2i(id%16,id>>4)*64
+		for rect: Rect2i in houses.windows[id]:
+			var lit := 0
+			for y in range(rect.position.y,rect.end.y):
+				for x in range(rect.position.x,rect.end.x):
+					if mask.get_pixelv((origin+Vector2i(x,y))*scale).r>0.25:
+						lit += 1
+			check(lit>rect.get_area()*0.25 and lit<rect.get_area(),"Glas und dunkle Sprossen %d" % id)
+	var arch := Vector2i(4,5)*64
+	check(mask.get_pixelv((arch+Vector2i(14,32))*scale).r>0.45,"Glas im Rundbogen")
+	check(mask.get_pixelv((arch+Vector2i(17,32))*scale).r<0.15,"Mittelsteg wirft Schatten")
+	check(mask.get_pixelv((arch+Vector2i(10,21))*scale).r==0.0,"Dunkles Mauerwerk neben dem Bogen")
+	check(mask.get_pixelv((Vector2i(12,1)*64+Vector2i(23,50))*scale).r==0.0,"Holztür unter dem Glas bleibt dunkel")
+
 func inspect_island(game: Drive) -> void:
+	inspect_panes(game)
 	var houses := game.town_lights.houses
 	var fish := 0
 	for lamp in houses.lamps:

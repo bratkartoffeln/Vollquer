@@ -132,7 +132,8 @@ vec3 house_light(vec2 uv, vec3 point, vec3 surface, bool moving, vec3 face) {
 			// frame shadows as the light spreads away from the wall.
 			vec4 pane = texelFetch(window_grid,entry+ivec2(1,0),0);
 			vec2 local = vec2(0.5+0.45*lateral,1.0-depth/8.5);
-			vec2 sample_uv = (pane.xy+local*pane.zw)/vec2(textureSize(window_mask,0));
+			// Pane rectangles stay in the original atlas units, even for HD masks.
+			vec2 sample_uv = (pane.xy+local*pane.zw)/vec2(textureSize(atlas,0));
 			float glass = textureLod(window_mask,sample_uv,0.12*depth).r;
 			float transmission = mix(0.63,1.2,glass);
 			spill += incidence(face,ray)*beam*fade*transmission*window_visibility(source,ray,sqrt(r2),moving);

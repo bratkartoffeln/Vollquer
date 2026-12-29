@@ -278,7 +278,18 @@ void fragment() {
 		lod = clamp(floor(log2(max(1.0,span))+0.5), 0.0, 5.0);
 	}
 	vec4 texel;
-	if (prop && gold_rush && UV2.y>2.5) {
+	int wall = 0;
+	if (island_wind && !vehicle && !traffic && !prop && !water && !overview) {
+		ivec2 cell = ivec2(floor(uv*16.0));
+		int tile = cell.y*16+cell.x;
+		// The lighthouse uses the hotel roof cell for its dark metal cap.
+		if (tile>=0 && tile<176 && !(tile==58 && world.z> -100.0)) {
+			wall = island_slots[tile];
+		}
+	}
+	if (wall>0) {
+		texel = vec4(island_wall(wall-1,uv,world,CAMERA_POSITION_WORLD-world),1.0);
+	} else if (prop && gold_rush && UV2.y>2.5) {
 		vec3 n = normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
 		if (dot(n,CAMERA_POSITION_WORLD-world)<0.0) { n = -n; }
 		texel = vec4(gold_boulder(rock_position,n,UV2.y-3.0),1.0);

@@ -1,3 +1,35 @@
+// One-based indices into the compact sheet drawn by IslandFacades.
+uniform int island_slots[176];
+uniform sampler2D island_walls : source_color, filter_linear_mipmap, repeat_disable;
+
+vec3 island_wall(int slot, vec2 uv, vec3 point, vec3 eye) {
+	vec2 local = fract(uv*16.0);
+	vec2 sheet = vec2(textureSize(island_walls,0))/256.0;
+	vec2 cell = vec2(float(slot%8),float(slot/8));
+	vec2 pixel = uv*4096.0;
+	float lod = clamp(log2(max(1.0,max(length(dFdx(pixel)),length(dFdy(pixel)))))-0.35,0.0,5.0);
+	float pad = exp2(ceil(lod))*0.5/256.0;
+	vec2 st = (cell+clamp(local,vec2(pad),vec2(1.0-pad)))/sheet;
+	vec3 paint = textureLod(island_walls,st,lod).rgb;
+	vec3 normal = normalize(cross(dFdx(point),dFdy(point)));
+	// Keep the grain on the building when elevation changes over a crest.
+	vec2 metres = vec2(dot(point.xz,vec2(0.82*river_sign,0.57)),map_y*2.14+0.41*point.z);
+	float patina = river_noise(metres*2.7)-0.5;
+	float grain = hd_course==2 ? track_grain(metres*0.49,4) : 0.0;
+	paint *= 0.97+0.17*patina+grain;
+	if (!night) {
+		// The same glazing that transmits light at night reflects the sky
+		// as the car passes. Sashes, shutters and brick stay matte.
+		float glass = textureLod(window_mask,uv,max(0.0,lod-1.0)).r;
+		vec3 ray = reflect(-normalize(eye),normal);
+		float sun = pow(max(dot(ray,normalize(vec3(-0.49,0.76,-0.43))),0.0),48.0);
+		float sky = smoothstep(-0.87,-0.08,ray.y);
+		float shimmer = river_noise(ray.xz*4.0+point.xz*0.026);
+		paint += glass*(vec3(0.17,0.37,0.43)*(0.20+0.40*sky+0.38*shimmer)+vec3(0.6*sun));
+	}
+	return paint;
+}
+
 // The rib travels with the frond, including at the split ends. Filter
 // the finer parallel veins before they turn into alternating bright pixels.
 vec3 palm_leaf(vec3 base, vec2 st, vec2 tag) {
@@ -46,7 +78,9 @@ vec3 island_finish(vec3 base, vec2 uv, vec2 surface, vec3 p, vec4 slope, vec3 ey
 	// The extra sea under the shore and at the horizon has no depth data.
 	bool seabed = (tile>=88 && tile<=91) || (tile>=104 && tile<=107);
 	if ((slope.a>0.95 && slope.a<0.98) || seabed) {
-		float depth = slope.a>0.98 || p.y> -39.35 ? 1.0 : slope.b;
+		// Horizon vertices already carry deep water. Interpolate through
+		// their joins with the beach instead of cutting the surf at a height.
+		float depth = slope.a>0.98 ? 1.0 : slope.b;
 		return island_sea(p.xz,depth,eye);
 	}
 	// The ford and the rocks beside it contain shallow pools painted
@@ -85,6 +119,14 @@ vec3 island_finish(vec3 base, vec2 uv, vec2 surface, vec3 p, vec4 slope, vec3 ey
 		n.x *= river_sign;
 		float sun = max(0.0,dot(n,vec3(-0.49,0.76,-0.43)));
 		float scrub = river_noise(p.xz*0.36+p.y*0.21);
+		// The back of the headland has no painted UV layout. Continue
+		// the rock strata across its triangles in island coordinates.
+		bool headland = slope.a>0.82 && slope.a<0.86;
+		if (headland) {
+			float outcrop = river_noise(p.xz*0.14+scrub*0.43);
+			float lichen = smoothstep(0.54,0.74,0.58*outcrop+0.42*scrub)*smoothstep(-39.0,-37.4,p.y);
+			base = mix(vec3(0.43,0.37,0.29)*(0.65+0.68*outcrop),vec3(0.21,0.35,0.09),lichen);
+		}
 		float grain = 0.0;
 		float grass = smoothstep(0.014,0.11,base.g-max(base.r,base.b));
 		if (hd_course==2) {
@@ -93,7 +135,7 @@ vec3 island_finish(vec3 base, vec2 uv, vec2 surface, vec3 p, vec4 slope, vec3 ey
 		}
 		float luma = dot(base,vec3(0.3,0.5,0.2));
 		vec3 coast;
-		if (slope.a>0.85) {
+		if (slope.a>0.86) {
 			coast = mix(base,vec3(0.89,0.799,0.642),0.52*smoothstep(0.32,0.72,luma));
 		} else {
 			float layer = river_noise(vec2(dot(p.xz,vec2(0.47,0.38)),p.y*2.9+scrub));

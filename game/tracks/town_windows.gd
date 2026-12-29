@@ -1,5 +1,6 @@
 extends "house_lights.gd"
 ## Pane bounds in 64-pixel atlas cells. Keep the existing neon in Tokyo.
+const Facades = preload("island_facades.gd")
 var course: int
 
 func group(ids: Array, rects: Array) -> void:
@@ -29,7 +30,7 @@ func _init(index: int) -> void:
 			group([169],[Rect2i(28,18,9,9)])
 			group([170],[Rect2i(29,6,9,10)])
 		2:
-			# FISH hut. Keep the painted sash bars and wooden lower door dark.
+			# The hut door has a solid lower panel below its small light.
 			group([28],[Rect2i(7,15,6,29),Rect2i(21,17,7,16),Rect2i(35,15,6,29),Rect2i(51,15,6,29)])
 			group([29],[Rect2i(8,15,6,29),Rect2i(21,15,7,29),Rect2i(40,20,10,18)])
 			group([67,80],[Rect2i(5,15,10,29),Rect2i(34,15,10,29),Rect2i(51,15,8,29)])
@@ -42,7 +43,7 @@ func _init(index: int) -> void:
 			group([116],[Rect2i(25,24,12,18)])
 			group([127,129],[Rect2i(15,27,10,21),Rect2i(37,27,10,21)])
 			group([130],[Rect2i(14,30,11,21),Rect2i(39,30,11,21)])
-			group([68,76,77,78,79,110,111,112,115,118,122,123,124,125],
+			group(Facades.GLASS,
 					[Rect2i(5,9,23,42),Rect2i(35,9,23,42)])
 		3:
 			group([152],[Rect2i(24,18,16,20)])
@@ -67,7 +68,7 @@ func _init(index: int) -> void:
 					112,113,116,119,123,136,142,152,165,180,185,186,187,197,198,200,208,
 					209,210,211,213,216,224,225,227,239,246,247,251],[Rect2i(5,6,54,52)])
 
-func _glass(id: int, p: Vector2i, pixel: Color) -> bool:
+func _glass(id: int, _p: Vector2i, pixel: Color) -> bool:
 	var value := pixel.r8+pixel.g8+pixel.b8
 	match course:
 		1:
@@ -76,14 +77,6 @@ func _glass(id: int, p: Vector2i, pixel: Color) -> bool:
 			if id in [71,85,100,101,116,119]:
 				return pixel.b8>40 and pixel.r8-pixel.b8<55
 			return value<192
-		2:
-			if id in [28,29]:
-				if (id==28 and p.x>=21 and p.x<28) or (id==29 and p.x>=40):
-					return pixel.r8<55
-				return p.y not in [23,24,34,35] and p.x!=10 and p.x!=37 and p.x!=24
-			if id in [68,76,77,78,79,110,111,112,115,118,122,123,124,125]:
-				return value>150 and value<620
-			return value<195
 		5:
 			if id==74:
 				return true
@@ -93,6 +86,14 @@ func _glass(id: int, p: Vector2i, pixel: Color) -> bool:
 		6:
 			return pixel.r8>125 and pixel.g8>60
 	return value<145
+
+func bind(paint: ShaderMaterial) -> void:
+	if course==2 and paint.get_shader_parameter("island_walls")!=null:
+		# The island already has a glass mask drawn with the walls.
+		paint.set_shader_parameter("window_grid",ImageTexture.create_from_image(_grid()))
+		paint.set_shader_parameter("houses",true)
+	else:
+		super.bind(paint)
 
 func _mask(atlas: Image) -> Image:
 	var mask := super._mask(atlas)
