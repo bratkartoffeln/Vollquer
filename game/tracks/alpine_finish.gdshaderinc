@@ -108,3 +108,29 @@ vec3 alpine_finish(vec3 base, vec2 uv, vec2 tag, vec3 point, vec4 slope, vec3 ey
 	}
 	return bed;
 }
+
+// A soft footprint tied to the prop, including its sunward silhouette.
+// No extra shadow map or permanently baked shade after the collision.
+uniform vec4 snowman_ground = vec4(0.0);
+
+float snowman_shade(vec3 p) {
+	if (snowman_ground.w<=0.0 || abs(snowman_ground.y-p.y)>0.21) { return 0.0; }
+	vec2 d = p.xz-snowman_ground.xz;
+	if (dot(d,d)>49.0) { return 0.0; }
+	float base = 1.0-smoothstep(0.82,2.24,length(d));
+	vec2 sun = vec2(0.56*river_sign,0.40);
+	float cast = min(length(d-1.6*sun)-1.48,length(d-3.54*sun)-1.21);
+	cast = min(cast,length(d-5.86*sun)-1.01);
+	float umbra = night ? 0.0 : 0.37*(1.0-smoothstep(-0.2,0.37,cast));
+	return snowman_ground.w*max(0.48*base,umbra);
+}
+
+// Sunlit crust, blue reflected light under the head and hat, and a
+// subtle sparkle in the snow. The normal turns with each loose piece.
+vec3 alpine_powder(vec3 tint, vec3 n, vec3 point) {
+	vec3 sun = vec3(-0.49*river_sign,0.76,-0.43);
+	float brightness = clamp(0.48+0.52*dot(n,sun),0.0,1.0);
+	vec3 sky = mix(vec3(0.49,0.61,0.77),vec3(1.06,1.045,1.0),brightness);
+	float grain = hd_course>=4 ? track_grain(point.xz+point.y*0.43,4) : 0.0;
+	return tint*(sky+0.42*grain);
+}

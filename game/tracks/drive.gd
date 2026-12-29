@@ -30,6 +30,11 @@ const GoldSun = preload("gold_sun.gd")
 var gold_sun: GoldSun
 const AlpineFog = preload("alpine_fog.gd")
 var alpine_fog: AlpineFog
+const AlpineAvalanche = preload("alpine_avalanche.gd")
+var avalanche: AlpineAvalanche
+const AlpineTunnels = preload("alpine_tunnels.gd")
+const AlpineSnow = preload("alpine_snow.gd")
+var alpine_snow: AlpineSnow
 var variants := preload("../classic/variants.gd").new()
 const Music = preload("../classic/music.gd")
 var music: Music
@@ -302,6 +307,9 @@ func _release_course() -> void:
 	level.free()
 	level = null
 
+func _december() -> bool:
+	return Time.get_date_dict_from_system().month==12
+
 func choose(i: int, mirror := false, vehicle := -1) -> bool:
 	var next: Level
 	var loaded := false
@@ -340,6 +348,7 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 	level.course_index = i
 	level.original_return_heading = fleet.rules==null or fleet.rules.original_return_heading
 	var eigen := variants.active=="eigen"
+	var december := eigen and i==4 and _december()
 	level.setup_surfaces(i,eigen)
 	var centres := fleet.rules==null or fleet.rules.original_obstacle_centres
 	for actor in level.actors:
@@ -369,6 +378,8 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 			preload("alpine_facades.gd").bind(level.paint)
 			preload("alpine_town.gd").add_to(level)
 			preload("alpine_forest.gd").add_to(level)
+			if december:
+				preload("alpine_christmas.gd").add_to(level)
 		elif i==5:
 			level.paint.set_shader_parameter("iceland",true)
 			level.paint.set_shader_parameter("river_sign",-1.0 if level.reflected else 1.0)
@@ -381,6 +392,8 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 		preload("road_curves.gd").new().build(level)
 		if i==1:
 			preload("gold_vegetation.gd").add_to(level)
+		elif i==4:
+			AlpineTunnels.add_to(level)
 		elif i==5:
 			preload("iceland_forest.gd").add_to(level)
 		elif i==6:
@@ -421,6 +434,8 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 			if i==1 and actor.kind in [152,303]:
 				preload("gold_rocks.gd").moving(actor)
 			preload("traffic_detail.gd").actor(actor,i,level.paint)
+	alpine_snow = AlpineSnow.add_to(level) if eigen and i==4 else null
+	avalanche = AlpineAvalanche.add_to(level) if eigen and i==4 else null
 	if rear_lights:
 		trails.configure_volume(level,rear_lights.night)
 	trails.bind_palette(level.shade,level.layers.remap if level.layers else null)
@@ -448,7 +463,7 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 	mud_coat = MudCoat.new(level,weather.precipitation) if eigen else null
 	ash_coat = AshCoat.new(mud_coat,weather,trails) if eigen else null
 	if eigen and Level.FILES[i]=="austria" and weather.precipitation.course==4:
-		weather.precipitation.add_showers(level,rear_lights.night)
+		weather.precipitation.add_showers(level,rear_lights.night,december)
 	snow_coat = null
 	if eigen and Level.FILES[i] in ["austria","iceland"]:
 		snow_coat = SnowCoat.new(level,weather.precipitation,rear_lights.night)
@@ -1401,6 +1416,9 @@ func _advance_course(dt: float, grid: bool) -> void:
 	elif race.field and race.focus>0 and race.focus<race.field.racers.size():
 		slot = race.field.racers[race.focus].section
 	weather.precipitation.advance(weather.frame,slot)
+	if alpine_snow and not grid:
+		var field := race.field if race.state!=Competition.FREE else null
+		alpine_snow.advance(dt,drivers,field.duel_field if field and field.duel_field else field)
 	var gear := car.selected_gear() if car.handling else (0 if car.reversing else (2 if hud.speed>=100 else 1))
 	hud.panel.advance(dt,gear,car.systems.energy,car.systems.boosting)
 
@@ -1972,6 +1990,8 @@ func _process(dt: float) -> void:
 			level.paint.set_shader_parameter("wind_time",level.clock+preload("island_wind.gd").phase)
 		if alpine_fog:
 			alpine_fog.project(camera,view,level.clock,overview)
+		if avalanche:
+			avalanche.project(camera,view,race.motion_time(),overview or inspect_car,weather.enabled and trails.show_smoke)
 		weather.transform = view
 		trails.terrain = view
 		for i in splashes.active:
@@ -1990,6 +2010,9 @@ func _process(dt: float) -> void:
 		if day_shadows and not (race.field and race.field.duel_field):
 			_ground_effects(car.get_global_transform_interpolated(),fraction)
 		level.paint.set_shader_parameter("cutaway",(model<3 or classic_cutaway) and not snow and not returning)
+		if alpine_snow:
+			var opening := AlpineTunnels.sight(level.route,pose.origin,camera.position) if not overview and not inspect_car else 0.0
+			level.paint.set_shader_parameter("tunnel_view",opening)
 		level.paint.set_shader_parameter("driver",pose.origin)
 		if gold_sun:
 			gold_sun.project_stones(level.paint,pose.origin)
@@ -1998,6 +2021,8 @@ func _process(dt: float) -> void:
 		if rear_lights:
 			rear_lights.project(level.paint,level,view,canada_lights,trails,weather.frame,town_lights)
 		if snow_coat:
+			if alpine_snow:
+				alpine_snow.project(snow_coat.plume,view,not overview and not inspect_car and trails.show_smoke)
 			snow_coat.plume.advance(dt)
 		if town_lights:
 			town_lights.visible = not overview

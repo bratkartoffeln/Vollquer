@@ -39,6 +39,10 @@ func _deposit(point: Vector3, distance: float, dt: float) -> float:
 	if snowy and absf(road.y-point.y)<0.85:
 		# The Iceland snowfield is short. The Alpine circuit is snowy throughout.
 		gain = distance*(0.0024 if alpine else 0.009)
+	# Light December snow outside the heavy showers. Only collect road
+	# powder on contact, never while jumping or falling off the course.
+	if weather.december and not weather.continuous and not Precipitation.active(4,int(road.z)):
+		return gain+0.004*dt if gain>0 else gain
 	if weather.course!=4 or not (weather.continuous or Precipitation.active(4,int(road.z))):
 		return gain
 	var density := 0.0

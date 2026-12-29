@@ -27,6 +27,7 @@ float coat_pane(vec2 st, vec2 surface) {
 // The hovercraft's solid faces (21) use palette index zero as black.
 // The fan and its supports (23) still use the separate shade pass.
 instance uniform bool opaque_skirt = false;
+instance uniform vec2 drift_track = vec2(0.0);
 instance uniform vec2 wheel_travel = vec2(0.0);
 varying flat float solid_black;
 uniform bool affine = false;
@@ -83,6 +84,7 @@ float incidence(vec3 normal, vec3 from_light) {
 
 uniform bool rainforest = false;
 uniform bool alpine = false;
+uniform float tunnel_view = 0.0;
 uniform bool iceland = false;
 uniform bool canada = false;
 #include "canada_props.gdshaderinc"
@@ -110,6 +112,7 @@ float wind_gust(float tick) {
 }
 
 #include "canada_forest.gdshaderinc"
+#include "alpine_wind.gdshaderinc"
 #include "alpine_forest.gdshaderinc"
 #include "rainforest_wind.gdshaderinc"
 
@@ -169,6 +172,10 @@ void vertex() {
 			// Leave the horizon skirt and beach rim intact.
 			VERTEX.y = max(VERTEX.y,-39.51);
 		}
+		if (alpine && UV2.x==3.0 && UV2.y==1.25) {
+			float path = 1.0-smoothstep(0.95,1.84,abs(UV.x-drift_track.x));
+			VERTEX.y -= path*drift_track.y*UV.y;
+		}
 		VERTEX.y = projected_height(VERTEX.y, MODEL_MATRIX, elevation);
 		if ((canada || gold_rush || island_wind || rainforest || alpine || iceland || tokyo) && UV2.x==3.0) {
 			if (UV2.y<0.0 && !overview) {
@@ -176,6 +183,7 @@ void vertex() {
 				float flip = MODEL_MATRIX[0].x;
 				vec2 rest = vec2(VERTEX.x*flip,VERTEX.z);
 				vec3 offset = rainforest ? jungle_wind(rest,-UV2.y-1.0,COLOR.a,UV)
+						: alpine ? alpine_wind(rest,-UV2.y-1.0,COLOR.a,UV.x,wind_time)
 						: pine_wind(rest,-UV2.y-1.0,COLOR.a,UV.x);
 				VERTEX += offset*vec3(flip,1.0,1.0);
 			} else if (UV2.y==0.0) {
@@ -309,7 +317,11 @@ void fragment() {
 		texel = vec4(gold_boulder(rock_position,n,UV2.y-3.0),1.0);
 	} else if (prop) {
 		texel = vec4(UV2.y>1.5 ? straw(COLOR.rgb,UV) : COLOR.rgb,1.0);
-		if (alpine || iceland || tokyo) {
+		if (alpine && UV2.y==1.375) {
+			vec3 n = normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
+			if (dot(n,CAMERA_POSITION_WORLD-world)<0.0) { n = -n; }
+			texel.rgb = alpine_powder(texel.rgb,n,vec3(world.x,map_y,world.z));
+		} else if (alpine || iceland || tokyo) {
 			texel.rgb = UV2.y<0.0 ? alpine_forest(texel.rgb,UV,UV2,world.xz)
 					: alpine_trim(texel.rgb,vec3(world.x,map_y,world.z),CAMERA_POSITION_WORLD-world);
 		} else if (rainforest) {
@@ -461,12 +473,22 @@ void fragment() {
 		if (!vehicle && cutaway && covers_driver(rel, CAMERA_POSITION_WORLD - driver)) {
 			discard;
 		}
+		if (alpine && !vehicle && tunnel_view>0.0 && rel.y>3.1) {
+			vec3 eye = CAMERA_POSITION_WORLD-driver;
+			float t = rel.y/max(0.01,eye.y);
+			// Elliptical opening elongated down the road, tapering to the eye.
+			vec2 ahead = -eye.xz/max(length(eye.xz),0.01);
+			vec2 off = (rel.xz-eye.xz*t)/max(0.01,1.0-t);
+			float depth = dot(off,ahead);
+			vec2 aperture = vec2(dot(off,vec2(ahead.y,-ahead.x))/6.9,(depth-4.8)/10.5);
+			if (t<1.0 && dot(aperture,aperture)<tunnel_view) { discard; }
+		}
 		// Moving meshes have a scaled up axis. Project onto static scenery only.
 		vec3 up = MODEL_MATRIX[1].xyz;
 		if (!vehicle && dot(up,up)<2.0) {
 			// At night the same bounds still occlude window light.
 			int contact_shadows = night ? 0 : shadow_count;
-			float shade = 0.0;
+			float shade = alpine ? snowman_shade(vec3(world.x,map_y,world.z)) : 0.0;
 			for (int i=0; i<contact_shadows; i++) {
 				vec4 pose = shadow_axes[i];
 				vec2 delta = world.xz - pose.xy;

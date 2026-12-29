@@ -89,6 +89,31 @@ static func _truck(mesh, p: PackedVector3Array, surfaces: Dictionary, cab: int, 
 		var light := brow+side*(i-2)*0.71+up*0.061
 		mesh.rod(light-length_axis*0.14,light+length_axis*0.14,0.091,SAFETY,8)
 
+# A slightly scalloped overhang, on the physical plane of the roof or tread.
+# Recess the rim into the body to seal the edge even on a banked slope.
+static func snow_cap(mesh, a: Vector3, b: Vector3, c: Vector3, d: Vector3, depth: float) -> void:
+	var first: int = mesh.points.size()
+	var centre := (a+b+c+d)*0.25
+	var corners := PackedVector3Array([a,b,c,d])
+	var last := PackedVector3Array()
+	for ring: Vector2 in [Vector2(1.0,-0.16),Vector2(1.042,0.42),Vector2(0.95,0.82),Vector2(0.7,1.0)]:
+		var row := PackedVector3Array()
+		for i in 16:
+			var j := i/4
+			var edge := corners[j].lerp(corners[(j+1)%4],float(i%4)/4.0)
+			var wave := sin(4.7*i+a.x)*0.08
+			var reach := ring.x*(0.952 if i%4==0 else 1.0)+0.16*wave
+			row.append(centre.lerp(edge,reach)+Vector3.UP*depth*(ring.y+wave))
+		if not last.is_empty():
+			var snow := Color("b4cfe5",0.25).lerp(Color("f4faff",0.25),ring.y)
+			for k in row.size():
+				mesh.face(last[k-1],last[k],row[k],row[k-1],snow)
+		last = row
+	for i in range(0,16,2):
+		mesh.face(last[i],last[i+1],last[(i+2)%16],centre+Vector3.UP*depth*1.16,Color("f7fbff",0.25))
+	for i in range(first,mesh.points.size()):
+		mesh.tags[i] = Vector2(3,1)
+
 static func _snowcat(mesh, p: PackedVector3Array, surfaces: Dictionary, start: int, ends: int) -> void:
 	_mark(surfaces,start,32,Finish.REPLACED)
 	_mark(surfaces,start+32,2,Finish.PAINT)
@@ -102,8 +127,9 @@ static func _snowcat(mesh, p: PackedVector3Array, surfaces: Dictionary, start: i
 	var b := p[roof+1]
 	var c := p[roof+2]
 	var d := p[roof+5]
-	var rail := a.lerp(d,0.2)+Vector3.UP*0.055
-	var far := b.lerp(c,0.2)+Vector3.UP*0.055
+	snow_cap(mesh,a*mesh.units,b*mesh.units,c*mesh.units,d*mesh.units,0.34)
+	var rail := a.lerp(d,0.2)+Vector3.UP*0.18
+	var far := b.lerp(c,0.2)+Vector3.UP*0.18
 	mesh.rod(rail,far,0.105,STEEL)
 	for f: float in [0.14,0.86]:
 		var lamp := rail.lerp(far,f)
@@ -139,6 +165,7 @@ static func _track(mesh, a: Vector3, b: Vector3, width: Vector3) -> void:
 		up = -up
 	width -= along*along.dot(width)
 	var axis := width.normalized()
+	snow_cap(mesh,a,b,b+width,a+width,0.21)
 	a -= up*RADIUS
 	b -= up*RADIUS
 	# Each semicircle wraps a drive wheel. The straight runs between them

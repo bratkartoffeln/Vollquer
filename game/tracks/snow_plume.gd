@@ -10,6 +10,7 @@ const RIM := [Vector2(1,0),Vector2(0.35,0.94),Vector2(-0.74,0.8),
 
 class Burst:
 	var shell: MeshInstance3D
+	var roadside := false
 	var age := 0.0
 	var amount: float
 	var centre: Vector3
@@ -63,6 +64,20 @@ func burst(shell: MeshInstance3D, amount: float) -> void:
 	cloud.width = box.size.x*0.34
 	cloud.length = box.size.z*0.21
 	cloud.amount = minf(amount,1)
+	_enqueue(cloud)
+
+func drift(at: Vector3, heading: Vector3) -> void:
+	var cloud := Burst.new()
+	cloud.roadside = true
+	cloud.centre = at
+	cloud.back = -heading
+	cloud.right = heading.cross(Vector3.UP)
+	cloud.width = 1.65
+	cloud.length = 1.20
+	cloud.amount = 1.0
+	_enqueue(cloud)
+
+func _enqueue(cloud: Burst) -> void:
 	if active.size()>=LIMIT:
 		active.pop_front()
 	active.append(cloud)
@@ -112,15 +127,25 @@ func _scatter(cloud: Burst, view: Basis) -> void:
 		var s := seeds[i]
 		var side := cloud.right*s.x*(cloud.width+age*2.7)
 		var aft := cloud.back*(s.y*cloud.length+age*(4.8+5.0*s.z))
+		if cloud.roadside:
+			# The nose splits a drift into two fans. Push the snow clear of
+			# both front tyres before the grains fall back to the road.
+			side += cloud.right*signf(s.x)*(0.65+age*1.65)
+			aft *= 0.56
 		var point := cloud.centre+side+aft
 		if i%4==0:
 			var lift := age*(1.8+s.w)
 			var radius := (0.34+age*2.3)*sqrt(cloud.amount)
-			powder.puff(Volume.SNOW,point+Vector3.UP*lift,radius,phase,Vector3(s.x,s.y,s.z))
+			var before := powder.entries.size()
+			powder.puff(Volume.SNOW,point+Vector3.UP*lift,radius*(1.32 if cloud.roadside else 1.0),phase,Vector3(s.x,s.y,s.z))
+			if cloud.roadside and powder.entries.size()>before:
+				powder.entries[-1].tint.a *= 1.9
 		# Heavier grains tumble and fall out of the softer airborne dust.
 		point.y += 0.03+age*(2.2+3.4*s.w-4.905*age)
 		var turn := Vector2.from_angle(s.y*PI+age*(6.0+9.0*s.z))
 		var size := 0.025+0.057*s.z
+		if cloud.roadside:
+			size *= 1.64
 		var edge := (view.x*turn.x+view.y*turn.y)*size
 		var crosswise := (view.y*turn.x-view.x*turn.y)*size*(0.62+0.3*sin(24*age+s.x*PI))
 		var alpha := 1.0-smoothstep(0.42,1.0,phase)
