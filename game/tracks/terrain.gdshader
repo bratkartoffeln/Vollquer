@@ -332,6 +332,12 @@ void fragment() {
 		texel = vec4(mix(vec3(0.045,0.23,0.32),vec3(0.67,0.94,0.97),
 			clamp(0.12 + detail + wave,0.0,1.0)),1.0);
 	}
+	if (island_wind && !vehicle && !prop && !traffic && COLOR.a>0.76 && COLOR.a<0.85 && texel.a<0.99) {
+		// Isolated palette holes in the lichen belong to solid cliff rock.
+		vec3 sample_rock = textureLod(atlas,uv,3.0).rgb;
+		texel.rgb = mix(sample_rock,texel.rgb,texel.a);
+		texel.a = 1.0;
+	}
 	if (texel.a < 0.5 && !opaque_skirt) {
 		if (solid_black < 0.5) {
 			discard;

@@ -33,6 +33,29 @@ func validate(mesh: Mesh, label: String, craft := false) -> void:
 			check(false,label+" leeres Dreieck "+str(j/3))
 			break
 
+func hover_run(a: Drive.Level.Moving, label: String, eigen: bool) -> void:
+	var wraps := 0
+	var prior := a.route_position(a.route.size()-1)
+	for j in a.route.size():
+		var at := a.route_position(j)
+		if not eigen or (a.route[j].z>=20 and a.route[j].z<=230):
+			check(at==a.route[j],label+" Originalzeiten an Furt und Brücke")
+		if at.z>prior.z+100:
+			wraps += 1
+			if eigen:
+				check(prior.z<= -50 and at.z>=316,label+" Wechsel hinter dem Horizont")
+				var time := (j if j>0 else a.route.size())/a.frames_per_second
+				var between := time-0.5/a.frames_per_second
+				a.move(between,0,between)
+				check(a.position==prior and a.obstacle_position()==prior,label+" Kein Sprung durch die Furt")
+				a.move(time,0,time)
+				check(a.position==at and a.obstacle_position()==at,label+" Neue Anfahrt auf See")
+		else:
+			check(at.z<=prior.z and at.distance_to(prior)<2.1,label+" Durchgehende Fahrt")
+		prior = at
+	check(wraps==1,label+" Eine Durchfahrt pro Zyklus")
+	a.move(0.0,0.0)
+
 func inspect(game: Drive, course: int, mirror: bool, eigen: bool) -> void:
 	var level := game.level
 	var terrain := level.get_node("Terrain") as MeshInstance3D
@@ -53,6 +76,8 @@ func inspect(game: Drive, course: int, mirror: bool, eigen: bool) -> void:
 		var m := a.get_child(0) as MeshInstance3D
 		var label := key+" Modell "+str(i)
 		physics.append([a.triangles,a.marked,a.body_faces,a.bounds,a.route,m.transform])
+		if course==2 and a.kind==300:
+			hover_run(a,label,eigen)
 		var updated := m.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]!=null
 		check(updated==(eigen and i in VEHICLES[course]),label+" Auswahl")
 		var rolling: bool = updated and (course in [0,1] or (course==6 and i!=0))

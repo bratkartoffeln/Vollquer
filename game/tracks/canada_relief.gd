@@ -46,6 +46,103 @@ func _ground(id: int) -> int:
 		return 1
 	return 0 if stone(id) else -1
 
+# The two mouths of the hovercraft channel share four corners with
+# the rising horizon. Extend both the seabed and the wake to this rim,
+# leaving enough of the final slope to hide the return trip.
+static func channel_rim(p: Vector3, side: float, height: float) -> Vector3:
+	if is_equal_approx(p.y,-36.12):
+		var x := p.x*side
+		if absf(x+225)<13 and absf(p.z+41)<4:
+			return Vector3(p.x,height,p.z+11)
+		if absf(x+198)<20 and absf(p.z-306)<13:
+			return Vector3(p.x,height,p.z-9)
+	return p
+
+# Snake Island's wave film used to cover mismatched sea-bed vertices.
+# Only weld the original mesh in the working copy. Leave the extension
+# under the beach and keep the source buffer intact for HoverWake.
+func _island_coast(curves, v: PackedVector3Array, solid: PackedInt32Array) -> void:
+	var deep := {}
+	var shore := {}
+	var shallows := []
+	for i in range(0,solid.size(),3):
+		if solid[i]>=island_vertices or minf(v[solid[i]].y,minf(v[solid[i+1]].y,v[solid[i+2]].y)) > -36.1:
+			continue
+		var moved := false
+		for j in 3:
+			var k := solid[i+j]
+			var p := v[k]
+			if p.y < -45.6:
+				# Adjacent sea tiles can disagree by several map units.
+				var cell := Vector2i((Vector2(p.x,p.z)/0.25).floor())
+				if not deep.has(cell):
+					deep[cell] = p
+					for dx in range(-1,2):
+						for dz in range(-1,2):
+							var q: Vector3 = deep.get(cell+Vector2i(dx,dz),p)
+							if q!=p and p.distance_squared_to(q)<0.25*0.25:
+								deep[cell] = q
+				v[k] = deep[cell]
+			elif p.y < -39.51:
+				# The submerged lip by the ford joins sand and raised sea.
+				v[k].y = -39.5
+			else:
+				v[k] = channel_rim(p,mirror,-45.633)
+			moved = moved or p!=v[k]
+		if moved:
+			curves.patches[i] = PackedVector3Array([v[solid[i]],v[solid[i+1]],v[solid[i+2]]])
+			curves.uv_weights[i] = PackedVector3Array(PATCH)
+		for j in 3:
+			var a := v[solid[i+j]]
+			var b := v[solid[i+(j+1)%3]]
+			if minf(a.y,b.y) < -39.51 or maxf(a.y,b.y) > -39.35 or a==b:
+				continue
+			if v[solid[i+(j+2)%3]].y < -45.6:
+				shallows.append(Vector2i(i,j))
+			else:
+				if not shore.has(a):
+					shore[a] = {}
+				if not shore.has(b):
+					shore[b] = {}
+				shore[a][b] = true
+				shore[b][a] = true
+	# Split long water edges at the exact vertices of the shorter sand
+	# or cliff edges facing them. Only accept complete chains from a to b.
+	for edge: Vector2i in shallows:
+		var i := edge.x
+		var j := edge.y
+		var k := (j+1)%3
+		var l := (j+2)%3
+		var a := v[solid[i+j]]
+		var b := v[solid[i+k]]
+		var c := v[solid[i+l]]
+		if not shore.has(a) or not shore.has(b) or shore[a].has(b):
+			continue
+		var points := PackedVector3Array()
+		var weights := PackedVector3Array()
+		var start := a
+		var u: Vector3 = PATCH[j]
+		var progress := 0.0
+		while start!=b:
+			var next := start
+			for tip: Vector3 in shore[start]:
+				var t := (tip-a).dot(b-a)/a.distance_squared_to(b)
+				if t<=progress or t>1.0 or tip.distance_to(a.lerp(b,t))>0.48:
+					continue
+				var w: Vector3 = PATCH[j].lerp(PATCH[k],t)
+				points.append_array([start,tip,c])
+				weights.append_array([u,w,PATCH[l]])
+				u = w
+				progress = t
+				next = tip
+				break
+			if next==start:
+				break
+			start = next
+		if start==b:
+			curves.patches[i] = points
+			curves.uv_weights[i] = weights
+
 func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: PackedInt32Array, reflected: bool) -> void:
 	mirror = -1.0 if reflected else 1.0
 	noise.seed = 264
@@ -53,6 +150,8 @@ func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: Packe
 	noise.fractal_octaves = 2
 	var edges := {}
 	var stream := {}
+	if island:
+		_island_coast(curves,v,solid)
 	for i in range(0,solid.size(),3):
 		var cell := Vector2i(uv[solid[i]]*16)
 		var id := cell.x+16*cell.y
@@ -267,7 +366,8 @@ func shading(v: PackedVector3Array, uv: PackedVector2Array, solid: PackedInt32Ar
 	# The original seabed slopes down from the shoreline. Use its height
 	# for the depth gradient, but draw the water at the hovercraft level.
 	for k in sea_vertices:
-		var depth := clampf((-39.41-v[k].y)/6.22,0.0,1.0)
+		# The raised horizon is still deep water, never a sandy shelf.
+		var depth := 1.0 if v[k].y> -39.35 else clampf((-39.41-v[k].y)/6.22,0.0,1.0)
 		colors[k] = Color(0,0,depth,0.96)
 	for i: int in faces:
 		var cell := Vector2i(uv[solid[i]]*16)

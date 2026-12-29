@@ -157,6 +157,8 @@ func inspect_wake(night: bool) -> void:
 		actor.hide()
 	var sign_x := -1.0 if drive.level.reflected else 1.0
 	check(wake._wet(Vector3(-204*sign_x,0,184)),"Wasser in der Furt")
+	check(wake._wet(Vector3(-196*sign_x,0,280)),"Gischt auf der verlängerten Anfahrt")
+	check(wake._wet(Vector3(-226*sign_x,0,-25)),"Gischt auf der verlängerten Ausfahrt")
 	check(not wake._wet(Vector3(-175*sign_x,0,174)),"Keine Gischt auf der Straße")
 	tyre_waves(view)
 	for actor in wake.craft:

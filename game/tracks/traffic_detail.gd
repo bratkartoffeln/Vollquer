@@ -72,6 +72,7 @@ static func actor(item: Moving, course: int, paint: ShaderMaterial) -> void:
 	if plane:
 		_aircraft(mesh)
 	elif craft:
+		_hover_run(item)
 		_hovercraft(mesh,points,coords)
 	elif cabin:
 		_gondola(mesh,points)
@@ -114,6 +115,32 @@ static func actor(item: Moving, course: int, paint: ShaderMaterial) -> void:
 		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,original.surface_get_arrays(1))
 		result.surface_set_material(1,original.surface_get_material(1))
 	model.mesh = result
+
+# The sea rises into a screen at both ends of the channel. Hide the
+# turnaround behind it, without letting the bows emerge past its far edge.
+# Only stretch the open water outside the bridge and ford (z = 20..230).
+static func _hover_run(item: Moving) -> void:
+	var route := item.route
+	for i in route.size():
+		var start := route[i]
+		var end := route[i-1]
+		if start.z<280 or end.z> -40:
+			continue
+		# Each pair's leading boat has its pivot farther aft. Leave
+		# room for the second boat under the same narrow horizon strip.
+		var long_bow := item.bounds.position.z< -6
+		var axis := (start-end)/(start.z-end.z)
+		var entry := axis*((316.0 if long_bow else 325.0)-start.z)
+		var exit := axis*((-58.0 if long_bow else -50.0)-end.z)
+		item.hover_run = route.duplicate()
+		for j in route.size():
+			var z := route[j].z
+			if z>230:
+				item.hover_run[j] += entry*smoothstep(230,start.z,z)
+			elif z<20:
+				item.hover_run[j] += exit*smoothstep(-20,-end.z,-z)
+		item.position = item.hover_run[0]
+		return
 
 static func _hovercraft(mesh: Parts, points: PackedVector3Array, coords: PackedVector2Array) -> void:
 	# The red and yellow craft have different origins. Locate the centre

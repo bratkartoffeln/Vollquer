@@ -203,6 +203,33 @@ func _relief_layouts() -> void:
 		for count in edges.values():
 			check(count==2,"Geschlossene Innenkante "+str(mask))
 
+func _lighthouse(rails: PackedVector3Array, label: String) -> void:
+	# Follow the outer wall downhill from the red bridge. A straightened
+	# span still has six segments, but turns sharply at the next joint.
+	var downhill := {}
+	for i in range(0,rails.size(),2):
+		var a := rails[i]
+		var b := rails[i+1]
+		downhill[a if a.y>b.y else b] = b if a.y>b.y else a
+	var p := Vector3.INF
+	for a: Vector3 in downhill:
+		if Vector3(absf(a.x),a.y,a.z).is_equal_approx(Vector3(181.755,-23.709,-20.97)):
+			p = a
+			break
+	var previous := Vector3.ZERO
+	for step in 7*Curves.STEPS:
+		if not downhill.has(p):
+			check(false,label+" unterbrochene Außenmauer am Leuchtturm")
+			return
+		var next: Vector3 = downhill[p]
+		var direction := Curves._flat(next-p)
+		if step>0:
+			check(previous.angle_to(direction)<deg_to_rad(12),label+" Knick am Leuchtturm "+str(p))
+		previous = direction
+		p = next
+	check(Vector3(absf(p.x),p.y,p.z).is_equal_approx(Vector3(201.6,-29.253,-42.435)),
+			label+" Außenmauer bis zur Unterführung")
+
 func _collision(level: Level, label: String) -> void:
 	var faces := PackedVector3Array()
 	var sectors := PackedInt32Array()
@@ -228,6 +255,8 @@ func _collision(level: Level, label: String) -> void:
 	check(level.road.size()==3*sectors.size() and level.surfaces.size()==sectors.size(),label+" Beläge")
 	if OS.is_debug_build():
 		check(rails==level.guardrails.debug_edges,label+" sichtbare Kollisionskanten")
+	if level.course_index==2:
+		_lighthouse(rails,label)
 	for actor in level.actors:
 		if actor.kind in [150,152,153,154]:
 			check(actor.grid==level.surface_grid,label+" bewegliche Hindernisse")
