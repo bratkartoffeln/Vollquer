@@ -16,6 +16,10 @@ var island: bool:
 	get: return island_vertices>0
 var sea_vertices := PackedInt32Array()
 var rock_rim := {}
+var shelves := {}
+const Infill = preload("island_infill.gd")
+var infill: Infill
+var offshore := {}
 
 # Exclude masonry, rail beds, tunnel arches and the thin sides of fields.
 # Several of those also carry rock textures.
@@ -58,47 +62,99 @@ static func channel_rim(p: Vector3, side: float, height: float) -> Vector3:
 			return Vector3(p.x,height,p.z-9)
 	return p
 
-# Snake Island's wave film used to cover mismatched sea-bed vertices.
-# Only weld the original mesh in the working copy. Leave the extension
-# under the beach and keep the source buffer intact for HoverWake.
-func _island_coast(curves, v: PackedVector3Array, solid: PackedInt32Array) -> void:
+# Snake Island uses long, sloping water tiles opposite several much shorter
+# cliff and beach faces. Reuse the dry outline, including its final bends.
+
+static func _ocean(id: int) -> bool:
+	return id in [74,75,88,89,90,91,104,105,106,107,120,121]
+
+static func _shelf(id: int) -> bool:
+	return (id>=131 and id<=135) or (id>=144 and id<=146) or (id>=148 and id<=154) \
+			or (id>=160 and id<=165) or id==167 or (id>=176 and id<=182)
+
+# Duplicate vertices may disagree by a few map units, even on the same
+# side. Work on the render copy only. The ford keeps its road anchors.
+func _weld(p: Vector3, grid: Dictionary) -> Vector3:
+	var cell := Vector2i((Vector2(p.x*mirror,p.z)/0.25).floor())
+	if grid.has(cell):
+		return grid[cell]
+	for dx in range(-1,2):
+		for dz in range(-1,2):
+			var q: Vector3 = grid.get(cell+Vector2i(dx,dz),p)
+			if q!=p and p.distance_squared_to(q)<0.25*0.25:
+				grid[cell] = q
+				return q
+	grid[cell] = p
+	return p
+
+func _island_coast(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: PackedInt32Array) -> void:
+	infill = Infill.new()
 	var deep := {}
+	var rim := {}
 	var shore := {}
 	var shallows := []
+	var wet := {}
+	var blocks := []
 	for i in range(0,solid.size(),3):
-		if solid[i]>=island_vertices or minf(v[solid[i]].y,minf(v[solid[i+1]].y,v[solid[i+2]].y)) > -36.1:
+		if solid[i]>=island_vertices:
 			continue
+		var cell := Vector2i(uv[solid[i]]*16)
+		var tile := cell.x+16*cell.y
 		var moved := false
+		if _ground(tile)>=0:
+			for j in 3:
+				var k := solid[i+j]
+				var old := v[k]
+				v[k] = infill.join_crest(old,mirror)
+				moved = moved or old!=v[k]
+		infill.inspect(tile,v[solid[i]],v[solid[i+1]],v[solid[i+2]],mirror)
+		if not moved and not _ocean(tile) and minf(v[solid[i]].y,minf(v[solid[i+1]].y,v[solid[i+2]].y)) > -36.1:
+			continue
+		var sea := _shelf(tile) or _ocean(tile)
 		for j in 3:
 			var k := solid[i+j]
 			var p := v[k]
-			if p.y < -45.6:
-				# Adjacent sea tiles can disagree by several map units.
-				var cell := Vector2i((Vector2(p.x,p.z)/0.25).floor())
-				if not deep.has(cell):
-					deep[cell] = p
-					for dx in range(-1,2):
-						for dz in range(-1,2):
-							var q: Vector3 = deep.get(cell+Vector2i(dx,dz),p)
-							if q!=p and p.distance_squared_to(q)<0.25*0.25:
-								deep[cell] = q
-				v[k] = deep[cell]
-			elif p.y < -39.51:
-				# The submerged lip by the ford joins sand and raised sea.
-				v[k].y = -39.5
+			if sea and p.y> -31 and p.x*mirror> -170 and p.x*mirror< -100 and p.z< -40:
+				v[k].y = -45.633
+			elif p.y < -45.6:
+				# The tile below the eastern pier collapses to a line when
+				# the sea is raised. Pull its offshore corner into open water.
+				if Vector2(p.x*mirror,p.z).distance_to(Vector2(150.075,-111.735))<0.25:
+					p.z += 4.0
+					moved = true
+				if Vector2(p.x*mirror,p.z).distance_to(Vector2(-322.65,176.625))<1.0:
+					p = Vector3(-322.65*mirror,-45.633,176.625)
+					moved = true
+				v[k] = _weld(p,deep)
+			elif p.y < -39.35 and not curves.pavement.has(p):
+				# Northern sand and the bottom of the quay have distinct
+				# endpoints. Keep the vertical quay and meet it with sand.
+				if Vector2(p.x*mirror,p.z).distance_to(Vector2(107.955,-224.685))<0.15:
+					p = Vector3(109.17*mirror,-39.396,-225.09)
+					moved = true
+				v[k] = _weld(Vector3(p.x,maxf(p.y,-39.5),p.z),rim)
 			else:
 				v[k] = channel_rim(p,mirror,-45.633)
+			if _ocean(tile):
+				offshore[v[k]] = true
 			moved = moved or p!=v[k]
+		if moved or sea:
+			blocks.append(i)
 		if moved:
 			curves.patches[i] = PackedVector3Array([v[solid[i]],v[solid[i+1]],v[solid[i+2]]])
 			curves.uv_weights[i] = PackedVector3Array(PATCH)
 		for j in 3:
 			var a := v[solid[i+j]]
 			var b := v[solid[i+(j+1)%3]]
+			if sea:
+				infill.water_edge(a,b,_ocean(tile))
 			if minf(a.y,b.y) < -39.51 or maxf(a.y,b.y) > -39.35 or a==b:
 				continue
-			if v[solid[i+(j+2)%3]].y < -45.6:
-				shallows.append(Vector2i(i,j))
+			if sea:
+				if _shelf(tile):
+					shallows.append(Vector2i(i,j))
+					wet[a] = a
+					wet[b] = b
 			else:
 				if not shore.has(a):
 					shore[a] = {}
@@ -106,40 +162,119 @@ func _island_coast(curves, v: PackedVector3Array, solid: PackedInt32Array) -> vo
 					shore[b] = {}
 				shore[a][b] = true
 				shore[b][a] = true
-	# Split long water edges at the exact vertices of the shorter sand
-	# or cliff edges facing them. Only accept complete chains from a to b.
+	infill.outline(mirror)
+	# All copies of a sea vertex must agree on water depth, even where
+	# an ocean tile meets a sandy corner at the back of the west cliff.
+	for p: Vector3 in shore:
+		offshore.erase(p)
+	if not infill.rim.is_empty():
+		infill.rim[-2] = _weld(infill.rim[-2],rim)
+		for i in [0,-1]:
+			banks.append(curves._key(infill.rim[i],infill.rim[i-1]))
+	# At some bridge ends a long water tile stops partway along a shorter
+	# dry edge. Slide this joint to the nearest end of that edge.
+	for p: Vector3 in wet:
+		if shore.has(p):
+			continue
+		var nearest := 8.0
+		for a: Vector3 in shore:
+			if p.distance_to(a)>=nearest:
+				continue
+			for b: Vector3 in shore[a]:
+				if p.distance_to(Geometry3D.get_closest_point_to_segment(p,a,b))<0.6:
+					wet[p] = a
+					nearest = p.distance_to(a)
+	for i: int in blocks:
+		for j in 3:
+			var p := v[solid[i+j]]
+			if wet.has(p) and wet[p]!=p:
+				v[solid[i+j]] = wet[p]
+				curves.patches[i] = PackedVector3Array([v[solid[i]],v[solid[i+1]],v[solid[i+2]]])
+				curves.uv_weights[i] = PackedVector3Array(PATCH)
+	# Trace the full bank and join the water only if the chain reaches b.
 	for edge: Vector2i in shallows:
 		var i := edge.x
 		var j := edge.y
-		var k := (j+1)%3
-		var l := (j+2)%3
 		var a := v[solid[i+j]]
-		var b := v[solid[i+k]]
-		var c := v[solid[i+l]]
-		if not shore.has(a) or not shore.has(b) or shore[a].has(b):
+		var b := v[solid[i+(j+1)%3]]
+		if not shore.has(a) or (not shore.has(b) and not offshore.has(b)) or a==b:
 			continue
-		var points := PackedVector3Array()
-		var weights := PackedVector3Array()
+		var chain := PackedVector3Array([a])
 		var start := a
-		var u: Vector3 = PATCH[j]
 		var progress := 0.0
 		while start!=b:
 			var next := start
 			for tip: Vector3 in shore[start]:
 				var t := (tip-a).dot(b-a)/a.distance_squared_to(b)
-				if t<=progress or t>1.0 or tip.distance_to(a.lerp(b,t))>0.48:
+				if t<=progress or t>1.0 or tip.distance_to(a.lerp(b,t))>0.65:
 					continue
-				var w: Vector3 = PATCH[j].lerp(PATCH[k],t)
-				points.append_array([start,tip,c])
-				weights.append_array([u,w,PATCH[l]])
-				u = w
 				progress = t
 				next = tip
 				break
 			if next==start:
+				# At the cape the long side runs past the last beach
+				# vertex into open water. Split it at the tip as well.
+				if chain.size()>1 and offshore.has(b):
+					chain.append(b)
+					start = b
 				break
+			chain.append(next)
 			start = next
 		if start==b:
+			for n in range(1,chain.size()):
+				if not offshore.has(chain[n]):
+					banks.append(curves._key(chain[n-1],chain[n]))
+			if chain.size()>2:
+				shelves[edge] = chain
+
+# Each beach segment shares one triangle with the offshore tip. Keep the
+# horizontal footprint valid when the shader raises the deep end of a
+# narrow bay. The final pass reuses the bends validated on the cliff side.
+func _stitch(curves, v: PackedVector3Array, solid: PackedInt32Array, fit: bool) -> void:
+	for edge: Vector2i in shelves:
+		var i := edge.x
+		var j := edge.y
+		var chain: PackedVector3Array = shelves[edge]
+		var a := chain[0]
+		var b := chain[-1]
+		var c := v[solid[i+(j+2)%3]]
+		var points := PackedVector3Array()
+		var weights := PackedVector3Array()
+		var u: Vector3 = PATCH[j]
+		for n in range(1,chain.size()):
+			var r := chain[n-1]
+			var s := chain[n]
+			if fit:
+				var bend = curves.bends.get(curves._key(r,s))
+				if bend:
+					var direction := (s-r).cross(c-r).y
+					for iteration in 6:
+						var folded := false
+						for k in curves.STEPS:
+							var p: Vector3 = bend.at(r,k)
+							var q: Vector3 = bend.at(r,k+1)
+							if (q-p).cross(c-p).y*direction<=0.0:
+								folded = true
+								break
+						if not folded:
+							break
+						bend.relax(0.5 if iteration<5 else 0.0)
+				continue
+			var t := clampf((s-a).dot(b-a)/a.distance_squared_to(b),0.0,1.0)
+			if offshore.has(b) and s!=b:
+				t = 0.0 # The shelf stays shallow all the way to the cape.
+			var w: Vector3 = PATCH[j].lerp(PATCH[(j+1)%3],t)
+			var local := PackedVector3Array()
+			var slice: PackedVector3Array = curves._split([r,s,c],local)
+			if slice.is_empty():
+				points.append_array([r,s,c])
+				weights.append_array([u,w,PATCH[(j+2)%3]])
+			else:
+				points.append_array(slice)
+				for m in local:
+					weights.append(u*m.x+w*m.y+PATCH[(j+2)%3]*m.z)
+			u = w
+		if not fit:
 			curves.patches[i] = points
 			curves.uv_weights[i] = weights
 
@@ -151,7 +286,7 @@ func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: Packe
 	var edges := {}
 	var stream := {}
 	if island:
-		_island_coast(curves,v,solid)
+		_island_coast(curves,v,uv,solid)
 	for i in range(0,solid.size(),3):
 		var cell := Vector2i(uv[solid[i]]*16)
 		var id := cell.x+16*cell.y
@@ -163,18 +298,17 @@ func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: Packe
 		# The elevated water tanks use the same tiles as the canyon pool.
 		var water := (id in [178,179] and v[solid[i]].y<0.0) if gold_rush else id in STREAM
 		if island:
-			var ocean := id in [74,75,88,89,90,91,104,105,106,107,120,121]
+			var ocean := _ocean(id)
 			# The outer edge meets the deep sea. The inner edge is shared
 			# by the beach or rock and the sloped turquoise shallows.
-			water = (id>=131 and id<=135) or (id>=144 and id<=146) or (id>=148 and id<=154) \
-					or (id>=160 and id<=165) or id==167 or (id>=176 and id<=182)
+			water = _shelf(id)
 			# The seam filler is a second, deeper layer under the shore.
 			# Raising it to sea level would cut triangles out of the beach.
 			if (ocean or water) and solid[i]<island_vertices:
 				for j in 3:
 					sea_vertices.append(solid[i+j])
-				if ocean:
-					continue
+			if ocean or water:
+				continue
 		if water:
 			for j in 3:
 				stream[curves._key(v[solid[i+j]],v[solid[i+(j+1)%3]])] = true
@@ -220,27 +354,39 @@ func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: Packe
 		var b: Vector3 = edge[1]
 		if curves.anchors.has(a) or curves.anchors.has(b) or curves.pavement.has(a) or curves.pavement.has(b):
 			continue
+		# Use the same sample order in map space. Reversing the lerp
+		# on mirrored cliffs can round an exact half-cell the other way.
+		if island and a.x*mirror>b.x*mirror:
+			a = edge[1]
+			b = edge[0]
 		var u: Vector3 = normals[a]
 		var w: Vector3 = normals[b]
 		var reach := minf(3.8,0.32*a.distance_to(b))
 		curves._link(a,b,(-u*u.dot(b-a)).limit_length(reach),(w*w.dot(b-a)).limit_length(reach))
 	_banks(curves,edges,stream)
+	_stitch(curves,v,solid,true)
 
 # Only round shared dry/wet edges, never an internal diagonal of the
 # channel. Heights and the vertical curtain at the lip stay unchanged.
 func _banks(curves, edges: Dictionary, stream: Dictionary) -> void:
 	var along := {}
-	for edge: Array in stream:
-		if not edges.has(edge) or edges[edge].size()!=1 or curves.bends.has(edge):
-			continue
+	if not island:
+		for edge: Array in stream:
+			if edges.has(edge) and edges[edge].size()==1 and not curves.bends.has(edge):
+				banks.append(edge)
+	for edge: Array in banks:
 		for i in 2:
 			if not along.has(edge[i]):
 				along[edge[i]] = []
 			along[edge[i]].append(edge[1-i])
-		banks.append(edge)
 	for edge: Array in banks:
 		var a: Vector3 = edge[0]
 		var b: Vector3 = edge[1]
+		if island and (curves.bends.has(edge) or curves.pavement.has(a) or curves.pavement.has(b)):
+			continue
+		if island and a.x*mirror>b.x*mirror:
+			a = edge[1]
+			b = edge[0]
 		curves._link(a,b,_tangent(along[a],a,b),_tangent(along[b],b,a))
 
 func _tangent(adjacent: Array, a: Vector3, b: Vector3) -> Vector3:
@@ -249,9 +395,9 @@ func _tangent(adjacent: Array, a: Vector3, b: Vector3) -> Vector3:
 	var last: Vector3 = adjacent[0] if adjacent[1]==b else adjacent[1]
 	var enter := (a-last).slide(Vector3.UP).normalized()
 	var leave := (b-a).slide(Vector3.UP)
-	if enter.dot(leave.normalized())<0.05:
+	if enter.dot(leave.normalized())<(-0.9 if island else 0.05):
 		return Vector3.ZERO
-	return ((enter+leave.normalized()).normalized()*leave.length()-leave).limit_length(2.4)
+	return ((enter+leave.normalized()).normalized()*leave.length()-leave).limit_length(26.0 if island else 2.4)
 
 # Small partially submerged stones follow the actual curved shore.
 # They are decoration, like the grass, and never close the crossing.
@@ -284,6 +430,8 @@ func shore(curves, terrain: MeshInstance3D, paint: ShaderMaterial) -> void:
 			t += (radius+rng.randf_range(0.10,0.55))/length
 			if rng.randf()<0.22:
 				t += rng.randf_range(0.06,0.25)
+	if island:
+		infill.build(surface,first,inverse,mirror,noise,curves)
 	if first==0:
 		return
 	var rocks := MeshInstance3D.new()
@@ -367,7 +515,7 @@ func shading(v: PackedVector3Array, uv: PackedVector2Array, solid: PackedInt32Ar
 	# for the depth gradient, but draw the water at the hovercraft level.
 	for k in sea_vertices:
 		# The raised horizon is still deep water, never a sandy shelf.
-		var depth := 1.0 if v[k].y> -39.35 else clampf((-39.41-v[k].y)/6.22,0.0,1.0)
+		var depth := 1.0 if offshore.has(v[k]) or v[k].y> -39.35 else clampf((-39.41-v[k].y)/6.22,0.0,1.0)
 		colors[k] = Color(0,0,depth,0.96)
 	for i: int in faces:
 		var cell := Vector2i(uv[solid[i]]*16)
@@ -427,3 +575,4 @@ func refine(curves, v: PackedVector3Array, solid: PackedInt32Array) -> void:
 		if not patch.is_empty():
 			curves.patches[i] = patch
 			curves.uv_weights[i] = layout[3]
+	_stitch(curves,v,solid,false)

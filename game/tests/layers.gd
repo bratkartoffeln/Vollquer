@@ -266,26 +266,66 @@ func _island_shore(arrays: Array, mirror: bool) -> void:
 	var inlet := Vector3(-142.2,-39.417,139.86)
 	var opposite := Vector3(-143.685,-39.417,176.31)
 	var water := Vector2i.ZERO
-	var shore := Vector2i.ZERO
+	var edges := {}
+	var depth := {}
 	for i in range(0,solid.size(),3):
 		var sea := colors[solid[i]].a>0.95 and colors[solid[i]].a<0.98
 		for j in 3:
 			var a := points[solid[i+j]]
+			var b := points[solid[i+(j+1)%3]]
+			if sea:
+				var value := colors[solid[i+j]].b
+				if depth.has(a) and absf(depth[a]-value)>0.01:
+					check(false,"Tiefensprung im Wasser bei "+str(a))
+				depth[a] = value
+			if minf(a.y,b.y)>=-39.51 and maxf(a.y,b.y)<=-39.35 and a!=b:
+				var edge := [a,b] if a<b else [b,a]
+				edges[edge] = edges.get(edge,Vector2i.ZERO)+(Vector2i.DOWN if sea else Vector2i.RIGHT)
 			a.x = -absf(a.x)
-			if not a.is_equal_approx(inlet) and not a.is_equal_approx(opposite):
+			if not sea or (not a.is_equal_approx(inlet) and not a.is_equal_approx(opposite)):
 				continue
 			for k in [1,2]:
-				var b := points[solid[i+(j+k)%3]]
-				b.x = -absf(b.x)
-				if a.is_equal_approx(inlet):
-					if sea and b.is_equal_approx(Vector3(-134.01,-45.633,132.66)):
-						water.x += 1
-					if b.is_equal_approx(Vector3(-142.29,-39.417,132.75)):
-						shore[int(sea)] += 1
-				elif sea and b.is_equal_approx(Vector3(-140.625,-45.633,201.06)):
+				var tip := points[solid[i+(j+k)%3]]
+				tip.x = -absf(tip.x)
+				if a.is_equal_approx(inlet) and tip.is_equal_approx(Vector3(-134.01,-45.633,132.66)):
+					water.x += 1
+				if a.is_equal_approx(opposite) and tip.is_equal_approx(Vector3(-140.625,-45.633,201.06)):
 					water.y += 1
 	check(water==Vector2i(2,2),"Wasser beiderseits der Fischhütte geschlossen, Spiegel "+str(mirror))
-	check(shore==Vector2i.ONE,"Gemeinsame Sand- und Wasserkante, Spiegel "+str(mirror))
+	# The rear cliff, courtyard and missing sea tiles share the shoreline
+	# mesh with the small decorative rocks.
+	var shore := drive.level.get_node("Terrain/IslandShore") as MeshInstance3D
+	var extra := shore.mesh.surface_get_arrays(0)
+	var xyz: PackedVector3Array = extra[Mesh.ARRAY_VERTEX]
+	var ids: PackedInt32Array = extra[Mesh.ARRAY_INDEX]
+	var tint: PackedColorArray = extra[Mesh.ARRAY_COLOR]
+	var closed := 0
+	for i in range(0,ids.size(),3):
+		var alpha := tint[ids[i]].a
+		if absf(alpha-0.84)>0.01 and absf(alpha-0.96)>0.01:
+			continue
+		for j in 3:
+			var a := xyz[ids[i+j]]
+			var b := xyz[ids[i+(j+1)%3]]
+			var edge := [a,b] if a<b else [b,a]
+			if edges.has(edge):
+				edges[edge] += Vector2i.DOWN if alpha>0.9 else Vector2i.RIGHT
+				closed += 1
+	check(closed>=13,"Westklippe und offene See geschlossen, Spiegel "+str(mirror))
+	var coast := 0
+	var hut := 0
+	for edge: Array in edges:
+		var pair: Vector2i = edges[edge]
+		if pair.y!=1:
+			continue
+		var point: Vector3 = (edge[0]+edge[1])*0.5
+		check(pair.x>0,"Offene Küstenkante "+str(edge))
+		coast += 1
+		point.x = -absf(point.x)
+		if point.distance_to(inlet)<7 and point.z<inlet.z:
+			hut += 1
+	check(coast>1200,"Durchgehend unterteilte Inselufer, Spiegel "+str(mirror))
+	check(hut>=5,"Gemeinsame Sand- und Wasserkurve an der Fischhütte, Spiegel "+str(mirror))
 
 func boards(index: int, mirror: bool) -> void:
 	var model: MeshInstance3D

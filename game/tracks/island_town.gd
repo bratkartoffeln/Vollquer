@@ -3,8 +3,9 @@ extends RefCounted
 ## unbent atlas mesh. The road surface and night panes stay independent.
 const Joinery = preload("canada_props.gd")
 const Parts = preload("traffic_mesh.gd")
+const Facades = preload("island_facades.gd")
 const SHOPS := [28,29,67,80]
-const GLASS := [68,76,77,78,79,110,111,112,115,118,122,123,124,125]
+const GLASS := Facades.GLASS
 const HIPS := [42,44,58,71,126]
 const STONE := Color("e6cfa4")
 const WOOD := Color("70412c")
@@ -20,6 +21,7 @@ static func add_to(level) -> void:
 	if not terrain or not terrain.mesh or terrain.has_node("IslandTown"):
 		return
 	var town := new()
+	Facades.bind(level.paint,town.windows)
 	var baked: bool = level.reflected and terrain.basis.determinant()>0.0
 	town._assemble(terrain.mesh.surface_get_arrays(0),baked)
 	if town.blocks.is_empty():
@@ -168,16 +170,18 @@ func _windows(id: int, p: Vector3, q: Vector3, r: Vector3, a: Vector2, b: Vector
 				trim.mesh.face(fin-y,fin+y,fin+y+normal*0.44,fin-y+normal*0.44,STEEL)
 			continue
 		var ink := Color("eda442") if id in SHOPS else STONE
+		var rise := -down*rect.size.x*Facades.ARCH_RISE if id in [84,95] else Vector3.ZERO
 		for side: float in [-1,1]:
 			var edge := center+x*side
-			trim._beam(edge-y,edge+y,0.16,ink)
+			trim._beam(edge-y,edge+y-rise,0.16,ink)
 			if id in [86,87,100,171,127,129,130]:
 				_shutter(edge,axis*side*minf(0.72,x.length()*0.65),y,normal)
+		if id in [84,95]:
+			_arch(center+y-rise,x,rise,normal)
 		x += axis*0.14
 		var sill := center-y+normal*0.18
 		trim._beam(sill-x,sill+x,0.44,ink.darkened(0.13),0.16)
 		if id in [84,95]:
-			_arch(center+y,x,up,normal)
 			_balcony(sill,x,normal)
 		elif rect.position.y>3:
 			var lintel := center+y+normal*0.07
@@ -194,8 +198,7 @@ func _shutter(edge: Vector3, width: Vector3, height: Vector3, normal: Vector3) -
 		var b := tip+row+normal*0.06
 		trim.mesh.face(a-slat,b-slat,b+slat,a+slat,TEAL)
 
-func _arch(center: Vector3, x: Vector3, up: Vector3, normal: Vector3) -> void:
-	var y := up*x.length()*0.76
+func _arch(center: Vector3, x: Vector3, y: Vector3, normal: Vector3) -> void:
 	var prev := x
 	for i in range(1,10):
 		var angle := i*PI/9

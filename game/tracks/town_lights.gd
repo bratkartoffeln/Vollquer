@@ -43,7 +43,14 @@ func setup(level: Level, index: int, gold_lift: GoldLift) -> void:
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	var globes := PackedVector3Array()
 	var posts := PackedVector3Array()
-	for i in range(0,points.size(),3):
+	# Island roads replace triangles without removing their old vertices.
+	# Only the triangle list that gets drawn may contribute window lights.
+	var solid := PackedInt32Array()
+	if index==2 and arrays[Mesh.ARRAY_INDEX]!=null:
+		solid = arrays[Mesh.ARRAY_INDEX]
+	var indexed := not solid.is_empty()
+	for first in range(0,solid.size() if indexed else points.size(),3):
+		var i := solid[first] if indexed else first
 		if uv[i].x<0:
 			continue
 		var tile := Vector2i(uv[i]*houses.atlas_size/64)
