@@ -1,7 +1,32 @@
 shader_type spatial;
 render_mode world_vertex_coords, unshaded, cull_disabled, fog_disabled;
 
-#include "tiles.gdshaderinc"
+// The editor and the lighting test rig can mix courses. In a race the
+// preprocessor keeps just the selected scenery and the shared effects.
+#ifndef VQ_SINGLE
+#define CANADA
+#define USA
+#define CARIB
+#define BRAZIL
+#define AUSTRIA
+#define ICELAND
+#define JAPAN
+#define GERMANY
+#endif
+#if !defined(GERMANY) || !defined(VQ_SINGLE)
+#define IMPORTED
+#endif
+#if defined(USA) || defined(CARIB) || defined(BRAZIL) || defined(AUSTRIA) || defined(ICELAND) || defined(JAPAN)
+#define SUN_MAP
+#endif
+#if defined(AUSTRIA) || defined(ICELAND) || defined(JAPAN)
+#define HIGHLANDS
+#endif
+#if defined(CARIB) || defined(BRAZIL) || defined(AUSTRIA) || defined(ICELAND)
+#define FACADES
+#endif
+
+#include "res://tracks/tiles.gdshaderinc"
 uniform sampler2D atlas : source_color, filter_nearest_mipmap, repeat_disable;
 // Cars share the light uniforms of this viewport, but keep their own
 // atlas, perspective UVs and already projected vehicle coordinates.
@@ -10,8 +35,8 @@ instance uniform bool vehicle = false;
 instance uniform bool paint_texture = false;
 instance uniform vec4 paint_colour : source_color = vec4(1.0);
 uniform bool mipmaps = false;
-#include "hd.gdshaderinc"
-#include "eigen_finish.gdshaderinc"
+#include "res://tracks/hd.gdshaderinc"
+#include "res://tracks/eigen_finish.gdshaderinc"
 // Both deposits use the same local coordinates and seamless noise volume.
 uniform sampler3D coat_grain : filter_linear, repeat_enable;
 varying vec3 coat_position;
@@ -20,10 +45,10 @@ float coat_pane(vec2 st, vec2 surface) {
 	if (surface.x<1.5 && surface.y>0.5 && surface.y<1.5) { return glass_distance(st); }
 	return 100.0;
 }
-#include "snow_coat.gdshaderinc"
-#include "mud_coat.gdshaderinc"
-#include "ash_coat.gdshaderinc"
-#include "wipers.gdshaderinc"
+#include "res://tracks/snow_coat.gdshaderinc"
+#include "res://tracks/mud_coat.gdshaderinc"
+#include "res://tracks/ash_coat.gdshaderinc"
+#include "res://tracks/wipers.gdshaderinc"
 // The hovercraft's solid faces (21) use palette index zero as black.
 // The fan and its supports (23) still use the separate shade pass.
 instance uniform bool opaque_skirt = false;
@@ -38,12 +63,14 @@ uniform bool night = false;
 uniform vec4 lightning = vec4(0.0);
 uniform bool tokyo = false;
 uniform vec4 headlights[8];
+#ifdef CARIB
 uniform int craft_count = 0;
 uniform vec4 craft_fronts[4];
 uniform vec2 craft_axes[4];
 uniform vec3 island_tower;
 uniform vec2 island_axis = vec2(0.0);
 uniform vec4 pad_lamps[8];
+#endif
 uniform int warning_count = 0;
 uniform vec4 warnings[12];
 uniform int beacon_count = 0;
@@ -55,7 +82,7 @@ uniform float rear_intensity;
 uniform int shadow_count = 0;
 uniform vec4 shadow_axes[6];
 uniform vec4 shadow_bounds[6];
-#include "vehicle_shadows.gdshaderinc"
+#include "res://tracks/vehicle_shadows.gdshaderinc"
 uniform sampler2D mark_masks : filter_nearest, repeat_disable;
 uniform int mark_count = 0;
 uniform vec4 marks[9];
@@ -77,28 +104,50 @@ float incidence(vec3 normal, vec3 from_light) {
 	return 0.30+cosine*(0.70+specular_ray.w*pow(reflected,36.0));
 }
 
-#include "lava.gdshaderinc"
-#include "windows.gdshaderinc"
-#include "night_effects.gdshaderinc"
-#include "beam_frame.gdshaderinc"
+#include "res://tracks/night_effects.gdshaderinc"
+#include "res://tracks/beam_frame.gdshaderinc"
 
 uniform bool rainforest = false;
 uniform bool alpine = false;
 uniform bool iceland = false;
 uniform bool canada = false;
-#include "canada_props.gdshaderinc"
-#include "canada_river.gdshaderinc"
 uniform bool island_wind = false;
 uniform float wind_time;
-#include "course_lights.gdshaderinc"
-#include "road_finish.gdshaderinc"
-#include "gold_finish.gdshaderinc"
-#include "town_facades.gdshaderinc"
-#include "island_finish.gdshaderinc"
-#include "ruins_finish.gdshaderinc"
-#include "alpine_finish.gdshaderinc"
-#include "iceland_finish.gdshaderinc"
-#include "tokyo_finish.gdshaderinc"
+#ifdef IMPORTED
+#if defined(USA) || defined(ICELAND)
+varying vec3 rock_position;
+#endif
+#ifdef ICELAND
+#include "res://tracks/lava.gdshaderinc"
+#else
+const bool volcano = false;
+#endif
+#include "res://tracks/windows.gdshaderinc"
+#include "res://tracks/canada_props.gdshaderinc"
+#include "res://tracks/canada_river.gdshaderinc"
+#include "res://tracks/course_lights.gdshaderinc"
+#include "res://tracks/road_finish.gdshaderinc"
+#ifdef SUN_MAP
+#include "res://tracks/gold_finish.gdshaderinc"
+#endif
+#ifdef FACADES
+#include "res://tracks/town_facades.gdshaderinc"
+#endif
+#ifdef CARIB
+#include "res://tracks/island_finish.gdshaderinc"
+#endif
+#ifdef BRAZIL
+#include "res://tracks/ruins_finish.gdshaderinc"
+#endif
+#ifdef HIGHLANDS
+#include "res://tracks/alpine_finish.gdshaderinc"
+#endif
+#ifdef ICELAND
+#include "res://tracks/iceland_finish.gdshaderinc"
+#endif
+#ifdef JAPAN
+#include "res://tracks/tokyo_finish.gdshaderinc"
+#endif
 
 // Wind moves across the island. Neighbouring palm crowns feel the same
 // gust, while smaller ripples follow the individual leaves and fabrics.
@@ -110,10 +159,17 @@ float wind_gust(float tick) {
 	return mix(wind_noise(floor(tick)),wind_noise(floor(tick)+1.0),smoothstep(0.0,1.0,fract(tick)));
 }
 
-#include "canada_forest.gdshaderinc"
-#include "alpine_wind.gdshaderinc"
-#include "alpine_forest.gdshaderinc"
-#include "rainforest_wind.gdshaderinc"
+#include "res://tracks/canada_forest.gdshaderinc"
+#ifdef AUSTRIA
+#include "res://tracks/alpine_wind.gdshaderinc"
+#endif
+#ifdef HIGHLANDS
+#include "res://tracks/alpine_forest.gdshaderinc"
+#endif
+#ifdef BRAZIL
+#include "res://tracks/rainforest_wind.gdshaderinc"
+#endif
+#ifdef CARIB
 
 vec3 wind_offset(vec3 p, vec4 weights) {
 	float t = wind_time;
@@ -135,8 +191,15 @@ vec3 wind_offset(vec3 p, vec4 weights) {
 	float bend = free_edge*(0.35+0.65*gust)*(0.35*dot(drift,normal)+ripple);
 	return vec3(normal.x*bend,0.13*free_edge*abs(ripple),normal.y*bend);
 }
-
-#include "../classic/germany/finish.gdshaderinc"
+#endif
+#else
+const bool gold_rush = false;
+#endif
+#ifdef GERMANY
+#include "res://classic/germany/finish.gdshaderinc"
+#else
+const bool germany = false;
+#endif
 
 void vertex() {
 	// Player and rival meshes use their own UV2 tags for glass and lamps.
@@ -145,6 +208,7 @@ void vertex() {
 	if (vehicle && UV2.x>7.5) {
 		VERTEX -= MODEL_MATRIX[1].xyz*UV.x*(1.0-smoothstep(0.10,1.0,snow_cover));
 	}
+#ifdef IMPORTED
 	bool traffic = !vehicle && UV2.x>3.5;
 	if (traffic && UV2.x>7.0) {
 		// Spoke coordinates are (height, forward) relative to the axle.
@@ -160,46 +224,69 @@ void vertex() {
 		VERTEX += mat3(MODEL_MATRIX)*(normalize(vec3(1.0,0.0,-0.1))*d.x+vec3(0.0,d.y*0.021/0.045,0.0));
 		UV = vec2(0.0);
 	}
+#ifdef USA
 	if (gold_rush && !vehicle && UV2.x!=3.0 && !overview) {
 		VERTEX = lift_vertex(VERTEX,UV,NORMAL);
 	}
+#endif
+#if defined(USA) || defined(ICELAND)
 	rock_position = vec3(0.0);
+#endif
+#endif
 	coat_position = vec3(0.0);
 	if (vehicle && (snow_cover>=0.0 || mud_cover.x+mud_cover.y+ash_cover>0.0)) {
 		coat_position = (inverse(MODEL_MATRIX)*vec4(VERTEX,1.0)).xyz;
 	}
+#if defined(USA) || defined(ICELAND)
 	if (!vehicle && ((volcano && dot(MODEL_MATRIX[1].xyz,MODEL_MATRIX[1].xyz)>=2.0)
 			|| (gold_rush && UV2.x==3.0 && UV2.y>=3.0))) {
 		rock_position = (inverse(MODEL_MATRIX)*vec4(VERTEX,1.0)).xyz*vec3(1.0,0.045/0.021,1.0);
 	}
+#endif
 	map_y = VERTEX.y;
 	if (!vehicle) {
+#ifdef CARIB
 		if (island_wind && !traffic && UV2.x!=3.0 && COLOR.a>0.95 && COLOR.a<0.98) {
 			// Leave the horizon skirt and beach rim intact.
 			VERTEX.y = max(VERTEX.y,-39.51);
 		}
+#endif
+#ifdef AUSTRIA
 		if (alpine && UV2.x==3.0 && UV2.y==1.25) {
 			float path = 1.0-smoothstep(0.95,1.84,abs(UV.x-drift_track.x));
 			VERTEX.y -= path*drift_track.y*UV.y;
 		}
+#endif
 		VERTEX.y = projected_height(VERTEX.y, MODEL_MATRIX, elevation);
+#ifdef IMPORTED
 		if ((canada || gold_rush || island_wind || rainforest || alpine || iceland || tokyo) && UV2.x==3.0) {
 			if (UV2.y<0.0 && !overview) {
 				// Stand coordinates are reflected once, including the wind.
 				float flip = MODEL_MATRIX[0].x;
 				vec2 rest = vec2(VERTEX.x*flip,VERTEX.z);
-				vec3 offset = rainforest ? jungle_wind(rest,-UV2.y-1.0,COLOR.a,UV)
-						: alpine ? alpine_wind(rest,-UV2.y-1.0,COLOR.a,UV.x,wind_time)
-						: pine_wind(rest,-UV2.y-1.0,COLOR.a,UV.x);
+				vec3 offset;
+#ifdef BRAZIL
+				if (rainforest) { offset = jungle_wind(rest,-UV2.y-1.0,COLOR.a,UV); }
+				else
+#endif
+#ifdef AUSTRIA
+				if (alpine) { offset = alpine_wind(rest,-UV2.y-1.0,COLOR.a,UV.x,wind_time); }
+				else
+#endif
+				{ offset = pine_wind(rest,-UV2.y-1.0,COLOR.a,UV.x); }
 				VERTEX += offset*vec3(flip,1.0,1.0);
 			} else if (UV2.y==0.0) {
 				VERTEX.xz += vec2(0.055,0.032)*COLOR.a*sin(1.7*wind_time+VERTEX.x*0.19+VERTEX.z*0.25);
 			}
 		}
+#ifdef CARIB
 		if (island_wind && !traffic && UV2.x!=3.0 && !overview && COLOR.a<0.75) {
 			VERTEX += wind_offset(VERTEX,COLOR);
 		}
+#endif
+#endif
 	}
+#ifdef GERMANY
 	if (german_eigen && !vehicle && !overview) {
 		if (UV2.y==8.0 || UV2.y==19.0 || UV2.y==22.0) {
 			float wave = sin(wind_time*2.0+VERTEX.x*0.3+VERTEX.z*0.25);
@@ -209,7 +296,9 @@ void vertex() {
 			VERTEX += vec3(cos(pulse)*0.7,sin(pulse*1.3)*0.47,sin(pulse)*0.7);
 		}
 	}
+#endif
 	world = VERTEX;
+#ifdef IMPORTED
 	solid_black = (traffic ? UV2.y>15.5 : UV2.x>1.5 && UV2.x<2.1) ? 1.0 : 0.0;
 	side = vehicle ? 1.0 : sign_side(UV2,CUSTOM0.x,CAMERA_POSITION_WORLD,
 			INV_VIEW_MATRIX[2].xyz,PROJECTION_MATRIX[3].w>0.5);
@@ -217,8 +306,10 @@ void vertex() {
 		UV = frame_uv(UV, textureSize(atlas, 0));
 	}
 	linear_uv = vec3(UV, 1.0) * (PROJECTION_MATRIX * VIEW_MATRIX * vec4(VERTEX, 1.0)).w;
+#endif
 }
 
+#ifdef JAPAN
 // Tokyo has amber light pools painted into the asphalt and buildings.
 // Neutralise that cast while preserving the saturated sign colours.
 vec3 tokyo_day(vec3 rgb, vec3 normal) {
@@ -235,6 +326,8 @@ vec3 tokyo_day(vec3 rgb, vec3 normal) {
 	vec3 ink = rgb*0.92+vec3(0.10,0.11,0.12);
 	return mix(surface,ink,sign_colour)*(0.78+0.29*sun);
 }
+#endif
+#ifdef IMPORTED
 
 // Traffic uses the level atlas for livery. Material selection is per
 // panel, never global by colour: the same atlas also paints the road.
@@ -282,7 +375,10 @@ vec3 traffic_finish(vec3 base, vec2 st, int finish, vec3 n, vec3 eye) {
 	return mix(body,pane,window);
 }
 
+#endif
 void fragment() {
+	vec4 texel;
+#ifdef IMPORTED
 	if (side < 0.0) {
 		discard;
 	}
@@ -293,6 +389,7 @@ void fragment() {
 	bool port = tokyo && !vehicle && abs(UV2.x-3.25)<0.05;
 	bool water = !blitz && !vehicle && !prop && UV.x < 0.0;
 	vec2 uv = affine && !traffic ? linear_uv.xy / linear_uv.z : UV;
+#ifdef CARIB
 	// One double-sided cloth mesh. Mirror the print on the reverse
 	// face, treating the two adjacent finish tiles as a single banner.
 	if (island_wind && !vehicle && !traffic && !prop && COLOR.a>0.25 && COLOR.a<0.75 && FRONT_FACING) {
@@ -303,6 +400,7 @@ void fragment() {
 			uv.x = (2.0*floor(UV.x*16.0)+1.0)/16.0-uv.x;
 		}
 	}
+#endif
 	if (water) {
 		uv.x += 2.0;
 	}
@@ -313,8 +411,8 @@ void fragment() {
 		float span = max(length(dFdx(pixel)), length(dFdy(pixel)));
 		lod = clamp(floor(log2(max(1.0,span))+0.5), 0.0, 5.0);
 	}
-	vec4 texel;
 	int wall = 0;
+#ifdef FACADES
 	if ((island_wind || rainforest || alpine || iceland) && !vehicle && !traffic && !prop && !water && !overview) {
 		ivec2 cell = ivec2(floor(uv*(vec2(textureSize(atlas,0))/64.0)));
 		int tile = cell.y*16+cell.x;
@@ -323,18 +421,38 @@ void fragment() {
 			wall = facade_slots[tile];
 		}
 	}
+#endif
+#else
+	const bool traffic = false;
+	const bool prop = false;
+	bool blitz = !vehicle;
+#endif
+#ifdef GERMANY
 	if (blitz) {
 		texel = blitz_colour(COLOR,UV,UV2.y,world,CAMERA_POSITION_WORLD-world);
-	} else if (port) {
+	} else
+#endif
+#ifdef IMPORTED
+#ifdef JAPAN
+	if (port) {
 		texel = vec4(tokyo_basin(world,map_y,CAMERA_POSITION_WORLD-world,UV2.y),1.0);
-	} else if (wall>0) {
+	} else
+#endif
+#ifdef FACADES
+	if (wall>0) {
 		texel = vec4(facade_colour(wall-1,uv,world,CAMERA_POSITION_WORLD-world),1.0);
-	} else if (prop && gold_rush && UV2.y>2.5) {
+	} else
+#endif
+#ifdef USA
+	if (prop && gold_rush && UV2.y>2.5) {
 		vec3 n = normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
 		if (dot(n,CAMERA_POSITION_WORLD-world)<0.0) { n = -n; }
 		texel = vec4(gold_boulder(rock_position,n,UV2.y-3.0),1.0);
-	} else if (prop) {
+	} else
+#endif
+	if (prop) {
 		texel = vec4(UV2.y>1.5 ? straw(COLOR.rgb,UV) : COLOR.rgb,1.0);
+#ifdef HIGHLANDS
 		if (alpine && abs(UV2.y-1.375)<0.001) {
 			vec3 n = normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
 			if (dot(n,CAMERA_POSITION_WORLD-world)<0.0) { n = -n; }
@@ -342,16 +460,26 @@ void fragment() {
 		} else if (alpine || iceland || tokyo) {
 			texel.rgb = UV2.y<0.0 ? alpine_forest(texel.rgb,UV,UV2,world.xz)
 					: alpine_trim(texel.rgb,vec3(world.x,map_y,world.z),CAMERA_POSITION_WORLD-world);
-		} else if (rainforest) {
+		}
+#endif
+#ifdef BRAZIL
+		if (rainforest) {
 			texel.rgb = UV2.y==1.0 && !overview
 					? ruins_trim(texel.rgb,vec3(world.x,map_y,world.z),CAMERA_POSITION_WORLD-world)
 					: jungle_leaf(texel.rgb,UV,UV2);
-		} else {
-			texel.rgb = island_wind ? palm_leaf(texel.rgb,UV,UV2) : canadian_forest(texel.rgb,UV,UV2,world.xz);
 		}
+#endif
+#ifdef CARIB
+		if (island_wind) { texel.rgb = palm_leaf(texel.rgb,UV,UV2); }
+#endif
+#if defined(CANADA) || defined(USA)
+		if (canada || gold_rush) { texel.rgb = canadian_forest(texel.rgb,UV,UV2,world.xz); }
+#endif
 	} else if (hardware) {
 		texel = vec4(COLOR.rgb,1.0);
-	} else if (vehicle) {
+	} else
+#endif
+	if (vehicle) {
 		bool sprayed = germany && paint_colour.a<0.5;
 		texel = sprayed ? vec4(1.0) : vec4(paint_colour.rgb,1.0);
 		if (paint_texture && !tyre && UV2.x<1.5) {
@@ -372,6 +500,7 @@ void fragment() {
 			float brightness = dot(texel.rgb,vec3(0.30,0.59,0.11));
 			texel.rgb = paint_colour.rgb*(0.25+brightness*1.1);
 		}
+#ifdef IMPORTED
 	} else {
 		if (hd_course>=0) {
 			vec2 pixel = uv*vec2(textureSize(hd_road,0));
@@ -402,24 +531,33 @@ void fragment() {
 		texel = vec4(mix(vec3(0.045,0.23,0.32),vec3(0.67,0.94,0.97),
 			clamp(0.12 + detail + wave,0.0,1.0)),1.0);
 	}
+#ifdef CARIB
 	if (island_wind && !vehicle && !prop && !traffic && COLOR.a>0.76 && COLOR.a<0.85 && texel.a<0.99) {
 		// Isolated palette holes in the lichen belong to solid cliff rock.
 		vec3 sample_rock = textureLod(atlas,uv,3.0).rgb;
 		texel.rgb = mix(sample_rock,texel.rgb,texel.a);
 		texel.a = 1.0;
 	}
+#endif
 	if (texel.a < 0.5 && !opaque_skirt) {
 		if (solid_black < 0.5) {
 			discard;
 		}
 		texel.rgb = vec3(0.0);
 	}
+#ifdef JAPAN
 	if (!vehicle && !traffic && tokyo && !night && !prop && !port) {
 		vec3 normal = normalize(cross(dFdx(world),dFdy(world)));
 		texel.rgb = tokyo_day(texel.rgb,normal);
 	}
+#endif
+#else
+	}
+	if (texel.a<0.5) { discard; }
+#endif
 	vec3 face = vec3(0.0);
 	specular_ray = vec4(0.0);
+#ifdef IMPORTED
 	if (traffic) {
 		vec3 eye = normalize(CAMERA_POSITION_WORLD-world);
 		face = mat3(INV_VIEW_MATRIX)*NORMAL;
@@ -433,7 +571,9 @@ void fragment() {
 		specular_ray = vec4(reflect(-eye,face),gloss);
 		texel.rgb = hardware ? vehicle_finish(texel.rgb,uv,vec2(2.0,0.0),COLOR,face,eye,false,night,false)
 				: traffic_finish(texel.rgb,uv,finish,face,eye);
-	} else if (vehicle) {
+	} else
+#endif
+	if (vehicle) {
 		vec3 eye = normalize(CAMERA_POSITION_WORLD-world);
 		bool detailed = tyre || UV2.x>0.5 || !paint_texture;
 		face = detailed ? normalize(mat3(INV_VIEW_MATRIX)*NORMAL) : normalize(cross(dFdx(world),dFdy(world)));
@@ -474,44 +614,72 @@ void fragment() {
 			}
 		}
 	}
+#ifdef IMPORTED
 	if (!vehicle && !traffic && !overview && !prop && !port && !blitz && dot(MODEL_MATRIX[1].xyz,MODEL_MATRIX[1].xyz)<2.0) {
 		vec3 point = vec3(world.x,map_y,world.z);
 		if (UV2.x>2.1 || canada) {
 			texel.rgb = road_finish(texel.rgb,uv,UV2,point,COLOR);
 		}
+#ifdef CANADA
 		if (canada) {
 			texel.rgb = canadian_river(texel.rgb,UV,point,CAMERA_POSITION_WORLD-world,wind_time);
-		} else if (gold_rush) {
+		}
+#endif
+#ifdef USA
+		if (gold_rush) {
 			texel.rgb = gold_finish(texel.rgb,uv,UV2,point,COLOR);
-		} else if (island_wind) {
+		}
+#endif
+#ifdef CARIB
+		if (island_wind) {
 			texel.rgb = island_finish(texel.rgb,uv,UV2,point,COLOR,CAMERA_POSITION_WORLD-world);
-		} else if (rainforest) {
+		}
+#endif
+#ifdef BRAZIL
+		if (rainforest) {
 			texel.rgb = ruins_finish(texel.rgb,uv,point,COLOR,CAMERA_POSITION_WORLD-world);
-		} else if (alpine) {
+		}
+#endif
+#ifdef AUSTRIA
+		if (alpine) {
 			texel.rgb = alpine_finish(texel.rgb,uv,UV2,point,COLOR,CAMERA_POSITION_WORLD-world,wall>0);
-		} else if (iceland) {
+		}
+#endif
+#ifdef ICELAND
+		if (iceland) {
 			texel.rgb = iceland_finish(texel.rgb,uv,UV2,point,COLOR,CAMERA_POSITION_WORLD-world,wall>0);
-		} else if (tokyo && UV2.x<2.1) {
+		}
+#endif
+#ifdef JAPAN
+		if (tokyo && UV2.x<2.1) {
 			texel.rgb = tokyo_finish(texel.rgb,uv,point,COLOR,CAMERA_POSITION_WORLD-world);
 		}
+#endif
 	}
+#ifdef SUN_MAP
 	if (!overview && !night && sun_projection.z>0.0) {
 		texel.rgb *= vec3(1.0)-vec3(0.43,0.36,0.23)*canyon_shade(world);
 	}
+#endif
+#endif
+#ifdef GERMANY
 	if (blitz && !night) {
 		float shade = blitz_shade(vec3(world.x,map_y,world.z));
 		texel.rgb *= vec3(1.0)-vec3(0.43,0.38,0.25)*shade*(german_eigen ? 1.0 : 0.78);
 	}
+#endif
 	vec3 unlit = texel.rgb;
 	if (!overview) {
 		// Cut a sight line through roofs and upper road decks.
 		vec3 rel = world - driver;
+#ifdef GERMANY
 		if (blitz && rel.y>1.3 && dot(rel,rel)<1350.0) {
 			vec3 eye = CAMERA_POSITION_WORLD-driver;
 			float t = clamp(dot(rel,eye)/dot(eye,eye),0.0,1.0);
 			vec3 radial = rel-eye*t;
 			if (dot(radial,radial)<36.0) { discard; }
 		}
+#endif
 		if (!vehicle && cutaway && covers_driver(rel, CAMERA_POSITION_WORLD - driver)) {
 			discard;
 		}
@@ -520,7 +688,11 @@ void fragment() {
 		if (!vehicle && dot(up,up)<2.0) {
 			// At night the same bounds still occlude window light.
 			int contact_shadows = night ? 0 : shadow_count;
+#ifdef AUSTRIA
 			float shade = alpine ? snowman_shade(vec3(world.x,map_y,world.z)) : 0.0;
+#else
+			float shade = 0.0;
+#endif
 			for (int i=0; i<contact_shadows; i++) {
 				vec4 pose = shadow_axes[i];
 				vec2 delta = world.xz - pose.xy;
@@ -561,6 +733,7 @@ void fragment() {
 				}
 			}
 		}
+#ifdef BRAZIL
 		if (rainforest && !night && !vehicle && !water && !prop) {
 			vec2 cell = floor(UV*16.0);
 			float tile = cell.y*16.0+cell.x;
@@ -570,6 +743,7 @@ void fragment() {
 				texel.rgb += vec3(0.66,0.14,0.015)*coal*pulse;
 			}
 		}
+#endif
 		if (night) {
 			vec3 road = texel.rgb;
 			vec3 ambient = road * vec3(0.22,0.31,0.46) + vec3(0.019,0.035,0.08);
@@ -595,6 +769,7 @@ void fragment() {
 			unlit = ambient;
 			float illumination = 0.0;
 			// Keep the four hovercraft independent of the racing grid.
+#ifdef CARIB
 			for (int i=0; i<rear_count+craft_count; i++) {
 				vec4 lamp;
 				vec2 axis;
@@ -605,6 +780,11 @@ void fragment() {
 					lamp = craft_fronts[i-rear_count];
 					axis = craft_axes[i-rear_count];
 				}
+#else
+			for (int i=0; i<rear_count; i++) {
+				vec4 lamp = headlights[i];
+				vec2 axis = -rear_axes[i].xy;
+#endif
 				vec3 delta = world-lamp.xyz;
 				bool stunt = i<rear_count && stunt_back[min(i,7)].w>0.5;
 				vec3 local = stunt ? beam_local(min(i,7),delta) : delta;
@@ -631,28 +811,39 @@ void fragment() {
 			}
 			vec3 lit = vec3(1.0,0.955,0.84) * (road*0.74+0.32);
 			texel.rgb = mix(ambient,max(ambient,lit),illumination);
+#ifdef ICELAND
 			if (volcano) {
 				texel.rgb += lava_light(world,road,face,prop ? vec2(0.0) : uv,dot(up,up)>=2.0);
 			}
+#endif
+#ifdef USA
 			if (gold_rush) {
 				texel.rgb += gold_light(world,road,face,uv);
 			}
+#endif
+#ifdef BRAZIL
 			if (rainforest) {
 				texel.rgb += ruin_light(world,road,face);
 			}
+#endif
 			if (flash_count>0) {
 				texel.rgb += burst_light(world,road);
 			}
 			if (spark_count>0) {
 				texel.rgb += star_light(world,road);
 			}
+#ifdef IMPORTED
 			if (houses) {
 				bool moving = vehicle || hardware || dot(up,up)>=2.0;
 				texel.rgb += house_light(uv,world,road,moving || port || ((island_wind || rainforest || alpine || iceland || tokyo) && prop),face)*(tokyo ? 0.36 : 1.0);
+#ifdef AUSTRIA
 				if (!vehicle && !hardware && moving && (cabins[0].w>0.0 || cabins[1].w>0.0)) {
 					texel.rgb += vec3(1.0,0.68,0.29)*texture(window_mask,uv).r;
 				}
+#endif
 			}
+#endif
+#ifdef CARIB
 			if (dot(island_axis,island_axis)>0.5) {
 				vec3 tower_delta = world-island_tower;
 				float d = abs(dot(tower_delta.xz,island_axis));
@@ -678,6 +869,7 @@ void fragment() {
 					}
 				}
 			}
+#endif
 			for (int i=0; i<warning_count; i++) {
 				vec4 lamp = warnings[i];
 				vec3 delta = world-lamp.xyz;
@@ -731,6 +923,7 @@ void fragment() {
 		float reflectance = 0.55+0.45*max(unlit.r,max(unlit.g,unlit.b));
 		texel.rgb = unlit+reflectance*(texel.rgb-unlit);
 	}
+#ifdef GERMANY
 	if (germany && night && !overview) {
 		vec2 rest = vec2(german_mirror ? -world.x : world.x,world.z);
 		vec3 light = textureLod(blitz_lamps,(rest+vec2(220.5,1260.5))/1536.0,0.0).rgb;
@@ -756,5 +949,6 @@ void fragment() {
 			texel.rgb = mix(texel.rgb,night ? vec3(0.09,0.14,0.20) : vec3(0.63,0.72,0.68),0.33*mist);
 		}
 	}
+#endif
 	ALBEDO = texel.rgb;
 }

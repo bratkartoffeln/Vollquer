@@ -4,6 +4,7 @@ extends RefCounted
 const Y := 0.021/0.045
 enum {PAINT, ASPHALT, SETTS, BOARDS, STONE, ROOF, PASTURE, GRAVEL, FOLIAGE, ROCK,
 	PLASTER, WATER, FIELD, STEEL, BARK, FABRIC, GLASS, FOAM, STRAW, FLAG, SHADE, WINDOW, WILDFLOWERS, FIREFLY}
+const BEER := 24 # six tiles across the three wooden road panels
 const TEXT := 32
 static var signs: Array[String] = []
 var transform := Transform3D.IDENTITY

@@ -4,7 +4,7 @@ const Level = preload("level.gd")
 const Flight = preload("flight.gd")
 const CanadaLights = preload("canada_lights.gd")
 const Trails = preload("trails.gd")
-## Eigen only. Lens centres and half sizes in shell space, measured at
+## Lens centres and half sizes in shell space, measured at
 ## 80 pixels per Godot unit. The last two values centre the pair and
 ## exclude the front and sides of the car from the projection.
 const LENSES := [
@@ -42,6 +42,7 @@ var night := false:
 var quad := QuadMesh.new()
 var pedal := false
 var remote := PackedInt32Array()
+var brakes_only := false
 
 # In automatic mode one pedal serves as brake and reverse throttle.
 func input(frame, reverse: bool, manual: bool, automatic_brake: bool) -> void:
@@ -60,8 +61,20 @@ func rival(field, i: int) -> int:
 	if not remote.is_empty():
 		return remote[i]
 	if effect.driver:
-		return int(effect.driver.locked)*BRAKE | int(effect.driver.reverse_gear)*REVERSE
+		# Normal zone braking uses 1..50. The wheels only lock above
+		# 50, and once in reverse the same pedal drives the car back.
+		var driver = effect.driver
+		var pressed: bool = driver.locked or (driver.brake>0 and not driver.reverse_gear)
+		return int(pressed)*BRAKE | int(driver.reverse_gear)*REVERSE
 	return int(effect.braking)*BRAKE
+
+# Drive and the second viewport use the same commands and lens models.
+# Outside Eigen, show only the brake lights while the pedal is pressed.
+func show_rival(body: Node3D, field, i: int, grid: bool) -> void:
+	var state := grid_state() if grid else rival(field,i)
+	if brakes_only:
+		state = BRAKE if state>0 and state&BRAKE else OFF
+	show_on(body.get_child(0),field.models[i],state,night and rival_airborne(field,i))
 
 # The front probes cross the edge before the last driven tick. Include
 # short suspension hops and the rebound after a car has been flattened.
@@ -77,7 +90,7 @@ func show_on(shell: MeshInstance3D, model: int, state: int, airborne := false) -
 		return
 	var pair := shell.get_node_or_null("RearLights") as Node3D
 	if state==OFF:
-		if pair:
+		if pair and pair.visible:
 			pair.hide()
 			shell.material_overlay = null
 		return
@@ -131,7 +144,8 @@ func _attach(shell: MeshInstance3D, model: int) -> Node3D:
 	var pair := Node3D.new()
 	pair.name = "RearLights"
 	shell.add_child(pair)
-	sources.append(pair)
+	if not brakes_only:
+		sources.append(pair)
 	var body := shell.mesh.generate_triangle_mesh()
 	for kind in 2:
 		var rect: Vector4 = LENSES[model][kind]

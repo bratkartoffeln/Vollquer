@@ -79,6 +79,7 @@ static func texture() -> ImageTexture:
 						v = 0.85+0.06*fine+0.12*sin(PI*x/8)
 				var shade := clampf(snappedf(v,1.0/32),0.18,1)
 				image.set_pixel(tile%COLS*S+x,tile/COLS*S+y,Color(tint.r*shade,tint.g*shade,tint.b*shade))
+	_spill(image,noise,random)
 	assert(M.signs.size()<=128)
 	for i in M.signs.size():
 		var text := M.signs[i].to_upper().replace("–","-")
@@ -93,3 +94,29 @@ static func texture() -> ImageTexture:
 					image.set_pixel(i%4*256+x,256+i/4*8+y,Color.WHITE)
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
+
+# One spill over the entire 8.9 x 9 m contact patch. Bake foam, bubbles
+# and broken reflections here so the tent needs no extra material or pass.
+static func _spill(image: Image, noise: FastNoiseLite, random: RandomNumberGenerator) -> void:
+	var oak := Color("ad7548").darkened(.28)
+	for y in 3*S:
+		for x in 2*S:
+			var p := Vector2((x+.5)/S-1,(y+.5)/(1.5*S)-1)
+			var ripple := noise.get_noise_2d(x,y)
+			var edge := p.length()+.13*sin(5*p.x+2*p.y)+.11*sin(8*p.y-2*p.x)+.17*ripple
+			var grain := image.get_pixel(M.BOARDS*S+int(x*4.45/3.2)%S,int(y*4/3.2)%S).r
+			var colour := oak*grain
+			if edge<.97:
+				var light := noise.get_noise_2d(x*.44,y*3.1)
+				var froth := edge+.10*light+random.randf_range(-.035,.035)
+				colour = Color("e77809").lerp(Color("ffcf27"),.55+.45*ripple)*(.78+.27*grain)
+				if froth>.83 or random.randf()<.009:
+					colour = Color("fff5d5") if froth>.88 else Color("ffd66b")
+				elif light>.48:
+					colour = Color("ffec94")
+				elif froth>.78:
+					colour = Color("bc5309")
+			elif edge<1.10 and random.randf()<.09:
+				colour = Color("ffd473")
+			var tile := M.BEER+x/S+2*(y/S)
+			image.set_pixel(tile%COLS*S+x%S,tile/COLS*S+y%S,Color(colour,1.0))

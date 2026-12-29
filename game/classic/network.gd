@@ -85,7 +85,7 @@ func _receive(packet: PackedByteArray) -> bool:
 		if packet[0]!=Link.SNAPSHOT or not replica.accept(packet.slice(1)):
 			return false
 		replica.apply(self)
-		if players[1].rear_lights:
+		if players[1].rival_lights:
 			_remote_lights()
 		ready_to_race = true
 		return true
@@ -107,10 +107,12 @@ func _receive(packet: PackedByteArray) -> bool:
 # The existing LAN frame carries the two human gears, but no brake
 # switches or CPU gears. Estimate other cars from consecutive samples.
 func _remote_lights() -> void:
-	var lamps := players[1].rear_lights
+	var lamps := players[1].rival_lights
 	var dt := (replica.frame[State.TICK]-replica.previous[State.TICK])/Engine.physics_ticks_per_second
 	lamps.remote.resize(6)
 	for i in 6:
+		if i<2 and lamps.brakes_only:
+			continue
 		var j := State.VEHICLES+i*State.BODY
 		var v := Vector2(replica.frame[j+State.VX],replica.frame[j+State.VZ])
 		var before := Vector2(replica.previous[j+State.VX],replica.previous[j+State.VZ])

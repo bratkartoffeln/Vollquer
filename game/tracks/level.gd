@@ -66,6 +66,21 @@ const CROSSING := 32
 
 static var source_folder := ""
 
+# Store just the last program for split screen and restarts. The renderer
+# keeps its own disk cache. Edited materials with custom shaders stay intact.
+const TERRAIN = preload("terrain.gdshader")
+static var _terrain_index := -1
+static var _terrain: Shader
+
+func select_terrain(index: int) -> void:
+	if paint.shader!=TERRAIN:
+		return
+	if _terrain_index!=index:
+		_terrain = Shader.new()
+		_terrain.code = "#define VQ_SINGLE\n#define %s\n" % FILES[index].to_upper()+TERRAIN.code
+		_terrain_index = index
+	paint.shader = _terrain
+
 static func native() -> bool:
 	return ResourceLoader.exists("res://classic/rules.tres")
 

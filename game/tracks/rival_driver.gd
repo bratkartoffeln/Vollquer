@@ -70,7 +70,7 @@ func bearings(level: Level, line: Line, section: int, mask: int, lock_choice := 
 
 func aim(position: Vector3, forward: Vector3, level: Level, skill: int, speed: float,
 		motion: Vector3, gap := INF, axle_delta := Vector2.ZERO, other_side := 0.0,
-		lane_offset := 0.0) -> void:
+		lane_offset := 0.0, passing := false) -> void:
 	motor.select_class(skill)
 	var eye := Vector2(position.x,position.z)
 	var first := eye.distance_to(origin.side_a)+eye.distance_to(gates[0].side_a)
@@ -136,16 +136,21 @@ func aim(position: Vector3, forward: Vector3, level: Level, skill: int, speed: f
 		var width := edge.length()
 		var shift := clampf(-lane_offset if level.reflected else lane_offset,-width,width)
 		shift *= 1.0-smoothstep(1.05,1.9,curve)
-		# Steer towards the passing lane over about 22 m even when
-		# the farthest visible road gate lies much farther ahead.
+		# Commit to the available passing lane sooner than on a normal
+		# return to the preferred side, without shortening the sight line.
 		var current := (eye-origin.mid).dot((origin.right-origin.left).normalized())
-		var gain := clampf(ray.length()/22.0,1.0,4.0)
+		var gain := clampf(ray.length()/(17.5 if passing else 22.0),1.0,4.0)
 		ray += edge.normalized()*(shift+(shift-current)*(gain-1.0))
 	steering = facing.angle_to(ray)*75*(1+0.25*(curve-1))
 	if track==Level.GERMANY:
-		steering *= 1.28
+		# Anticipate the turn already under way at the last 72 Hz step.
+		# Map bearings and Godot yaw have opposite signs. Ease off the
+		# correction at speed so a short gate cannot start a slalom.
+		var fast := smoothstep(25,48,speed)
+		steering = (steering+motor.yaw_travel*220*fast)*(1.28-.37*fast)
 	if motor.slot in [5,8]:
-		steering *= 1.2
+		# The two long chassis have roughly twice the steering length.
+		steering *= 2.1 if track==Level.GERMANY else 1.2
 	steering = clampf(steering*[1.0,0.9,0.8,0.75][skill],-100,100)
 	avoid(facing.angle_to(axle_delta),gap,other_side,skill)
 	if blocked and k>2 and curve<2 and absf(angle_difference(origin.heading,gates[0].heading))<0.3:
@@ -169,7 +174,13 @@ func zone_command(zone: int, speed: float) -> void:
 		throttle = 1
 		reverse_pressure = 100
 	if zone>0 and zone!=500:
-		brake = clampi(int((speed*3.6-zone)*0.5),0,50)
+		var excess := speed*3.6-zone
+		# Modulate the throttle near a German corner target instead of
+		# alternating full power and braking at successive short gates.
+		if track==Level.GERMANY and excess<=7:
+			throttle = minf(throttle,clampf(.62-.058*excess,0,1))
+			return
+		brake = clampi(int(excess*0.5),0,50)
 		if brake:
 			throttle = 0
 

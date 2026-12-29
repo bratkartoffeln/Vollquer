@@ -60,7 +60,14 @@ func player() -> void:
 	place(2045)
 	var car := drive.car
 	var facing := car.basis.z
+	var approach := car.classic_speed()
 	drive.reaction.start(9,car.transform,car.basis.x,layout.width(2045))
+	drive._obstacle_step(DT)
+	check(is_equal_approx(car.classic_speed(),approach*Effect.SLOW_FACTOR) and not car.freeze
+			and facing.is_equal_approx(car.basis.z) and not drive.reaction.active(),"Bier bremst ohne Drehung")
+	place(1740)
+	facing = car.basis.z
+	drive.reaction.start(6,car.transform,car.basis.x,layout.width(1740))
 	for i in 90:
 		drive._update_drive(DT)
 		if i==36:
@@ -94,9 +101,9 @@ func rivals() -> void:
 	var state := field.effects[1]
 	var reaction := state.reaction
 	field.speed[1] = 30
-	reaction.start(11,node.transform,node.basis.x,12)
+	reaction.start(9,node.transform,node.basis.x,12)
 	field._attraction(1)
-	check(is_equal_approx(field.speed[1],30*Effect.SLOW_FACTOR),"Tempoverlust der KI")
+	check(is_equal_approx(field.speed[1],30*Effect.SLOW_FACTOR) and not reaction.active(),"Bier bremst auch die KI")
 	var facing := node.basis.z
 	reaction.start(27,node.transform,node.basis.x,12)
 	field._attraction(1)

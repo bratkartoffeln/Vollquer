@@ -1,6 +1,7 @@
 extends SceneTree
 ## Offline pass for the private conversion. Never write into a source atlas.
 const Level = preload("../tracks/level.gd")
+const Dashboard = preload("../tracks/dashboard.gd")
 const ROOT := "res://assets/hd/"
 var count := 0
 var failed := false
@@ -69,6 +70,14 @@ func bake(key: String, image: Image, cell := Vector2i.ZERO, indexed := false, mi
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(ROOT+"menu")
+	# Already drawn at native HD resolution. Do not rescale these SVGs.
+	for path in [Dashboard.SHEET,Dashboard.AWARDS]:
+		var image := Dashboard.build() if path==Dashboard.SHEET else Dashboard.build_awards()
+		if ResourceSaver.save(ImageTexture.create_from_image(image),path,ResourceSaver.FLAG_COMPRESS)!=OK:
+			push_error("Cannot save "+path)
+			quit(1)
+			return
+		count += 1
 	for folder: String in ["","menu/"]:
 		for file in DirAccess.get_files_at("res://assets/"+folder):
 			if not file.ends_with(".png"):

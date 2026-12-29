@@ -18,6 +18,7 @@ const HD = preload("hd.gd")
 var hd := HD.new()
 const RearLights = preload("rear_lights.gd")
 var rear_lights: RearLights
+var rival_lights: RearLights
 const CanadaLights = preload("canada_lights.gd")
 var canada_lights: CanadaLights
 const AustriaLights = preload("austria_lights.gd")
@@ -213,9 +214,11 @@ func _setup_driver() -> bool:
 		hud.fleet = true
 	if fleet.rules and imported:
 		fleet.rules = variants.apply(fleet.rules)
+		rival_lights = RearLights.new()
+		rival_lights.brakes_only = variants.active!="eigen"
 		if variants.active=="eigen":
 			fleet.prepare_details()
-			rear_lights = RearLights.new()
+			rear_lights = rival_lights
 			previous_msaa = get_viewport().msaa_3d
 			if previous_msaa<Viewport.MSAA_4X and DisplayServer.get_name()!="headless":
 				get_viewport().msaa_3d = Viewport.MSAA_4X
@@ -339,6 +342,7 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 	if level:
 		level.free()
 	level = next
+	level.select_terrain(i)
 	var use_hd := preferences!=null and HD.enabled(variants.active,preferences.pixels())
 	if use_hd:
 		hd.request_course(Level.FILES[i])
@@ -407,7 +411,7 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 			preload("tokyo_town.gd").add_to(level)
 		# Moving obstacles also need the finished grid for ground contact.
 		if i!=Level.GERMANY:
-			preload("road_curves.gd").new().build(level)
+			preload("road_cache.gd").build(level)
 		if i==1:
 			preload("gold_vegetation.gd").add_to(level)
 		elif i==4:
@@ -2002,11 +2006,11 @@ func _process(dt: float) -> void:
 	frame_ready = true
 	if rear_lights:
 		rear_lights.show_on(car.shell,model-3,rear_state(),airborne_lights())
+	if rival_lights:
 		var field := race.field
 		if field and field.course==level:
 			for i in range(field.first_cpu,field.cars.size()):
-				var state := rear_lights.rival(field,i) if race.state!=Competition.GRID else rear_lights.grid_state()
-				rear_lights.show_on(field.cars[i].get_child(0),field.models[i],state,rear_lights.rival_airborne(field,i))
+				rival_lights.show_rival(field.cars[i],field,i,race.state==Competition.GRID)
 	var render_fraction := Engine.get_physics_interpolation_fraction()
 	var fraction := render_fraction if race.state==Competition.RUNNING or race.focus>0 else 1.0
 	if inspect_car:

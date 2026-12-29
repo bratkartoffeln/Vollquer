@@ -570,7 +570,9 @@ func _navigation(level) -> Array[PackedFloat32Array]:
 			level.side_route.append(frame(gates[j],branch).origin)
 			_gate(level,branch,gates[j],gates[j+1],next)
 		result.append(gates)
-	level.lookahead = PackedInt32Array([1,2,3,5,7,10])
+	# At 6 m per gate, aiming one gate ahead can alternate between
+	# opposite shoulders every command. Keep at least two in view.
+	level.lookahead = PackedInt32Array([2,3,4,5,7,10])
 	# Model-specific willingness to take a shortcut and use the turbo.
 	for risk: float in [0.62,0.89,0.52,0.84,0.66,0.38,0.54,0.72,0.48,0.8,0.95]:
 		level.preferences.append(risk)
@@ -581,13 +583,13 @@ func _navigation(level) -> Array[PackedFloat32Array]:
 # Other sections use the driver's view through the road gates.
 static func _speed_limit(d: float) -> int:
 	for zone: Array in [
-		[490,565,130],[854,910,139],[1120,1192,109],[1356,1416,138],
-		[1610,1688,120],[1904,1952,144],[2144,2208,140],[2512,2576,164],
-		[2776,2856,144],[3064,3112,135],[3488,3560,122],
-		[3592,3656,104],[3712,3776,104],[3840,3904,104],[3960,4024,104],
-		[4176,4256,113],[4272,4352,105],[4704,4768,141],[4816,4864,156],
-		[5080,5160,137],[5264,5312,126],[5504,5568,153],
-		[5944,6008,110],[6048,6104,102]
+		[490,565,141],[854,910,144],[1120,1192,117],[1356,1416,140],
+		[1610,1688,128],[1904,1952,160],[2144,2208,140],[2512,2576,164],
+		[2776,2856,160],[3064,3112,145],[3488,3560,129],
+		[3592,3656,118],[3712,3776,118],[3840,3904,118],[3960,4024,118],
+		[4176,4256,120],[4272,4352,113],[4704,4768,141],[4816,4864,156],
+		[5080,5160,137],[5264,5312,135],[5504,5568,162],
+		[5944,6008,116],[6048,6104,116]
 	]:
 		if d>=zone[0] and d<zone[1]:
 			return zone[2]

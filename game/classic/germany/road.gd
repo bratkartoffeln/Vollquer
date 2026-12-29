@@ -7,7 +7,7 @@ const SURFACES := {
 	"asphalt":[M.ASPHALT,"68676b"], "concrete":[M.ASPHALT,"a5a29b"],
 	"cobbles":[M.SETTS,"afa693"], "wood":[M.BOARDS,"ad7548"],
 	"gravel":[M.GRAVEL,"bc916a"], "wet_wood":[M.BOARDS,"6a787f"],
-	"sawdust":[M.STRAW,"dcaa64"], "beer":[M.BOARDS,"e9a945"], "mud":[M.GRAVEL,"70472b"],
+	"sawdust":[M.STRAW,"dcaa64"], "beer":[M.BEER,"ffffff"], "mud":[M.GRAVEL,"70472b"],
 	"grass":[M.PASTURE,"97ac49"]
 }
 const WHITE := Color("fff7de")
@@ -66,7 +66,7 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		lb = course.merge_corner(lb,end,branch)
 		ra = course.merge_corner(ra,d,branch)
 		rb = course.merge_corner(rb,end,branch)
-	var scale := 3.2 if kind in ["cobbles","wood","wet_wood","beer"] else 5.2
+	var scale := 3.2 if kind in ["cobbles","wood","wet_wood"] else 5.2
 	var color := Color(surface[1])
 	var covered := not branch and ((d>=1968 and d<2104) or (d>=4760 and d<4800) or (d>=5672 and d<5864) \
 			or (d>=816 and d<832) or (d>=36 and d<52))
@@ -79,6 +79,11 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		_stairs(la,ra,rb,lb,color)
 	elif kind in ["grass","mud"]:
 		_pasture(la,ra,rb,lb,d,end,kind=="mud")
+	elif kind=="beer":
+		# Two swatches per station, baked along with the floorboards.
+		var tile := M.BEER+2*int((d-2040)/course.STEP)
+		road.panel(la,a.origin,b.origin,lb,Color.WHITE,tile,Vector2.ONE)
+		road.panel(a.origin,ra,rb,b.origin,Color.WHITE,tile+1,Vector2.ONE)
 	elif motorway or kind=="asphalt" and rural:
 		var basalt := Color("797472") if rural else Color("73737a")
 		_asphalt(la,ra,rb,lb,d,end,basalt.darkened(.28) if covered else basalt,2)

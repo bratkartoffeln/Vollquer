@@ -94,7 +94,7 @@ func _test(mirror: bool) -> void:
 	check(not root_node.get_node("Tanker/Slurry").visible,"Keine Gülle")
 	check(is_zero_approx(deck.rotation.x),"Zugbrücke eben")
 	_place(2047,0,8.0)
-	check(not actor.contact(drive.car,drive.footprint),"Kein Dreher bei ausgeschalteten Hindernissen")
+	check(not actor.contact(drive.car,drive.footprint),"Keine Bremsung bei ausgeschalteten Hindernissen")
 
 func _passages() -> void:
 	_place(2047,0,14.0)
@@ -104,7 +104,8 @@ func _passages() -> void:
 	actor.guest = true
 	check(not actor.contact(drive.car,drive.footprint),"Kein lokaler Gasttreffer")
 	actor.guest = false
-	check(actor.contact(drive.car,drive.footprint) and actor.reaction.obstacle==9,"Bier dreht")
+	check(actor.contact(drive.car,drive.footprint) and actor.reaction.obstacle==9
+			and actor.reaction.action==Attraction.Reaction.SLOW,"Bier bremst")
 	actor.reaction.clear()
 	_place(2272,2.5,9.7)
 	check(actor.contact(drive.car,drive.footprint) and actor.reaction.obstacle==11,"Güllespur bremst")

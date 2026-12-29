@@ -1,8 +1,8 @@
+#ifdef USA
 uniform bool gold_rush = false;
 uniform vec4 ore_hooks[4];
 uniform vec4 ore_targets[4];
 uniform vec4 ore_lights[7];
-uniform vec4 rock_mouths[2];
 
 // Move the original bucket, load and hanger as one unit before projecting
 // terrain height. The pylons use the same metal tile as the hangers.
@@ -40,6 +40,13 @@ vec3 gold_light(vec3 point, vec3 road, vec3 face, vec2 uv) {
 	return light;
 }
 
+#else
+const bool gold_rush = false;
+#endif
+
+#ifdef BRAZIL
+uniform vec4 rock_mouths[2];
+
 vec3 ruin_light(vec3 point, vec3 road, vec3 face) {
 	vec3 light = vec3(0.0);
 	for (int i=0; i<2; i++) {
@@ -60,3 +67,4 @@ vec3 ruin_light(vec3 point, vec3 road, vec3 face) {
 	}
 	return light;
 }
+#endif
