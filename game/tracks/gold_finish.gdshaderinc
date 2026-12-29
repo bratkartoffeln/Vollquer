@@ -42,9 +42,9 @@ float canyon_shade(vec3 p) {
 	vec2 pixel = uv*vec2(textureSize(sun_map,0))-0.5;
 	ivec2 k = ivec2(floor(pixel));
 	vec2 f = fract(pixel);
-	// Lost Ruins extends from the jungle floor at -67 to summits above +60.
-	h = rainforest ? h*1.8+128.0 : h*3.0+(island_wind || alpine ? 144.0 : 72.0);
-	if (island_wind || rainforest || alpine) {
+	// Both Lost Ruins and Cape Thor have summits around +60.
+	h = (rainforest || iceland) ? h*1.8+128.0 : h*3.0+(island_wind || alpine ? 144.0 : 72.0);
+	if (island_wind || rainforest || alpine || iceland) {
 		vec4 wx = island_weights(f.x);
 		return dot(island_weights(f.y),vec4(island_row(k-ivec2(0,1),h,wx),island_row(k,h,wx),
 				island_row(k+ivec2(0,1),h,wx),island_row(k+ivec2(0,2),h,wx)));

@@ -146,6 +146,46 @@ func _alps(level: Level, label: String) -> Vector2i:
 	check(relief.x>20000 and relief.y>22000,label+" feinere Felswände und Schneefelder")
 	return relief
 
+func _cape(level: Level, label: String) -> Vector3i:
+	var terrain := level.get_node("Terrain") as MeshInstance3D
+	var arrays := terrain.mesh.surface_get_arrays(0)
+	var solid: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var relief := Vector3i.ZERO
+	var falls := Vector3i.ZERO
+	var glacier := 0
+	var basalt := 0
+	check(solid.has(213) and not solid.has(384),label+" Holzgiebel ohne doppelte Rasenfläche")
+	for k in [375,378]:
+		check(Vector2i(uv[k]*Vector2(16,20))==Vector2i(6,6),label+" Blech an der Containerrückseite")
+	for i in range(0,solid.size(),3):
+		var k := solid[i]
+		var tile := floori(16*uv[k].x)+16*floori(20*uv[k].y)
+		var kind := roundi(colors[k].a*4)
+		if kind<3:
+			relief[kind] += 1
+		if tile in [79,107,123]:
+			falls[[79,107,123].find(tile)] += 1
+		if tile in [79,107,123,106,111,114,115,130,200,201]:
+			check(kind==4,label+" Wasser, Krater und Straßenränder ohne Relief")
+		# The two transition tiles on the seventeenth row would be lost
+		# with the usual 16x16 UV scale.
+		if tile in [256,257] and kind==1:
+			glacier += 1
+		if tile in [70,71,84,85,226] and kind==0:
+			basalt += 1
+	check(relief.x>20000 and relief.y>7000 and relief.z>12000,label+" Basalt, Schnee und Gras")
+	check(glacier>20 and basalt>1500,label+" Gletscherränder und Vulkanflanken")
+	check(falls==Vector3i(10,6,6),label+" Wasserfälle")
+	var shore := terrain.get_node("VolcanicShore") as MeshInstance3D
+	var bounds := shore.get_aabb()
+	check(shore.material_override==level.paint and bounds.position.y< -29.2 and bounds.end.y> -29.2 \
+			and bounds.end.y< -27.0,label+" Basalt am Meeresspiegel")
+	# Counts from the rounded road before the volcanic scenery pass.
+	check(level.road.size()==13017 and level.surface_grid.strips.size()==469586,label+" unveränderte Fahrkontakte")
+	return relief
+
 func _gold_rocks(level: Level, label: String) -> void:
 	var rocks := level.get_node("Terrain/GoldRocks") as MeshInstance3D
 	var arrays := rocks.mesh.surface_get_arrays(0)
@@ -370,6 +410,7 @@ func run() -> void:
 	var desert := []
 	var jungle := Vector2i.ZERO
 	var alps := Vector2i.ZERO
+	var cape := Vector3i.ZERO
 	for mode: String in ["classic","eigen"]:
 		var cfg := ConfigFile.new()
 		cfg.set_value("start","variant",mode)
@@ -395,6 +436,7 @@ func run() -> void:
 				for path in ["IslandPalms","Terrain/IslandTown","Terrain/IslandProps","Terrain/IslandShore"]:
 					check(level.has_node(path)==(eigen and i==2),label+" "+path)
 				check(level.has_node("Terrain/RuinsShore")==(eigen and i==3),label+" Felsufer")
+				check(level.has_node("Terrain/VolcanicShore")==(eigen and i==5),label+" Basaltküste")
 				var id := 2*i+int(mirror)
 				var g := level.surface_grid
 				if not eigen:
@@ -429,6 +471,11 @@ func run() -> void:
 						check(_alps(level,label)==alps,label+" gespiegelte Alpenhänge")
 					else:
 						alps = _alps(level,label)
+				if i==5:
+					if mirror:
+						check(_cape(level,label)==cape,label+" gespiegelte Vulkanhänge")
+					else:
+						cape = _cape(level,label)
 				check(not base[6].is_empty() and _panel_tags(level)==base[6],label+" Schildseiten und Schwarzmasken")
 				check(level.road.size()>base[0]*2,label+" zusätzliche Kurvensegmente")
 				check(level.start_center()==base[1] and level.lips==base[2] and level.landings==base[3],label+" Start und Sprünge")

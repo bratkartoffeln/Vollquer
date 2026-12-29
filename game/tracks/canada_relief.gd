@@ -13,6 +13,8 @@ var mirror := 1.0
 var gold_rush := false
 var rainforest := false
 var alpine := false
+var volcanic := false
+var atlas_size := Vector2(16,16)
 var island_vertices := 0
 var island: bool:
 	get: return island_vertices>0
@@ -22,6 +24,10 @@ var shelves := {}
 const Infill = preload("island_infill.gd")
 var infill: Infill
 var offshore := {}
+
+func tile_id(uv: Vector2) -> int:
+	var cell := Vector2i(uv*atlas_size)
+	return cell.x+16*cell.y
 
 # Exclude masonry, rail beds, tunnel arches and the thin sides of fields.
 # Several of those also carry rock textures.
@@ -34,6 +40,21 @@ static func stone(id: int) -> bool:
 # and gravel. The last three cells of the cliff sheet are built structures.
 # Never deform the mine mouths, rail bed, blue pool or town sidewalks.
 func _ground(id: int) -> int:
+	if volcanic:
+		# Cape Thor. Separate lava-bearing slopes and basalt from the
+		# turf and the glacier. Keep the crater pool, falls, quays,
+		# tunnel portal and turf-covered roofs in their source shapes.
+		if id in [70,71,84,85,182,183,195,219,244,245] or (id>=136 and id<=139) \
+				or (id>=152 and id<=154) or (id>=169 and id<=171) \
+				or (id>=226 and id<=235) or (id>=248 and id<=250):
+			return 0
+		if id in [148,165,179,203,246] or (id>=132 and id<=135) or (id>=216 and id<=218):
+			return 1
+		if id in [131,155,199,236,237,251] or (id>=141 and id<=147) or (id>=160 and id<=163) \
+				or (id>=176 and id<=178) or (id>=184 and id<=186) or (id>=204 and id<=207) \
+				or (id>=209 and id<=215) or (id>=220 and id<=224) or (id>=253 and id<=257):
+			return 2
+		return -1
 	if alpine:
 		# The white sheets include roofs and the tops of the parapets.
 		# Only sculpt the exposed crags and the snowfields between them.
@@ -122,8 +143,7 @@ func _island_coast(curves, v: PackedVector3Array, uv: PackedVector2Array, solid:
 	for i in range(0,solid.size(),3):
 		if solid[i]>=island_vertices:
 			continue
-		var cell := Vector2i(uv[solid[i]]*16)
-		var tile := cell.x+16*cell.y
+		var tile := tile_id(uv[solid[i]])
 		var moved := false
 		if _ground(tile)>=0:
 			for j in 3:
@@ -309,11 +329,12 @@ func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: Packe
 	noise.fractal_octaves = 2
 	var edges := {}
 	var stream := {}
+	if volcanic:
+		atlas_size.y = 20
 	if island:
 		_island_coast(curves,v,uv,solid)
 	for i in range(0,solid.size(),3):
-		var cell := Vector2i(uv[solid[i]]*16)
-		var id := cell.x+16*cell.y
+		var id := tile_id(uv[solid[i]])
 		if gold_rush and id==255:
 			# The same corner can have different UVs on the road and rock.
 			for j in 3:
@@ -321,7 +342,9 @@ func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: Packe
 			continue
 		# The elevated water tanks use the same tiles as the canyon pool.
 		var water := (id in [178,179] and v[solid[i]].y<0.0) if gold_rush else id in STREAM
-		if alpine:
+		if volcanic:
+			water = id in [114,115,130]
+		elif alpine:
 			water = false
 		elif rainforest:
 			water = id==126
@@ -353,7 +376,7 @@ func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: Packe
 		var cross := (b-a).cross(c-a)
 		var width := maxf(a.distance_to(b),maxf(b.distance_to(c),c.distance_to(a)))
 		var height := cross.length()/maxf(width,0.01)
-		if height<1.6 or width<5.0 or width>(140.0 if rainforest or alpine else 40.0):
+		if height<1.6 or width<5.0 or width>(140.0 if rainforest or alpine or volcanic else 40.0):
 			continue
 		var normal := cross.normalized()
 		var depth := (0.15 if ground else 0.58) if gold_rush else (0.075 if ground else 0.42)
@@ -362,6 +385,12 @@ func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: Packe
 		elif alpine:
 			# Narrow snowbanks accumulate less relief than broad glacier slopes.
 			depth = lerpf(0.16,0.82,smoothstep(14.0,44.0,width)) if ground else 0.68
+		elif volcanic:
+			# Broken basalt, softer turf and wind-smoothed snow. Limit the
+			# displacement near the molten seams and the narrow rock ledges.
+			depth = [0.72,0.43,0.29][ground]*lerpf(0.46,1.0,smoothstep(10.0,26.0,width))
+			if id in [70,71,84,85,226]:
+				depth *= 0.5
 		faces[i] = depth*smoothstep(1.6,6.0,height)
 		for j in 3:
 			var p: Vector3 = tri[j]
@@ -389,7 +418,7 @@ func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: Packe
 			continue
 		# Use the same sample order in map space. Reversing the lerp
 		# on mirrored cliffs can round an exact half-cell the other way.
-		if (island or rainforest or alpine) and a.x*mirror>b.x*mirror:
+		if (island or rainforest or alpine or volcanic) and a.x*mirror>b.x*mirror:
 			a = edge[1]
 			b = edge[0]
 		var u: Vector3 = normals[a]
@@ -417,7 +446,7 @@ func _banks(curves, edges: Dictionary, stream: Dictionary) -> void:
 		var b: Vector3 = edge[1]
 		if island and (curves.bends.has(edge) or curves.pavement.has(a) or curves.pavement.has(b)):
 			continue
-		if (island or rainforest or alpine) and a.x*mirror>b.x*mirror:
+		if (island or rainforest or alpine or volcanic) and a.x*mirror>b.x*mirror:
 			a = edge[1]
 			b = edge[0]
 		curves._link(a,b,_tangent(along[a],a,b),_tangent(along[b],b,a))
@@ -454,6 +483,8 @@ func shore(curves, terrain: MeshInstance3D, paint: ShaderMaterial) -> void:
 		var stop := t+rng.randf_range(0.13,0.42) if island else 0.98
 		while t<stop:
 			var radius := rng.randf_range(0.21,0.97)
+			if volcanic:
+				radius *= 1.65
 			var p := start.lerp(end,t)
 			if bend:
 				var k := floori(t*curves.STEPS)
@@ -475,6 +506,8 @@ func shore(curves, terrain: MeshInstance3D, paint: ShaderMaterial) -> void:
 		rocks.name = "CanyonShore"
 	elif rainforest:
 		rocks.name = "RuinsShore"
+	elif volcanic:
+		rocks.name = "VolcanicShore"
 	rocks.mesh = surface.commit()
 	rocks.material_override = paint
 	rocks.extra_cull_margin = 28
@@ -490,6 +523,9 @@ func _stone(mesh: SurfaceTool, first: int, inverse: Transform3D, p: Vector3, rad
 		tile = Vector2(rng.randi_range(12,15),14)
 	elif rainforest:
 		tile = Vector2(rng.randi_range(0,3),15)
+	elif volcanic:
+		tile = Vector2(rng.randi_range(8,10),15)
+		size.y *= 1.75
 	tile += Vector2.ONE*0.5
 	for row in 3:
 		for i in (1 if row==2 else 8):
@@ -502,7 +538,7 @@ func _stone(mesh: SurfaceTool, first: int, inverse: Transform3D, p: Vector3, rad
 				v = Vector3.UP+shift
 			var n := (v/size).normalized()*0.5+Vector3.ONE*0.5
 			mesh.set_color(Color(n.x,n.y,n.z,0.8 if island else 0.0))
-			mesh.set_uv((tile+Vector2(v.x,v.z)*0.4)/16.0)
+			mesh.set_uv((tile+Vector2(v.x,v.z)*0.4)/atlas_size)
 			mesh.set_uv2(Vector2.ZERO)
 			mesh.add_vertex(inverse*(p+v*size))
 	for i in 8:
@@ -546,7 +582,8 @@ func _layout(mask: int, steps: int) -> Array:
 	return layouts[mask]
 
 # Pack the smooth world normal independently of the original UV seams.
-# Alpha marks stone (0), soil, grass or snow (0.5) and untouched scenery (1).
+# Alpha marks stone (0), ground cover (0.5) and untouched scenery (1).
+# Cape Thor separates glacier ice and snow (0.25) from grassy hills.
 func shading(v: PackedVector3Array, uv: PackedVector2Array, solid: PackedInt32Array,
 		colors := PackedColorArray()) -> PackedColorArray:
 	if colors.is_empty():
@@ -559,8 +596,8 @@ func shading(v: PackedVector3Array, uv: PackedVector2Array, solid: PackedInt32Ar
 		var depth := 1.0 if offshore.has(v[k]) or v[k].y> -39.35 else clampf((-39.41-v[k].y)/6.22,0.0,1.0)
 		colors[k] = Color(0,0,depth,0.96)
 	for i: int in faces:
-		var cell := Vector2i(uv[solid[i]]*16)
-		var kind := 0.5 if _ground(cell.x+16*cell.y)==1 else 0.0
+		var ground := _ground(tile_id(uv[solid[i]]))
+		var kind := 0.25 if ground==2 else 0.5*ground
 		# Snake Island reserves alpha below 0.75 for animated fabric.
 		if island:
 			kind = 0.8+kind*0.2

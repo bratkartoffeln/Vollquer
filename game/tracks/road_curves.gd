@@ -340,14 +340,14 @@ func _lighthouse_wall(v: PackedVector3Array, uv: PackedVector2Array,
 
 # Thin slivers at forks or the foot of a cliff can fold back on themselves.
 # Limit the shared curve on both faces rather than cutting a hole in the bank.
-func _limit(v: PackedVector3Array, solid: PackedInt32Array, walls := {}) -> void:
+func _limit(v: PackedVector3Array, solid: PackedInt32Array, walls := {}, fixed := {}) -> void:
 	var adjacent := {}
 	var queue := {}
 	for i in range(0,solid.size(),3):
 		var tri := [v[solid[i]],v[solid[i+1]],v[solid[i+2]]]
 		for k in 3:
 			var bend: Bend = bends.get(_key(tri[k],tri[k-1]))
-			if bend:
+			if bend and not fixed.has(bend):
 				if not adjacent.has(bend):
 					adjacent[bend] = []
 				adjacent[bend].append(i)
@@ -371,7 +371,7 @@ func _limit(v: PackedVector3Array, solid: PackedInt32Array, walls := {}) -> void
 				if n.dot(normal)<0.001*n.length_squared() or (check_height and n.y*normal.y<0):
 					for k in 3:
 						var bend: Bend = bends.get(_key(tri[k],tri[k-1]))
-						if bend:
+						if bend and not fixed.has(bend):
 							for shared: Bend in linked.get(bend,[bend]):
 								problem[shared] = true
 					break
@@ -403,29 +403,51 @@ func _render(level, terrain: MeshInstance3D) -> void:
 	_banks(v)
 	var relief: Relief
 	var walls := {}
+	var contact_bends := {}
+	var contact_patches := {}
+	var fixed := {}
 	var palms: bool = level.has_node("IslandPalms")
-	var firs: bool = level.has_node("AlpineForest")
-	if level.course_index in [0,1,2,3,4]:
+	var firs: bool = level.course_index==4 and level.has_node("AlpineForest")
+	if level.course_index in [0,1,2,3,4,5]:
 		relief = Relief.new()
 		relief.gold_rush = level.course_index==1
 		relief.rainforest = level.course_index==3
 		relief.alpine = level.course_index==4
+		relief.volcanic = level.course_index==5
+		if relief.volcanic:
+			# Cape Thor uses its decorative cliffs as flight contacts.
+			# Keep the existing road bends and contact planes independent
+			# of the extra triangles on the render mesh.
+			_limit(v,solid)
+			contact_bends = bends.duplicate()
+			contact_patches = patches.duplicate()
+			for bend: Bend in bends.values():
+				fixed[bend] = true
 		if level.course_index==2:
 			relief.island_vertices = level.layers.faces*3
 			walls = _lighthouse_wall(v,coords,solid,relief.island_vertices)
 		relief.prepare(self,v,coords,solid,level.reflected)
-	_limit(v,solid,walls)
+	_limit(v,solid,walls,fixed)
 	if relief:
 		relief.refine(self,v,solid)
 		relief.shore(self,terrain,level.paint)
 		colors = relief.shading(v,coords,solid,colors if colors!=null else PackedColorArray())
+		if relief.volcanic:
+			bends = contact_bends
 	for i in range(0,solid.size(),3):
 		var a := solid[i]
 		var b := solid[i+1]
 		var c := solid[i+2]
 		if relief:
-			var cell := Vector2i(coords[a]*16)
-			var tile := cell.x+16*cell.y
+			var tile := relief.tile_id(coords[a])
+			if relief.volcanic and tile==208:
+				# Two turf triangles were mapped to the back of a yellow
+				# container. A third lies exactly on top of a timber gable.
+				if a==384 and relief.tile_id(coords[213])==173 and v[a]==v[213] and v[b]==v[214] and v[c]==v[215]:
+					continue
+				if a in [375,378] and v[a].z>169.0 and v[a].z<176.0:
+					for k in [a,b,c]:
+						coords[k] += Vector2(6,-7)/relief.atlas_size
 			# Keep the separate seam repair at the foot of the first rock.
 			# The moving boulders also use tile 255 but have no area here.
 			if relief.gold_rush and tile==255 and a<level.layers.faces*3 and v[a]!=v[b]:
@@ -449,7 +471,11 @@ func _render(level, terrain: MeshInstance3D) -> void:
 			continue
 		var points: PackedVector3Array = patches[i]
 		var weights: PackedVector3Array = uv_weights[i]
-		changes[tri] = points
+		if relief and relief.volcanic:
+			if contact_patches.has(i):
+				changes[tri] = contact_patches[i]
+		else:
+			changes[tri] = points
 		for j in points.size():
 			var w := weights[j]
 			indices.append(xyz.size())

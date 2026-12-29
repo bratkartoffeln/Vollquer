@@ -1,22 +1,44 @@
 extends RefCounted
-## Yodel Peaks, Eigen. Replace each stack of three original cones with
-## a single spruce. The source tiles identify how snowy each stand is.
+## Eigen snow-covered spruces. Yodel Peaks uses the original cones as
+## anchors. Cape Thor plants small stands on the refined snowfield.
 const Forest = preload("canada_forest.gd")
 const Stand = Forest.Stand
 const TOPS := {129: 1.04, 131: 0.90, 145: 0.78}
 const LOWER := [130,144,146]
 const UP := Forest.VERTICAL
 
+var trees := Node3D.new()
+var plants := Forest.new()
+var wind := RandomNumberGenerator.new()
+
+func _init(seed_value: int, reflected: bool) -> void:
+	trees.name = "AlpineForest"
+	if reflected:
+		trees.scale.x = -1.0
+	plants.rng.seed = seed_value
+	wind.seed = Forest.wind_seed
+
+func plant(root: Vector3, height: float, radius: float, cover: float) -> void:
+	var mesh := plants._stand(root)
+	var first := mesh.points.size()
+	plants._pine(mesh,root,height,radius,wind.randf()*TAU)
+	_snow(mesh,first,root,height,cover,plants.rng)
+
+func attach(level) -> void:
+	if plants.stands.is_empty():
+		trees.free()
+		return
+	for batch: Stand in plants.stands.values():
+		batch.add(trees,level.paint)
+	level.add_child(trees)
+
 static func add_to(level) -> void:
 	var terrain := level.get_node_or_null("Terrain") as MeshInstance3D
 	if not terrain or not terrain.mesh or not level.shade or level.has_node("AlpineForest"):
 		return
-	var trees := Node3D.new()
-	trees.name = "AlpineForest"
-	if level.reflected:
-		trees.scale.x = -1.0
+	var grove := new(281,level.reflected)
 	var arrays := terrain.mesh.surface_get_arrays(0)
-	var points: PackedVector3Array = trees.transform*terrain.transform*arrays[Mesh.ARRAY_VERTEX]
+	var points: PackedVector3Array = grove.trees.transform*terrain.transform*arrays[Mesh.ARRAY_VERTEX]
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	var ids: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var tips := {}
@@ -37,10 +59,6 @@ static func add_to(level) -> void:
 			shape.x = minf(shape.x,p.y)
 			shape.y = maxf(shape.y,Vector2(p.x-top.x,p.z-top.z).length())
 		skirts[top] = shape
-	var plants := Forest.new()
-	plants.rng.seed = 281
-	var wind := RandomNumberGenerator.new()
-	wind.seed = Forest.wind_seed
 	for top: Vector3 in tips:
 		# Two trees on the steep slope lean by up to 0.63 map units.
 		# Use their lowest ring for the footing rather than the top cone.
@@ -58,17 +76,8 @@ static func add_to(level) -> void:
 		# The old cone skirt is suspended above the snow. Start the
 		# trunk lower, keeping the tree tip at its original elevation.
 		root.y -= 0.70
-		var mesh := plants._stand(root)
-		var first := mesh.points.size()
-		var height := (top.y-root.y)/UP.y
-		plants._pine(mesh,root,height,radius*0.94,wind.randf()*TAU)
-		_snow(mesh,first,root,height,tips[top],plants.rng)
-	if plants.stands.is_empty():
-		trees.free()
-		return
-	for batch: Stand in plants.stands.values():
-		batch.add(trees,level.paint)
-	level.add_child(trees)
+		grove.plant(root,(top.y-root.y)/UP.y,radius*0.94,tips[top])
+	grove.attach(level)
 
 # Raise the centre of each spray and let its tips sag under the weight.
 # Snow and needles share one continuous surface, even in a strong gust.

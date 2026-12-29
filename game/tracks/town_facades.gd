@@ -49,11 +49,14 @@ func _window(_id: int, _rect: Rect2i) -> void:
 func _extra_lights(_glass: Image) -> void:
 	pass
 
+func _light_sheet() -> Image:
+	return Image.create_empty(2048,2048,false,Image.FORMAT_RG8)
+
 func _draw(sheet: Sheet, windows: Dictionary, extra: Array) -> bool:
 	var ids := windows.keys()+extra
 	var rows := ceili(float(ids.size())/COLUMNS)
 	var walls := Image.create_empty(COLUMNS*SIDE,rows*SIDE,false,Image.FORMAT_RGBA8)
-	var glass := Image.create_empty(2048,2048,false,Image.FORMAT_RG8)
+	var glass := _light_sheet()
 	sheet.slots.resize(208)
 	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64">'+DEFS
 	var tile := Image.new()

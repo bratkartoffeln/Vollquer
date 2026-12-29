@@ -369,10 +369,17 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 			preload("alpine_facades.gd").bind(level.paint)
 			preload("alpine_town.gd").add_to(level)
 			preload("alpine_forest.gd").add_to(level)
+		elif i==5:
+			level.paint.set_shader_parameter("iceland",true)
+			level.paint.set_shader_parameter("river_sign",-1.0 if level.reflected else 1.0)
+			preload("iceland_facades.gd").bind(level.paint)
+			preload("iceland_town.gd").add_to(level)
 		# Moving obstacles also need the finished grid for ground contact.
 		preload("road_curves.gd").new().build(level)
 		if i==1:
 			preload("gold_vegetation.gd").add_to(level)
+		elif i==5:
+			preload("iceland_forest.gd").add_to(level)
 	alpine_fog = null
 	if rear_lights and level.shade and Level.FILES[i] in AlpineFog.TILES:
 		alpine_fog = AlpineFog.new()
@@ -444,7 +451,7 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 	town_lights = null
 	gold_lift = GoldLift.new(level) if eigen and Level.FILES[i]=="usa" else null
 	gold_sun = GoldSun.bake(level,gold_lift.hooks) if gold_lift and not night_course(i) else null
-	if eigen and i in [2,3,4] and not night_course(i):
+	if eigen and i in [2,3,4,5] and not night_course(i):
 		GoldSun.bake(level,PackedVector4Array())
 	if rear_lights and rear_lights.night and Level.FILES[i]=="canada":
 		canada_lights = CanadaLights.new()
@@ -1929,7 +1936,7 @@ func _process(dt: float) -> void:
 		var strength := weather.sky_light() if not overview and not inspect_car and race.state!=Competition.MENU else 0.0
 		var strike := weather.target
 		level.paint.set_shader_parameter("lightning",Vector4(strike.x,strike.y,strike.z,strength))
-	if rear_lights and level.course_index in [0,1,4]:
+	if rear_lights and level.course_index in [0,1,4,5]:
 		level.paint.set_shader_parameter("wind_time",level.clock)
 	if rear_lights and level.shade and Level.FILES[level.course_index]=="brazil":
 		level.paint.set_shader_parameter("wind_time",level.clock)

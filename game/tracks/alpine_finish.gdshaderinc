@@ -6,7 +6,7 @@ vec3 alpine_trim(vec3 paint, vec3 point, vec3 eye) {
 	n.x *= river_sign;
 	vec2 p = vec2(point.x*river_sign,point.z)+point.y*vec2(0.65,0.93);
 	float light = max(0.0,dot(n,vec3(-0.49,0.76,-0.43)));
-	float grain = hd_course==4 ? track_grain(p*0.53,4) : 0.0;
+	float grain = hd_course>=4 ? track_grain(p*0.53,4) : 0.0;
 	float frost = smoothstep(0.52,0.81,min(paint.r,paint.b));
 	vec3 cold = mix(vec3(0.78,0.86,0.95),vec3(1.0,0.99,0.98),light);
 	return paint*mix(vec3(0.79+0.32*light),cold,frost)+(paint+0.12)*grain*mix(0.96,0.25,frost);
@@ -21,7 +21,7 @@ vec3 alpine_slope(vec3 base, vec3 p, vec3 n, float field) {
 	float layer = river_noise(vec2((p.x+p.z)*0.28,shelf));
 	float crag = river_noise(p.xz*1.7+vec2(shelf,altitude*1.1));
 	float grain = 0.0;
-	if (hd_course==4) {
+	if (hd_course>=4) {
 		vec3 q = p*vec3(0.177,0.38,0.177);
 		grain = dot(weights,vec3(track_grain(q.zy,1),track_grain(q.xz,1),track_grain(q.xy,1)));
 	}
