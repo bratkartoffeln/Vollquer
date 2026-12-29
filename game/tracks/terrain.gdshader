@@ -741,7 +741,7 @@ void fragment() {
 			texel.rgb += vec3(0.99,0.63,0.23)*(0.80+0.15*sin(world.x*3.0+world.z));
 		}
 		if (night && UV2.y==11.0) {
-			vec2 lake = (vec2(abs(world.x),world.z)-vec2(490.0,-418.0))/vec2(110.0,152.0);
+			vec2 lake = (vec2(abs(world.x),world.z)-vec2(367.5,-313.5))/vec2(82.5,114.0);
 			float moon = 1.0-smoothstep(0.0,1.0,length(lake));
 			texel.rgb += unlit*(0.35+moon*vec3(0.31,0.44,0.72));
 		}
@@ -751,8 +751,8 @@ void fragment() {
 		if (COLOR.a<0.4 || (night && UV2.y>=32.0)) {
 			texel.rgb = max(texel.rgb,COLOR.rgb*(night ? 1.16 : 1.0));
 		}
-		if (german_eigen && world.z< -600.0 && abs(world.x)>550.0 && map_y<80.0) {
-			float mist = smoothstep(13.0,75.0,distance(driver,world))*smoothstep(600.0,700.0,-world.z);
+		if (german_eigen && world.z< -450.0 && abs(world.x)>412.5 && map_y<80.0) {
+			float mist = smoothstep(13.0,75.0,distance(driver,world))*smoothstep(450.0,525.0,-world.z);
 			texel.rgb = mix(texel.rgb,night ? vec3(0.09,0.14,0.20) : vec3(0.63,0.72,0.68),0.33*mist);
 		}
 	}

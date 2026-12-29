@@ -201,8 +201,11 @@ func run() -> void:
 					pair._unhandled_input(reset)
 				last_progress = progress
 				check_at += 5
-			var ahead := progress+clampf(car.linear_velocity.slide(Vector3.UP).length()*0.48,8,24)
-			var target := (line.at(ahead)-car.position).slide(Vector3.UP)
+			# The timber chute runs alongside the sawmill. Once a test
+			# driver takes it, aim along that route until the merge.
+			var mask := line.player_mask if germany else 0
+			var ahead := line.move(progress,clampf(car.linear_velocity.slide(Vector3.UP).length()*0.48,8,24),mask)
+			var target := (line.at(ahead,mask)-car.position).slide(Vector3.UP)
 			var error := (-car.basis.z.slide(Vector3.UP)).signed_angle_to(target,Vector3.UP)
 			pedals(1,0,clampf(-error*3.1+car.angular_velocity.y*0.17,-1,1))
 			seen |= 1<<clampi(int(progress*4/line.length),0,3)

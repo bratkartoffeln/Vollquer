@@ -43,6 +43,8 @@ func _initialize() -> void:
 	for mesh in terrain.get_children():
 		if mesh is MeshInstance3D and (mesh.name.begins_with("Contour") or mesh.name=="Bergsee"):
 			_check_ground(mesh)
+		elif mesh is MeshInstance3D and mesh.name.begins_with("Roadside_"):
+			_check_ground(mesh,true)
 	for mesh in terrain.get_node("Environment").get_children():
 		if mesh is MeshInstance3D:
 			_check_ground(mesh,true)

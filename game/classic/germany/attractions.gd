@@ -243,15 +243,16 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 		&"Tanker":
 			var tractor := rig.get_node("Tractor") as Node3D
 			var x := 2.5
-			var z := (t-5)*4+5
+			var z := ((t-5)*4+5)*Course.MAP_SCALE
 			x += 9*(1-smoothstep(1,3,t)+smoothstep(8.8,11.8,t)) if enabled else 10.0
-			tractor.position = Vector3(x,-0.082*z,z)
-			tractor.rotation.x = 0.082
+			tractor.position = Vector3(x,-0.108*z,z)
+			tractor.rotation.x = 0.108
 			_box(site,tractor.transform,Vector3(0,1.71,-2.62),Vector3(3.43,3.54,12.95),Vector3(0.58,-4.5,0.43))
 			var pool := rig.get_node("Slurry") as Node3D
 			pool.visible = enabled and t>=5 and t<10.8
-			pool.position = Vector3(2.5,0.21,-2)
-			pool.rotation.x = 0.082
+			pool.position = Vector3(2.5,0.21,-1.5)
+			pool.rotation.x = 0.108
+			pool.scale.z = Course.MAP_SCALE
 		&"Birds":
 			var distance := 32.0
 			for driver in drivers:
@@ -441,7 +442,7 @@ func _factory(site: Site, time: float, t: float) -> void:
 	for i in 12:
 		var row := site.rig.get_node("Chassis%d"%i) as Node3D
 		var before := row.position.z
-		row.position.z = fposmod(i*12+time*3.4,72)-36
+		row.position.z = fposmod(i*9+time*3.4,54)-27
 		if absf(row.position.z-before)>30 and row.is_inside_tree():
 			row.reset_physics_interpolation()
 

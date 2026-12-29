@@ -84,7 +84,7 @@ func _per_metre(code: int, slot: int) -> float:
 	if level.course_index==Level.GERMANY:
 		match code:
 			4: return 0.0016
-			5: return -0.035
+			5: return 0.003 if slot<0 else -0.035
 			6: return 0.05
 			7: return 0.012
 			8: return 0.016

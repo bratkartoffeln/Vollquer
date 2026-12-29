@@ -110,10 +110,11 @@ func _railway() -> void:
 	m.transform = Transform3D.IDENTITY
 	var start: Vector3 = course.frame(4957)*Vector3(73,0,0)
 	var spline := Curve3D.new()
-	for p: Vector2 in [Vector2(start.x,start.z),Vector2(144,-938),Vector2(50,-934),
+	spline.add_point(start.slide(Vector3.UP))
+	for p: Vector2 in [Vector2(144,-938),Vector2(50,-934),
 			Vector2(-23,-831),Vector2(-55,-474),Vector2(-45,-360),
 			Vector2(-16,-320),Vector2(11,-260),Vector2(11,-94)]:
-		spline.add_point(Vector3(p.x,0,p.y))
+		spline.add_point(Vector3(p.x,0,p.y)*course.MAP_SCALE)
 	for i in range(1,spline.point_count-1):
 		var arm := (spline.get_point_position(i+1)-spline.get_point_position(i-1)).normalized()*32
 		spline.set_point_in(i,-arm)
@@ -267,7 +268,7 @@ func _sawmill() -> void:
 		m.box(Vector3(-.57+i*1.2,2.3,-5.19),Vector3(.86,.64,4.7),OAK)
 
 func _slipway() -> void:
-	for d in [33,69,105,141]:
+	for d in [33,55,77,99]:
 		at(d,0,0,5,false)
 		m.tile = M.BARK
 		for s: int in SIDES:
@@ -276,13 +277,13 @@ func _slipway() -> void:
 			m.beam(Vector3(s*5.53,7.79,0),Vector3(0,10.21,0),.69,WOOD)
 			m.box(Vector3(s*4.52,4.32,.68),Vector3(.43,1.41,.2),M.glow(BULB))
 		m.box(Vector3.UP*8.15,Vector3(10.27,.53,.74),BEAM)
-		if d==105:
+		if d==77:
 			plaque(Vector3(0,8.14,.44),"AUF DEM HOLZWEG",10.9,1.69,GREEN)
-		if d in [69,105]:
+		if d in [55,77]:
 			for s: int in SIDES:
 				at(d,s*10,s*.04,5)
 				_logs(4)
-	for d in range(24,153,4):
+	for d in range(24,109,4):
 		var a: Transform3D = course.frame(d,5)
 		var b: Transform3D = course.frame(d+4,5)
 		m.transform = Transform3D.IDENTITY
@@ -489,6 +490,7 @@ func _assembly() -> void:
 	# Two sawtooth roofs flank a long central skylight. The narrow beams
 	# leave the driver and the robots in view through the automatic cutaway.
 	at(5774,0,0,0,false)
+	m.transform = m.transform.scaled_local(Vector3(1,1,course.MAP_SCALE))
 	for s: int in SIDES:
 		m.tile = M.ASPHALT
 		m.box(Vector3(s*12.01,-.39,0),Vector3(11.94,.76,176),Color("8b9196"))

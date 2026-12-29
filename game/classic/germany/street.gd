@@ -12,10 +12,15 @@ func _road() -> void:
 	# All traffic samples, including the first heading, are world poses.
 	traffic.transform = Transform3D.IDENTITY
 	var path: Array[Transform3D] = []
-	for d in range(0,561,4):
+	# Carry vehicles through the grid, out of sight inside both portals.
+	# Keep the middle of the loop aligned with the radar approach.
+	for step in range(0,561,4):
+		var d := lerpf(-24,280,step/280.0) if step<280 else float(step)
 		var basis: Transform3D = course.frame(d)
 		basis.origin.y /= Model.Y
-		path.append(basis.translated_local(Vector3.LEFT*(course.width(d)*0.5+8.5)))
+		var slope: float = (course.frame(d+3).origin.y-course.frame(d-3).origin.y)/(Model.Y*6*course.MAP_SCALE)
+		basis.basis = basis.basis.rotated(basis.basis.x,atan(slope))
+		path.append(basis.translated_local(Vector3.LEFT*(course.width(fposmod(d,course.LENGTH))*0.5+8.5)))
 	traffic.set_meta("poses",path)
 	for i in 12:
 		var vehicle := Model.new()

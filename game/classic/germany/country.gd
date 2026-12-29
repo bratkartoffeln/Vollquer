@@ -212,20 +212,20 @@ func _bridge() -> void:
 	var hw: float = course.width(4136)*0.5
 	var bridge := Model.new()
 	bridge.tile = Model.BOARDS
-	for i in 16:
+	for i in 12:
 		bridge.box(Vector3(0,-0.24,-i-0.5),Vector3(2*hw,0.48,1),OAK if i%2 else Color("b97639"))
 	var hinge := Model.new()
 	for side: int in [-1,1]:
-		bridge.box(Vector3(side*hw,0,-8),Vector3(0.52,1.36,16.3),WOOD)
-		hinge.box(Vector3(side*hw,3,-16.37),Vector3(1.12,9.12,1.42),WOOD)
-		hinge.cylinder(Vector3(side*hw,6.88,-16),0.84,1.28,IRON,10,-1,AXLE)
-		bridge.bar(Vector3(side*hw,0.4,-15.92),Vector3(side*hw,6.88,-16),0.16,IRON)
-		for i in 8:
+		bridge.box(Vector3(side*hw,0,-6),Vector3(0.52,1.36,12.3),WOOD)
+		hinge.box(Vector3(side*hw,3,-12.37),Vector3(1.12,9.12,1.42),WOOD)
+		hinge.cylinder(Vector3(side*hw,6.88,-12),0.84,1.28,IRON,10,-1,AXLE)
+		bridge.bar(Vector3(side*hw,0.4,-11.92),Vector3(side*hw,6.88,-12),0.16,IRON)
+		for i in 6:
 			bridge.cylinder(Vector3(side*hw,0.7,-1-2*i),0.22,0.11,STEEL,6)
-	bridge.box(Vector3(0,-1.64,-15.83),Vector3(2*hw,3.28,0.29),WOOD)
+	bridge.box(Vector3(0,-1.64,-11.83),Vector3(2*hw,3.28,0.29),WOOD)
 	bridge.node(rig,"Deck")
 	hinge.node(rig,"Winches")
-	lamp(rig,Vector3(hw,5.4,-15.54))
+	lamp(rig,Vector3(hw,5.4,-11.54))
 	var gate := station("Portcullis",4180,8,1.5)
 	hw = course.width(4180)*0.5
 	var grid := Model.new()

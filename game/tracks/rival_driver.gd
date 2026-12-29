@@ -21,6 +21,8 @@ var side := 0.0
 var brake := 0
 var heading_error := 0.0
 var stuck := 0
+var last_advance := -INF
+var blocked_time := 0.0
 var backing := false
 var reverse_gear := false
 var reverse_pressure := 0
@@ -168,6 +170,10 @@ func manoeuvre(section: int, forward: float, slots: int, flying := false, mirror
 			stuck = 0
 	else:
 		stuck = 0
+	# Stop reversing once the nose has room to turn. A full reverse
+	# cycle can send the car 30 m back into the previous hairpin.
+	if track==Level.GERMANY and backing and forward< -5:
+		stuck = 102
 	backing = stuck>43.2 and stuck<97.2
 	if backing:
 		throttle = 0
@@ -181,8 +187,21 @@ func manoeuvre(section: int, forward: float, slots: int, flying := false, mirror
 	if flying or (stuck>97.2 and stuck<108):
 		steering = 0
 
+# A body pinned sideways between the sawmill rails can rock back and
+# forth without leaving the same gate. Allow a full manoeuvre and a
+# second attempt, then ask for the ordinary, occupied-slot-safe return.
+func needs_recovery(distance: float, dt: float) -> bool:
+	if distance>=last_advance+6:
+		last_advance = distance
+		blocked_time = 0.0
+	else:
+		blocked_time += dt
+	return blocked_time>=8
+
 func reset() -> void:
 	stuck = 0
+	last_advance = -INF
+	blocked_time = 0.0
 	heading_error = 0
 	backing = false
 	reverse_gear = false

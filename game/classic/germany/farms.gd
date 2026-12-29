@@ -11,11 +11,11 @@ func build() -> void:
 	_fence(2236,2252,-1)
 	_sign(2250,-1,"MILCH AB HOF",SKY)
 	_service_lane()
-	_hay(2290,-1,2)
+	_hay(2292,-1,2)
 	_barn(2302,-1,DAIRY,true)
-	_silo(2317,-1,14.4,GREEN)
-	_house(2328,1,CREAM,GREEN)
-	_cart(2314,1,true)
+	_silo(2321,-1,14.4,GREEN)
+	_house(2334,1,CREAM,GREEN)
+	_cart(2319,1,true)
 	_fence(2321,2364,-1)
 	_fence(2338,2370,1)
 	_patch(2338,-1)
@@ -33,10 +33,10 @@ func build() -> void:
 	_fence(2500,2544,1)
 	_fence(2500,2520,-1)
 	_trough(2508,1)
-	_silo(2514,-1,17.4,BRICK)
+	_silo(2511,-1,17.4,BRICK)
 	_barn(2530,-1,WOOD)
 	_house(2540,1,Color("f7c777"),DAIRY)
-	_manure(2546,-1)
+	_manure(2550,-1)
 	_fence(2556,2588,-1)
 	_fence(2554,2586,1)
 	_patch(2565,1)
@@ -45,6 +45,7 @@ func build() -> void:
 	# Long meadow along the tedder, then the split into the cattle shed.
 	_fence(2602,2658,-1)
 	_fence(2604,2676,1)
+	_grazing()
 	_hay(2625,1,4)
 	_hay(2644,-1,3,true)
 	_cart(2657,1,true)
@@ -56,7 +57,7 @@ func build() -> void:
 	batch("AppleGrower")
 	_barn(2764,1,CLOVER)
 	_fence(2776,2800,1)
-	_manure(2781,1)
+	_manure(2784,1)
 	_crest(2808)
 	_hay(2832,1,4)
 	_fence(2824,2900,-1)
@@ -68,7 +69,7 @@ func build() -> void:
 	_cart(2926,1,false)
 	_fence(2930,2950,1)
 	batch("UpperFarm")
-	for spot: Vector3 in [Vector3(2460,82,0.2),Vector3(2545,69,1.3),Vector3(2850,83,2.4)]:
+	for spot: Vector3 in [Vector3(2460,67,0.2),Vector3(2545,56,1.3),Vector3(2850,62,2.4)]:
 		at(spot.x,spot.y,-.68)
 		_windmill(spot.z)
 	batch("WindFarm")
@@ -78,7 +79,7 @@ func _service_lane() -> void:
 	# access lane past both abutments so the parked vehicle is supported.
 	m.transform = Transform3D.IDENTITY
 	var up := Vector3.UP*Y
-	for d in range(2232,2296,4):
+	for d in range(2220,2296,4):
 		var a: Transform3D = course.frame(d)
 		var b: Transform3D = course.frame(d+4)
 		var near := a*Vector3(6.26,-.04,0)
@@ -96,9 +97,23 @@ func _service_lane() -> void:
 			m.tile = M.STONE
 			m.cylinder(p-up*6,.72,12*Y,STONE,7)
 
+func _grazing() -> void:
+	# Keep the calves inside the pasture so they read differently
+	# from the herd which crosses the road by the poultry yard.
+	for i in 5:
+		var side := 1 if i>2 else -1
+		var d := [2609,2616,2620,2643,2649][i] as int
+		var calf := i in [1,4]
+		at(d,side*(course.width(d)*.5+5+i%2),side*1.35+.47*cos(i*4.3))
+		if calf:
+			m.transform = m.transform.scaled_local(Vector3(.72,.74,.72))
+		Country.cow_body(m,WOOD if calf else INK)
+		m.bar(Vector3(1.46,2.23,-.76),Vector3(1.46,2.23,.76),.13,DAIRY,5)
+		m.cylinder(Vector3(1.46,2.54,0),.36,.42,GOLD,6,.16)
+
 func _fence(start: int,end: int,side: int) -> void:
 	var prior := Vector3.ZERO
-	var n := ceili((end-start)/4.3)
+	var n := ceili((end-start)*course.MAP_SCALE/3.6)
 	for j in n+1:
 		var d := lerpf(start,end,float(j)/n)
 		at(d,side*(course.width(d)*.5+2))
@@ -127,11 +142,12 @@ func _crest(d: int) -> void:
 				m.beam(Vector3(0,1.69+k*.81,.24),Vector3(.7*side,1.23+k*.81,.24),.32,WHITE)
 
 func _house(d: int,side: int,wall: Color,shutters: Color) -> void:
-	at(d,side*(course.width(d)*.5+10.5),-side*1.35)
+	at(d,side*(course.width(d)*.5+9.7),-side*1.35)
+	m.transform = m.transform.scaled_local(Vector3(.86,.95,.86))
 	m.tile = M.PLASTER
 	m.box(Vector3(0,2.96,0),Vector3(15,9.92,12),wall)
 	m.tile = M.STONE
-	m.box(Vector3.DOWN*.45,Vector3(15.38,2.2,12.33),STONE)
+	m.box(Vector3.DOWN*2.85,Vector3(15.38,7.0,12.33),STONE)
 	m.tile = M.BOARDS
 	m.box(Vector3(0,6.12,0),Vector3(15.18,3.75,12.17),WOOD)
 	m.box(Vector3(0,2,6.1),Vector3(2.42,4,.32),shutters)
@@ -166,6 +182,8 @@ func _barn(d: int,side: int,hue: Color,on_roof := false) -> void:
 	if on_roof:
 		# Low milking shed so the cow can be seen from the chase view.
 		m.transform = m.transform.scaled_local(Vector3(.83,.57,.83))
+	else:
+		m.transform = m.transform.scaled_local(Vector3(.9,.95,.9))
 	m.tile = M.BOARDS
 	m.box(Vector3.UP*2.7,Vector3(15,9.4,13),hue)
 	m.box(Vector3(0,2.45,6.59),Vector3(8.7,5.8,.22),BEAM)

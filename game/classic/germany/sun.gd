@@ -29,11 +29,11 @@ func bake(world: Node3D,trees: PackedVector3Array) -> ImageTexture:
 				var p := points[i]
 				var key := Vector2i(roundi(p.x*.5),roundi(p.z*.5))
 				var color := Color("ffb556") if tags[i].y==M.WINDOW else ink[i]
-				if p.x<74 and p.z> -350 and p.z< -90:
+				if p.x<56 and p.z> -263 and p.z< -67:
 					color = Color("82d9ff")
-				elif p.z< -415 and p.z> -750 and p.x<200:
+				elif p.z< -311 and p.z> -562 and p.x<150:
 					color = Color("ff8422")
-				elif p.z< -870 and p.x>530:
+				elif p.z< -652 and p.x>398:
 					color = Color("ff8c35")
 				lamps[key] = color
 		for i in range(0,ids.size(),3):
@@ -51,16 +51,16 @@ func bake(world: Node3D,trees: PackedVector3Array) -> ImageTexture:
 					if i*i+k*k<=r*r:
 						_stamp(roundi(center.x)+i,roundi(center.y)+k,p.y+y+.2)
 	# Amber washes on the keep, runway lamps and blue light in the factory.
-	for d in range(90,321,12):
-		lamps[Vector2i(22,-d/2)] = Color("93deff")
+	for d in range(68,241,12):
+		lamps[Vector2i(17,-d/2)] = Color("93deff")
 	for i in 12:
 		var theta := TAU*i/12
-		lamps[Vector2i(330+8*cos(theta),-494+7*sin(theta))] = Color("ffb359")
+		lamps[Vector2i(248+8*cos(theta),-370+7*sin(theta))] = Color("ffb359")
 	for p: Vector2i in lamps:
 		var color: Color = lamps[p]
 		var x := p.x*2+int(ORIGIN.x)
 		var y := p.y*2+int(ORIGIN.y)
-		var flood := p.x<100 and p.y< -207 and p.y> -375
+		var flood := p.x<75 and p.y< -155 and p.y> -281
 		var span := 19 if flood else 12
 		for j in range(-span,span+1):
 			for i in range(-span,span+1):

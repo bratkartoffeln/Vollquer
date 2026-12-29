@@ -20,19 +20,24 @@ func run() -> void:
 			break
 		await physics_frame
 		await physics_frame
-		var level := drive.level
-		print("Spiegel ",mirror," | Länge ",drive.free_line.length," m | Rücksetzpunkte ",level.centers.size())
+		print("Spiegel ",mirror," | Länge ",drive.free_line.length," m | Rücksetzpunkte ",drive.level.centers.size())
 		routes()
 		if "--field" in args:
 			race(3)
 			if "--full" in args:
 				for first in [0,4,8]:
+					# Start each grid with a fresh clock and fresh props. An
+					# event in the previous race can lie in this one's future.
+					if not drive.choose(Drive.Level.GERMANY,mirror):
+						check(false,"Neues Startfeld")
+						break
+					await physics_frame
 					race(1,first)
 		# Isolate the jumps and both arms of each fork from unrelated
 		# obstacles. Advance the moving deck to a known phase by hand.
 		drive.weather.enabled = false
-		level.actors.clear()
-		Course.update_bridge(level,0)
+		drive.level.actors.clear()
+		Course.update_bridge(drive.level,0)
 		var settings := drive.preferences
 		drive.preferences = null
 		var models := range(11) if "--full" in args else [5]
@@ -45,8 +50,10 @@ func run() -> void:
 			if model==5:
 				for k in range(1,6):
 					var road := drive.free_line.roads[k]
-					var longer := await passage(road,0)
-					var shorter := await passage(road,road.bit)
+					# The dungeon forks halfway around the tight castle bend.
+					var target := 23.0 if k==4 else 28.0
+					var longer := await passage(road,0,target)
+					var shorter := await passage(road,road.bit,target)
 					print("Abzweig ",k," | Gewinn ",snappedf(longer-shorter,0.01)," s")
 					check(shorter>0 and longer>shorter,"Zeitgewinn "+str(k))
 			for j in 7:
@@ -66,12 +73,27 @@ func routes() -> void:
 	var grid := level.surface_grid
 	var mirror := level.reflected
 	var axis := Vector3(-1,1,1) if mirror else Vector3.ONE
-	check(absf(line.length-Course.LENGTH)<10 and line.roads.size()==6,"Länge und Nebenrouten")
+	check(absf(line.length-Course.DISTANCE)<10 and line.roads.size()==6,"Länge und Nebenrouten")
 	check(level.lips.size()==7 and line.main.ramps.size()==7,"Sieben Sprungkorridore")
+	sawmill()
 	var bounds := drive.fleet.footprint(5)
 	for i in level.centers.size():
 		var pose = level.placement(i,null,0,bounds)
 		check(pose!=null and pose.origin.distance_to(level.centers[i])<2,"Rücksetzung "+str(i))
+	# The bus has the longest wheel probes. At speed the front probes
+	# must not skip the first gate before the rear reaches the last.
+	var bus := Field.RivalFlight.new()
+	bus.configure(drive.fleet.meshes[5*5].get_aabb(),level)
+	for speed: float in [51.0,66.0]:
+		var finish := Field.Standing.new(grid.slot_count)
+		finish.quarters = 3
+		var d := -24.0
+		while d<15:
+			var pose := line.pose(d,0)
+			bus.measure(pose.origin+Vector3.UP*(5*bus.UNIT),pose.basis.get_euler().y,1+speed*3.6/220,true)
+			finish.observe(bus.road_slots,true)
+			d += speed*Field.STEP
+		check(finish.laps==1,"Zielüberfahrt Bus "+str(speed))
 	for branch in layout.lengths.size():
 		var road := line.roads[branch]
 		var standing := Field.Standing.new(grid.slot_count)
@@ -101,9 +123,37 @@ func routes() -> void:
 	for x: float in [-2.5,2.5]:
 		var surface := grid.contact((tractor*Vector3(x,0,0))*axis,mirror)
 		check(surface.x==(Course.MATERIALS.slurry if x>0 else Course.MATERIALS.asphalt),"Güllespur")
-	check(grid.contact(deck,mirror).y>deck.y+1,"Angehobene Zugbrücke")
+	var rise := (4150-4136)*Course.MAP_SCALE*Course.Y*tan(Course.bridge_angle(5))
+	check(absf(grid.contact(deck,mirror).y-deck.y-rise)<0.05,"Angehobene Zugbrücke")
 	Course.update_bridge(level,0)
 	check(absf(grid.contact(deck,mirror).y-deck.y)<0.05,"Abgesenkte Zugbrücke")
+
+# A sliding rear axle can read the other arm in the common entrance.
+func sawmill() -> void:
+	var field := Field.new()
+	field.course = drive.level
+	field.line = drive.free_line
+	var effect := Field.Reaction.new()
+	var chute := field.line.roads[5]
+	effect.lock_choice = true
+	for mask: int in [0,chute.bit]:
+		effect.mask = mask
+		var sign := -1 if mask else 1
+		effect.flight.steering_slot = -sign*(chute.first+3)
+		check(field._steering_slot(effect)==sign*(chute.first+3),"Kurs halten vor der Holzrutsche")
+		effect.flight.steering_slot = -sign*(chute.first+6)
+		check(field._steering_slot(effect)==effect.flight.steering_slot,"Reifenspur hinter der Trennung")
+	var driver := Field.Driver.new()
+	driver.track = Field.Level.GERMANY
+	driver.backing = true
+	driver.stuck = 60
+	driver.manoeuvre(chute.first+5,-6,6)
+	check(not driver.backing,"Kurzes Zurücksetzen im Sägewerk")
+	for d: float in [0,2,-1,1,7,6,9,7]:
+		check(not driver.needs_recovery(d,2),"Wiederanfahrt ohne Rücksetzung")
+	check(driver.needs_recovery(8,2),"Festgefahrene KI befreien")
+	driver.reset()
+	check(not driver.needs_recovery(7,2),"Blockade nach Rücksetzung aufheben")
 
 func place(at: Vector3, yaw: float, speed: float) -> void:
 	var ray := PhysicsRayQueryParameters3D.create(at+Vector3.UP*4,at-Vector3.UP*4,1)
@@ -134,7 +184,7 @@ func lap() -> void:
 	for tick in 260*120:
 		var v := car.classic_speed()
 		var steer := line.run_out_steer(car.transform,d,0,v,car.angular_velocity.y)
-		var limit := Course._speed_limit(d+12)
+		var limit := Course._speed_limit((d+12)/Course.MAP_SCALE)
 		var target := limit/3.6 if limit else 49.0
 		pedals(clampf((target-v)*0.45,0,1),clampf((v-target)*0.22,0,1),steer if drive.jump<0 else 0.0)
 		await physics_frame
@@ -148,19 +198,19 @@ func lap() -> void:
 	print("Spielerrunde ",drive.model-3," | ",snappedf(elapsed,0.01)," s | Landungen ",car.systems.landings)
 
 # Identical approaches, target speed and finish for both roads.
-func passage(road: Field.Line.Road, mask: int) -> float:
+func passage(road: Field.Line.Road, mask: int, target: float) -> float:
 	var line := drive.free_line
 	var car := drive.car
 	var d := road.lengths[0]-25.0
 	var pose := line.pose(d,0)
-	place(pose.origin,pose.basis.get_euler().y,28)
+	place(pose.origin,pose.basis.get_euler().y,target)
 	var before := car.systems.explosions
 	var side := false
 	var elapsed := 0.0
 	for tick in 2400:
 		var v := car.classic_speed()
 		var steer := line.run_out_steer(car.transform,d,mask,v,car.angular_velocity.y)
-		pedals(clampf((28-v)*0.45,0,1),clampf((v-28)*0.22,0,1),steer if drive.jump<0 else 0.0)
+		pedals(clampf((target-v)*0.45,0,1),clampf((v-target)*0.22,0,1),steer if drive.jump<0 else 0.0)
 		await physics_frame
 		var slot := car.flight.steering_slot
 		if slot<-(road.first+5) and slot>-(road.exit-5):

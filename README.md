@@ -2,7 +2,7 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
-**0.0.287 · [Bratwurst Blitz](reports/0.0.287/README.md)** – Die achte Classic-Strecke führt über die Autobahn, durch Bratwursthausen und das Oktoberfest, über den Burgberg und zurück durch die Motorenwerke. Nach einem [neuen Classic-Import](game/classic/README.md) startet **8** in der freien Fahrt die Deutschlandrunde.
+**0.0.287 · [Bratwurst Blitz](reports/0.0.287/README.md)** – Die achte Classic-Strecke führt auf 4,66 km über die Autobahn, durch Bratwursthausen und das Oktoberfest, über den Burgberg und zurück durch die Motorenwerke. Nach einem [neuen Classic-Import](game/classic/README.md) startet **8** in der freien Fahrt die Deutschlandrunde.
 
 **0.0.240 · [HD-Oberfläche](reports/0.0.240/README.md)** – Im Eigenmodus erscheinen Schrift, Menüs und Instrumente oberhalb von 800 × 600 in neu gezeichneten Vektorformen.
 

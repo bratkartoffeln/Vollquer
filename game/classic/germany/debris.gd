@@ -5,6 +5,7 @@ const LIMIT := 144
 const LIFE := 0.89
 const PETALS := 10
 const STRAW := 11
+const GRASS := 12
 const TINTS := {
 	4: [Color("c39569"),Color("e4c191")],
 	5: [Color("b1efff"),Color("ecffff")],
@@ -13,7 +14,8 @@ const TINTS := {
 	8: [Color("69422b"),Color("8b5831")],
 	9: [Color("ffb016"),Color("fff4bd")],
 	PETALS: [Color("ffadc5"),Color("fff4f1")],
-	STRAW: [Color("ffcf4f"),Color("fff18b")]
+	STRAW: [Color("ffcf4f"),Color("fff18b")],
+	GRASS: [Color("789239"),Color("bad355")]
 }
 
 class Fleck:
@@ -31,6 +33,7 @@ var spare: Array[Fleck] = []
 var orchard: Vector3
 var tedder: Vector3
 var bale: Vector3
+var fence: Vector3
 
 func _init(level) -> void:
 	var rigs := level.get_node("Attractions/Diorama") as Node3D
@@ -38,6 +41,7 @@ func _init(level) -> void:
 	orchard = rigs.get_node("Birds").position*scale
 	tedder = rigs.get_node("Tedder").position*scale
 	bale = rigs.get_node("Hay").position*scale
+	fence = rigs.get_node("Door3").position*scale
 
 func scatter(code: int, point: Vector3, velocity: Vector3, time: float) -> void:
 	if code==1:
@@ -45,12 +49,14 @@ func scatter(code: int, point: Vector3, velocity: Vector3, time: float) -> void:
 			code = PETALS
 		elif point.distance_squared_to(tedder)<16*16 or point.distance_squared_to(bale)<17*17:
 			code = STRAW
+	elif code==5 and point.distance_squared_to(fence)<55*55:
+		code = GRASS
 	if not TINTS.has(code):
 		return
 	var speed := velocity.length()
 	if speed<2.1:
 		return
-	var loose := code==STRAW or code==PETALS or code==7
+	var loose := code==STRAW or code==PETALS or code==GRASS or code==7
 	var liquid := code==5 or code==9 or code==6
 	var scale := clampf(speed/31.0,0.44,1.0)
 	if rng.randf()>scale*(0.39 if code==4 else 0.68 if loose else 1.0):

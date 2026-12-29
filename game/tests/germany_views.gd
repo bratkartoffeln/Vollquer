@@ -3,9 +3,9 @@ extends SceneTree
 ## elevation and lighting as the running game. Use a disposable save.
 const Drive = preload("../tracks/drive.gd")
 const Course = preload("../classic/germany/course.gd")
-const STATIONS := [0,42,224,600,680,820,884,938,1043,1210,1331,1471,1630,1734,1870,1972,
-	2010,2080,2113,2270,2370,2484,2730,2930,3050,3224,3393,3510,3630,3700,3760,4010,
-	4129,4170,4362,4414,4554,4610,4750,4794,4932,5194,5263,5380,5500,5660,5700,5780,5840,5965,6100]
+const STATIONS := [0,42,224,600,690,820,884,938,1043,1210,1331,1471,1630,1734,1870,1960,1972,
+	2010,2028,2080,2113,2270,2284,2370,2484,2730,2930,3050,3212,3224,3392,3510,3630,3700,3760,4010,
+	4129,4172,4362,4414,4554,4610,4750,4794,4937,5194,5263,5380,5500,5660,5708,5776,5840,5965,6100]
 var game: Drive
 var layout := Course.new()
 var directory: String
@@ -41,7 +41,8 @@ func run() -> void:
 	for arg in args.slice(1):
 		if arg.is_valid_int():
 			sample.append(int(arg))
-	if not sample:
+	var full := sample.is_empty()
+	if full:
 		for i in [0,4]:
 			open(i)
 			for k in [0,game.level.route.size()/3]:
@@ -50,14 +51,14 @@ func run() -> void:
 	open(7)
 	for d in sample:
 		await capture("%04d" % d,layout.frame(d))
-	if sample.size()==STATIONS.size():
+	if full:
 		for branch in range(1,6):
 			for part in [0.26,0.5,0.72]:
 				await capture("route_%d_%02d" % [branch,roundi(part*100)],layout.frame(layout.lengths[branch]*part,branch))
 		game.overview = true
 		game.camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-		game.camera.size = 1240
-		game.camera.position = Vector3(-523 if mirror else 523,1100,-450)
+		game.camera.size = 1240*Course.MAP_SCALE
+		game.camera.position = Vector3(-523 if mirror else 523,1100,-450)*Course.MAP_SCALE
 		game.camera.rotation = Vector3(-PI/2,0,0)
 		await shot("gesamt")
 	game._release_course()
@@ -87,7 +88,7 @@ func capture(label: String, pose: Transform3D) -> void:
 	var normal := Vector3.UP
 	if game.index==7 and label.is_valid_int() and int(label)>=4136 and int(label)<4152:
 		var slope := tan(Course.bridge_angle(game.race.motion_time()))*Course.Y
-		pose.origin.y += (int(label)-4136)*slope
+		pose.origin.y += (int(label)-4136)*Course.MAP_SCALE*slope
 		normal = Vector3(slope if mirror else -slope,1,0).normalized()
 	game.place_on_road(pose.origin,normal,heading,0)
 	game.camera.reset(heading)
@@ -119,9 +120,9 @@ func postcard() -> void:
 	var cam := Camera3D.new()
 	root.add_child(cam)
 	cam.far = 1400
-	cam.fov = 29.8
-	cam.position = Vector3(530,190,-780)
-	cam.look_at(Vector3(670,142,-956))
+	cam.fov = 31.7
+	cam.position = Vector3(380,199,-558)
+	cam.look_at(Vector3(503,147,-717))
 	for i in 4:
 		await process_frame
 	await RenderingServer.frame_post_draw

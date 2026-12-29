@@ -7,8 +7,12 @@ const LEAVES := [Color("5c942d"),Color("81a734"),Color("477e30")]
 var meshes: Array[Mesh] = []
 var stands := {}
 var points := PackedVector3Array()
+var clock_frame: Transform3D
+var sign_frame: Transform3D
 
 func build() -> void:
+	clock_frame = course.frame(3232).affine_inverse()
+	sign_frame = course.frame(3252).affine_inverse()
 	for i in 3:
 		meshes.append(_pine(i))
 	for i in 3:
@@ -16,19 +20,19 @@ func build() -> void:
 	meshes.append(_bush())
 	meshes.append(_grass())
 	# Avoid regular rows even along the planted windbreaks.
-	for i in 28500:
-		var p := Vector3(rng.randf_range(-220,1320),0,rng.randf_range(-1140,144))
+	for i in 24600:
+		var p := Vector3(rng.randf_range(-220,1320),0,rng.randf_range(-1140,144))*Land.SCALE
 		var k: int = land.cell(p)
 		var d: float = land.region[k]
 		var side: float = land.distance[k]
 		var crown := 1.0
 		if d<0 or Land.shore(Vector2(p.x,p.z))<1.09 or side<9.5:
 			continue
-		if d<560 and side<22 or d>4100 and d<4650 and side<55:
+		if d<560 and side<22 or d>4100 and d<4650 and side<51:
 			continue
 		if d>=4850 and d<=5930 and (d<5020 or d>5140) and side<43 or d>=850 and d<2250 and side<41:
 			continue
-		var deep := p.z< -654 or (d>=2930 and d<4110)
+		var deep := p.z< -654*Land.SCALE or (d>=2930 and d<4110)
 		var density: float = land.noise.get_noise_2d(p.x-265,p.z+171)
 		if not deep and (density<.08 or rng.randf()<.58):
 			continue
@@ -36,9 +40,10 @@ func build() -> void:
 			continue
 		if deep and density<-.31 and side>26:
 			continue
-		if p.z< -710 and p.z> -901 and p.x>140 and p.x<354 and side<61:
+		var plan := Vector2(p.x,p.z)/Land.SCALE
+		if plan.y< -710 and plan.y> -901 and plan.x>140 and plan.x<354 and side<61:
 			continue
-		var scale_factor := rng.randf_range(.62,1.52)
+		var scale_factor := rng.randf_range(.56,1.38)
 		if side>52:
 			crown = 1.24
 		_plant(p,(0 if deep or i%4==0 else 3)+i%3,crown*scale_factor)
@@ -49,6 +54,16 @@ func build() -> void:
 				continue
 			if d>3205 and d<3254 and s>0 or d>3364 and d<3444 or d>3480 and d<=3550:
 				continue
+			if d>3600 and d<3680 and s>0:
+				continue
+			# Leave the ranger cabin, the two souvenir stands and
+			# the switchback parking bays out of the dense tree line.
+			if s<0 and (abs(d-3151)<11 or abs(d-3855)<8) or s>0 and abs(d-3991)<8:
+				continue
+			if d>=3600 and d<4100:
+				var bays := [3629,3712,3879,3974] if s<0 else [3749,3838,3999,4098]
+				if bays.any(func(pos: int): return absi(d-pos)<8):
+					continue
 			var x: float = course.width(d)*.5
 			if rng.randf()>.32:
 				_plant(face*Vector3(s*(x+rng.randf_range(4.6,10.6)),0,rng.randf_range(-1,1)),d%3,rng.randf_range(.7,1.34))
@@ -58,18 +73,22 @@ func build() -> void:
 		if Land.bridge(d) or (d>4890 and d<5920) or (d>1390 and d<2170) or d>=4100 and d<4650:
 			continue
 		var s := -1 if d%10 else 1
+		if d<560 and s<0 or d>3364 and d<3444 or d>3600 and d<3680 and s>0:
+			continue
+		if s>0 and d>=2200 and d<2318:
+			continue
 		var frame: Transform3D = course.frame(d)
 		var w: float = course.width(d)*.5
 		# Keep the sheds, machinery and the entrances to the cattle
 		# crossing open. Carry the orchard into a second staggered row.
-		var orchard := (s>0 and d>=2290 and d<2310) or (d>=2360 and d<2450) or (d>=2555 and d<2635) \
+		var orchard := (d>=2360 and d<2450) or (d>=2555 and d<2635) \
 			or (d>=2695 and d<2720) or (s>0 and d>=2790 and d<2845)
 		if orchard:
-			_plant(frame*Vector3(s*(w+11),0,0),3+d%3,rng.randf_range(.79,1.2))
-			_plant(frame*Vector3(s*(w+20),0,5),4,rng.randf_range(.82,1.13))
+			_plant(frame*Vector3(s*(w+10),0,0),3+d%3,rng.randf_range(.73,1.12))
+			_plant(frame*Vector3(s*(w+18),0,4),4,rng.randf_range(.72,1.08))
 		if (d<538 or d>2160 and d<4090 or d>5010 and d<5140) and course.rail(d,s):
 			for j in 3:
-				_plant(frame*Vector3(s*(w+1.4+rng.randf()),0,j*1.41),7,rng.randf_range(.67,1.48))
+				_plant(frame*Vector3(s*(w+1.4+rng.randf()),0,j*1.17),7,rng.randf_range(.55,1.28))
 	for key: Vector3i in stands:
 		var data: Array = stands[key]
 		var forest := MultiMesh.new()
@@ -94,13 +113,22 @@ func _plant(p: Vector3,kind: int,factor: float) -> void:
 	var k: int = land.cell(p)
 	if land.banks[k]<INF or land.distance[k]<4 and kind<6:
 		return
-	if p.x>=-26 and p.x<557 and p.z> -31 and p.z<1 or p.x>567 and p.x<700 and p.z>29 and p.z<72:
+	var plan := Vector2(p.x,p.z)/Land.SCALE
+	if plan.x>=-26 and plan.x<557 and plan.y> -41 and plan.y<1 or plan.x>558 and plan.x<706 and plan.y>26 and plan.y<78:
 		return
 	p.y = land.ground(p)
 	if p.y<Land.WATER*M.Y and Land.shore(Vector2(p.x,p.z))<1.24:
 		return
 	var angle := rng.randf()*TAU
 	var basis := Basis(Vector3.UP,angle)*Basis.from_scale(Vector3(1,Y*rng.randf_range(.88,1.19),1)*factor)
+	# Thin both random and roadside pines in the approach sightlines.
+	if kind<6:
+		var clock := clock_frame*p
+		var signpost := sign_frame*p
+		if clock.x>0 and clock.x<28 and clock.z> -19 and clock.z<32:
+			return
+		if signpost.x<0 and signpost.x> -18 and signpost.z> -5 and signpost.z<13:
+			return
 	var group := Vector3i(floori(p.x/280),floori(p.z/280),kind)
 	if not stands.has(group):
 		stands[group] = []

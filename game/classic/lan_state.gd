@@ -137,8 +137,11 @@ func accept(bytes: PackedByteArray) -> bool:
 		if not is_finite(value) or absf(value)>10000000:
 			return false
 	if next.size()==BLITZ_LENGTH:
+		# The winner's lap timer stops at the line. Moving props still
+		# follow Race.motion_time() while the other racers finish.
+		var motion := next[HEADER+TIME]+next[HEADER+FINISH]
 		for i in range(LENGTH,BLITZ_LENGTH-6):
-			if next[i]<Drive.Attractions.REST or next[i]>next[TIME+HEADER]+120:
+			if next[i]<Drive.Attractions.REST or next[i]>motion+120:
 				return false
 		for i in range(BLITZ_LENGTH-6,BLITZ_LENGTH):
 			if next[i]< -1 or next[i]>=Drive.Attractions.Paint.COLOURS.size() or next[i]!=int(next[i]):

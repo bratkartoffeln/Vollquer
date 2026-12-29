@@ -4,8 +4,12 @@ extends "village.gd"
 const MAROON := Color("9b2824")
 const CHALK := Color("d9c6a4")
 const ROSE := Color("ca4c34")
+const SCALE := preload("land.gd").SCALE
+var gate: Vector3
 
 func build() -> void:
+	gate = course.frame(4180).origin
+	gate.y = 120*Y
 	_curtain()
 	batch("CurtainWall")
 	_keep()
@@ -17,7 +21,10 @@ func build() -> void:
 	batch("Valley")
 
 func _place(x: float,z: float,yaw:=0.0) -> void:
-	m.transform = Transform3D(Basis(Vector3.UP,yaw)*Basis.from_scale(Vector3(1,Y,1)),Vector3(x,120*Y,z))
+	# All parts of the north wall use the same local datum as the
+	# main gate. Preserve the vertical silhouette above the valley.
+	var p := gate+Vector3(x-715,0,z+905)*SCALE
+	m.transform = Transform3D(Basis(Vector3.UP,yaw)*Basis.from_scale(Vector3(SCALE,Y,SCALE)),p)
 	m.tile = M.STONE
 
 func _curtain() -> void:
@@ -45,13 +52,13 @@ func _curtain() -> void:
 		_place(b.x,b.y)
 		tower(6+i%3,17+i%2*4,true)
 	# The short southern wall follows the guardrail, clear of the dungeon.
-	for d in range(4516,4618,6):
+	for d in range(4516,4618,8):
 		at(d,-10,0,0,false)
 		m.tile = M.STONE
 		m.box(Vector3.DOWN*1.7,Vector3(3.2,13,6.6),STONE)
 		m.box(Vector3.UP*5.2,Vector3(3.28,1.52,3.1),CHALK)
 		m.box(Vector3(0,3.48,0),Vector3(3.41,.4,6.55),WOOD)
-		if d%12==4:
+		if d%16==4:
 			lantern(Vector3(1.86,0,0),3.7)
 
 func _keep() -> void:
@@ -156,7 +163,7 @@ func _statue(p: Vector3) -> void:
 	m.box(p+Vector3(1.34,1.51,1.37),Vector3(1.53,.24,.14),GOLD)
 
 func _market() -> void:
-	at(4365,-28.65,0,0,false)
+	at(4365,-28.65*SCALE,0,0,false)
 	fountain(8)
 	_statue(Vector3.UP*4.1)
 	for i in 16:

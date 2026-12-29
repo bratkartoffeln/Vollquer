@@ -1,44 +1,50 @@
 extends RefCounted
-## Roads are laid out in metres of plan distance. Both bridge decks, the
-## physical tyre map and the diorama use the same cross sections. Godot
+## The original plan stations are common anchors for scenery, tyre
+## contacts and elevation. The main road now uses 75 cm per station,
+## the five side roads are measured in actual metres. Godot
 ## world heights retain the 21:45 compression of the Classic chase camera.
 const Y := 0.021/0.045
 const STEP := 4
 const LENGTH := 6200
+const MAP_SCALE := 0.75
+const DISTANCE := LENGTH*MAP_SCALE
+const RUN_UP := 20
 const RAMPS := [1340,2120,2376,2592,2808,4152,4940]
 const LANDINGS := [1356,2136,2392,2608,2824,4168,4968]
 # End station and outgoing compass heading (east = 0, south = +90).
 # Constant heading is a straight, otherwise integrate a circular arc.
 const PLAN := [
-	[210,0],[344,21],[480,0],[536,0],
+	[186,0],[344,21],[456,0],[536,0],
 	[572,22],[608,-22],[640,0],[658,0],[799,270],[850,270],
 	[918,220],[994,320],[1050,246],[1104,299],[1172,299],
 	[1268,119],[1392,119],[1450,228],
 	[1550,138],[1620,218],[1670,168],[1770,336],[1840,290],[1920,290],
 	[1980,304],[2040,289],[2100,297],[2160,297],[2250,387],
-	[2430,387],[2510,331],[2620,331],[2720,386],[2840,386],[2950,211],
+	[2276,387],[2296,403],[2336,371],[2356,387],[2430,387],[2510,331],[2620,331],
+	[2720,386],[2736,376],[2768,396],[2784,386],[2840,386],[2950,211],
 	[3000,218],[3050,175],[3100,225],[3152,165],[3200,224],
 	[3280,224],[3360,138],[3480,138],[3550,282],[3600,360],
 	[3640,360],[3704,180],[3760,180],[3830,360],
 	[3890,360],[3966,180],[4010,180],[4090,360],
 	[4200,360],[4270,264],[4320,264],[4410,84],[4510,188],[4590,188],[4650,212],
-	[4690,212],[4780,130],[5080,130],[5150,155],
+	[4690,212],[4780,130],[4810,110],[4866,150],[4896,130],[5100,130],[5150,155],
 	[5230,58],[5280,58],[5370,172],[5440,127],[5550,127],
-	[5640,33],[5700,90],[5994,90],[6029,180],[6090,180],[6161,360],[6200,360]
+	[5640,33],[5700,90],[5864,90],[5884,102],[5924,78],[5944,90],
+	[5994,90],[6029,180],[6090,180],[6161,360],[6200,360]
 ]
 # Measured heights in the player's perspective. Extra points on either
 # side of the launch ramps keep the final run-up at a constant slope.
 const PROFILE := [
 	[0,0],[190,0],[238,2],[305,0],[450,0],[600,14],[656,14],
 	[808,3],[838,3],[910,9],[1160,11],[1300,11],[1320,11.8],
-	[1340,15.8],[1360,10.5],[1412,10.8],[1450,12],
-	[1700,14],[1850,15],[2104,15],[2120,19],[2140,13],[2250,15],
-	[2340,21],[2376,29.5],[2404,20],[2440,21],[2500,26],
-	[2556,27],[2592,35.8],[2632,24.5],[2680,24],[2752,30],
-	[2780,31],[2808,39],[2832,28],[2892,30],[2950,35],
+	[1340,14.8],[1360,10.5],[1412,10.8],[1450,12],
+	[1700,14],[1850,15],[2096,15],[2120,19.5],[2140,13],[2250,15],
+	[2340,21],[2376,27.5],[2404,20],[2440,21],[2500,26],
+	[2556,27],[2592,33.6],[2632,24.5],[2680,24],[2752,30],
+	[2780,31],[2808,37],[2832,28],[2892,30],[2950,35],
 	[3020,39],[3130,51],[3260,56],[3380,60],[3470,61],[3600,75],
 	[3710,85],[3820,97],[3970,108],[4100,120],[4152,120],[4160,117.6],[4200,119],[4550,120],
-	[4650,115],[4770,93],[4870,77],[4912,75],[4940,82.7],
+	[4650,115],[4770,93],[4870,77],[4904,75],[4940,82.4],
 	[4968,35.5],[5040,33],[5150,30],[5300,23],[5480,15],[5550,15],
 	[5690,9],[5830,9],[5900,6],[5952,12],[6000,12],[6136,0],[6200,0]
 ]
@@ -63,8 +69,10 @@ const FORKS := [
 ]
 # Distances before the two inner guardrails (including their sensor
 # strips) are clear of the other lane. The dungeon merges very gently.
-# [main in, main out, branch in, branch out] in metres.
-const OPENINGS := [[20,20,16,16],[20,24,16,23],[32,24,29,21],[20,40,16,41],[28,28,26,30]]
+# [main in, main out] in plan stations, [branch in, branch out] in metres.
+const OPENINGS := [[20,20,16,16],[20,28,16,23],[32,24,29,21],[20,48,16,41],[28,28,26,30]]
+# Classic has ten grip slots per elevation. The damp pasture shares
+# the wet boards' 68% grip, with distinct tread effects on the fork.
 const MATERIALS := {
 	"concrete":0,"asphalt":1,"cobbles":2,"wood":3,"gravel":4,"grass":5,
 	"wet_wood":5,"slurry":6,"sawdust":7,"mud":8,"beer":9
@@ -91,16 +99,15 @@ func _init() -> void:
 			heading += turn
 			if d%STEP==0:
 				s.append(d)
-				road.append(Vector3(x,Y*_profile(d),z))
+				road.append(Vector3(x*MAP_SCALE,Y*_profile(d),z*MAP_SCALE))
 		start = end
-	# Absorb the sub-metre rounding error of the integer control stations
-	# on the long factory straight. Finish and start share a tangent.
+	# Distribute closure error away from the straight bridge and factory.
 	var drift := road[-1]
 	for i in road.size():
-		road[i] -= drift*smoothstep(5700,5900,s[i])
+		road[i] -= drift*smoothstep(4750,5670,s[i])
 	_register(road,s)
-	for junction: Array in FORKS:
-		_shortcut(junction)
+	for i in FORKS.size():
+		_shortcut(i+1)
 
 func _register(road: PackedVector3Array, samples: PackedFloat32Array) -> void:
 	var normals := PackedVector3Array()
@@ -112,14 +119,15 @@ func _register(road: PackedVector3Array, samples: PackedFloat32Array) -> void:
 	_normals.append(normals)
 	_stations.append(samples)
 
-func _shortcut(junction: Array) -> void:
+func _shortcut(branch: int) -> void:
+	var junction: Array = FORKS[branch-1]
 	var a := frame(junction[0])
 	var b := frame(junction[1])
 	var curve := Curve3D.new()
 	curve.bake_interval = 0.35
 	var bend := deg_to_rad(junction[2]*(14.0 if junction[0]==5200 else 24.0))
-	curve.add_point(a.origin,Vector3.ZERO,(-a.basis.z).rotated(Vector3.UP,-bend)*junction[3])
-	curve.add_point(b.origin,b.basis.z.rotated(Vector3.UP,bend)*junction[4])
+	curve.add_point(a.origin,Vector3.ZERO,(-a.basis.z).rotated(Vector3.UP,-bend)*junction[3]*MAP_SCALE)
+	curve.add_point(b.origin,b.basis.z.rotated(Vector3.UP,bend)*junction[4]*MAP_SCALE)
 	var length := curve.get_baked_length()
 	lengths.append(length)
 	var count := ceili(length/STEP)
@@ -130,11 +138,15 @@ func _shortcut(junction: Array) -> void:
 		samples.append(d)
 		var p := curve.sample_baked(d)
 		if d<32:
-			var start := frame(junction[0]+d).origin
+			var start := frame(junction[0]+d/MAP_SCALE).origin
 			p.y = lerpf(start.y,p.y,smoothstep(14,32,d))
 		elif length-d<32:
-			var end := frame(junction[1]-(length-d)).origin
+			var end := frame(junction[1]-(length-d)/MAP_SCALE).origin
 			p.y = lerpf(end.y,p.y,smoothstep(14,32,length-d))
+		if branch==4:
+			# A ramp beneath the stone treads keeps all four tyre probes
+			# in contact. Rise gently back to the courtyard past the cells.
+			p.y -= 2.4*Y*smoothstep(24,42,d)*(1.0-smoothstep(52,81,d))
 		road.append(p)
 	_register(road,samples)
 
@@ -195,7 +207,7 @@ func merge_corner(p: Vector3, d: float, branch: int) -> Vector3:
 	var gate: int = FORKS[branch-1][1 if at_exit else 0]
 	var gap := INF
 	var y := p.y
-	for station in range(gate-36,gate+40,STEP):
+	for station in range(gate-48,gate+52,STEP):
 		var a := _routes[0][station/STEP]
 		var b := _routes[0][station/STEP+1]
 		var span := (b-a).slide(Vector3.UP)
@@ -213,7 +225,11 @@ func material(d: float, branch := 0) -> String:
 	match branch:
 		1: return "cobbles"
 		2,5: return "wood"
-		3: return "wood" if d<lengths[3]*0.55 else "mud"
+		3:
+			var fraction := d/lengths[3]
+			if fraction<0.55:
+				return "wood"
+			return "mud" if fraction>=0.66 and fraction<0.82 else "grass"
 		4: return "cobbles"
 	if d<540: return "asphalt"
 	if d<840: return "concrete"
@@ -307,10 +323,10 @@ func build(level) -> void:
 			var z := b.basis.x*width(s[j+1],branch)*0.5
 			var face := PackedVector3Array([a.origin-x,a.origin+x,b.origin+z,
 					a.origin-x,b.origin+z,b.origin-z])
-			var code: int = MATERIALS[material(d,branch)]
+			var code: int = MATERIALS[material(s[j],branch)]
 			var deck := not branch and d>=4136 and d<4152
 			if not branch:
-				if (d>=600 and d<652) or (d>=5948 and d<5996) or deck:
+				if (d>=600 and d<652) or (d>=5928 and d<5996) or deck:
 					code += 10
 				elif (d>=796 and d<860) or (d>=20 and d<68):
 					code += 20
@@ -320,7 +336,12 @@ func build(level) -> void:
 			surfaces[code].append_array(face)
 			sections[code].append_array([sector,sector])
 			var first := scan.refined.strips.size()
-			if not branch and d>=2268 and d<2276:
+			if not branch and s[j]==LANDINGS[-1]:
+				# Snap the first landing seam out by two raster units. An
+				# oblique edge otherwise misses some exact wheel contacts.
+				var lip := a.origin+a.basis.z*Grid.XZ*2
+				_scan(scan,PackedVector3Array([lip-x,lip+x,b.origin+z,lip-x,b.origin+z,b.origin-z]),code,slot)
+			elif not branch and d>=2268 and d<2276:
 				# The tractor wets only the right lane. The dry half keeps
 				# its original code even while the trailer is passing.
 				var p := a.origin
@@ -387,12 +408,12 @@ static func _scan(scan: Scanner, vertices: PackedVector3Array, code: int, slot: 
 
 func _navigation(level) -> Array[PackedFloat32Array]:
 	# The Classic driver identifies a launch by a long gate pair ending
-	# at Landing. The physical pavement still follows every 4 m station.
+	# at Landing. Keep each pair at least 24 m apart in physical space.
 	var main := PackedFloat32Array()
 	for d in range(0,LENGTH,8):
 		var supported := true
 		for i in RAMPS.size():
-			if d>RAMPS[i]-12 and d<LANDINGS[i]:
+			if d>RAMPS[i]-RUN_UP and d<LANDINGS[i]:
 				supported = false
 		if supported:
 			main.append(d)
@@ -402,9 +423,13 @@ func _navigation(level) -> Array[PackedFloat32Array]:
 		level.lips.append(lip.origin)
 		level.landings.append(landing.origin)
 		level.directions.append(landing.basis.get_euler().y)
-		for d in [RAMPS[i]-12,LANDINGS[i]]:
+		for d in [RAMPS[i]-RUN_UP,LANDINGS[i]]:
 			if not main.has(d):
 				main.append(d)
+	# All bus axles must enter the final two timing sectors in sequence,
+	# even at full boost. Keep 12 metres of clearance on this straight.
+	main.erase(6176.0)
+	main.erase(6192.0)
 	main.sort()
 	var result: Array[PackedFloat32Array] = [main]
 	for i in range(1,main.size(),2):
@@ -447,11 +472,11 @@ func _navigation(level) -> Array[PackedFloat32Array]:
 
 static func _speed_limit(d: float) -> int:
 	for zone: Array in [
-		[380,535,140],[535,800,91],[840,1096,108],[1096,1264,94],
-		[1264,1380,151],[1380,1660,118],[1660,1792,97],[1792,2120,153],
-		[2120,2230,144],[2360,2700,172],[2700,2810,158],[2810,3030,108],
-		[3030,3470,128],[3470,4070,95],[4070,4240,142],[4240,4600,103],
-		[4770,4940,175],[5020,5440,112],[5470,5690,134],[5840,6140,89]
+		[380,535,138],[535,800,79],[840,1096,96],[1096,1264,83],
+		[1264,1380,151],[1380,1660,105],[1660,1792,86],[1792,2120,153],
+		[2120,2230,130],[2230,2360,112],[2360,2700,167],[2700,2810,144],[2810,3030,96],
+		[3030,3470,112],[3470,4070,82],[4070,4240,142],[4240,4600,92],
+		[4640,4870,125],[4870,4940,175],[5020,5440,96],[5470,5690,118],[5840,6140,78]
 	]:
 		if d>=zone[0] and d<zone[1]:
 			return zone[2]

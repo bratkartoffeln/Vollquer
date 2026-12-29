@@ -55,8 +55,8 @@ func _lakeside() -> void:
 				if j%4==0:
 					m.cylinder(top,.12,.58,WOOD,5)
 	# Find the beach from the same tessellated bank as the waterline.
-	var jetty := Vector3(490,Land.WATER*Y,-418)
-	while land.ground(jetty)<Land.WATER*Y:
+	var jetty := Vector3(Land.LAKE.x,Land.WATER*Y,Land.LAKE.y)
+	while jetty.z<Land.LAKE.y+145 and land.ground(jetty)<Land.WATER*Y:
 		jetty.z += 1
 	m.transform = Transform3D(Basis.from_scale(Vector3(1,Y,1)),jetty)
 	m.tile = M.BOARDS
@@ -76,7 +76,7 @@ func _lakeside() -> void:
 			m.box(Vector3(s*2.56,.84,0),Vector3(.72,.18,.44),WOOD)
 	# The peninsula is a windbreak around the landing stage.
 	for j in 11:
-		var p := Vector3(537+j%4*3,0,-333-5*j)
+		var p := Vector3(537+j%4*3,0,-333-5*j)*Land.SCALE
 		p.y = land.ground(p)
 		if p.y<Land.WATER*Y:
 			continue
@@ -91,7 +91,7 @@ func _woodland() -> void:
 		var s := -1 if d%4 else 1
 		if (d>3190 and d<3260) or (s<0 and d<2990):
 			continue
-		at(d,s*rng.randf_range(7.5,10.7))
+		at(d,s*rng.randf_range(8.7,11.4))
 		if d%5==0:
 			m.tile = M.BARK
 			m.cylinder(Vector3.UP*.52,.84,1.56,BEAM,8,.68)
@@ -177,18 +177,28 @@ func _falls() -> void:
 		for i in 3:
 			m.cylinder(Vector3(-11-rng.randf()*5,-18.48+rng.randf(),z),1.85,1.37,SPRAY,7,1.17)
 	# Boulder lip and foaming basin visible from the first switchback.
+	# The road above the spillway now sits 18–20 m above the lower
+	# deck. Taper the boulder bank where it meets the switchback.
 	for i in 19:
 		var z := i*1.46-13.14
-		var p := Vector3(9.0+1.9*sin(z*.58)+.48*cos(z*1.6),16.72,z)
+		var p := Vector3(9.0+1.9*sin(z*.58)+.48*cos(z*1.6),15.1+1.6*smoothstep(-10,6,z),z)
 		_stone(p,2.54,3.11)
 		if i%2==0:
 			_stone(p+Vector3(-2,.26,.7),1.85,2.61)
 	for s: int in SIDES:
 		for i in 11:
-			_stone(Vector3(-7+i*1.72,16.59,(13.1+sin(i*1.9))*s),2.72,4.38)
+			var high := 17.27+.67*sin(i*2.6+s)
+			if s<0:
+				high = lerpf(high,14.4,smoothstep(5,8,i))
+			_stone(Vector3(-7+i*1.72,high,(13.1+sin(i*1.9))*s),2.72,4.38)
 	for i in 17:
 		m.tile = M.FOAM
 		m.cylinder(Vector3(5+sin(i*1.5)*.8,18,-12+i*1.5),.92,.17,SPRAY,7,.71)
+	# Broken whitecaps mark the drop seen from the road above.
+	for i in 27:
+		var crest := Vector3(-5.3+.64*sin(i*1.19),17.84,-12+i*.92)
+		m.cylinder(crest,.91+.3*cos(i*2.7),.64+.24*sin(i),Color("def6f6"),7,.52)
+		m.cylinder(crest+Vector3(1.47,.18,.51),.26,.12,SPRAY,6)
 	m.tile = M.FOAM
 	for i in 64:
 		m.cylinder(Vector3(-7.12+rng.randf(),rng.randf()*5.6,-13+rng.randf()*26),.086,.51,SPRAY,5)
@@ -205,11 +215,15 @@ func _timber_support(p: Vector3) -> void:
 func _ravine() -> void:
 	for d in range(3480,3552,4):
 		at(d,0,0,0,false)
+		var next: Transform3D = course.frame(d+course.STEP)
 		for s: int in SIDES:
 			var p := Vector3(s*5.62,0,0)
+			var q: Vector3 = m.transform.affine_inverse()*(next*p)
 			m.box(p+Vector3.UP*.63,Vector3(.34,2.41,.31),BEAM)
-			m.beam(p+Vector3.UP*1.62,p+Vector3(0,1.62,-4.42),.19,OAK)
-			m.beam(p+Vector3.DOWN*.58,p+Vector3(0,-2.62,-3.9),.29,OAK)
+			m.beam(p+Vector3.UP*1.62,q+Vector3.UP*1.62,.19,OAK)
+			m.beam(p+Vector3.DOWN*.58,q+Vector3.DOWN*2.62,.29,OAK)
+			m.beam(p+Vector3.DOWN*2.62,q+Vector3.DOWN*2.62,.28,BEAM)
+			m.beam(q+Vector3.DOWN*.58,q+Vector3.DOWN*2.62,.23,BEAM)
 			if d%16==0:
 				m.box(p-Vector3.UP*11,Vector3(.62,24,.66),BEAM)
 	for d in range(3526,3568,6):
@@ -224,8 +238,8 @@ func _hairpins() -> void:
 		for d in range(start,stop,4):
 			at(d,-outside*7.3,0,0,false)
 			m.tile = M.STONE
-			m.box(Vector3.ZERO,Vector3(2.44,6.2,4.54),STONE)
-			m.box(Vector3.UP*3.13,Vector3(2.5,.28,4.64),CREAM)
+			m.box(Vector3.ZERO,Vector3(2.44,6.2,3.54),STONE)
+			m.box(Vector3.UP*3.13,Vector3(2.5,.28,3.64),CREAM)
 			if d%12<4:
 				at(d,outside*7.28,-outside*.94,0,false)
 				m.box(Vector3.UP*.77,Vector3(.17,2.3,.24),SLATE)
@@ -241,12 +255,12 @@ func _hairpins() -> void:
 
 func _banks() -> void:
 	# Plant the wet bank contour, never the open water. The river follows
-	# the same six metre cells as the terrain under the railway bridge.
+	# the same cells as the terrain under the railway bridge.
 	for k in land.banks.size():
 		if land.banks[k]==INF or land.distance[k]<4.2:
 			continue
 		var point: Vector3 = land._point(k)
-		if point.y<5*Y or point.z> -375 or land.banks[k]-land.terrain[k]>.8:
+		if point.y<5*Y or point.z> -375*Land.SCALE or land.banks[k]-land.terrain[k]>.8:
 			continue
 		var slope: float = land.terrain[k]-land.terrain[k+Land.W]
 		if absf(slope)<.42 or absf(slope)>4:

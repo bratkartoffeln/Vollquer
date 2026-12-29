@@ -1,19 +1,14 @@
 extends "village.gd"
 ## Start grid, rest area, ongoing construction and last cloverleaf.
 func build() -> void:
-	for d: int in [5,178,483,6175]:
+	for d: int in [8,178,483]:
 		at(d,0,0,0,false)
 		_gantry(d)
 	for d in range(0,548,4):
 		var w: float = course.width(d)*.5
 		if d>32 and d<64:
 			continue
-		if d%16==0:
-			at(d,w+1.23,0,0,false)
-			m.box(Vector3.UP*.43,Vector3(.32,1.52,.24),WHITE)
-			m.box(Vector3.UP*.92,Vector3(.35,.38,.26),INK)
-			m.box(Vector3.UP*.92,Vector3(.21,.17,.31),M.glow(BULB))
-		if d in [76,208,372,500]:
+		if d in [76,192,372,500]:
 			at(d,w+1.25,0,0,false)
 			m.box(Vector3.UP*1.1,Vector3(.89,2.4,.74),ORANGE)
 			plaque(Vector3(0,2.32,.46),"SOS",1.94,.96,ORANGE,INK)
@@ -23,34 +18,41 @@ func build() -> void:
 			for side: int in SIDES:
 				at(d,(w+2.6 if side>0 else -w-17.5),0,0,false)
 				m.tile = M.STEEL
-				m.box(Vector3.UP*1.44,Vector3(.26,5.6,4.2),Color("45775d") if d%8 else Color("609373"))
-				m.box(Vector3(0,1.51,2),Vector3(.52,5.93,.36),STEEL)
-				m.box(Vector3.UP*3.92,Vector3(.38,.25,4.2),CREAM)
+				var depth: float = course.MAP_SCALE*4
+				m.box(Vector3.UP*1.44,Vector3(.26,5.6,depth+.34),Color("45775d") if d%8 else Color("609373"))
+				m.box(Vector3(0,1.51,depth*.5),Vector3(.52,5.93,.36),STEEL)
+				m.box(Vector3.UP*3.92,Vector3(.38,.25,depth+.34),CREAM)
 		if d%48==0 and d>65:
 			at(d,-w-.56,0,0,false)
 			m.cylinder(Vector3.UP*4,.18,9,SLATE,6,.12)
 			for s: int in SIDES:
 				m.beam(Vector3.UP*8.21,Vector3(s*2.15,9.3,0),.22,IRON)
 				m.box(Vector3(s*2.2,9.3,0),Vector3(1.84,.31,.54),M.glow(BULB))
+	# Footings of the last flyover stand on opposite sides of both
+	# carriageways. The compression moved its axis towards the start.
+	var crossover: Vector3 = course.frame(5974).origin
 	for side: int in SIDES:
-		at(44,23.4 if side>0 else -32,0,0,false)
+		at(crossover.x/course.MAP_SCALE,15.2 if side>0 else -28.4,0,0,false)
+		var high := 9.95 if side>0 else 8.11
 		for s: int in SIDES:
-			m.cylinder(Vector3(s*3,3.8,0),.92,11,STONE,8,1.18)
-		m.box(Vector3.UP*8.6,Vector3(12,1.21,3.8),STONE)
+			m.cylinder(Vector3(0,high*.5-1,s*3.86),.92,high+2,STONE,8,1.18)
+		m.box(Vector3.UP*high,Vector3(2.84,1.21,13.4),STONE)
+	for d in [128,316]:
+		_cornfield(d)
 	_rest()
 	batch("Autobahn")
 	_site()
 	batch("Construction")
-	for i in 12:
-		var d := 5950+i*19
-		at(d,course.width(d)*.5+2.32,0,0,false)
-		m.box(Vector3.UP*1.2,Vector3(.17,2.74,.19),IRON)
-		plaque(Vector3.UP*2.64,">>>" if i<9 else "ZIEL",3.52,1.46,BLUE if i>=9 else RED)
-		if i>=9:
-			banner(Vector3.RIGHT,7.4,[INK,RED,GOLD])
-	# A broken-down van and its much larger load on the inside of
-	# the return loop. A row of small racing flags marks the exit.
-	at(6126,-22,.54)
+	# The arrows are geometry, so their direction reverses in mirror mode.
+	for d in [6004,6016,6028,6097,6111,6130,6148]:
+		at(d,-course.width(d)*.5-2.14,.77,0,false)
+		m.box(Vector3.UP*.56,Vector3(.23,4.24,.24),IRON)
+		m.box(Vector3.UP*2.6,Vector3(4.6,2.32,.19),WHITE)
+		for i in 3:
+			for s: int in SIDES:
+				m.beam(Vector3(i*1.31-1.72,2.6+s*.86,.15),Vector3(i*1.31-.98,2.6,.15),.44,RED)
+	# A broken-down van and its much larger load on the return loop.
+	at(6126,-17,.54)
 	truck(m,Vector3.ZERO,2,RED)
 	m.box(Vector3.UP*3.79,Vector3(2.83,1.52,4.9),OAK)
 	m.box(Vector3.UP*4.68,Vector3(2.96,.28,5),GOLD)
@@ -59,12 +61,43 @@ func build() -> void:
 	m.cylinder(Vector3.UP*5.62,1.7,1.31,SKY,9)
 	m.cylinder(Vector3.UP*6.28,1.81,.22,CREAM,9)
 	sausage(m,Vector3.UP*7.33,2.4)
-	for d in range(6027,6116,11):
-		at(d,-9.41)
-		banner(Vector3.ZERO,6,[INK,RED,GOLD])
-		if d%2:
-			person(m,Vector3(1,.1,.76),HUES[d%6])
+	person(m,Vector3(-2,0,1.6),WHITE)
+	person(m,Vector3(-2,0,-.7),ORANGE)
+	# Stacks of painted racing tyres on the infield of the last turn.
+	for i in 16:
+		at(6070+i*2,9.43)
+		for row in 3:
+			m.cylinder(Vector3.UP*(.16+row*.43),.64,.42,WHITE if i%4<2 else RED,8)
+		m.cylinder(Vector3.UP*1.24,.39,.03,INK,8)
+	_grandstand()
 	batch("Exit")
+
+# Raked bleachers, striped awning and scarves above the last right bend.
+func _grandstand() -> void:
+	for d in range(6036,6092,8):
+		at(d,-9.32,PI/2,0,false)
+		for row in 3:
+			var high := .41+row*1.24
+			var z := -row*1.61
+			m.tile = M.STEEL
+			m.box(Vector3(0,high*.5-1.4,z),Vector3(6.08,high+2.8,1.64),SLATE)
+			m.tile = M.BOARDS
+			m.box(Vector3(0,high,z),Vector3(6.08,.22,1.66),OAK)
+			m.tile = M.PAINT
+			for seat in 4:
+				if rng.randf()<.2:
+					continue
+				var p := Vector3((seat-1.5)*1.48,high+.11,z)
+				person(m,p,HUES[rng.randi_range(0,5)])
+				if rng.randf()<.42:
+					for i in 3:
+						m.box(p+Vector3((i-1)*.43,1.61,.37),Vector3(.44,.28,.1),[INK,RED,GOLD][i])
+		m.box(Vector3(-2.87,2.71,-4.24),Vector3(.18,8.52,.23),IRON)
+		if d%16==4:
+			banner(Vector3(-2.87,5.7,-4.24),4,[INK,RED,GOLD])
+		m.tile = M.FABRIC
+		for i in 4:
+			m.box(Vector3(1.5*i-2.25,6.51,-3.04),Vector3(1.51,.19,3.14),RED if i%2 else WHITE,Basis(Vector3.RIGHT,.15))
 
 func _gantry(d: int) -> void:
 	var w: float = course.width(d)*.5+1
@@ -76,17 +109,52 @@ func _gantry(d: int) -> void:
 		m.beam(Vector3(-w+j*step,7,0),Vector3(-w+(j+1)*step,8.17,0),.19,STEEL)
 	for y in [7,8.17]:
 		m.box(Vector3(0,y,0),Vector3(w*2+.38,.22,.48),IRON)
-	var left: String = {5:"BRATWURST BLITZ",178:"BIELEFELD ???",483:"A 38",6175:"ZIEL"}[d]
+	var left: String = {8:"BRATWURST BLITZ",178:"BIELEFELD ???",483:"A 38"}[d]
 	plaque(Vector3(-w*.4,7.81,.38),left,w*1.09,2.83,Color("155bb4"))
-	plaque(Vector3(w*.59,7.81,.38),"START" if d==5 else ("AUSFAHRT" if d==483 else "A 8"),w*.77,2.83,BLUE)
-	if d in [5,178]:
-		plaque(Vector3(0,10.26,0),"BRATWURSTHAUSEN 500 M" if d==5 else "UMLEITUNG DER UMLEITUNG",18.4,2.0,
-			BLUE if d==5 else GOLD,WHITE if d==5 else INK)
+	plaque(Vector3(w*.59,7.81,.38),"START" if d==8 else ("AUSFAHRT" if d==483 else "A 8"),w*.77,2.83,BLUE)
+	if d in [8,178]:
+		plaque(Vector3(0,10.26,0),"BRATWURSTHAUSEN 500 M" if d==8 else "UMLEITUNG DER UMLEITUNG",18.4,2.0,
+			BLUE if d==8 else GOLD,WHITE if d==8 else INK)
 	for i in 7:
 		m.box(Vector3((i-3)*2.8,6.08,.24),Vector3(.75,.27,.54),M.glow(BULB))
+	if d==8:
+		for s: int in SIDES:
+			var p := Vector3(s*w,5.28,.35)
+			for i in 3:
+				m.box(p-Vector3.UP*(i*.62),Vector3(.83,.64,.41),[INK,RED,GOLD][i])
+			for row in 2:
+				for i in 4:
+					m.box(Vector3(s*(9.42+i*.52),10.02+row*.53,.12),Vector3(.53,.54,.28),
+						WHITE if (i+row)%2 else INK)
+
+func _cornfield(start: int) -> void:
+	# Rows follow the ground on the edge of the embankment.
+	m.transform = Transform3D.IDENTITY
+	var gate := 166 if start==128 else 350
+	for d in range(start,gate,4):
+		var a: Transform3D = course.frame(d)
+		var b: Transform3D = course.frame(d+4)
+		var near := Vector3.ZERO
+		var far := Vector3.ZERO
+		for x in range(13,40,2):
+			var p := a*Vector3(x,0,0)
+			var q := b*Vector3(x,0,0)
+			p.y = land.ground(p)+Y*.62
+			q.y = land.ground(q)+Y*.62
+			if x==13:
+				m.tile = M.BARK
+				m.box(p,Vector3(.21,3.1*Y,.22),BEAM,a.basis)
+				m.beam(p+Vector3.UP*.23,q+Vector3.UP*.23,.17,OAK)
+				m.quad(p,q,q-Vector3.UP,p-Vector3.UP,GRASS)
+			else:
+				var tint := Color("e2ad33") if x%4==1 else Color("f6ce4d")
+				m.panel(near,p,q,far,tint,M.STRAW,Vector2(.6,1))
+			near = p
+			far = q
+	m.tile = M.PAINT
 
 func _rest() -> void:
-	at(239,33,0)
+	at(250,35,0)
 	m.tile = M.ASPHALT
 	m.box(Vector3.DOWN*.86,Vector3(37,1.71,74),Color("857b79"))
 	m.tile = M.STEEL
@@ -107,10 +175,10 @@ func _rest() -> void:
 		truck(m,Vector3(6*i-15,.03,24),2,WHITE)
 	for i in 3:
 		truck(m,Vector3(-15,0,-12+i*13),1,HUES[i])
-	at(211,12,.14)
-	m.box(Vector3.UP*5,Vector3(.74,12,.72),STEEL)
-	plaque(Vector3.UP*10.1,"TANKEN",7,2.8,RED)
-	plaque(Vector3.UP*7.42,"9.99",6,2.26,INK,GOLD)
+	at(211,13.8,-.25)
+	m.box(Vector3.UP*4,Vector3(.74,10,.72),STEEL)
+	plaque(Vector3(0,10.1,.56),"TANKEN",7,2.8,RED)
+	plaque(Vector3(0,7.42,.56),"9.99",6,2.26,INK,GOLD)
 
 func _site() -> void:
 	# Portal roofs hide the wrap-around of the oncoming vehicles.
@@ -130,6 +198,13 @@ func _site() -> void:
 		if entry:
 			plaque(Vector3(0,9,5.12),"HIER ENTSTEHT SEIT 1994",15.16,1.76,GOLD,INK)
 			plaque(Vector3(0,7.12,5.12),"EINE NEUE FAHRBAHN.",15.16,1.68,GOLD,INK)
+		else:
+			at(d,-course.width(d)*.5-8.5,0,0,false)
+			m.tile = M.STONE
+			m.box(Vector3(0,3.3,6.69),Vector3(15,7.4,.62),STONE)
+			plaque(Vector3(0,5.4,7.16),"VOLLQUER",13,3.23,RED)
+			for i in 3:
+				m.box(Vector3(0,1.15+.67*i,7.02),Vector3(13,.68,.13),[GOLD,RED,INK][i])
 	at(583,10)
 	m.tile = M.GRAVEL
 	m.cylinder(Vector3.ZERO,3.8,.26,Color("352219"),14)
@@ -143,7 +218,7 @@ func _site() -> void:
 		m.tile = M.ROCK
 		m.cylinder(Vector3.UP*.3,3.5,3.7,Color("775135"),8,.7)
 	for i in 4:
-		at(724+i*12,-14,.25)
+		at(724+i*14,-14,.25)
 		m.tile = M.STEEL
 		m.box(Vector3.UP*1.77,Vector3(4.5,4.12,9.4),HUES[i])
 		m.box(Vector3(0,2,4.74),Vector3(1.79,3.34,.24),CREAM)
@@ -151,7 +226,7 @@ func _site() -> void:
 		for s: int in SIDES:
 			m.cylinder(Vector3(s*3,.83,1.42),1,1.42,WOOD,12,-1,FACE)
 			m.cylinder(Vector3(s*3,.83,1.42),1.12,.41,INK,12,-1,FACE)
-	at(758,12)
+	at(738,11)
 	truck(m,Vector3.ZERO,0,GOLD)
 	m.cylinder(Vector3(0,1.7,-3.9),1.8,4.87,STEEL,12,1,FACE)
 	for j in 5:

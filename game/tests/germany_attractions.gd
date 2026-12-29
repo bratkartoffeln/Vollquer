@@ -112,8 +112,22 @@ func _surfaces(mirror: bool) -> void:
 	check(coat.sample_treads and coat._per_metre(2,0)==0,"Sauberes Kopfsteinpflaster")
 	check(coat._per_metre(6,0)>0 and coat._per_metre(8,0)>0 and coat._per_metre(5,0)<0,"Schmutz und Wasser")
 	var axis := Vector3(-1,1,1) if mirror else Vector3.ONE
+	effects.rng.seed = 1985
+	for fraction: float in [0.61,0.75,0.87]:
+		var distance := course.lengths[3]*fraction
+		var point := course.frame(distance,3).origin*axis
+		var sample := drive.level.surface_grid.contact(point,mirror)
+		var grassy := fraction!=0.75
+		check(sample.x==(Course.MATERIALS.grass if grassy else Course.MATERIALS.mud)
+				and coat._per_metre(int(sample.x),int(sample.z))>0,"Wiesenspur bei %d" % distance)
+		for i in 12:
+			effects.scatter(int(sample.x),point,Vector3.FORWARD*38,0)
+		check(not effects.chips.is_empty() and effects.chips[0].colour in effects.TINTS[effects.GRASS if grassy else 8],"Gras und Matsch")
+		effects.advance(1)
 	effects.rng.seed = 2141
-	for d: int in [2047,2272,2462,2690,2865,3404,5211,5319,-1]:
+	# Sample gravel before the timber chute. Both surfaces meet
+	# within a car width of the centreline at the junction.
+	for d: int in [2047,2272,2462,2690,2865,3404,5180,5319,-1]:
 		var pose := course.frame(d) if d>=0 else course.frame(course.lengths[3]*0.79,3)
 		var p := (pose*Vector3(2.5 if d==2272 else 0,0,0))*axis
 		var code := int(drive.level.surface_grid.contact(p,mirror).x)
@@ -149,6 +163,18 @@ func _network() -> void:
 	check(car.get_meta(Attraction.Paint.TAG,-1)==4,"Gast respektiert Lackfarbe des Hosts")
 	packet.encode_double(packet.size()-8,8)
 	check(not State.new().accept(packet),"Ungültige Lackierung abweisen")
+	var host := pair.players[0].race
+	var guest := pair.players[1].race
+	host.state = Duel.Race.RESULTS
+	host.time = 185
+	host.finish_age = 125
+	guest.state = Duel.Race.RUNNING
+	guest.time = host.time+host.finish_age
+	main.events[trigger] = guest.time
+	var tick := Engine.physics_ticks_per_second*315
+	check(snapshot.accept(State.encode(pair,tick)),"Später Treffer des Gasts nach Zieleinlauf des Hosts")
+	main.events[trigger] = guest.time+121
+	check(not snapshot.accept(State.encode(pair,tick+1)),"Ungültigen Ereigniszeitpunkt abweisen")
 	pair.free()
 
 func run() -> void:

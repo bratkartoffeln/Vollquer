@@ -143,11 +143,11 @@ func _factory() -> void:
 	model.tile = Model.STEEL
 	for side: int in [-1,1]:
 		var line := Vector3(9.7*side,0,0)
-		model.box(line+Vector3.UP*0.7,Vector3(5,1.52,76),INK)
-		for j in 38:
-			model.cylinder(line+Vector3(0,1.4,j*2-37),0.48,4.61,STEEL,8,-1,AXLE)
+		model.box(line+Vector3.UP*0.7,Vector3(5,1.52,58),INK)
+		for j in 29:
+			model.cylinder(line+Vector3(0,1.4,j*2-28),0.48,4.61,STEEL,8,-1,AXLE)
 		for i in 3:
-			var seat := Vector3(side*6.93,0,20-i*20)
+			var seat := Vector3(side*6.93,0,15-i*15)
 			model.cylinder(seat+Vector3.UP,1.28,2.8,IRON,8)
 			var arm := pivot(rig,"Arm%d"%(3*(side+1)/2+i),seat+Vector3.UP*2.26)
 			var boom := Model.new()

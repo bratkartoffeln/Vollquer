@@ -99,7 +99,7 @@ Die Kataloge sind für den späteren Import vorbereitet. Neue Modelle oder Strec
 
 Unter „Einzelspieler“ stehen Meisterschaft, Einzelrennen, Zeitrennen, Verfolgermodus und „Freie Fahrt“. Mit ↑ springst du vom ersten direkt zum letzten Eintrag. In diesem Untermenü führen auch F und am Controller Y zur freien Fahrt. Wähle erst den Wagen und dann die Strecke. Esc führt aus der freien Fahrt zurück zur Streckenauswahl. Unter „Mehrspieler“ → „Split-Screen“ stehen die vier Rennmodi zur Wahl.
 
-**Bratwurst Blitz** ist in der freien Fahrt sofort verfügbar. Drücke dort **8** für Deutschland oder öffne im Godot-Editor `levels/germany.tscn` mit F6. Die Spiegelklasse spiegelt diesen Kurs auch in der freien Fahrt. Für die reguläre Streckenauswahl schaltet der Gesamtsieg als Amateur Deutschland und Japan frei. In **Eigen** wechselst du bei der Streckenvorschau zwischen Tag und Nacht.
+**Bratwurst Blitz** ist in der freien Fahrt sofort verfügbar. Der 4,66 km lange Rundkurs hat sieben Sprünge und fünf ausgeschilderte Abkürzungen. Auf den Landstraßen weisen dir schwarz-weiße Leitpfosten den Weg durch die Kurven. Drücke dort **8** für Deutschland oder öffne im Godot-Editor `levels/germany.tscn` mit F6. Die Spiegelklasse spiegelt diesen Kurs auch in der freien Fahrt. Für die reguläre Streckenauswahl schaltet der Gesamtsieg als Amateur Deutschland und Japan frei. In **Eigen** wechselst du bei der Streckenvorschau zwischen Tag und Nacht.
 
 Unter „Mehrspieler“ → „Netzwerkspiel“ fahren zwei Personen und vier Computergegner ein Einzelrennen. Verwendet dieselbe Klassikversion und dieselben Variantenregeln auf beiden Rechnern im selben vertrauenswürdigen lokalen Netz.
 

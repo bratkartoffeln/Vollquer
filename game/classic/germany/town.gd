@@ -14,6 +14,7 @@ func build() -> void:
 			if side<0 and d>=1140 and d<=1318 or side>0 and d in [943,960,978]:
 				continue
 			facing(d,side,9.3 if d<1140 or d>1318 else 12.35)
+			m.transform = m.transform.scaled_local(Vector3(.82,1,.92))
 			_house(lot)
 			lot += 1
 			if lot%8==0:
@@ -224,7 +225,20 @@ func _fair() -> void:
 				banner(Vector3(2.72,0,0),7.6,[SKY,WHITE,SKY])
 			if i%2:
 				barrel(m,Vector3(-3.55,.7,.5),1.46)
-				person(m,Vector3(-2,.1,2.25),HUES[(i+2)%6])
+			for visitor in 2+i%3:
+				var p := Vector3(-1.85+1.12*visitor,.03,2.25+.68*((visitor+i)%2))
+				person(m,p,HUES[(i+visitor+2)%6])
+				if visitor==0 and i%3==1:
+					_balloons(p+Vector3(-.38,1.24,0))
+			if i%2==0:
+				# Barrels double as standing tables between the booths.
+				barrel(m,Vector3(-3.64,.69,.52),1.42)
+				m.cylinder(Vector3(-3.64,1.49,.52),1.05,.14,OAK,9)
+				for k in 3:
+					var mug := Vector3(-4.1+k*.45,1.87,.52+.25*(k%2))
+					m.cylinder(mug,.175,.58,GOLD,6)
+					m.cylinder(mug+Vector3.UP*.27,.19,.14,CREAM,6)
+				person(m,Vector3(-3.64,0,2.15),HUES[(i+4)%6])
 
 	# Small shooting galleries and queues on the far side of the rides.
 	for i in 8:
@@ -244,15 +258,35 @@ func _fair() -> void:
 		for j in 6:
 			person(m,Vector3(j-2.5,.05,2.52+j%2),HUES[(i+j)%6])
 
+func _balloons(hand: Vector3) -> void:
+	m.tile = M.PAINT
+	for i in 3:
+		var knot := hand+Vector3((i-1)*.86,2.85+.9*(i%2),-.38*i)
+		m.bar(hand,knot,.023,CREAM,3)
+		m.cylinder(knot+Vector3.UP*.43,.08,.92,HUES[i],7,.59)
+		m.cylinder(knot+Vector3.UP*1.13,.59,.48,HUES[i],7,.34)
+		m.box(knot+Vector3(-.24,1.08,.46),Vector3(.16,.3,.11),WHITE)
+
 func _tent() -> void:
 	for j in 13:
-		var d := 1980+j*10
+		var d := 1968+j*11
 		at(d,0,0,0,false)
+		m.transform.origin.y = course.frame(1968).origin.y
 		if j%3==1:
 			_pretzel(Vector3(-5.4,6.2,0),1.2)
+		# Join the bays on the same cross-section, including the
+		# outer edges of the floor on the inside of the S-bend.
+		var next := Transform3D.IDENTITY
 		if j<12:
-			m.tile = M.BOARDS
-			m.box(Vector3(0,-.54-j*.002,-5),Vector3(49,.89,11),OAK)
+			next = m.transform.affine_inverse()*course.frame(d+11)
+			next.basis.y = Vector3.UP
+			# The road itself supplies the central strip. Flatten the
+			# audience floor where the exit ramp starts rising.
+			next.origin.y = 0
+			for side: int in SIDES:
+				var inside := Vector3(side*4.29,-.09,0)
+				var edge := Vector3(side*24.5,-.09,0)
+				m.panel(inside,edge,next*edge,next*inside,OAK,M.BOARDS,Vector2(6,3))
 		for s: int in SIDES:
 			var outer := Vector3(24*s,8,0)
 			m.tile = M.BARK
@@ -260,7 +294,6 @@ func _tent() -> void:
 			m.beam(outer,Vector3.UP*14,.58,OAK)
 			m.beam(outer*.59+Vector3(0,5,0),Vector3(s*24,4,0),.38,OAK)
 			if j<12:
-				var next: Transform3D = course.frame(d).affine_inverse()*course.frame(d+10)
 				for k in 4:
 					var f := k*.25
 					var a := outer.lerp(Vector3.UP*14,f)
@@ -268,7 +301,12 @@ func _tent() -> void:
 					m.panel(a,b,next*b,next*a,WHITE if (j+k)%2 else SKY,M.FABRIC,Vector2(2,2))
 				m.panel(outer,next*outer,next*Vector3(24*s,-6,0),Vector3(24*s,-6,0),WHITE,M.FABRIC,Vector2(3,3))
 			m.tile = M.PAINT
-			m.box(Vector3(5.8*s,.8,0),Vector3(.23,1.29,10.3),BLUE)
+			var base := Vector3(5.8*s,-.11,0)
+			m.box(base+Vector3.UP*.74,Vector3(.28,1.64,.3),BLUE)
+			if j<12:
+				var top := base+Vector3.UP*1.52
+				m.quad(base,top,next*top,next*base,BLUE)
+				m.beam(top,next*top,.19,CREAM)
 			for row in 2:
 				var p := Vector3(s*(10+row*6),0,0)
 				if s==1 and j in [5,6,7]:
@@ -276,11 +314,15 @@ func _tent() -> void:
 				bench(p)
 				for i in 3:
 					person(m,p+Vector3(i*1.4-1.42,.53,-1.26),HUES[(j+i+row)%6])
-			m.bar(Vector3(5.7*s,5.7,0),Vector3(5.7*s,5.7,-10.25),.054,INK)
-			for k in 7:
-				var p := Vector3(5.7*s,5.65,-1.46*k)
-				m.cylinder(p,.19,.41,M.glow(BULB),6)
-				m.tri(p+Vector3.FORWARD*.16,p+Vector3.FORWARD*1.32,p+Vector3(0,-1.37,-.69),WHITE if k%2 else SKY)
+			var anchor := Vector3(5.7*s,5.65,0)
+			m.bar(anchor,anchor+Vector3.UP*5.36,.042,BEAM)
+			if j<12:
+				var step := (next*anchor-anchor)/6
+				m.bar(anchor,next*anchor,.054,INK)
+				for k in 6:
+					var p := anchor+step*k
+					m.cylinder(p,.19,.41,M.glow(BULB),6)
+					m.tri(p+step*.1,p+step*.9,p+step*.5+Vector3.DOWN*1.37,WHITE if k%2 else SKY)
 		if j in [0,12]:
 			plaque(Vector3(0,9.4,.44),"ZUM LETZTEN DRIFT",18,3.2,BLUE)
 			for s: int in SIDES:
@@ -313,8 +355,8 @@ func _detours() -> void:
 			at(33,0,0,branch,false)
 			plaque(Vector3(0,8.14,.44),title,10.4,1.8,GREEN)
 			continue
-		var edge: int = [25,22,37,24][branch-1]
-		var length: int = [35,65,40,80][branch-1]
+		var edge: int = [20,19,29,21][branch-1]
+		var length: int = [25,50,30,55][branch-1]
 		at(edge-2.5,0,0,branch,false)
 		var hue: Color = [CREAM,Color("35294c"),BRICK,STONE][branch-1]
 		var paint: Color = [RED,Color("7e2891"),GREEN,BEAM][branch-1]

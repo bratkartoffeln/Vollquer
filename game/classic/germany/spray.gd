@@ -43,7 +43,9 @@ func apply(shell: MeshInstance3D, at: Vector3, root: Node3D, time: float, done: 
 	var local := paint.transform.inverse()*at
 	if not guest and not done and absf(local.x)<7 and absf(local.z)<7 and not shell.has_meta(TAG):
 		_tint(shell,index_at(time))
-	var cleaning := absf(local.x)<7 and absf(local.z+51)<6
+	var tunnel := root.get_node("Wash") as Node3D
+	var clean := tunnel.transform.inverse()*at
+	var cleaning := absf(clean.x)<7 and absf(clean.z)<6
 	if cleaning:
 		if shell.has_meta(&"mud_coat"):
 			shell.get_meta(&"mud_coat").apply(shell,Vector2.ZERO)
