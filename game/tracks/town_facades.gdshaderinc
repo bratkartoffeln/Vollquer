@@ -1,5 +1,5 @@
 // One-based indices into the compact sheet drawn by TownFacades.
-uniform int facade_slots[192];
+uniform int facade_slots[208];
 uniform sampler2D facade_atlas : source_color, filter_linear_mipmap, repeat_disable;
 
 vec3 facade_colour(int slot, vec2 uv, vec3 point, vec3 eye) {
@@ -15,7 +15,7 @@ vec3 facade_colour(int slot, vec2 uv, vec3 point, vec3 eye) {
 	// Keep the grain on the building when elevation changes over a crest.
 	vec2 metres = vec2(dot(point.xz,vec2(0.82*river_sign,0.57)),map_y*2.14+0.41*point.z);
 	float patina = river_noise(metres*2.7)-0.5;
-	float grain = hd_course==2 || hd_course==3 ? track_grain(metres*0.49,4) : 0.0;
+	float grain = hd_course>=2 && hd_course<=4 ? track_grain(metres*0.49,4) : 0.0;
 	paint *= 0.97+0.17*patina+grain;
 	if (!night) {
 		// The same glazing that transmits light at night reflects the sky

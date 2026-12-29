@@ -46,12 +46,15 @@ func _surface(_id: int) -> void:
 func _window(_id: int, _rect: Rect2i) -> void:
 	pass
 
+func _extra_lights(_glass: Image) -> void:
+	pass
+
 func _draw(sheet: Sheet, windows: Dictionary, extra: Array) -> bool:
 	var ids := windows.keys()+extra
 	var rows := ceili(float(ids.size())/COLUMNS)
 	var walls := Image.create_empty(COLUMNS*SIDE,rows*SIDE,false,Image.FORMAT_RGBA8)
 	var glass := Image.create_empty(2048,2048,false,Image.FORMAT_RG8)
-	sheet.slots.resize(192)
+	sheet.slots.resize(208)
 	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64">'+DEFS
 	var tile := Image.new()
 	for i in ids.size():
@@ -71,6 +74,7 @@ func _draw(sheet: Sheet, windows: Dictionary, extra: Array) -> bool:
 				return false
 			tile.convert(Image.FORMAT_RG8)
 			glass.blit_rect(tile,Rect2i(0,0,128,128),Vector2i(id%16,id>>4)*128)
+	_extra_lights(glass)
 	walls.generate_mipmaps()
 	glass.generate_mipmaps()
 	sheet.colours = ImageTexture.create_from_image(walls)
