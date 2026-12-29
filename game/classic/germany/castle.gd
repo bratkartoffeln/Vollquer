@@ -182,10 +182,12 @@ func _market() -> void:
 		else:
 			_statue(Vector3.ZERO)
 	at(4388,-10,PI/2)
+	var first := m.points.size()
 	m.box(Vector3.UP*.62,Vector3(3.6,.7,1.94),GREEN)
 	for s: int in SIDES:
 		wheel(m,Vector3(1.35*s,.43,0),.56)
 	_statue(Vector3.UP*.97)
+	vehicle(first)
 	at(4220,10)
 	m.cylinder(Vector3.UP*1.42,2.42,1.09,SLATE,12,3.15)
 	m.cylinder(Vector3.UP*2,2.89,.19,M.glow(RED),14)

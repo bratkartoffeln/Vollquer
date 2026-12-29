@@ -103,6 +103,10 @@ Unter „Einzelspieler“ stehen Meisterschaft, Einzelrennen, Zeitrennen, Verfol
 
 Seit **0.0.288** wählen die Computergegner auf dieser Strecke eigene Linien zum Überholen. Sie können durch die Bäckerei, den Kuhstall und über die Holzrutsche fahren. Vor Sprüngen richten sie sich zur Landung aus. Ein neuer Import erzeugt die geänderten Fahrpunkte und die geschlossenen Banden an den Abzweigungen und der Zugbrücke. Der [Fahrvergleich](../../reports/0.0.288/README.md) beschreibt die Unterschiede zu den anderen Classic-Strecken.
 
+Mit **0.0.289** mündet die Zielauffahrt direkt in die Autobahn. Im letzten Drittel führen vier Smiley-Schilder durch die Baustelle. Nach dem Talsprung fährt die Dampflok ein Stück neben der Strecke. Für die neue Landschaft den lokalen Import erneut erzeugen.
+
+Bei eingeschalteten Hindernissen können dich Schiffschaukel, Gülletraktor, Heuwender, Fallgitter und Holzgreifer über die Bande schieben. Neben der Fahrbahn explodiert der Wagen und wird zurückgesetzt. Die Katapultwurst drückt ihn bei einem Dachtreffer platt. Auf verschüttetem Bier oder beim Treffer durch Karussell, Kuckuck, Ritterlanze oder Roboterarm drehst du dich um 180°. Weitere Treffer kosten kurz Tempo. Die [Hindernisliste](../../docs/Bratwurst-Blitz-Hindernisse.md) enthält alle Zuordnungen für Spieler und KI.
+
 Unter „Mehrspieler“ → „Netzwerkspiel“ fahren zwei Personen und vier Computergegner ein Einzelrennen. Verwendet dieselbe Klassikversion und dieselben Variantenregeln auf beiden Rechnern im selben vertrauenswürdigen lokalen Netz.
 
 1. Wähle auf dem ersten Rechner „Spiel hosten“. Mit ← und → wählst du die lokale IPv4-Adresse. Bestätige mit Enter und wähle Wagen und Strecke. Stufe, Runden und Hindernisse stammen aus den Optionen dieses Rechners.
@@ -114,6 +118,10 @@ Der Gastgeber wartet auf der gewählten Adresse auf TCP-Port 34142. Das Spiel ve
 Mit ← und → wechselst du den Wagen. Enter bestätigt ihn. Im Duell wählt danach Spieler 2. Mit ↑ und ↓ blätterst du durch die Strecken. Die Meisterschaft beginnt je nach Klasse in Kanada, Brasilien, Österreich oder auf dem gespiegelten Kurs in Island. Unter „Optionen“ → „Spiel-Optionen“ wählst du die Stufe, den Geist, die Hindernisse und die Rundenzahl. Mit ↑ und ↓ wählst du die Zeile, mit ← und → änderst du den Wert. „Runden“ lässt sich von 1 bis 9 einstellen. Zu Beginn stehen sieben Wagen und fünf Strecken bereit. In der freien Fahrt sind alle elf Wagen und acht Strecken verfügbar.
 
 In Debugversionen steht unter „Spieloptionen“ direkt unter „Variante“ der Schalter „DEBUG“. Er ist anfangs aus. Schalte ihn mit ← oder → ein, um beim Fahren die Begrenzungen zu sehen. Türkis zeigt die anhand des Fahrbahnrasters erkannten Kollisionsflächen, Pink ergänzte Kanten. Offene Absturzkanten bleiben frei. Gelbe Fanglinien erscheinen während des Sprungs an der Kreuzung. Der grüne Umriss zeigt das mit dem Tempo wachsende Prüfrechteck des eigenen Fahrzeugs. Bei Sprüngen kann die Kollisionsprüfung auf der Fahrbahnebene unter dem Fahrzeug erfolgen.
+
+Der gleiche Schalter blendet auf allen acht Kursen die **Ideallinie** ein. Weiße Pfeile zeigen die Fahrtrichtung. **Grün** steht für freie Fahrt, **Gelb** für Kurven und **Rot** für den Bereich, in dem das empfohlene Tempo sinkt. Die Linie richtet sich nach Breite, Radstand, Haftung, Höchstgeschwindigkeit und Klasse des gewählten Wagens. Wenn du eine Abkürzung nimmst, folgt sie dem erkannten Abzweig. Beim Beobachten eines Computergegners gilt dessen Fahrprofil.
+
+Die Farben beschreiben eine freie Runde. Sie bleiben beim Anhalten sichtbar und berücksichtigen weder den aktuellen Tachostand noch bewegliche Hindernisse oder andere Fahrzeuge. Die Linie endet an Sprungkanten und setzt bei der Landung wieder ein.
 
 Die Optionen verwenden die Werte des konvertierten Profils. Mit ← und → änderst du eine Einstellung. In den Spieleroptionen kannst du nach Enter das dreistellige Kürzel mit der Rücktaste löschen und neu eingeben. Unter „Tastaturbelegung“ drückst du Enter und dann die gewünschte Taste. Bei einer Doppelbelegung wählst du eine andere Taste oder brichst mit Esc ab. Beide Spieler können zwischen Automatik und manueller Schaltung wechseln. Die Kalibrierung übernimmt mit Enter die aktuelle Mittelstellung des angeschlossenen Eingabegeräts.
 

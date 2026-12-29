@@ -1,6 +1,6 @@
 extends "village.gd"
-## The railway leaves the valley through the hillside behind the train,
-## turns south and runs alongside the west wall of the assembly hall.
+## On its way to the motor works, the railway crosses the gorge beneath
+## the jump and follows the road past the sawmill.
 const ZINC := Color("637883")
 const RUST := Color("a13f2b")
 const ENAMEL := Color("dad9c4")
@@ -92,72 +92,115 @@ func _arrow(d: float,x: float,branch := 0) -> void:
 		m.quad(a*Vector3(x+1.62*s,.055,0),b*Vector3(x+1.62*s,.055,0),
 			e*Vector3(x,.055,0),c*Vector3(x,.055,0),GOLD)
 
+const Rail = preload("railway.gd")
+const SQUEEZE := Transform3D(Vector3.RIGHT,Vector3(0,Y,0),Vector3.BACK,Vector3.ZERO)
+
 func _railway() -> void:
-	# The locomotive rig owns the sleepers on the trestle itself.
-	for s: int in SIDES:
-		at(4957,s*64,-s*PI/2,0,false)
-		m.transform.origin.y = 18.5*Y
-		arch(7.5,8,4.1)
-		m.box(Vector3(0,3,-1.89),Vector3(7.7,10,.32),INK)
-		m.tile = M.ROCK
-		for i in 7:
-			m.cylinder(Vector3((i-3)*6,2,-10),8.6,24-absf(i-3)*2.1,STONE,8,4.1)
-		m.tile = M.PAINT
-		m.box(Vector3(4.27,2.3,4),Vector3(.34,5,.31),IRON)
-		m.box(Vector3(4.27,5,4),Vector3(1.28,2.7,.51),INK)
-		for i in 2:
-			m.cylinder(Vector3(4.27,5.46-.97*i,4.32),.39,.24,M.glow(GREEN) if i else RUST,8,-1,FACE)
-	m.transform = Transform3D.IDENTITY
-	var start: Vector3 = course.frame(4957)*Vector3(73,0,0)
-	var spline := Curve3D.new()
-	spline.add_point(start.slide(Vector3.UP))
-	for p: Vector2 in [Vector2(144,-938),Vector2(50,-934),
-			Vector2(-23,-831),Vector2(-55,-474),Vector2(-45,-360),
-			Vector2(-16,-320),Vector2(11,-260),Vector2(11,-94)]:
-		spline.add_point(Vector3(p.x,0,p.y)*course.MAP_SCALE)
-	for i in range(1,spline.point_count-1):
-		var arm := (spline.get_point_position(i+1)-spline.get_point_position(i-1)).normalized()*32
-		spline.set_point_in(i,-arm)
-		spline.set_point_out(i,arm)
-	var length := spline.get_baked_length()
-	var steps := ceili(length/1.49)
-	var last := Vector3.ZERO
-	var edge := Vector3.ZERO
-	var lift := Vector3.UP*Y
-	for i in steps+1:
-		var frame := spline.sample_baked_with_rotation(i*length/steps,true,false)
-		var p := frame.origin
-		p.y = lerpf(18.5*Y,land.ground(p)+.31,smoothstep(0,15,i))
-		var right := frame.basis.x
-		if i:
-			m.tile = M.GRAVEL
-			m.quad(last-edge*2.7,last+edge*2.7,p+right*2.7,p-right*2.7,ZINC)
-			m.tile = M.STEEL
-			for side: int in SIDES:
-				m.quad(last+edge*(side-.105)+lift*.34,last+edge*(side+.105)+lift*.34,
-					p+right*(side+.105)+lift*.34,p+right*(side-.105)+lift*.34,STEEL)
-				m.quad(last+edge*side,last+edge*side+lift*.34,p+right*side+lift*.34,p+right*side,IRON)
-		m.tile = M.BARK
-		var axis := frame.basis.z*.18
-		m.quad(p-right*1.95-axis+lift*.16,p+right*1.95-axis+lift*.16,
-			p+right*1.95+axis+lift*.16,p-right*1.95+axis+lift*.16,BEAM)
-		last = p
-		edge = right
-		if i%100==99:
+	var line := Rail.route(course)
+	var steps := ceili(line.get_baked_length()/1.32)
+	var previous := Rail.pose(line,0)
+	for i in range(1,steps+1):
+		var d := line.get_baked_length()*i/steps
+		var point := Rail.pose(line,d)
+		var trestle := d>34 and d<135 or d>184 and d<246 or d>451 and d<502
+		_track(previous,point,trestle,i)
+		previous = point
+		if i%64==0:
 			batch("Tracks%d"%i)
-	for i in 6:
-		at(5720+i*16,33.3)
+	batch("TracksEnd")
+	_portal(Rail.pose(line,Rail.PORTAL),false)
+	_portal(Rail.pose(line,line.get_baked_length()-36),true)
+	for d in [26,147,252,455,522,691]:
+		var pose := Rail.pose(line,d)
+		m.transform = SQUEEZE*Transform3D(Basis(-pose.basis.z,pose.basis.y,pose.basis.x),pose.origin)
+		m.tile = M.STEEL
+		m.box(Vector3(4.27,1.8,0),Vector3(.34,6,.31),IRON)
+		m.box(Vector3(4.27,5,0),Vector3(1.28,2.7,.51),INK)
+		for j in 2:
+			m.cylinder(Vector3(4.27,5.46-.97*j,.32),.39,.24,M.glow(GREEN) if j else RUST,8,-1,FACE)
+	# Park the freight cars on a separate siding, clear of the main line.
+	var last := Transform3D(Basis(Vector3.UP,-PI/2),Vector3(-10,9,-188))
+	for i in range(1,66):
+		var next := last.translated_local(Vector3.RIGHT*1.42)
+		_track(last,next,false,i)
+		last = next
+	for i in 5:
+		m.transform = SQUEEZE*Transform3D(Basis.IDENTITY,Vector3(-10,9,-178+17*i))
+		var first := m.points.size()
 		m.tile = M.STEEL
 		m.box(Vector3.UP*1.67,Vector3(4.4,.55,15.77),IRON)
 		for end: int in SIDES:
 			for side: int in SIDES:
-				wheel(m,Vector3(side*1.17,1.1,end*5),.75)
+				wheel(m,Vector3(side*Rail.GAUGE,.75,end*5),.75)
 				m.box(Vector3(side*1.83,2.54,end*5),Vector3(.24,2.7,.23),IRON)
 		if i%3==0:
 			m.cylinder(Vector3.UP*3.64,1.94,14,ENAMEL,12,-1,FACE)
 			m.cylinder(Vector3.UP*5.59,.66,.5,RUST,8)
 		else:
 			_container(Vector3.UP*1.98,RUST if i%2 else GREEN)
+		vehicle(first)
+
+# The train's reference height is the top of the rail. Use continuous
+# strips so the steel and ballast meet even on the tight valley bend.
+func _track(a: Transform3D,b: Transform3D,bridge: bool,i: int) -> void:
+	m.transform = SQUEEZE
+	m.tile = M.BARK
+	var depth := .42
+	m.quad(b*Vector3(-.18,-.21,-2.14),b*Vector3(.18,-.21,-2.14),
+			b*Vector3(.18,-.21,2.14),b*Vector3(-.18,-.21,2.14),BEAM)
+	m.tile = M.BOARDS if bridge else M.GRAVEL
+	var qa := a.origin-a.basis.y*depth
+	var qb := b.origin-b.basis.y*depth
+	m.quad(qa-a.basis.z*2.7,qa+a.basis.z*2.7,qb+b.basis.z*2.7,qb-b.basis.z*2.7,WOOD if bridge else ZINC)
+	for side: int in SIDES:
+		var r := a.basis.z*side
+		var s := b.basis.z*side
+		var p := a.origin+r*Rail.GAUGE
+		var q := b.origin+s*Rail.GAUGE
+		m.tile = M.STEEL
+		m.quad(p-r*.11,p+r*.11,q+s*.11,q-s*.11,ENAMEL)
+		m.quad(p,p-a.basis.y*depth,q-b.basis.y*depth,q,IRON)
+		var u := qa+r*2.63
+		var v := qb+s*2.63
+		if bridge:
+			m.quad(u,v,v-Vector3.UP*.47,u-Vector3.UP*.47,RUST)
+			m.quad(u-Vector3.UP*2.36,v-Vector3.UP*2.36,v-Vector3.UP*2.74,u-Vector3.UP*2.74,RUST)
+			m.beam(u,v-Vector3.UP*2.54,.18,ORANGE)
+			m.beam(v,u-Vector3.UP*2.54,.18,ORANGE)
+		else:
+			m.tile = M.STONE
+			var h := minf(qa.y-1,land.ground(qa+r*3.2)/Y-1)
+			var k := minf(qb.y-1,land.ground(qb+s*3.2)/Y-1)
+			m.quad(u,v,Vector3(qb.x,k,qb.z)+s*3.2,Vector3(qa.x,h,qa.z)+r*3.2,STONE)
+	if bridge and i%10==0:
+		m.transform = SQUEEZE*Transform3D(Basis.looking_at(b.basis.z.slide(Vector3.UP)),b.origin)
+		m.tile = M.STONE
+		m.box(Vector3.DOWN*2.93,Vector3(2.11,.81,6.1),STONE)
+		var h := maxf(1,b.origin.y-land.ground(b.origin)/Y)
+		m.box(Vector3.DOWN*(2.9+h*.5),Vector3(1.67,h,4.4),ZINC)
+
+func _portal(pose: Transform3D,depot: bool) -> void:
+	var face := pose.basis.x*(-1 if depot else 1)
+	var cross := face.cross(Vector3.UP).normalized()
+	m.transform = SQUEEZE*Transform3D(Basis(-cross,cross.cross(face),face),pose.origin)
+	arch(8.4,8.8,4.1,BRICK if depot else STONE)
+	m.box(Vector3(0,3,-4.8),Vector3(9.2,12,.32),INK)
+	if depot:
+		m.tile = M.STONE
+		for s: int in SIDES:
+			m.box(Vector3(s*5.7,4.1,-20),Vector3(2.9,14,40),BRICK)
+			for i in 7:
+				m.box(Vector3(s*7.19,7.63,-3-i*5.5),Vector3(.23,3.8,4.6),GLASS)
+		m.box(Vector3(0,4.1,-40),Vector3(14,14,1),BRICK)
+		m.tile = M.ROOF
+		m.box(Vector3(0,11.31,-20),Vector3(15,.87,41),SLATE)
+		plaque(Vector3(0,10.43,2.2),"LOKSCHUPPEN",12.3,1.91,NAVY)
+	else:
+		m.tile = M.ROCK
+		for i in 7:
+			m.cylinder(Vector3((i-3)*6,2,-14),8.6,28-absf(i-3)*2.1,STONE,8,4.1)
+		for s: int in SIDES:
+			m.cylinder(Vector3(s*11,2,-4),6.2,19,STONE,9,4)
 
 func _beacon(side: int) -> void:
 	m.tile = M.STEEL
@@ -312,7 +355,7 @@ func _wood_yard() -> void:
 		if d==5298:
 			plaque(Vector3(0,9.19,7.95),"BRETTER VOR ORT",14,1.85,RUST)
 	at(5290,-10.7)
-	truck(m,Vector3.ZERO,1,GREEN)
+	park(Vector3.ZERO,1,GREEN)
 	at(5316,10)
 	_logs(4)
 	at(5349,9.6)
@@ -324,7 +367,7 @@ func _wood_yard() -> void:
 	at(5438,10.1)
 	_boards()
 	at(5453,11)
-	truck(m,Vector3.ZERO,1,ORANGE)
+	park(Vector3.ZERO,1,ORANGE)
 	for i in 2:
 		at(5320+i*14,(-1 if i else 1)*12.7)
 		m.tile = M.STRAW
@@ -428,8 +471,8 @@ func _motor_works() -> void:
 	for s: int in SIDES:
 		_container(Vector3(s*2.41,0,0),BLUE if s>0 else RED)
 	_container(Vector3(1.39,3.83,0),ORANGE)
-	at(5604,-11.82,-.5)
-	truck(m,Vector3.ZERO,1,BLUE)
+	at(5624,-9.6)
+	park(Vector3.ZERO,1,BLUE)
 	facing(5628,-1,15.3)
 	_shop(3,ENAMEL)
 	for j in 2:
@@ -537,15 +580,20 @@ func _assembly() -> void:
 		m.box(Vector3.UP*1.23,Vector3(5.6,3.4,7),NAVY)
 		glass(m,Vector3.UP*3.81,Vector3(5.7,2.15,7))
 		plaque(Vector3(0,1.81,3.62),"TÜV",4,1.53,BLUE)
-	at(5799,-10.51,.71)
+	# Both vehicles rest on the hall floor, above the underlying relief.
+	at(5799,-11.6,.3,0,false)
+	var stacker := m.points.size()
 	_forklift()
-	at(5807,11.4,-.23)
+	vehicle(stacker)
+	at(5807,11.4,-.23,0,false)
+	var prototype := m.points.size()
 	truck(m,Vector3.ZERO,0,RED)
 	# Prototype exhaust larger than the parked compact car.
 	m.bar(Vector3(0,.64,-2.61),Vector3(0,4.8,-2.61),.71,STEEL,10)
 	m.bar(Vector3(0,4.8,-2.61),Vector3(0,5.8,-2.38),1.18,IRON,12)
 	m.cylinder(Vector3(0,6.1,-.72),1.95,4.21,STEEL,16,-1,FACE)
 	m.cylinder(Vector3(0,6.1,1.4),1.72,.18,INK,16,-1,FACE)
+	vehicle(prototype)
 
 func _dispatch() -> void:
 	for s: int in SIDES:
@@ -553,20 +601,20 @@ func _dispatch() -> void:
 		_signal()
 		facing(5893,s,24.3)
 		_shop(5,ENAMEL if s>0 else RUST)
-		at(5919,s*10.43)
+		at(5924,s*13.8)
 		_container(Vector3.ZERO,RED if s<0 else BLUE)
 		at(5878,s*11.3,.17*s)
-		truck(m,Vector3.ZERO,1,GREEN if s<0 else ORANGE)
+		park(Vector3.ZERO,1,GREEN if s<0 else ORANGE)
 	for i in 8:
 		var s := -1 if i%2 else 1
 		var d := 5889+6.46*(i/2)
 		at(d,s*12.01,-s*PI/2)
 		m.tile = M.ASPHALT
-		m.box(Vector3.DOWN*.58,Vector3(6.43,1.43,11),Color("636569"))
-		m.box(Vector3(-3.17,.16,0),Vector3(.19,.07,10.94),WHITE)
+		m.box(Vector3.DOWN*.58,Vector3(4.84,1.43,10.4),Color("636569"))
+		m.box(Vector3(-2.31,.16,0),Vector3(.19,.07,10.34),WHITE)
 		m.tile = M.PAINT
-		m.transform = m.transform.rotated_local(Vector3.UP,s*.28 if i%3 else -.59)
-		truck(m,Vector3.UP*.2,0,HUES[i%6])
+		m.transform = m.transform.rotated_local(Vector3.UP,s*.28 if i%3 else -.17)
+		park(Vector3.UP*.2,0,HUES[i%6])
 	for s: int in SIDES:
 		at(5928,s*8.39,0,0,false)
 		m.box(Vector3.UP*2.13,Vector3(.32,8.29,.34),IRON)

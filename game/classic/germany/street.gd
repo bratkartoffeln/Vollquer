@@ -1,6 +1,7 @@
 extends "workshop.gd"
 ## Motorway traffic and light, breakable street furniture. The steering
 ## gates remain clear even before the first driver scatters these objects.
+const Highway = preload("highway.gd")
 
 func build() -> void:
 	_road()
@@ -8,21 +9,29 @@ func build() -> void:
 	_shortcuts()
 
 func _road() -> void:
-	var traffic := station("Traffic",0,16)
-	# All traffic samples, including the first heading, are world poses.
+	var path := Highway.poses(course)
+	var period := (path.size()-1)*Highway.STEP/27.5
+	var traffic := station("Traffic",0,period)
+	# All samples are in world space. Tilt vehicles with their own
+	# carriageway, including the separate bridge above the town exit.
 	traffic.transform = Transform3D.IDENTITY
-	var path: Array[Transform3D] = []
-	# Carry vehicles through the grid, out of sight inside both portals.
-	# Keep the middle of the loop aligned with the radar approach.
-	for step in range(0,561,4):
-		var d := lerpf(-24,280,step/280.0) if step<280 else float(step)
-		var basis: Transform3D = course.frame(d)
-		basis.origin.y /= Model.Y
-		var slope: float = (course.frame(d+3).origin.y-course.frame(d-3).origin.y)/(Model.Y*6*course.MAP_SCALE)
-		basis.basis = basis.basis.rotated(basis.basis.x,atan(slope))
-		path.append(basis.translated_local(Vector3.LEFT*(course.width(fposmod(d,course.LENGTH))*0.5+8.5)))
+	for i in path.size():
+		path[i].origin.y /= Model.Y
+	for i in path.size():
+		var delta := path[mini(i+1,path.size()-1)].origin-path[maxi(i-1,0)].origin
+		var slope := atan2(delta.y,delta.slide(Vector3.UP).length())
+		path[i].basis = path[i].basis.rotated(path[i].basis.x,slope)
 	traffic.set_meta("poses",path)
-	for i in 12:
+	# Keep the lead car at the original radar approach eight seconds
+	# after the start. Only wrap vehicles beyond the terrain edges.
+	var radar := (Highway.WEST-Highway.WEST_EDGE)/Highway.STEP+(Highway.RADAR_APPROACH-Highway.FIRST)/float(course.STEP)
+	traffic.set_meta("lead",radar/(path.size()-1)+8.0/period)
+	for i in 30:
+		if i>=6:
+			var copy := traffic.get_child(i%6).duplicate()
+			copy.name = "Vehicle%d"%i
+			traffic.add_child(copy)
+			continue
 		var vehicle := Model.new()
 		truck(vehicle,Vector3.ZERO,i%3,HUES[i%6])
 		vehicle.node(traffic,"Vehicle%d"%i)

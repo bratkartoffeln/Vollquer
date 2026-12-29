@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.289 · [Ideallinie, Autobahn und Dampflok](reports/0.0.289/README.md)** – „Spieloptionen → DEBUG“ zeigt auf allen acht Classic-Strecken die Ideallinie für den gewählten Wagen. Auf Bratwurst Blitz führt die Auffahrt zur Startgeraden, die Baustelle zur Ausfahrt und die Bahnstrecke über den Fluss. [Hindernisse und Fahrzeugaktionen](docs/Bratwurst-Blitz-Hindernisse.md)
+
 **0.0.288 · [Überholen und Gabelungen](reports/0.0.288/README.md)** – Die Gegner auf Bratwurst Blitz fahren schneller und halten beim Überholen ihre Spur. Die Banden schließen an allen fünf Abkürzungen und sichern die angehobene Zugbrücke. Für die neuen Kollisionsflächen den [Classic-Import](game/classic/README.md) aktualisieren.
 
 **0.0.287 · [Bratwurst Blitz](reports/0.0.287/README.md)** – Die achte Classic-Strecke führt auf 4,66 km über die Autobahn, durch Bratwursthausen und das Oktoberfest, über den Burgberg und zurück durch die Motorenwerke. Nach einem [neuen Classic-Import](game/classic/README.md) startet **8** in der freien Fahrt die Deutschlandrunde.

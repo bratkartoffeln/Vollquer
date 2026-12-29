@@ -18,6 +18,7 @@ const SIGNS_SHOPS := ["WURST CASE – METZGEREI","BROT & SPIELE","SCHRAUB & WEG"
 var m := M.new()
 var land
 var rng := RandomNumberGenerator.new()
+var parked := []
 
 func _init(parent: Node3D,landscape) -> void:
 	super(parent,landscape.course)
@@ -27,10 +28,23 @@ func _init(parent: Node3D,landscape) -> void:
 func batch(title: String) -> void:
 	if not m.points.is_empty():
 		var model := m.node(root,title)
+		if not parked.is_empty():
+			model.set_meta("parked",parked)
+			parked = []
 		# The vertex shader projects scenery around the driver's elevation.
 		# Don't let the CPU clip the top of a steep hill ahead.
 		model.extra_cull_margin = 18
 	m = M.new()
+
+# Keep the cars in their existing mesh batch. The clearance test needs
+# their vertex ranges to separate the bodywork from the surrounding lot.
+func vehicle(first: int) -> void:
+	parked.append([first,m.points.size(),m.transform])
+
+func park(p: Vector3, style: int, color: Color) -> void:
+	var first := m.points.size()
+	truck(m,p,style,color)
+	vehicle(first)
 
 func at(d: float,x := 0.0,angle := 0.0,branch := 0,grounded := true) -> void:
 	var pose: Transform3D = course.frame(d,branch)

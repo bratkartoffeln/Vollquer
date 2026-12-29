@@ -112,6 +112,8 @@ const Squash = preload("squash.gd")
 const Moving = preload("moving.gd")
 const Attractions = preload("../classic/germany/attractions.gd")
 const Germany = preload("../classic/germany/course.gd")
+const GermanyReaction = preload("../classic/germany/reaction.gd")
+var reaction: GermanyReaction
 var snow: Moving:
 	set(value):
 		snow = value
@@ -123,6 +125,8 @@ var flipping := false
 var snow_start := Transform3D.IDENTITY
 const Line = preload("racing_line.gd")
 var free_line: Line
+const DebugLine = preload("debug_line.gd")
+var debug_line: DebugLine
 var free_distance := 0.0
 var seat := 0
 var grid_boost := false
@@ -299,6 +303,8 @@ func _release_course() -> void:
 	hud.panel.pursuit.field = null
 	fleet.lighting = null
 	free_line = null
+	debug_line = null
+	reaction = null
 	snow_coat = null
 	mud_coat = null
 	ash_coat = null
@@ -436,7 +442,10 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 				if indices:
 					level.shade.set_shader_parameter("indices",indices)
 	trails.cones.clear()
+	reaction = null
 	for actor in level.actors:
+		if actor is Attractions:
+			reaction = actor.reaction
 		if actor.kind==154:
 			trails.cones.append(actor)
 		if actor.kind in [150,152,153,154]:
@@ -516,6 +525,8 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 	return true
 
 func spawn(i: int) -> void:
+	if reaction:
+		reaction.clear()
 	parade_driver = null
 	frame_ready = false
 	signs = CourseSigns.new()
@@ -673,6 +684,8 @@ func place_on_road(point: Vector3, normal: Vector3, yaw: float, speed: float, cl
 	car.reset_physics_interpolation()
 
 func restore(after_crash := false) -> void:
+	if reaction:
+		reaction.clear()
 	var roll := Fleet.Wheels.Roll.of(car)
 	if roll:
 		roll.reset()
@@ -1135,6 +1148,38 @@ func _carry(dt: float) -> void:
 		snow = null
 		car.systems.wreck("Von der Lawine erfasst")
 
+# A frozen vehicle is excluded from pairwise impacts. Keep the last
+# road slot for recovery while its body is carried across the guardrail.
+func _obstacle_step(dt: float) -> bool:
+	if reaction.action==GermanyReaction.SLOW:
+		car.linear_velocity *= Vector3(GermanyReaction.SLOW_FACTOR,1,GermanyReaction.SLOW_FACTOR)
+	elif reaction.action==GermanyReaction.FLAT:
+		car.squash()
+	elif reaction.active():
+		if reaction.elapsed==0:
+			trails.interrupt()
+			car.systems.interrupt_boost()
+			car.linear_velocity = Vector3.ZERO
+			car.angular_velocity = Vector3.ZERO
+			car.freeze = true
+		car.transform = reaction.advance(dt,level)
+		if not reaction.finished():
+			return true
+		if reaction.action==GermanyReaction.PUSH:
+			car.systems.wreck("Von der Strecke geschoben")
+		else:
+			# Resume facing backwards. Discard tyre samples from before
+			# the turn so they don't inject the old steering impulse.
+			car.flight.reset(true)
+			car.handling.reset()
+			car.reset_wheels(0)
+			car.before_position = car.position
+			car.freeze = false
+			reaction.clear()
+			return true
+	reaction.clear()
+	return false
+
 # Wheel rays can point sideways after hitting a rail. Check the actual SRF
 # collision surfaces below the chassis before treating lost contact as a fall.
 func _fell(dt: float) -> bool:
@@ -1447,6 +1492,8 @@ func knockout(i: int, point: Vector3) -> void:
 	if seat==1 and i==1:
 		return # The second Drive owns that explosion.
 	if i==0:
+		if reaction:
+			reaction.clear()
 		flipping = false
 		snow = null
 		jump = -1
@@ -1631,7 +1678,8 @@ func _update_drive(dt: float) -> void:
 	s.tick += 1
 	_release()
 	_advance_course(dt,false)
-	var vulnerable := car.visible and not returning and not flipping and not snow and s.tick >= s.shield_until
+	var vulnerable := car.visible and not returning and not flipping and not snow and s.tick >= s.shield_until \
+			and not (reaction and reaction.active())
 	trails.advance_tracks(dt)
 	if vulnerable and jump<0 and weather.hit(car.transform.translated_local(Vector3.DOWN*car.height),footprint):
 		weather.struck += 1
@@ -1650,6 +1698,8 @@ func _update_drive(dt: float) -> void:
 					_avalanche(actor)
 	if race.field and race.state==Competition.RUNNING:
 		race.field.hazards(level,weather,trails,s.tick)
+	if reaction and reaction.action!=GermanyReaction.NONE and _obstacle_step(dt):
+		return
 	if returning:
 		if not returning.water and not returning.avalanche and not hud.panel.sheet:
 			blast.show_at(0,s.tick-s.exploded_at,s.crash_position,camera.ground_y)
@@ -1905,6 +1955,22 @@ func _start_glow() -> void:
 	glow.set_shader_parameter("stage",race.light)
 	glow.set_shader_parameter("duel",race.duel and not race.network)
 
+func _show_ideal_line(debug: bool, view: Transform3D) -> void:
+	if not debug or inspect_car or not car.handling or not level.surface_grid or free_line.main_gates.is_empty():
+		if debug_line:
+			debug_line.hide()
+		return
+	if not debug_line:
+		debug_line = DebugLine.new()
+		level.add_child(debug_line)
+	var i := race.focus
+	if i>0 and race.field and i>=race.field.first_cpu and race.field.effects[i].driver:
+		var effect := race.field.effects[i]
+		debug_line.present(level,free_line,fleet,race.field.models[i],effect.driver.motor,
+				effect.flight.steering_slot,effect.mask,view)
+	else:
+		debug_line.present(level,free_line,fleet,model-3,car.handling,car.flight.steering_slot,0,view)
+
 func _process(dt: float) -> void:
 	var debug: bool = OS.is_debug_build() and preferences!=null and preferences.values.debug_rails==1 and race.state!=Competition.MENU
 	if OS.is_debug_build() and track_environment:
@@ -2007,6 +2073,7 @@ func _process(dt: float) -> void:
 		var view := camera.terrain
 		if OS.is_debug_build() and preferences:
 			level.show_rails(debug,view,jump>=0 and jump!=Flight.CREST and upper_deck)
+			_show_ideal_line(debug,view)
 			if debug and car.handling and car.visible and not returning and race.focus<=0:
 				var kmh := car.flight.landing_kmh if jump>=0 else car.flight.rail_kmh
 				level.show_footprint(pose.origin-Vector3.UP*car.height,atan2(pose.basis.z.x,pose.basis.z.z),

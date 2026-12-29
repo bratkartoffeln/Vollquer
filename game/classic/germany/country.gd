@@ -70,7 +70,8 @@ func _farm() -> void:
 			startle.cylinder(Vector3(1.55,2.96,side*0.46),0.13,0.23,GOLD,6)
 		startle.node(body,"Startled").hide()
 	var reaper := station("Tedder",2690,4)
-	var x: float = course.width(2690)*0.5+1.6
+	# Keep both wheels outside the guardrail while the tines sweep the lane.
+	var x: float = course.width(2690)*0.5+2.7
 	var hub := Model.new()
 	hub.cylinder(Vector3.UP*0.83,1.6,2.1,GREEN,10)
 	for side: int in [-1,1]:

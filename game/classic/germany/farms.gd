@@ -48,7 +48,7 @@ func build() -> void:
 	_grazing()
 	_hay(2625,1,4)
 	_hay(2644,-1,3,true)
-	_cart(2657,1,true)
+	_cart(2663,1,true)
 	_house(2673,-1,WHITE,BLUE)
 	_sleeping(2685,-1)
 	_hay(2702,1,2)
@@ -242,6 +242,7 @@ func _hay(d: int,side: int,count: int,gnome := false) -> void:
 
 func _cart(d: int,side: int,apples: bool) -> void:
 	facing(d,side,4.72)
+	var first := m.points.size()
 	m.tile = M.BOARDS
 	m.box(Vector3.UP*1.26,Vector3(4.5,.38,2.83),WOOD)
 	m.tile = M.PAINT
@@ -255,6 +256,7 @@ func _cart(d: int,side: int,apples: bool) -> void:
 		m.cylinder(p,.51,.73,RED if apples else ORANGE,7,.38)
 		m.cylinder(p+Vector3.UP*.41,.081,.27,CLOVER,5)
 	m.beam(Vector3(1.37,1,0),Vector3(4.5,.03,0),.21,WOOD)
+	vehicle(first)
 
 func _coop() -> void:
 	facing(2461,-1,6.7)

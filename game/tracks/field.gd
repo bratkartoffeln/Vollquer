@@ -9,6 +9,7 @@ const Car = preload("../drive/kiesel.gd")
 const Fleet = preload("fleet.gd")
 const Level = preload("level.gd")
 const Germany = preload("../classic/germany/course.gd")
+const Hazard = preload("../classic/germany/reaction.gd")
 const Line = preload("racing_line.gd")
 const RivalFlight = preload("rival_flight.gd")
 const Driver = preload("rival_driver.gd")
@@ -91,6 +92,7 @@ class RoutePlan:
 	var last_gate := -1
 
 class Reaction extends RoutePlan:
+	var reaction: Hazard
 	var measured_speed := 0.0
 	var before_tick := Vector3.INF
 	var travel_residual := Vector3.ZERO
@@ -118,6 +120,9 @@ class Reaction extends RoutePlan:
 	var zone := 0
 	var passing := -1
 	var pass_lane := 0.0
+
+	func reacting() -> bool:
+		return reaction!=null and reaction.active()
 
 var effects: Array[Reaction] = [null]
 
@@ -381,6 +386,8 @@ func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0, seco
 		if i<first_cpu:
 			effects.append(state)
 			continue
+		if level.course_index==Level.GERMANY:
+			state.reaction = Hazard.new()
 		state.driver = make_driver(fleet,id,skill)
 		if not state.driver:
 			state.spare_turbo = Driver.Turbo.new()
@@ -1117,7 +1124,8 @@ func advance(dt: float, level: Level, car: Car, difficulty: int, pursuit: bool,
 		var point := cars[i].position
 		if effect.driver:
 			var target := Vector2.INF
-			if cars[i].visible and not (effect.returning or effect.snow or effect.flat>0 or effect.flight.somersault):
+			if cars[i].visible and not (effect.returning or effect.snow or effect.flat>0 \
+					or effect.flight.somersault or effect.reacting()):
 				if effect.flight.jump>=0:
 					target = Vector2(-cars[i].rotation.x,-cars[i].rotation.z)
 				elif effect.driver.motor.shell_grade.is_finite() or absf(speed[i])>0.1 or absf(lateral[i])>0.1:
@@ -1177,6 +1185,9 @@ func _step(level: Level, car: Car, difficulty: int, pursuit: bool, player_flight
 		effects[i].before_lift = effects[i].flight.display_clearance(node.position.y)
 		guard[i] -= dt
 		var effect := effects[i]
+		if effect.reacting():
+			_reaction_step(i,dt)
+			continue
 		if effect.driver and not effect.returning:
 			var driver := effect.driver
 			var flying := effect.flight.jump>=0 or effect.airtime>0
@@ -1355,6 +1366,8 @@ func _rank(pursuit: bool) -> void:
 	if loser:
 		cars[loser].hide()
 		effects[loser].returning = null
+		if effects[loser].reaction:
+			effects[loser].reaction.clear()
 	else:
 		eliminated = true
 	knockout.emit(loser,cars[loser].position if loser else Vector3.ZERO)
@@ -1370,7 +1383,9 @@ func pursuit_result(place: int) -> int:
 	return dropped[index] if index>=0 and index<dropped.size() else -1
 
 func _rival_occupies(j: int, path: ReturnPath) -> bool:
-	return cars[j].visible and not effects[j].snow and path.near(cars[j].position)
+	var effect := effects[j]
+	var pushed := effect.reaction!=null and effect.reaction.action==Hazard.PUSH
+	return cars[j].visible and not effect.snow and not pushed and path.near(cars[j].position)
 
 func _driver_occupies(driver: Car, path: ReturnPath) -> bool:
 	return driver.visible and not driver.carried_by_snow and path.near(driver.position-Vector3.UP*driver.height)
@@ -1431,6 +1446,8 @@ func _return_step(i: int, car: Car, dt: float) -> void:
 
 func _crash(i: int, water := false) -> void:
 	var effect := effects[i]
+	if effect.reaction:
+		effect.reaction.clear()
 	var local := fposmod(progress[i],line.length)
 	var road := line.road_at(local,effect.mask)
 	var j := road.segment(local)
@@ -1478,6 +1495,55 @@ func _crash(i: int, water := false) -> void:
 	guard[i] = 0
 	speed[i] = 0
 	lateral[i] = 0
+
+# The contacts happen after the field has published its velocity for
+# this step. Update the contact body as well as next step's lane speeds.
+func _attraction(i: int) -> void:
+	var effect := effects[i]
+	var reaction := effect.reaction
+	match reaction.action:
+		Hazard.FLAT:
+			_flatten(i)
+		Hazard.SLOW:
+			speed[i] *= Hazard.SLOW_FACTOR
+			lateral[i] *= Hazard.SLOW_FACTOR
+			effect.measured_speed *= Hazard.SLOW_FACTOR
+			bodies[i].velocity *= Vector3(Hazard.SLOW_FACTOR,1,Hazard.SLOW_FACTOR)
+		Hazard.PUSH, Hazard.TURN:
+			speed[i] = 0
+			lateral[i] = 0
+			effect.measured_speed = 0
+			bodies[i].active = false
+			bodies[i].velocity = Vector3.ZERO
+			bodies[i].spin = 0
+			bodies[i].down = 0
+			effect.passing = -1
+			effect.braking = false
+			effect.slip_time = 0
+			effect.turbo = false
+			if effect.driver:
+				effect.driver.reset()
+			else:
+				effect.spare_turbo.interrupt()
+			return
+	reaction.clear()
+
+func _reaction_step(i: int, dt: float) -> void:
+	var effect := effects[i]
+	var reaction := effect.reaction
+	var node := cars[i]
+	node.transform = reaction.advance(dt,course)
+	if not reaction.finished():
+		return
+	if reaction.action==Hazard.PUSH:
+		_crash(i)
+		return
+	# Keep the reversed heading in road coordinates. The normal driver
+	# can now steer away from the rail and turn back towards its gates.
+	var ahead := -_road_pose(i).basis.z.slide(Vector3.UP).normalized()
+	effect.yaw_offset = ahead.signed_angle_to(_heading(i,node),Vector3.UP)
+	effect.flight.clear(true)
+	reaction.clear()
 
 func react(i: int, kind: int, actor: Moving = null) -> void:
 	var effect := effects[i]
@@ -1559,11 +1625,19 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 			if effect.returning.take_burst():
 				trails.recovery(node,0.0,level.reflected,effect.returning.elapsed-ReturnPath.CUE)
 			continue
+		if effect.reacting():
+			trails.interrupt(i)
+			continue
 		var flying := effect.flight.jump>=0
 		if finish_times[i]<0 and guard[i]<=0 and node.visible and effect.airtime<=0:
 			if not flying:
 				if attractions and weather.enabled:
 					attractions.rival(self,i,box)
+					if effect.reaction.action!=Hazard.NONE:
+						_attraction(i)
+						if effect.reacting():
+							trails.interrupt(i)
+							continue
 				for prop in props:
 					if prop.kind>=150 and prop.kind<=154 and prop.position.distance_squared_to(node.position)<100:
 						if prop.scatter(node.transform,bodies[i].hull,bodies[i].velocity,bodies[i].spin,bodies[i].axle_step):
@@ -1640,7 +1714,8 @@ func _collide(car: Car, player_flight := Vector3.INF, dt := RivalFlight.RAIL_STE
 	for i in range(first_cpu,cars.size()):
 		var body := bodies[i]
 		var node := cars[i]
-		body.active = node.visible and not effects[i].returning and effects[i].airtime<=0 and effects[i].flat<=0
+		var effect := effects[i]
+		body.active = node.visible and not effect.returning and effect.airtime<=0 and effect.flat<=0 and not effect.reacting()
 		body.pose = node.transform
 		if effects[i].flight.jump>=0:
 			body.velocity = effects[i].flight.velocity*motion_scale

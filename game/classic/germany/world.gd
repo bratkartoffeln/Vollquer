@@ -14,8 +14,6 @@ func build(level,course) -> void:
 	var vegetation := Node3D.new()
 	vegetation.name = "Vegetation"
 	terrain.add_child(vegetation)
-	var trees := preload("woods.gd").new(vegetation,landscape)
-	trees.build()
 	preload("motorway.gd").new(world,landscape).build()
 	preload("town.gd").new(world,landscape).build()
 	preload("forest.gd").new(world,landscape).build()
@@ -23,6 +21,8 @@ func build(level,course) -> void:
 	preload("castle.gd").new(world,landscape).build()
 	preload("works.gd").new(world,landscape).build()
 	preload("attractions.gd").new().build(level,course)
+	var trees := preload("woods.gd").new(vegetation,landscape)
+	trees.build()
 	level.paint.shader = preload("../../tracks/terrain.gdshader")
 	level.paint.set_shader_parameter("atlas",preload("atlas.gd").texture())
 	level.paint.set_shader_parameter("germany",true)

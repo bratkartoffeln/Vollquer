@@ -74,17 +74,6 @@ func _lakeside() -> void:
 			m.box(Vector3(0,.91,s),Vector3(2.1,.18,.4),OAK)
 			m.beam(Vector3(0,1.14,0),Vector3(s*2.7,.85,0),.19,OAK)
 			m.box(Vector3(s*2.56,.84,0),Vector3(.72,.18,.44),WOOD)
-	# The peninsula is a windbreak around the landing stage.
-	for j in 11:
-		var p := Vector3(537+j%4*3,0,-333-5*j)*Land.SCALE
-		p.y = land.ground(p)
-		if p.y<Land.WATER*Y:
-			continue
-		m.transform = Transform3D(Basis.from_scale(Vector3(1,Y,1)),p)
-		m.cylinder(Vector3.UP*2,.4,6,BEAM,6)
-		m.tile = M.FOLIAGE
-		for k in 3:
-			m.cylinder(Vector3.UP*(5+k*2),3.7-k*.7,6,GREEN,8,.28)
 
 func _woodland() -> void:
 	for d in range(2950,3380,6):
@@ -245,9 +234,9 @@ func _hairpins() -> void:
 				m.box(Vector3.UP*.77,Vector3(.17,2.3,.24),SLATE)
 				plaque(Vector3.UP*2.4,"<<<" if outside==1 else ">>>",3.42,1.87,RED)
 		at(start-11,-outside*11,-.22)
-		truck(m,Vector3.ZERO,0,HUES[i])
+		park(Vector3.ZERO,0,HUES[i])
 		at(stop+8,-outside*10,.17)
-		truck(m,Vector3.ZERO,2,HUES[i+1])
+		park(Vector3.ZERO,2,HUES[i+1])
 	facing(3855,-1,5.4)
 	stall(RED,"KUCKUCK 24")
 	facing(3991,1,4.22)
