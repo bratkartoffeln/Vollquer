@@ -12,6 +12,7 @@ var noise := FastNoiseLite.new()
 var mirror := 1.0
 var gold_rush := false
 var rainforest := false
+var alpine := false
 var island_vertices := 0
 var island: bool:
 	get: return island_vertices>0
@@ -33,6 +34,17 @@ static func stone(id: int) -> bool:
 # and gravel. The last three cells of the cliff sheet are built structures.
 # Never deform the mine mouths, rail bed, blue pool or town sidewalks.
 func _ground(id: int) -> int:
+	if alpine:
+		# The white sheets include roofs and the tops of the parapets.
+		# Only sculpt the exposed crags and the snowfields between them.
+		if (id>=136 and id<=138) or (id>=155 and id<=159) or (id>=168 and id<=175) \
+				or id in [181,184,188,196,213,214,218,232,233,239] \
+				or (id>=208 and id<=211) or (id>=224 and id<=227) or (id>=240 and id<=243):
+			return 0
+		if id in [58,164,167] or (id>=132 and id<=143) or (id>=148 and id<=159) \
+				or (id>=177 and id<=196) or (id>=200 and id<=235 and id!=223) or (id>=237 and id<=254):
+			return 1
+		return -1
 	if rainforest:
 		# Preserve the temple ledges, tree attachments and waterfall
 		# curtains. The dark green hills beyond the gorge are larger
@@ -293,7 +305,7 @@ func _stitch(curves, v: PackedVector3Array, solid: PackedInt32Array, fit: bool) 
 func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: PackedInt32Array, reflected: bool) -> void:
 	mirror = -1.0 if reflected else 1.0
 	noise.seed = 264
-	noise.frequency = 0.125
+	noise.frequency = 0.082 if alpine else 0.125
 	noise.fractal_octaves = 2
 	var edges := {}
 	var stream := {}
@@ -309,7 +321,9 @@ func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: Packe
 			continue
 		# The elevated water tanks use the same tiles as the canyon pool.
 		var water := (id in [178,179] and v[solid[i]].y<0.0) if gold_rush else id in STREAM
-		if rainforest:
+		if alpine:
+			water = false
+		elif rainforest:
 			water = id==126
 		elif island:
 			var ocean := _ocean(id)
@@ -339,12 +353,15 @@ func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: Packe
 		var cross := (b-a).cross(c-a)
 		var width := maxf(a.distance_to(b),maxf(b.distance_to(c),c.distance_to(a)))
 		var height := cross.length()/maxf(width,0.01)
-		if height<1.6 or width<5.0 or width>(140.0 if rainforest else 40.0):
+		if height<1.6 or width<5.0 or width>(140.0 if rainforest or alpine else 40.0):
 			continue
 		var normal := cross.normalized()
 		var depth := (0.15 if ground else 0.58) if gold_rush else (0.075 if ground else 0.42)
 		if rainforest:
 			depth = lerpf(0.18,2.4,smoothstep(18.0,66.0,width)) if ground else 0.62
+		elif alpine:
+			# Narrow snowbanks accumulate less relief than broad glacier slopes.
+			depth = lerpf(0.16,0.82,smoothstep(14.0,44.0,width)) if ground else 0.68
 		faces[i] = depth*smoothstep(1.6,6.0,height)
 		for j in 3:
 			var p: Vector3 = tri[j]
@@ -372,7 +389,7 @@ func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: Packe
 			continue
 		# Use the same sample order in map space. Reversing the lerp
 		# on mirrored cliffs can round an exact half-cell the other way.
-		if (island or rainforest) and a.x*mirror>b.x*mirror:
+		if (island or rainforest or alpine) and a.x*mirror>b.x*mirror:
 			a = edge[1]
 			b = edge[0]
 		var u: Vector3 = normals[a]
@@ -400,7 +417,7 @@ func _banks(curves, edges: Dictionary, stream: Dictionary) -> void:
 		var b: Vector3 = edge[1]
 		if island and (curves.bends.has(edge) or curves.pavement.has(a) or curves.pavement.has(b)):
 			continue
-		if (island or rainforest) and a.x*mirror>b.x*mirror:
+		if (island or rainforest or alpine) and a.x*mirror>b.x*mirror:
 			a = edge[1]
 			b = edge[0]
 		curves._link(a,b,_tangent(along[a],a,b),_tangent(along[b],b,a))
@@ -529,7 +546,7 @@ func _layout(mask: int, steps: int) -> Array:
 	return layouts[mask]
 
 # Pack the smooth world normal independently of the original UV seams.
-# Alpha marks stone (0), soil or grass (0.5) and untouched scenery (1).
+# Alpha marks stone (0), soil, grass or snow (0.5) and untouched scenery (1).
 func shading(v: PackedVector3Array, uv: PackedVector2Array, solid: PackedInt32Array,
 		colors := PackedColorArray()) -> PackedColorArray:
 	if colors.is_empty():

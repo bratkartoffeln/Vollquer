@@ -13,11 +13,24 @@ static func bake(level, hooks: PackedVector4Array):
 	var sun := new()
 	var island: bool = level.course_index==2
 	var jungle: bool = level.course_index==3
-	var span := 800.0 if island or jungle else SPAN
-	sun.name = "RuinsSun" if jungle else ("IslandSun" if island else "GoldSun")
+	var alpine: bool = level.course_index==4
+	var large := island or jungle or alpine
+	var span := 800.0 if large else SPAN
+	sun.name = "GoldSun"
+	var plants := "GoldVegetation"
+	if alpine:
+		sun.name = "AlpineSun"
+		plants = "AlpineForest"
+		span = 864.0
+	elif island:
+		sun.name = "IslandSun"
+		plants = "IslandPalms"
+	elif jungle:
+		sun.name = "RuinsSun"
+		plants = "RainforestFoliage"
 	sun.world_3d = World3D.new()
-	# Keep the larger spans below 20 cm per texel, including thin poles.
-	sun.size = Vector2i.ONE*(4096 if island or jungle else 2048)
+	# About 20 cm per texel on the larger courses, including thin poles.
+	sun.size = Vector2i.ONE*(4096 if large else 2048)
 	sun.transparent_bg = true
 	sun.render_target_update_mode = UPDATE_ONCE
 	var camera := Camera3D.new()
@@ -30,13 +43,14 @@ static func bake(level, hooks: PackedVector4Array):
 	height.set_shader_parameter("atlas",level.paint.get_shader_parameter("atlas"))
 	if jungle:
 		height.set_shader_parameter("rainforest",true)
+	elif alpine:
+		height.set_shader_parameter("alpine",true)
 	elif island:
 		height.set_shader_parameter("island",true)
 	else:
 		height.set_shader_parameter("hooks",hooks)
 	height.set_shader_parameter("cast_axis",CAST)
 	var projection := Basis(Vector3.RIGHT,Vector3(CAST.x,1,CAST.y),Vector3.BACK)
-	var plants := "RainforestFoliage" if jungle else ("IslandPalms" if island else "GoldVegetation")
 	for path in ["Terrain",plants]:
 		var group := level.get_node_or_null(path) as Node3D
 		if group:
@@ -44,7 +58,7 @@ static func bake(level, hooks: PackedVector4Array):
 	level.add_child(sun)
 	level.paint.set_shader_parameter("sun_map",sun.get_texture())
 	level.paint.set_shader_parameter("sun_projection",Vector3(CAST.x,CAST.y,1.0/span))
-	if island or jungle:
+	if large:
 		return sun
 	sun.footprints.resize(13)
 	for actor in level.actors:

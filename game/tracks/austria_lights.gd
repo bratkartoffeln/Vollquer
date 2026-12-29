@@ -61,14 +61,25 @@ class AlpineWindows extends "house_lights.gd":
 
 	func _mask(atlas: Image) -> Image:
 		var mask := super._mask(atlas)
-		var offset := Vector2i(LANTERN%16,LANTERN/16)*64
-		mask.fill_rect(Rect2i(offset+Vector2i(0,3),Vector2i(64,57)),Color(0.94,0,0))
-		# Only the upper half of the red cabin is glazed.
-		offset = Vector2i(CABIN%16,CABIN/16)*64
-		for x in [3,18,33,49]:
-			mask.fill_rect(Rect2i(offset+Vector2i(x,6),Vector2i(12,24)),Color(0.77,0,0))
+		transit_mask(mask)
 		mask.generate_mipmaps()
 		return mask
+
+	static func transit_mask(mask: Image) -> void:
+		var scale := mask.get_width()>>10
+		var offset := Vector2i(LANTERN%16,LANTERN>>4)*64
+		mask.fill_rect(Rect2i((offset+Vector2i(0,3))*scale,Vector2i(64,57)*scale),Color(0.94,0,0))
+		# Only the upper half of the red cabin is glazed.
+		offset = Vector2i(CABIN%16,CABIN>>4)*64
+		for x in [3,18,33,49]:
+			mask.fill_rect(Rect2i((offset+Vector2i(x,6))*scale,Vector2i(12,24)*scale),Color(0.77,0,0))
+
+	func bind(material: ShaderMaterial) -> void:
+		if material.get_shader_parameter("facade_atlas")==null:
+			super.bind(material)
+			return
+		material.set_shader_parameter("window_grid",ImageTexture.create_from_image(_grid()))
+		material.set_shader_parameter("houses",true)
 
 func setup(level: Level) -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -77,7 +88,9 @@ func setup(level: Level) -> void:
 	var arrays := terrain.mesh.surface_get_arrays(0)
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
-	for i in range(0,points.size(),3):
+	# Subdivision appends new triangles after the original window and lamp faces.
+	var count := level.layers.faces*3 if level.layers else points.size()
+	for i in range(0,count,3):
 		var tile := Vector2i(uv[i]*16)
 		houses.face(tile,terrain.transform,points,uv,i)
 		if tile.x+tile.y*16==LANTERN:

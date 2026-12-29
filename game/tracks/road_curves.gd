@@ -404,10 +404,12 @@ func _render(level, terrain: MeshInstance3D) -> void:
 	var relief: Relief
 	var walls := {}
 	var palms: bool = level.has_node("IslandPalms")
-	if level.course_index in [0,1,2,3]:
+	var firs: bool = level.has_node("AlpineForest")
+	if level.course_index in [0,1,2,3,4]:
 		relief = Relief.new()
 		relief.gold_rush = level.course_index==1
 		relief.rainforest = level.course_index==3
+		relief.alpine = level.course_index==4
 		if level.course_index==2:
 			relief.island_vertices = level.layers.faces*3
 			walls = _lighthouse_wall(v,coords,solid,relief.island_vertices)
@@ -431,7 +433,7 @@ func _render(level, terrain: MeshInstance3D) -> void:
 				continue
 			# Replacement plants use the original vertices as anchors.
 			if (level.course_index==0 and tile in [75,119]) or (relief.gold_rush and tile in [97,103]) \
-					or (palms and tile in [83,97,98,99]):
+					or (palms and tile in [83,97,98,99]) or (firs and tile in [129,130,131,144,145,146]):
 				continue
 		var tri := [v[a],v[b],v[c]]
 		var code: int = codes.get(tri,-1)

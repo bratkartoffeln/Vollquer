@@ -2,6 +2,38 @@ extends "res://tests/course.gd"
 const Drive = preload("../tracks/drive.gd")
 var original := PackedVector4Array()
 
+func inspect_forest(game: Drive, enabled: bool) -> void:
+	var forest := game.level.get_node_or_null("AlpineForest") as Node3D
+	var paint := game.level.paint
+	check((paint.get_shader_parameter("alpine")==true)==enabled,"Alpenmaterial nur in Eigen")
+	check((paint.get_shader_parameter("facade_atlas")!=null)==enabled,"Neue Fassaden nur in Eigen")
+	check(game.level.has_node("Terrain/AlpineTown")==enabled,"Räumliche Häuserdetails nur in Eigen")
+	check((forest!=null)==enabled,"3D-Fichten nur in Eigen")
+	if not enabled or not forest:
+		return
+	check((forest.basis.determinant()<0)==game.level.reflected,"Wald mit Strecke gespiegelt")
+	var fixed := 0
+	var tips := 0
+	var phases := {}
+	var snow := 0
+	for stand: MeshInstance3D in forest.get_children():
+		var data := stand.mesh.surface_get_arrays(0)
+		var colours: PackedColorArray = data[Mesh.ARRAY_COLOR]
+		var tags: PackedVector2Array = data[Mesh.ARRAY_TEX_UV2]
+		var sprays: PackedVector2Array = data[Mesh.ARRAY_TEX_UV]
+		for i in colours.size():
+			if colours[i].a==0.0:
+				fixed += 1
+				phases[tags[i].y] = true
+			elif sprays[i].x>1.9:
+				tips += 1
+			elif sprays[i].y>0.6:
+				snow += 1
+	# Each stem has two stationary rings of seven vertices.
+	check(fixed==52*14,"Alle 52 Stammfüße fest verankert")
+	check(phases.size()>45 and tips>1000,"Unabhängige Windphasen und bewegliche Spitzen")
+	check(snow>1000,"Schneeauflagen auf den Zweigen")
+
 func inspect(lights: Drive.AustriaLights, mirror: bool) -> void:
 	var lamps := lights.houses.lamps
 	check(lights.lanterns.size()==25 and lights.get_child_count()==25,"Alle Laternen")
@@ -29,6 +61,19 @@ func inspect(lights: Drive.AustriaLights, mirror: bool) -> void:
 	check(mask.get_pixelv(tile+Vector2i(29,39)).r>0.75,"Glas")
 	check(mask.get_pixelv(tile+Vector2i(32,39)).r==0,"Fensterkreuz")
 	check(mask.get_pixel(645,460).r>0.7 and mask.get_pixel(645,490).r==0,"Nur Gondelglas")
+	var slots: PackedInt32Array = lights.paint.get_shader_parameter("facade_slots")
+	for id in lights.houses.windows:
+		check(slots[id]>0,"Alle österreichischen Fenster im Fassadenatlas")
+	check(slots[28]>0 and slots[122]==0 and slots[147]==0,"Uhr, Gondeln und Laternen getrennt")
+	var glass := (lights.paint.get_shader_parameter("window_mask") as Texture2D).get_image()
+	var scale := glass.get_width()>>10
+	check(scale==2 and glass.has_mipmaps(),"Hochauflösende alpine Lichtmaske")
+	check(glass.get_pixelv((tile+Vector2i(29,39))*scale).r>0.45,"Licht durch die neue Scheibe")
+	check(glass.get_pixelv((tile+Vector2i(32,39))*scale).r<0.08,"Senkrechte Fenstersprosse")
+	check(glass.get_pixelv((tile+Vector2i(29,45))*scale).r<0.08,"Waagerechte Fenstersprosse")
+	check(glass.get_pixel(645*scale,460*scale).r>0.7 and glass.get_pixel(645*scale,490*scale).r==0,
+			"Nur die obere Gondelhälfte leuchtet")
+	check(glass.get_pixel(217*scale,590*scale).r>0.9,"Glas der Straßenlaternen")
 	var view := Transform3D(Basis.from_scale(Vector3(1,2,1)),Vector3.UP*7)
 	lights.project(view,false)
 	for i in lights.lanterns.size():
@@ -58,6 +103,7 @@ func run() -> void:
 			game.race.config.set_value("night","4",night)
 			for mirror in [false,true]:
 				check(game.choose(4,mirror),"Österreich laden")
+				inspect_forest(game,mode=="eigen")
 				if mode=="eigen" and night:
 					inspect(game.austria_lights,mirror)
 				else:

@@ -125,6 +125,27 @@ func _ruins(level: Level, label: String) -> Vector2i:
 			and bounds.end.y< -45.0,label+" Steine am Wasserspiegel unterhalb der Strecke")
 	return relief
 
+func _alps(level: Level, label: String) -> Vector2i:
+	var terrain := level.get_node("Terrain") as MeshInstance3D
+	var arrays := terrain.mesh.surface_get_arrays(0)
+	var solid: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var firs := level.has_node("AlpineForest")
+	var relief := Vector2i.ZERO
+	for i in range(0,solid.size(),3):
+		var k := solid[i]
+		var tile := floori(16*uv[k].x)+16*floori(16*uv[k].y)
+		if firs and tile in [129,130,131,144,145,146]:
+			check(false,label+" alte Baumflächen im Tannenwald")
+			break
+		if tile in [161,176,197,198,199,236]:
+			check(colors[k].a>0.99,label+" Dächer, Tunnel und Brüstungen ohne Felsrelief")
+		elif colors[k].a<0.75:
+			relief[int(colors[k].a>0.25)] += 1
+	check(relief.x>20000 and relief.y>22000,label+" feinere Felswände und Schneefelder")
+	return relief
+
 func _gold_rocks(level: Level, label: String) -> void:
 	var rocks := level.get_node("Terrain/GoldRocks") as MeshInstance3D
 	var arrays := rocks.mesh.surface_get_arrays(0)
@@ -348,6 +369,7 @@ func run() -> void:
 	var palms := {}
 	var desert := []
 	var jungle := Vector2i.ZERO
+	var alps := Vector2i.ZERO
 	for mode: String in ["classic","eigen"]:
 		var cfg := ConfigFile.new()
 		cfg.set_value("start","variant",mode)
@@ -378,7 +400,7 @@ func run() -> void:
 				if not eigen:
 					check(game.camera.tread_cells.is_empty(),label+" klassisches Reifenraster")
 					check(g.bases.is_empty(),label+" ursprüngliches Raster")
-					original[id] = [level.road.size(),level.start_center(),level.lips,level.landings,g,g.strips.duplicate(),_panel_tags(level)]
+					original[id] = [level.road.size(),level.start_center(),level.lips,level.landings,g,g.strips.duplicate(),_panel_tags(level),level.ski_lip]
 					continue
 				if i==0:
 					if mirror:
@@ -401,6 +423,12 @@ func run() -> void:
 					else:
 						jungle = _ruins(level,label)
 				var base: Array = original[id]
+				if i==4:
+					check(level.ski_lip.is_finite() and level.ski_lip==base[7],label+" Absprung der Skischanze")
+					if mirror:
+						check(_alps(level,label)==alps,label+" gespiegelte Alpenhänge")
+					else:
+						alps = _alps(level,label)
 				check(not base[6].is_empty() and _panel_tags(level)==base[6],label+" Schildseiten und Schwarzmasken")
 				check(level.road.size()>base[0]*2,label+" zusätzliche Kurvensegmente")
 				check(level.start_center()==base[1] and level.lips==base[2] and level.landings==base[3],label+" Start und Sprünge")
