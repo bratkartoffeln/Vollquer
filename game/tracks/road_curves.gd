@@ -3,6 +3,7 @@ extends RefCounted
 ## including the verge and collision mesh, share its intermediate samples.
 const Rails = preload("rails.gd")
 const Relief = preload("canada_relief.gd")
+const Harbour = preload("tokyo_harbour.gd")
 const STEPS := 6
 
 class Bend:
@@ -25,6 +26,7 @@ class Bend:
 			var linear := start.lerp(points[-1],float(i)/STEPS)
 			points[i] = linear.lerp(points[i],factor)
 
+var harbour: Harbour
 var bends := {}
 var widths := {}
 var codes := {}
@@ -408,14 +410,18 @@ func _render(level, terrain: MeshInstance3D) -> void:
 	var fixed := {}
 	var palms: bool = level.has_node("IslandPalms")
 	var firs: bool = level.course_index==4 and level.has_node("AlpineForest")
-	if level.course_index in [0,1,2,3,4,5]:
+	if level.course_index==6:
+		harbour = Harbour.new()
+		level.harbour = harbour
+	if level.course_index in [0,1,2,3,4,5,6]:
 		relief = Relief.new()
 		relief.gold_rush = level.course_index==1
 		relief.rainforest = level.course_index==3
 		relief.alpine = level.course_index==4
 		relief.volcanic = level.course_index==5
-		if relief.volcanic:
-			# Cape Thor uses its decorative cliffs as flight contacts.
+		relief.tokyo = level.course_index==6
+		if relief.volcanic or relief.tokyo:
+			# Cape Thor and Tokyo use decorative scenery as flight contacts.
 			# Keep the existing road bends and contact planes independent
 			# of the extra triangles on the render mesh.
 			_limit(v,solid)
@@ -432,7 +438,7 @@ func _render(level, terrain: MeshInstance3D) -> void:
 		relief.refine(self,v,solid)
 		relief.shore(self,terrain,level.paint)
 		colors = relief.shading(v,coords,solid,colors if colors!=null else PackedColorArray())
-		if relief.volcanic:
+		if relief.volcanic or relief.tokyo:
 			bends = contact_bends
 	for i in range(0,solid.size(),3):
 		var a := solid[i]
@@ -440,6 +446,11 @@ func _render(level, terrain: MeshInstance3D) -> void:
 		var c := solid[i+2]
 		if relief:
 			var tile := relief.tile_id(coords[a])
+			if harbour and tile in [11,182,183,238]:
+				var face := floori(a/3.0)
+				var contact: int = level.contact_ids[face]&255 if face<level.contact_ids.size() else 0
+				if harbour.take(tile,contact,[v[a],v[b],v[c]],patches.get(i,PackedVector3Array())):
+					continue
 			if relief.volcanic and tile==208:
 				# Two turf triangles were mapped to the back of a yellow
 				# container. A third lies exactly on top of a timber gable.
@@ -471,7 +482,7 @@ func _render(level, terrain: MeshInstance3D) -> void:
 			continue
 		var points: PackedVector3Array = patches[i]
 		var weights: PackedVector3Array = uv_weights[i]
-		if relief and relief.volcanic:
+		if relief and (relief.volcanic or relief.tokyo):
 			if contact_patches.has(i):
 				changes[tri] = contact_patches[i]
 		else:
@@ -499,6 +510,8 @@ func _render(level, terrain: MeshInstance3D) -> void:
 		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,mesh.surface_get_arrays(i),[],{},flags)
 		result.surface_set_material(i,mesh.surface_get_material(i))
 	terrain.mesh = result
+	if harbour:
+		harbour.attach(terrain,level.paint)
 	if not outcrops.is_empty():
 		preload("gold_rocks.gd").fixed(level,terrain,outcrops,changes)
 
@@ -591,6 +604,8 @@ func _physics(level) -> void:
 			if body.has_meta("sectors"):
 				body.set_meta("sectors",sectors)
 			else:
+				if harbour:
+					points = harbour.contacts(body.get_meta("contact_code"),points)
 				groups[body.get_meta("contact_code")] = points
 		else:
 			continue
@@ -637,4 +652,6 @@ func build(level) -> void:
 	_render(level,terrain)
 	_physics(level)
 	level.surface_grid = preload("curve_grid.gd").refine(level.surface_grid,changes,level.reflected)
+	if harbour:
+		level.surface_grid = harbour.flood(level.surface_grid)
 	level.rounded_roads = true

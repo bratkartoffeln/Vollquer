@@ -15,12 +15,13 @@ static func bake(level, hooks: PackedVector4Array):
 	var jungle: bool = level.course_index==3
 	var alpine: bool = level.course_index==4
 	var iceland: bool = level.course_index==5
-	var large := island or jungle or alpine or iceland
+	var tokyo: bool = level.course_index==6
+	var large := island or jungle or alpine or iceland or tokyo
 	var span := 800.0 if large else SPAN
 	sun.name = "GoldSun"
 	var plants := "GoldVegetation"
-	if alpine or iceland:
-		sun.name = "IcelandSun" if iceland else "AlpineSun"
+	if alpine or iceland or tokyo:
+		sun.name = "TokyoSun" if tokyo else ("IcelandSun" if iceland else "AlpineSun")
 		plants = "AlpineForest"
 		span = 864.0
 	elif island:
@@ -42,7 +43,7 @@ static func bake(level, hooks: PackedVector4Array):
 	var height := ShaderMaterial.new()
 	height.shader = preload("gold_sun.gdshader")
 	height.set_shader_parameter("atlas",level.paint.get_shader_parameter("atlas"))
-	if jungle or iceland:
+	if jungle or iceland or tokyo:
 		height.set_shader_parameter("tall_terrain",true)
 	elif alpine:
 		height.set_shader_parameter("alpine",true)

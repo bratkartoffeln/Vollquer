@@ -50,7 +50,7 @@ func setup(level: Level, index: int, gold_lift: GoldLift) -> void:
 		solid = arrays[Mesh.ARRAY_INDEX]
 	var indexed := not solid.is_empty()
 	var count := solid.size() if indexed else points.size()
-	if index in [3,5] and level.layers:
+	if index in [3,5,6] and level.layers:
 		# The original faces precede all subdivisions. Use their complete
 		# UV diagonals once per fire bed, window and lava vein.
 		count = level.layers.faces*3

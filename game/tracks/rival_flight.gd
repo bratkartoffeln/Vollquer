@@ -126,6 +126,8 @@ func _advance_flight(level: Level, node: Node3D, dt: float) -> int:
 		var water := code==131 and not over_water
 		if not defer_rock and ((wall and not clear_lip) or (not rising and (water or bank))):
 			node.position = face.position
+			if code==131 and level.harbour:
+				node.position = level.harbour.impact(node.position)
 			return WATER if code==131 else MISSED
 	if jump!=CREST:
 		var hit := landing_rail(level,jump,prior,node.position,velocity,elapsed,mass,dt,rising)
