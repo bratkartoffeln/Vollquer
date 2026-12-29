@@ -15,7 +15,8 @@ static func bake(level, hooks: PackedVector4Array):
 	var span := 800.0 if island else SPAN
 	sun.name = "IslandSun" if island else "GoldSun"
 	sun.world_3d = World3D.new()
-	sun.size = Vector2i(2048,2048)
+	# Keep the longer island span below 20 cm per texel, including thin lamp posts.
+	sun.size = Vector2i.ONE*(4096 if island else 2048)
 	sun.transparent_bg = true
 	sun.render_target_update_mode = UPDATE_ONCE
 	var camera := Camera3D.new()
