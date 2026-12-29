@@ -88,7 +88,7 @@ func _glass(id: int, _p: Vector2i, pixel: Color) -> bool:
 	return value<145
 
 func bind(paint: ShaderMaterial) -> void:
-	if course in [2,3] and paint.get_shader_parameter("facade_atlas")!=null:
+	if course in [2,3,5] and paint.get_shader_parameter("facade_atlas")!=null:
 		# Use the exact glass mask drawn alongside the wall textures.
 		paint.set_shader_parameter("window_grid",ImageTexture.create_from_image(_grid()))
 		paint.set_shader_parameter("houses",true)

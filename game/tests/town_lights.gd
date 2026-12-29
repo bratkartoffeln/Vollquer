@@ -163,6 +163,26 @@ func inspect_gold(game: Drive, night: bool) -> Array:
 	check(journey.front()==journey.back(),"Rückkehr zur Startposition")
 	return journey
 
+func inspect_harbour(game: Drive, enabled: bool) -> void:
+	var paint := game.level.paint
+	check((paint.get_shader_parameter("iceland")==true)==enabled,"Island-Relief nur in Eigen")
+	check(game.level.has_node("Terrain/IcelandTown")==enabled,"Hafendetails nur in Eigen")
+	check((paint.get_shader_parameter("facade_atlas")!=null)==enabled,"Hafenfassaden nur in Eigen")
+	if not enabled:
+		return
+	var slots: PackedInt32Array = paint.get_shader_parameter("facade_slots")
+	var mask := (paint.get_shader_parameter("window_mask") as Texture2D).get_image()
+	check(mask.get_size()==Vector2i(2048,2560) and mask.has_mipmaps(),"20 Reihen in der Lichtmaske")
+	for id in [117,158,159,166,172,175,187,188,190,191,192]:
+		check(slots[id]>0,"Fenster im Hafen und am Küstenturm %d" % id)
+	var window := Vector2i(0,12)*64+Vector2i(27,15)
+	check(mask.get_pixelv((window+Vector2i(2,5))*2).r>0.5,"Glas in der oberen Holzwand")
+	check(mask.get_pixelv((window+Vector2i(5,5))*2).r<0.1,"Senkrechte Sprosse der Holzwand")
+	for id in [72,104]:
+		check(mask.get_pixelv((Vector2i(id%16,id>>4)*64+Vector2i(16,18))*2).r==0.0,"Dunkle Container")
+	check(mask.get_pixel(21*64,9*64).r>0.5,"Krankabine")
+	check(mask.get_pixel(25*64,13*64).r>0.9,"Glas der Hafenlaterne")
+
 func inspect_lava(game: Drive) -> void:
 	var lights := game.town_lights
 	var lava := lights.lava
@@ -353,6 +373,9 @@ func run() -> void:
 							check(journey==night_journeys[mirror],"Gleiche Korbpositionen und Winkel bei Tag und Nacht")
 					var volcanic: bool = mode=="eigen" and night and index==5
 					check((game.level.paint.get_shader_parameter("volcano")==true)==volcanic,"Vulkanglühen nur nachts in Eigen auf Cape Thor")
+					if index==5:
+						inspect_forest(game.level,mode=="eigen")
+						inspect_harbour(game,mode=="eigen")
 					if index==3:
 						game._process(0.01)
 						inspect_ruins(game,mode=="eigen")
@@ -367,3 +390,29 @@ func run() -> void:
 		await process_frame
 	print("Stadt bei Nacht | Fehler ",failures)
 	quit(1 if failures else 0)
+
+func inspect_forest(level: Drive.Level, enabled: bool) -> void:
+	var forest := level.get_node_or_null("AlpineForest") as Node3D
+	check((forest!=null)==enabled,"Fichten auf Cape Thor nur in Eigen")
+	if not enabled or not forest:
+		return
+	check((forest.basis.determinant()<0)==level.reflected,"Fichten mit dem Pass gespiegelt")
+	var fixed := 0
+	var phases := {}
+	var snow := 0
+	for stand: MeshInstance3D in forest.get_children():
+		check(stand.material_override==level.paint,"Fichten mit Geländebeleuchtung")
+		var data := stand.mesh.surface_get_arrays(0)
+		var colours: PackedColorArray = data[Mesh.ARRAY_COLOR]
+		var tags: PackedVector2Array = data[Mesh.ARRAY_TEX_UV2]
+		var sprays: PackedVector2Array = data[Mesh.ARRAY_TEX_UV]
+		for i in colours.size():
+			if colours[i].a==0.0:
+				fixed += 1
+			elif sprays[i].x>1.9:
+				phases[tags[i].y] = true
+			elif sprays[i].y>0.6:
+				snow += 1
+	# Two stationary rings of seven vertices per trunk, even on the slopes.
+	check(fixed==43*14,"Alle 43 Stammfüße auf den Schneeflächen und Felsvorsprüngen")
+	check(phases.size()>40 and snow>2000,"Bewegliche Zweige mit Schnee und eigenen Windphasen")

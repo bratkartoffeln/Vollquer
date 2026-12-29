@@ -50,9 +50,9 @@ func setup(level: Level, index: int, gold_lift: GoldLift) -> void:
 		solid = arrays[Mesh.ARRAY_INDEX]
 	var indexed := not solid.is_empty()
 	var count := solid.size() if indexed else points.size()
-	if index==3 and level.layers:
-		# Lost Ruins retains the original faces ahead of all subdivisions.
-		# Use their complete UV diagonals once per fire bed and window.
+	if index in [3,5] and level.layers:
+		# The original faces precede all subdivisions. Use their complete
+		# UV diagonals once per fire bed, window and lava vein.
 		count = level.layers.faces*3
 	for first in range(0,count,3):
 		var i := solid[first] if indexed else first
