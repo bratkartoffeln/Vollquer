@@ -32,7 +32,10 @@ const Squash = preload("../tracks/squash.gd")
 const Contact = preload("../tracks/contact.gd")
 var options := [0,0,1,3,true]
 
+var upcoming := preload("course_queue.gd").new()
+
 func _ready() -> void:
+	add_child(upcoming)
 	options = get_tree().get_meta("duel",options)
 	process_physics_priority = 1
 	process_priority = 1 # Apply the second camera after both views have followed their cars.
@@ -211,14 +214,17 @@ func _sync() -> void:
 		second.mirror_coats(source.get_child(0),copy.get_child(0))
 		for wheel in range(1,5):
 			copy.get_child(wheel).set_meta("steering",source.get_child(wheel).get_meta("steering",Basis.IDENTITY))
-		if second.rear_lights:
-			var state := second.rear_lights.rival(field,id) if second.race.state!=Race.GRID else second.rear_lights.grid_state()
-			second.rear_lights.show_on(copy.get_child(0),field.models[id],state,second.rear_lights.rival_airborne(field,id))
+		if second.rival_lights:
+			second.rival_lights.show_rival(copy,field,id,second.race.state==Race.GRID)
 		if field.models[id]==3:
 			var turbo := effect.driver.turbo if effect.driver else effect.spare_turbo
 			second.trails.lights(copy.get_child(0),effect.turbo and effect.flat<=0,turbo.charge)
 
 func _process(dt: float) -> void:
+	if players.size()==2:
+		var first := players[0]
+		var target := upcoming.following(first.race) if players[1].race.state==Race.RESULTS else -1
+		upcoming.advance(target,first.race.skill==3,first.variants.active=="eigen",dt)
 	if players.size()!=2 or paused or results.visible:
 		return
 	var camera := players[1].camera

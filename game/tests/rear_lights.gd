@@ -1,7 +1,85 @@
 extends "res://tests/course.gd"
 const Drive = preload("../tracks/drive.gd")
 const Lights = Drive.RearLights
+const Duel = preload("../classic/duel.gd")
+const Network = preload("../classic/network.gd")
+const Race = Drive.Competition
 const SAVE := "user://rear-lights-test.cfg"
+
+func _check_rival(node: Node3D, expected: bool, eigen: bool, label: String) -> void:
+	var shell := node.get_child(0) as MeshInstance3D
+	var paint := shell.material_overlay as ShaderMaterial
+	var pair := shell.get_node_or_null("RearLights") as Node3D
+	if expected or eigen:
+		check(pair and pair.visible and pair.get_child(0).visible and pair.get_child(1).visible,
+				"Beide KI-Rücklichter sichtbar "+label)
+		check(paint and paint.get_shader_parameter("braking")==expected,"KI-Bremssignal "+label)
+	else:
+		check(not paint and (not pair or not pair.visible),"KI-Bremslicht aus "+label)
+
+func _rivals(game: Drive, mode: int) -> void:
+	var race := game.race
+	race.mode = mode
+	race.skill = 3 if mode==Race.CUP else 1
+	race.track = 0 if mode==Race.SINGLE else Drive.Level.GERMANY
+	race.cup_round = race.cup_length()-1
+	race.start(0)
+	var field := race.field
+	var eigen := game.variants.active=="eigen"
+	check(field.cars.size()==6 and field.first_cpu==1,"KI-Startfeld")
+	for i in range(field.first_cpu,field.cars.size()):
+		var driver := field.effects[i].driver
+		driver.zone_command(80,35)
+		driver.engine_step(1.0/36,35)
+		check(driver.brake>0 and not driver.locked,"Teilbremsung ohne blockierende Räder")
+	game._process(0)
+	for i in range(field.first_cpu,field.cars.size()):
+		_check_rival(field.cars[i],false,eigen and game.rival_lights.night,"Startaufstellung")
+	race.state = Race.RUNNING
+	for active in [true,false]:
+		game._process(0)
+		for i in range(field.first_cpu,field.cars.size()):
+			_check_rival(field.cars[i],active,eigen,"%s, Wagen %d" % [game.variants.active,field.models[i]])
+			field.effects[i].driver.zone_command(80,17)
+	var driver := field.effects[1].driver
+	driver.backing = true
+	driver.brake = 100
+	driver.engine_step(1.0/36,0)
+	game._process(0)
+	check(driver.reverse_gear and game.rival_lights.rival(field,1)==Lights.REVERSE,"Rückwärtsgas der KI")
+	_check_rival(field.cars[1],false,eigen,"Rückwärtsgas")
+	driver.engine_step(1.0/36,3.8)
+	game._process(0)
+	_check_rival(field.cars[1],true,eigen,"Erneut bremsen in R")
+
+func _duel(network: bool) -> void:
+	set_meta("duel",[Drive.Level.GERMANY,0,4,1,true,2,Race.SINGLE])
+	if network:
+		set_meta("lan",Network.Link.new())
+	var path := "network" if network else "duel"
+	var pair := load("res://classic/%s.tscn"%path).instantiate() as Duel
+	root.add_child(pair)
+	remove_meta("duel")
+	var field := pair.field
+	var i := field.first_cpu
+	for game in pair.players:
+		game.race.state = Race.RUNNING
+	var eigen := pair.players[0].variants.active=="eigen"
+	for step in 3:
+		var brake := step==1
+		if network:
+			# Guests see the existing velocity snapshots, not pedal inputs.
+			field.bodies[i].velocity = Vector3.FORWARD*(35.0 if step==0 else 20.0)
+			var net := pair as Network
+			check(net.replica.accept(Network.State.encode(pair,120+step*2)),"LAN-Bewegungsdaten")
+			net._remote_lights()
+		else:
+			field.effects[i].driver.zone_command(80,35 if brake else 17)
+			pair.players[0]._process(0)
+			_check_rival(field.cars[i],brake,eigen,"Duell rechts")
+		pair._sync()
+		_check_rival(pair.rivals[0],brake,eigen,path+" zweite Ansicht")
+	pair.free()
 
 func police(game: Drive) -> void:
 	var shell := game.fleet.part(15)
@@ -38,7 +116,8 @@ func run() -> void:
 	frame.handbrake = true
 	lights.input(frame,false,false,false)
 	check(lights.player(false)==Lights.BRAKE,"Handbremse")
-	for id in ["classic","eigen","classic"]:
+	for setup: Array in [["classic",Race.SINGLE],["eigen",Race.CUP],["classic",Race.PURSUIT]]:
+		var id: String = setup[0]
 		var cfg := ConfigFile.new()
 		cfg.set_value("start","variant",id)
 		cfg.save(SAVE.get_basename()+"-start.cfg")
@@ -91,8 +170,11 @@ func run() -> void:
 			check(not shell.has_node("RearLights") and shell.material_overlay==null,"Classic unverändert")
 		check(shell.material_override==original,"Originalmaterial unverändert")
 		pedals(0,0,0)
+		_rivals(game,setup[1])
 		game.queue_free()
 		await process_frame
 		await process_frame
+	_duel(false)
+	_duel(true)
 	print("Heckleuchten | Fehler ",failures)
 	quit(int(failures!=0))

@@ -105,7 +105,13 @@ Seit **0.0.288** wählen die Computergegner auf dieser Strecke eigene Linien zum
 
 Mit **0.0.289** mündet die Zielauffahrt direkt in die Autobahn. Im letzten Drittel führen vier Smiley-Schilder durch die Baustelle. Nach dem Talsprung fährt die Dampflok ein Stück neben der Strecke. Für die neue Landschaft den lokalen Import erneut erzeugen.
 
-Bei eingeschalteten Hindernissen können dich Schiffschaukel, Gülletraktor, Heuwender, Fallgitter und Holzgreifer über die Bande schieben. Neben der Fahrbahn explodiert der Wagen und wird zurückgesetzt. Die Katapultwurst drückt ihn bei einem Dachtreffer platt. Auf verschüttetem Bier oder beim Treffer durch Karussell, Kuckuck, Ritterlanze oder Roboterarm drehst du dich um 180°. Weitere Treffer kosten kurz Tempo. Die [Hindernisliste](../../docs/Bratwurst-Blitz-Hindernisse.md) enthält alle Zuordnungen für Spieler und KI.
+Ab **0.0.290** zeigen auch die Computergegner beim Anbremsen einer Kurve Bremslicht. Auf Bratwurst Blitz wählen sie bei einem Geschwindigkeitsüberschuss früher die freie Spur und bremsen in den Waldkehren und an der Burg kürzer.
+
+Die Streckenauswahl lädt einen Kurs nach kurzer Verweildauer vor. In der Meisterschaft beginnt das nach deiner Zielankunft auf einem der ersten drei Plätze. Im Duell müssen beide im Ziel sein und einer von euch unter den ersten drei liegen. Bei langsamen Bildern pausieren weitere Ladeaufträge. Die Grafikkarte bereitet die Effekte eines Kurses bei der ersten Fahrt vor. Dieser erste Start kann länger dauern.
+
+Ein neuer lokaler Import erzeugt die geänderte Deutschlandstrecke, die HD-Instrumente und die vorberechneten Kurven der sieben älteren Strecken für beide Fahrtrichtungen. Nach Änderungen an deren Geometrie kann man im konvertierten Projekt mit `godot4.8 --headless --script classic/bake_roads.gd` nur die Kurven und Kollisionen aktualisieren. Bei fehlenden oder unpassenden Daten berechnet das Spiel sie beim Start.
+
+Bei eingeschalteten Hindernissen können dich Schiffschaukel, Gülletraktor, Heuwender, Fallgitter und Holzgreifer über die Bande schieben. Neben der Fahrbahn explodiert der Wagen und wird zurückgesetzt. Die Katapultwurst drückt ihn bei einem Dachtreffer platt. Im Bierzelt bremst dich das verschüttete Bier einmal kurz ab. Bei einem Treffer durch Karussell, Kuckuck, Ritterlanze oder Roboterarm drehst du dich um 180°. Weitere Treffer kosten kurz Tempo. Die [Hindernisliste](../../docs/Bratwurst-Blitz-Hindernisse.md) enthält alle Zuordnungen für Spieler und KI.
 
 Unter „Mehrspieler“ → „Netzwerkspiel“ fahren zwei Personen und vier Computergegner ein Einzelrennen. Verwendet dieselbe Klassikversion und dieselben Variantenregeln auf beiden Rechnern im selben vertrauenswürdigen lokalen Netz.
 

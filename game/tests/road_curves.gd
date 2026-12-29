@@ -430,6 +430,13 @@ func run() -> void:
 				var level := game.level
 				var eigen := mode=="eigen"
 				check(level.rounded_roads==eigen,label+" Variante")
+				var cache := preload("../tracks/road_cache.gd").path(i,mirror)
+				if eigen and Level.native() and ResourceLoader.exists(cache):
+					var terrain := level.get_node("Terrain") as MeshInstance3D
+					var data = load(cache)
+					check(terrain.mesh==data.mesh and level.surface_grid==data.grid,label+" Kurvendaten aus Import")
+					check(terrain.get_active_material(0)==level.paint and terrain.get_active_material(1)==level.shade,
+							label+" Lokale Materialien bei geteiltem Mesh")
 				for path in ["CanadaForest","Terrain/CanadianDetails","Terrain/RiverAndBridges","Terrain/Shore"]:
 					check(level.has_node(path)==(eigen and i==0),label+" "+path)
 				for path in ["GoldVegetation","Terrain/GoldProps","Terrain/GoldTown","Terrain/CanyonShore","Terrain/GoldRocks"]:

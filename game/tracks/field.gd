@@ -765,15 +765,18 @@ func _heading(i: int, node: Node3D) -> Vector3:
 			return flight.horizontal_forward(flight.elapsed)
 	return -node.basis.z.slide(Vector3.UP).normalized()
 
-# Dense road gates on Bratwurst Blitz leave little time to react at
-# racing speed. Keep a passing line until the rear axle is clear. A car
-# behind can occupy a lane, but cannot hide a slower car ahead.
+# The two starting columns prefer opposite lanes after a bend.
+func _preferred_side(i: int) -> float:
+	var side := -1.0 if boxes[i]%2 else 1.0
+	return -side if course.reflected else side
+
+# The third sight target is normally four gates (24 m) ahead. Before
+# a ramp or a narrow fork, return to the driving line while there is room.
 func _passing_lane(i: int, car: Car, driver: Driver, speed_mps: float) -> float:
 	var effect := effects[i]
 	var room := INF
 	for gate in [driver.origin,driver.gates[0],driver.gates[1],driver.gates[2]]:
 		room = minf(room,gate.left.distance_to(gate.right)*.5)
-	# Three ordinary gates span 18 m. A longer gap contains a ramp.
 	if driver.gates[2].mid.distance_to(driver.origin.mid)>31 or room<1.6 \
 			or effect.section<0 or effect.returning or effect.flight.jump>=0:
 		effect.passing = -1
@@ -781,12 +784,9 @@ func _passing_lane(i: int, car: Car, driver: Driver, speed_mps: float) -> float:
 	var d := progress[i]
 	var axes := _lane_axes(i)
 	var center := line.at(d,effect.mask)
-	var preferred := -1.0 if boxes[i]%2 else 1.0
-	if course.reflected:
-		preferred *= -1
+	var preferred := _preferred_side(i)
 	var home := preferred*minf(2.95,room*.60)
-	var reach := clampf(speed_mps*1.1,24,36)
-	var nearest := reach
+	var nearest := INF
 	var leader := -1
 	var across := 0.0
 	var left := -room
@@ -799,30 +799,48 @@ func _passing_lane(i: int, car: Car, driver: Driver, speed_mps: float) -> float:
 		if not other.visible:
 			continue
 		var gap := wrapf(progress[j]-d,-line.length*.5,line.length*.5)
-		if gap< -8 or gap>reach:
+		if gap< -23 or gap>54:
 			continue
 		var delta := other.position-center
 		if absf(delta.y)>2.8 or absf(delta.dot(axes.x))>room+4:
 			continue
 		var side := lane[j] if j>=first_cpu else (other.position-line.at(progress[j])).dot(axes.x)
-		if j==effect.passing:
+		# Allow a fast chaser to pull out earlier. Check the same closing
+		# speed behind us before cutting across another car's path.
+		var pace_mps := speed[j] if j>=first_cpu else -(other as Car).linear_velocity.dot(axes.z)/motion_scale
+		var closing := speed_mps-pace_mps
+		var reach := clampf(speed_mps*1.1+closing*.85,24,54)
+		if gap< -clampf(6-closing*.85,8,23) or gap>reach:
+			continue
+		# Follow the chosen side if the leader drifts across the gap.
+		# Release it once the rear axle is clear or the leader pulls away.
+		if j==effect.passing and (gap<12 or closing> -2):
 			hold = true
-		if gap<4:
+			if gap>4 and absf(effect.pass_lane-side)<2.9:
+				effect.pass_lane = clampf(side+signf(effect.pass_lane-side)*3.65,-room,room)
+		# Reserve the occupied lane even when the cars have not yet
+		# drawn level. A third car must not pull across either of them.
+		var offset := absf(side-lane[i])
+		if gap<4 or (gap<12 and offset>1.65) or (closing>3 and offset>2.65):
 			if side<lane[i] or (is_equal_approx(side,lane[i]) and preferred>0):
-				left = maxf(left,side+2.55)
+				left = maxf(left,side+2.72)
 			else:
-				right = minf(right,side-2.55)
-		elif gap<nearest and absf(side-lane[i])<2.6:
+				right = minf(right,side-2.72)
+		elif gap<nearest and offset<=2.65 and (closing> -2 or gap<16):
 			leader = j
 			nearest = gap
 			across = side
-	if not hold:
+	if not hold or (leader>=0 and nearest<14 and leader!=effect.passing):
 		effect.passing = -1
 		if leader>=0:
-			var dir := preferred if absf(lane[i]-across)<.5 else signf(lane[i]-across)
+			# When both cars start on the centre line, leave the leader
+			# its preferred side instead of aiming for the same gap.
+			var dir := -_preferred_side(leader) if leader>=first_cpu else preferred
+			if absf(lane[i]-across)>.65:
+				dir = signf(lane[i]-across)
 			if across+dir*3.1<left or across+dir*3.1>right:
 				dir = -dir
-			if across+dir*2.6>=left and across+dir*2.6<=right:
+			if across+dir*2.52>=left and across+dir*2.52<=right:
 				effect.passing = leader
 				effect.pass_lane = across+dir*3.65
 	var goal := effect.pass_lane if effect.passing>=0 else home
@@ -833,7 +851,8 @@ func aim_driver(i: int, driver: Driver, car: Car, difficulty: int, speed_mps: fl
 	var facing := _heading(i,node)
 	if i>=first_cpu and course.course_index==Level.GERMANY:
 		var offset := _passing_lane(i,car,driver,speed_mps)
-		driver.aim(node.position,facing,course,difficulty,speed_mps,motion,INF,Vector2.ZERO,0.0,offset)
+		driver.aim(node.position,facing,course,difficulty,speed_mps,motion,INF,Vector2.ZERO,0.0,
+				offset,effects[i].passing>=0)
 		return
 	var front := node.position+facing*axles[models[i]].x
 	var nearest := INF

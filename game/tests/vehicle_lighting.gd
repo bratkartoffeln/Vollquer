@@ -74,6 +74,9 @@ func pictures() -> void:
 	var car := Field.vehicle(game.fleet,3)
 	game.add_child(car)
 	var paint := game.level.paint
+	# The synthetic rig combines the volcano, lighthouse and village on
+	# one stationary car. No single race material contains all three.
+	paint.shader = game.Level.TERRAIN
 	var point := game.austria_lights.lanterns[0]
 	point.y -= 2.4
 	car.position = point

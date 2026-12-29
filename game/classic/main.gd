@@ -7,7 +7,10 @@ const Menu = preload("menu.gd")
 @export_range(1,11) var starting_car := 1
 @onready var front: Menu = $Interface/MenuCanvas/Menu
 
+var upcoming := preload("course_queue.gd").new()
+
 func _ready() -> void:
+	add_child(upcoming)
 	if not _setup_driver() or not fleet.rules or not imported or Level.first()<0:
 		front.hide()
 		hud.info = "Bitte das konvertierte Projekt öffnen"
@@ -111,6 +114,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(dt: float) -> void:
 	super(dt)
+	var target := upcoming.following(race)
+	if front.visible and not front.duel and not front.network:
+		if front.page==Menu.COURSES:
+			target = front.row
+		elif front.page==Menu.CARS and race.mode==Competition.CUP:
+			target = race.cup_track(0)
+	upcoming.advance(target,race.skill==3,variants.active=="eigen",dt)
 	if race.state==Competition.MENU and not front.visible:
 		# The retry dialogue returns asynchronously after the iris closes.
 		front.page = Menu.HOME

@@ -5,12 +5,20 @@ static var sheet: ImageTexture
 static var awards: ImageTexture
 static var pending: Array[Image] = []
 static var task := -1
+const SHEET := "res://assets/hd/dashboard.res"
+const AWARDS := "res://assets/hd/awards.res"
 
-# Render the two independent SVG sheets alongside the first course build.
-# Only CPU images cross the worker boundary. Upload on the render thread.
+# Older conversions have no instrument sheets. Rasterize only those on
+# workers and upload on the render thread.
 static func prepare() -> void:
 	if sheet or task>=0:
 		return
+	if ResourceLoader.exists(SHEET) and ResourceLoader.exists(AWARDS):
+		sheet = load(SHEET) as ImageTexture
+		awards = load(AWARDS) as ImageTexture
+		if sheet and awards:
+			return
+		sheet = null
 	pending.resize(2)
 	task = WorkerThreadPool.add_group_task(_raster,2)
 
@@ -18,8 +26,8 @@ static func _raster(i: int) -> void:
 	pending[i] = build() if i==0 else build_awards()
 
 static func bind(paint: ShaderMaterial) -> void:
+	prepare()
 	if not sheet:
-		prepare()
 		WorkerThreadPool.wait_for_group_task_completion(task)
 		task = -1
 		sheet = ImageTexture.create_from_image(pending[0])

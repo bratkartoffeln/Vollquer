@@ -108,6 +108,9 @@ func _initialize() -> void:
 		level.free()
 	germany()
 	save(rules,"res://classic/rules.tres")
+	Level.source_folder = ""
+	if not failed and not preload("bake_roads.gd").build_all():
+		failed = true
 	print("8 Strecken und 11 Fahrzeuge konvertiert")
 	quit(1 if failed else 0)
 
@@ -194,6 +197,29 @@ func curve(parent: Node3D, title: String, points: PackedVector3Array, offset := 
 		node.curve.add_point(p-offset)
 	parent.add_child(node)
 
+# Queue small groups of external dependencies. These files contain references,
+# not copies of the meshes. The level remains directly editable in the editor.
+func mesh_batches(meshes: Array[Resource]) -> void:
+	var batch := 0
+	var first := 0
+	var bytes := 0
+	for i in meshes.size():
+		var file := FileAccess.open(meshes[i].resource_path,FileAccess.READ)
+		if not file:
+			failed = true
+			return
+		bytes += file.get_length()
+		if bytes<256*1024 and i+1<meshes.size() and i-first<23:
+			continue
+		var group := Resource.new()
+		group.set_meta("meshes",meshes.slice(first,i+1))
+		if i+1<meshes.size():
+			group.set_meta("next_batch",batch+1)
+		save(group,preload("course_queue.gd").BATCH % batch)
+		batch += 1
+		first = i+1
+		bytes = 0
+
 func course(level: Level, title: String) -> void:
 	level.name = title.capitalize()
 	level.reset_angles = level.angles
@@ -207,13 +233,14 @@ func course(level: Level, title: String) -> void:
 		save(level.paint.get_shader_parameter("blitz_sun"),base+"_sun.res")
 		save(level.paint.get_shader_parameter("blitz_lamps"),base+"_lamps.res")
 		save(level.paint,base+".tres")
-		var n := 0
+		var meshes: Array[Resource] = []
 		for model in level.find_children("*","GeometryInstance3D",true,false):
 			model.material_override = level.paint
 			var data: Resource = model.multimesh if model is MultiMeshInstance3D else model.mesh
 			if data.resource_path.is_empty():
-				save(data,base+"_mesh_%03d.res" % n)
-				n += 1
+				save(data,base+"_mesh_%03d.res" % meshes.size())
+				meshes.append(data)
+		mesh_batches(meshes)
 	elif not audio.read_file(Level.source_folder.path_join(title+".vqa")):
 		push_error("Ungültige Streckengeräusche "+title)
 		failed = true

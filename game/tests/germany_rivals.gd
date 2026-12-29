@@ -38,6 +38,10 @@ func run() -> void:
 					Field.Germany.update_bridge(drive.level,0.0)
 					pass_leader(2,skill)
 					pass_leader(3,skill)
+					# Leader gap in metres, position of a car on the
+					# adjacent lane (zero if empty), approach speed in m/s.
+					for setup in [[48,0,45],[28,0,38],[38,6,40],[38,9,38],[38,2,38],[31,-5,37],[27,6,47]]:
+						pass_column(skill,setup[0],setup[1],setup[2])
 				if "--pair" not in args:
 					race(skill)
 	drive._release_course()
@@ -112,6 +116,44 @@ func pass_leader(count: int, skill: int) -> void:
 	print(Drive.Competition.SKILL[skill]," | Wagen ",count," | Spiegel ",drive.level.reflected,
 			" | Abstand ",snappedf(clearance,.01)," m | Kontakte ",impacts.size()," | Überholt ",passed)
 	check(passed and is_finite(clearance) and clearance>1.8 and not recovery and impacts.is_empty(),"Überholen auf der Autobahn")
+	dispose(field)
+
+# Slots 1 and 3 normally seek the same side of the road. Approach at
+# speed, first alone and then with slot 2 already on that side,
+# ahead or behind. Only cap the leader's speed, never its steering.
+func pass_column(skill: int, headway: int, flank: int, approach: int) -> void:
+	var field := new_field(skill)
+	var sign_x := -1 if drive.level.reflected else 1
+	for i in range(1,6):
+		var node := field.cars[i]
+		if i>3 or (i==2 and not flank):
+			field.order.erase(i)
+			node.hide()
+			continue
+		field.lane[i] = -3.15*sign_x if i==2 else 0
+		field.progress[i] = 55+[0,headway,flank,0][i]
+		field.speed[i] = 23 if i==1 else approach
+		node.transform = field.line.pose(field.progress[i],field.lane[i])
+		field.bodies[i].pose = node.transform
+	var start := -1.0
+	var clearance := INF
+	var passed := false
+	for tick in 72*5:
+		field.speed[1] = minf(field.speed[1],23)
+		field.advance(Field.STEP,drive.level,drive.car,skill,false)
+		var gap := field.progress[1]-field.progress[3]
+		if start<0 and field.effects[3].passing==1:
+			start = gap
+			check(field.effects[3].pass_lane*sign_x>0,"Freie Spur wählen")
+		if absf(gap)<1:
+			clearance = minf(clearance,absf(field.lane[1]-field.lane[3]))
+		if gap< -7:
+			passed = true
+			break
+	print("Gleiche Startspalte | Lücke %d m | Nebenwagen %d m | Ansatz %.1f m | Abstand %.2f m | Kontakte %d" %
+			[headway,flank,start,clearance,impacts.size()])
+	check(start>mini(headway-2,36) and passed and is_finite(clearance) and clearance>2.5 and impacts.is_empty(),
+			"Früh ausscheren und kontaktfrei überholen")
 	dispose(field)
 
 # A pass must start and finish a car length apart on the same road.

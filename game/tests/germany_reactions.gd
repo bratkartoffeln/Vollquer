@@ -58,14 +58,14 @@ func _sample(id: int,action: int,d: float,x: float,time: float,branch := 0,keep_
 		samples += 1
 
 # Test both cars against the same spill without resetting the per-car
-# passage. A new turn requires leaving the area and waiting ten seconds.
+# passage. Slowing again requires leaving the area and waiting ten seconds.
 func _beer() -> void:
-	_sample(9,Reaction.TURN,2047,0,1)
+	_sample(9,Reaction.SLOW,2047,0,1)
 	_sample(0,Reaction.NONE,2100,0,4,0,true)
 	_sample(0,Reaction.NONE,2047,0,7,0,true) # Returned too soon.
 	_sample(0,Reaction.NONE,2047,0,13,0,true) # Still on the beer.
 	_sample(0,Reaction.NONE,2100,0,16,0,true)
-	_sample(9,Reaction.TURN,2047,0,19,0,true) # New passage.
+	_sample(9,Reaction.SLOW,2047,0,19,0,true) # New passage.
 	_sample(0,Reaction.NONE,2047,0,30,0,true)
 	_sample(0,Reaction.NONE,2060,0,31,0,true)
 	_sample(0,Reaction.NONE,2047,0,32,0,true) # Only crossed the edge.

@@ -1,4 +1,3 @@
-varying vec3 rock_position;
 uniform vec3 crater;
 uniform bool volcano = false;
 uniform float lava_time;

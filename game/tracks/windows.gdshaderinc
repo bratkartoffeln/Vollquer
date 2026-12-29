@@ -1,9 +1,17 @@
 // The scenery is unshaded. Attenuate only the light arriving from
 // this window, leaving headlights and the other windows independent.
+#ifdef ICELAND
 uniform bool crane_flash = false;
+#endif
+#ifdef USA
 uniform vec2 signal_power;
+#endif
+#ifdef BRAZIL
 uniform vec4 campfire_power;
+#endif
+#ifdef AUSTRIA
 uniform vec4 cabins[2];
+#endif
 uniform bool houses = false;
 uniform sampler2D window_mask : filter_linear_mipmap, repeat_disable;
 uniform sampler2D window_grid : filter_nearest, repeat_disable;
@@ -53,10 +61,13 @@ vec3 house_light(vec2 uv, vec3 point, vec3 surface, bool moving, vec3 face) {
 	}
 	cell.x *= stride;
 	int count = int(texelFetch(window_grid,cell,0).r);
+#ifdef ICELAND
 	float heat_spill = 0.0;
+#endif
 	float spill = 0.0;
 	vec3 signals = vec3(0.0);
 	float pools = 0.0;
+#ifdef AUSTRIA
 	for (int j=0; j<2; j++) {
 		if (cabins[j].w>0.0) {
 			vec3 delta = point-cabins[j].xyz;
@@ -64,12 +75,14 @@ vec3 house_light(vec2 uv, vec3 point, vec3 surface, bool moving, vec3 face) {
 					*(1.0-smoothstep(3.0,16.0,abs(delta.y)))*step(delta.y,0.0);
 		}
 	}
+#endif
 	for (int i=1; i<=count; i++) {
 		ivec2 entry = cell+ivec2(2*i-1,0);
 		vec4 lamp = texelFetch(window_grid,entry,0);
 		vec3 source = vec3(lamp.x,lamp.y*elevation.x+elevation.y,lamp.z);
 		vec3 ray = point-source;
 		float r2 = dot(ray.xz,ray.xz);
+#ifdef ICELAND
 		// Cape Thor crane beacon and port/starboard lights.
 		if (lamp.w>=22.0) {
 			bool crane = lamp.w==22.0;
@@ -85,6 +98,8 @@ vec3 house_light(vec2 uv, vec3 point, vec3 surface, bool moving, vec3 face) {
 			heat_spill += fade*fade*incidence(face,ray);
 			continue;
 		}
+#endif
+#ifdef BRAZIL
 		if (lamp.w>=13.0) {
 			bool brazier = lamp.w>=17.0;
 			float power = campfire_power[(int(lamp.w)-13)%4];
@@ -101,11 +116,13 @@ vec3 house_light(vec2 uv, vec3 point, vec3 surface, bool moving, vec3 face) {
 			}
 			continue;
 		}
+#endif
 		if (r2>=81.0 || ray.y>0.3 || ray.y< -13.0) {
 			continue;
 		}
 		if (lamp.w>4.0) {
 			float d = sqrt(r2);
+#ifdef USA
 			if (lamp.w>10.5) {
 				vec3 tint = lamp.w>11.5 ? vec3(1.0,0.02,0.005)*signal_power.y
 						: vec3(1.0,0.46,0.025)*signal_power.x;
@@ -113,6 +130,7 @@ vec3 house_light(vec2 uv, vec3 point, vec3 surface, bool moving, vec3 face) {
 						*(1.0-smoothstep(6.0,13.0,-ray.y));
 				continue;
 			}
+#endif
 			float falloff = 1.0-smoothstep(0.5,8.8,d);
 			pools += incidence(face,ray)*falloff*(1.0-smoothstep(6.0,13.0,-ray.y))
 					*window_visibility(source,ray,max(d,0.001),moving);
@@ -139,10 +157,12 @@ vec3 house_light(vec2 uv, vec3 point, vec3 surface, bool moving, vec3 face) {
 			spill += incidence(face,ray)*beam*fade*transmission*window_visibility(source,ray,sqrt(r2),moving);
 		}
 	}
+#ifdef ICELAND
 	if (heat_spill>0.0) {
 		float pulse = 0.95+0.08*sin(3.2*lava_time+point.x*0.4+point.z*0.2);
 		glow += vec3(1.0,0.19,0.018)*(0.29+0.72*surface)*pulse*heat_spill/(1.3+heat_spill);
 	}
+#endif
 	glow += min(signals,vec3(1.0))*(0.32+0.48*surface);
 	glow += vec3(1.0,0.72,0.39)*(0.31+0.56*surface)*min(pools,1.15);
 	return glow+vec3(1.0,0.57,0.21)*(0.29+0.46*surface)*min(spill,1.35);

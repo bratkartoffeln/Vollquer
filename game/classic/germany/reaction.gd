@@ -25,9 +25,9 @@ func start(id: int, pose: Transform3D, side: Vector3, width: float) -> void:
 			action = PUSH
 		21:
 			action = FLAT
-		6,9,17,22,27:
+		6,17,22,27:
 			action = TURN
-		1,2,3,4,7,8,11,12,16,26,29:
+		1,2,3,4,7,8,9,11,12,16,26,29:
 			action = SLOW
 	_start = pose
 	_side = side.slide(Vector3.UP).normalized()

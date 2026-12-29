@@ -8,7 +8,7 @@ Ein kurzer Treffer nimmt dem Fahrzeug einmalig 22 % seines horizontalen Tempos. 
 
 Die Prozentwerte in der Spalte zur bisherigen Wirkung bei Treffern geben an, wie viel horizontales Tempo vor dem zusätzlichen Stoß übrig bleibt. Bei Belägen beziehen sie sich auf die Reifenhaftung auf Asphalt. Lose Teile stehen nach fünf Sekunden wieder an ihrem Platz.
 
-| Nr. | Hindernis | Wirkung bis 0.0.288 | Aktion ab 0.0.289 |
+| Nr. | Hindernis | Wirkung bis 0.0.288 | Aktion in 0.0.290 |
 |---|---|---|---|
 | 01 | Baustellenbaken (40) | 97 % Tempo, leichter Seitenstoß und Drehung, Bake fliegt weg | Kurz verlangsamen |
 | 02 | Mülltonnen (3) | 97 % Tempo, leichter Seitenstoß und Drehung, Tonne fliegt weg | Kurz verlangsamen |
@@ -18,7 +18,7 @@ Die Prozentwerte in der Spalte zur bisherigen Wirkung bei Treffern geben an, wie
 | 06 | Sitze des Kettenkarussells | 93 % Tempo, starker Seitenstoß und leichte Drehung | Um 180° drehen |
 | 07 | Rollende Bierfässer | 86 % Tempo, Seitenstoß und Drehung | Kurz verlangsamen |
 | 08 | Bierbänke (4) | 97 % Tempo, leichter Seitenstoß und Drehung, Bank zerbricht | Kurz verlangsamen |
-| 09 | Verschüttetes Bier | 50 % Haftung | Um 180° drehen |
+| 09 | Verschüttetes Bier | 50 % Haftung | Kurz verlangsamen, einmal je Durchfahrt |
 | 10 | Gülletraktor mit Anhänger | 58 % Tempo, Seitenstoß und Drehung | Über den Fahrbahnrand schieben, dann Explosion und Rücksetzung |
 | 11 | Güllespur | Zeitweise 40 % Haftung auf der betroffenen Straßenseite | Kurz verlangsamen |
 | 12 | Kühe (4) | 68 % Tempo, getroffene Kuh springt auf | Kurz verlangsamen |
