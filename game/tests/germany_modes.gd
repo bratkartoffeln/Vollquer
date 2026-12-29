@@ -2,6 +2,19 @@ extends "res://tests/native.gd"
 ## Exercise both profiles, all race starts and the three fixed cameras.
 ## Shorten the countdown and call the results handler after the start.
 const TRACK := Main.Level.GERMANY
+const Course = preload("../classic/germany/course.gd")
+
+func crossings(mirror: bool) -> void:
+	var layout := Course.new()
+	var sign_x := -1 if mirror else 1
+	for d: int in [296,300,824,844,864,616,636,5970]:
+		var f := layout.frame(d)
+		var upper: bool = d in [616,636,5970]
+		for rear in [false,true]:
+			var arm := f.basis.z*(12.6 if not rear else -12.6)
+			var reflect := Vector3(sign_x,1,1)
+			var blend := game.camera._underpass(f.origin*reflect,arm*reflect)
+			check(blend==0 if upper else blend>.94,"Kamerahöhe an der Brücke "+str([d,mirror,rear]))
 
 func solo(variant: String) -> void:
 	var cfg := ConfigFile.new()
@@ -35,6 +48,8 @@ func solo(variant: String) -> void:
 		keypress(KEY_ENTER)
 		check(race.state==Race.FREE and game.index==TRACK and game.level.reflected==mirror,"Freie Fahrt "+title)
 		check(not game.weather.enabled and game.night_course(TRACK)==(hd and mirror),"Hindernisse und Tageszeit "+title)
+		check(game.horizon==(Color("172438") if hd and mirror else Color("add1df")),"Himmel "+title)
+		crossings(mirror)
 		await shot(title+"-frei")
 		keypress(KEY_ESCAPE)
 		race.obstacles = true

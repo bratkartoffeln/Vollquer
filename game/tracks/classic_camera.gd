@@ -33,6 +33,7 @@ var azimuth := 0.0
 var angle := 42.0
 var behind := 200.0
 var bridge_clearance := 0.0
+var crossing_side := 1.0
 var frame_step := 0.0
 var older := Vector3.ZERO
 var older_arm := 0.0
@@ -582,6 +583,7 @@ func _index_treads() -> void:
 func bind_course(level: Level) -> void:
 	# Leave the rear of the bus in frame on the long valley descent.
 	bridge_clearance = 80.0 if level.course_index==Level.GERMANY else 0.0
+	crossing_side = -1.0 if level.reflected else 1.0
 	cells.clear()
 	tread_cells.clear()
 	edges.clear()
@@ -771,6 +773,27 @@ func present(center: Vector3, rear: bool, lift_units := 0.0, fraction := 1.0) ->
 	# Vehicle meshes use uniform units. Keep the arm in their scale even
 	# though road elevations use a separate scale in the physics scene.
 	height = values.x*UNIT
+	# Lower the boom for the two motorway crossings. Work in the
+	# unreflected carriageway footprint and keep the vehicle at the
+	# same screen height as the arm passes below each deck.
+	if bridge_clearance>0:
+		var low := _underpass(center,direction*values.y*UNIT)
+		if low>0:
+			var pitch := atan2(height-.8,values.y*UNIT)
+			height = lerpf(height,minf(height,5.25),low)
+			values.y = lerpf(values.y,minf(values.y,222),low)
+			values.z += rad_to_deg(atan2(height-.8,values.y*UNIT)-pitch)
 	# 0x436db6 / 0x436dfc add the explosion offset to the eye only.
 	_view(center+Vector3.UP*(height+(5+lift_units)*UNIT)+direction*values.y*UNIT,
 			Vector3(-deg_to_rad(values.z),heading+turn,0))
+
+func _underpass(center: Vector3, arm_offset: Vector3) -> float:
+	var p := center+arm_offset*.5
+	var x := p.x*crossing_side
+	# On the west crossing the road above runs north to south.
+	var west := maxf(absf(x-33)-15,absf(p.z-10)-13)
+	var east := maxf(absf(x-465)-18,absf(p.z-27)-29)
+	var ramp := 1.0-smoothstep(0,39,minf(west,east))
+	if west<east:
+		return ramp*(1.0-smoothstep(1.0,4.7,center.y))
+	return ramp*(1.0-smoothstep(4.21,6.12,center.y))

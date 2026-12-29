@@ -15,7 +15,7 @@ static func _project(p: Vector3) -> Vector2:
 func bake(world: Node3D,trees: PackedVector3Array) -> ImageTexture:
 	heights.resize(N*N)
 	for part in world.find_children("*","MeshInstance3D",true,false):
-		if part.name==&"Fireflies":
+		if part.name==&"Fireflies" or part.name.begins_with("Catenary"):
 			continue
 		var arrays: Array = part.mesh.surface_get_arrays(0)
 		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]

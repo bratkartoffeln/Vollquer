@@ -1,5 +1,5 @@
 extends "village.gd"
-## A walled market town, a lakeside road and a covered salt bridge.
+## A walled market town, a lakeside road and an open timber bridge.
 ## The churchyard, market island and inn have their own building lots.
 const FRONTS := [Color("f4e7ca"),Color("e9cf9d"),Color("d4d7c0"),Color("d7aa8b"),
 	Color("fff0d4"),Color("e4bf80"),Color("cad3c3"),Color("e9c6af")]
@@ -123,13 +123,17 @@ func _dial(p: Vector3,r: float,fixed_hands := true) -> void:
 		m.beam(p+Vector3.BACK*.45,p+Vector3(.4,.14,.0)*r+Vector3.BACK*.45,.21,INK)
 
 func _gate() -> void:
-	at(890,0,0,0,false)
-	arch(12,9.8,5.6)
-	roof(18,6,13,4.6,SLATE,FRONTS[0],1.7)
-	plaque(Vector3(0,11.31,3),"STOLBERG",8.6,1.66,FIR)
-	for s: int in SIDES:
-		window(Vector3(s*6.57,11.38,2.88),1.04,1.51,FIR)
-		lantern(Vector3(s*6.4,0,3.7))
+	# The former city wall ends in two short, free-standing piers.
+	for side: int in SIDES:
+		at(885,side*7.7,0,0,false)
+		m.tile = M.STONE
+		m.box(Vector3.UP*2.35,Vector3(2.1,7.6,2.4),STONE)
+		m.box(Vector3.UP*6.23,Vector3(2.48,.46,2.76),LIME)
+		m.tile = M.ROOF
+		m.cylinder(Vector3.UP*7.05,1.59,1.28,SLATE,4,.13)
+		lantern(Vector3(side*1.38,0,1.48),3.7)
+		if side>0:
+			plaque(Vector3(0,4.52,1.86),"STOLBERG",3.8,1.04,FIR)
 	facing(950,1,16.3)
 	m.tile = M.PLASTER
 	m.box(Vector3.UP*6,Vector3(24,16,14),LIME)
@@ -174,20 +178,24 @@ func _gate() -> void:
 		m.tile = M.STONE
 		for j in 4:
 			m.box(Vector3(s*12,4.84,4.2*(j-1.5)),Vector3(1.34,11.38,.71),STONE)
-	at(1050,0,0,0,false)
-	arch(13,10,9,STONE)
+	# The dial and its animated hands share a datum on the square.
+	at(1050,-11.6,0,0,false)
+	m.tile = M.STONE
+	m.box(Vector3.UP*1.48,Vector3(10,6.6,9),STONE)
 	m.tile = M.PLASTER
-	m.box(Vector3.UP*14.64,Vector3(28,6.1,9),LIME)
-	roof(28,9,17.63,6.5,TILES,CREAM,3.42)
+	m.box(Vector3.UP*11.2,Vector3(9.8,12.86,9),LIME)
+	roof(9.8,9,17.63,6.5,TILES,CREAM,2.8)
+	m.tile = M.BARK
+	m.box(Vector3(0,1.95,4.58),Vector3(2.84,4.51,.18),BEAM)
+	for h in [4.85,10.48,17.36]:
+		m.box(Vector3.UP*h,Vector3(10.24,.39,9.37),OXBLOOD)
 	for side: int in SIDES:
-		m.tile = M.STONE
-		m.box(Vector3(side*11,5.3,0),Vector3(6,14,9),STONE)
-		for j in 3:
-			window(Vector3(side*(4.4+j*3.58),14.97,4.6),1.27,2.48,OXBLOOD,true)
-		window(Vector3(side*11,7.88,4.55),1.53,2.15,OXBLOOD)
-		lantern(Vector3(side*9.58,0,5.13))
+		window(Vector3(side*3.23,7.61,4.6),1.46,2.63,OXBLOOD,true)
+		window(Vector3(side*3.32,2.65,4.6),1.37,2.15,OXBLOOD)
+		lantern(Vector3(side*4.68,0,5.13))
+	window(Vector3(0,7.61,4.6),1.46,2.63,OXBLOOD)
 	_dial(Vector3(0,14.61,4.6),2.4,false)
-	plaque(Vector3(0,10.96,4.7),"RATHAUS",7.1,1.38,OXBLOOD)
+	plaque(Vector3(0,10.96,4.84),"RATHAUS",6.1,1.38,OXBLOOD)
 
 func _centre() -> void:
 	at(1220,-15)
@@ -202,11 +210,7 @@ func _centre() -> void:
 	at(1106,-8.5)
 	park(Vector3.ZERO,2,LAKE)
 	at(900,9)
-	var first := m.points.size()
-	truck(m,Vector3.ZERO,0,GREEN)
-	m.box(Vector3(0,2.44,0),Vector3(1.42,.32,.49),SKY)
-	m.box(Vector3(0,2.12,1.2),Vector3(.79,.12,.87),WHITE)
-	vehicle(first)
+	park(Vector3.ZERO,Vehicles.POLICE,Color("edece1"))
 	for i in 5:
 		at(1114+i*2,-7.6,.18*i)
 		m.tile = M.BOARDS
@@ -277,7 +281,7 @@ func _promenade() -> void:
 		var side := signi(bay.x)
 		var d := absi(bay.x)
 		at(d,side*(course.width(d)*.5+3.8),PI if side>0 else 0)
-		park(Vector3.ZERO,0,[OXBLOOD,STEEL,FIR][bay.y])
+		park(Vector3.ZERO,[Vehicles.SALOON,Vehicles.ESTATE,Vehicles.HATCH][bay.y],[OXBLOOD,STEEL,FIR][bay.y])
 	for d in [-1568,1556,1742,1878,1950]:
 		facing(absi(d),signi(d),4)
 		_seat()
@@ -411,102 +415,48 @@ func _rowboat() -> void:
 	m.tri(Vector3(-3.16,1.24,-.57),Vector3(-3.16,1.24,.57),Vector3(-2.62,.39,0),LAKE)
 
 func _salt_bridge() -> void:
-	# The tributary passes under the middle of the bridge. Build the
-	# trusses and the adjoining store to the road's exact cross sections.
+	# Leave the board surface to Road. Cross braces and piers sit below
+	# the deck, a low timber parapet follows the exact curve on each side.
 	for d in range(1968,2104,8):
 		at(d,0,0,0,false)
 		var end: Transform3D = m.transform.affine_inverse()*course.frame(d+8)
 		end.basis.y = Vector3.UP
-		var hall := d>=2056
-		var width := 13.4 if hall else 6.7
-		var eaves := 8.6 if hall else 6.7
-		var ridge := Vector3.UP*(14.3 if hall else 10.1)
-		var tiles := TILES if hall else SLATE
+		var half: float = course.width(d)*.5
 		m.tile = M.BARK
-		m.box(Vector3.UP*eaves,Vector3(width*2,.4,.41),BEAM)
-		m.beam(ridge,Vector3.UP*eaves,.32,BEAM)
-		m.beam(ridge,end*ridge,.29,tiles)
-		for s: int in SIDES:
-			var base := Vector3(5.54*s,0,0)
-			var top := base+Vector3.UP*eaves
-			var edge := Vector3(width*s,-.11,0)
-			var lip := Vector3((width+.6)*s,eaves-.14,0)
-			var inside := Vector3(4.29*s,-.11,0)
-			m.panel(inside,edge,end*edge,end*inside,CEDAR,M.BOARDS,Vector2(3,2))
-			m.panel(lip,end*lip,end*ridge,ridge,tiles,M.ROOF,Vector2(2,lip.distance_to(ridge)/3.2))
+		m.box(Vector3.DOWN*.64,Vector3(half*2+1.36,.62,.48),BEAM)
+		for side: int in SIDES:
+			var p := Vector3((half+.39)*side,0,0)
+			var q: Vector3 = end*Vector3((course.width(d+8)*.5+.39)*side,0,0)
 			m.tile = M.BARK
-			m.beam(lip,end*lip,.29,BEAM)
-			m.beam(lip-Vector3.UP*.26,ridge-Vector3.UP*.26,.38,BEAM)
-			m.beam(base,top,.49,BEAM)
-			m.beam(top+Vector3.DOWN*2.08,top+Vector3.LEFT*2.1*s,.32,CEDAR)
-			m.beam(base,end*base,.54,BEAM)
-			if not hall:
-				m.beam(top,end*top,.48,BEAM)
-				m.beam(base+Vector3.UP*1.37,end*top,.38,CEDAR)
-				m.beam(top,end*(base+Vector3.UP*1.37),.38,CEDAR)
-				m.beam(base+Vector3.UP*1.37,end*(base+Vector3.UP*1.37),.28,BEAM)
-				m.panel(base,end*base,end*(base+Vector3.UP*1.32),base+Vector3.UP*1.32,CEDAR,M.BOARDS,Vector2(2,.5))
-				m.beam(edge,end*edge,.65,BEAM)
-				m.box(Vector3(s*width*.5,-.48,0),Vector3(width,.58,.61),BEAM)
-				if d%16==0:
-					m.tile = M.STONE
-					m.box(base+Vector3.DOWN*6.4,Vector3(1.46,12.61,1.48),STONE)
-					m.box(base+Vector3.DOWN*.86,Vector3(1.8,.64,1.76),STONE)
-			else:
-				var upper := Vector3(width*s,eaves,0)
-				var lower := edge+Vector3.DOWN*3
-				m.panel(lower,end*lower,end*upper,upper,CEDAR,M.BOARDS,Vector2(2,4))
-				m.tile = M.BARK
-				m.beam(lower,upper,.52,BEAM)
-				if d<2096:
-					var centre := edge.lerp(end*edge,.5)
-					var p := centre+Vector3.LEFT*s*4.74
-					_crate(p,1.7)
-					_crate(p+Vector3.RIGHT*s*2.14,2.1)
-					if d%16==0:
-						_crate(p+Vector3.UP*1.72,1.54)
-					m.tile = M.WINDOW
-					m.box(centre+Vector3.UP*5.73,Vector3(.58,2.36,2.62),LAKE)
-					m.tile = M.BARK
-					m.box(centre+Vector3.UP*5.73,Vector3(.66,.16,2.73),BEAM)
-					m.box(centre+Vector3.UP*5.73,Vector3(.66,2.39,.16),BEAM)
+			m.box(p+Vector3.UP*.56,Vector3(.31,2.12,.34),BEAM)
+			m.beam(p-Vector3.UP*.33,q-Vector3.UP*.33,.56,BEAM)
+			m.beam(p-Vector3.UP*2.54,q-Vector3.UP*.33,.35,CEDAR)
+			for h in [.84,1.49]:
+				m.beam(p+Vector3.UP*h,q+Vector3.UP*h,.17,OAK)
 			if d%16==0:
-				_hanging_lamp(top+Vector3.LEFT*.94*s)
-	# End walls sit on their respective stations, including the ramp.
-	for d: int in [1968,2056,2104]:
-		at(d,0,0,0,false)
-		var bridge := d==1968
-		var half := 6.7 if bridge else 13.4
-		var y := 6.7 if bridge else 8.6
-		var peak := Vector3.UP*(10.1 if bridge else 14.3)
-		m.tile = M.BOARDS
-		m.tri(Vector3(-half,y,0),Vector3(half,y,0),peak,CEDAR)
-		for s: int in SIDES:
-			m.tile = M.BARK
-			m.beam(Vector3(half*s,y,0),peak,.46,BEAM)
-			m.beam(Vector3(half*s*.53,y,.12),peak.lerp(Vector3(half*s,y,.21),.53),.31,BEAM)
-			if not bridge:
 				m.tile = M.STONE
-				m.box(Vector3(9.47*s,3.83,0),Vector3(7.86,9.54,.48),STONE)
-				window(Vector3(9.52*s,4.87,.29),1.81,2.42,FIR)
-				m.box(Vector3(5.54*s,4.1,0),Vector3(.54,9.11,.58),BEAM)
-		if bridge:
-			plaque(Vector3(0,7.41,.4),"SALZBRÜCKE",6.4,1.18,FIR)
-		elif d==2056:
-			plaque(Vector3(0,6.43,.42),"SALZSTADEL",7.72,1.22,OXBLOOD)
-			m.tile = M.BOARDS
-			m.box(Vector3(0,11.02,.08),Vector3(3.21,3.53,.21),BEAM)
-			m.box(Vector3(0,11.02,.23),Vector3(2.84,3.12,.18),FIR)
-			m.box(Vector3(0,12.94,1.1),Vector3(.38,.34,3.66),BEAM)
-			m.cylinder(Vector3(0,12.54,2.59),.46,.21,IRON,9,-1,AXLE)
-			m.bar(Vector3(0,12.54,2.18),Vector3(0,10.31,2.18),.055,BEAM)
-
-func _hanging_lamp(p: Vector3) -> void:
-	m.tile = M.PAINT
-	m.bar(p,p+Vector3.DOWN*.58,.07,IRON,5)
-	m.cylinder(p+Vector3.DOWN*.72,.52,.33,IRON,6,.14)
-	m.cylinder(p+Vector3.DOWN*1.19,.25,.68,M.glow(CREAM),6,.37)
-	m.cylinder(p+Vector3.DOWN*1.59,.28,.14,IRON,6)
+				m.box(p+Vector3.DOWN*6.87,Vector3(1.46,12.61,1.48),STONE)
+				m.box(p+Vector3.DOWN*.92,Vector3(1.83,.56,1.84),STONE)
+			if d%32==0 and side==-1:
+				lantern(p+Vector3.LEFT*.5,3.8)
+	# A single waterside warehouse with its own loading quay.
+	facing(2078,1,10.35)
+	m.tile = M.STONE
+	m.box(Vector3.DOWN*2.38,Vector3(24,5.2,15),STONE)
+	m.tile = M.BOARDS
+	m.box(Vector3.UP*4.34,Vector3(22,8.26,10),CEDAR)
+	roof(22,10,8.45,5.32,TILES,CEDAR,1.4)
+	for x in [-9.6,-6.4,6.4,9.6]:
+		window(Vector3(x,5.4,5.07),1.27,1.91,FIR)
+	for x in [-4.3,0,4.3]:
+		m.tile = M.BARK
+		m.box(Vector3(x,3.98,5.11),Vector3(.33,7.7,.32),BEAM)
+	for x in [-2.15,2.15]:
+		m.box(Vector3(x,2.52,5.08),Vector3(3.84,4.68,.22),FIR)
+		m.beam(Vector3(x-1.8,.47,5.25),Vector3(x+1.8,4.65,5.25),.19,WOOD)
+	plaque(Vector3(0,6.57,5.4),"SALZSTADEL",7.72,1.22,OXBLOOD)
+	for x in [-8.6,-6.55,7.2]:
+		_crate(Vector3(x,.24,6.28),1.66)
 
 func _crate(p: Vector3,height: float) -> void:
 	m.tile = M.BOARDS
@@ -524,96 +474,41 @@ func _detours() -> void:
 		m.box(Vector3.UP*1.1,Vector3(.18,3.2,.18),OAK)
 		for s: int in SIDES:
 			m.beam(Vector3(0,1.5+s*.46,.15),Vector3(side*.79,1.5,.15),.2,GOLD)
-		# End the walls before they intrude into the main road. The
-		# castle and the cattle shed need longer open approaches.
 		if branch==5:
-			at(33,0,0,branch,false)
-			plaque(Vector3(0,8.14,.44),title,10.4,1.8,FIR)
 			continue
+		# Open alleys, yards and garden walls. End each bay on the next
+		# road normal so there are no overlapping walls at bends.
 		var edge: int = [20,19,29,21][branch-1]
 		var length: int = [25,45,30,50][branch-1]
-		at(edge-2.5,0,0,branch,false)
-		var hue: Color = [FRONTS[0],CEDAR,TILES,STONE][branch-1]
-		var paint: Color = [OXBLOOD,LAKE,FIR,BEAM][branch-1]
-		plaque(Vector3(0,6.58,.44),title,9.3,1.9,paint)
 		for j in range(edge,edge+length,5):
 			at(j,0,0,branch,false)
-			_corridor(j,branch,hue,j==edge,j==edge+length-5)
-			m.tile = M.PAINT
+			var local := m.transform.affine_inverse()
+			var end: Transform3D = local*course.frame(j+5,branch)
+			end.basis.y = Vector3.UP
 			for s: int in SIDES:
-				m.box(Vector3(s*4.28,1.87,0),Vector3(.38,8.28,.44),BEAM)
-				if branch==1:
-					m.cylinder(Vector3(s*3.64,.86,0),.73,1.81,CREAM,7,.5)
-					m.cylinder(Vector3(s*3.64,1.76,0),.43,.28,OAK,7)
-					m.box(Vector3(s*3.75,2.34,1.31),Vector3(1.13,.14,2.09),OAK)
-					for i in 3:
-						m.cylinder(Vector3(s*3.69,2.61,i*.58+.66),.22,.93,GOLD,7,-1,AXLE)
-				if branch==2:
-					_hanging_lamp(Vector3(s*3.47,6.18,0))
-					if j%2==0:
-						_crate(Vector3(s*4.02,0,0),1.65)
-					else:
-						barrel(m,Vector3(s*3.76,.74,0),1.22,CEDAR)
+				var p := Vector3(s*4.44,0,0)
+				var q := end*p
 				if branch==3:
-					m.cylinder(Vector3(s*3.78,.86,-1),.42,1.66,CHROME_BLUE,8,.33)
-					m.cylinder(Vector3(s*3.78,1.73,-1),.37,.19,CREAM)
-				if branch==4:
-					barrel(m,Vector3(s*3.64,.72,0),1.24)
-					m.cylinder(Vector3(s*3.96,3,.66),.16,1.2,WOOD,6)
-					m.cylinder(Vector3(s*3.96,3.77,.66),.41,.86,M.glow(ORANGE),6,0)
-		# The gate stands clear of the masonry where the roads converge.
-		# A final full-width bay would project into the main carriageway.
-		if branch==4:
-			at(course.lengths[branch]*.69,0,0,branch,false)
-			m.tile = M.STONE
-			for s: int in SIDES:
-				m.box(Vector3(s*3.37,1.54,0),Vector3(.88,5.36,.98),STONE)
+					m.tile = M.BARK
+					m.box(p+Vector3.UP*.62,Vector3(.18,1.85,.18),BEAM)
+					for h in [.5,1.2]:
+						m.beam(p+Vector3.UP*h,q+Vector3.UP*h,.14,OAK)
+					continue
+				var height := 2.25 if branch==4 else 1.16
+				var wall := Vector3.UP*height
+				m.tile = M.STONE
+				m.quad(p+Vector3.DOWN*2,p+wall,q+wall,q+Vector3.DOWN*2,STONE)
+				m.beam(p+wall,q+wall,.35,CREAM)
+				if branch==2 and j%2==0:
+					_crate(p-Vector3.RIGHT*s*.66,1.51)
+				if (j-edge)%20==0 and s<0:
+					lantern(p+Vector3.LEFT*.22,3.45)
+		if branch in [1,3,4]:
+			var ratio := .39 if branch==1 else .69
+			var distance: float = course.lengths[branch]*ratio
+			at(distance,0,0,branch,false)
+			var width: float = course.width(distance,branch)
 			m.tile = M.BARK
-			m.box(Vector3.UP*4.29,Vector3(7.84,.49,1.04),BEAM)
-
-# Neighbouring bays meet at a common cross section. A single rectangular
-# roof would cut through the sign at the curved entrance to the bakery.
-func _corridor(d: float,branch: int,hue: Color,first: bool,last: bool) -> void:
-	var local := m.transform.affine_inverse()
-	var a: Transform3D = local*course.frame(d-2.5,branch)
-	var b: Transform3D = local*course.frame(d+2.5,branch)
-	a.basis.y = Vector3.UP
-	b.basis.y = Vector3.UP
-	var ridge := Vector3.UP*10.1
-	for s: int in SIDES:
-		m.tile = M.STONE if branch==4 else M.BOARDS
-		var p := Vector3(4.4*s,6.2,0)
-		var q := Vector3(5.2*s,6.2,0)
-		var down := Vector3.DOWN*9
-		m.quad(a*p,b*p,b*(p+down),a*(p+down),hue)
-		m.quad(a*q,b*q,b*(q+down),a*(q+down),hue)
-		m.quad(a*p,b*p,b*q,a*q,hue)
-		var lip := q+Vector3(.55*s,-.02,0)
-		if branch!=4:
-			if branch==2:
-				m.tile = M.BARK
-				m.beam(a*q,a*(q+down),.37,BEAM)
-				m.beam(a*q,b*q,.37,BEAM)
-				m.beam(a*(q+Vector3.DOWN*4.12),b*(q+Vector3.DOWN*4.12),.34,BEAM)
-				m.beam(a*(q+Vector3.DOWN*4.12),b*q,.31,BEAM)
-			m.tile = M.ROOF
-			m.quad(a*lip,b*lip,b*ridge,a*ridge,TILES)
-			m.beam(a*lip,b*lip,.24,BEAM)
-		else:
-			m.box(q+Vector3(-.44*s,.48,0),Vector3(.71,1.07,1.3),STONE)
-		for end: Transform3D in [a,b]:
-			if (end==a and first) or (end==b and last):
-				m.tile = M.STONE if branch==4 else M.BOARDS
-				m.quad(end*p,end*q,end*(q+down),end*(p+down),hue)
-				if branch!=4:
-					m.tri(end*lip,end*(Vector3.UP*6.2),end*ridge,hue)
-					m.beam(end*lip,end*ridge,.27,BEAM)
-	if branch!=4:
-		m.beam(a*ridge,b*ridge,.26,TILES.darkened(.2))
-	else:
-		m.tile = M.STONE
-		var e := Vector3(4.42,6.2,0)
-		var f := Vector3(-4.42,6.2,0)
-		m.quad(a*e,b*e,b*f,a*f,hue)
-
-const CHROME_BLUE := Color("9bbfcc")
+			for s: int in SIDES:
+				var height := 1.7 if branch==3 else 4.12
+				m.box(Vector3(s*(width*.5+.2),height*.5-.18,0),Vector3(.4,height+.52,.51),BEAM)

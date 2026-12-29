@@ -8,6 +8,7 @@ const Level = preload("../classic/level_scene.gd")
 var layout := Course.new()
 var samples := {}
 var issues := {}
+var covered := {}
 
 func _initialize() -> void:
 	var scene := load(Level.path(Level.GERMANY)).instantiate() as Level
@@ -64,6 +65,11 @@ func _initialize() -> void:
 	for mesh in terrain.get_node("Environment").get_children():
 		if mesh is MeshInstance3D:
 			_check_ground(mesh,true)
+	# Overhead signs and portcullis beams are short. No tunnel roofs
+	# should extend down a street or run the length of a shortcut.
+	for slot: int in covered:
+		if covered.has(slot+2) and covered.has(slot+4) and covered.has(slot+6):
+			issues["Überdachung %s@%d" % [covered[slot],slot]] = 1
 	print("Freiraum | ",count," Straßenproben, ",plants," Pflanzen, davon ",trees,
 			" Bäume, ",index.parked.size()," geparkte Fahrzeuge | Überschneidungen ",issues)
 	scene.free()
@@ -86,7 +92,7 @@ func _check_parking(index: Clearance) -> void:
 		box.size.y -= .22
 		_check_box(index,pose,box,vehicle[3],first,last)
 
-# Sweep the height of the chimney and the width of the log wagons
+# Sweep the full ICE envelope including corner swing
 # along the visible line. Allow for overhang in the tight valley bends.
 func _check_railway(index: Clearance) -> void:
 	var line := Rail.route(layout)
@@ -155,6 +161,12 @@ func _check_ground(mesh: MeshInstance3D, architecture:=false) -> void:
 					if u<0 or v<0 or u+v>1:
 						continue
 					var above := a.y+u*(b.y-a.y)+v*(c.y-a.y)-point.y
+					if architecture and above>1.6 and above<12 and not mesh.name.begins_with("Roadside_"):
+						var branch := int(point.w)/10000
+						var d := int(point.w)%10000
+						var center := layout.frame(d,branch).origin
+						if absf(point.x-center.x)+absf(point.z-center.z)<.1:
+							covered[int(point.w)] = mesh.name
 					if (architecture and above>.065 and above<1.6) or (not architecture and above>-.012):
 						var label := "%s@%d" % [mesh.name,int(point.w)]
 						issues[label] = maxf(issues.get(label,-INF),above)

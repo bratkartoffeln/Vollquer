@@ -1,7 +1,7 @@
 extends "res://tests/course.gd"
 ## One unopposed lap per model, class and direction, using the normal
 ## 72 Hz rival physics. Optionally select -- --class=2 or add --shortcuts
-## to request the three shortcuts offered to computer drivers.
+## to request the four shortcuts offered to computer drivers.
 const Drive = preload("../tracks/drive.gd")
 const Field = preload("../tracks/field.gd")
 var drive: Drive
@@ -23,7 +23,7 @@ func run() -> void:
 	drive.set_physics_process(false)
 	for mirror in [false,true]:
 		if not drive.choose(Drive.Level.GERMANY,mirror,3):
-			check(false,"Bratwurst Blitz laden")
+			check(false,"Autobahnland laden")
 			break
 		await physics_frame
 		drive.car.hide()
@@ -41,7 +41,7 @@ func run() -> void:
 			for model in drive.fleet.names.size():
 				_lap(model,skill)
 	drive.free()
-	print("Bratwurst Blitz | Geschwindigkeiten | Abkürzungen ",short," | Fehler ",failures)
+	print("Autobahnland | Geschwindigkeiten | Abkürzungen ",short," | Fehler ",failures)
 	quit(1 if failures else 0)
 
 func _line(field: Field, label: String) -> void:

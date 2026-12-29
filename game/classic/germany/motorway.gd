@@ -9,7 +9,7 @@ func build() -> void:
 		_gantry(d)
 	for d in range(0,548,4):
 		var w: float = course.width(d)*.5
-		if d in [76,228,372,500]:
+		if d in [76,228,328,500]:
 			at(d,w+1.25,0,0,false)
 			m.box(Vector3.UP*1.1,Vector3(.66,2.4,.62),ORANGE)
 			plaque(Vector3(0,2.32,.37),"SOS",1.24,.68,ORANGE,INK)
@@ -18,8 +18,6 @@ func build() -> void:
 			_sound_barrier(d,-w-Highway.MEDIAN-Highway.HALF-1.6)
 			if d<116:
 				_sound_barrier(d,w+2.6)
-			elif d>=412:
-				_sound_barrier(d,w+5.8)
 		if d%48==0 and d>65 and d<492 and d!=288:
 			at(d,-w-.73,0,0,false)
 			m.cylinder(Vector3.UP*4,.14,9,SLATE,6,.1)
@@ -95,7 +93,7 @@ func _gantry(d: int) -> void:
 	var left := Vector3(-4.65,8.37,.38)
 	_panel(left,"HALLE",10.47,3.09)
 	var right := Vector3(5.41,8.37,.38)
-	_panel(right,"SÜDHARZ",8.6,3.09)
+	_panel(right,"RASTSTÄTTE",8.6,3.09)
 	for lane in 3:
 		_arrow(Vector3(Highway.lane(lane),5.97,.41),.65 if lane==2 and d==346 else 0.0)
 	# German motorway number shield with the two characteristic tips.
@@ -157,35 +155,109 @@ func _cornfield(start: int) -> void:
 	m.tile = M.PAINT
 
 func _rest() -> void:
-	at(163,34,0)
-	m.tile = M.ASPHALT
-	m.box(Vector3.DOWN*.86,Vector3(37,1.71,74),Color("787575"))
-	m.tile = M.STEEL
-	for s: int in SIDES:
-		for j in 3:
-			var p := Vector3(s*5.7,0,j*6)
-			m.box(p+Vector3.UP*3,Vector3(.49,6.7,.49),RED)
-			m.box(p+Vector3.UP*1.21,Vector3(1.61,2.5,1.43),WHITE)
-			m.box(p+Vector3.UP*1.69,Vector3(1.68,.56,1.46),INK)
-	m.box(Vector3(0,6.3,6),Vector3(16,.94,16),RED)
-	m.box(Vector3(0,6.66,6),Vector3(16.2,.44,16.2),GOLD)
-	plaque(Vector3(0,6.3,14.4),"RASTHOF HARZ",15.6,1.88,RED)
-	m.box(Vector3(0,2,-14),Vector3(23,5,8),CREAM)
-	m.box(Vector3(0,4.8,-14),Vector3(23.3,.76,8.5),RED)
-	for i in 5:
-		window(Vector3(i*4.41-8.8,2.5,-9.96),1.99,2.01,BLUE)
-	var colors := [WHITE,NAVY,SLATE,Color("a24537"),STEEL,WHITE]
-	for i in 7:
-		var x := 5*i-15
-		park(Vector3(x,.03,24),0,colors[i%6])
-		for side: int in SIDES:
-			m.box(Vector3(x+side*2.42,.02,24),Vector3(.11,.02,7),WHITE)
+	# Two paved strips meet the through road at its kerbs. Keep the
+	# filling station roof and posts clear of the player's sight line.
+	var base := Basis.from_scale(Vector3(1,Y,1))
+	m.transform = Transform3D(base,Vector3.ZERO)
+	m.tile = M.PAINT
+	var paints := [Color("c7cccf"),NAVY,Color("683636"),SLATE,Color("547565"),WHITE]
+	for i in 12:
+		var x := 254.0+3.45*i
+		m.box(Vector3(x,.025,62),Vector3(.11,.032,5.9),WHITE)
+		if i not in [1,4,5,9,11]:
+			var style: int = [Vehicles.ESTATE,Vehicles.SALOON,Vehicles.HATCH][i%3]
+			park(Vector3(x+1.73,.02,62),style,paints[i%6])
+	for i in 6:
+		var x := 307.0+5.67*i
+		m.box(Vector3(x,.025,107),Vector3(.16,.032,13.4),WHITE)
+		if i in [0,2,3]:
+			park(Vector3(x+2.83,.02,107),Vehicles.TRUCK,paints[i])
+	for x: int in [250,297,335]:
+		var p := Vector3(x,0,66.4)
+		m.cylinder(p+Vector3.UP*3.6,.105,7.2,STEEL,8,.068)
+		m.box(p+Vector3.UP*7.14,Vector3(1.81,.16,.51),IRON)
+		m.box(p+Vector3.UP*7.03,Vector3(1.76,.08,.42),M.glow(BULB))
+	# Fuel islands with a flat zinc canopy, two pairs of pumps and
+	# recessed price displays. The service road runs behind this block.
+	var teal := Color("236062")
+	var concrete := Color("b9b8ad")
+	# Raised planted islands frame the forecourt without the abrupt
+	# rectangular transition between asphalt, shoulder and grass.
+	for bay: Vector3 in [Vector3(247,102,25),Vector3(252,62,7),Vector3(297,60,8),Vector3(336,61,9)]:
+		m.tile = M.STONE
+		m.box(Vector3(bay.x,.1,bay.y),Vector3(2.6,.2,bay.z),concrete)
+		m.tile = M.PASTURE
+		m.box(Vector3(bay.x,.23,bay.y),Vector3(2.3,.11,bay.z-.3),Color("748345"))
+		m.tile = M.FOLIAGE
+		for i in floori(bay.z/2.5):
+			var p := Vector3(bay.x,.28,bay.y-bay.z*.5+1.4+2.5*i)
+			m.cylinder(p,1.08,.72+.41*sin(37*i+bay.x),Color("466738"),7,.62)
+	m.tile = M.PAINT
+	for i in 9:
+		var x := 301.0+4.0*i
+		m.box(Vector3(x,.025,62),Vector3(.11,.032,5.9),WHITE)
+		if i in [1,4,5,7]:
+			park(Vector3(x+2,.02,62),Vehicles.VAN if i==4 else Vehicles.ESTATE,paints[i%6])
+	# The edge strips turn with the service lane instead of cutting
+	# across the trucks' wheels when they leave the through road.
+	for side: int in SIDES:
+		var r := 22.0+4.4*side
+		var corner := Vector3(245,.035,95.6)
+		for j in range(3,14):
+			var a := corner+Vector3(sin(j*PI/28),0,-cos(j*PI/28))*r
+			var b := corner+Vector3(sin((j+1)*PI/28),0,-cos((j+1)*PI/28))*r
+			if minf(a.z,b.z)>=76.7:
+				m.beam(a,b,.12,WHITE)
+		m.box(corner+Vector3(r,0,31),Vector3(.16,.045,62),WHITE)
+	at(134,8.5,0,Highway.Course.SERVICES,false)
+	m.box(Vector3.UP*.15,Vector3(3.21,.56,.81),IRON)
+	m.box(Vector3.UP*3.73,Vector3(2.95,6.6,.42),teal)
 	for i in 3:
-		park(Vector3(-15,0,-12+i*13),1,colors[i+1])
-	at(138,15,-.25)
-	m.box(Vector3.UP*4,Vector3(.74,10,.72),STEEL)
-	plaque(Vector3(0,10.1,.56),"TANKEN",7,2.8,RED)
-	plaque(Vector3(0,7.42,.56),"DIESEL",6,2.26,INK,GOLD)
+		var p := Vector3(0,6.17-1.42*i,.24)
+		m.label(p,["SUPER","DIESEL","SHOP"][i],2.42,.77,WHITE)
+		m.box(p+Vector3.DOWN*.64,Vector3(2.62,.06,.02),GOLD)
+	m.transform = Transform3D(base,Vector3.ZERO)
+	for z: int in [82,91]:
+		m.box(Vector3(292,.11,z),Vector3(15,.22,1.51),concrete)
+		for s: int in SIDES:
+			var p := Vector3(292+s*4,0,z)
+			m.box(p+Vector3.UP*2.85,Vector3(.37,5.7,.37),STEEL)
+			p.x += s*1.72
+			m.box(p+Vector3.UP*1.27,Vector3(1.3,2.1,1.06),WHITE)
+			m.box(p+Vector3.UP*1.75,Vector3(1.34,.73,1.1),teal)
+			m.box(p+Vector3(0,1.85,-.56),Vector3(.88,.29,.05),INK)
+			m.bar(p+Vector3(.73,1.6,0),p+Vector3(.82,.43,0),.075,INK)
+	m.box(Vector3(292,5.73,86.5),Vector3(19,.58,16),teal)
+	m.box(Vector3(292,6.12,86.5),Vector3(19.2,.22,16.2),concrete)
+	m.box(Vector3(292,5.41,86.5),Vector3(19,.09,16),M.glow(CREAM))
+	m.transform = Transform3D(Basis(Vector3.UP,PI)*base,Vector3(320,0,87))
+	m.tile = M.PLASTER
+	m.box(Vector3.UP*2.19,Vector3(29,4.38,12),Color("dad5c6"))
+	m.tile = M.STONE
+	m.box(Vector3.UP*.44,Vector3(29.16,.89,12.16),Color("90775f"))
+	m.tile = M.WINDOW
+	for j in 9:
+		var p := Vector3(3*j-12,2.48,6.06)
+		m.box(p,Vector3(2.84,2.9,.12),Color("445961"))
+		if j==4:
+			m.box(Vector3(0,1.49,6.16),Vector3(2.6,2.98,.12),Color("354749"))
+			m.box(Vector3(0,1.49,6.25),Vector3(.11,2.98,.08),STEEL)
+	m.tile = M.PAINT
+	m.box(Vector3.UP*4.44,Vector3(30,.48,13),IRON)
+	m.box(Vector3(0,4.08,7.6),Vector3(29,.22,2.2),concrete)
+	plaque(Vector3(0,4.41,8.85),"RASTSTÄTTE HARZ",16,1.47,teal)
+	for j in 7:
+		var p := Vector3(-12+j*4,0,8.34)
+		m.cylinder(p+Vector3.UP*1.99,.105,3.98,IRON,6)
+	# Keep the racing direction clear where trucks turn into the yard.
+	at(98,-7.8,0,Highway.Course.SERVICES,false)
+	m.cylinder(Vector3.UP*1.52,.11,3.08,IRON,7)
+	_panel(Vector3.UP*3.66,"STOLBERG",6.04,1.43)
+	_arrow(Vector3.UP*2.19,PI)
+	at(101,6.17,0,Highway.Course.SERVICES,false)
+	m.cylinder(Vector3.UP*1.67,.11,3.37,IRON,7)
+	_panel(Vector3.UP*3.77,"P",2.4,2.4)
+	_arrow(Vector3.UP*1.51,PI/2)
 
 func _site() -> void:
 	_approach()
@@ -196,11 +268,6 @@ func _site() -> void:
 	at(583,10)
 	m.tile = M.GRAVEL
 	m.cylinder(Vector3.ZERO,3.8,.26,Color("352219"),14)
-	for i in 3:
-		var p := Vector3(-2+i*2,0,3.94)
-		person(m,p,ORANGE)
-		m.cylinder(p+Vector3.UP*1.5,.38,.31,GOLD,8,.28)
-		m.cylinder(p+Vector3(.53,.95,.53),.19,.38,WHITE,8)
 	for i in 6:
 		at(535+i*8,20.0)
 		m.tile = M.ROCK
@@ -215,20 +282,9 @@ func _site() -> void:
 			m.cylinder(Vector3(s*3,.83,1.42),1,1.42,WOOD,12,-1,FACE)
 			m.cylinder(Vector3(s*3,.83,1.42),1.12,.41,INK,12,-1,FACE)
 	at(738,11)
-	var mixer := m.points.size()
-	truck(m,Vector3.ZERO,0,GOLD)
-	m.cylinder(Vector3(0,1.7,-3.9),1.8,4.87,STEEL,12,1,FACE)
-	for j in 5:
-		m.cylinder(Vector3(0,1.71,-5.7+j*.85),1.76-j*.13,.26,ORANGE,14,-1,FACE)
-	vehicle(mixer)
-	at(698,-12)
-	var roller := m.points.size()
-	m.box(Vector3.UP*1.48,Vector3(3.48,1.25,5.8),GOLD)
-	glass(m,Vector3(0,3.16,0),Vector3(2.81,2.51,3))
-	for s: int in SIDES:
-		m.cylinder(Vector3(0,1.19,s*2.75),1.39,3.32,SLATE,12,-1,AXLE)
-	vehicle(roller)
-	for i in 8:
+	park(Vector3.ZERO,Vehicles.MIXER,GOLD)
+	_roller()
+	for i in 7:
 		at(690+i*13,-7.33,0,0,false)
 		m.box(Vector3.UP*1.26,Vector3(.21,3.17,.23),IRON)
 		m.box(Vector3.UP*2.81,Vector3(2.84,1.4,.15),WHITE)
@@ -240,6 +296,36 @@ func _site() -> void:
 	m.cylinder(Vector3.UP*4.76,1.6,.34,RED,16,-1,FACE)
 	m.cylinder(Vector3.UP*4.76,1.26,.4,WHITE,16,-1,FACE)
 	m.label(Vector3(0,4.76,.21),"30",1.58,1.24,INK)
+
+# Tandem asphalt roller. The drums and hydraulic brackets sit on
+# either side of the articulated chassis, clear of the glass cab.
+func _roller() -> void:
+	at(698,-12)
+	_parking_bay(Vehicles.ROLLER)
+	var first := m.points.size()
+	var yellow := Color("ce932d")
+	m.box(Vector3.UP*1.19,Vector3(2.18,.63,2.05),IRON)
+	for s: int in SIDES:
+		var axle := Vector3(0,.92,2.03*s)
+		m.tile = M.STEEL
+		m.cylinder(axle,.92,2.32,Color("696866"),16,-1,AXLE)
+		m.tile = M.PAINT
+		m.box(axle+Vector3.UP*1.08,Vector3(2.61,.22,1.98),yellow)
+		m.box(axle+Vector3(0,1.32,-s*.2),Vector3(2.27,.31,1.49),yellow)
+		for side: int in SIDES:
+			var hub := axle+Vector3.RIGHT*side*1.19
+			m.cylinder(hub,.55,.09,IRON,12,-1,AXLE)
+			m.beam(hub,hub+Vector3(0,.97,-s*.61),.38,yellow)
+			m.cylinder(hub+Vector3.RIGHT*side*.17,.25,.19,SLATE,10,-1,AXLE)
+			m.box(axle+Vector3(side*.9,1.05,s*1.02),Vector3(.34,.18,.09),WHITE if s>0 else RED)
+		for j in 4:
+			m.box(Vector3(s*1.17,.43+.21*j,0),Vector3(.36,.065,.73),STEEL)
+			m.box(Vector3(s*1.14,2.28,-2.36+j*.29),Vector3(.04,.13,.16),IRON)
+		m.bar(Vector3(.83*s,3.42,.66),Vector3(1.34*s,3.51,.85),.044,IRON)
+		m.box(Vector3(s*1.37,3.33,.85),Vector3(.24,.43,.13),SLATE)
+	glass(m,Vector3(0,2.62,0),Vector3(1.81,2.16,1.83))
+	m.cylinder(Vector3(.71,3.92,-.62),.135,.24,ORANGE,8,.112)
+	vehicle(first)
 
 # Sign 330.1 shows the two carriageways passing underneath a bridge.
 func _approach() -> void:
@@ -256,7 +342,7 @@ func _approach() -> void:
 				p+Vector3(1.25*s,-1.61,0),p+Vector3(.24*s,-1.61,0),WHITE)
 		m.box(center+Vector3(1.41*s,-.46,.23),Vector3(.26,1.14,.11),WHITE)
 	m.box(center+Vector3(0,.18,.23),Vector3(3.43,.44,.11),WHITE)
-	# German roadworks warning with a hand-built digger pictogram.
+	# General advance warning before the works.
 	at(422,course.width(422)*.5+2.55,-.39,0,false)
 	m.box(Vector3.UP*1.93,Vector3(.23,5.4,.22),IRON)
 	center = Vector3(0,4,.2)
@@ -265,13 +351,8 @@ func _approach() -> void:
 		var p := center+Vector3.BACK*.05*i
 		m.tri(p+Vector3.UP*r*1.18,p+Vector3(-r,-.56*r,0),p+Vector3(r,-.56*r,0),RED if not i else WHITE)
 	center.z += .14
-	m.cylinder(center+Vector3(-.25,.78,0),.21,.08,INK,9,-1,FACE)
-	m.beam(center+Vector3(-.25,.54,0),center+Vector3(-.72,.05,0),.26,INK)
-	m.beam(center+Vector3(-.72,.05,0),center+Vector3(-1.04,-.76,0),.19,INK)
-	m.beam(center+Vector3(-.72,.05,0),center+Vector3(.05,-.76,0),.19,INK)
-	m.beam(center+Vector3(-.37,.37,0),center+Vector3(.27,.05,0),.15,INK)
-	m.beam(center+Vector3(-.27,.33,0),center+Vector3(1.12,-.66,0),.085,INK)
-	m.tri(center+Vector3(.51,-.78,0),center+Vector3(1.35,-.78,0),center+Vector3(.92,-.31,0),INK)
+	m.box(center+Vector3.UP*.43,Vector3(.31,1.52,.09),INK)
+	m.cylinder(center-Vector3.UP*.73,.19,.09,INK,9,-1,FACE)
 
 # Freestanding blue and white works information board.
 func _works_sign() -> void:

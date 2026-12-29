@@ -18,6 +18,7 @@ var m := M.new()
 var land
 var rng := RandomNumberGenerator.new()
 var parked := []
+var verge_width := 0.0
 
 func _init(parent: Node3D,landscape) -> void:
 	super(parent,landscape.course)
@@ -41,11 +42,73 @@ func vehicle(first: int) -> void:
 	parked.append([first,m.points.size(),m.transform])
 
 func park(p: Vector3, style: int, color: Color) -> void:
+	var pose := m.transform
+	if verge_width>0 and p==Vector3.ZERO:
+		_parking_bay(style)
 	var first := m.points.size()
-	truck(m,p,style,color)
+	Vehicles.park(m,p,style,color)
 	vehicle(first)
+	m.transform = pose
+
+# Roadside pull-offs follow the grade, with a grass or gravel bank joining
+# the adjacent slope. The forecourt and factory lots have their own slabs.
+func _parking_bay(style: int) -> void:
+	var half := Vector3(1.46,0,2.77)
+	var center := Vector3.ZERO
+	match style:
+		Vehicles.TRUCK: half = Vector3(1.87,0,5.63)
+		Vehicles.MOTORHOME: half = Vector3(1.62,0,3.54)
+		Vehicles.ROLLER: half = Vector3(2.07,0,4.4)
+		Vehicles.MIXER:
+			half = Vector3(1.86,0,4.7)
+			center.z = -2
+	var origin := m.transform
+	var a := origin*center
+	var dx := origin.basis.x*half.x
+	var dz := origin.basis.z*half.z
+	var roll := clampf((land.ground(a+dx)-land.ground(a-dx))/(2*Y*half.x),-.055,.055)
+	var pitch := clampf((land.ground(a-dz)-land.ground(a+dz))/(2*Y*half.z),-.115,.115)
+	m.transform = origin.rotated_local(Vector3.RIGHT,atan(pitch)).rotated_local(Vector3.BACK,atan(roll))
+	var height := -INF
+	var low := INF
+	for x in [-1,0,1]:
+		for z in range(-4,5):
+			var q := m.transform*(center+Vector3(x*half.x,0,z*half.z*.25))
+			var gap: float = (land.ground(q)-q.y)/Y
+			height = maxf(height,gap)
+			low = minf(low,gap)
+	if height-low<.09:
+		return
+	m.transform.origin.y += Y*(height+.04)
+	var grass := Color("637b46") if a.y>90*Y else Color("7b974e")
+	var soil := Color("a6977e") if style==Vehicles.TRUCK else grass
+	var pavement := Color("978d7b")
+	var shoulder := clampf(verge_width-half.x-1,.27,1.87)
+	var outer := half+Vector3(shoulder,0,2.25)
+	var inverse := m.transform.affine_inverse()
+	var corner := Vector3(half.x,0,-half.z)
+	m.panel(center-half,center+corner,center+half,center-corner,pavement,M.GRAVEL,Vector2(half.x,half.z)*.42)
+	var previous := Vector3.ZERO
+	var verge := Vector3.ZERO
+	for i in 17:
+		var angle := TAU*(i%16)/16
+		var radial := Vector3(cos(angle),0,sin(angle))
+		radial /= maxf(absf(radial.x),absf(radial.z))
+		var p := center+radial*half
+		var q := center+radial*outer
+		var point := m.transform*q
+		point.y = land.ground(point)-.12*Y
+		q = inverse*point
+		if i:
+			m.panel(previous,p,q,verge,pavement,M.GRAVEL,Vector2(.37,.54))
+			m.ink[-2] = soil
+			m.ink[-1] = soil
+		previous = p
+		verge = q
+	m.tile = M.PAINT
 
 func at(d: float,x := 0.0,angle := 0.0,branch := 0,grounded := true) -> void:
+	verge_width = absf(x)-course.width(d,branch)*.5 if grounded else 0
 	var pose: Transform3D = course.frame(d,branch)
 	pose = pose.translated_local(Vector3.RIGHT*x)
 	if grounded:
@@ -180,7 +243,6 @@ func stall(hue: Color,text: String) -> void:
 	for i in 9:
 		var x := (i-4)*.51
 		m.cylinder(Vector3(x,1.41,.84),.21,.42,GOLD if i%3 else RED,7,.17)
-	person(m,Vector3(.23,.36,-.94),SKY)
 
 func bench(p: Vector3) -> void:
 	m.tile = M.BOARDS

@@ -132,5 +132,5 @@ func run() -> void:
 	_test(false)
 	_test(true)
 	drive.free()
-	print("Bratwurst Blitz | Reaktionen Spieler und KI | ",samples," Proben | Fehler ",failures)
+	print("Autobahnland | Reaktionen Spieler und KI | ",samples," Proben | Fehler ",failures)
 	quit(1 if failures else 0)

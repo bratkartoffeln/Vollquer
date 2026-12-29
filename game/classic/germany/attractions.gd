@@ -314,16 +314,10 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 		&"Herd":
 			for i in 4:
 				var cow := rig.get_node("Cow%d"%i) as Node3D
-				var a := clampf((t-site.warning-i*0.78)/5,0,1) if enabled else 0.0
 				var age := time-_event(site.key+i)
-				var leap := clampf(age/0.85,0,1)
-				cow.get_child(0).visible = age>=0 and age<1.6
-				var x := lerpf(-hw-3.5,hw+3.5,a)+9.5*smoothstep(0,1,leap)*(1-smoothstep(2.4,4,age))
-				var z := i*3.1-4.64
-				cow.position = Vector3(x,0.06-0.09*z+3.46*sin(PI*leap),z)
-				cow.rotation.z = 0.41*sin(TAU*leap)+0.05*sin(time*11+i)
+				preload("cattle.gd").cross(cow,i,time,t-site.warning,age,hw,enabled)
 				if age>4:
-					_box(site,cow.transform,Vector3(0.24,1.34,0),Vector3(3.51,2,1.49),Vector3(0.68,0,0),site.key+i)
+					_box(site,cow.transform,Vector3(.26,.9,0),Vector3(2.83,1.63,.93),Vector3(.68,0,0),site.key+i)
 		&"Tedder":
 			var rotor := rig.get_node("Rotor") as Node3D
 			rotor.rotation.y = f*TAU
@@ -406,34 +400,14 @@ func _rockfall(site: Site, t: float) -> void:
 		_box(site,rock.transform,Vector3.ZERO,Vector3.ONE*2,Vector3.ZERO)
 
 func _train(site: Site, time: float, f: float) -> void:
-	if site.rig.has_meta("rail_path"):
-		const Rail = preload("railway.gd")
-		var path: Curve3D = site.rig.get_meta("rail_path")
-		Rail.run(path,site.rig,time,site.period)
-		var gap := (path.get_baked_length()+Rail.TAIL)/Rail.FLEET
-		var whistle := fposmod(Rail.CROSSING-Rail.START,gap)*site.period/gap
-		if site.clock>=0 and site.clock<whistle and f*site.period>=whistle \
-				and focus.distance_squared_to(path.sample_baked(Rail.CROSSING))<148*148:
-			whistle_sound.play(self)
-		return
-	# Existing exports predating the curved railway have a single rigid train.
-	var train := site.rig.get_node("Train") as Node3D
-	var x := lerpf(-78,125,f)
-	var wrapped := absf(train.position.x-x)>30
-	train.position.x = x
-	if wrapped and train.is_inside_tree():
-		train.reset_physics_interpolation()
-	for i in 8:
-		train.get_node("Wheel%d"%i).rotation.z = -x
-	train.get_node("Coupling").position = Vector3.UP+Vector3.RIGHT.rotated(Vector3.BACK,-x)*0.63
-	for i in 10:
-		var puff := train.get_node("Steam%d"%i) as Node3D
-		var age := fposmod(time*0.52+i*0.1,1.0)
-		var nozzle := Vector3(3.41,5.61,0) if i<8 else Vector3(4.2,0.7,1.8)
-		puff.position = nozzle+Vector3(-24*age,8*age-1.7*age*age,sin(i*2.35)*age)
-		puff.scale = Vector3.ONE*(0.54+0.84*sin(PI*age))
-	if site.clock<3.12 and site.clock>=0 and f*site.period>=3.12 and focus.distance_squared_to(site.station)<148*148:
-		whistle_sound.play(self)
+	const Rail = preload("railway.gd")
+	var path: Curve3D = site.rig.get_meta("rail_path")
+	Rail.run(path,site.rig,time,site.period)
+	var gap := (path.get_baked_length()+Rail.TAIL)/Rail.FLEET
+	var whistle := fposmod(Rail.CROSSING-Rail.START,gap)*site.period/gap
+	if site.clock>=0 and site.clock<whistle and f*site.period>=whistle \
+			and focus.distance_squared_to(path.sample_baked(Rail.CROSSING))<148*148:
+		whistle_sound.play(self,site.rig.get_meta("rail_sound",null))
 
 func _factory(site: Site, time: float, t: float) -> void:
 	for i in 6:

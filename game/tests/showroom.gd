@@ -95,7 +95,7 @@ func run() -> void:
 	race.track = 7
 	joy(JOY_BUTTON_A)
 	await shot("kurse")
-	check(menu.row==7 and menu.boxes.size()==8 and menu.course_labels[7]=="BRATWURST BLITZ","Letzter Kurs")
+	check(menu.row==7 and menu.boxes.size()==8 and menu.course_labels[7]=="AUTOBAHNLAND","Letzter Kurs")
 	check(menu.images.has("germany") and menu.boxes[7].end.y<=menu.SCREEN.end.y,"Vorschau und Klickfläche")
 	click(menu.boxes[1].get_center())
 	check(race.state==Race.GRID and game.index==1 and game.model==8,"Start mit gewähltem Wagen")

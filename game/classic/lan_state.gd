@@ -119,7 +119,7 @@ static func encode(game, tick: int) -> PackedByteArray:
 		var a := node.rotation
 		data.append_array(PackedFloat64Array([p.x,p.y,p.z,a.x,a.y,a.z,velocity.x,velocity.y,velocity.z,
 			visibility,int(flat),int(turbo),steer,wheel]))
-	# Only Bratwurst Blitz needs event timestamps. The other seven
+	# Only Autobahnland needs event timestamps. The other seven
 	# layouts keep their original, fixed-size network frame.
 	var attractions := field.course.get_node_or_null("Attractions") as Drive.Attractions
 	if attractions:

@@ -17,8 +17,8 @@ func build() -> void:
 	batch("Schlossberg")
 	_court()
 	batch("Burghof")
-	_tunnel()
-	batch("Valley")
+	_descent()
+	batch("RockCut")
 
 func _place(x: float,z: float,yaw:=0.0) -> void:
 	# All parts of the north wall use the same local datum as the
@@ -51,7 +51,7 @@ func _curtain() -> void:
 			m.beam(Vector3(x,9.97,-4.8),Vector3(x,5.6,-1.7),.53,BEAM)
 		_place(b.x,b.y)
 		tower(6+i%3,17+i%2*4,true)
-	# The short southern wall follows the guardrail, clear of the dungeon.
+	# The short southern wall follows the guardrail, clear of the postern.
 	for d in range(4516,4618,8):
 		at(d,-10,0,0,false)
 		m.tile = M.STONE
@@ -103,7 +103,7 @@ func _keep() -> void:
 		m.box(Vector3(0,.24+j*.5,16-j),Vector3(7,.5,2.31),CHALK)
 		m.box(Vector3(0,2.52+j*2.21,13.79),Vector3(5.83,.34,.19),INK)
 	for s: int in SIDES:
-		_torch(Vector3(3.74*s,3.4,14.12))
+		lantern(Vector3(3.74*s,1.4,14.12),4.36)
 	_place(755,-960,-.7)
 	m.tile = M.PLASTER
 	m.box(Vector3.UP*5.74,Vector3(19,15,12),LIME)
@@ -113,31 +113,23 @@ func _keep() -> void:
 	plaque(Vector3(0,4.37,6.24),"BURGSCHÄNKE",15,2.14,MAROON)
 
 func _gates() -> void:
-	for d: int in [4180,4620]:
-		var entry := d==4180
-		at(d,0,0,0,false)
-		var opening := 17 if entry else 13
-		arch(opening,11,7)
-		roof(opening+5,7,14,6,SHALE,CHALK,1.24)
-		plaque(Vector3(0,12.42,3.89),"SCHLOSSBERG" if entry else "TALTOR",opening,2.21,MAROON)
-		var base := m.transform
-		for s: int in SIDES:
-			m.transform = base.translated_local(Vector3(s*(opening*.5+4.4),0,0))
-			tower(4.96 if entry else 4.1,18 if entry else 12,true)
-			m.transform = base
-			var x := s*(opening*.5+.41)
-			banner(Vector3(x-4.6 if s<0 else x,10,5.58),6,[MAROON,GOLD])
-			_torch(Vector3(x,2,5.54))
-			window(Vector3(s*(opening*.5+4),10,5.22),1.1,2.64,RED)
-		# A carved keystone and a bicolour shield above the gate.
+	# Two flanking towers and a narrow winding beam carry the gate.
+	# There is no roof between the towers or across the descent.
+	at(4180,0,0,0,false)
+	var base := m.transform
+	for side: int in SIDES:
+		m.transform = base.translated_local(Vector3(side*11.74,0,0))
+		tower(3.54,16.3,true)
+		m.transform = base
 		m.tile = M.STONE
-		m.cylinder(Vector3(0,15.2,3.98),1.58,.48,CHALK,8,-1,FACE)
-		for s: int in SIDES:
-			m.box(Vector3(s*.47,15.52,4.27),Vector3(.94,1.04,.17),MAROON if s<0 else GOLD)
-			m.tri(Vector3(0,13.97,4.36),Vector3(0,15,4.36),Vector3(s*.94,15,4.36),GOLD if s<0 else MAROON)
-
-func _torch(p: Vector3) -> void:
-	lantern(p-Vector3.UP*2,4.36)
+		m.box(Vector3(side*7.9,5.75,0),Vector3(1.11,15,2.52),STONE)
+		window(Vector3(side*11.74,9.21,3.98),1.12,2.35,MAROON)
+		lantern(Vector3(side*8.15,0,2.17),4.36)
+	m.tile = M.BARK
+	m.box(Vector3.UP*13.97,Vector3(17.2,.83,1.05),BEAM)
+	at(4620,10.38,0,0,false)
+	tower(3.21,9.83)
+	lantern(Vector3(-3.52,0,2.76),4.2)
 
 func _court() -> void:
 	# The well is in the inner bend, clear of the postern road.
@@ -195,14 +187,6 @@ func _court() -> void:
 	for d in [4286,4327,4440]:
 		facing(d,-1,8.31)
 		_linden()
-	# Retaining face above the valley and a rock shelf at the fall.
-	for i in 25:
-		at(4666+4*i,-10.36-rng.randf(),0,0,false)
-		m.tile = M.ROCK
-		var h := 7.3+6.37*pow(sin(i*.36),2)
-		var tilt := Basis(Vector3(1,.2,-.4).normalized(),rng.randf_range(-.24,.26))
-		m.cylinder(Vector3(0,h*.27,0),3.57,h,Color("87837f"),7,2.83,tilt)
-		m.cylinder(Vector3(-.6,h*.66,0),3.05,3.8,Color("756f68"),7,2.14,tilt)
 
 func _linden() -> void:
 	m.tile = M.STONE
@@ -221,17 +205,27 @@ func _linden() -> void:
 		m.cylinder(center,1.4,2.51,Color("4e6935"),7,2.06)
 		m.cylinder(center+Vector3.UP*2,2.06,1.49,Color("739345"),7,.73)
 
-func _tunnel() -> void:
-	for i in 7:
-		at(4758+i*7,0,0,0,false)
-		if i==0 or i==6:
-			arch(15,10.2,4.3)
-			plaque(Vector3(0,11.38,2.6),"TALBLICK",10,2.32,BLUE)
-		m.tile = M.ROCK
-		for s: int in SIDES:
-			m.cylinder(Vector3(15*s,2.36,0),8.1,18,STONE.darkened(i*.032),8,7.4)
-			m.cylinder(Vector3(s*8,9.4,0),1.7,4.35,STONE,7,5)
-		m.box(Vector3(0,11.6,0),Vector3(29,4.4,8.2),Color("6b5b54"))
-		m.cylinder(Vector3.UP*15,14,5.5,STONE,9,4)
-		for side: int in SIDES:
-			m.box(Vector3(side*6.37,7.1,0),Vector3(.37,.31,2.96),M.glow(BULB))
+func _descent() -> void:
+	# One continuous battered rock face on the uphill side. Vary the
+	# height along the road and taper it into the grassy cutting.
+	var last := PackedVector3Array()
+	var phase := 0.0
+	for d in range(4644,4853,4):
+		var pose: Transform3D = course.frame(d)
+		var strength := smoothstep(4644,4692,d)*(1-smoothstep(4756,4852,d))
+		var high := strength*(13.9+2.6*sin(d*.091)+1.4*cos(d*.23))
+		var edge: float = course.width(d)*.5+2.83+.54*sin(d*.16)
+		var face := PackedVector3Array()
+		for offset: Vector2 in [Vector2(0,-5),Vector2(.23,high*.35),Vector2(.72,high*.79),
+				Vector2(2.42,high),Vector2(7.59,high*.77),Vector2(13.45,-6)]:
+			var point := pose*Vector3(-edge-offset.x,offset.y*Y,0)
+			face.append(point)
+		if last.size():
+			var span := face[0].distance_to(last[0])/7
+			for i in face.size()-1:
+				var rock := i<3
+				var shade := Color("958b7c") if rock else Color("768451")
+				m.panel(last[i],face[i],face[i+1],last[i+1],shade,M.ROCK if rock else M.PASTURE,
+						Vector2(span,1.0),Vector2(phase,0))
+			phase += span
+		last = face

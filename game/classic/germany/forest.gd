@@ -1,5 +1,5 @@
 extends "village.gd"
-## Forest floor, rock canopy, gorge, mountain switchbacks and the lake.
+## Forest floor, hillside cascade, gorge, mountain switchbacks and the lake.
 const Land = preload("land.gd")
 const MOSS := Color("628439")
 const BASALT := Color("776b61")
@@ -22,13 +22,24 @@ func build() -> void:
 	batch("Fireflies")
 
 func _stone(p: Vector3,r: float,h: float,col:=BASALT) -> void:
-	var rot := Basis(Vector3.UP,rng.randf()*TAU)*Basis(Vector3.RIGHT,rng.randf_range(-.21,.21))
-	m.tile = M.ROCK
-	m.cylinder(p,r,h,col,6,r*.73,rot)
-	m.cylinder(p+rot.y*h*.56,r*.75,h*.15,col.lightened(.14),6,r*.48,rot)
-	if rng.randf()>.43:
-		m.tile = M.PASTURE
-		m.cylinder(p+rot.y*h*.66,r*.52,h*.081,MOSS,6,r*.46,rot)
+	# A broken, off-centre ridge avoids a flat cap on every outcrop.
+	var rot := Basis(Vector3.UP,rng.randf()*TAU)
+	var shoulder := h*rng.randf_range(.2,.39)
+	var moss := rng.randf()>.55
+	var tilt := rot.x*.23*r
+	var peak := p+tilt+Vector3.UP*h*.61
+	var bottom := PackedVector3Array()
+	var crest := PackedVector3Array()
+	for i in 8:
+		var ray := Vector3.RIGHT.rotated(Vector3.UP,TAU*i/8)
+		var edge := rot*Vector3(ray.x*r,0,ray.z*r*.76)
+		bottom.append(p+edge-Vector3.UP*h*.55)
+		crest.append(p+edge*(.73+.17*cos(i*4.2))+tilt*.3+Vector3.UP*(shoulder+.11*h*sin(i*2.4)))
+	for i in 8:
+		m.tile = M.ROCK
+		m.quad(bottom[i-1],bottom[i],crest[i],crest[i-1],col)
+		m.tile = M.PASTURE if moss else M.ROCK
+		m.tri(crest[i-1],crest[i],peak,MOSS if moss else col.lightened(.06))
 	m.tile = M.PAINT
 
 func _lakeside() -> void:
@@ -115,81 +126,36 @@ func _woodland() -> void:
 		m.box(Vector3(0,j*.36,2.46-j*.1),Vector3(.93,.09,.13),WOOD)
 	for x in SIDES:
 		m.beam(Vector3(x*.46,0,2.46),Vector3(x*.46,4.68,1.16),.11,BEAM)
-	for s: int in SIDES:
-		at(3299+s,7.36)
-		person(m,Vector3.ZERO,RED)
-		m.box(Vector3(0,1.18,-.48),Vector3(1,2.14,.86),OAK)
-		m.cylinder(Vector3(0,2.38,-.55),.32,1.41,SKY,8,-1,AXLE)
 	at(3252,-9.6)
 	m.cylinder(Vector3.UP*2.2,.19,4.83,WOOD)
 	plaque(Vector3(-1,4,0),"< TAL",4.61,1.12,GREEN)
 	plaque(Vector3(1,2.7,0),"BURG >",4.61,1.12,GREEN)
 
 func _falls() -> void:
-	for d in range(3342,3478,6):
-		at(d,11,0,0,false)
-		# The first bend above the cascade doubles back over the ridge.
-		_stone(Vector3(1,3,0),rng.randf_range(5.2,6.4),rng.randf_range(16.6,19.5),BASALT)
-		if d<3376 or d>3422:
-			at(d,-9)
-			_stone(Vector3.ZERO,2.5,rng.randf_range(2.8,7.4))
+	# The road follows the rim of a gorge. A narrow chute drops to the
+	# tributary on the valley side and leaves the road open to the sky.
 	at(3400,0,0,0,false)
-	m.tile = M.ROCK
-	for i in 8:
-		var z := i*4.4-15.4
-		m.cylinder(Vector3(2.6,12.41,z),8.94,5.62,STONE,7,9.52)
-		m.cylinder(Vector3(1.79,15.4,z),8.93,2.76,MOSS,6,8.0)
-		m.cylinder(Vector3(1.79,16.9,z),8.34,.66,MOSS,6,7.6)
-	# The spray divides the cascade into a series of curling tongues.
-	# Each sheet passes over the road and down the open side of the gorge.
-	for j in 32:
-		var z := j*.81-13
-		var edge := 9.0+1.9*sin(z*.58)+.48*cos(z*1.6)
-		var path := PackedVector3Array([Vector3(edge,18,z),Vector3(-5,17.92,z),
-			Vector3(-8.3,15.51,z),Vector3(-9.57,10.2,z),Vector3(-10.6,-2,z),Vector3(-13.1,-19.8,z)])
-		var tint := FRESH.lerp(SPRAY,rng.randf_range(.11,.97))
-		for k in path.size()-1:
-			var a := path[k]
-			var b := path[k+1]
-			var w := Vector3.BACK*.86
-			m.panel(a,a+w,b+w,b,tint,M.FOAM,Vector2(.33,1.32))
-		for i in 3:
-			m.cylinder(Vector3(-11-rng.randf()*5,-18.48+rng.randf(),z),1.85,1.37,SPRAY,7,1.17)
-	# Boulder lip and foaming basin visible from the first switchback.
-	# The road above the spillway now sits 18–20 m above the lower
-	# deck. Taper the boulder bank where it meets the switchback.
-	for i in 19:
-		var z := i*1.46-13.14
-		var p := Vector3(9.0+1.9*sin(z*.58)+.48*cos(z*1.6),15.1+1.6*smoothstep(-10,6,z),z)
-		_stone(p,2.54,3.11)
-		if i%2==0:
-			_stone(p+Vector3(-2,.26,.7),1.85,2.61)
-	for s: int in SIDES:
-		for i in 11:
-			var high := 17.27+.67*sin(i*2.6+s)
-			if s<0:
-				high = lerpf(high,14.4,smoothstep(5,8,i))
-			_stone(Vector3(-7+i*1.72,high,(13.1+sin(i*1.9))*s),2.72,4.38)
-	for i in 17:
-		m.tile = M.FOAM
-		m.cylinder(Vector3(5+sin(i*1.5)*.8,18,-12+i*1.5),.92,.17,SPRAY,7,.71)
-	# Broken whitecaps mark the drop seen from the road above.
-	for i in 27:
-		var crest := Vector3(-5.3+.64*sin(i*1.19),17.84,-12+i*.92)
-		m.cylinder(crest,.91+.3*cos(i*2.7),.64+.24*sin(i),Color("def6f6"),7,.52)
-		m.cylinder(crest+Vector3(1.47,.18,.51),.26,.12,SPRAY,6)
-	m.tile = M.FOAM
-	for i in 64:
-		m.cylinder(Vector3(-7.12+rng.randf(),rng.randf()*5.6,-13+rng.randf()*26),.086,.51,SPRAY,5)
-	for side: int in SIDES:
-		_timber_support(Vector3(side*5.96,0,17))
-		_timber_support(Vector3(side*5.96,0,-17))
-
-func _timber_support(p: Vector3) -> void:
-	m.tile = M.BARK
-	m.box(p+Vector3.UP*3.78,Vector3(.77,11,.83),BEAM)
-	m.beam(p+Vector3.UP*6.92,p+Vector3(-signf(p.x)*3,9.72,0),.57,OAK)
-	lantern(p+Vector3.BACK*.36,3.67)
+	var bank := PackedVector3Array([Vector3(-7.74,-.53,0),Vector3(-10.2,-1.45,.64),
+			Vector3(-11.1,-7.12,.66),Vector3(-12.72,-8.09,.57),Vector3(-14.35,-20,-.47),
+			Vector3(-19,-24,-.78),Vector3(-22.8,-39,-.78),Vector3(-25.8,-45,-.66)])
+	for k in bank.size()-1:
+		var a := bank[k]
+		var b := bank[k+1]
+		var u := Vector3.BACK*(2.02+k*.32)
+		var v := Vector3.BACK*(2.34+k*.32)
+		m.panel(a-u,a+u,b+v,b-v,FRESH.lerp(SPRAY,.34+k*.056),M.FOAM,Vector2(1.1,a.distance_to(b)/4.2))
+		for s: int in SIDES:
+			_stone(a+s*u*1.33-Vector3.UP*.94,1.48+k*.16,3.54,BASALT)
+		if k in [3,5,6]:
+			m.tile = M.FOAM
+			for j in 5:
+				m.cylinder(a+Vector3.BACK*(j-2)*1.21,.93,.43,SPRAY,7,.54)
+	for d in range(3336,3480,7):
+		at(d,rng.randf_range(10.47,12.7),0,0,false)
+		_stone(Vector3.ZERO,3.21,rng.randf_range(4.17,10.32),BASALT)
+		if abs(d-3400)>14:
+			at(d,-9)
+			_stone(Vector3.ZERO,2.12,rng.randf_range(2.8,5.4))
 
 func _ravine() -> void:
 	for d in range(3480,3552,4):
@@ -216,9 +182,22 @@ func _hairpins() -> void:
 		var outside := 1 if i%2==0 else -1
 		for d in range(start,stop,4):
 			at(d,-outside*7.3,0,0,false)
+			var end: Transform3D = m.transform.affine_inverse()*course.frame(d+4)
+			end.basis.y = Vector3.UP
+			var edge := Vector3(-outside*7.3,0,0)
+			var p := Vector3.UP*2.36
+			var q: Vector3 = end*(edge+p)
+			# Match the end of one retaining section to the start of the
+			# next. The stone coping rises continuously around the bend.
+			for side: int in SIDES:
+				var across := Vector3.RIGHT*.52*side
+				var a := p+across
+				var b := q+end.basis*across
+				m.panel(a,b,b-Vector3.UP*7,a-Vector3.UP*7,STONE,M.STONE,Vector2(.86,2.1))
 			m.tile = M.STONE
-			m.box(Vector3.ZERO,Vector3(2.44,6.2,3.54),STONE)
-			m.box(Vector3.UP*3.13,Vector3(2.5,.28,3.64),CREAM)
+			var cap := Vector3.RIGHT*.58
+			var lip := end.basis*cap
+			m.quad(p-cap,p+cap,q+lip,q-lip,Color("d4c7b1"))
 			if d%12<4:
 				at(d,outside*7.28,-outside*.94,0,false)
 				m.box(Vector3.UP*.77,Vector3(.17,2.3,.24),SLATE)

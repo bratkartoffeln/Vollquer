@@ -47,9 +47,9 @@ func build() -> void:
 		var d: float = land.region[k]
 		var side: float = land.distance[k]
 		var crown := 1.0
-		if d<0 or Land.shore(Vector2(p.x,p.z))<1.09 or side<9.5:
+		if d<0 and d!=-course.SERVICES or Land.shore(Vector2(p.x,p.z))<1.09 or side<9.5:
 			continue
-		if d<560 and side<22 or d>4100 and d<4650 and side<51:
+		if d>=0 and d<560 and side<22 or d>4100 and d<4650 and side<51:
 			continue
 		if d>=4850 and d<=5930 and (d<5020 or d>5140) and side<43 or d>=850 and d<2250 and side<41:
 			continue
@@ -96,7 +96,7 @@ func build() -> void:
 		var s := -1 if d%10 else 1
 		if d<560 and (s<0 or d>=350 and d<470) or d>3364 and d<3444 or d>3600 and d<3680 and s>0:
 			continue
-		if s>0 and d>=2200 and d<2318:
+		if (s>0 and d>=2200 and d<2318) or (d>=2480 and d<=2500):
 			continue
 		var frame: Transform3D = course.frame(d)
 		var w: float = course.width(d)*.5
@@ -109,7 +109,7 @@ func build() -> void:
 			_plant(frame*Vector3(s*(w+18),0,4),4,rng.randf_range(.72,1.08))
 		if (d<538 or d>2160 and d<4090 or d>5010 and d<5140 or d>6090 and d<6640) and course.rail(d,s):
 			for j in 3:
-				_plant(frame*Vector3(s*(w+1.4+rng.randf()),0,j*1.17),7,rng.randf_range(.55,1.28))
+				_plant(frame*Vector3(s*(w+1.4+rng.randf()),0,j*1.17),7,rng.randf_range(.34,.79))
 	# Group alders and pines beyond the barriers. Leave the ramp merge,
 	# the service area and the sight triangles at the slip road open.
 	for d in range(8,488,3):
@@ -129,6 +129,27 @@ func build() -> void:
 			var p := face*Vector3(side*rng.randf_range(9.8,14.7),0,0)
 			if land.distance[land.cell(p)]>5:
 				_plant(p,3 if d%5 else 5,rng.randf_range(.63,1.12))
+	# Oak groups around the service road, spaced back from the kerbs
+	# and the sight triangles at the motorway junction.
+	for d in range(40,int(course.lengths[course.SERVICES])-22,6):
+		var face: Transform3D = course.frame(d,course.SERVICES)
+		for s: int in SIDES:
+			if d>87 and d<219:
+				continue
+			var edge := face*Vector3(s*rng.randf_range(9.5,17.2),0,rng.randf_range(-2,2))
+			if land.distance[land.cell(edge)]>4.5:
+				_plant(edge,3+(d/6)%3,rng.randf_range(.66,1.1))
+	# Follow the stream and shaded edges of the wood, leaving windows
+	# of open pasture at the crests and on the valley side.
+	for range_dd in [[1990,2224],[2836,3060],[4672,4904],[5060,5190],[5960,6110]]:
+		for d in range(range_dd[0],range_dd[1],5):
+			var face: Transform3D = course.frame(d)
+			var side := 1 if d%10<5 else -1
+			if land.noise.get_noise_2d(face.origin.x,face.origin.z*1.4)<-.3:
+				continue
+			var p := face*Vector3(side*rng.randf_range(12,21),0,0)
+			if land.distance[land.cell(p)]>6:
+				_plant(p,d%3+(3 if d<2930 or d>5100 else 0),rng.randf_range(.65,1.04))
 	# The windbreak on the peninsula uses the same placement rules.
 	for j in 11:
 		var p := Vector3(537+j%4*3,0,-333-5*j)*Land.SCALE
@@ -199,15 +220,15 @@ func _pine(i: int) -> Mesh:
 	tree.tile = M.FOLIAGE
 	for layer in 4:
 		var high := 2+layer*2.35
-		var r := 3.14-layer*.49
+		var r := 3.04-layer*.52
 		var crown := Vector3(.13*layer,high+5.23+.72*i,0)
 		var boughs := PackedVector3Array()
 		for j in 12:
-			var radius := r*(.67 if j%2 else 1.1)
+			var radius := r*(.69 if j%2 else 1.08)*(1+.099*sin(2.42*j+layer+i))
 			var theta := TAU*j/12+layer*.8
 			boughs.append(Vector3(radius*cos(theta),high+rng.randf_range(-.46,.53)+(j%2)*.8,radius*sin(theta)))
 		for j in 12:
-			var tint: Color = NEEDLES[i].lightened(.03*layer+rng.randf_range(0,.15))
+			var tint: Color = NEEDLES[i].lightened(.021*layer+rng.randf_range(0,.09))
 			tree.tri(boughs[j],boughs[(j+1)%12],crown,tint)
 			tree.tri(boughs[j],boughs[(j+1)%12],Vector3.UP*(high+.23),NEEDLES[i])
 	return tree.mesh()
@@ -215,15 +236,30 @@ func _pine(i: int) -> Mesh:
 func _fruit(i: int) -> Mesh:
 	var tree := M.new()
 	tree.tile = M.BARK
-	tree.cylinder(Vector3.UP*1.78,.44,5.48,BEAM,6,.22)
+	tree.cylinder(Vector3.UP*2.15,.38,5.8,BEAM,7,.21)
 	for j in 4:
-		var center := Vector3(1.6,4.35+j*.73,0).rotated(Vector3.UP,j*2.74)
+		var angle := j*2.36+i
+		var bough := Vector3(1.7-j*.24,4.48+j*.87,0).rotated(Vector3.UP,angle)
+		tree.tile = M.BARK
+		tree.bar(Vector3.UP*(2.33+j*.5),bough,.134,BEAM,5)
 		tree.tile = M.FOLIAGE
-		tree.cylinder(center,1.84,2.52,LEAVES[i],7,2.41)
-		tree.cylinder(center+Vector3.UP*2,2.41,1.52,LEAVES[i].lightened(.084),7,.78)
-		if i==1:
-			for k in 5:
-				tree.cylinder(center+Vector3.RIGHT.rotated(Vector3.UP,k*1.27)*2.22,.19,.42,RED,5)
+		var ring := PackedVector3Array()
+		for k in 3:
+			var prior := ring
+			ring = PackedVector3Array()
+			for n in 8:
+				var radial := Vector3.RIGHT.rotated(Vector3.UP,n*TAU/8+angle+k*.22)
+				var h := k*1.46-.18+.32*sin(4.7*n+j+i*k)
+				var r := 2.0+.61*sin(k*PI*.5)+.22*cos(2.45*n+k*i)
+				ring.append(bough+Vector3.UP*h+radial*r)
+			for n in 8:
+				var col: Color = LEAVES[i].lightened(.035*k+.018*cos(n*4.3))
+				if k==0:
+					tree.tri(ring[n-1],ring[n],bough-Vector3.UP*1.3,col.darkened(.16))
+				else:
+					tree.quad(prior[n-1],prior[n],ring[n],ring[n-1],col)
+				if k==2:
+					tree.tri(ring[n-1],ring[n],bough+Vector3.UP*3.86,col.lightened(.048))
 	return tree.mesh()
 
 func _bush() -> Mesh:

@@ -2,6 +2,7 @@ extends "res://tests/course.gd"
 ## Exercise the serialized Jolt surfaces and Classic's 72 Hz tyre and
 ## wall probes independently, without using the generator's opening flags.
 const Course = preload("../classic/germany/course.gd")
+const Model = preload("../classic/germany/model.gd")
 const Drive = preload("../tracks/drive.gd")
 const Flight = preload("../tracks/flight.gd")
 const BODY_HEIGHT := Vector3.UP*.7
@@ -22,7 +23,7 @@ func run() -> void:
 	drive.set_process(false)
 	for mirror in [false,true]:
 		if not drive.choose(Drive.Level.GERMANY,mirror):
-			check(false,"Bratwurst Blitz laden")
+			check(false,"Autobahnland laden")
 			break
 		drive.level.actors.clear()
 		axis.x = -1 if mirror else 1
@@ -30,11 +31,13 @@ func run() -> void:
 		Course.update_bridge(drive.level,0.0)
 		await physics_frame
 		await physics_frame
+		if not mirror:
+			check_decks(drive.level.get_node("Terrain"))
 		endpoints()
 		configure(0)
 		for branch in range(1,layout.lengths.size()):
 			var fork: Array = Course.FORKS[branch-1]
-			if branch!=4: # The full castle loop below includes the dungeon fork.
+			if branch!=4: # The full castle loop includes its own junction.
 				scan(0,fork[0]-12,fork[1]+12)
 			scan(branch,0,layout.lengths[branch])
 		scan(0,3596,4656)
@@ -46,6 +49,45 @@ func run() -> void:
 	await process_frame
 	print("Deutschland | Bodenproben ",roads," | Bandenproben ",walls," | Frontalproben ",frontal," | Fehler ",failures)
 	quit(1 if failures else 0)
+
+# Physical tyre strips must overlap at a fork. The visible asphalt,
+# boards or paving must cover the same area exactly once. Sample away
+# from shared triangle edges and ignore the painted lane markings.
+func check_decks(terrain: MeshInstance3D) -> void:
+	var cells := {}
+	var hits := {}
+	for branch in range(1,layout.lengths.size()):
+		for i in floori(layout.lengths[branch]*3):
+			var d := (i+.41)/3.0
+			var pose := layout.frame(d,branch)
+			for lane in range(-4,5):
+				var p := pose*Vector3((lane+.035)*layout.width(d,branch)*.115,0,0)
+				var key := Vector2i(floori(p.x*.25),floori(p.z*.25))
+				if not cells.has(key):
+					cells[key] = PackedVector3Array()
+				cells[key].append(p)
+				hits[p] = 0
+	var data := terrain.mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+	var ids: PackedInt32Array = data[Mesh.ARRAY_INDEX]
+	var tags: PackedVector2Array = data[Mesh.ARRAY_TEX_UV2]
+	for i in range(0,ids.size(),3):
+		if tags[ids[i]].y==Model.PAINT:
+			continue
+		var a := vertices[ids[i]]
+		var b := vertices[ids[i+1]]
+		var c := vertices[ids[i+2]]
+		var lo := a.min(b).min(c)*.25
+		var hi := a.max(b).max(c)*.25
+		for x in range(floori(lo.x),floori(hi.x)+1):
+			for z in range(floori(lo.z),floori(hi.z)+1):
+				for p: Vector3 in cells.get(Vector2i(x,z),[]):
+					if Geometry3D.segment_intersects_triangle(p-Vector3.UP,p+Vector3.UP,a,b,c)!=null:
+						hits[p] += 1
+	for p: Vector3 in hits:
+		if hits[p]!=1:
+			check(false,"Sichtbare Fahrbahnen %d bei %s" % [hits[p],p])
+	print("Abzweige | ",hits.size()," Sichtproben")
 
 func configure(model: int) -> void:
 	car.configure(drive.fleet.meshes[model*5].get_aabb(),drive.level)
@@ -78,7 +120,7 @@ func endpoints() -> void:
 				for speed: float in [15,28,40]:
 					frontal += 1
 					check(impact(p,bisector,6,speed),"Trennspitze "+str([p,model,speed]))
-	check(open==4 and tips==10,"Vier Enden am Talsprung und zehn Trennspitzen, gefunden "+str([open,tips]))
+	check(open==4 and tips==2*Course.FORKS.size(),"Vier Enden am Talsprung und zwölf Trennspitzen, gefunden "+str([open,tips]))
 
 # Advance through the normal sensor and impulse path. A wall must stop
 # the car by the tick in which its centre crosses the barrier.

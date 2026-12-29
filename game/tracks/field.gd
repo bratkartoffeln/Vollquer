@@ -470,10 +470,13 @@ static func speed_zone(level: Level, section: int) -> int:
 func _steering_slot(effect: Reaction) -> int:
 	var slot := effect.flight.steering_slot
 	if course.course_index==Level.GERMANY and effect.lock_choice:
-		var chute := line.roads[-1]
-		var step := absi(slot)-chute.first
-		if step>=1 and step<=4:
-			return -absi(slot) if effect.mask & chute.bit else absi(slot)
+		for branch: int in [Germany.SAWMILL,Germany.SERVICES]:
+			if branch>=line.roads.size():
+				continue
+			var fork := line.roads[branch]
+			var step := absi(slot)-fork.first
+			if step>=1 and step<=(6 if branch==Germany.SERVICES else 4):
+				return -absi(slot) if effect.mask & fork.bit else absi(slot)
 	return slot
 
 func navigate(i: int, level: Level) -> void:
@@ -873,7 +876,7 @@ func _motorway_lane(i: int, axes: Basis, center: Vector3, pace: float, goal: flo
 		if (block.vehicle.basis.z*reflect).dot(axes.z)>-.8:
 			continue
 		# Use the centre line at the obstacle, even in a sweeping bend.
-		var offset := at-line.at(progress[i]+gap)
+		var offset := at-line.at(progress[i]+gap,effects[i].mask)
 		var side := offset.dot(axes.x)
 		if absf(offset.y)>2.6 or absf(side)>8.5:
 			continue

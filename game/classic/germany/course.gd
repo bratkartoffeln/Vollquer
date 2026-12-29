@@ -41,7 +41,7 @@ const PLAN := [
 # side of the launch ramps keep the final run-up at a constant slope.
 const PROFILE := [
 	[0,0],[190,0],[238,2],[305,0],[450,0],[600,14],[656,14],
-	[808,3],[838,3],[910,9],[1160,11],[1300,11],[1320,11.8],
+	[776,3.54],[808,3],[838,3],[910,9],[1160,11],[1300,11],[1320,11.8],
 	[1340,14.8],[1360,10.5],[1412,10.8],[1450,12],
 	[1700,14],[1850,15],[2096,15],[2120,19.5],[2140,13],[2250,15],
 	[2340,21],[2376,27.5],[2404,20],[2440,21],[2500,26],
@@ -70,9 +70,11 @@ const WIDTHS := [
 # [entrance, exit, side, tangent length at entrance, length at exit].
 # Branch zero is the main road. Other distances run from the junction
 # along the actual shortcut, independently of the standings scale.
+const SAWMILL := 5
+const SERVICES := 6
 const FORKS := [
 	[1144,1296,-1,31,31], [1632,1832,1,39,34], [2736,2984,-1,61,57],
-	[4240,4520,-1,44,55], [5200,5432,1,52,42]
+	[4240,4520,-1,44,55], [5200,5432,1,52,42], [360,800,1,45,24]
 ]
 const RAIL_DEPTH := 2.7
 # Classic has ten grip slots per elevation. The damp pasture shares
@@ -134,9 +136,19 @@ func _shortcut(branch: int) -> void:
 	var b := frame(junction[1])
 	var curve := Curve3D.new()
 	curve.bake_interval = 0.35
-	var bend := deg_to_rad(junction[2]*(14.0 if junction[0]==5200 else 24.0))
-	curve.add_point(a.origin,Vector3.ZERO,(-a.basis.z).rotated(Vector3.UP,-bend)*junction[3]*MAP_SCALE)
-	curve.add_point(b.origin,b.basis.z.rotated(Vector3.UP,bend)*junction[4]*MAP_SCALE)
+	if branch==SERVICES:
+		# A level forecourt between the pumps and the restaurant. The
+		# exit wraps around the lorry park and joins from the opposite
+		# shoulder before the road passes under the motorway.
+		curve.add_point(a.origin,Vector3.ZERO,(-a.basis.z).rotated(Vector3.UP,-deg_to_rad(20))*junction[3])
+		curve.add_point(Vector3(245,0,72),Vector3.LEFT*30,Vector3.RIGHT*32)
+		curve.add_point(Vector3(342,0,72),Vector3.LEFT*32,Vector3.RIGHT*31)
+		curve.add_point(Vector3(412,1.3,112),Vector3.LEFT*27,Vector3.RIGHT*31)
+		curve.add_point(b.origin,b.basis.z.rotated(Vector3.UP,-deg_to_rad(26))*junction[4])
+	else:
+		var bend := deg_to_rad(junction[2]*(14.0 if branch==SAWMILL else 24.0))
+		curve.add_point(a.origin,Vector3.ZERO,(-a.basis.z).rotated(Vector3.UP,-bend)*junction[3]*MAP_SCALE)
+		curve.add_point(b.origin,b.basis.z.rotated(Vector3.UP,bend)*junction[4]*MAP_SCALE)
 	var length := curve.get_baked_length()
 	lengths.append(length)
 	var count := ceili(length/STEP)
@@ -200,8 +212,10 @@ func frame(d: float, branch := 0) -> Transform3D:
 	return Transform3D(Basis(side,Vector3.UP,side.cross(Vector3.UP)),at)
 
 func width(d: float, branch := 0) -> float:
+	if branch==SERVICES:
+		return 8.5
 	if branch:
-		return 7.6 if branch==5 else (6.6 if branch==3 else 5.8)
+		return 7.6 if branch==SAWMILL else (6.6 if branch==3 else 5.8)
 	var i := _knot(WIDTHS,d)
 	var a: Array = WIDTHS[i]
 	var b: Array = WIDTHS[i+1]
@@ -227,13 +241,14 @@ func merge_corner(p: Vector3, d: float, branch: int) -> Vector3:
 			gap = r
 			y = closest.y
 	var edge := width(gate)*.5
-	p.y = lerpf(y-.04,p.y,smoothstep(edge+1,edge+3,gap))
+	p.y = lerpf(y,p.y,smoothstep(edge+1,edge+3,gap))
 	return p
 
 func material(d: float, branch := 0) -> String:
 	match branch:
 		1: return "cobbles"
-		2,5: return "wood"
+		2,SAWMILL: return "wood"
+		SERVICES: return "asphalt"
 		3:
 			var fraction := d/lengths[3]
 			if fraction<0.55:
@@ -311,7 +326,7 @@ func _taper(points: PackedVector3Array, opposite: PackedVector3Array) -> void:
 # road. Keep the outside contour and a closed island between both arms.
 func _junction(branch: int, exit: bool) -> void:
 	var fork: Array = FORKS[branch-1]
-	var side: int = fork[2]
+	var side: int = -fork[2] if branch==SERVICES and exit else fork[2]
 	var gate: int = fork[int(exit)]/STEP
 	var step := -1 if exit else 1
 	var count := _stations[branch].size()-1
@@ -360,10 +375,11 @@ const CHUTE_STEER := 0.76
 static func chute(level, slot: int) -> Vector3:
 	if slot>=0:
 		return Vector3.ZERO
-	var index: int = -slot-level.forks[-4]-2
-	if index<2 or index>=level.forks[-1]-3:
+	const FORK := 4*(SAWMILL-1)
+	var index: int = -slot-level.forks[FORK]-2
+	if index<2 or index>=level.forks[FORK+3]-3:
 		return Vector3.ZERO
-	var i: int = level.forks[-2]+index
+	var i: int = level.forks[FORK+2]+index
 	var forward: Vector3 = level.side_route[i+1]-level.side_route[i-1]
 	return forward.slide(Vector3.UP).normalized()
 
@@ -568,13 +584,20 @@ func _navigation(level) -> Array[PackedFloat32Array]:
 			level.gate_splits[j] = 1 if fork[2]<0 else 2
 		# Decide before the divided gates enter the sight line. Leave
 		# the two narrowest approaches to the player.
-		var weight: int = [32,0,38,0,40][branch-1]
+		var weight: int = [32,0,38,0,40,30][branch-1]
 		if weight:
 			level.decisions.append_array([first-9,weight,1,end+3,0,1])
 		level.forks.append_array([first,end,offset,count-1])
 		var gates := PackedFloat32Array([0])
 		for i in range(1,count+1):
 			gates.append(lengths[branch]*i/count)
+			if branch==SERVICES and (first+i)%2==0:
+				# Signed slots keep the limits on the slip road. Ease
+				# into the split, accelerate past the pumps, then set
+				# up for the curve around the lorry park and the merge.
+				var limit := 150 if i<8 or gates[i]>305 else (162 if gates[i]>168 else 0)
+				if limit:
+					level.speed_zones.append_array([-(first+i),limit])
 		for j in range(1,count):
 			var next: int = end if j==count-1 else level.route.size()+offset+j
 			level.side_route.append(frame(gates[j],branch).origin)

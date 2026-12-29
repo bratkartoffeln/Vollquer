@@ -143,5 +143,5 @@ func run() -> void:
 		player()
 		rivals()
 	drive.free()
-	print("Bratwurst Blitz | Fahrzeugreaktionen | Fehler ",failures)
+	print("Autobahnland | Fahrzeugreaktionen | Fehler ",failures)
 	quit(1 if failures else 0)
