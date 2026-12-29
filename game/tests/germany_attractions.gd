@@ -17,6 +17,7 @@ func _place(d: float, x: float, time: float, branch := 0) -> void:
 		pose.origin.x *= -1
 		yaw *= -1
 	drive.place_on_road(pose.origin,Vector3.UP,yaw,0)
+	drive.car.systems.shield_until = 0
 	drive.level.clock = time
 	drive._advance_course(0,false)
 
@@ -45,14 +46,20 @@ func _test(mirror: bool) -> void:
 	check(not actor.contact(drive.car,drive.footprint),"Ausweichspur Kuckuck")
 	_place(3232,0,1.51)
 	check(actor.contact(drive.car,drive.footprint),"Kuckuck trifft")
+	check(actor.reaction.obstacle==17 and actor.reaction.action==Attraction.Reaction.TURN,
+			"Kuckuck dreht den Wagen ohne zusätzlichen Seitenstoß")
+	check(drive.car.linear_velocity.is_zero_approx(),"Keine doppelte Trefferwirkung")
+	actor.reaction.clear()
 	check(not actor.contact(drive.car,drive.footprint),"Kein Mehrfachtreffer")
-	var lateral := drive.car.linear_velocity.dot(course.frame(3232).basis.x*Vector3(-1 if mirror else 1,1,1))
-	check(lateral< -4,"Kuckuck stößt zur Gegenseite")
+	_place(3232,0,13.51)
+	check(not actor.contact(drive.car,drive.footprint),"Kein zweiter Treffer im Stand")
 	_place(4139,0,5.2)
 	var deck := root_node.get_node("Bridge/Deck") as Node3D
 	check(is_equal_approx(deck.rotation.x,Course.bridge_angle(5.2)),"Zugbrücke am oberen Anschlag")
 	_place(4180,0,2.52)
-	check(actor.contact(drive.car,drive.footprint),"Fallgitter trifft")
+	check(actor.contact(drive.car,drive.footprint) and actor.reaction.obstacle==19
+			and actor.reaction.action==Attraction.Reaction.PUSH,"Fallgitter schiebt")
+	actor.reaction.clear()
 	_place(4458,0,4.52)
 	var helm := root_node.get_node("Armour/Helmet") as Node3D
 	check(helm.position.y<1,"Rüstung zerfällt")
@@ -63,6 +70,8 @@ func _test(mirror: bool) -> void:
 	_surfaces(mirror)
 	_place(course.lengths[1]*0.39,0,5.1,1)
 	check(actor.contact(drive.car,drive.footprint),"Bäckereitür bricht")
+	check(actor.reaction.obstacle==4 and actor.reaction.action==Attraction.Reaction.SLOW,"Bäckereitor bremst")
+	actor.reaction.clear()
 	check(actor.events.has(5.1),"Treffer auf Netzwerkkanal")
 	_place(course.lengths[1]*0.39,0,5.6,1)
 	check(not actor.contact(drive.car,drive.footprint),"Offene Bäckereitür")
@@ -73,6 +82,10 @@ func _test(mirror: bool) -> void:
 	check(shell.has_meta(Attraction.Paint.TAG),"Lackierkabine")
 	_place(5837,0,11.0)
 	check(not shell.has_meta(Attraction.Paint.TAG) and shell.material_override==paint,"Originallack nach Wäsche")
+	check(actor.contact(drive.car,drive.footprint) and actor.reaction.obstacle==29,"Waschanlage bremst")
+	actor.reaction.clear()
+	check(not actor.contact(drive.car,drive.footprint),"Nur einmal pro Wäsche")
+	_passages()
 	_hazards()
 	drive.weather.enabled = false
 	for d in [548,1616,1740,1880,2270,2490,2690,3232,4136,4180,4425,4560,5270,5356,5736]:
@@ -80,11 +93,59 @@ func _test(mirror: bool) -> void:
 		check(actor.count==0,"Hindernisse aus bei %d"%d)
 	check(not root_node.get_node("Tanker/Slurry").visible,"Keine Gülle")
 	check(is_zero_approx(deck.rotation.x),"Zugbrücke eben")
+	_place(2047,0,8.0)
+	check(not actor.contact(drive.car,drive.footprint),"Kein Dreher bei ausgeschalteten Hindernissen")
+
+func _passages() -> void:
+	_place(2047,0,14.0)
+	drive.car.systems.shield_until = drive.car.systems.tick+1
+	check(not actor.contact(drive.car,drive.footprint),"Schutz vor Fahrbahneffekten")
+	drive.car.systems.shield_until = 0
+	actor.guest = true
+	check(not actor.contact(drive.car,drive.footprint),"Kein lokaler Gasttreffer")
+	actor.guest = false
+	check(actor.contact(drive.car,drive.footprint) and actor.reaction.obstacle==9,"Bier dreht")
+	actor.reaction.clear()
+	_place(2272,2.5,9.7)
+	check(actor.contact(drive.car,drive.footprint) and actor.reaction.obstacle==11,"Güllespur bremst")
+	actor.reaction.clear()
+	for t: float in [13,23.7]:
+		_place(2272,2.5,t)
+		check(not actor.contact(drive.car,drive.footprint),"Keine zweite Bremsung im Stand")
+	_place(4425,3.6,2.96)
+	check(not actor.contact(drive.car,drive.footprint),"Freie Spur neben der fallenden Wurst")
+	_place(4425,-1.85,2.96)
+	check(actor.contact(drive.car,drive.footprint) and actor.reaction.obstacle==21,"Wurst auf dem Dach")
+	actor.cooldown.clear()
+	actor.reaction.clear()
+	_place(4425,0,4.2)
+	check(not actor.contact(drive.car,drive.footprint),"Rollende Wurst ist harmlos")
+	_roofs()
+
+# Roof heights range from the 1.26 m sports car to the 2.88 m bus.
+# A higher roof must be struck earlier in the first descent.
+func _roofs() -> void:
+	_place(4425,-2,2.89)
+	var at := drive.car.position-Vector3.UP*drive.car.height
+	var struck := {}
+	for step in range(289,302):
+		actor.move(step*.01,.01)
+		for i in drive.fleet.meshes.size()/5:
+			actor.cooldown.clear()
+			if not struck.has(i) and actor._hit(drive.car,at,drive.fleet.footprint(i)):
+				struck[i] = step
+	check(struck.size()==drive.fleet.meshes.size()/5,"Wurst erreicht alle Fahrzeugdächer")
+	check(struck.get(6,0)<struck.get(9,0),"Bus wird vor Sportwagen getroffen")
+	_place(4560,3.6,1.3)
+	at = drive.car.position-Vector3.UP*drive.car.height
+	for i in drive.fleet.meshes.size()/5:
+		actor.cooldown.clear()
+		check(actor._hit(drive.car,at,drive.fleet.footprint(i))!=null,"Ritterlanze erreicht Modell %d" % i)
 
 # Probe left, middle and right over a whole cycle. Each animated obstacle
 # must both hit a car and leave an opening in the course of its motion.
 func _hazards() -> void:
-	for d: int in [1616,1740,1880,2270,2490,2690,2865,3232,4180,4425,4560,5270,5356,5736]:
+	for d: int in [1616,1740,1880,2270,2490,2690,2865,3232,4180,4560,5270,5356,5736]:
 		_place(d,0,0)
 		var line := course.frame(d).basis.x
 		if actor.mirror:

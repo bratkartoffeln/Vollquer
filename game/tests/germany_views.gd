@@ -11,6 +11,7 @@ var layout := Course.new()
 var directory: String
 var prefix: String
 var mirror := false
+var vehicle := -1
 
 func _initialize() -> void:
 	call_deferred("run")
@@ -31,6 +32,10 @@ func run() -> void:
 	prefix = ("nacht" if "nacht" in args else ("eigen" if "eigen" in args else "classic"))+("_m" if mirror else "")
 	if "banden" in args:
 		prefix += "_banden"
+	for arg in args:
+		if arg.begins_with("wagen="):
+			vehicle = clampi(int(arg.get_slice("=",1)),0,10)
+			prefix += "_wagen%d"%vehicle
 	var cfg := ConfigFile.new()
 	cfg.set_value("start","variant","classic" if prefix.begins_with("classic") else "eigen")
 	cfg.save("user://blitz-views-start.cfg")
@@ -54,10 +59,11 @@ func run() -> void:
 	open(7)
 	for d in sample:
 		await capture("%04d" % d,layout.frame(d))
-	if full:
+	if full or "abzweige" in args:
 		for branch in range(1,6):
 			for part in [0.26,0.5,0.72]:
 				await capture("route_%d_%02d" % [branch,roundi(part*100)],layout.frame(layout.lengths[branch]*part,branch))
+	if full:
 		game.overview = true
 		game.camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 		game.camera.size = 1240*Course.MAP_SCALE
@@ -76,7 +82,7 @@ func run() -> void:
 func open(i: int) -> void:
 	var start := Time.get_ticks_msec()
 	game.race.config.set_value("night",str(i),prefix.begins_with("nacht"))
-	if not game.choose(i,mirror):
+	if not game.choose(i,mirror,vehicle+3 if vehicle>=0 else -1):
 		push_error("Fehlende Strecke %d" % i)
 		quit(1)
 		return

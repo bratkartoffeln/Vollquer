@@ -1,0 +1,92 @@
+extends "res://tests/course.gd"
+## Check the saved geometry and the actual animated traffic independently.
+const Actor = preload("../classic/germany/attractions.gd")
+const Level = preload("../classic/level_scene.gd")
+const Land = preload("../classic/germany/land.gd")
+const WEST := Land.ORIGIN.x
+const EAST := WEST+(Land.W-1)*Land.STEP
+var samples := {}
+var unsupported := {}
+var blocked := {}
+
+func run() -> void:
+	var level := load(Level.path(Level.GERMANY)).instantiate() as Level
+	if not level.prepare(false):
+		quit(1)
+		return
+	var actor := level.get_node("Attractions") as Actor
+	var traffic := actor.get_node("Diorama/Traffic") as Node3D
+	var path: Array = traffic.get_meta("poses")
+	check(path.front().origin.x<WEST-6 and path.back().origin.x>EAST+6,"Gegenfahrbahn bis über beide Kartenränder")
+	_motion(actor,traffic)
+	for i in path.size()-1:
+		var pose: Transform3D = path[i].interpolate_with(path[i+1],.5)
+		pose.origin.y *= Actor.Y
+		for lane: float in [-4.37,3.52]:
+			for side: float in [-1.28,0,1.28]:
+				_probe(pose*Vector3(lane+side,0,0))
+		if pose.origin.x < -72:
+			for lane: float in [-13.75,-21.75]:
+				_probe(Vector3(pose.origin.x,0,lane))
+	var count := unsupported.size()
+	var terrain := level.get_node("Terrain")
+	for mesh in terrain.get_children()+terrain.get_node("Environment").get_children():
+		if mesh is MeshInstance3D:
+			_test_mesh(mesh)
+	print("Autobahn | ",traffic.get_child_count()," Fahrzeuge, ",count," Straßenproben")
+	check(unsupported.is_empty(),"Fahrbahnlücken %d, erste Positionen %s" % [unsupported.size(),unsupported.keys().slice(0,5)])
+	check(blocked.is_empty(),"Hindernisse im Gegenverkehr %s" % [blocked])
+	level.free()
+	quit(0 if failures==0 else 1)
+
+func _motion(actor: Actor,traffic: Node3D) -> void:
+	var site := Actor.Site.new(traffic,0)
+	var wraps := {}
+	var previous := {}
+	for step in range(ceili(site.period*8)+1):
+		var time := step*.125
+		actor._animate(site,time,fposmod(time,site.period),time)
+		for car: Node3D in traffic.get_children():
+			if step:
+				var last: Vector3 = previous[car]
+				if last.x<WEST and car.position.x>EAST:
+					wraps[car] = true
+				else:
+					var delta := car.position-last
+					check(delta.x<0 and delta.length()<6,"Gegenverkehr springt bei %s/%s" % [car.name,time])
+					# Workshop.truck puts the headlights on local +Z.
+					check(delta.normalized().dot(car.basis.z)>.94,"Gegenverkehr fährt rückwärts bei %s/%s" % [car.name,time])
+			previous[car] = car.position
+	check(wraps.size()==traffic.get_child_count() and wraps.size()>0,"Alle Fahrzeuge durchfahren die gesamte Autobahn")
+
+func _probe(p: Vector3) -> void:
+	var key := Vector2i(floori(p.x*.25),floori(p.z*.25))
+	if not samples.has(key):
+		samples[key] = []
+	samples[key].append(p)
+	unsupported[p] = true
+
+# Test triangles at the wheel tracks as well as the centre of both lanes.
+# A lower road below the motorway bridge must never count as support.
+func _test_mesh(mesh: MeshInstance3D) -> void:
+	var road := mesh.name.begins_with("Roadside_")
+	var data := mesh.mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+	var ids: PackedInt32Array = data[Mesh.ARRAY_INDEX]
+	for i in range(0,ids.size(),3):
+		var a := vertices[ids[i]]
+		var b := vertices[ids[i+1]]
+		var c := vertices[ids[i+2]]
+		var lo := a.min(b).min(c)
+		var hi := a.max(b).max(c)
+		if lo.z>48 or hi.z< -46:
+			continue
+		for z in range(floori(lo.z*.25),floori(hi.z*.25)+1):
+			for x in range(floori(lo.x*.25),floori(hi.x*.25)+1):
+				for p: Vector3 in samples.get(Vector2i(x,z),[]):
+					var hit = Geometry3D.segment_intersects_triangle(p-Vector3.UP*.08,p+Vector3.UP*Actor.Y*4.2,a,b,c)
+					if hit!=null:
+						if hit.y>p.y+.075:
+							blocked[mesh.name] = p
+						elif road:
+							unsupported.erase(p)

@@ -14,6 +14,9 @@ func build() -> void:
 			if side<0 and d>=1140 and d<=1318 or side>0 and d in [943,960,978]:
 				continue
 			facing(d,side,9.3 if d<1140 or d>1318 else 12.35)
+			# Recess the shop front for the delivery bay beside the parcels.
+			if side<0 and d==1106:
+				m.transform = m.transform.translated_local(Vector3.FORWARD*3.5)
 			m.transform = m.transform.scaled_local(Vector3(.82,1,.92))
 			_house(lot)
 			lot += 1
@@ -144,12 +147,14 @@ func _centre() -> void:
 		for j in 3:
 			m.box(Vector3(1.5,.4,-j*1.05),Vector3(1,.86,.92),OAK)
 			m.cylinder(Vector3(1.5,.93,-j*1.05),.41,.4,RED if j%2 else GOLD,7)
-	at(1121,-8)
-	truck(m,Vector3.ZERO,2,GOLD)
-	at(920,8)
+	at(1106,-8.5)
+	park(Vector3.ZERO,2,GOLD)
+	at(900,9)
+	var first := m.points.size()
 	truck(m,Vector3.ZERO,0,GREEN)
 	m.box(Vector3(0,2.44,0),Vector3(1.42,.32,.49),SKY)
 	m.box(Vector3(0,2.12,1.2),Vector3(.79,.12,.87),WHITE)
+	vehicle(first)
 	for i in 12:
 		at(1365+6*i,(-1 if i%2 else 1)*10.8,PI/2)
 		bench(Vector3.ZERO)
@@ -219,7 +224,8 @@ func _fair() -> void:
 		for side: int in SIDES:
 			if side<0 and (d<1508 or (d>1599 and d<1782) or (d>1868 and d<1892)) or side>0 and (d>1500 and d<1855 or d>1890):
 				continue
-			facing(d,side,4.4)
+			# Leave room for both ends of the brewery lorry in the bend.
+			facing(1898 if side<0 and d==1893 else d,side,4.4)
 			stall(HUES[(i+3*side+6)%6],["WIESN","HENDL","MANDELN","HAXN","BREZN","KASSE"][i%6])
 			if i%3==0:
 				banner(Vector3(2.72,0,0),7.6,[SKY,WHITE,SKY])

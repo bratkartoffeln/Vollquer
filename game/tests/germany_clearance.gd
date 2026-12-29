@@ -2,6 +2,8 @@ extends SceneTree
 ## Inspect the saved, triangulated terrain. The closest vertex alone misses
 ## water which intersects the road obliquely on an uphill or at a fork.
 const Course = preload("../classic/germany/course.gd")
+const Clearance = preload("../classic/germany/clearance.gd")
+const Rail = preload("../classic/germany/railway.gd")
 const Level = preload("../classic/level_scene.gd")
 var layout := Course.new()
 var samples := {}
@@ -26,16 +28,30 @@ func _initialize() -> void:
 				samples[key].append(Vector4(p.x,p.y,p.z,branch*10000+d))
 				count += 1
 	var terrain := scene.get_node("Terrain")
+	var index := Clearance.new(terrain)
+	if index.parked.size()<50:
+		issues["Fehlende geparkte Fahrzeuge"] = 50-index.parked.size()
+	_check_parking(index)
+	_check_railway(index)
+	var plants := 0
 	var trees := 0
 	for grove in terrain.get_node("Vegetation").get_children():
 		var forest: MultiMesh = grove.multimesh
 		if forest.get_meta("placements").size()!=forest.instance_count*12:
 			printerr("Fehlende Baumpositionen ",grove.name)
 			issues[grove.name] = 1
-		trees += forest.instance_count
+		plants += forest.instance_count
+		var tree := int(grove.name.get_slice("_",3))<6
+		var radius := Clearance.radius(forest.mesh)
+		var top := forest.mesh.get_aabb().end.y
 		var placements: PackedFloat32Array = forest.get_meta("placements")
 		for i in range(0,placements.size(),12):
 			var p := Vector3(placements[i+3],placements[i+7],placements[i+11])
+			if tree:
+				trees += 1
+				var scale_x := Vector2(placements[i],placements[i+8]).length()
+				if index.blocked(p,radius*scale_x+.1,top*placements[i+5]):
+					issues["%s@%s" % [grove.name,p]] = 1
 			var key := Vector2i(floori(p.x*.25),floori(p.z*.25))
 			for sample: Vector4 in samples.get(key,[]):
 				if p.distance_to(Vector3(sample.x,sample.y,sample.z))<1.1:
@@ -48,9 +64,69 @@ func _initialize() -> void:
 	for mesh in terrain.get_node("Environment").get_children():
 		if mesh is MeshInstance3D:
 			_check_ground(mesh,true)
-	print("Freiraum | ",count," Straßenproben, ",trees," Vegetationsinstanzen | Überschneidungen ",issues)
+	print("Freiraum | ",count," Straßenproben, ",plants," Pflanzen, davon ",trees,
+			" Bäume, ",index.parked.size()," geparkte Fahrzeuge | Überschneidungen ",issues)
 	scene.free()
 	quit(0 if issues.is_empty() else 1)
+
+# Recover each parked car's oriented bounds from its own vertices, including
+# cargo. Test all other triangles in its footprint against the body in local
+# coordinates. The tyre contact patch may rest on a parking surface.
+func _check_parking(index: Clearance) -> void:
+	for vehicle: Array in index.parked:
+		var first: int = vehicle[0]
+		var last: int = vehicle[1]
+		var pose: Transform3D = vehicle[2]
+		var inverse := pose.affine_inverse()
+		var box := AABB(inverse*index.vertices[first],Vector3.ZERO)
+		for i in range(first,last):
+			box = box.expand(inverse*index.vertices[i])
+		box = box.grow(.12)
+		box.position.y += .22
+		box.size.y -= .22
+		_check_box(index,pose,box,vehicle[3],first,last)
+
+# Sweep the height of the chimney and the width of the log wagons
+# along the visible line. Allow for overhang in the tight valley bends.
+func _check_railway(index: Clearance) -> void:
+	var line := Rail.route(layout)
+	var flat := Transform3D(Vector3.RIGHT,Vector3(0,Rail.Y,0),Vector3.BACK,Vector3.ZERO)
+	var box := AABB(Vector3(-.6,.15,-2.62),Vector3(1.2,5.7,5.24))
+	for d in range(ceili(Rail.PORTAL),floori(line.get_baked_length())-35):
+		_check_box(index,flat*Rail.pose(line,d),box,"Trasse %d" % d)
+
+func _check_box(index: Clearance,pose: Transform3D,box: AABB,label: String,first := -1,last := -1) -> void:
+	var inverse := pose.affine_inverse()
+	var region := pose*box
+	var lo := Clearance._cell(region.position)
+	var hi := Clearance._cell(region.end)
+	for z in range(lo.y,hi.y+1):
+		for x in range(lo.x,hi.x+1):
+			for i in index.cells.get(Vector2i(x,z),[]):
+				var id := index.corners[i]
+				if id>=first and id<last:
+					continue
+				var a := inverse*index.vertices[id]
+				var b := inverse*index.vertices[index.corners[i+1]]
+				var c := inverse*index.vertices[index.corners[i+2]]
+				if _intersects(box,a,b,c):
+					var batch := ""
+					for start: int in index.batches:
+						if start>id:
+							break
+						batch = index.batches[start]
+					issues["%s@%s / %s" % [label,region.get_center(),batch]] = pose*a
+
+func _intersects(box: AABB,a: Vector3,b: Vector3,c: Vector3) -> bool:
+	if not box.intersects(AABB(a,Vector3.ZERO).expand(b).expand(c)):
+		return false
+	if box.has_point(a) or box.intersects_segment(a,b)!=null or box.intersects_segment(b,c)!=null or box.intersects_segment(c,a)!=null:
+		return true
+	for i in 8:
+		for bit: int in [1,2,4]:
+			if (i&bit)==0 and Geometry3D.segment_intersects_triangle(box.get_endpoint(i),box.get_endpoint(i|bit),a,b,c)!=null:
+				return true
+	return false
 
 func _check_ground(mesh: MeshInstance3D, architecture:=false) -> void:
 	var data := mesh.mesh.surface_get_arrays(0)

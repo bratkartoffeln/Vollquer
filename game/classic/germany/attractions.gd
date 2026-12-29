@@ -2,6 +2,15 @@ extends "../../tracks/moving.gd"
 ## A single Classic actor owns the fair, clockwork and factory. Joints and
 ## contact boxes are sampled from the same clock, including on LAN clients.
 const Course = preload("course.gd")
+const Level = preload("../../tracks/level.gd")
+const Reaction = preload("reaction.gd")
+const ACTIONS := {
+	&"SausageCart":3,&"Door1":4,&"Ship":5,&"ChairSwing":6,&"Beer":7,&"Tanker":10,
+	&"Herd":12,&"Tedder":13,&"Clock":17,&"Portcullis":19,&"Catapult":21,
+	&"Knights":22,&"Grapple":24,&"Production":27,&"Wash":29
+}
+const SURFACES := {Course.MATERIALS.beer:9,Course.MATERIALS.slurry:11,
+		Course.MATERIALS.wet_wood:16,Course.MATERIALS.mud:16,Course.MATERIALS.sawdust:26}
 const Workshop = preload("workshop.gd")
 const Fair = preload("fair.gd")
 const Y := Workshop.Model.Y
@@ -13,6 +22,7 @@ const FAR := 190.0
 const REST := -20.0
 
 class Site:
+	var obstacle := 0
 	var rig: Node3D
 	var width: float
 	var period: float
@@ -29,6 +39,13 @@ class Site:
 
 	func _init(node: Node3D, channel: int) -> void:
 		rig = node
+		obstacle = ACTIONS.get(node.name,0)
+		if node.name.begins_with("Marker"):
+			obstacle = 1
+		elif node.name.begins_with("Bin"):
+			obstacle = 2
+		elif node.name.begins_with("Bench"):
+			obstacle = 8
 		station = rig.position
 		width = node.get_meta("width")
 		period = node.get_meta("period")
@@ -49,6 +66,14 @@ class Contact:
 	var response: Vector3 # speed factor, side thrust, yaw impulse
 	var channel: int
 
+class Passage:
+	var site: Site
+	var origin := Vector3.INF
+	var surface := 0
+	var beer := Vector3.INF
+	var slurry := Vector3.INF
+	var until := {}
+
 var sites: Array[Site] = []
 var nearby: Array[Site] = []
 var last_positions := PackedVector3Array()
@@ -56,6 +81,8 @@ var events := PackedFloat64Array()
 var blocks: Array[Contact] = []
 var count := 0
 var cooldown := {}
+var reaction := Reaction.new()
+var washing: Site
 var drivers := PackedVector3Array()
 var elapsed := 0.0
 var enabled := true
@@ -84,12 +111,16 @@ func build(level, course) -> void:
 
 func setup_model() -> void:
 	root = $Diorama
+	cooldown.clear()
+	reaction.clear()
 	sites.clear()
 	nearby.clear()
 	var channels := 0
 	for rig: Node3D in root.get_children():
 		var site := Site.new(rig,channels)
 		sites.append(site)
+		if site.obstacle==29:
+			washing = site
 		if site.size!=Vector3.ZERO:
 			channels += 1
 		elif rig.name==&"Herd":
@@ -127,6 +158,8 @@ func prepare_view(drive) -> void:
 			wash.apply(field.cars[i].get_child(0),_local(field.cars[i].position),root,elapsed,end,guest)
 
 func move(time: float, _dt: float, _contact_time := NAN) -> void:
+	if time<elapsed:
+		cooldown.clear()
 	elapsed = time
 	count = 0
 	var clock := time if enabled else 0.0
@@ -173,13 +206,18 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 	match rig.name:
 		&"Traffic":
 			var poses: Array = rig.get_meta("poses")
+			var lead: float = rig.get_meta("lead",1.0)
+			var cars := rig.get_child_count()
 			for i in rig.get_child_count():
-				var p := fposmod(1.0-f-i/12.0,1.0)*(poses.size()-1)
+				# Faster traffic passes in the lane beside the median.
+				# Use elapsed time so a wrap never resets both lanes.
+				var phase := time/site.period*(1.26 if i%2 else 1.0)
+				var p := fposmod(lead-phase-(i+.29*sin(i*1.72))/cars,1.0)*(poses.size()-1)
 				var j := floori(p)
 				var tr: Transform3D = poses[j].interpolate_with(poses[j+1],p-j)
 				var vehicle := rig.get_child(i) as Node3D
 				var previous := vehicle.position
-				vehicle.transform = tr.translated_local(Vector3((i%3-1)*4.37,0,0))
+				vehicle.transform = tr.translated_local(Vector3(3.52 if i%2 else -4.37,0,0))
 				if previous.distance_squared_to(vehicle.position)>30*30 and vehicle.is_inside_tree():
 					vehicle.reset_physics_interpolation()
 		&"Radar":
@@ -326,7 +364,10 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 		&"Knights":
 			for i in 2:
 				var knight := rig.get_child(i) as Node3D
-				knight.rotation.y = (TAU*f+0.88*i)*(1 if i else -1) if enabled else 0.0
+				# Lean into the attack so the point can also reach the
+				# lowest cars, without sinking the pedestal into the road.
+				var yaw := (TAU*f+0.88*i)*(1 if i else -1) if enabled else 0.0
+				knight.rotation = Vector3(.15,yaw,0)
 				_box(site,knight.transform,Vector3(0.81,1.78,3),Vector3(0.53,0.71,6.59),Vector3(0.89,0.0,2.5 if i else -2.5))
 		&"Railway":
 			_train(site,time,f)
@@ -404,10 +445,23 @@ func _catapult(site: Site, t: float) -> void:
 	mark.position.x = link.position.x
 	mark.scale = Vector3.ONE*clampf(1.2-link.position.y/15,0.18,1)
 	mark.rotation.y = link.rotation.y
-	if link.visible:
+	# Only the first descent can flatten a roof. The later hops and the
+	# sausage rolling off the lane remain visible and harmless.
+	if t>launch+1.52*(28-7.13)/56 and t<launch+1.52:
 		_box(site,link.transform,Vector3.ZERO,Vector3(7,1.61,1.56),Vector3(0.75,4.76,-1.34))
 
 func _train(site: Site, time: float, f: float) -> void:
+	if site.rig.has_meta("rail_path"):
+		const Rail = preload("railway.gd")
+		var path: Curve3D = site.rig.get_meta("rail_path")
+		Rail.run(path,site.rig,time,site.period)
+		var gap := (path.get_baked_length()+Rail.TAIL)/Rail.FLEET
+		var whistle := fposmod(Rail.CROSSING-Rail.START,gap)*site.period/gap
+		if site.clock>=0 and site.clock<whistle and f*site.period>=whistle \
+				and focus.distance_squared_to(path.sample_baked(Rail.CROSSING))<148*148:
+			chimes.play(self,false)
+		return
+	# Existing exports predating the curved railway have a single rigid train.
 	var train := site.rig.get_node("Train") as Node3D
 	var x := lerpf(-78,125,f)
 	var wrapped := absf(train.position.x-x)>30
@@ -504,9 +558,37 @@ func _box(site: Site, pose: Transform3D, at: Vector3, size: Vector3, impulse: Ve
 	block.channel = channel
 	count += 1
 
+# Test the curved centreline from Workshop.sausage against the roof
+# expanded by the sausage radius. A tilted enclosing box alone can hit
+# the side of a car that never passes underneath the falling sausage.
+func _on_roof(local: Transform3D, hull: AABB) -> bool:
+	const SIZE := 3.48
+	var link := local.affine_inverse()
+	if link.origin.y<hull.end.y:
+		return false
+	var roof := hull
+	roof.position.y = hull.end.y
+	roof.size.y = 0
+	roof = roof.grow(SIZE*.22)
+	var a := link*(Vector3.LEFT*SIZE)
+	for i in range(1,9):
+		var x := i*.25-1
+		var b := link*(Vector3(x,.35*(1-x*x),0)*SIZE)
+		if roof.intersects_segment(a,b)!=null:
+			return true
+		a = b
+	return false
+
 func _hit(body: Node3D, at: Vector3, hull: AABB) -> Contact:
 	var point := _local(at)
 	var body_id := body.get_instance_id()
+	if not cooldown.has(body_id):
+		cooldown[body_id] = Passage.new()
+	var visit: Passage = cooldown[body_id]
+	if at.distance_squared_to(visit.origin)>100:
+		visit.site = null
+	if at.distance_squared_to(visit.beer)>25*25:
+		visit.beer = Vector3.INF
 	var orientation := planar(body.transform)
 	if mirror:
 		orientation = orientation.scaled(Vector3(-1,1,1))
@@ -516,16 +598,25 @@ func _hit(body: Node3D, at: Vector3, hull: AABB) -> Contact:
 		if point.distance_squared_to(site.station)>38*38 or (block.channel>=0 and elapsed-_event(block.channel)<4):
 			continue
 		var local := block.inverse*Transform3D(orientation,point)
-		var box := local*hull
-		if not box.intersects(AABB(-block.half,block.half*2)):
+		if site.obstacle==21:
+			if not _on_roof(local,hull):
+				continue
+		elif not (local*hull).intersects(AABB(-block.half,block.half*2)):
 			continue
-		var id := Vector2i(body_id,site.rig.get_index())
-		var previous: float = cooldown.get(id,REST)
-		# Continuous overlaps (for example stopping under the carousel)
-		# cannot deliver another impulse until the lane is clear again.
-		cooldown[id] = elapsed
-		if previous>elapsed-1.82:
+		var until: float = visit.until.get(site,REST)
+		if not site.obstacle:
+			visit.until[site] = elapsed+1.82
+		if visit.site==site:
 			continue
+		if site.obstacle:
+			visit.site = site
+			visit.origin = at
+		if elapsed<until:
+			continue
+		if site.obstacle in [6,17,22,27]:
+			visit.until[site] = elapsed+10
+		elif site.obstacle in [5,10,13,19,24]:
+			visit.until[site] = elapsed+4
 		if block.channel>=0:
 			if shared:
 				shared.events[block.channel] = elapsed
@@ -535,10 +626,53 @@ func _hit(body: Node3D, at: Vector3, hull: AABB) -> Contact:
 		return block
 	return null
 
-func contact(car: Car, box: AABB, _axle_step := Vector3.INF) -> bool:
-	var block := _hit(car,car.position-Vector3.UP*car.height,box)
-	if not block:
+func _start(action: Reaction, body: Node3D, site: Site) -> void:
+	var side := site.rig.basis.x
+	if mirror:
+		side.x *= -1
+	action.start(site.obstacle,body.transform,side.normalized(),site.width)
+
+func _zone(level: Level, body: Node3D, at: Vector3, action: Reaction) -> bool:
+	var visit: Passage = cooldown[body.get_instance_id()]
+	var sample := level.surface_grid.contact(at,mirror,true)
+	var code := int(sample.x) if absf(at.y-sample.y)<.8 else -1
+	var id: int = SURFACES.get(code,0)
+	if at.distance_squared_to(washing.station*Vector3(-1 if mirror else 1,Y,1))<14*14:
+		var p := washing.rig.transform.inverse()*_local(at)
+		if absf(p.x)<7 and absf(p.z)<6 and absf(p.y)<4:
+			id = 29
+			code = 29
+	var previous := visit.surface
+	if id==11:
+		visit.slurry = at
+	elif previous==Course.MATERIALS.slurry and at.distance_squared_to(visit.slurry)<1:
+		# The pool may dry up and reappear underneath a parked car.
 		return false
+	visit.surface = code
+	if not id or previous==code:
+		return false
+	if id==9:
+		if visit.beer.is_finite() or elapsed<visit.until.get(9,REST):
+			return false
+		visit.beer = at
+		visit.until[9] = elapsed+10
+	# None of the surface or wash effects needs a sideways push.
+	action.start(id,body.transform,Vector3.ZERO,0)
+	hits += 1
+	return true
+
+func contact(car: Car, box: AABB, _axle_step := Vector3.INF) -> bool:
+	var level := get_parent() as Level
+	if not enabled or guest or reaction.active() or not level or not level.surface_grid \
+			or car.systems.tick<car.systems.shield_until or car.systems.wrecked:
+		return false
+	var at := car.position-Vector3.UP*car.height
+	var block := _hit(car,at,box)
+	if not block:
+		return _zone(level,car,at,reaction)
+	if block.site.obstacle:
+		_start(reaction,car,block.site)
+		return true
 	var push := block.response
 	var side := block.site.rig.basis.x
 	if mirror:
@@ -548,9 +682,19 @@ func contact(car: Car, box: AABB, _axle_step := Vector3.INF) -> bool:
 	return true
 
 func rival(field, i: int, box: AABB) -> void:
+	var level := get_parent() as Level
+	if not enabled or guest or not level or not level.surface_grid or field.course!=level or field.guard[i]>0:
+		return
+	var action: Reaction = field.effects[i].reaction
+	if not action or action.active():
+		return
 	var node: Node3D = field.cars[i]
 	var block := _hit(node,node.position,box)
 	if not block:
+		_zone(level,node,node.position,action)
+		return
+	if block.site.obstacle:
+		_start(action,node,block.site)
 		return
 	var push := block.response
 	field.speed[i] *= push.x

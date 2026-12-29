@@ -6,20 +6,15 @@ func build() -> void:
 	_mill()
 	_factory()
 
+const Rail = preload("railway.gd")
+
 func _train() -> void:
-	var rig := station("Railway",4957,11)
-	rig.position.y = 18.5
-	var rails := Model.new()
-	rails.tile = Model.BOARDS
-	for i in range(-73,74):
-		rails.box(Vector3(i,0,0),Vector3(0.31,0.22,3.8),WOOD)
-		if i%6==0:
-			rails.box(Vector3(i,-3.69,0),Vector3(1,7.23,1),IRON)
-	for side: int in [-1,1]:
-		rails.box(Vector3(0,-0.39,side),Vector3(147,0.61,0.56),WOOD)
-		rails.box(Vector3(0,0.23,side),Vector3(147,0.24,0.21),STEEL)
-	rails.node(rig,"Railroad")
-	var train := pivot(rig,"Train",Vector3.UP*0.35)
+	var rig := station("Railway",5200,11)
+	var line := Rail.route(course)
+	rig.set_meta("rail_path",line)
+	var set_root := pivot(rig,"Freight")
+	set_root.transform = rig.transform.affine_inverse()
+	var train := pivot(set_root,"Train")
 	var loco := Model.new()
 	loco.tile = Model.STEEL
 	loco.box(Vector3(0,1.43,0),Vector3(11.9,0.62,3.47),RED)
@@ -32,18 +27,18 @@ func _train() -> void:
 	loco.cylinder(Vector3(5.29,3,0),0.66,0.17,Model.glow(BULB),10,-1,AXLE)
 	loco.box(Vector3(-4.1,2.38,0),Vector3(3.58,2.32,3.82),GREEN)
 	glass(loco,Vector3(-4.1,4.3,0),Vector3(3.58,1.64,3.82))
+	loco.box(Vector3(-4.1,5.25,0),Vector3(4.1,.29,4.25),IRON)
+	loco.box(Vector3(-4.1,5.54,0),Vector3(1.3,.33,2.4),INK)
+	loco.box(Vector3(-4.1,5.72,0),Vector3(1.52,.13,2.62),STEEL)
 	for side: int in [-1,1]:
+		for x in [-5.8,-4.1,-2.4]:
+			loco.box(Vector3(x,4.3,1.91*side),Vector3(.17,1.62,.12),GREEN)
 		loco.bar(Vector3(-5.4,1,1.3*side),Vector3(-6.48,1,1.3*side),0.32,IRON)
 		loco.label(Vector3(-4.1,2.7,1.93*side),"BB 287",2.84,0.82,CREAM,Basis(Vector3.UP,0 if side>0 else PI))
-	for i in 4:
-		var x := -12.06-i*10.91
-		loco.box(Vector3(x,1.46,0),Vector3(11.25,0.42,3.31),IRON)
-		loco.box(Vector3(x,2.46,0),Vector3(10.21,1.61,3.93),RED if i%2 else WOOD)
-		for j in 3:
-			loco.bar(Vector3(x-4.9,3.41,-1.25+j*1.25),Vector3(x+4.9,3.41,-1.25+j*1.25),0.62,OAK)
-		for end: int in [-1,1]:
-			for side: int in [-1,1]:
-				loco.cylinder(Vector3(x+3.68*end,0.73,side),0.74,0.34,IRON,10,-1,FACE)
+		loco.bar(Vector3(-2.2,3.54,1.56*side),Vector3(4.23,3.54,1.56*side),.08,STEEL)
+		loco.cylinder(Vector3(5.43,1.92,1.21*side),.31,.41,Model.glow(BULB),8,-1,AXLE)
+	loco.cylinder(Vector3(.58,4.57,0),.63,.88,GOLD,12)
+	loco.cylinder(Vector3(.58,5.04,0),.74,.22,INK,12)
 	loco.node(train,"Engine")
 	var crank := Model.new()
 	for i in 8:
@@ -57,12 +52,12 @@ func _train() -> void:
 		if i:
 			part.name = "Wheel%d"%i
 			train.add_child(part)
-		part.position = Vector3((i%4-1.5)*2.65,1,1.66 if i<4 else -1.66)
+		part.position = Vector3((i%4-1.5)*2.65,1,Rail.GAUGE if i<4 else -Rail.GAUGE)
 	var rod := Model.new()
 	for side: int in [-1,1]:
-		rod.bar(Vector3(-4,0,side*1.95),Vector3(4,0,side*1.95),0.17,STEEL)
+		rod.bar(Vector3(-4,0,side*1.78),Vector3(4,0,side*1.78),0.17,STEEL)
 		for i in 4:
-			rod.cylinder(Vector3((i-1.5)*2.65,0,side*1.96),0.24,0.46,GOLD,8,-1,FACE)
+			rod.cylinder(Vector3((i-1.5)*2.65,0,side*1.79),0.24,0.46,GOLD,8,-1,FACE)
 	rod.node(train,"Coupling")
 	var cloud := Model.new()
 	for j in 6:
@@ -73,6 +68,34 @@ func _train() -> void:
 		var puff := smoke.duplicate()
 		puff.name = "Steam%d"%j
 		train.add_child(puff)
+
+	# Each wagon has its own bogie chord. Couplers span the clearance
+	# between the corners of adjacent timber racks in the valley bend.
+	for i in Rail.CARS:
+		var wagon := Model.new()
+		wagon.tile = Model.STEEL
+		wagon.box(Vector3(0,1.46,0),Vector3(9.86,.42,3.31),IRON)
+		wagon.box(Vector3.UP*1.23,Vector3(12.72,.26,.31),INK)
+		wagon.tile = Model.BOARDS
+		wagon.box(Vector3(0,2.46,0),Vector3(9.76,1.61,3.93),RED if i%2 else WOOD)
+		for j in 3:
+			wagon.tile = Model.BARK
+			wagon.cylinder(Vector3(0,3.41,-1.25+j*1.25),.61,9.78,WOOD,8,-1,AXLE)
+			wagon.tile = Model.BOARDS
+			wagon.cylinder(Vector3(0,3.41,-1.25+j*1.25),.49,9.84,OAK,8,-1,AXLE)
+		wagon.tile = Model.STEEL
+		for end: int in [-1,1]:
+			for side: int in [-1,1]:
+				wagon.cylinder(Vector3(3.68*end,.73,side*Rail.GAUGE),.74,.34,IRON,10,-1,FACE)
+				wagon.box(Vector3(3.16*end,2.81,side*2),Vector3(.17,2.74,.16),STEEL)
+			wagon.box(Vector3(3.16*end,4.07,0),Vector3(.17,.18,4.1),STEEL)
+			if i==Rail.CARS-1:
+				wagon.cylinder(Vector3(-5,1.75,1.42*end),.23,.29,Model.glow(RED),8,-1,AXLE)
+		wagon.node(set_root,"Wagon%d"%i)
+	for i in range(1,Rail.FLEET):
+		var other := set_root.duplicate()
+		other.name = "Freight%d"%i
+		rig.add_child(other)
 
 func _mill() -> void:
 	var rig := station("Waterwheel",5200,7.8)

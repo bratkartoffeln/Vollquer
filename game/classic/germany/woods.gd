@@ -2,6 +2,7 @@ extends "village.gd"
 ## Stands use spatially grouped MultiMeshes. Large numbers of trees use
 ## a handful of reusable silhouettes and a single terrain material.
 const Land = preload("land.gd")
+const Clearance = preload("clearance.gd")
 const NEEDLES := [Color("315d38"),Color("245c41"),Color("3d753b")]
 const LEAVES := [Color("5c942d"),Color("81a734"),Color("477e30")]
 var meshes: Array[Mesh] = []
@@ -10,8 +11,11 @@ var points := PackedVector3Array()
 var clock_frame: Transform3D
 var sign_frame: Transform3D
 var shortcuts: Array[PackedVector2Array] = []
+var space: Clearance
+var radii := PackedFloat32Array()
 
 func build() -> void:
+	space = Clearance.new(root.get_parent())
 	clock_frame = course.frame(3232).affine_inverse()
 	sign_frame = course.frame(3252).affine_inverse()
 	# A main-road verge can cross the side road well past a clipped
@@ -34,6 +38,8 @@ func build() -> void:
 		meshes.append(_fruit(i))
 	meshes.append(_bush())
 	meshes.append(_grass())
+	for mesh in meshes:
+		radii.append(Clearance.radius(mesh))
 	# Avoid regular rows even along the planted windbreaks.
 	for i in 24600:
 		var p := Vector3(rng.randf_range(-220,1320),0,rng.randf_range(-1140,144))*Land.SCALE
@@ -104,6 +110,11 @@ func build() -> void:
 		if (d<538 or d>2160 and d<4090 or d>5010 and d<5140) and course.rail(d,s):
 			for j in 3:
 				_plant(frame*Vector3(s*(w+1.4+rng.randf()),0,j*1.17),7,rng.randf_range(.55,1.28))
+	# The windbreak on the peninsula uses the same placement rules.
+	for j in 11:
+		var p := Vector3(537+j%4*3,0,-333-5*j)*Land.SCALE
+		if land.ground(p)>=Land.WATER*Y:
+			_plant(p,j%3,.9)
 	for key: Vector3i in stands:
 		var data: Array = stands[key]
 		var forest := MultiMesh.new()
@@ -141,6 +152,8 @@ func _plant(p: Vector3,kind: int,factor: float) -> void:
 			return
 	# Thin both random and roadside pines in the approach sightlines.
 	if kind<6:
+		if space.blocked(p,radii[kind]*factor+.25,meshes[kind].get_aabb().end.y*basis.y.y):
+			return
 		var clock := clock_frame*p
 		var signpost := sign_frame*p
 		if clock.x>0 and clock.x<28 and clock.z> -19 and clock.z<32:

@@ -2,6 +2,7 @@ extends RefCounted
 ## The paved deck reuses every physical gate, including fork tangents.
 const M = preload("model.gd")
 const Land = preload("land.gd")
+const Highway = preload("highway.gd")
 const SURFACES := {
 	"asphalt":[M.ASPHALT,"68676b"], "concrete":[M.ASPHALT,"a5a29b"],
 	"cobbles":[M.SETTS,"afa693"], "wood":[M.BOARDS,"ad7548"],
@@ -38,6 +39,7 @@ func build(scene,layout) -> Node3D:
 		if not m.points.is_empty():
 			verges.append(m)
 			m = M.new()
+	_through_road(verges)
 	# The single road surface remains inspectable in the level editor.
 	var parent := road.node(scene,"Terrain")
 	for i in verges.size():
@@ -71,15 +73,15 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 	if covered or (branch in [1,2] and d>=16 and end<course.lengths[branch]-16) or (branch==4 and d>=16 and end<78):
 		color = color.darkened(0.28)
 	var bridge := not branch and Land.bridge(d)
-	var motorway := not branch and (d<560 or d>=6176)
+	var motorway := not branch and (d<656 or d>=6176)
 	var rural := not branch and (d>=2184 and d<4100 or d>=4656 and d<5152 or d>=5944 and d<6176)
 	if branch==4 and end>24 and d<42:
 		_stairs(la,ra,rb,lb,color)
 	elif kind in ["grass","mud"]:
 		_pasture(la,ra,rb,lb,d,end,kind=="mud")
-	elif kind=="asphalt" and (rural or motorway):
+	elif motorway or kind=="asphalt" and rural:
 		var basalt := Color("797472") if rural else Color("73737a")
-		_asphalt(la,ra,rb,lb,d,end,basalt.darkened(.28) if covered else basalt,3 if motorway else 2)
+		_asphalt(la,ra,rb,lb,d,end,basalt.darkened(.28) if covered else basalt,2)
 	else:
 		road.panel(la,ra,rb,lb,color,surface[0],Vector2(w+v,end-d)/scale,Vector2(0,fposmod(d/scale,1.0)))
 	# Masonry beneath the dungeon exit spans the edge of the castle moat.
@@ -88,27 +90,24 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		m.panel(la,lb,lb+base,la+base,Color("968475"),M.STONE,Vector2(1,4))
 		m.panel(ra,rb,rb+base,ra+base,Color("968475"),M.STONE,Vector2(1,4))
 	if motorway:
-		var outer := a.basis.x*16
-		var other := b.basis.x*16
-		_asphalt(la-outer,la-a.basis.x,lb-b.basis.x,lb-other,d,end,Color("666872"),3)
-		road.panel(la,la-a.basis.x,lb-b.basis.x,lb,Color("8ca34e"),M.PASTURE,Vector2(.38,1.14))
-		for j: float in [0.375,0.625]:
-			if i%3==0:
-				if d>=4 and d<6176:
-					_line(la.lerp(ra,j),lb.lerp(rb,j),a,b,0.21,WHITE)
-				var lane := .395 if j<.5 else .668
-				_line(la-outer*lane,lb-other*lane,a,b,0.18,WHITE)
-		_line(la-outer*.96,lb-other*.96,a,b,0.22,WHITE)
-		_line(la-outer*.12,lb-other*.12,a,b,0.22,WHITE)
-		if i%4==0:
-			_post(la-outer-a.basis.x*.39,a.basis,-1)
+		if i%3==0 and d>=4 and d<520:
+			_line(a.origin,b.origin,a,b,.24,WHITE)
+		if d>=Highway.LAST and d<656:
+			_work_deck(la,lb,d,end)
+	elif not branch and d>=656 and d<692:
+		_work_deck(la,lb,d,end)
 	if rural and kind=="asphalt":
 		var solid := d>=3596 and d<4100 or d>=4748 and d<4816
 		if solid or i%3==0:
 			_line(a.origin,b.origin,a,b,.17,WHITE)
-	if not branch and d>=540 and d<836:
+	if not branch and d>=436 and d<836:
 		for side: int in [-1,1]:
-			_line(a.origin+a.basis.x*(w-1.34)*side,b.origin+b.basis.x*(v-1.34)*side,a,b,.18,Color("ffbf16"))
+			var left := side<0 and d<552
+			var start := 1.34+6.6*smoothstep(436,512,d)*(1-smoothstep(512,552,d)) if left else 1.34
+			var finish := 1.34+6.6*smoothstep(436,512,end)*(1-smoothstep(512,552,end)) if left else 1.34
+			_line(a.origin+a.basis.x*(w-start)*side,b.origin+b.basis.x*(v-finish)*side,a,b,.22,Color("ffbf16"))
+		if d>=600 and d<724:
+			_mud(la,ra,lb,rb,d,end)
 	if not branch and d==0:
 		for j in 28:
 			for z in 2:
@@ -175,6 +174,133 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 	if bridge:
 		var fall := Vector3.DOWN*1.55*M.Y
 		m.quad(la+fall,ra+fall,rb+fall,lb+fall,Color("574643"))
+
+# Draw the opposing lanes in short culling batches. The western
+# continuation also carries an empty two-lane approach to the grid.
+func _through_road(verges: Array[M]) -> void:
+	var path := Highway.poses(course)
+	var primary := road
+	road = m
+	for i in path.size()-1:
+		var a := path[i]
+		var b := path[i+1]
+		var edge := a.basis.x*7.5
+		var next := b.basis.x*7.5
+		var d := i*4.0
+		_asphalt(a.origin-edge,a.origin+edge,b.origin+next,b.origin-next,d,d+4,Color("666872"),2)
+		if i%3==0:
+			_line(a.origin,b.origin,a,b,.22,WHITE)
+		var median := a.origin+a.basis.x*Highway.MEDIAN
+		var other := b.origin+b.basis.x*Highway.MEDIAN
+		m.panel(a.origin+edge,median,other,b.origin+next,Color("8ca34e"),M.PASTURE,Vector2(.38,1.14))
+		for side: int in [-1,1]:
+			var p := a.origin+edge*side
+			var q := b.origin+next*side
+			_line(p-a.basis.x*.52*side,q-b.basis.x*.52*side,a,b,.19,WHITE)
+			_verge(p,q)
+			if side<0 and i%4==0:
+				_post(p-a.basis.x*.39,a.basis,-1)
+		if a.origin.x<Highway.WEST:
+			var p := _approach_edge(median.x)
+			var q := _approach_edge(other.x)
+			var width := median.distance_to(p)
+			if width>0.1:
+				_asphalt(median,p,q,other,d,d+4,Color("73737a"),2)
+				if p.x< -47 and i%3==0:
+					_line(median.lerp(p,.5),other.lerp(q,.5),a,b,.23,WHITE)
+				if width>6:
+					_line(p-Vector3.BACK*.48,q-Vector3.BACK*.48,a,b,.2,WHITE)
+				if p.x< -47:
+					_verge(p,q)
+					if i%4==0:
+						_post(p+Vector3.BACK*.44,a.basis,1)
+				elif width>1.5:
+					# Painted wedge where the racing ramp joins the main road.
+					var up := Vector3.UP*.021
+					var l := p.lerp(median,.89)+up
+					var r := q.lerp(other,.11)+up
+					var line := Vector3.RIGHT*.41
+					road.quad(l,r,r+line,l+line,WHITE)
+		elif a.origin.x>407 and a.origin.x<531:
+			var down := Vector3.DOWN*.64
+			m.quad(a.origin-edge+down,a.origin+edge+down,b.origin+next+down,b.origin-next+down,Color("584d4a"))
+		if i%32==31 or i==path.size()-2:
+			verges.append(m)
+			m = M.new()
+			road = m
+	road = primary
+
+# Close the triangle between the western approach and the left edge of
+# the racing ramp. The outer lane meets the ramp at station 6148.
+func _approach_edge(x: float) -> Vector3:
+	var ramp: Transform3D = course.frame(6148)
+	var p: Vector3 = ramp.origin-ramp.basis.x*course.width(6148)*.5
+	if x<=p.x:
+		return Vector3(x,0,lerpf(-9.75,p.z,smoothstep(-84,p.x,x)))
+	for d in range(6152,6180,4):
+		var pose: Transform3D = course.frame(d)
+		var q: Vector3 = pose.origin-pose.basis.x*course.width(d)*.5
+		if q.x>=x:
+			return p.lerp(q,inverse_lerp(p.x,q.x,x))
+		p = q
+	return p
+
+func _verge(p: Vector3,q: Vector3) -> void:
+	var up := Vector3.UP*M.Y
+	m.panel(p,q,q-up*1.42,p-up*1.42,Color("88847b"),M.STONE,Vector2(1,.4))
+	m.quad(p+up*.48,q+up*.48,q+up*.86,p+up*.86,CHROME)
+	m.box(p+up*.4,Vector3(.16,.84*M.Y,.17),Color("8c909b"))
+
+# As the race curves off to the right, the vacant strip between the
+# course and the median ends at the red and white road closure.
+func _work_deck(a: Vector3,b: Vector3,d: float,end: float) -> void:
+	var z := Highway.extension(Highway.EAST).x+Highway.MEDIAN
+	var p := Vector3(a.x,Highway.extension(maxf(Highway.EAST,a.x)).y*M.Y,z)
+	var q := Vector3(b.x,Highway.extension(maxf(Highway.EAST,b.x)).y*M.Y,z)
+	road.panel(p,a,b,q,Color("716359") if d<648 else Color("795734"),
+			M.ASPHALT if d<648 else M.GRAVEL,Vector2(p.distance_to(a)/4,(end-d)*.2))
+	if d>=552 and d<656:
+		var axes := Transform3D(Basis.looking_at(Vector3.RIGHT),Vector3.ZERO)
+		_line(p+Vector3.BACK*.65,q+Vector3.BACK*.65,axes,axes,.25,WHITE)
+
+# Two pairs of lorry tracks bend with the road. Sample their ragged
+# edges at shared stations so the wet ruts continue across road panels.
+func _mud(la: Vector3,ra: Vector3,lb: Vector3,rb: Vector3,d: float,end: float) -> void:
+	for wheel in 4:
+		var lane := wheel>>1
+		var prev := PackedVector3Array()
+		for i in 5:
+			var f := i*.25
+			var t := lerpf(d,end,f)
+			var seed := t*1.419+wheel*5.47
+			var weight := smoothstep(600,638,t)*(1-smoothstep(674,724,t))
+			if lane:
+				weight = .76*smoothstep(614,657,t)*(1-smoothstep(669,703,t))
+			var x := .33+.34*lane+.061*sin(.085*t+.39*lane)+.09*(1 if wheel%2 else -1)
+			var left := la.lerp(lb,f)+Vector3.UP*.027
+			var across := ra.lerp(rb,f)-la.lerp(lb,f)
+			var center := left+across*x
+			var width := (.022+.005*sin(seed))*weight
+			var fringe := (.024+.011*cos(seed*1.53)+.009*sin(seed*.72))*weight
+			var next := PackedVector3Array([center-across*(width+fringe),center-across*width,
+					center+across*width,center+across*(width+fringe*(1+.43*sin(seed*3)))])
+			if i and (weight>0 or prev[1]!=prev[2]):
+				for strip in 3:
+					var color := Color("66402b") if strip==1 else Color("905e39")
+					road.panel(prev[strip],prev[strip+1],next[strip+1],next[strip],
+							color,M.GRAVEL,Vector2(.25,.36),Vector2(.25*strip,.36*i))
+				if weight>.34 and sin(seed)>.12:
+					var p := prev[1].lerp(next[1],.13)+Vector3.UP*.006
+					var q := prev[2].lerp(next[2],.54)+Vector3.UP*.006
+					var step := (next[2]-prev[2])*.17
+					road.quad(p,q,q+step,p+step,Color("48301e"))
+				if weight>.17 and cos(seed*1.72)>.22:
+					var side := 1 if sin(seed)>0 else -1
+					var p := center+across*(side*(.064+.036*cos(seed))+.014)
+					var r := across*(.009+.006*sin(seed))*weight
+					var s := (next[1]-prev[1])*.35*weight
+					road.quad(p-s*.48,p+r,p+s,p-r*.62,Color("845432"))
+			prev = next
 
 func _marker(d: float,i: int,side: int) -> bool:
 	# Keep the mountain markers outside the retaining walls. The other

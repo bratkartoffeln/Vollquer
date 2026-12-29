@@ -1,0 +1,140 @@
+extends "res://tests/course.gd"
+## Exercise the complete player recovery and the rival's 72 Hz movement.
+## Contact placement and obstacle timing are checked in germany_reactions.
+const Drive = preload("../tracks/drive.gd")
+const Field = preload("../tracks/field.gd")
+const Effect = Drive.GermanyReaction
+const DT := 1.0/120
+const PUSHES := {5:1616,10:2270,13:2690,19:4180,24:5270}
+var drive: Drive
+var layout := Drive.Germany.new()
+var mirror := false
+var blasts := 0
+
+func place(d: float, x := 0.0) -> void:
+	var pose := layout.frame(d).translated_local(Vector3.RIGHT*x)
+	var heading := pose.basis.get_euler().y
+	if mirror:
+		pose.origin.x *= -1
+		heading *= -1
+	drive.place_on_road(pose.origin,Vector3.UP,heading,30)
+	var slot := drive.level.surface_grid.contact(pose.origin,mirror,true).z
+	drive.car.flight.steering_slot = roundi(slot)
+	drive.car.systems.shield_until = 0
+	drive.last_contact = pose.origin
+	drive.air = 0
+
+func push(id: int, x: float) -> void:
+	var d: int = PUSHES[id]
+	place(d,x)
+	var car := drive.car
+	var origin := car.position
+	var count := car.systems.explosions
+	var side := layout.frame(d).basis.x*Vector3(-1 if mirror else 1,1,1)
+	drive.reaction.start(id,car.transform,side,layout.width(d))
+	for tick in 100:
+		drive._update_drive(DT)
+		if tick==20:
+			check(car.visible and car.freeze and not drive.returning and car.position.distance_to(origin)>.5,
+				"Erst sichtbar über die Bande schieben "+str(id))
+		if drive.returning:
+			break
+	check(drive.returning!=null and not car.visible and car.systems.explosions==count+1,"Genau eine Explosion "+str(id))
+	if drive.returning:
+		var crash := car.systems.crash_position
+		var surface := drive.level.surface_grid.contact(crash,mirror,true)
+		if id==19:
+			check((crash-origin).dot(car.basis.z)>8,"Rückstoß vor den Torturm")
+		check((surface.x<0 or surface.x>=30) and drive.returning.blast!=null and not drive.returning.avalanche,
+				"Feuerball erst neben der Strecke "+str(id))
+		for i in 400:
+			drive._update_drive(DT)
+			if not drive.returning:
+				break
+		check(not drive.returning and car.visible and not car.freeze and not car.systems.wrecked,"Wieder auf der Straße")
+
+func player() -> void:
+	for id: int in PUSHES:
+		for x: float in [-3.0,0.0,3.0]:
+			push(id,x)
+	place(2045)
+	var car := drive.car
+	var facing := car.basis.z
+	drive.reaction.start(9,car.transform,car.basis.x,layout.width(2045))
+	for i in 90:
+		drive._update_drive(DT)
+		if i==36:
+			check(absf(facing.dot(car.basis.z))<.08 and car.freeze,"Drehung durchläuft 90 Grad")
+		if not drive.reaction.active():
+			break
+	check(facing.dot(car.basis.z)<-.9999 and not car.freeze and car.visible,"Wagen um 180 Grad gedreht")
+	place(1073)
+	var speed := car.classic_speed()
+	drive.reaction.start(2,car.transform,car.basis.x,layout.width(1073))
+	drive._obstacle_step(DT)
+	check(is_equal_approx(car.classic_speed(),speed*Effect.SLOW_FACTOR) and not car.freeze,"Kurzer Tempoverlust")
+	place(4425)
+	drive.reaction.start(21,car.transform,car.basis.x,layout.width(4425))
+	drive._update_drive(DT)
+	check(car.flattened() and car.shell.scale.y<drive.shell_scale.y*.3,"Platter Wagen nach Wursttreffer")
+	car.systems.tick = car.systems.flattened_until
+	drive._release()
+	drive._flat_model()
+	check(not car.flattened() and car.shell.scale.is_equal_approx(drive.shell_scale),"Karosserie erholt sich")
+	drive.reaction.start(17,car.transform,car.basis.x,10)
+	drive._update_drive(DT)
+	drive.restore()
+	check(not drive.reaction.active() and not car.freeze,"Manueller Reset während der Drehung")
+
+func rivals() -> void:
+	var field := Field.new()
+	field.setup(drive.level,drive.fleet,0,false,2)
+	field.impact.connect(func(_point,_water): blasts+=1)
+	var node := field.cars[1]
+	var state := field.effects[1]
+	var reaction := state.reaction
+	field.speed[1] = 30
+	reaction.start(11,node.transform,node.basis.x,12)
+	field._attraction(1)
+	check(is_equal_approx(field.speed[1],30*Effect.SLOW_FACTOR),"Tempoverlust der KI")
+	var facing := node.basis.z
+	reaction.start(27,node.transform,node.basis.x,12)
+	field._attraction(1)
+	for i in 60:
+		if reaction.active():
+			field._reaction_step(1,Field.STEP)
+	check(facing.dot(node.basis.z)<-.9999 and not reaction.active(),"Drehung der KI")
+	reaction.start(21,node.transform,node.basis.x,12)
+	field._attraction(1)
+	check(state.flat>0,"Platte KI")
+	place(4180)
+	node.transform = drive.car.transform.translated(Vector3.DOWN*drive.car.height)
+	state.flight.steering_slot = drive.car.flight.steering_slot
+	var before := blasts
+	reaction.start(19,node.transform,node.basis.x*(-1 if mirror else 1),15)
+	field._attraction(1)
+	for i in 55:
+		if reaction.active():
+			field._reaction_step(1,Field.STEP)
+		if i==12:
+			check(blasts==before and node.visible,"KI bleibt beim Herausschieben sichtbar")
+	check(blasts==before+1 and state.returning!=null and not node.visible,"KI explodiert nach dem Schub")
+	for i in range(1,field.cars.size()):
+		field.cars[i].free()
+
+func run() -> void:
+	drive = Drive.new()
+	drive.race.save_path = "user://blitz-effects.cfg"
+	root.add_child(drive)
+	drive.set_physics_process(false)
+	drive.set_process(false)
+	for reflected in [false,true]:
+		mirror = reflected
+		check(drive.choose(Drive.Level.GERMANY,mirror,3),"Deutschland laden")
+		await physics_frame
+		drive.weather.enabled = false
+		player()
+		rivals()
+	drive.free()
+	print("Bratwurst Blitz | Fahrzeugreaktionen | Fehler ",failures)
+	quit(1 if failures else 0)

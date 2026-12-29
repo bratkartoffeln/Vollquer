@@ -95,6 +95,29 @@ func _init(scene,layout) -> void:
 				var k := iz*W+ix
 				var mean := (old[k-1]+old[k+1]+old[k+W]+old[k-W])*0.25
 				terrain[k] = minf(minf(near[k]-0.38,banks[k]),maxf(rims[k],lerpf(old[k],mean,0.68)))
+	_motorway_cut()
+	preload("railway.gd").grade(self)
+
+# Extend the cut through the hills at both map edges. Keep the racing
+# surface and its lower deck at the town entrance above the terrain.
+func _motorway_cut() -> void:
+	const Highway = preload("highway.gd")
+	for ix in W:
+		var x := ORIGIN.x+ix*STEP
+		var west := x<=Highway.WEST
+		if not west and x<Highway.EAST-STEP:
+			continue
+		var section := Highway.extension(x)
+		var low := section.x-9
+		var high := minf(section.x+29,-7) if west else section.x+10
+		for iz in H:
+			var z := ORIGIN.y+iz*STEP
+			var edge := maxf(low-z,z-high)
+			if edge>52:
+				continue
+			var k := iz*W+ix
+			var cut := section.y-.65+maxf(0,edge-STEP)*.68
+			terrain[k] = lerpf(minf(terrain[k],cut),terrain[k],smoothstep(10,52,edge))
 
 static func bridge(d: float) -> bool:
 	return (d>=590 and d<663) or (d>=1312 and d<1360) or (d>=2248 and d<2288) or (d>=3490 and d<3550) or (d>=4116 and d<4164) \
