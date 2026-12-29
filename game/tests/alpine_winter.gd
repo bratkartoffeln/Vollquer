@@ -15,7 +15,7 @@ func pass_through(snow: Winter, at: Vector3, field: Field = null) -> void:
 
 func props(game: Calendar) -> void:
 	var snow := game.alpine_snow
-	check(snow.banks.size()==Winter.BANKS.size(),"Alle Verwehungen auf der Fahrbahn")
+	check(snow.banks.size()==Winter.BANKS.size() and snow.banks.size()==24,"Alle Verwehungen auf der Fahrbahn")
 	var field := Field.new()
 	var man := snow.man
 	var at := man.position+Vector3.UP*0.48
@@ -43,6 +43,10 @@ func props(game: Calendar) -> void:
 	check(man.visible and man.age<0,"Freie Fahrt über die Ziellinie")
 	snow.project(game.snow_coat.plume,Transform3D.IDENTITY,false)
 	for bank in snow.banks:
+		var height := 0.0
+		for uv in bank.model.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]:
+			height = maxf(height,uv.y)
+		check(height>0.45 and bank.width>=4.8,"Große Schneewehe am Abschnitt "+str(bank.marker))
 		var point := bank.model.position+Vector3.UP*0.48
 		pass_through(snow,point+Vector3.UP*4)
 		check(bank.time==0,"Kein Pulverschnee in der Luft")
@@ -57,11 +61,19 @@ func scenery(game: Calendar) -> void:
 	var level := game.level
 	var tunnels := level.get_node("Terrain/AlpineTunnels")
 	check(tunnels.has_node("Vault43") and tunnels.has_node("Vault141"),"Beide Tunnel")
-	for i in [44,142]:
-		var at := level.route[i]
-		var eye := at+Vector3.UP*18+Vector3.BACK*6
-		check(Drive.AlpineTunnels.sight(level.route,at,eye)>0.99,"Sicht im Tunnel")
-		check(Drive.AlpineTunnels.sight(level.route,level.route[i-4],eye)==0,"Geschlossene Bergdecke von außen")
+	var edges := level.get_node("Terrain/AlpineEdges") as MeshInstance3D
+	check(edges.mesh.surface_get_array_index_len(0)==69,"Leitplanken, Felsnaht und Bergkante geschlossen")
+	check(level.get_node("Terrain/AlpineTowers").get_child_count()==4,"Vier Seilbahnstützen")
+	var guns := level.get_node("Terrain/AlpineCannons")
+	check(guns.get_child_count()==3 and guns.rotors.size()==3,"Alle drei Schneekanonen")
+	var old_time := level.clock
+	var aim: Basis = guns.rotors[0].basis
+	level.clock += 0.1
+	guns._process(0.1)
+	check(not aim.is_equal_approx(guns.rotors[0].basis),"Lüfter rotiert")
+	level.clock = old_time
+	guns._process(0.0)
+	check(aim.is_equal_approx(guns.rotors[0].basis),"Lüfter folgt der Streckenzeit")
 	check(game.avalanche.tracks.size()==19,"Alle Stränge der Lawine")
 	for item in game.avalanche.tracks:
 		check(not item.get_child(0).visible,"Alte Lawinenform ausgeblendet")
@@ -69,7 +81,11 @@ func scenery(game: Calendar) -> void:
 	camera.position = level.route[131]+Vector3(0,27,6)
 	camera.look_at(level.route[131])
 	game.avalanche.project(camera,Transform3D.IDENTITY,60*STEP,false,true)
-	check(game.avalanche.snow.visible_instance_count==57 and not game.avalanche.entries.is_empty(),
+	var dense := false
+	for puff in game.avalanche.entries:
+		if puff.tint.a>8.0:
+			dense = true
+	check(game.avalanche.snow.visible_instance_count==57 and dense,
 			"Lawinenfront mit losen Brocken und Pulverschnee")
 	game.avalanche.project(camera,Transform3D.IDENTITY,155*STEP,false,true)
 	check(game.avalanche.snow.visible_instance_count==0,"Im Auslauf verschwunden")
@@ -87,7 +103,7 @@ func scenery(game: Calendar) -> void:
 		var lights := level.get_node("AlpineChristmas")
 		var trees := {}
 		var house := 0
-		var candles := 0
+		var pane_vertices := 0
 		for batch in lights.get_children():
 			if batch.material_override!=lights.glow:
 				continue
@@ -97,9 +113,9 @@ func scenery(game: Calendar) -> void:
 					trees[uv.y] = true
 				else:
 					house += 1
-					if uv.x<0.6:
-						candles += 1
-		check(candles>0 and candles<town.sills.size()*20,"Ein Teil der Fenster hat Schwibbögen")
+					if uv.x==0 and uv.y>0:
+						pane_vertices += 1
+		check(pane_vertices>0 and pane_vertices<town.sills.size()*4,"Ein Teil der Fenster hat Schwibbögen")
 		check(trees.size()>5 and trees.size()<52 and house>1000,"Dorfbeleuchtung und Tannen")
 
 func single_race(game: Calendar) -> void:
@@ -147,6 +163,8 @@ func run() -> void:
 			game.december = true
 			single_race(game)
 		check(game.choose(4 if mode=="classic" else 0),"Vergleich laden")
+		for node in ["AlpineCannons","AlpineTowers","AlpineEdges","AlpineTunnels"]:
+			check(not game.level.has_node("Terrain/"+node),"Eigenmodelle nur auf Yodel Peaks")
 		check(not game.alpine_snow and not game.avalanche and not game.level.has_node("AlpineChristmas"),
 				"Keine Winterzusätze in Classic und auf anderen Strecken")
 		game.queue_free()

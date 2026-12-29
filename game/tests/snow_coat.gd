@@ -16,6 +16,7 @@ func drive(index: int, mirror: bool) -> void:
 	var shell: MeshInstance3D = game.car.shell
 	var layer: Coat.Layer = shell.get_meta(&"snow_coat")
 	var initial := layer.amount
+	var geometry := layer.cap.mesh
 	check(initial>0 and initial<1,"Teilweise zugeschneit")
 	var coat := game.snow_coat
 	var point := Vector3(-39.825,-13.377,-308.76) if index==4 else Vector3(-124.515,4.095,-219.465)
@@ -47,6 +48,7 @@ func drive(index: int, mirror: bool) -> void:
 	for i in 16:
 		sample(point,true)
 	check(layer.amount==0 and coat.plume.active.size()==2,"Eine Wolke pro Zündung")
+	check(not layer.cap.visible,"Nitro räumt auch die Schneedecke ab")
 	coat.plume.advance(0.0)
 	check(coat.plume.active[0].age==0,"Pause hält die Wolke an")
 	coat.plume.advance(0.10)
@@ -58,10 +60,13 @@ func drive(index: int, mirror: bool) -> void:
 	for i in 600:
 		sample(point+Vector3.RIGHT*(1.0 if i%2 else 0.0))
 	check(layer.amount==1.0,"Erneuter Aufbau bis zur Sättigung")
+	check(layer.cap.visible and layer.cap.mesh==geometry and layer.cap.get_instance_shader_parameter(
+			&"snow_cover")==1.0,"Volle Schicht ohne erneuten Meshaufbau")
 	print("Schnee ",index," | Spiegel ",mirror," | Beginn ",initial," | nach Fahrt ",before)
 
 func picture(cover: float) -> PackedByteArray:
-	game.car.shell.set_instance_shader_parameter("snow_cover",cover)
+	var shell := game.car.shell
+	game.snow_coat._apply(shell,game.snow_coat.layer_for(shell),cover)
 	await process_frame
 	await RenderingServer.frame_post_draw
 	return root.get_texture().get_image().get_data()
@@ -104,11 +109,27 @@ func run() -> void:
 				for id in 11:
 					game.spawn(id+3)
 					check(game.car.shell.has_meta(&"snow_coat"),"Fahrzeug "+str(id))
+					var layer := game.snow_coat.layer_for(game.car.shell)
+					check(layer.cap!=null and layer.cap.visible,"Schneedecke "+str(id))
+					if layer.cap:
+						var data := layer.cap.mesh.surface_get_arrays(0)
+						var depth := 0.0
+						for uv in data[Mesh.ARRAY_TEX_UV]:
+							depth = maxf(depth,uv.x)
+						check(depth>0.20 and depth<=Coat.PackedSnow.DEPTH,"Schneehöhe "+str(id))
 					check(not game.car.wheels[0].has_meta(&"snow_coat"),"Reifen bleiben frei")
 				drive(index,mirror)
 				if DisplayServer.get_name()!="headless":
 					game.spawn(10 if index==4 else 3)
 					await compare()
+		if mode=="eigen":
+			game.variants.extras.weather = "snow"
+			check(game.choose(2) and game.snow_coat!=null,"Schneevorgabe auf der Insel")
+			var fresh := game.snow_coat.layer_for(game.car.shell)
+			check(fresh.amount==0 and not fresh.cap.visible,"Erst bei Niederschlag verschneit")
+			for i in 60:
+				sample(game.level.route[0]+Vector3.RIGHT*(i%2))
+			check(fresh.amount>0.1,"Auch künstlich gewählter Schneefall bleibt liegen")
 		game.queue_free()
 		await process_frame
 	if DisplayServer.get_name()!="headless":

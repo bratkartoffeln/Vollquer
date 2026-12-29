@@ -15,16 +15,63 @@ var age := -1.0
 var direction := Vector3.FORWARD
 
 static func _ball(mesh: Parts, p: Vector3, r: float, ink: Color, rings := 10) -> void:
+	var start := mesh.points.size()
 	var a := p-UP*r
 	var radius := 0.0
 	for k in range(1,rings+1):
 		var angle := k*PI/rings
 		var b := p-UP*(cos(angle)*r)
 		var next := 0.0 if k==rings else r*sin(angle)
-		var shade := 1.0-0.18*absf(cos(angle)) if ink==SNOW else 1.0
-		mesh.band(a,b,UP,radius,next,ink*shade,rings*2)
+		mesh.band(a,b,UP,radius,next,ink,rings*2)
 		a = b
 		radius = next
+	# Both copies of a latitude share its exact radial normal and tint.
+	# Parts stores positions in map units and normals in the inverse scale.
+	for i in range(start,mesh.points.size()):
+		var radial := (mesh.points[i]*Parts.SCALE-p).normalized()
+		mesh.normals[i] = (radial*Parts.SCALE).normalized()
+		if ink==SNOW:
+			mesh.colors[i] = Color(ink*(1.0-0.18*absf(radial.y)),ink.a)
+
+# Trace one closed profile from the bottom centre to the top centre.
+# Each colour change shares a ring instead of covering another surface.
+static func _hat(mesh: Parts) -> void:
+	var axis := Vector3(-0.17,1,-0.18).normalized()
+	mesh.band(-axis*0.04,-axis*0.04,axis,0,1.12,COAL,32)
+	mesh.band(-axis*0.04,axis*0.09,axis,1.12,1.12,COAL,32)
+	mesh.band(axis*0.09,axis*0.09,axis,1.12,0.70,COAL,32)
+	mesh.band(axis*0.09,axis*0.14,axis,0.70,0.74,COAL,32)
+	mesh.band(axis*0.14,axis*0.42,axis,0.74,0.76,SCARF,32)
+	mesh.band(axis*0.42,axis*0.94,axis,0.76,0.80,COAL,32)
+	mesh.band(axis*0.94,axis,axis,0.80,0.80,COAL,32)
+	mesh.band(axis,axis,axis,0.80,0.72,COAL,32)
+	mesh.band(axis,axis*1.08,axis,0.72,0.67,SNOW,32)
+	mesh.band(axis*1.08,axis*1.08,axis,0.67,0,SNOW,32)
+
+static func _scarf(mesh: Parts) -> void:
+	mesh.band(UP*0.68,UP*0.68,UP,0,1.015,SCARF)
+	mesh.band(UP*0.68,UP*0.79,UP,1.015,1.027,SCARF)
+	mesh.band(UP*0.79,UP*0.88,UP,1.027,1.027,WOOL)
+	mesh.band(UP*0.88,UP*1.07,UP,1.027,0.99,SCARF)
+	mesh.band(UP*1.07,UP*1.07,UP,0.99,0,SCARF)
+	# A single ribbon follows the round chest. Only its two ends have caps.
+	var previous := PackedVector3Array()
+	for j in 7:
+		var y := 0.85-0.18*j
+		var outward := FRONT.rotated(UP,0.63+0.045*j)
+		var half_width := UP.cross(outward)*0.19
+		var center := UP*y+outward*(sqrt(1.23*1.23-y*y)+0.04)
+		var front := center+outward*0.075
+		var back := center-outward*0.075
+		var ring := PackedVector3Array([front-half_width,front+half_width,back+half_width,back-half_width])
+		if j==0:
+			mesh.face(ring[3],ring[2],ring[1],ring[0],SCARF)
+		else:
+			for i in 4:
+				var k := (i+1)%4
+				mesh.face(previous[i],previous[k],ring[k],ring[i],WOOL if j==5 else SCARF)
+		previous = ring
+	mesh.face(previous[0],previous[1],previous[2],previous[3],SCARF)
 
 func _piece(mesh: Parts, paint: ShaderMaterial, label: String) -> void:
 	mesh.tags.fill(Vector2(3,1.375))
@@ -55,11 +102,7 @@ func build(paint: ShaderMaterial) -> void:
 		mesh.rod(elbow.lerp(glove,0.56),elbow.lerp(glove,0.78),0.25,WOOL)
 		_ball(mesh,glove,0.32,SCARF,7)
 		_ball(mesh,glove+Vector3(-0.25*sign_x,0.04,0.13),0.145,SCARF,5)
-	mesh.rod(UP*0.68,UP*1.07,1.015,SCARF,24)
-	mesh.rod(UP*0.79,UP*0.88,1.027,WOOL,24)
-	for j in 6:
-		var p := Vector3(0.67+0.07*j,0.76-0.18*j,0.79)
-		mesh.box(p,Vector3(0.38,0.21,0.22),WOOL if j==4 else SCARF)
+	_scarf(mesh)
 	_piece(mesh,paint,"Scarf")
 	mesh = Parts.new()
 	_ball(mesh,Vector3.ZERO,1.0,SNOW,16)
@@ -77,12 +120,7 @@ func build(paint: ShaderMaterial) -> void:
 	mesh.band(nose*0.93,nose*1.92,nose,0.205,0.0,Color("ff7300"),13)
 	_piece(mesh,paint,"Carrot")
 	mesh = Parts.new()
-	var axis := Vector3(-0.17,1,-0.18).normalized()
-	mesh.rod(-axis*0.04,axis*0.09,1.12,COAL,26)
-	mesh.band(axis*0.07,axis*0.98,axis,0.70,0.79,COAL,24)
-	mesh.rod(axis*0.14,axis*0.42,0.76,SCARF,24)
-	mesh.rod(axis*0.94,axis,0.80,COAL,24)
-	mesh.rod(axis,axis*1.08,0.72,SNOW,24)
+	_hat(mesh)
 	_piece(mesh,paint,"Hat")
 	reset()
 

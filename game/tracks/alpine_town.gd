@@ -6,6 +6,7 @@ const WALLS := [14,28,30,71,75,89,101,119,126,198]
 const ROOFS := [62,90,124,125,161,176]
 const LANTERN := preload("austria_lights.gd").LANTERN
 const BALCONIES := [44,97,98,162,163]
+const DOORS := [71,75,89,101,119]
 const WOOD := Color("693d28")
 const TRIM := Color("ab7445")
 const SNOW := Color("e6f4ff")
@@ -17,6 +18,7 @@ const UP := Vector3.UP
 # December decorations reuse them without another atlas or terrain pass.
 class Chalets extends Node3D:
 	var sills: Array[Transform3D] = []
+	var glazing: Array[Rect2] = []
 	var eaves := PackedVector3Array()
 	var rails := PackedVector3Array()
 
@@ -136,6 +138,11 @@ func _wall(id: int, xyz: Array, st: Array, n: Vector3) -> void:
 		elif absf(delta.y)<1 and absf(delta.x)>50 and absf(a.y-b.y)<0.45:
 			if st[i].y<5:
 				_joint(a,b,0.31,WOOD,0.24)
+				if id!=198 and a.distance_to(b)>2:
+					# Only the outer half of the timber projects from the wall.
+					_snow_cap(a.lerp(b,0.5)+UP*0.12+n*0.075,(b-a)*0.497,n,0.09,0.18)
+				if id in DOORS:
+					_door(a,b,xyz[(i+2)%3],n)
 			elif id in BALCONIES and a.distance_to(b)>5:
 				_balcony(a,b,n)
 		elif id in [109,110] and absf(delta.x)>14 and absf(delta.y)>25:
@@ -164,9 +171,15 @@ func _wall(id: int, xyz: Array, st: Array, n: Vector3) -> void:
 		if id==28:
 			_clock(center,dx*20,dy*20,n)
 			continue
-		var x := dx*pane.size.x*0.5+right*0.09
-		var y := dy*pane.size.y*0.5+dy.normalized()*0.10
-		chalets.sills.append(Transform3D(Basis(x,-y,n),center+y+n*0.13+UP*0.14))
+		# Keep the plane of the actual glass separate from the projecting
+		# frame. The December light pass uses the exact atlas rectangle.
+		var x := dx*pane.size.x*0.5
+		var y := dy*pane.size.y*0.5
+		chalets.sills.append(Transform3D(Basis(x,y,n),center-n*0.092))
+		var tile := Vector2i(id%16,id>>4)*64
+		chalets.glazing.append(Rect2(Vector2(tile+pane.position)/1024,Vector2(pane.size)/1024))
+		x += right*0.09
+		y += dy.normalized()*0.10
 		var ink := Color("2e574b") if id%3 else Color("903b31")
 		for side: float in [-1,1]:
 			var edge := center+x*side
@@ -181,10 +194,47 @@ func _wall(id: int, xyz: Array, st: Array, n: Vector3) -> void:
 				trim.mesh.face(hinge+row,tip+row,tip+row+UP*0.10,hinge+row+UP*0.10,ink.darkened(0.32))
 		x += right*0.13
 		trim._beam(center-y-x,center-y+x,0.22,WOOD,0.15)
-		var sill := center+y+n*0.08
-		trim._beam(sill-x,sill+x,0.37,TRIM,0.14)
-		sill += UP*0.10+n*0.07
-		trim._beam(sill-x,sill+x,0.26,SNOW,0.07)
+		_snow_cap(center-y+UP*0.075,x,n,0.11,0.19,4)
+		var sill := center+y+n*0.15
+		trim._beam(sill-x,sill+x,0.53,TRIM,0.14)
+		_snow_cap(sill+UP*0.07,x,n,0.265,0.32)
+
+# The arch in AlpineFacades spans columns 20–44 with its crown on row
+# 18. Fit one projecting lintel just above it, including on oblique walls.
+func _door(a: Vector3, b: Vector3, c: Vector3, n: Vector3) -> void:
+	var center := a.lerp(b,0.5)
+	var hood := center+UP*(c.y-center.y)*0.19+n*0.38
+	var x := (b-a)*0.25
+	trim._beam(hood-x,hood+x,0.85,WOOD,0.22)
+	for side: float in [-0.86,0.86]:
+		var bracket := hood+x*side
+		trim._beam(bracket-n*0.37-UP*0.68,bracket+n*0.28,0.16,TRIM)
+	_snow_cap(hood+UP*0.11,x,n,0.425,0.46)
+
+# Roll the snow over each projecting edge and taper both ends. The
+# profile starts and finishes just inside the supporting piece of wood.
+func _snow_cap(center: Vector3, x: Vector3, n: Vector3, radius: float, height: float, steps := 6) -> void:
+	const SHADES := [SNOW,SNOW,Color("d5e8f5"),ICE,Color("859ebc")]
+	var mesh := trim.mesh
+	for i in steps+1:
+		var t := i*2.0/steps-1.0
+		var p := center+x*t
+		var wind := sin(p.x*3.1+p.z*1.7)
+		var end := pow(t,6)
+		var depth := height*(1.0+0.15*wind)*(1.0-0.64*end)
+		var front := n*(radius*(1.08+0.09*wind-0.14*end)+0.05)
+		var edge := n*(radius*0.91)
+		var ring := [p-edge-UP*0.02,p-edge*0.8+UP*(depth*0.79),
+			p+UP*depth,p+front*0.77+UP*(depth*0.82),
+			p+front+UP*(depth*0.41),p+edge-UP*0.02]
+		var start := mesh.points.size()
+		for j in ring.size():
+			var k := start+j
+			mesh._point(ring[j],UP,SHADES[mini(j,4)],Vector2.ZERO,Joinery.TRIM)
+			if i and j:
+				mesh.indices.append_array(PackedInt32Array([k-7,k-6,k,k-7,k,k-1]))
+			if (i==0 or i==steps) and j>1:
+				mesh.indices.append_array(PackedInt32Array([start,k-1,k]))
 
 # Use the UV basis for the dial too. Its aspect ratio varies with the wall.
 func _clock(center: Vector3, x: Vector3, y: Vector3, n: Vector3) -> void:
@@ -203,7 +253,10 @@ func _balcony(a: Vector3, b: Vector3, n: Vector3) -> void:
 	var left := a.lerp(b,0.11)+UP*0.08
 	var right := a.lerp(b,0.89)+UP*0.08
 	var outward := n*0.92
+	var center := left.lerp(right,0.5)
+	var x := (right-left)*0.5
 	trim._beam(left+outward*0.5,right+outward*0.5,1.08,WOOD,0.19)
+	_snow_cap(center+outward*0.5+UP*0.095,x,n,0.54,0.32)
 	var top := UP*0.91
 	var count := ceili(left.distance_to(right)/0.42)
 	for i in count+1:
@@ -214,12 +267,13 @@ func _balcony(a: Vector3, b: Vector3, n: Vector3) -> void:
 			trim._beam(foot-UP*0.55,post,0.15,WOOD)
 		if i==0 or i==count:
 			trim._beam(foot+top,post+top,0.16,WOOD)
+			var side := x.normalized() if i==count else -x.normalized()
+			_snow_cap(foot+outward*0.5+top+UP*0.08,outward*0.5,side,0.08,0.18,4)
 	var rail := outward+top
 	trim._beam(left+rail,right+rail,0.22,WOOD,0.14)
 	chalets.rails.append(left+rail+n*0.16)
 	chalets.rails.append(right+rail+n*0.16)
-	rail += UP*0.12
-	trim._beam(left+rail,right+rail,0.24,SNOW,0.11)
+	_snow_cap(center+rail+UP*0.07,x,n,0.11,0.24)
 
 func _roof(xyz: Array, n: Vector3) -> void:
 	_snowfield(xyz[0],xyz[1],xyz[2],n)

@@ -12,6 +12,10 @@ const LOWER_WIDTH := 117 # the long wall extends from -54 to +92 m across the ru
 const LOWER_ROWS := 77
 const THROW := 41.0/Moving.FPS
 const GRAVITY := 9.81*0.021/0.045
+const DENSE_DAY := Color("a5bfd4")
+const DENSE_NIGHT := Color("354f77")
+const SPRAY_DAY := Color("f5fcff")
+const SPRAY_NIGHT := Color("85a6ce")
 var downhill := Vector3(0.8,0,0.6)
 var across := Vector3(-0.6,0,0.8)
 var tracks: Array[Moving] = []
@@ -150,6 +154,21 @@ static func _clump() -> ArrayMesh:
 	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	return result
 
+# Use the existing depth-clipped snow volumes. Optical depth controls how
+# much of the road shows through, independently of the colour of the snow.
+func _billow(at: Vector3, radius: float, lift: float, depth: float, light: float,
+		age: float, seed_point: Vector3) -> void:
+	if depth<0.015:
+		return
+	var previous := entries.size()
+	puff(SNOW,at,radius,age,seed_point,110.0)
+	if previous==entries.size():
+		return
+	var cloud := entries[-1]
+	var ink := DENSE_NIGHT.lerp(SPRAY_NIGHT,light) if night else DENSE_DAY.lerp(SPRAY_DAY,light)
+	cloud.tint = Color(ink,depth)
+	cloud.pose.basis.y *= lift
+
 func project(camera: Camera3D, view: Transform3D, motion: float, overview: bool, dust: bool) -> void:
 	if overview or camera.position.distance_squared_to(view*(CROSSING+Vector3.DOWN*26))>155*155:
 		snow.visible_instance_count = 0
@@ -183,15 +202,20 @@ func project(camera: Camera3D, view: Transform3D, motion: float, overview: bool,
 		snow.set_instance_transform(count,Transform3D(axes.scaled_local(Vector3.ONE*roll*8),p))
 		count += 1
 		var center := view*(p-downhill*0.55)
-		center.y += radius*(0.24+0.16*sin(angle))
-		var age := 0.23+0.13*cos(angle)+0.64*sink
-		var previous := entries.size()
-		puff(SNOW,center,radius*1.47,age,Vector3(i,0,2))
-		if entries.size()>previous:
-			var front := entries[-1]
-			front.tint.a *= 4.6*reveal*(1.0-sink)
-			front.pose.basis.y *= 0.9+0.14*sin(angle)
-			front.pose.basis.z *= 1.24
+		var strength := reveal*(1.0-sink)
+		var roll_up := 0.5+0.5*sin(angle)
+		var age := 0.36+0.31*cos(angle)
+		# Dense snow hugs the slope. A taller rolling head rises above
+		# it as the slide compresses on entering the flat crossing.
+		center.y += radius*(0.26+0.35*roll_up)
+		_billow(center,radius*1.67,1.18+0.38*roll_up,10.5*strength,
+				0.19+0.23*roll_up,age,Vector3(i,0,2))
+		if i%3==0:
+			var surge := smoothstep(-30,0,s)*(1.0-smoothstep(12,40,s))
+			var crest := center-downhill*(radius+2.3*roll_up)+across*1.7*cos(angle)
+			crest.y += radius*(0.58+surge*(0.48+0.55*roll_up))
+			_billow(crest,radius*(1.02+0.38*surge),1.27+0.45*surge,4.7*strength,
+					0.64+0.3*roll_up,1.0-age,Vector3(i,3,1))
 		if not dust:
 			continue
 		# Loose slabs skip out of the sides and fall back under gravity.
@@ -207,10 +231,12 @@ func project(camera: Camera3D, view: Transform3D, motion: float, overview: bool,
 			count += 1
 		# A second billow breaks upward at the wall and lingers after
 		# the solid front disappears. Never feed this back into gameplay.
-		if s>runout:
+		if s>runout and i%2==0:
 			var progress := (s-runout)/32.0
 			var spray := CROSSING+downhill*(runout+progress*15)+across*(t+3*sin(angle*0.4))
-			spray.y = -28.6+5.5*progress
-			puff(SNOW,view*spray,1.2+progress*7.8,progress,Vector3(i,1,0))
+			spray.y = -28.6+7.0*progress
+			var force := smoothstep(0,0.2,progress)*(1.0-smoothstep(0.35,1,progress))
+			_billow(view*spray,2.1+progress*7.8,1.85-0.65*progress,5.6*force,
+					0.4+0.5*progress,progress,Vector3(i,1,0))
 	snow.visible_instance_count = count
 	finish()

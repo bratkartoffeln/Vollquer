@@ -217,23 +217,3 @@ func _snow(rim: PackedVector3Array, lip: Vector3, outward: Vector3) -> void:
 			var tip := row[-2]+outward*0.015
 			mesh.band(tip,tip-UP*rng.randf_range(0.18,0.52),-UP,0.09,0,Color("b1d1e4"),6)
 		prior = row
-
-# Open a view through the overburden only after reaching the entrance.
-# Test the line from the driver back to the eye in either driving direction.
-static func sight(route: PackedVector3Array, car: Vector3, eye: Vector3) -> float:
-	if route.size()<=143:
-		return 0
-	for gate: int in [43,141]:
-		var delta := car-route[gate+1]
-		if delta.x*delta.x+delta.z*delta.z>34.0*34.0:
-			continue
-		var axis := route[gate+2]-route[gate]
-		axis.y = 0
-		var half := axis.length()*0.5
-		axis = axis.normalized()
-		if (car-eye).dot(axis)<0:
-			axis = -axis
-		var progress := delta.dot(axis)
-		var behind := maxf(0,(eye-car).dot(-axis))
-		return smoothstep(0,4.0,progress+half)*(1.0-smoothstep(half+behind,half+behind+4,progress))
-	return 0
