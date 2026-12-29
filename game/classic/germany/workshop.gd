@@ -1,5 +1,5 @@
 extends RefCounted
-## Geometry shared by the rides. Each moving joint gets a mesh in its own
+## Geometry shared by moving objects. Each moving joint gets a mesh in its own
 ## pivot space. Buildings and stationary supports are batched per attraction.
 const Model = preload("model.gd")
 const RED := Color("d8332c")
@@ -20,8 +20,7 @@ const BULB := Color("fff89b")
 const AXLE := Basis(Vector3.BACK,PI/2)
 const FACE := Basis(Vector3.RIGHT,PI/2)
 const HUES := [RED,GOLD,GREEN,BLUE,ORANGE,Color("d8548d")]
-const SIGNS := ["ERHEBLICHE MÄNGEL","FAHRZEUG ZU LAUT","ÖLVERLUST","PLAKETTE VERWEIGERT",
-	"PLAKETTE ERTEILT","WIEDERVORFÜHRUNG","WIE SIND SIE HIERHERGEKOMMEN?"]
+const SIGNS := ["PRÜFSTRASSE 2","BREMSENPRÜFUNG","ACHSVERMESSUNG","AUSFAHRT FREI"]
 var root: Node3D
 var course
 
@@ -77,22 +76,6 @@ static func barrel(model: Model, p: Vector3, size: float, color := OAK) -> void:
 			size*0.58,color,12,size*(0.46 if sign_y>0 else 0.56))
 		model.cylinder(p+Vector3.UP*(sign_y*size*0.4),size*0.53,size*0.10,IRON,12)
 	model.cylinder(p,0.58*size,0.075*size,IRON,12)
-
-static func sausage(model: Model, p: Vector3, size: float) -> void:
-	# A curved sausage with grill stripes and a zigzag of mustard.
-	var last := p+Vector3(-1,0,0)*size
-	var last_dot := last+Vector3.UP*0.21*size
-	for i in range(1,9):
-		var x := i*0.25-1.0
-		var point := p+Vector3(x,0.35*(1.0-x*x),0)*size
-		model.bar(last,point,size*0.22,Color("b4411f"),9)
-		model.bar(last.lerp(point,0.09),last.lerp(point,0.24),size*0.227,Color("673123"))
-		var dot := point+Vector3(0,0.21,0.085 if i%2 else -0.085)*size
-		model.bar(last_dot,dot,size*0.045,GOLD)
-		last = point
-		last_dot = dot
-	for sign_x: int in [-1,1]:
-		model.cylinder(p+Vector3(sign_x,0,0)*size,0.21*size,0.08*size,ORANGE,8,-1,AXLE)
 
 static func person(model: Model, p: Vector3, shirt: Color) -> void:
 	model.cylinder(p+Vector3.UP*0.65,0.32,0.62,shirt,6,0.25)

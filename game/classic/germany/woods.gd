@@ -4,11 +4,11 @@ extends "village.gd"
 const Land = preload("land.gd")
 const Clearance = preload("clearance.gd")
 const NEEDLES := [Color("315d38"),Color("245c41"),Color("3d753b")]
-const LEAVES := [Color("5c942d"),Color("81a734"),Color("477e30")]
+const LEAVES := [Color("5b873f"),Color("7b9348"),Color("4a7339")]
 var meshes: Array[Mesh] = []
 var stands := {}
 var points := PackedVector3Array()
-var clock_frame: Transform3D
+var loader_frame: Transform3D
 var sign_frame: Transform3D
 var shortcuts: Array[PackedVector2Array] = []
 var space: Clearance
@@ -16,7 +16,7 @@ var radii := PackedFloat32Array()
 
 func build() -> void:
 	space = Clearance.new(root.get_parent())
-	clock_frame = course.frame(3232).affine_inverse()
+	loader_frame = course.frame(3232).affine_inverse()
 	sign_frame = course.frame(3252).affine_inverse()
 	# A main-road verge can cross the side road well past a clipped
 	# rail end. Keep the full shrub and flower spread clear of both gates.
@@ -41,8 +41,8 @@ func build() -> void:
 	for mesh in meshes:
 		radii.append(Clearance.radius(mesh))
 	# Avoid regular rows even along the planted windbreaks.
-	for i in 24600:
-		var p := Vector3(rng.randf_range(-220,1320),0,rng.randf_range(-1140,144))*Land.SCALE
+	for i in 33200:
+		var p := Vector3(rng.randf_range(-845,1320),0,rng.randf_range(-1140,264))*Land.SCALE
 		var k: int = land.cell(p)
 		var d: float = land.region[k]
 		var side: float = land.distance[k]
@@ -77,7 +77,7 @@ func build() -> void:
 				continue
 			if d>3600 and d<3680 and s>0:
 				continue
-			# Leave the ranger cabin, the two souvenir stands and
+			# Leave the ranger cabin, the lookout points and
 			# the switchback parking bays out of the dense tree line.
 			if s<0 and (abs(d-3151)<11 or abs(d-3855)<8) or s>0 and abs(d-3991)<8:
 				continue
@@ -90,11 +90,11 @@ func build() -> void:
 				_plant(face*Vector3(s*(x+rng.randf_range(4.6,10.6)),0,rng.randf_range(-1,1)),d%3,rng.randf_range(.7,1.34))
 			_plant(face*Vector3(s*(x+rng.randf_range(1.7,3)),0,0),6,rng.randf_range(.38,1.24))
 	# Orchards, picnic groves and pairs of clipped shrubs round the town.
-	for d in range(0,6200,5):
+	for d in range(0,course.LENGTH,5):
 		if Land.bridge(d) or (d>4890 and d<5920) or (d>1390 and d<2170) or d>=4100 and d<4650:
 			continue
 		var s := -1 if d%10 else 1
-		if d<560 and s<0 or d>3364 and d<3444 or d>3600 and d<3680 and s>0:
+		if d<560 and (s<0 or d>=350 and d<470) or d>3364 and d<3444 or d>3600 and d<3680 and s>0:
 			continue
 		if s>0 and d>=2200 and d<2318:
 			continue
@@ -107,9 +107,28 @@ func build() -> void:
 		if orchard:
 			_plant(frame*Vector3(s*(w+10),0,0),3+d%3,rng.randf_range(.73,1.12))
 			_plant(frame*Vector3(s*(w+18),0,4),4,rng.randf_range(.72,1.08))
-		if (d<538 or d>2160 and d<4090 or d>5010 and d<5140) and course.rail(d,s):
+		if (d<538 or d>2160 and d<4090 or d>5010 and d<5140 or d>6090 and d<6640) and course.rail(d,s):
 			for j in 3:
 				_plant(frame*Vector3(s*(w+1.4+rng.randf()),0,j*1.17),7,rng.randf_range(.55,1.28))
+	# Group alders and pines beyond the barriers. Leave the ramp merge,
+	# the service area and the sight triangles at the slip road open.
+	for d in range(8,488,3):
+		var face: Transform3D = course.frame(d)
+		for side in SIDES:
+			if side>0 and (d>=110 and d<196 or d>=240 and d<471):
+				continue
+			var edge := 16.8 if side>0 else 37.5
+			var p := face*Vector3(side*(edge+rng.randf_range(0,9)),0,0)
+			if land.distance[land.cell(p)]>6:
+				_plant(p,3 if d%5 else d%3,rng.randf_range(.73,1.37))
+	for d in range(6096,6660,6):
+		var face: Transform3D = course.frame(d)
+		for side in SIDES:
+			if (d+side*40)%137<58:
+				continue
+			var p := face*Vector3(side*rng.randf_range(9.8,14.7),0,0)
+			if land.distance[land.cell(p)]>5:
+				_plant(p,3 if d%5 else 5,rng.randf_range(.63,1.12))
 	# The windbreak on the peninsula uses the same placement rules.
 	for j in 11:
 		var p := Vector3(537+j%4*3,0,-333-5*j)*Land.SCALE
@@ -140,7 +159,13 @@ func _plant(p: Vector3,kind: int,factor: float) -> void:
 	if land.banks[k]<INF or land.distance[k]<4 and kind<6:
 		return
 	var plan := Vector2(p.x,p.z)/Land.SCALE
-	if plan.x>=-26 and plan.x<557 and plan.y> -41 and plan.y<1 or plan.x>558 and plan.x<706 and plan.y>26 and plan.y<78:
+	if p.x<Land.Highway.WEST or p.x>=Land.Highway.EAST:
+		var delta := p.z-Land.Highway.extension(p.x).x
+		if delta> -16 and delta<(37 if p.x<Land.Highway.WEST else 16):
+			return
+	if plan.x>550 and plan.x<806 and plan.y< -890 and plan.y> -1045:
+		return
+	if plan.x>=-620 and plan.x<557 and plan.y> -41 and plan.y<1 or plan.x>558 and plan.x<706 and plan.y>26 and plan.y<78:
 		return
 	p.y = land.ground(p)
 	if p.y<Land.WATER*M.Y and Land.shore(Vector2(p.x,p.z))<1.24:
@@ -154,9 +179,9 @@ func _plant(p: Vector3,kind: int,factor: float) -> void:
 	if kind<6:
 		if space.blocked(p,radii[kind]*factor+.25,meshes[kind].get_aabb().end.y*basis.y.y):
 			return
-		var clock := clock_frame*p
+		var loader := loader_frame*p
 		var signpost := sign_frame*p
-		if clock.x>0 and clock.x<28 and clock.z> -19 and clock.z<32:
+		if loader.x>0 and loader.x<28 and loader.z> -19 and loader.z<32:
 			return
 		if signpost.x<0 and signpost.x> -18 and signpost.z> -5 and signpost.z<13:
 			return

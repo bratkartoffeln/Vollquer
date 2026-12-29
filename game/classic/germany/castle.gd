@@ -1,22 +1,22 @@
 extends "village.gd"
-## Vollquerstein. The curtain wall climbs above the switchbacks. The
+## Schlossberg. The curtain wall climbs above the switchbacks. The
 ## rectangular keep and the double gate have distinct roof profiles.
-const MAROON := Color("9b2824")
+const MAROON := Color("773430")
 const CHALK := Color("d9c6a4")
-const ROSE := Color("ca4c34")
+const SHALE := Color("515763")
 const SCALE := preload("land.gd").SCALE
 var gate: Vector3
 
 func build() -> void:
 	gate = course.frame(4180).origin
-	gate.y = 120*Y
+	gate.y = course.SUMMIT*Y
 	_curtain()
 	batch("CurtainWall")
 	_keep()
 	_gates()
-	batch("Vollquerstein")
-	_market()
-	batch("KnightMarket")
+	batch("Schlossberg")
+	_court()
+	batch("Burghof")
 	_tunnel()
 	batch("Valley")
 
@@ -75,7 +75,7 @@ func _keep() -> void:
 	m.tile = M.STONE
 	m.box(Vector3.UP*41.7,Vector3(31,2,27),CHALK)
 	m.box(Vector3.UP*45,Vector3(28,5,25),CREAM)
-	roof(30,26,47,19,ROSE,LIME,10)
+	roof(30,26,47,19,SHALE,LIME,10)
 	banner(Vector3.UP*65.6,13,[MAROON,WHITE,MAROON])
 	for x: int in SIDES:
 		for z: int in SIDES:
@@ -107,10 +107,10 @@ func _keep() -> void:
 	_place(755,-960,-.7)
 	m.tile = M.PLASTER
 	m.box(Vector3.UP*5.74,Vector3(19,15,12),LIME)
-	roof(19,12,13,7.6,ROSE,CREAM,2)
+	roof(19,12,13,7.6,SHALE,CREAM,2)
 	for j in 5:
 		window(Vector3(j*3.47-7,8,6.1),1.26,3.21,RED)
-	plaque(Vector3(0,4.37,6.24),"ZUR FLOTTEN FRITTE",15,2.14,MAROON)
+	plaque(Vector3(0,4.37,6.24),"BURGSCHÄNKE",15,2.14,MAROON)
 
 func _gates() -> void:
 	for d: int in [4180,4620]:
@@ -118,8 +118,8 @@ func _gates() -> void:
 		at(d,0,0,0,false)
 		var opening := 17 if entry else 13
 		arch(opening,11,7)
-		roof(opening+5,7,14,6,ROSE,CHALK,1.24)
-		plaque(Vector3(0,12.42,3.89),"BURG VOLLQUERSTEIN" if entry else "TALAUSFAHRT",opening,2.21,MAROON)
+		roof(opening+5,7,14,6,SHALE,CHALK,1.24)
+		plaque(Vector3(0,12.42,3.89),"SCHLOSSBERG" if entry else "TALTOR",opening,2.21,MAROON)
 		var base := m.transform
 		for s: int in SIDES:
 			m.transform = base.translated_local(Vector3(s*(opening*.5+4.4),0,0))
@@ -129,76 +129,97 @@ func _gates() -> void:
 			banner(Vector3(x-4.6 if s<0 else x,10,5.58),6,[MAROON,GOLD])
 			_torch(Vector3(x,2,5.54))
 			window(Vector3(s*(opening*.5+4),10,5.22),1.1,2.64,RED)
-		if entry:
-			# A smiling dragon peers over the western parapet.
-			var p := Vector3(-12.2,10.64,6.3)
-			m.box(p,Vector3(2.41,2.71,2.19),GREEN)
-			m.box(p+Vector3(0,-.7,1.42),Vector3(2.85,1.1,2.45),GRASS)
-			for side: int in SIDES:
-				m.cylinder(p+Vector3(side*.82,1.8,0),.44,2.21,GOLD,6,.06)
-				m.cylinder(p+Vector3(side*.59,.54,1.12),.51,.3,WHITE,8,-1,FACE)
-				m.cylinder(p+Vector3(side*.61,.59,1.34),.28,.19,INK,7,-1,FACE)
-				m.cylinder(p+Vector3(side*.81,-1.54,2.24),.03,.96,WHITE,6,.29)
-			m.cylinder(p+Vector3(0,-1.72,3.79),.71,4,M.glow(ORANGE),6,0,FACE)
+		# A carved keystone and a bicolour shield above the gate.
+		m.tile = M.STONE
+		m.cylinder(Vector3(0,15.2,3.98),1.58,.48,CHALK,8,-1,FACE)
+		for s: int in SIDES:
+			m.box(Vector3(s*.47,15.52,4.27),Vector3(.94,1.04,.17),MAROON if s<0 else GOLD)
+			m.tri(Vector3(0,13.97,4.36),Vector3(0,15,4.36),Vector3(s*.94,15,4.36),GOLD if s<0 else MAROON)
 
 func _torch(p: Vector3) -> void:
-	m.cylinder(p,.26,4.62,BEAM,7)
-	m.cylinder(p+Vector3.UP*2.35,.39,.83,INK,9,.85)
-	m.cylinder(p+Vector3.UP*3.33,.75,1.92,M.glow(ORANGE),7,.045)
-	m.cylinder(p+Vector3.UP*2.98,.85,.77,M.glow(BULB),7,.57)
+	lantern(p-Vector3.UP*2,4.36)
 
-func _statue(p: Vector3) -> void:
-	m.cylinder(p+Vector3.UP*1.82,.91,2.5,STEEL,8,1.18)
-	m.cylinder(p+Vector3.UP*3.71,.86,1.66,STEEL,10,.63)
-	m.cylinder(p+Vector3.UP*4.85,.54,.97,RED,6,.17)
-	m.box(p+Vector3(0,3.75,.8),Vector3(1.46,.36,.19),INK)
-	for s: int in SIDES:
-		m.cylinder(p+Vector3(s*.54,.5,0),.48,1.4,SLATE,7)
-		m.bar(p+Vector3(s,2.54,0),p+Vector3(s*1.34,1.49,.85),.43,STEEL)
-		m.box(p+Vector3(s*.48,3.71,.97),Vector3(.47,.11,.08),SKY)
-	m.cylinder(p+Vector3(-1.36,2.84,.92),.15,6.3,BEAM,7)
-	m.cylinder(p+Vector3(-1.36,6.35,.92),.42,1.24,STEEL,6,0)
-	m.cylinder(p+Vector3(1.34,1.51,1.13),1.21,.38,RED,7,-1,FACE)
-	m.box(p+Vector3(1.34,1.51,1.37),Vector3(.24,1.73,.11),GOLD)
-	m.box(p+Vector3(1.34,1.51,1.37),Vector3(1.53,.24,.14),GOLD)
-
-func _market() -> void:
-	at(4365,-28.65*SCALE,0,0,false)
-	fountain(8)
-	_statue(Vector3.UP*4.1)
-	for i in 16:
-		var d := 4268+i*12
-		facing(d,1,6.4)
-		if i%2:
-			stall(RED if i%4==1 else GREEN,["HONIG","RITTERSCHMAUS","MET","TOPFHELM","KNAPPEN","KETTENHEMD","JONGLAGE","BRATWURST"][i/2])
-		else:
-			_torch(Vector3.ZERO)
-			person(m,Vector3(2,0,.2),HUES[i%6])
-			barrel(m,Vector3(-2,.84,0),1.61)
-	for i in 5:
-		facing(4470+i*13,1,4.33)
-		if i%2==0:
-			stall(MAROON if i else SKY,["TRANK","MARKT","ARMZEUG","KORB","BOGEN"][i])
-		else:
-			_statue(Vector3.ZERO)
-	at(4388,-10,PI/2)
-	var first := m.points.size()
-	m.box(Vector3.UP*.62,Vector3(3.6,.7,1.94),GREEN)
-	for s: int in SIDES:
-		wheel(m,Vector3(1.35*s,.43,0),.56)
-	_statue(Vector3.UP*.97)
-	vehicle(first)
-	at(4220,10)
-	m.cylinder(Vector3.UP*1.42,2.42,1.09,SLATE,12,3.15)
-	m.cylinder(Vector3.UP*2,2.89,.19,M.glow(RED),14)
-	for i in 9:
-		m.box(Vector3(.54*i-2.16,2.23,0),Vector3(.15,.16,4.4),IRON)
-	sausage(m,Vector3.UP*3.01,3.55)
+func _court() -> void:
+	# The well is in the inner bend, clear of the postern road.
+	at(4365,-28.65*SCALE)
+	m.tile = M.STONE
+	m.cylinder(Vector3.DOWN*.17,4.2,1.1,STONE,12)
+	m.cylinder(Vector3.UP*.94,2.4,1.23,STONE,12)
+	m.cylinder(Vector3.UP*1.63,2.6,.33,CHALK,12)
+	m.cylinder(Vector3.UP*1.81,2.11,.05,INK,12)
+	for side in SIDES:
+		m.box(Vector3(side*2.35,3.3,0),Vector3(.29,4.1,.38),BEAM)
+	m.cylinder(Vector3.UP*3.6,.27,5.6,OAK,9,-1,AXLE)
+	m.cylinder(Vector3.UP*2.68,.06,2.3,IRON,6)
+	roof(5.68,4.22,5.1,1.94,SHALE,WOOD)
+	# Old tithe barn with recessed double doors and half-timbered gable.
+	facing(4301,1,10.4)
+	m.tile = M.STONE
+	m.box(Vector3.UP*1.63,Vector3(19,7.36,10),STONE)
+	m.tile = M.PLASTER
+	m.box(Vector3.UP*7.07,Vector3(19.45,3.8,10.42),CHALK)
+	roof(19.42,10.46,8.85,5.56,SHALE,CHALK,1.5)
+	m.tile = M.BOARDS
+	for side in SIDES:
+		m.box(Vector3(side*1.5,2.3,5.03),Vector3(2.94,4.64,.31),BEAM)
+		for y in [1.12,3.54]:
+			m.box(Vector3(side*2.35,y,5.24),Vector3(1.63,.18,.1),IRON)
 	for i in 7:
-		at(4540+8*i,9,0,0,false)
-		banner(Vector3.ZERO,7.25,[MAROON,WHITE,SKY])
-		if i%2:
-			barrel(m,Vector3(1,.7,0),1.46)
+		var x := 3.09*i-9.27
+		m.box(Vector3(x,7,5.3),Vector3(.24,4,.28),BEAM)
+		if i<6:
+			if i in [0,5]:
+				m.beam(Vector3(x,5.26,5.31),Vector3(x+3.09,8.81,5.31),.21,BEAM)
+			else:
+				window(Vector3(x+1.55,7.1,5.3),.97,1.71,MAROON)
+	for y in [5.26,8.81]:
+		m.box(Vector3(0,y,5.3),Vector3(19.6,.29,.28),BEAM)
+	# Stone coping and wrought-iron lights along the terrace.
+	for d in range(4268,4556,4):
+		at(d,7.54,0,0,false)
+		var next: Transform3D = course.frame(d+4)
+		var end: Vector3 = m.transform.affine_inverse()*(next*(Vector3.RIGHT*7.54))
+		m.tile = M.STONE
+		m.beam(Vector3.DOWN*.33,end-Vector3.UP*.33,1.51,STONE)
+		m.beam(Vector3.UP*.63,end+Vector3.UP*.63,.49,CHALK)
+		if d%32==12:
+			lantern(Vector3.UP*.72,3.31)
+	for d in [4220,4259,4352,4449,4512]:
+		facing(d,1,4.68)
+		bench(Vector3.ZERO)
+	# Linden trees shade the benches. The circular beds follow the
+	# contour and stand on the far side of the low parapet.
+	for d in [4220,4261,4332,4372,4410,4466,4516]:
+		facing(d,1,7.23)
+		_linden()
+	for d in [4286,4327,4440]:
+		facing(d,-1,8.31)
+		_linden()
+	# Retaining face above the valley and a rock shelf at the fall.
+	for i in 25:
+		at(4666+4*i,-10.36-rng.randf(),0,0,false)
+		m.tile = M.ROCK
+		var h := 7.3+6.37*pow(sin(i*.36),2)
+		var tilt := Basis(Vector3(1,.2,-.4).normalized(),rng.randf_range(-.24,.26))
+		m.cylinder(Vector3(0,h*.27,0),3.57,h,Color("87837f"),7,2.83,tilt)
+		m.cylinder(Vector3(-.6,h*.66,0),3.05,3.8,Color("756f68"),7,2.14,tilt)
+
+func _linden() -> void:
+	m.tile = M.STONE
+	m.cylinder(Vector3.DOWN*.4,2.4,1.66,STONE,12)
+	m.cylinder(Vector3.UP*.43,2.53,.22,CHALK,12)
+	m.tile = M.PASTURE
+	m.cylinder(Vector3.UP*.56,2.17,.12,Color("667f37"),12)
+	m.tile = M.BARK
+	m.cylinder(Vector3.UP*2.7,.32,4.76,BEAM,7,.21)
+	for i in 6:
+		var bough := Vector3.RIGHT.rotated(Vector3.UP,i*2.4)*1.17
+		m.tile = M.BARK
+		m.beam(Vector3.UP*2.54,bough+Vector3.UP*4.6,.22,BEAM)
+		m.tile = M.FOLIAGE
+		var center := bough+Vector3.UP*(4.75+i*.38)
+		m.cylinder(center,1.4,2.51,Color("4e6935"),7,2.06)
+		m.cylinder(center+Vector3.UP*2,2.06,1.49,Color("739345"),7,.73)
 
 func _tunnel() -> void:
 	for i in 7:

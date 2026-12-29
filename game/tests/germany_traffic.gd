@@ -1,0 +1,143 @@
+extends "res://tests/course.gd"
+## Verify the moving traffic in the converted map, including the shared
+## exit lane, replay clock, CPU decision and non-authoritative LAN client.
+const Drive = preload("../tracks/drive.gd")
+const Field = preload("../tracks/field.gd")
+const Traffic = preload("../classic/germany/traffic.gd")
+const Highway = Traffic.Highway
+var drive: Drive
+var field: Field
+var actor: Drive.Attractions
+
+func _motion(cars: Node3D, trucks: Node3D) -> void:
+	var all := cars.get_children()+trucks.get_children()
+	var last := {}
+	var wraps := {}
+	var free := true
+	var smooth := true
+	var grid := true
+	var speeds := {}
+	for step in range(1+ceili(10*trucks.get_meta("period"))):
+		var time := step*.1
+		actor.move(time,.1)
+		for a: Node3D in all:
+			if time<6 and a.position.x>Highway.Course.START_X-42 and a.position.x<Highway.Course.START_X+6:
+				grid = false
+			if step:
+				var previous: Vector3 = last[a]
+				var delta := a.position-previous
+				if previous.x>250 and a.position.x<Highway.WEST_EDGE+4:
+					wraps[a] = true
+				else:
+					smooth = smooth and delta.length()<4 and delta.normalized().dot(a.basis.z)>.95
+				if step==1:
+					speeds[a] = delta.length()*10
+			last[a] = a.position
+			for b: Node3D in all:
+				if a==b or a.position.distance_squared_to(b.position)>15*15:
+					continue
+				var offset := a.transform.inverse()*b.position
+				var reach := .5*((Traffic.LORRY.z if a.get_parent()==trucks else Traffic.ESTATE.z)
+						+(Traffic.LORRY.z if b.get_parent()==trucks else Traffic.ESTATE.z))
+				free = free and (absf(offset.x)>2.7 or absf(offset.z)>reach+1)
+	check(free,"Auch beim Einfädeln auf die gemeinsame Ausfahrt bleiben die Fahrzeuge getrennt")
+	check(smooth and wraps.size()==all.size(),"Vorwärtsfahrt, Zurücksetzen nur hinter der Ausfahrt")
+	check(grid,"Startfeld bei der Aufstellung frei")
+	var car := cars.get_child(0)
+	var truck := trucks.get_child(0)
+	check(speeds[car]>speeds[truck] and speeds[car]<28 and speeds[truck]>16,"Langsamer Schwerverkehr")
+	print("Autobahn | Kombi %.1f km/h, LKW %.1f km/h" % [speeds[car]*3.6,speeds[truck]*3.6])
+
+func _contact(vehicle: Node3D, size: Vector3, lane: int) -> void:
+	actor.move(1,.1)
+	check(absf(vehicle.position.z-Highway.lane(lane))<.01,"Spur %d" % lane)
+	var forward := Vector3.LEFT if actor.mirror else Vector3.RIGHT
+	var right := forward.cross(Vector3.UP)
+	var position := vehicle.position*Vector3(forward.x,Highway.Course.Y,1)
+	var pose := Transform3D(Basis.looking_at(forward),position-forward*(size.z*.5+.7))
+	drive.place_on_road(pose.origin,Vector3.UP,pose.basis.get_euler().y,0)
+	drive.car.systems.shield_until = 0
+	drive.car.linear_velocity = forward*45
+	var before := vehicle.transform
+	actor.guest = true
+	actor.move(5,.1)
+	actor.move(1,.1)
+	check(vehicle.transform.is_equal_approx(before),"Identische Pose nach Zeitsprung beim Gast")
+	check(not actor.contact(drive.car,drive.footprint),"Keine lokalen Treffer beim Gast")
+	actor.guest = false
+	actor.move(1,.1)
+	check(actor.contact(drive.car,drive.footprint),"Spieler trifft den Verkehr")
+	var speed := drive.car.linear_velocity.dot(forward)
+	check(speed>12 and speed<26,"Spieler fällt auf Verkehrstempo zurück")
+	var cpu := field.first_cpu
+	field.cars[cpu].transform = pose
+	field.guard[cpu] = 0
+	field.speed[cpu] = 45/field.motion_scale
+	field.lateral[cpu] = 0
+	actor.rival(field,cpu,field.bodies[cpu].bounds)
+	check(absf(speed-field.speed[cpu]*field.motion_scale)<.01,"Gleicher Aufprall für KI und Spieler")
+	check(absf(field.lateral[cpu]-drive.car.linear_velocity.dot(right))<.01,"Gleiche Ausweichrichtung")
+	drive.car.position.z = Highway.lane(0)
+	check(not actor.contact(drive.car,drive.footprint),"Linke Spur bleibt frei")
+	var center := Vector3(position.x,0,0)-forward*18
+	field.progress[cpu] = field.line.project(center,0)
+	field.lane[cpu] = right.dot(position-center)
+	var target := field._motorway_lane(cpu,pose.basis,center,45,field.lane[cpu],-5.4,5.4)
+	check(absf(target-field.lane[cpu])>2.65,"KI weicht vorausfahrendem Verkehr aus")
+	# The race menu sets the toggle before the first animation update.
+	drive.weather.enabled = false
+	target = field._motorway_lane(cpu,pose.basis,center,45,field.lane[cpu],-5.4,5.4)
+	check(is_equal_approx(target,field.lane[cpu]),"KI ignoriert deaktivierten Verkehr sofort")
+	drive.car.position = pose.origin+Vector3.UP*drive.car.height
+	check(not actor.contact(drive.car,drive.footprint),"Keine veraltete Kollision nach dem Abschalten")
+	drive.weather.enabled = true
+
+func _lookahead() -> void:
+	# The motorway spacing alone must not trigger the speed cap. Compare
+	# the driver's sight targets with independently marked launch gates.
+	var driver := Field.Driver.new()
+	var ramps := field.line.main.ramps
+	check(ramps.size()==Highway.Course.RAMPS.size(),"Alle Sprünge markiert")
+	for section in drive.level.route.size():
+		driver.bearings(drive.level,field.line,section,0)
+		var expected := false
+		for offset in drive.level.lookahead[4]:
+			if ramps.has(section-1+offset):
+				expected = true
+				break
+		check(Field._launch_ahead(driver)==expected,"Sprungvorschau an Tor %d" % section)
+
+func _test(mirror: bool) -> void:
+	check(drive.choose(Drive.Level.GERMANY,mirror,3),"Deutschland laden")
+	actor = drive.level.get_node("Attractions")
+	field = Field.new()
+	field.setup(drive.level,drive.fleet,3,false,2)
+	drive.race.field = field
+	drive.weather.enabled = true
+	actor.prepare_view(drive)
+	_lookahead()
+	var cars := actor.root.get_node("Motorists") as Node3D
+	var trucks := actor.root.get_node("Haulage") as Node3D
+	if not mirror:
+		_motion(cars,trucks)
+	_contact(cars.get_child(0),Traffic.ESTATE,1)
+	_contact(trucks.get_child(0),Traffic.LORRY,2)
+	drive.weather.enabled = false
+	actor.prepare_view(drive)
+	actor.move(1,.1)
+	check(not cars.visible and not trucks.visible and actor.count==0,"Verkehr ohne Hindernisse")
+	check(actor.root.get_node("Traffic").visible,"Gegenverkehr bleibt sichtbar")
+	drive.race.field = null
+	field = null
+
+func run() -> void:
+	drive = Drive.new()
+	drive.race.save_path = "user://blitz-verkehr.cfg"
+	root.add_child(drive)
+	drive.set_physics_process(false)
+	await process_frame
+	_test(false)
+	_test(true)
+	drive.free()
+	print("Verkehr und Überholen | Fehler ",failures)
+	quit(1 if failures else 0)

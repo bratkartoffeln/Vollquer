@@ -89,6 +89,11 @@ func codec() -> void:
 		DirAccess.remove_absolute(long_run.path+".invalid")
 
 func germany_codec() -> void:
+	check(Trial.filename("user://serie.cfg",7,3)=="user://Ghosts/HARZ.VQG"
+			and Trial.filename(PROFILE,7,9)=="user://test-trial-Ghosts/9/HARZ.VQG",
+			"Eigene Geister für den neuen deutschen Streckenverlauf")
+	check(Trial.filename("user://serie.cfg",6,3)=="user://Ghosts/TOKYOBUL.GST",
+			"Dateiname der bisherigen Classic-Strecke unverändert")
 	var tape := Trial.new()
 	tape.begin(PROFILE,7,9,false)
 	var point := Vector3(610,119,-731)

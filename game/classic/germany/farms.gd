@@ -1,18 +1,18 @@
 extends "village.gd"
 ## Individual farmsteads set back from the three crests. Fence rails use
 ## terrain heights at both posts, independently of the jump above them.
-const STRAW := Color("f6bf41")
-const CLOVER := Color("4d8c44")
-const DAIRY := Color("aa3124")
+const STRAW := Color("dcc37c")
+const CLOVER := Color("577345")
+const DAIRY := Color("934a34")
 const Country = preload("country.gd")
 
 func build() -> void:
 	# Shore, dairy and a fruit grower on the first ascent.
 	_fence(2236,2252,-1)
-	_sign(2250,-1,"MILCH AB HOF",SKY)
+	_sign(2250,-1,"MILCH AB HOF",CLOVER)
 	_service_lane()
 	_hay(2292,-1,2)
-	_barn(2302,-1,DAIRY,true)
+	_barn(2302,-1,DAIRY)
 	_silo(2321,-1,14.4,GREEN)
 	_house(2334,1,CREAM,GREEN)
 	_cart(2319,1,true)
@@ -28,14 +28,14 @@ func build() -> void:
 	_hay(2406,-1,4)
 	_cart(2426,1,false)
 	_coop()
-	_sign(2468,1,"KUHVERKEHR",RED)
+	_cattle_sign(2389)
 	_fence(2470,2482,-1)
 	_fence(2500,2544,1)
 	_fence(2500,2520,-1)
 	_trough(2508,1)
 	_silo(2511,-1,17.4,BRICK)
 	_barn(2530,-1,WOOD)
-	_house(2540,1,Color("f7c777"),DAIRY)
+	_house(2540,1,Color("ebd1a2"),DAIRY)
 	_manure(2550,-1)
 	_fence(2556,2588,-1)
 	_fence(2554,2586,1)
@@ -47,10 +47,10 @@ func build() -> void:
 	_fence(2604,2676,1)
 	_grazing()
 	_hay(2625,1,4)
-	_hay(2644,-1,3,true)
+	_hay(2644,-1,3)
 	_cart(2663,1,true)
-	_house(2673,-1,WHITE,BLUE)
-	_sleeping(2685,-1)
+	_house(2673,-1,WHITE,Color("4c6b79"))
+	_apiary(2688,-1)
 	_hay(2702,1,2)
 	_fence(2700,2724,-1)
 	_fence(2704,2752,1)
@@ -108,8 +108,6 @@ func _grazing() -> void:
 		if calf:
 			m.transform = m.transform.scaled_local(Vector3(.72,.74,.72))
 		Country.cow_body(m,WOOD if calf else INK)
-		m.bar(Vector3(1.46,2.23,-.76),Vector3(1.46,2.23,.76),.13,DAIRY,5)
-		m.cylinder(Vector3(1.46,2.54,0),.36,.42,GOLD,6,.16)
 
 func _fence(start: int,end: int,side: int) -> void:
 	var prior := Vector3.ZERO
@@ -132,14 +130,32 @@ func _sign(d: int,side: int,text: String,tint: Color) -> void:
 	m.box(Vector3.UP*1.6,Vector3(.24,4.4,.24),BEAM)
 	plaque(Vector3(0,3.54,.19),text,5.75,1.43,tint)
 
-func _crest(d: int) -> void:
+# Red-edged cattle warning sign at the approach to the pasture.
+func _cattle_sign(d: int) -> void:
+	at(d,course.width(d)*.5+2.9,-.15)
+	m.tile = M.STEEL
+	m.cylinder(Vector3.UP*1.52,.092,4.2,STEEL,6)
+	var p := Vector3(0,3.54,.12)
+	m.tile = M.PAINT
+	for i in 2:
+		var w := 1.53 if i==0 else 1.14
+		var q := p+Vector3.BACK*(.044*i)
+		m.tri(q+Vector3(-w,-.58*w,0),q+Vector3(w,-.58*w,0),q+Vector3.UP*1.15*w,RED if not i else WHITE)
+	var cow := p+Vector3(0,.01,.09)
+	m.box(cow,Vector3(.78,.34,.06),INK)
+	m.beam(cow+Vector3(-.29,.17,0),cow+Vector3(-.59,-.06,0),.2,INK)
+	m.beam(cow+Vector3(.37,.13,0),cow+Vector3(.54,-.27,0),.05,INK)
 	for s: int in SIDES:
-		at(d,s*(course.width(d)*.5+.62),0 if s>0 else PI,0,false)
-		banner(Vector3.ZERO,5.65,[INK,RED,GOLD])
-		# Two rising chevrons look back along the straight.
-		for k in 2:
-			for side: int in SIDES:
-				m.beam(Vector3(0,1.69+k*.81,.24),Vector3(.7*side,1.23+k*.81,.24),.32,WHITE)
+		m.box(cow+Vector3(s*.27,-.28,0),Vector3(.12,.38,.07),INK)
+
+func _crest(d: int) -> void:
+	# Red and white hazard boards mark the lip even at night.
+	for s: int in SIDES:
+		at(d,s*(course.width(d)*.5+.81),0,0,false)
+		m.box(Vector3.UP*1.08,Vector3(.15,2.52,.16),STEEL)
+		m.box(Vector3.UP*2.08,Vector3(.68,2.08,.14),WHITE)
+		for k in 4:
+			m.box(Vector3(0,1.35+.49*k,.09),Vector3(.72,.24,.05),RED,Basis(Vector3.BACK,s*.42))
 
 func _house(d: int,side: int,wall: Color,shutters: Color) -> void:
 	at(d,side*(course.width(d)*.5+9.7),-side*1.35)
@@ -160,7 +176,7 @@ func _house(d: int,side: int,wall: Color,shutters: Color) -> void:
 			var z := (j-1)*3.58
 			var x := 7.61*s
 			m.tile = M.WINDOW
-			m.box(Vector3(x,2.4,z),Vector3(.13,1.84,1.59),SKY)
+			m.box(Vector3(x,2.4,z),Vector3(.13,1.84,1.59),Color("597980"))
 			m.tile = M.PAINT
 			m.box(Vector3(x,2.4,z),Vector3(.21,1.84,.12),WHITE)
 			m.box(Vector3(x,2.4,z),Vector3(.2,.12,1.59),WHITE)
@@ -174,16 +190,18 @@ func _house(d: int,side: int,wall: Color,shutters: Color) -> void:
 	m.tile = M.STONE
 	m.box(Vector3(3.2,11.44,-1.62),Vector3(1.35,3.52,1.1),STONE)
 	m.box(Vector3(3.2,13.2,-1.62),Vector3(1.57,.48,1.26),BRICK)
-	plaque(Vector3(0,8.05,6.29),"ALPENHOF",9,1.47,shutters)
+	for s: int in SIDES:
+		flower_box(Vector3(s*4.86,5.5,7.77),3.7)
+		m.tile = M.BARK
+		m.beam(Vector3(s*6.87,3.13,6),Vector3(s*6.87,4.18,7.63),.23,BEAM)
+	m.tile = M.BOARDS
+	m.box(Vector3(0,2,6.32),Vector3(.11,4,.11),BEAM)
+	for i in 3:
+		m.box(Vector3(0,.47+i*.97,6.32),Vector3(2.27,.13,.1),BEAM)
 
-func _barn(d: int,side: int,hue: Color,on_roof := false) -> void:
-	var depth := 8.6 if on_roof else 10.83
-	at(d,side*(course.width(d)*.5+depth),-side*1.31)
-	if on_roof:
-		# Low milking shed so the cow can be seen from the chase view.
-		m.transform = m.transform.scaled_local(Vector3(.83,.57,.83))
-	else:
-		m.transform = m.transform.scaled_local(Vector3(.9,.95,.9))
+func _barn(d: int,side: int,hue: Color) -> void:
+	at(d,side*(course.width(d)*.5+10.83),-side*1.31)
+	m.transform = m.transform.scaled_local(Vector3(.9,.95,.9))
 	m.tile = M.BOARDS
 	m.box(Vector3.UP*2.7,Vector3(15,9.4,13),hue)
 	m.box(Vector3(0,2.45,6.59),Vector3(8.7,5.8,.22),BEAM)
@@ -206,10 +224,9 @@ func _barn(d: int,side: int,hue: Color,on_roof := false) -> void:
 	m.tile = M.STRAW
 	m.box(Vector3(.24,8.72,6.6),Vector3(2.56,1.68,1.39),STRAW)
 	m.tile = M.PAINT
-	if on_roof:
-		m.box(Vector3(0,12.42,5.25),Vector3(4.79,1.21,2.83),BEAM)
-		m.transform = m.transform.translated_local(Vector3(0,13.05,5.25)).scaled_local(Vector3(1.59,2.32,1.59))
-		Country.cow_body(m,INK)
+	m.box(Vector3(0,10.73,6.85),Vector3(4.14,.24,.72),BEAM)
+	for s: int in SIDES:
+		m.box(Vector3(s*2.35,9.23,6.59),Vector3(1.01,2.81,.24),BEAM)
 
 func _silo(d: int,side: int,h: float,colour: Color) -> void:
 	facing(d,side,8.3)
@@ -224,7 +241,7 @@ func _silo(d: int,side: int,h: float,colour: Color) -> void:
 	for i in ceili(h/.64):
 		m.box(Vector3(0,i*.64,3.62),Vector3(1.15,.12,.12),IRON)
 
-func _hay(d: int,side: int,count: int,gnome := false) -> void:
+func _hay(d: int,side: int,count: int) -> void:
 	facing(d,side,5.3)
 	m.tile = M.STRAW
 	for j in count:
@@ -233,12 +250,6 @@ func _hay(d: int,side: int,count: int,gnome := false) -> void:
 		for k: int in SIDES:
 			m.cylinder(p+Vector3.BACK*k*.78,1.44,.14,WOOD,11,-1,FACE)
 	m.tile = M.PAINT
-	if gnome:
-		var p := Vector3(0,2.48,.38)
-		person(m,p,SKY)
-		m.cylinder(p+Vector3(0,1,.26),.32,.68,WHITE,6,.22)
-		m.box(p+Vector3(0,1.21,.38),Vector3(.27,.2,.26),SKIN)
-		m.cylinder(p+Vector3.UP*1.96,.5,1.42,RED,7,0)
 
 func _cart(d: int,side: int,apples: bool) -> void:
 	facing(d,side,4.72)
@@ -251,10 +262,17 @@ func _cart(d: int,side: int,apples: bool) -> void:
 			m.cylinder(Vector3(1.64*s,.62,edge*1.3),.79,.38,INK,9,-1,FACE)
 			m.cylinder(Vector3(1.64*s,.62,edge*1.3),.52,.46,RED,9,-1,FACE)
 		m.box(Vector3(0,1.59,s*1.36),Vector3(4.43,.57,.15),GREEN)
-	for i in 12:
-		var p := Vector3((i%4-1.5)*1.02,1.95,(i/4-1)*.84)
-		m.cylinder(p,.51,.73,RED if apples else ORANGE,7,.38)
-		m.cylinder(p+Vector3.UP*.41,.081,.27,CLOVER,5)
+	# Produce sits in low slatted crates. Leave the drawbar uncovered.
+	for i in 6:
+		var p := Vector3((i%3-1)*1.44,1.71,(i/3-.5)*1.23)
+		m.tile = M.BOARDS
+		m.box(p,Vector3(1.36,.49,1.14),OAK)
+		for s: int in SIDES:
+			m.box(p+Vector3(s*.59,.06,0),Vector3(.13,.62,1.2),WOOD)
+		m.tile = M.PAINT
+		for k in 6:
+			var fruit := p+Vector3((k%3-1)*.34,.31+.06*(k%2),(k/3-.5)*.44)
+			m.cylinder(fruit,.17,.27,(DAIRY if k%4 else CLOVER) if apples else ORANGE,6,.21)
 	m.beam(Vector3(1.37,1,0),Vector3(4.5,.03,0),.21,WOOD)
 	vehicle(first)
 
@@ -265,7 +283,10 @@ func _coop() -> void:
 	m.box(Vector3(0,.84,2.21),Vector3(1.24,1.66,.25),BEAM)
 	m.box(Vector3(0,.47,3.65),Vector3(1.26,.17,3.2),WOOD,Basis(Vector3.RIGHT,.32))
 	roof(7,4.2,3.38,1.7,DAIRY,OAK)
-	plaque(Vector3(0,3.15,2.4),"EI EI EI",6.3,1.23,DAIRY)
+	for s: int in SIDES:
+		window(Vector3(2*s,1.99,2.15),.9,1.07,CLOVER)
+	for i in 8:
+		m.box(Vector3(0,.96-i*.133,2.37+i*.4),Vector3(1.15,.09,.13),BEAM)
 
 func _trough(d: int,side: int) -> void:
 	facing(d,side,5.2)
@@ -302,19 +323,22 @@ func _patch(d: int,side: int) -> void:
 		m.cylinder(p,.52,.21,GOLD,8,-1,FACE)
 		m.cylinder(p+Vector3.BACK*.14,.33,.15,BEAM,7,-1,FACE)
 
-func _sleeping(d: int,side: int) -> void:
-	at(d,side*(course.width(d)*.5+4),-side*.47)
-	m.box(Vector3.UP*.25,Vector3(4.63,.93,2.14),STRAW)
-	m.box(Vector3(-.84,1.03,0),Vector3(1.67,.66,1.03),NAVY)
-	m.box(Vector3(.57,1.14,0),Vector3(1.2,.89,1.21),RED)
-	m.box(Vector3(1.54,1.17,0),Vector3(.77,.78,.9),SKIN)
-	m.cylinder(Vector3(1.54,1.61,.14),.86,.19,STRAW,9)
-	m.cylinder(Vector3(1.54,1.83,.14),.54,.39,OAK,9,.43)
+func _apiary(d: int,side: int) -> void:
+	facing(d,side,5.47)
+	m.tile = M.BOARDS
+	m.box(Vector3.UP*.43,Vector3(5.8,.22,1.68),BEAM)
 	for s: int in SIDES:
-		m.box(Vector3(-1.68,1.12,s*.34),Vector3(.51,.91,.49),BEAM)
-		m.bar(Vector3(.83,1,s*.45),Vector3(1.3,1,s*.74),.14,SKIN)
-	for k in 3:
-		m.label(Vector3(1.54+.34*k,2.52+.71*k,.35),"Z",.46+.24*k,.58+.23*k,WHITE)
+		m.box(Vector3(s*2.11,.03,0),Vector3(.26,.78,1.54),BEAM)
+	for i in 4:
+		var p := Vector3((i-1.5)*1.42,.51,0)
+		m.tile = M.BOARDS
+		for k in 3:
+			var hue: Color = [CLOVER,Color("537283"),DAIRY,OAK][(i+k)%4]
+			m.box(p+Vector3.UP*(.24+k*.49),Vector3(1.16,.46,1.21),hue)
+		m.box(p+Vector3(0,.11,.63),Vector3(.76,.11,.08),INK)
+		m.box(p+Vector3(0,.03,.69),Vector3(.84,.09,.48),OAK)
+		m.tile = M.STEEL
+		m.box(p+Vector3.UP*1.55,Vector3(1.34,.16,1.42),STEEL)
 
 func _windmill(phase: float) -> void:
 	m.cylinder(Vector3.UP*17,2.1,41,CREAM,9,.76)

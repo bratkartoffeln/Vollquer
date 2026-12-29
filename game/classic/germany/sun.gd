@@ -3,7 +3,7 @@ extends RefCounted
 ## the roofs and arches cast the actual silhouette of their triangles.
 const M = preload("model.gd")
 const N := 3072
-const ORIGIN := Vector2(220,1260)
+const ORIGIN := Vector2(600,1260)
 const RAY := Vector2(.53,-.42)
 var heights := PackedByteArray()
 var lamps := {}

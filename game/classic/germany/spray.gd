@@ -1,7 +1,7 @@
 extends RefCounted
 ## Temporary paint belongs to this viewport's body, never to the fleet
 ## material or a shared vehicle resource.
-const COLOURS := [Color("ff2891"),Color("79ff11"),Color("ff7c15"),Color("4acbff"),Color("ffcf16")]
+const COLOURS := [Color("a5262a"),Color("285848"),Color("b96731"),Color("345984"),Color("b2b6b9")]
 const TAG := &"spray_index"
 var painted := {}
 

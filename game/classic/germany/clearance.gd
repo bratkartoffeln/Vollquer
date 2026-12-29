@@ -23,7 +23,7 @@ func _init(terrain: Node3D) -> void:
 func _fixtures(part: Node3D,parent: Transform3D) -> void:
 	var pose := parent*part.transform
 	if part is MeshInstance3D:
-		if part.name in [&"Excavator",&"Brewery",&"Hub"]:
+		if part.name in [&"Excavator",&"Lorry",&"Hub"]:
 			var start := vertices.size()
 			_add(part,pose)
 			parked.append([start,vertices.size(),pose,part.name])

@@ -31,17 +31,17 @@ static func texture() -> ImageTexture:
 				var brick := (x+y/8%2*8)%16
 				match tile:
 					M.ASPHALT:
-						v = 0.83+0.15*fine+0.21*wave+0.025*sin(x*0.4)
+						v = 0.84+0.135*fine+0.125*wave+0.048*noise.get_noise_2d(x*4,y*4)
 					M.SETTS,M.STONE:
 						var w := 2 if tile==M.SETTS else 1
 						var row := y*w/8
 						var col := (x*w+(row%2)*8)%16
 						var grain := noise.get_noise_2d(x*w-col+row%2*8,row*11)
-						v = 0.78+0.30*grain+0.16*fine+0.1*wave
+						v = 0.78+0.18*grain+0.135*fine+0.11*wave
 						if col==0 or (w*y)%8==0:
-							v *= 0.59
+							v *= 0.72+0.08*wave
 						elif col==1 or (w*y)%8==1:
-							v += 0.17
+							v += 0.11
 					M.BOARDS,M.BARK:
 						v = 0.80+0.11*fine+0.21*noise.get_noise_2d(x*0.3,y*3)+0.06*sin(y*3.1+wave)
 						if y%8==0:
@@ -52,25 +52,37 @@ static func texture() -> ImageTexture:
 							v *= 0.48
 					M.ROOF:
 						var r := brick%8
-						v = 0.63+0.36*sin(0.7*r)+0.10*fine+0.1*wave
+						v = 0.68+0.24*sin(0.7*r)+0.09*fine+0.13*wave
 						if y%8==0:
 							v *= 0.55
 						elif y%8==1:
 							v += 0.22
-					M.PASTURE,M.FOLIAGE,M.ROCK,M.STRAW:
-						v = 0.75+0.19*fine+0.34*wave+0.18*noise.get_noise_2d(x*2,y*4)
-						tint = Color(1.0,0.98-wave*0.05,0.88-fine*0.09)
-						if tile==M.ROCK:
-							v += 0.14*cos(10*wave+y*0.37+x*0.13)
+					M.PLASTER:
+						var patina := noise.get_noise_2d(x*1.7,y*.63)
+						v = .88+.063*fine+.076*wave+.061*patina
+						tint = Color(1,.99,.97-.04*patina)
+					M.ROCK:
+						# Broken bedding, light upper lip and mineral flecks.
+						var split := noise.get_noise_2d(x*.9,y*2.7+x*.56+wave*7)
+						var seam := absf(split+.28*wave)
+						v = .73+.17*fine+.19*wave+.21*split
+						if seam<.091:
+							v *= .64
+						elif seam<.16 and split>0:
+							v += .13
+						tint = Color(.94-.08*split,.96,1+.07*wave)
+					M.PASTURE,M.FOLIAGE,M.STRAW:
+						v = 0.77+0.16*fine+0.22*wave+0.15*noise.get_noise_2d(x*2,y*4)
+						tint = Color(1.0,0.98-wave*0.05,0.94-fine*0.09)
 						if tile==M.STRAW:
 							v += 0.09*sin(2*y+wave)
 					M.GRAVEL:
 						v = 0.77+0.27*fine+0.28*wave
 					M.WATER,M.FOAM:
-						v = 0.80+0.11*wave+0.07*fine+0.35*pow(absf(sin(y*0.83+x*0.23+wave*3)),18)
+						v = .78+.15*wave+.06*fine+.24*pow(absf(sin(y*.98+x*.19+wave*4)),14)
 						tint = Color(0.9+wave*0.15,0.97,1)
 					M.FIELD:
-						v = 0.66+0.21*fine+0.16*wave+0.22*sin(x*PI/4+0.3*wave)
+						v = 0.72+0.17*fine+0.18*wave+0.14*sin(x*PI/4+0.3*wave)
 					M.STEEL:
 						v = 0.78+0.04*fine+0.14*cos(x*PI/4)
 					M.GLASS,M.WINDOW:
@@ -79,7 +91,6 @@ static func texture() -> ImageTexture:
 						v = 0.85+0.06*fine+0.12*sin(PI*x/8)
 				var shade := clampf(snappedf(v,1.0/32),0.18,1)
 				image.set_pixel(tile%COLS*S+x,tile/COLS*S+y,Color(tint.r*shade,tint.g*shade,tint.b*shade))
-	_spill(image,noise,random)
 	assert(M.signs.size()<=128)
 	for i in M.signs.size():
 		var text := M.signs[i].to_upper().replace("–","-")
@@ -94,29 +105,3 @@ static func texture() -> ImageTexture:
 					image.set_pixel(i%4*256+x,256+i/4*8+y,Color.WHITE)
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
-
-# One spill over the entire 8.9 x 9 m contact patch. Bake foam, bubbles
-# and broken reflections here so the tent needs no extra material or pass.
-static func _spill(image: Image, noise: FastNoiseLite, random: RandomNumberGenerator) -> void:
-	var oak := Color("ad7548").darkened(.28)
-	for y in 3*S:
-		for x in 2*S:
-			var p := Vector2((x+.5)/S-1,(y+.5)/(1.5*S)-1)
-			var ripple := noise.get_noise_2d(x,y)
-			var edge := p.length()+.13*sin(5*p.x+2*p.y)+.11*sin(8*p.y-2*p.x)+.17*ripple
-			var grain := image.get_pixel(M.BOARDS*S+int(x*4.45/3.2)%S,int(y*4/3.2)%S).r
-			var colour := oak*grain
-			if edge<.97:
-				var light := noise.get_noise_2d(x*.44,y*3.1)
-				var froth := edge+.10*light+random.randf_range(-.035,.035)
-				colour = Color("e77809").lerp(Color("ffcf27"),.55+.45*ripple)*(.78+.27*grain)
-				if froth>.83 or random.randf()<.009:
-					colour = Color("fff5d5") if froth>.88 else Color("ffd66b")
-				elif light>.48:
-					colour = Color("ffec94")
-				elif froth>.78:
-					colour = Color("bc5309")
-			elif edge<1.10 and random.randf()<.09:
-				colour = Color("ffd473")
-			var tile := M.BEER+x/S+2*(y/S)
-			image.set_pixel(tile%COLS*S+x%S,tile/COLS*S+y%S,Color(colour,1.0))

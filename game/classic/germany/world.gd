@@ -20,6 +20,7 @@ func build(level,course) -> void:
 	preload("farms.gd").new(world,landscape).build()
 	preload("castle.gd").new(world,landscape).build()
 	preload("works.gd").new(world,landscape).build()
+	preload("valley.gd").new(world,landscape).build()
 	preload("attractions.gd").new().build(level,course)
 	var trees := preload("woods.gd").new(vegetation,landscape)
 	trees.build()

@@ -2,11 +2,12 @@ extends RefCounted
 ## A continuous relief under both lanes of each fork. Work in physical metres
 ## until the last step. Decks and approaches have independent height fields.
 const M = preload("model.gd")
+const Highway = preload("highway.gd")
 const SCALE := preload("course.gd").MAP_SCALE
 const STEP := 6*SCALE
-const W := 292
-const H := 247
-const ORIGIN := Vector2(-330,-1248)*SCALE
+const W := 388
+const H := 263
+const ORIGIN := Vector2(-906,-1248)*SCALE
 const LAKE := Vector2(490,-418)*SCALE
 const WATER := 7.5
 var terrain := PackedFloat32Array()
@@ -48,14 +49,17 @@ func _init(scene,layout) -> void:
 			# from the lower road, never from the viaduct above it.
 			if not branch and ((step>579 and step<676) or (step>5910 and step<6020)):
 				continue
-			for iz in range(cell.y-18,cell.y+19):
-				for ix in range(cell.x-18,cell.x+19):
+			for iz in range(maxi(0,cell.y-18),mini(H,cell.y+19)):
+				for ix in range(maxi(0,cell.x-18),mini(W,cell.x+19)):
 					var k := iz*W+ix
 					var point := Vector2(ix,iz)*STEP+ORIGIN
 					var r := point.distance_to(xz)-radius
-					if not branch and (step<561 or step>=6176):
-						var median := xz-Vector2(pose.basis.x.x,pose.basis.x.z)*(radius+7.5)
-						r = minf(r,point.distance_to(median)-8.5)
+					if not branch and (step<561 or step>=6784):
+						var median := xz-Vector2(pose.basis.x.x,pose.basis.x.z)*(radius+Highway.MEDIAN)
+						r = minf(r,point.distance_to(median)-Highway.HALF)
+						if step>=Highway.EXIT and step<Highway.EXIT_END+12:
+							var verge := xz+Vector2(pose.basis.x.x,pose.basis.x.z)*Highway.exit_offset(step)
+							r = minf(r,point.distance_to(verge)-5.0)
 					if r<distance[k]:
 						distance[k] = r
 						region[k] = step if branch==0 else -branch
@@ -72,14 +76,25 @@ func _init(scene,layout) -> void:
 			var n := noise.get_noise_2d(p.x,p.y)
 			var plan := p/SCALE
 			var crag := _hill(plan,Vector2(686,-937),Vector2(390,375))
-			var hills := 8+crag*122+14*n+18*_hill(plan,Vector2(936,-693),Vector2(280,226))
-			var outer := maxf(absf(plan.x-490)/610,absf(plan.y+476)/635)
+			var hills := 7+crag*167+12*n+21*_hill(plan,Vector2(936,-693),Vector2(280,226))
+			var outer := maxf(absf(plan.x-200)/940,absf(plan.y+476)/635)
+			hills += 52*_hill(plan,Vector2(658,-1160),Vector2(340,222))
+			hills += 31*_hill(plan,Vector2(-302,-171),Vector2(360,171))
 			var peaks := noise.get_noise_2d(p.x*.48+15,p.y*.48)
 			hills += smoothstep(0.95,1.35,outer)*(161+82*peaks)
 			var y := lerpf(terrain[k]-0.36,hills,smoothstep(8,99*SCALE,distance[k]))
+			# The service area shares the elevation of the hard shoulder.
+			var pad := (p-Vector2(-216,34)).abs()-Vector2(49,23)
+			y = lerpf(-.37,y,smoothstep(0,14,maxf(pad.x,pad.y)))
 			var rim := shore(p)
-			# Cut the tent and the fair into a level terrace above the lake.
+			# Cut the old town and the promenade into a level terrace above the lake.
 			var station := region[k]
+			# The keep and herb beds stand on the same stone terrace.
+			# Let the ridge climb only *outside* the northern curtain wall.
+			var court := (plan-Vector2(674,-959)).abs()-Vector2(126,90)
+			var rampart := maxf(court.x,court.y)
+			if y>course.SUMMIT-.4:
+				y = lerpf(course.SUMMIT-.4,y,smoothstep(0,38,rampart))
 			if station>=1440 and station<=2136 or station==-2:
 				y = lerpf(terrain[k]-.34,y,smoothstep(30,53,distance[k]))
 				rim += 0.62*(1.0-smoothstep(36,61,distance[k]))
@@ -101,15 +116,14 @@ func _init(scene,layout) -> void:
 # Extend the cut through the hills at both map edges. Keep the racing
 # surface and its lower deck at the town entrance above the terrain.
 func _motorway_cut() -> void:
-	const Highway = preload("highway.gd")
 	for ix in W:
 		var x := ORIGIN.x+ix*STEP
 		var west := x<=Highway.WEST
 		if not west and x<Highway.EAST-STEP:
 			continue
 		var section := Highway.extension(x)
-		var low := section.x-9
-		var high := minf(section.x+29,-7) if west else section.x+10
+		var low := section.x-Highway.HALF
+		var high := section.x+2*Highway.HALF+Highway.MEDIAN if west else section.x+Highway.HALF
 		for iz in H:
 			var z := ORIGIN.y+iz*STEP
 			var edge := maxf(low-z,z-high)
@@ -146,7 +160,7 @@ func _river(p: Vector2,y: float) -> float:
 				continue
 		if i==1 and local.x> -7:
 			continue
-		var bed: float = [4,35,34,101,12,10,9][i]
+		var bed: float = [4,35,34,147,12,10,9][i]
 		y = lerpf(y,minf(y,bed),(1-smoothstep(width*0.39,width,dist))*(1-smoothstep(reach*.74,reach,absf(local.x))))
 	return y
 
@@ -172,13 +186,53 @@ func _paving(k: int) -> float:
 	if d==-1 or d==-2:
 		return 1.0-smoothstep(4,12,distance[k])
 	var plaza := smoothstep(849,894,d)*(1.0-smoothstep(2110,2160,d))
-	# Broaden the apron around the town hall, rides and beer tent.
+	# Broaden the apron around the town hall, waterfront and covered bridge.
 	var width := 10.0+6.0*smoothstep(1100,1150,d)*(1.0-smoothstep(1270,1330,d))
-	width += 9.0*smoothstep(1410,1460,d)*(1.0-smoothstep(1760,1830,d))
-	width += 13.0*smoothstep(1910,1960,d)*(1.0-smoothstep(2070,2120,d))
+	width += 3.0*smoothstep(1410,1460,d)*(1.0-smoothstep(1760,1830,d))
+	width += 2.0*smoothstep(1910,1960,d)*(1.0-smoothstep(2070,2120,d))
 	return plaza*(1.0-smoothstep(width-3,width+6,distance[k]))
 
 func build(parent: Node3D) -> void:
+	# All patches sharing a corner inherit its colour, including the
+	# transition between paving, grass and the rock face below the keep.
+	var soil := PackedColorArray()
+	var materials := PackedByteArray()
+	soil.resize(W*H)
+	materials.resize(W*H)
+	for z in H:
+		for x in W:
+			var k := z*W+x
+			var right := mini(x+1,W-1)+z*W
+			var down := x+mini(z+1,H-1)*W
+			var slope := maxf(absf(terrain[k]-terrain[down+right-k]),absf(terrain[right]-terrain[down]))
+			var tag := M.PASTURE
+			var col := Color("7b974e")
+			var meter := region[k]
+			var p := ORIGIN+Vector2(x,z)*STEP
+			var band := shore(p)
+			if slope>4 or terrain[k]>187:
+				tag = M.ROCK
+				col = Color("7d7973").lerp(Color("a39c90"),smoothstep(5,16,slope)) if terrain[k]<204 else Color("aaa7a0")
+			elif meter>=2950 and meter<4100:
+				col = Color("526e3d")
+			elif band<1.06:
+				col = Color("c9b276")
+				tag = M.GRAVEL
+			elif (meter>=2250 and meter<2950 or meter>=6100 and meter<=6620) and distance[k]>12:
+				tag = M.FIELD
+				col = [Color("c7a364"),Color("8da050"),Color("b3ad68"),Color("936c49")][(x/18+z/14)%4]
+			elif ((meter>=4100 and meter<=4640) or
+					(meter>=5150 and meter<5940)) and distance[k]<28:
+				tag = M.SETTS if meter<4700 else M.GRAVEL
+				col = Color("c5ab86") if meter<4700 else Color("a69170")
+			if tag==M.PASTURE and (meter>=830 and meter<=2200 or meter==-1 or meter==-2):
+				var amount := _paving(k)
+				if amount>.35:
+					tag = M.SETTS
+				col = col.lerp(Color("bcaf98"),amount)
+			var tint := noise.get_noise_2d(p.x,p.y)
+			soil[k] = col.lightened(maxf(0,tint*.23)).darkened(maxf(0,-tint*.24))
+			materials[k] = tag
 	for iz in range(0,H-1,36):
 		for ix in range(0,W-1,36):
 			var m := M.new()
@@ -189,42 +243,14 @@ func build(parent: Node3D) -> void:
 					var b := _point(k+1)
 					var c := _point(k+W+1)
 					var d := _point(k+W)
-					var slope := maxf(absf(a.y-c.y),absf(b.y-d.y))/M.Y
-					var tag := M.PASTURE
-					var col := Color("7aa63e")
-					var meter := region[k]
-					var p := Vector2(a.x,a.z)
-					var band := shore(p)
-					if slope>4 or a.y>155*M.Y:
-						tag = M.ROCK
-						col = Color("867566").lerp(Color("aea288"),smoothstep(5,16,slope)) if a.y<182*M.Y else Color("cccabb")
-					elif meter>=2950 and meter<4100:
-						col = Color("4b702f")
-					elif band<1.06:
-						col = Color("c9b276")
-						tag = M.GRAVEL
-					elif meter>=2250 and meter<2950 and distance[k]>12:
-						tag = M.FIELD
-						col = [Color("dcac3c"),Color("95bb31"),Color("d2c043"),Color("af7046")][(x/8+z/10)%4]
-					elif ((meter>=4100 and meter<=4640) or
-							(meter>=5150 and meter<5940)) and distance[k]<28:
-						tag = M.SETTS if meter<4700 else M.GRAVEL
-						col = Color("c5ab86") if meter<4700 else Color("a69170")
-					var plaza := tag==M.PASTURE and (meter>=830 and meter<=2200 or meter==-1 or meter==-2) and distance[k]<36
-					if plaza and _paving(k)>.35:
-						tag = M.SETTS
-					var tint := noise.get_noise_2d(p.x,p.y)
-					col = col.lightened(maxf(0,tint*.28)).darkened(maxf(0,-tint*.21))
+					var tag := materials[k]
 					# Keep texels the same world size as the road and orient
 					# adjoining tiles continuously across mesh boundaries.
 					var repeat := STEP/(3.2 if tag==M.SETTS else 6.7)
-					m.panel(a,b,c,d,col,tag,Vector2.ONE*repeat,Vector2(x,z)*repeat)
-					if plaza:
-						# Share the grass-to-stone gradient across adjacent quads.
-						var vertex := m.ink.size()-4
-						for corner in [k,k+1,k+W+1,k+W]:
-							m.ink[vertex] = col.lerp(Color("c5ab86"),_paving(corner))
-							vertex += 1
+					m.panel(a,b,c,d,soil[k],tag,Vector2.ONE*repeat,Vector2(x,z)*repeat)
+					m.ink[-3] = soil[k+1]
+					m.ink[-2] = soil[k+W+1]
+					m.ink[-1] = soil[k+W]
 			var patch := m.node(parent,"Contour_%d_%d" % [ix,iz])
 			# The shader expands hills vertically around the camera's
 			# ground plane. Include the raised peak in frustum culling.
@@ -242,18 +268,18 @@ func _lake(parent: Node3D) -> void:
 		var q := center+Vector3(cos(b)*140,0,sin(b)*214)*SCALE
 		water.tile = M.WATER
 		water.size = 9
-		water._face(center,p,q,q,Color("328fae"),M.WATER,Vector2.ZERO,Vector2(p.x-center.x,p.z-center.z)/9,
+		water._face(center,p,q,q,Color("427e88"),M.WATER,Vector2.ZERO,Vector2(p.x-center.x,p.z-center.z)/9,
 			Vector2(q.x-center.x,q.z-center.z)/9,Vector2.ZERO,true)
 	for i in roads.size():
 		if i in [1,2,4,5,6]:
 			continue
 		var pose := roads[i].affine_inverse()
-		var height := 6.0 if i==0 else 106.0
+		var height := 6.0 if i==0 else 152.0
 		pose.origin.y = height*M.Y
 		var width := 32.0 if i==0 else 24.0
 		var depth := 12.0 if i==0 else 14.0
 		water.transform = pose
-		water.quad(Vector3(-width,0,-depth),Vector3(width,0,-depth),Vector3(width,0,depth),Vector3(-width,0,depth),Color("4095ac"))
+		water.quad(Vector3(-width,0,-depth),Vector3(width,0,-depth),Vector3(width,0,depth),Vector3(-width,0,depth),Color("467f84"))
 	water.node(parent,"Bergsee")
 
 func _streams() -> void:
@@ -329,6 +355,6 @@ func _stream(path: Array,r: float) -> void:
 			var side := edges[j].lerp(edges[j+1],t)
 			p.y *= M.Y
 			if step>0:
-				water.panel(prev-axis,prev+axis,p+side,p-side,Color("3a94a9"),M.WATER,Vector2(r*.25,.5))
+				water.panel(prev-axis,prev+axis,p+side,p-side,Color("427c85"),M.WATER,Vector2(r*.25,.5))
 			prev = p
 			axis = side

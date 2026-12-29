@@ -178,7 +178,7 @@ static func _test_speed(d: float) -> int:
 		[1264,1380,151],[1380,1660,105],[1660,1792,86],[1792,2120,153],
 		[2120,2230,130],[2230,2360,112],[2360,2700,167],[2700,2810,144],[2810,3030,96],
 		[3030,3470,112],[3470,4070,82],[4070,4240,142],[4240,4600,92],
-		[4640,4870,125],[4870,4940,175],[5020,5440,96],[5470,5690,118],[5840,6140,78]
+		[4640,4870,125],[4870,4940,175],[5020,5440,96],[5470,5690,118],[5840,6050,78],[6050,6630,154],[6630,6750,78]
 	]:
 		if d>=zone[0] and d<zone[1]:
 			return zone[2]
@@ -198,7 +198,13 @@ func lap() -> void:
 	for tick in 260*120:
 		var v := car.classic_speed()
 		var steer := line.run_out_steer(car.transform,d,0,v,car.angular_velocity.y)
-		var limit := _test_speed((d+12)/Course.MAP_SCALE)
+		var look := d+12
+		var start := Course.STRETCH_FROM*Course.MAP_SCALE
+		var end := Course.STRETCH_TO*Course.MAP_SCALE-Course.START_X
+		var station := (look+Course.START_X)/Course.MAP_SCALE
+		if look<end:
+			station = remap(look,start,end,Course.STRETCH_FROM,Course.STRETCH_TO)
+		var limit := _test_speed(station)
 		var target := limit/3.6 if limit else 49.0
 		pedals(clampf((target-v)*0.45,0,1),clampf((v-target)*0.22,0,1),steer if drive.jump<0 else 0.0)
 		await physics_frame

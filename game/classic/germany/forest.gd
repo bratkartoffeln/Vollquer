@@ -85,8 +85,6 @@ func _woodland() -> void:
 			m.tile = M.BARK
 			m.cylinder(Vector3.UP*.52,.84,1.56,BEAM,8,.68)
 			m.cylinder(Vector3.UP*1.35,.61,.12,OAK,9)
-		elif d%7==0:
-			_mushroom(1.6)
 		elif s<0 or d>3300:
 			_stone(Vector3.ZERO,rng.randf_range(1.15,2.91),rng.randf_range(2.35,6.11))
 	facing(3151,-1,8.35)
@@ -102,38 +100,30 @@ func _woodland() -> void:
 			for j in 4-k:
 				m.cylinder(Vector3(j+.5*k-1.6,.41+k*.85,0),.48,6.21,BEAM,9,-1,FACE)
 				m.cylinder(Vector3(j+.5*k-1.6,.41+k*.85,3.14),.41,.03,OAK,9,-1,FACE)
-	for j in 4:
-		at(3071+j*2,9+j%2*2)
-		_mushroom(1.63+j*.48)
-	# A tilted saucer, its landing gear and two puzzled foresters.
-	at(3033,-14,.2)
-	m.transform = m.transform.rotated_local(Vector3.BACK,-.39)
-	m.cylinder(Vector3.UP*1.48,3.61,1.53,STEEL,14,6.1)
-	m.cylinder(Vector3.UP*2.74,6.1,1.03,IRON,14,2.8)
-	m.cylinder(Vector3.UP*4,2.8,2.1,GLASS,12,1.36)
-	for k in 14:
-		var p := Vector3.RIGHT.rotated(Vector3.UP,k*TAU/14)*5.8
-		m.cylinder(p+Vector3.UP*2.24,.39,.39,M.glow(BULB),6)
+	# A raised hunting blind on timber legs at the clearing.
+	at(3033,-12,.2)
+	m.tile = M.BARK
+	for x in SIDES:
+		for z in SIDES:
+			m.beam(Vector3(x*1.34,-2,z*1.34),Vector3(x,4.73,z),.16,WOOD)
+		m.beam(Vector3(x*1.17,.23,-1.17),Vector3(x,4.44,1),.13,BEAM)
+	m.tile = M.BOARDS
+	m.box(Vector3.UP*5.25,Vector3(2.49,1.52,2.49),OAK)
+	m.box(Vector3.UP*6.38,Vector3(2.34,.73,2.34),INK)
+	m.box(Vector3.UP*6.83,Vector3(3.21,.23,3.21),SLATE)
+	for j in 13:
+		m.box(Vector3(0,j*.36,2.46-j*.1),Vector3(.93,.09,.13),WOOD)
+	for x in SIDES:
+		m.beam(Vector3(x*.46,0,2.46),Vector3(x*.46,4.68,1.16),.11,BEAM)
 	for s: int in SIDES:
-		at(3034+2*s,-7.2)
-		person(m,Vector3.ZERO,GREEN)
-		m.cylinder(Vector3.UP*1.51,.51,.21,GREEN,7)
-		m.cylinder(Vector3.UP*1.77,.31,.52,GREEN,7,.2)
 		at(3299+s,7.36)
 		person(m,Vector3.ZERO,RED)
 		m.box(Vector3(0,1.18,-.48),Vector3(1,2.14,.86),OAK)
 		m.cylinder(Vector3(0,2.38,-.55),.32,1.41,SKY,8,-1,AXLE)
 	at(3252,-9.6)
 	m.cylinder(Vector3.UP*2.2,.19,4.83,WOOD)
-	plaque(Vector3(-1,4,0),"< BURG",4.61,1.12,GREEN)
+	plaque(Vector3(-1,4,0),"< TAL",4.61,1.12,GREEN)
 	plaque(Vector3(1,2.7,0),"BURG >",4.61,1.12,GREEN)
-
-func _mushroom(r: float) -> void:
-	m.cylinder(Vector3.UP*r*.52,.29*r,r*1.3,CREAM,7,.18*r)
-	m.cylinder(Vector3.UP*r*1.37,.92*r,r*.68,RED,9,.32*r)
-	for j in 7:
-		var v := Vector3.RIGHT.rotated(Vector3.UP,j*TAU/7)*.61
-		m.cylinder((v+Vector3.UP*1.43)*r,r*.14,r*.12,WHITE,6)
 
 func _falls() -> void:
 	for d in range(3342,3478,6):
@@ -238,9 +228,12 @@ func _hairpins() -> void:
 		at(stop+8,-outside*10,.17)
 		park(Vector3.ZERO,2,HUES[i+1])
 	facing(3855,-1,5.4)
-	stall(RED,"KUCKUCK 24")
+	bench(Vector3.ZERO)
 	facing(3991,1,4.22)
-	stall(GREEN,"SOUVENIRS")
+	m.tile = M.BOARDS
+	for i in [-1,1]:
+		m.box(Vector3(i*1.82,1.52,0),Vector3(.22,3.63,.21),BEAM)
+	plaque(Vector3(0,2.35,0),"SCHLOSSBERG",4.16,1.1,GREEN)
 
 func _banks() -> void:
 	# Plant the wet bank contour, never the open water. The river follows

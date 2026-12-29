@@ -7,6 +7,9 @@ var course_index := -1
 var surfaces := PackedByteArray()
 const Circuit = preload("../drive/circuit.gd")
 const GERMANY := 7
+# Keep the menu index stable. Ghosts and records from the shorter
+# BRATWURS route use different start coordinates and section numbers.
+const GERMANY_LAYOUT := "HARZ"
 const FILES := ["canada","usa","carib","brazil","austria","iceland","japan","germany"]
 const TITLES := ["Kanada","USA","Karibik","Brasilien","Österreich","Island","Japan","Deutschland"]
 const AI_MARKERS := [-21,79,90,97]

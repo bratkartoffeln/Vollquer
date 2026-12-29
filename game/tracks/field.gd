@@ -120,6 +120,7 @@ class Reaction extends RoutePlan:
 	var zone := 0
 	var passing := -1
 	var pass_lane := 0.0
+	var traffic_limit := 0
 
 	func reacting() -> bool:
 		return reaction!=null and reaction.active()
@@ -774,6 +775,7 @@ func _preferred_side(i: int) -> float:
 # a ramp or a narrow fork, return to the driving line while there is room.
 func _passing_lane(i: int, car: Car, driver: Driver, speed_mps: float) -> float:
 	var effect := effects[i]
+	effect.traffic_limit = 0
 	var room := INF
 	for gate in [driver.origin,driver.gates[0],driver.gates[1],driver.gates[2]]:
 		room = minf(room,gate.left.distance_to(gate.right)*.5)
@@ -844,7 +846,59 @@ func _passing_lane(i: int, car: Car, driver: Driver, speed_mps: float) -> float:
 				effect.passing = leader
 				effect.pass_lane = across+dir*3.65
 	var goal := effect.pass_lane if effect.passing>=0 else home
-	return clampf(goal,left,right) if left<=right else clampf(lane[i],-room,room)
+	if left>right:
+		return clampf(lane[i],-room,room)
+	return _motorway_lane(i,axes,center,speed_mps,clampf(goal,left,right),left,right)
+
+# Only the German drivers call _passing_lane. Use the same positions as
+# the contact test, keeping the space already reserved by nearby rivals.
+func _motorway_lane(i: int, axes: Basis, center: Vector3, pace: float, goal: float,
+		left: float, right: float) -> float:
+	var actor := course.get_node_or_null("Attractions")
+	if not actor or not actor.traffic_active():
+		return goal
+	var lo := INF
+	var hi := -INF
+	var limit := INF
+	var reflect := Vector3(-1 if course.reflected else 1,Germany.Y,1)
+	for slot in actor.count:
+		var block = actor.blocks[slot]
+		if not block.vehicle:
+			continue
+		var at: Vector3 = block.vehicle.position*reflect
+		var gap := -(at-center).dot(axes.z)
+		var closing: float = pace*motion_scale-block.site.speed
+		if gap< -block.half.z-5 or gap>clampf(24+closing*1.6,22,78):
+			continue
+		if (block.vehicle.basis.z*reflect).dot(axes.z)>-.8:
+			continue
+		# Use the centre line at the obstacle, even in a sweeping bend.
+		var offset := at-line.at(progress[i]+gap)
+		var side := offset.dot(axes.x)
+		if absf(offset.y)>2.6 or absf(side)>8.5:
+			continue
+		var clearance: float = block.half.x+bodies[i].bounds.size.x*.5+.65
+		lo = minf(lo,side-clearance)
+		hi = maxf(hi,side+clearance)
+		if gap>0 and absf(lane[i]-side)<clearance:
+			var spare: float = gap-block.half.z-bodies[i].bounds.size.z*.5-5
+			limit = minf(limit,block.site.speed+maxf(0,spare*.64))
+	if goal<=lo or goal>=hi:
+		return goal
+	# Pass towards the central reservation unless already alongside
+	# on the outside or another racer is using the passing lane.
+	if lo>=left and hi<=right:
+		var outside := lane[i]>hi-.6 if not course.reflected else lane[i]<lo+.6
+		return hi if outside!=course.reflected else lo
+	if lo>=left:
+		return lo
+	if hi<=right:
+		return hi
+	# Boxed in by another racer, let that racer through first. Feed a
+	# temporary limit to the regular brake and throttle controller.
+	if is_finite(limit):
+		effects[i].traffic_limit = roundi(limit*3.6/motion_scale)
+	return left if goal-lo<hi-goal else right
 
 func aim_driver(i: int, driver: Driver, car: Car, difficulty: int, speed_mps: float, motion: Vector3) -> void:
 	var node: Node3D = cars[i] if i else car
@@ -890,6 +944,17 @@ func aim_driver(i: int, driver: Driver, car: Car, difficulty: int, speed_mps: fl
 		side = effects[j].driver.side if j and effects[j].driver else 0.0
 	driver.aim(node.position,facing,course,difficulty,speed_mps,motion,nearest,delta,side)
 
+# Seven ordinary motorway gates already span 52.5 m. A real launch
+# has a single gap of at least 24 m between take-off and landing.
+static func _launch_ahead(driver: Driver) -> bool:
+	var previous := driver.origin.mid
+	for i in 5:
+		var next := driver.gates[i].mid
+		if previous.distance_squared_to(next)>=24*24:
+			return true
+		previous = next
+	return false
+
 func _decide(i: int, level: Level, car: Car, difficulty: int, grid_motion := Vector3.INF) -> void:
 	var effect := effects[i]
 	var driver := effect.driver
@@ -910,10 +975,10 @@ func _decide(i: int, level: Level, car: Car, difficulty: int, grid_motion := Vec
 	driver.motor.class_speed *= pace
 	# 0x413ed6 gates braking on signed forward speed, even in reverse.
 	var zone := effect.zone
-	# The seventh gate is normally 42 m ahead. The long launch gates
-	# need a straight approach before the driver loses steering.
-	if level.course_index==Level.GERMANY and driver.gates[4].mid.distance_to(driver.origin.mid)>52:
+	if level.course_index==Level.GERMANY and _launch_ahead(driver):
 		zone = 150
+	if effect.traffic_limit and (not zone or effect.traffic_limit<zone):
+		zone = effect.traffic_limit
 	driver.zone_command(zone,forward)
 	if Squash.reversed_ai(effect.flat,difficulty):
 		driver.steering *= -1

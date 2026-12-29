@@ -19,10 +19,16 @@ func check_ranking() -> void:
 	check(rows.size()==5 and rows[0][0]=="PL1" and rows[1][0]=="PL2" and rows[4][1]==49.0,"Stabile Sortierung")
 	check(data.table(config,0,false).is_empty() and data.table(config,1,true).is_empty(),"Getrennte Wertungen")
 	var existing := data.table(config,0,true)
-	check(data.table(config,7,true).is_empty(),"Keine fremden Rekorde auf der neuen Strecke")
+	var legacy: PackedByteArray = config.get_value("records","lap0")
+	for key in ["lap7","total7"]:
+		config.set_value("records",key,legacy)
+	check(data.table(config,7,true).is_empty() and data.table(config,7,false).is_empty(),
+			"Keine Rekorde der kürzeren Deutschlandstrecke übernehmen")
 	check(data.insert(config,7,false,1,584.19) and data.insert(config,7,true,0,180.45),"Deutsche Wertungen")
 	check(data.best(config,7,false)==584.19 and data.best(config,7,true)==180.45
 		and data.table(config,0,true)==existing,"Neue und alte Wertung getrennt")
+	for key in ["lap7","total7"]:
+		check(config.get_value("records",key)==legacy,"Alte Wertung bleibt erhalten")
 	for invalid in [0,-1,NAN,INF]:
 		check(not data.insert(config,0,true,0,invalid),"Keine ungültigen Zeiten")
 

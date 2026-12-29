@@ -3,9 +3,9 @@ extends SceneTree
 ## elevation and lighting as the running game. Use a disposable save.
 const Drive = preload("../tracks/drive.gd")
 const Course = preload("../classic/germany/course.gd")
-const STATIONS := [0,42,224,600,690,820,884,938,1043,1210,1331,1471,1630,1734,1870,1960,1972,
+const STATIONS := [0,42,96,164,185,224,288,342,424,477,600,690,820,884,938,1043,1210,1331,1471,1630,1734,1870,1960,1972,
 	2010,2028,2080,2113,2270,2284,2370,2484,2730,2930,3050,3212,3224,3392,3510,3630,3700,3760,4010,
-	4129,4172,4362,4414,4554,4610,4750,4794,4937,5194,5263,5380,5500,5660,5708,5776,5840,5965,6100]
+	4129,4172,4362,4414,4554,4610,4750,4794,4937,5194,5263,5380,5500,5660,5708,5776,5840,5965,6100,6174,6304,6472,6640,6716,6775]
 var game: Drive
 var layout := Course.new()
 var directory: String
@@ -66,8 +66,8 @@ func run() -> void:
 	if full:
 		game.overview = true
 		game.camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-		game.camera.size = 1240*Course.MAP_SCALE
-		game.camera.position = Vector3(-523 if mirror else 523,1100,-450)*Course.MAP_SCALE
+		game.camera.size = 1460*Course.MAP_SCALE
+		game.camera.position = Vector3(-218 if mirror else 218,1100,-450)*Course.MAP_SCALE
 		game.camera.rotation = Vector3(-PI/2,0,0)
 		await shot("gesamt")
 	game._release_course()
@@ -130,8 +130,8 @@ func postcard() -> void:
 	root.add_child(cam)
 	cam.far = 1400
 	cam.fov = 31.7
-	cam.position = Vector3(380,199,-558)
-	cam.look_at(Vector3(503,147,-717))
+	cam.position = Vector3(380,Course.SUMMIT+79,-558)
+	cam.look_at(Vector3(503,Course.SUMMIT+27,-717))
 	for i in 4:
 		await process_frame
 	await RenderingServer.frame_post_draw
