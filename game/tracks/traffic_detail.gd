@@ -76,6 +76,7 @@ static func actor(item: Moving, course: int, paint: ShaderMaterial) -> void:
 		_hovercraft(mesh,points,coords)
 	elif cabin:
 		_gondola(mesh,points)
+		_haul_rope(item,paint)
 	else:
 		mesh.rolling = true
 		# Integrate the local POS displacement once. Both cameras and a
@@ -100,6 +101,8 @@ static func actor(item: Moving, course: int, paint: ShaderMaterial) -> void:
 		var id := ids[j]/3
 		var tile := _tile(coords[ids[j]])
 		if id in omit or (craft and tile in [40,27,65,24]):
+			continue
+		if cabin and id>=10 and id not in [32,33]:
 			continue
 		# Flat wheels, struts, contact plates and pentagonal engines.
 		if plane and (id<25 or (id>=58 and id<=77) or tile in [199,164]):
@@ -209,7 +212,15 @@ static func _aircraft(mesh: Parts) -> void:
 			mesh.wheel(p+across*0.32*s,across,radius,0.48)
 
 static func _gondola(mesh: Parts, points: PackedVector3Array) -> void:
-	# First four pairs of triangles are the side walls of the cabin.
+	# Keep the illuminated glass and the floor. Rebuild the hanger around
+	# the original cable centre, with two steel sheaves in the cable plane.
+	const RED := Color(0.82,0.055,0.022,0.75)
+	var a := points[24]*Parts.SCALE
+	var b := points[25]*Parts.SCALE
+	var c := points[26]*Parts.SCALE
+	var d := points[29]*Parts.SCALE
+	var centre := (a+b+c+d)*0.25
+	Harbour.snow_cap(mesh,a,b,c,d,0.24)
 	for i in range(0,24,6):
 		var top := PackedVector3Array()
 		for j in 6:
@@ -218,18 +229,77 @@ static func _gondola(mesh: Parts, points: PackedVector3Array) -> void:
 				top.append(p)
 		if top.size()!=2:
 			continue
-		mesh.rod(top[0],top[1],0.07,CHROME)
-		mesh.rod(top[0]+Vector3.DOWN*1.53,top[1]+Vector3.DOWN*1.53,0.047,STEEL)
-		mesh.rod(top[0]+Vector3.DOWN*2.85,top[1]+Vector3.DOWN*2.85,0.084,STEEL)
-		mesh.rod(top[0],top[0]+Vector3.DOWN*2.85,0.06,CHROME)
-		for j in range(1,4):
-			var post := top[0].lerp(top[1],j*0.25)
-			mesh.rod(post,post+Vector3.DOWN*1.53,0.038,STEEL,8)
-	var roof := points[0].y*Parts.SCALE.y+2.88
-	for s: float in [-1.0,1.0]:
-		var joint := Vector3(s*0.53,roof+2.59,0)
-		mesh.rod(Vector3(s*1.45,roof,0),joint,0.075,STEEL)
-		mesh.rod(joint-Vector3.BACK*0.15,joint+Vector3.BACK*0.15,0.28,CHROME,16)
+		var left := top[0]
+		var right := top[1]
+		var out := ((left+right)*0.5-centre).normalized()
+		var wide := left.distance_to(right)>4.0
+		mesh.rod(left,right,0.095,RED)
+		mesh.rod(left+Vector3.DOWN*1.52,right+Vector3.DOWN*1.52,0.07,CHROME)
+		mesh.rod(left+Vector3.DOWN*2.85,right+Vector3.DOWN*2.85,0.09,BLACK)
+		mesh.rod(left,left+Vector3.DOWN*2.85,0.09,RED)
+		var bays := 4 if wide else 2
+		for j in range(1,bays):
+			var post := left.lerp(right,float(j)/bays)
+			mesh.rod(post,post+Vector3.DOWN*(2.84 if wide and j==2 else 1.53),0.041,BLACK,8)
+		if wide:
+			for f: float in [0.46,0.54]:
+				var grip := left.lerp(right,f)+out*0.095+Vector3.DOWN*1.63
+				mesh.rod(grip,grip+Vector3.DOWN*0.39,0.037,CHROME,8)
+			var step := (left+right)*0.5+out*0.15+Vector3.DOWN*2.86
+			mesh.box(step,Vector3(2.56,0.12,0.44),STEEL)
+		else:
+			var rack := (left+right)*0.5+out*0.23+Vector3.DOWN*2.37
+			mesh.box(rack,Vector3(0.50,0.62,1.52),BLACK)
+			for j in 5:
+				var foot := rack+Vector3.BACK*(j-2)*0.27
+				var tip := foot+Vector3.UP*2.12+out*0.14
+				var ink := RED if j%2 else CHROME
+				mesh.rod(foot,tip,0.077,ink,8)
+				mesh.rod(tip,tip+Vector3.UP*0.16+out*0.09,0.074,ink,8)
+	var axle := Vector3(0,2.24,0)
+	for s: float in [-1,1]:
+		var arm := axle+Vector3.BACK*s*0.28
+		var mount := centre+Vector3.BACK*s*0.83
+		mesh.box(mount+Vector3.UP*0.21,Vector3(3.21,0.21,0.43),STEEL)
+		for x: float in [-1.34,1.34]:
+			mesh.rod(mount+Vector3.RIGHT*x+Vector3.UP*0.28,arm+Vector3.RIGHT*x*0.49,0.094,STEEL)
+		mesh.rod(arm-Vector3.RIGHT,arm+Vector3.RIGHT,0.11,RED)
+		var hub := axle+Vector3.RIGHT*s*0.85
+		mesh.rod(hub-Vector3.BACK*0.19,hub+Vector3.BACK*0.19,0.37,BLACK,16)
+		mesh.rod(hub-Vector3.BACK*0.22,hub+Vector3.BACK*0.22,0.27,STEEL,16)
+		mesh.rod(hub-Vector3.BACK*0.48,hub+Vector3.BACK*0.48,0.12,CHROME)
+
+# The imported pair of suspension cables is offset from the POS path.
+# Run a thinner haul rope between the jaws of the moving carriage. The
+# return journey retraces the uphill run, with a small rounding difference.
+static func _haul_rope(item: Moving, paint: ShaderMaterial) -> void:
+	var route := item.route
+	if route.size()!=401 or not item.get_parent():
+		return
+	var mesh := Parts.new(true)
+	var last := route[0]
+	var step := Vector3.RIGHT*(-1 if item.mirror else 1)
+	for i in range(4,route.size(),4):
+		var point := route[i]
+		if (point-last).dot(step)<0:
+			break
+		# Extend under the outer roller at both turnaround points.
+		var a := last+Vector3.UP*(1.97/Parts.SCALE.y)
+		var b := point+Vector3.UP*(1.97/Parts.SCALE.y)
+		var tangent := (b-a).normalized()
+		mesh.rod(a-tangent*(1.42 if i==4 else 0.02),b+tangent*0.02,0.077,STEEL,8)
+		last = point
+	if mesh.points.is_empty():
+		return
+	var end := last+Vector3.UP*(1.97/Parts.SCALE.y)
+	mesh.rod(end,end+step*1.52,0.077,STEEL,8)
+	var rope := MeshInstance3D.new()
+	rope.name = "HaulRope"+str(item.name)
+	rope.mesh = mesh.build()
+	rope.material_override = paint
+	rope.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rope.extra_cull_margin = 46.0
+	item.get_parent().add_child(rope)
 
 static func _buckets(mesh: Parts, points: PackedVector3Array, uv: PackedVector2Array) -> Dictionary:
 	var surfaces := {}

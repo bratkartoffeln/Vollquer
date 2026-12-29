@@ -5,6 +5,7 @@ uniform vec2 centres[3];
 uniform float clock;
 uniform float mirror;
 uniform bool night;
+uniform bool december;
 varying float opacity;
 
 void vertex() {
@@ -23,6 +24,11 @@ void vertex() {
 	float radius = min(distance(point.xz, centres[0]), distance(point.xz, centres[1]));
 	radius = min(radius, distance(point.xz, centres[2]));
 	float density = 1.0 - smoothstep(25.0, 65.0, radius);
+	if (december) {
+		// Thin the background snow by instance, keeping individual flakes bright.
+		float seed = fract(float(INSTANCE_ID)*0.75487766);
+		density = max(density, 1.0 - smoothstep(0.11,0.19,seed));
+	}
 	vec3 view = (VIEW_MATRIX * vec4(point, 1.0)).xyz;
 	float depth = -view.z;
 	float range_fade = 1.0 - smoothstep(16.0, 22.5, length(point.xz - CAMERA_POSITION_WORLD.xz));

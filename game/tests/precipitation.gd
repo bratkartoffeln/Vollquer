@@ -3,6 +3,12 @@ const Drive = preload("../tracks/drive.gd")
 const Rain = preload("../tracks/precipitation.gd")
 var drive: Drive
 
+# The original three local flurries are tested independently of the date.
+# alpine_winter.gd covers the additional December snowfall.
+class RegionalWeather extends Drive:
+	func _december() -> bool:
+		return false
+
 func storm(mirror: bool) -> void:
 	var weather := drive.weather
 	var car := drive.car
@@ -217,7 +223,7 @@ func start_drive(mode: String) -> void:
 	var config := ConfigFile.new()
 	config.set_value("start","variant",mode)
 	config.save("user://weather-test-start.cfg")
-	drive = Drive.new()
+	drive = RegionalWeather.new()
 	drive.race.save_path = "user://weather-test.cfg"
 	root.add_child(drive)
 	drive.set_physics_process(false)

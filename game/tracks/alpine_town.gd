@@ -9,10 +9,23 @@ const BALCONIES := [44,97,98,162,163]
 const WOOD := Color("693d28")
 const TRIM := Color("ab7445")
 const SNOW := Color("e6f4ff")
+const ICE := Color("a8cee4")
+const CORNICE := [SNOW,Color("d9eaf4"),ICE,Color("7e9eb9")]
+const DRIFT_STEPS := 8
 const UP := Vector3.UP
+# Positions in the same unmirrored metre coordinates as the carpentry.
+# December decorations reuse them without another atlas or terrain pass.
+class Chalets extends Node3D:
+	var sills: Array[Transform3D] = []
+	var eaves := PackedVector3Array()
+	var rails := PackedVector3Array()
+
 var trim := Joinery.new()
+var chalets := Chalets.new()
 var windows: Dictionary = preload("austria_lights.gd").AlpineWindows.new().windows
 var blocks: Dictionary[Vector2i,Parts] = {}
+var roof_edges := {}
+var cornice_ends := {}
 var rng := RandomNumberGenerator.new()
 var chimneys: Array[Vector3] = []
 var lanterns := {}
@@ -25,8 +38,9 @@ static func add_to(level) -> void:
 	var baked: bool = level.reflected and terrain.basis.determinant()>0.0
 	town._assemble(terrain.mesh.surface_get_arrays(0),baked)
 	if town.blocks.is_empty():
+		town.chalets.free()
 		return
-	var group := Node3D.new()
+	var group := town.chalets
 	group.name = "AlpineTown"
 	if baked:
 		group.scale.x = -1.0
@@ -67,11 +81,7 @@ func _assemble(arrays: Array, baked: bool) -> void:
 		var n := (q-p).cross(r-p).normalized()
 		if n.is_zero_approx():
 			continue
-		var center := (p+q+r)/3
-		var sector := Vector2i(((Vector2(center.x,center.z)+Vector2(36,0))/100).floor())
-		if not blocks.has(sector):
-			blocks[sector] = Parts.new()
-		trim.mesh = blocks[sector]
+		_block((p+q+r)/3)
 		if id==LANTERN:
 			_lantern(p,q,r)
 		elif id in ROOFS:
@@ -79,6 +89,15 @@ func _assemble(arrays: Array, baked: bool) -> void:
 				_roof([p,q,r],n)
 		elif absf(n.y)<0.42:
 			_wall(id,[p,q,r],[a,b,c],n)
+	for edge: Array in roof_edges.values():
+		_block((edge[0]+edge[1])*0.5)
+		_cornice(edge[0],edge[1],edge[2])
+
+func _block(center: Vector3) -> void:
+	var sector := Vector2i(((Vector2(center.x,center.z)+Vector2(36,0))/100).floor())
+	if not blocks.has(sector):
+		blocks[sector] = Parts.new()
+	trim.mesh = blocks[sector]
 
 # Three triangular panes meet at one post. Frame each edge just once,
 # keeping the lit glass and the position used by AustriaLights.
@@ -147,6 +166,7 @@ func _wall(id: int, xyz: Array, st: Array, n: Vector3) -> void:
 			continue
 		var x := dx*pane.size.x*0.5+right*0.09
 		var y := dy*pane.size.y*0.5+dy.normalized()*0.10
+		chalets.sills.append(Transform3D(Basis(x,-y,n),center+y+n*0.13+UP*0.14))
 		var ink := Color("2e574b") if id%3 else Color("903b31")
 		for side: float in [-1,1]:
 			var edge := center+x*side
@@ -196,35 +216,109 @@ func _balcony(a: Vector3, b: Vector3, n: Vector3) -> void:
 			trim._beam(foot+top,post+top,0.16,WOOD)
 	var rail := outward+top
 	trim._beam(left+rail,right+rail,0.22,WOOD,0.14)
+	chalets.rails.append(left+rail+n*0.16)
+	chalets.rails.append(right+rail+n*0.16)
 	rail += UP*0.12
 	trim._beam(left+rail,right+rail,0.24,SNOW,0.11)
 
 func _roof(xyz: Array, n: Vector3) -> void:
+	_snowfield(xyz[0],xyz[1],xyz[2],n)
 	for i in 3:
 		var a: Vector3 = xyz[i]
 		var b: Vector3 = xyz[(i+1)%3]
 		var c: Vector3 = xyz[(i+2)%3]
+		# Interior seams, valleys and ridges have two neighbours. Only
+		# exposed edges need a rolled snow lip and hanging ice.
+		var key := Vector3i(((a+b)*10).round())
+		if not roof_edges.erase(key):
+			roof_edges[key] = [a,b,c]
 		if absf(a.y-b.y)>0.40 or absf(a.y-c.y)<0.55 or a.distance_to(b)<2:
 			continue
 		if a.y>c.y:
-			_joint(a,b,0.40,SNOW,0.28)
 			if n.y>0.6 and a.distance_to(b)>6:
-				_chimney(a.lerp(b,0.32).lerp(c,0.24))
+				_chimney(a.lerp(b,0.32).lerp(c,0.24)+UP*0.44)
 			continue
 		var slope := n.cross((b-a).normalized())
 		if slope.y>0:
 			slope = -slope
 		var fascia := slope*0.26-UP*0.10
 		_joint(a+fascia,b+fascia,0.36,WOOD,0.36)
-		var lip := slope*0.19+UP*0.16
-		_joint(a+lip,b+lip,0.68,SNOW,0.24)
 		var count := ceili(a.distance_to(b)/1.50)
 		for j in count:
 			var end := a.lerp(b,(j+0.5)/count)+fascia-UP*0.12
 			trim._beam(end-slope*0.45,end+slope*0.34,0.22,TRIM)
-			if rng.randf()<0.45:
-				var base := end+slope*0.27-UP*0.06
-				trim.mesh.band(base,base-UP*rng.randf_range(0.24,0.68),-UP,0.09,0,Color("aed7ea"),5)
+
+# World-space drifts give both roof pitches the same height at the ridge.
+static func _drift(p: Vector3) -> Vector3:
+	var depth := 0.94+0.14*sin(p.x*0.73+p.z*0.31)+0.11*cos(p.z*0.95-p.x*0.39)
+	return p+UP*depth
+
+func _snowfield(a: Vector3, b: Vector3, c: Vector3, n: Vector3) -> void:
+	var mesh := trim.mesh
+	for row in DRIFT_STEPS+1:
+		var span := DRIFT_STEPS-row
+		for col in span+1:
+			var p := a+((b-a)*row+(c-a)*col)/DRIFT_STEPS
+			var top := _drift(p)
+			var tint := SNOW.lerp(ICE,clampf(0.57-(top.y-p.y)*0.46,0.0,0.35))
+			var k := mesh.points.size()
+			mesh._point(top,n,tint,Vector2.ZERO,Joinery.TRIM)
+			if row:
+				var prev := k-span-2
+				mesh.indices.append_array(PackedInt32Array([prev,k,prev+1]))
+				if col:
+					mesh.indices.append_array(PackedInt32Array([prev,k-1,k]))
+
+func _cornice(a: Vector3, b: Vector3, c: Vector3) -> void:
+	var width := a.distance_to(b)
+	var out := (b-a).cross(UP).normalized()
+	if width<0.5 or out.is_zero_approx():
+		return
+	var eave := absf(a.y-b.y)<0.4 and c.y>a.y+0.55
+	var reach := 0.65 if eave else 0.31
+	var previous: Array[Vector3] = []
+	for i in DRIFT_STEPS+1:
+		var p := a.lerp(b,float(i)/DRIFT_STEPS)
+		var top := _drift(p)
+		var edge := out*reach*(1.0+0.09*sin(p.x*1.4+p.z*1.8))
+		var sag := 0.10+0.14*sin(p.x*2.7-p.z*1.2) if eave else 0.02
+		var section: Array[Vector3] = [top,top+edge*0.74-UP*0.14,
+			p+edge+UP*(0.39-sag),p+edge*0.81-UP*sag,p-UP*0.04]
+		if i:
+			for j in 4:
+				trim.mesh.face(previous[j],section[j],section[j+1],previous[j+1],CORNICE[j])
+		if i==0 or i==DRIFT_STEPS:
+			# Consecutive edges of the same eave can share the entire cap.
+			var key := Vector3i((section[2]*40).round())
+			if not cornice_ends.has(key):
+				cornice_ends[key] = true
+				trim.mesh.face(section[0],section[1],section[2],section[4],SNOW)
+				var k := trim.mesh.points.size()
+				for j in [2,3,4]:
+					trim.mesh._point(section[j],(b-a).normalized(),ICE,Vector2.ZERO,Joinery.TRIM)
+				trim.mesh.indices.append_array(PackedInt32Array([k,k+1,k+2]))
+		previous = section
+	if not eave:
+		return
+	chalets.eaves.append(a+out*0.73-UP*0.22)
+	chalets.eaves.append(b+out*0.73-UP*0.22)
+	var count := ceili(width/0.43)
+	var phase := rng.randf()*TAU
+	for j in count:
+		var t := (j+rng.randf_range(0.27,0.73))/count
+		var cluster := 0.5+0.5*cos(phase+width*t*1.48)
+		if rng.randf()>0.62+0.37*cluster:
+			continue
+		var base := a.lerp(b,t)+out*rng.randf_range(0.39,0.53)+UP*0.14
+		var length := 0.46+rng.randf_range(0.16,0.66)+cluster*rng.randf_range(0.2,1.93)
+		var radius := 0.066+length*0.036
+		var neck := base-UP*length*0.32
+		var tip := base-UP*length+out*rng.randf_range(-0.04,0.085)
+		if length<1.38:
+			trim.mesh.band(base,tip,-UP,radius,0,Color("c5e1ef"),5)
+		else:
+			trim.mesh.band(base,neck,-UP,radius,radius*0.62,ICE,5)
+			trim.mesh.band(neck,tip,-UP,radius*0.62,0,Color("d4f1ff"),5)
 
 func _chimney(p: Vector3) -> void:
 	for old in chimneys:

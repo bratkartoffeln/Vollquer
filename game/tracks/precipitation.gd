@@ -12,6 +12,7 @@ const SHOWER_SLOTS := [35,60,83]
 const UV := [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]
 var course := -1
 var continuous := false
+var december := false
 var section := Grid.NO_SLOT
 var volume := 0
 var pairs := PackedVector3Array()
@@ -25,7 +26,7 @@ var rng := RandomNumberGenerator.new()
 var mirror := 1
 var showers: MultiMeshInstance3D
 
-func add_showers(level: Level, night: bool) -> void:
+func add_showers(level: Level, night: bool, festive := false) -> void:
 	# Open slopes and the hairpin, clear of the tunnel and the split-level jump.
 	if level.route.size()<=SHOWER_SLOTS[-1]:
 		return
@@ -35,16 +36,21 @@ func add_showers(level: Level, night: bool) -> void:
 		var at := level.route[slot]
 		centres.append(Vector2(at.x,at.z))
 		bounds = bounds.expand(at)
+	december = festive
+	if december:
+		for point in level.route:
+			bounds = bounds.expand(point)
 	var snow := ShaderMaterial.new()
 	snow.shader = preload("snow_shower.gdshader")
 	snow.render_priority = paint.render_priority
 	snow.set_shader_parameter("centres",centres)
 	snow.set_shader_parameter("night",night)
+	snow.set_shader_parameter("december",december)
 	snow.set_shader_parameter("mirror",float(mirror))
 	var flakes := MultiMesh.new()
 	flakes.transform_format = MultiMesh.TRANSFORM_3D
 	flakes.mesh = QuadMesh.new()
-	flakes.instance_count = 4096
+	flakes.instance_count = 6144 if december else 4096
 	# Static seeds for the vertex shader. Leave the original weather RNG alone.
 	var seeds := RandomNumberGenerator.new()
 	seeds.seed = 254
@@ -122,7 +128,7 @@ func advance(next: int, slot: int) -> void:
 	frame = next
 	if steps<=0:
 		return
-	var inside := continuous or active(course,section)
+	var inside := continuous or december or active(course,section)
 	# 0x435232 ramps the regional sound independently of movement.
 	volume = clampi(volume+(steps if inside else -steps)*2500,0,30000)
 	if pairs.is_empty():
