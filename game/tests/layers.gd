@@ -257,6 +257,36 @@ func mixed(index: int) -> void:
 	material.set_shader_parameter("shades",palette)
 	trails.set_process(true)
 
+func _island_shore(arrays: Array, mirror: bool) -> void:
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var solid: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	# Count neighbours on the visible edges by the fish hut. A second
+	# surface deep below the sea also fills some of these gaps in Classic.
+	var inlet := Vector3(-142.2,-39.417,139.86)
+	var opposite := Vector3(-143.685,-39.417,176.31)
+	var water := Vector2i.ZERO
+	var shore := Vector2i.ZERO
+	for i in range(0,solid.size(),3):
+		var sea := colors[solid[i]].a>0.95 and colors[solid[i]].a<0.98
+		for j in 3:
+			var a := points[solid[i+j]]
+			a.x = -absf(a.x)
+			if not a.is_equal_approx(inlet) and not a.is_equal_approx(opposite):
+				continue
+			for k in [1,2]:
+				var b := points[solid[i+(j+k)%3]]
+				b.x = -absf(b.x)
+				if a.is_equal_approx(inlet):
+					if sea and b.is_equal_approx(Vector3(-134.01,-45.633,132.66)):
+						water.x += 1
+					if b.is_equal_approx(Vector3(-142.29,-39.417,132.75)):
+						shore[int(sea)] += 1
+				elif sea and b.is_equal_approx(Vector3(-140.625,-45.633,201.06)):
+					water.y += 1
+	check(water==Vector2i(2,2),"Wasser beiderseits der Fischhütte geschlossen, Spiegel "+str(mirror))
+	check(shore==Vector2i.ONE,"Gemeinsame Sand- und Wasserkante, Spiegel "+str(mirror))
+
 func boards(index: int, mirror: bool) -> void:
 	var model: MeshInstance3D
 	for child in drive.level.get_children():
@@ -360,6 +390,8 @@ func boards(index: int, mirror: bool) -> void:
 		check(prints=={Vector2i(4,8):14,Vector2i(14,7):4,Vector2i(15,7):4,Vector2i(2,9):4},"Gold Rush Motive")
 	if index==2:
 		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		if drive.level.rounded_roads:
+			_island_shore(arrays,mirror)
 		# FISH uses the same cutout on both faces. U must increase to
 		# the viewer's right on both sides, including the mirrored route.
 		var fish_faces := 0

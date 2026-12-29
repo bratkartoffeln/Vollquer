@@ -94,19 +94,23 @@ func _channel(level: Level) -> void:
 	var arrays := terrain.mesh.surface_get_arrays(0)
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var side := -1.0 if level.reflected else 1.0
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(0,level.layers.faces*3,3):
 		var a := terrain.transform*points[i]
-		if absf(a.y-WATERLINE)>0.16:
-			continue
 		if uv[i].x>=0 and not (absf(a.y+39.417)<0.001 and preload("island_wind.gd").tile(uv[i]) in FORD):
 			continue
 		var triangle := PackedVector2Array()
+		var face := PackedVector3Array()
 		for j in 3:
 			var p := terrain.transform*points[i+j]
-			if absf(p.y-WATERLINE)<0.16:
-				triangle.append(Vector2(p.x,p.z))
+			if uv[i].x<0:
+				p = preload("canada_relief.gd").channel_rim(p,side,WATERLINE)
+			if absf(p.y-WATERLINE)>=0.16:
+				break
+			face.append(p)
+			triangle.append(Vector2(p.x,p.z))
 		if triangle.size()!=3:
 			continue
 		if uv[i].x>=0:
@@ -114,8 +118,8 @@ func _channel(level: Level) -> void:
 				ripples.area = Rect2(triangle[0],Vector2.ZERO)
 			for p in triangle:
 				ripples.area = ripples.area.expand(p)
-		for j in 3:
-			surface.add_vertex(terrain.transform*points[i+j]+Vector3.UP*0.012)
+		for p in face:
+			surface.add_vertex(p+Vector3.UP*0.012)
 		var low := Vector2i((triangle[0].min(triangle[1]).min(triangle[2])/CELL).floor())
 		var high := Vector2i((triangle[0].max(triangle[1]).max(triangle[2])/CELL).floor())
 		for x in range(low.x,high.x+1):

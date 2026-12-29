@@ -19,6 +19,7 @@ var triangles := PackedVector3Array()
 @export_range(0.1,120.0) var frames_per_second := FPS
 var rest := Vector3.ZERO
 var route := PackedVector3Array()
+var hover_run := PackedVector3Array() # Eigen: extended approaches past the island
 var wheel_path := PackedVector2Array() # Eigen render distance in local XZ
 @export_storage var angles := PackedVector3Array()
 @export_storage var marked := PackedVector3Array()
@@ -214,7 +215,14 @@ func route_phase(time: float) -> float:
 
 func route_position(sample: float) -> Vector3:
 	var i := int(sample)
-	return route[i].lerp(route[mini(i+1,route.size()-1)],sample-i)
+	var j := mini(i+1,route.size()-1)
+	if not hover_run.is_empty():
+		# The second pair wraps halfway through the POS table. Never
+		# interpolate the return across the ford, even for contact probes.
+		if hover_run[j].z>hover_run[i].z+100:
+			return hover_run[i]
+		return hover_run[i].lerp(hover_run[j],sample-i)
+	return route[i].lerp(route[j],sample-i)
 
 func route_pose(sample: float) -> Transform3D:
 	var i := int(sample)
@@ -257,7 +265,9 @@ func move(time: float, dt: float, contact_time := NAN) -> void:
 		return
 	if not route.is_empty():
 		var phase := route_phase(time)
-		transform = route_pose(phase)
+		var pose := route_pose(phase)
+		var wrapped := not hover_run.is_empty() and absf(pose.origin.z-position.z)>100
+		transform = pose
 		if not wheel_path.is_empty():
 			var i := int(phase)
 			var distance := wheel_path[i].lerp(wheel_path[mini(i+1,wheel_path.size()-1)],phase-i)
@@ -267,7 +277,7 @@ func move(time: float, dt: float, contact_time := NAN) -> void:
 		probing = original_centres and kind in CENTRE_KINDS and is_finite(contact_time)
 		if probing:
 			probe_pose = route_pose(route_phase(contact_time))
-		if int(phase)==0:
+		if int(phase)==0 or wrapped:
 			reset_physics_interpolation()
 	elif kind in [150,152,153,154]:
 		# 0x4299b0 checks the overlapping outlines on the same 36 Hz

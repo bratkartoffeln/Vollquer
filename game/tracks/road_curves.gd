@@ -311,9 +311,36 @@ func _split(tri: Array, weights: PackedVector3Array) -> PackedVector3Array:
 		w = z
 	return out
 
+# Eight filler triangles stitch the long back of the lighthouse parapet
+# to pairs of shorter cliff edges. Keep this joint fixed while the coping
+# and the road-facing side of the wall follow the upper hairpin.
+func _lighthouse_wall(v: PackedVector3Array, uv: PackedVector2Array,
+		solid: PackedInt32Array, original_vertices: int) -> Dictionary:
+	var walls := {}
+	for i in range(0,solid.size(),3):
+		var a := solid[i]
+		var cell := Vector2i(uv[a]*16)
+		if cell.x+16*cell.y not in [230,231,244,245]:
+			continue
+		var b := solid[i+1]
+		var c := solid[i+2]
+		var mid := (v[a]+v[b]+v[c])/3.0
+		if absf(absf(mid.x)-201.0)>36.0 or absf(mid.z+23.0)>22.0:
+			continue
+		if a>=original_vertices:
+			for j in 3:
+				var edge := _key(v[solid[i+j]],v[solid[i+(j+1)%3]])
+				if bends.has(edge):
+					bends[edge].relax(0.0)
+		else:
+			var n := (v[b]-v[a]).cross(v[c]-v[a])
+			if absf(n.y)<0.2*n.length():
+				walls[i] = true
+	return walls
+
 # Thin slivers at forks or the foot of a cliff can fold back on themselves.
 # Limit the shared curve on both faces rather than cutting a hole in the bank.
-func _limit(v: PackedVector3Array, solid: PackedInt32Array) -> void:
+func _limit(v: PackedVector3Array, solid: PackedInt32Array, walls := {}) -> void:
 	var adjacent := {}
 	var queue := {}
 	for i in range(0,solid.size(),3):
@@ -336,9 +363,12 @@ func _limit(v: PackedVector3Array, solid: PackedInt32Array) -> void:
 			var part := _split(tri,weights)
 			patches[i] = part
 			uv_weights[i] = weights
+			# A near-vertical parapet can lean past vertical as its top
+			# curves out. Its 3D normal still has to face the original way.
+			var check_height := absf(n.y)>0.05 and not walls.has(i)
 			for j in range(0,part.size(),3):
 				var normal := (part[j+1]-part[j]).cross(part[j+2]-part[j])
-				if n.dot(normal)<0.001*n.length_squared() or (absf(n.y)>0.05 and n.y*normal.y<0):
+				if n.dot(normal)<0.001*n.length_squared() or (check_height and n.y*normal.y<0):
 					for k in 3:
 						var bend: Bend = bends.get(_key(tri[k],tri[k-1]))
 						if bend:
@@ -372,14 +402,16 @@ func _render(level, terrain: MeshInstance3D) -> void:
 	_pin_junctions(level,v)
 	_banks(v)
 	var relief: Relief
+	var walls := {}
 	var palms: bool = level.has_node("IslandPalms")
 	if level.course_index in [0,1,2]:
 		relief = Relief.new()
 		relief.gold_rush = level.course_index==1
 		if level.course_index==2:
 			relief.island_vertices = level.layers.faces*3
+			walls = _lighthouse_wall(v,coords,solid,relief.island_vertices)
 		relief.prepare(self,v,coords,solid,level.reflected)
-	_limit(v,solid)
+	_limit(v,solid,walls)
 	if relief:
 		relief.refine(self,v,solid)
 		relief.shore(self,terrain,level.paint)
