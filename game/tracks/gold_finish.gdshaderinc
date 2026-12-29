@@ -23,8 +23,18 @@ float occluded(ivec2 cell, float h) {
 	return smoothstep(0.42,1.35,dot(depth,vec2(255.0,1.0))-h);
 }
 
-// Interpolate the four binary comparisons rather than the stored heights.
-// In particular, two roads at a crossing must never share a shadow height.
+// Filter visibility after the depth comparison. Blending the packed heights
+// would give the two roads at a bridge crossing a fictitious intermediate height.
+// Combine a 1:2:1 soft edge with bilinear interpolation along each axis.
+vec4 island_weights(float t) {
+	return vec4(1.0-t,2.0-t,1.0+t,t)*0.25;
+}
+
+float island_row(ivec2 k, float h, vec4 weights) {
+	return dot(weights,vec4(occluded(k-ivec2(1,0),h),occluded(k,h),
+			occluded(k+ivec2(1,0),h),occluded(k+ivec2(2,0),h)));
+}
+
 float canyon_shade(vec3 p) {
 	float h = (p.y-elevation.y)/max(elevation.x,0.01);
 	vec2 uv = (p.xz+sun_projection.xy*h)*sun_projection.z+0.5;
@@ -33,6 +43,11 @@ float canyon_shade(vec3 p) {
 	ivec2 k = ivec2(floor(pixel));
 	vec2 f = fract(pixel);
 	h = h*3.0+(island_wind ? 144.0 : 72.0);
+	if (island_wind) {
+		vec4 wx = island_weights(f.x);
+		return dot(island_weights(f.y),vec4(island_row(k-ivec2(0,1),h,wx),island_row(k,h,wx),
+				island_row(k+ivec2(0,1),h,wx),island_row(k+ivec2(0,2),h,wx)));
+	}
 	return mix(mix(occluded(k,h),occluded(k+ivec2(1,0),h),f.x),
 			mix(occluded(k+ivec2(0,1),h),occluded(k+ivec2(1,1),h),f.x),f.y);
 }

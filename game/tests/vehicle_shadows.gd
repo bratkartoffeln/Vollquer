@@ -40,6 +40,35 @@ func masks(view: Shadows, count: int) -> void:
 					filled += 1
 		check(filled<4,"Kontur im Schattenfeld %d" % i)
 
+func island_sun(game: Drive) -> void:
+	game.race.config.set_value("night","2",false)
+	check(game.choose(2),"Snake Island bei Tag")
+	var sun := game.level.get_node_or_null("IslandSun") as SubViewport
+	if DisplayServer.get_name()=="headless":
+		check(not sun,"Keine Schattenkarte ohne Grafikausgabe")
+		return
+	check(sun!=null,"Sonnenprojektion der Insel")
+	if not sun:
+		return
+	var paint := game.level.paint
+	var projection: Vector3 = paint.get_shader_parameter("sun_projection")
+	check(paint.get_shader_parameter("sun_map")==sun.get_texture(),"Schattenkarte im Inselmaterial")
+	check(projection.z*sun.size.x>=5.0,"Mindestens fünf Schattenpunkte pro Meter")
+	check(sun.render_target_update_mode==SubViewport.UPDATE_ONCE,"Statische Schatten nur einmal berechnen")
+	await RenderingServer.frame_post_draw
+	# Across the truss bridge, the upper steelwork should leave gaps for sunlight.
+	var atlas := sun.get_texture().get_image()
+	var road := game.level.route[38]
+	road.y = game.level.surface_grid.contact(road,false,true).y
+	var shadow := 0
+	for i in 100:
+		var point := Vector2(road.x,road.z+0.2*i)+Vector2(projection.x,projection.y)*road.y
+		var uv := point*projection.z+Vector2.ONE*0.5
+		var depth := atlas.get_pixelv(Vector2i(uv*Vector2(atlas.get_size())))
+		if depth.r*255.0+depth.g>road.y*3.0+144.0+1.35:
+			shadow += 1
+	check(shadow>0 and shadow<100,"Licht und Schatten unter den Brückenstreben")
+
 func run() -> void:
 	var edge: Array[Plane] = [Plane(Vector3.LEFT,0)]
 	check(not Shadows.reaches_view(edge,Vector3(-10,0,0),0),"Schatten außerhalb des Bildes")
@@ -110,6 +139,7 @@ func run() -> void:
 	await masks(game.day_shadows,4)
 	game.race.config.set_value("night","0",true)
 	check(game.choose(0,true) and not game.day_shadows,"Keine Tageslichtprojektion bei Nacht")
+	await island_sun(game)
 	game.queue_free()
 	await process_frame
 	if DisplayServer.get_name()!="headless":
