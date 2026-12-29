@@ -1,7 +1,6 @@
 extends "workshop.gd"
 ## Motorway traffic and light, breakable street furniture. The steering
 ## gates remain clear even before the first driver scatters these objects.
-const Highway = preload("highway.gd")
 
 func build() -> void:
 	_road()
@@ -9,35 +8,10 @@ func build() -> void:
 	_shortcuts()
 
 func _road() -> void:
-	var path := Highway.poses(course)
-	var period := (path.size()-1)*Highway.STEP/27.5
-	var traffic := station("Traffic",0,period)
-	# All samples are in world space. Tilt vehicles with their own
-	# carriageway, including the separate bridge above the town exit.
-	traffic.transform = Transform3D.IDENTITY
-	for i in path.size():
-		path[i].origin.y /= Model.Y
-	for i in path.size():
-		var delta := path[mini(i+1,path.size()-1)].origin-path[maxi(i-1,0)].origin
-		var slope := atan2(delta.y,delta.slide(Vector3.UP).length())
-		path[i].basis = path[i].basis.rotated(path[i].basis.x,slope)
-	traffic.set_meta("poses",path)
-	# Keep the lead car at the original radar approach eight seconds
-	# after the start. Only wrap vehicles beyond the terrain edges.
-	var radar := (Highway.WEST-Highway.WEST_EDGE)/Highway.STEP+(Highway.RADAR_APPROACH-Highway.FIRST)/float(course.STEP)
-	traffic.set_meta("lead",radar/(path.size()-1)+8.0/period)
-	for i in 30:
-		if i>=6:
-			var copy := traffic.get_child(i%6).duplicate()
-			copy.name = "Vehicle%d"%i
-			traffic.add_child(copy)
-			continue
-		var vehicle := Model.new()
-		truck(vehicle,Vector3.ZERO,i%3,HUES[i%6])
-		vehicle.node(traffic,"Vehicle%d"%i)
-	var speed_camera := station("Radar",300,1)
+	preload("traffic.gd").build(course,station("Traffic",0,1),station("Motorists",0,1),station("Haulage",0,1))
+	var speed_camera := station("Radar",200,1)
 	var camera_box := Model.new()
-	var at := Vector3(course.width(300)*0.5+0.9,0,0)
+	var at := Vector3(course.width(200)*0.5+0.9,0,0)
 	camera_box.cylinder(at+Vector3.UP*1.1,0.22,4.7,IRON,8)
 	camera_box.box(at+Vector3.UP*3.2,Vector3(1.63,2.14,1.31),ORANGE)
 	for i in 2:
@@ -110,38 +84,47 @@ func _street() -> void:
 		hand.cylinder(Vector3.UP*size,0.21,0.37,INK,4,0)
 		hand.cylinder(Vector3.ZERO,0.23,0.18,GOLD,8,-1,FACE)
 		hand.node(clock,"Hand%d"%i,Transform3D(Basis.IDENTITY,Vector3(0,14.61,5.08+i*0.16)))
-	var rig := loose("SausageCart",1278,course.width(1278)*0.5-1.15,Vector3(2.31,2.84,4.41))
+	var rig := loose("MarketCart",1278,course.width(1278)*0.5-1.15,Vector3(2.31,2.84,4.41))
 	var cart := Model.new()
-	cart.box(Vector3.UP*1.03,Vector3(2.11,1.03,4.28),RED)
+	cart.box(Vector3.UP*1.03,Vector3(2.11,1.03,4.28),WOOD)
 	for side: int in [-1,1]:
 		for end: int in [-1,1]:
 			wheel(cart,Vector3(side,0.42,end),0.42)
 			cart.bar(Vector3(side,1.48,end*2),Vector3(side,3,end*2),0.074,CREAM)
 	for i in 9:
-		cart.box(Vector3(0,3.22,i*0.54-2.16),Vector3(2.83,0.46,0.54),RED if i%2 else CREAM)
+		cart.box(Vector3(0,3.22,i*0.54-2.16),Vector3(2.83,0.46,0.54),GREEN if i%2 else CREAM)
 	cart.box(Vector3(0,3.6,2.44),Vector3(4.86,1.16,0.3),GOLD)
-	cart.label(Vector3(0,3.6,2.62),"WURST CASE",4.48,0.77,RED)
+	cart.label(Vector3(0,3.6,2.62),"OBSTHOF",4.48,0.77,WOOD)
 	cart.node(rig,"Stall")
 	for i in 6:
-		var snack := Model.new()
-		sausage(snack,Vector3(0,1.81,i*0.49-1.31),0.53)
-		snack.cylinder(Vector3(-0.56,1.68,i*0.49-1.31),0.37,0.27,CREAM,7)
-		snack.node(rig,"Snack%d"%i)
+		var crate := Model.new()
+		crate.box(Vector3(0,1.66,i*.66-1.66),Vector3(1.89,.32,.61),OAK)
+		for j in 5:
+			crate.cylinder(Vector3(j*.34-.68,1.83,i*.66-1.66),.17,.25,RED if (i+j)%3 else GREEN,7,.14)
+		crate.node(rig,"Crate%d"%i)
 	for i in 3:
 		var bin := Model.new()
 		bin.cylinder(Vector3.UP*0.76,0.64,1.52,GREEN if i%2 else NAVY,8,0.74)
 		bin.cylinder(Vector3.UP*1.58,0.82,0.24,IRON,8)
 		bin.node(loose("Bin%d"%i,1073+8*i,3.93 if i%2 else -3.93,Vector3(1.44,1.73,1.44)),"Lid")
 	for i in 4:
-		var seats := loose("Bench%d"%i,2008+20*i,3.84 if i%2 else -3.84,Vector3(0.86,0.91,3.54))
-		for part in 3:
-			var seat := Model.new()
-			seat.tile = Model.BOARDS
-			if part==0:
-				seat.box(Vector3.UP*0.72,Vector3(0.77,0.24,3.56),OAK)
-			else:
-				seat.box(Vector3(0,0.32,1 if part%2 else -1),Vector3(0.65,0.88,0.31),GREEN)
-			seat.node(seats,"Wood%d"%part)
+		var cargo := loose("Crate%d"%i,2008+20*i,3.84 if i%2 else -3.84,Vector3(.88,1.06,1.5))
+		for j in 3:
+			var boards := Model.new()
+			boards.tile = Model.BOARDS
+			boards.box(Vector3(0,.18+j*.35,0),Vector3(.88,.34,1.5),Color("ac865d"))
+			for end in [-1,1]:
+				boards.box(Vector3(0,.18+j*.35,end*.52),Vector3(.9,.35,.095),IRON)
+			boards.node(cargo,"Wood%d"%j)
+	var delivery := station("Delivery",1880,8,1)
+	var wagon := Model.new()
+	truck(wagon,Vector3(-course.width(1880)*.5-2.7,0,0),1,NAVY)
+	wagon.node(delivery,"Lorry")
+	for i in 4:
+		var keg := Model.new()
+		barrel(keg,Vector3.ZERO,1.7)
+		keg.node(delivery,"Keg%d"%i)
+	lamp(delivery,Vector3(course.width(1880)*.5+.6,2.5,8),GOLD)
 
 func _shortcuts() -> void:
 	for branch in [1,3,4]:

@@ -1,13 +1,17 @@
 extends RefCounted
 ## The original plan stations are common anchors for scenery, tyre
-## contacts and elevation. The main road now uses 75 cm per station,
+## contacts and elevation. Stations are 75 cm apart except on the motorway,
 ## the five side roads are measured in actual metres. Godot
 ## world heights retain the 21:45 compression of the Classic chase camera.
 const Y := 0.021/0.045
 const STEP := 4
-const LENGTH := 6200
+const LENGTH := 6808
+const START_X := -432.0
+const SUMMIT := 166.0
 const MAP_SCALE := 0.75
-const DISTANCE := LENGTH*MAP_SCALE
+const STRETCH_FROM := 80
+const STRETCH_TO := 464
+const DISTANCE := LENGTH*MAP_SCALE-START_X
 const RUN_UP := 20
 const RAMPS := [1340,2120,2376,2592,2808,4152,4940]
 const LANDINGS := [1356,2136,2392,2608,2824,4168,4968]
@@ -27,10 +31,11 @@ const PLAN := [
 	[3640,360],[3704,180],[3760,180],[3830,360],
 	[3890,360],[3966,180],[4010,180],[4090,360],
 	[4200,360],[4270,264],[4320,264],[4410,84],[4510,188],[4590,188],[4650,212],
-	[4690,212],[4780,130],[4810,110],[4866,150],[4896,130],[5100,130],[5150,155],
+	[4690,212],[4780,130],[4800,121],[4840,139],[4860,130],[5100,130],[5150,155],
 	[5230,58],[5280,58],[5370,172],[5440,127],[5550,127],
 	[5640,33],[5700,90],[5864,90],[5884,102],[5924,78],[5944,90],
-	[5994,90],[6029,180],[6090,180],[6161,360],[6200,360]
+	[5994,90],[6029,180],[6181,147.542939],[6333,180],[6485,212.457061],
+	[6637,180],[6698,180],[6769,360],[6808,360]
 ]
 # Measured heights in the player's perspective. Extra points on either
 # side of the launch ramps keep the final run-up at a constant slope.
@@ -42,11 +47,13 @@ const PROFILE := [
 	[2340,21],[2376,27.5],[2404,20],[2440,21],[2500,26],
 	[2556,27],[2592,33.6],[2632,24.5],[2680,24],[2752,30],
 	[2780,31],[2808,37],[2832,28],[2892,30],[2950,35],
-	[3020,39],[3130,51],[3260,56],[3380,60],[3470,61],[3600,75],
-	[3710,85],[3820,97],[3970,108],[4100,120],[4152,120],[4160,117.6],[4200,119],[4550,120],
-	[4650,115],[4770,93],[4870,77],[4904,75],[4940,82.4],
+	[3020,43],[3130,58],[3260,70],[3380,81],[3470,89],[3600,106],
+	[3710,120],[3820,135],[3970,152],[4100,SUMMIT],[4152,SUMMIT],
+	[4160,SUMMIT-2.4],[4200,SUMMIT-1],[4550,SUMMIT],
+	[4650,145],[4770,107],[4870,77],[4904,75],[4940,82.4],
 	[4968,35.5],[5040,33],[5150,30],[5300,23],[5480,15],[5550,15],
-	[5690,9],[5830,9],[5900,6],[5952,12],[6000,12],[6136,0],[6200,0]
+	[5690,9],[5830,9],[5900,6],[5952,12],[6028,12],[6152,4],[6252,6],
+	[6400,16],[6512,13],[6636,4],[6744,0],[6808,0]
 ]
 # The imported car bodies average 1.784 m across, the bus is 2.115 m.
 const WIDTHS := [
@@ -58,7 +65,7 @@ const WIDTHS := [
 	[2856,16],[2930,10.6],[3600,10.6],[3640,12],[4072,12],
 	[4120,10],[4152,10],[4168,15],[4192,15],[4224,8.9],[4560,8.9],
 	[4650,12],[4840,13],[4932,17],[4968,22],[5080,22],[5160,12],
-	[5850,12],[5940,14],[6110,14],[6176,19.5],[6200,19.5]
+	[5850,12],[5940,14],[6032,14],[6100,11],[6616,11],[6718,14],[6784,19.5],[6808,19.5]
 ]
 # [entrance, exit, side, tangent length at entrance, length at exit].
 # Branch zero is the main road. Other distances run from the junction
@@ -72,7 +79,7 @@ const RAIL_DEPTH := 2.7
 # the wet boards' 68% grip, with distinct tread effects on the fork.
 const MATERIALS := {
 	"concrete":0,"asphalt":1,"cobbles":2,"wood":3,"gravel":4,"grass":5,
-	"wet_wood":5,"slurry":6,"sawdust":7,"mud":8,"beer":9
+	"wet_wood":5,"slurry":6,"sawdust":7,"mud":8,"damp_deck":9
 }
 const GRIP := [0.98,1.0,0.90,0.88,0.80,0.68,0.40,0.60,0.55,0.50]
 var lengths := PackedFloat32Array([LENGTH])
@@ -83,7 +90,7 @@ var _trimmed := {}
 var _reach := {}
 
 func _init() -> void:
-	var road := PackedVector3Array([Vector3.ZERO])
+	var road := PackedVector3Array([Vector3(START_X,0,0)])
 	var s := PackedFloat32Array([0])
 	var start := 0
 	var heading := 0.0
@@ -98,10 +105,11 @@ func _init() -> void:
 			heading += turn
 			if d%STEP==0:
 				s.append(d)
-				road.append(Vector3(x*MAP_SCALE,Y*_profile(d),z*MAP_SCALE))
+				var offset := START_X*(1.0-clampf(inverse_lerp(STRETCH_FROM,STRETCH_TO,d),0.0,1.0))
+				road.append(Vector3(x*MAP_SCALE+offset,Y*_profile(d),z*MAP_SCALE))
 		start = end
 	# Distribute closure error away from the straight bridge and factory.
-	var drift := road[-1]
+	var drift := road[-1]-road[0]
 	for i in road.size():
 		road[i] -= drift*smoothstep(4750,5670,s[i])
 	_register(road,s)
@@ -236,7 +244,7 @@ func material(d: float, branch := 0) -> String:
 	if d<840: return "concrete"
 	if d<1440: return "cobbles"
 	if d<1968: return "asphalt"
-	if d<2136: return "beer" if d>=2040 and d<2052 else "wood"
+	if d<2136: return "damp_deck" if d>=2040 and d<2052 else "wood"
 	if d<3480: return "wet_wood" if d>=3380 and d<3428 else "asphalt"
 	if d<3552: return "wood"
 	if d<4100: return "asphalt"
@@ -522,6 +530,8 @@ func _navigation(level) -> Array[PackedFloat32Array]:
 				supported = false
 		if supported:
 			main.append(d)
+			if d>=STRETCH_FROM and d<STRETCH_TO:
+				main.append(d+4)
 	for i in RAMPS.size():
 		var lip := frame(RAMPS[i])
 		var landing := frame(LANDINGS[i])
@@ -533,8 +543,8 @@ func _navigation(level) -> Array[PackedFloat32Array]:
 				main.append(d)
 	# All bus axles must enter the final two timing sectors in sequence,
 	# even at full boost. Keep 12 metres of clearance on this straight.
-	main.erase(6176.0)
-	main.erase(6192.0)
+	main.erase(6784.0)
+	main.erase(6800.0)
 	main.sort()
 	var result: Array[PackedFloat32Array] = [main]
 	for i in range(1,main.size(),2):
@@ -587,9 +597,9 @@ static func _speed_limit(d: float) -> int:
 		[1610,1688,128],[1904,1952,160],[2144,2208,140],[2512,2576,164],
 		[2776,2856,160],[3064,3112,145],[3488,3560,129],
 		[3592,3656,118],[3712,3776,118],[3840,3904,118],[3960,4024,118],
-		[4176,4256,120],[4272,4352,113],[4704,4768,141],[4816,4864,156],
+		[4176,4256,120],[4272,4352,113],[4616,4760,128],[4816,4864,156],
 		[5080,5160,137],[5264,5312,135],[5504,5568,162],
-		[5944,6008,116],[6048,6104,116]
+		[5944,6008,116],[6656,6712,116]
 	]:
 		if d>=zone[0] and d<zone[1]:
 			return zone[2]

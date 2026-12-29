@@ -5,7 +5,7 @@ const Drive = preload("../tracks/drive.gd")
 const Field = preload("../tracks/field.gd")
 const Effect = Drive.GermanyReaction
 const DT := 1.0/120
-const PUSHES := {5:1616,10:2270,13:2690,19:4180,24:5270}
+const PUSHES := {10:2270,13:2690,19:4180,24:5270}
 var drive: Drive
 var layout := Drive.Germany.new()
 var mirror := false
@@ -64,10 +64,10 @@ func player() -> void:
 	drive.reaction.start(9,car.transform,car.basis.x,layout.width(2045))
 	drive._obstacle_step(DT)
 	check(is_equal_approx(car.classic_speed(),approach*Effect.SLOW_FACTOR) and not car.freeze
-			and facing.is_equal_approx(car.basis.z) and not drive.reaction.active(),"Bier bremst ohne Drehung")
-	place(1740)
+			and facing.is_equal_approx(car.basis.z) and not drive.reaction.active(),"Nasses Holz bremst ohne Drehung")
+	place(3232)
 	facing = car.basis.z
-	drive.reaction.start(6,car.transform,car.basis.x,layout.width(1740))
+	drive.reaction.start(17,car.transform,car.basis.x,layout.width(3232))
 	for i in 90:
 		drive._update_drive(DT)
 		if i==36:
@@ -80,10 +80,10 @@ func player() -> void:
 	drive.reaction.start(2,car.transform,car.basis.x,layout.width(1073))
 	drive._obstacle_step(DT)
 	check(is_equal_approx(car.classic_speed(),speed*Effect.SLOW_FACTOR) and not car.freeze,"Kurzer Tempoverlust")
-	place(4425)
-	drive.reaction.start(21,car.transform,car.basis.x,layout.width(4425))
+	place(4718)
+	drive.reaction.start(21,car.transform,car.basis.x,layout.width(4718))
 	drive._update_drive(DT)
-	check(car.flattened() and car.shell.scale.y<drive.shell_scale.y*.3,"Platter Wagen nach Wursttreffer")
+	check(car.flattened() and car.shell.scale.y<drive.shell_scale.y*.3,"Platter Wagen nach Steinschlag")
 	car.systems.tick = car.systems.flattened_until
 	drive._release()
 	drive._flat_model()
@@ -103,7 +103,7 @@ func rivals() -> void:
 	field.speed[1] = 30
 	reaction.start(9,node.transform,node.basis.x,12)
 	field._attraction(1)
-	check(is_equal_approx(field.speed[1],30*Effect.SLOW_FACTOR) and not reaction.active(),"Bier bremst auch die KI")
+	check(is_equal_approx(field.speed[1],30*Effect.SLOW_FACTOR) and not reaction.active(),"Nasses Holz bremst auch die KI")
 	var facing := node.basis.z
 	reaction.start(27,node.transform,node.basis.x,12)
 	field._attraction(1)

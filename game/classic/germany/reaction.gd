@@ -21,11 +21,11 @@ func start(id: int, pose: Transform3D, side: Vector3, width: float) -> void:
 	clear()
 	obstacle = id
 	match id:
-		5,10,13,19,24:
+		10,13,19,24:
 			action = PUSH
 		21:
 			action = FLAT
-		6,17,22,27:
+		17,27:
 			action = TURN
 		1,2,3,4,7,8,9,11,12,16,26,29:
 			action = SLOW

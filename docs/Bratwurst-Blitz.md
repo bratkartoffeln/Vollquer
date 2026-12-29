@@ -1,5 +1,7 @@
 # Codex-Auftrag – Vollquer Classic – Deutschland – Bratwurst Blitz
 
+> Dieser Entwurf beschreibt den ursprünglichen Auftrag. Ab [0.0.291](../reports/0.0.291/README.md) fährt man im Südharz durch die Altstadt, über die Salzbrücke und hinauf zum Schlossberg. Die jetzige Runde misst 5.545 m. Die [aktuelle Hindernisliste](Bratwurst-Blitz-Hindernisse.md) behält die bisherigen Nummern bei.
+
 ## 1. Aufgabenstellung
 
 Konstruiere und implementiere im bestehenden Godot-Projekt die achte reguläre Rennstrecke für Vollquer Classic. Bratwurst Blitz soll die längste Strecke und das Finale der Meisterschaft werden. Auf eine schnelle Autobahnpassage folgen enge Stadtgassen, ein durchfahrbares Festzelt, eine Bergstraße und der große Sprung von der Burg ins Tal.

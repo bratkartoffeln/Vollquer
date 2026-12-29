@@ -1,18 +1,19 @@
 extends "../../tracks/moving.gd"
-## A single Classic actor owns the fair, clockwork and factory. Joints and
+## A single Classic actor owns traffic, machinery and the factory. Joints and
 ## contact boxes are sampled from the same clock, including on LAN clients.
 const Course = preload("course.gd")
+const Traffic = preload("traffic.gd")
+const Weather = preload("../../tracks/weather.gd")
 const Level = preload("../../tracks/level.gd")
 const Reaction = preload("reaction.gd")
 const ACTIONS := {
-	&"SausageCart":3,&"Door1":4,&"Ship":5,&"ChairSwing":6,&"Beer":7,&"Tanker":10,
-	&"Herd":12,&"Tedder":13,&"Clock":17,&"Portcullis":19,&"Catapult":21,
-	&"Knights":22,&"Grapple":24,&"Production":27,&"Wash":29
+	&"MarketCart":3,&"Door1":4,&"Delivery":7,&"Tanker":10,
+	&"Herd":12,&"Tedder":13,&"Loader":17,&"Portcullis":19,&"Rockfall":21,
+	&"Grapple":24,&"Production":27,&"Wash":29
 }
-const SURFACES := {Course.MATERIALS.beer:9,Course.MATERIALS.slurry:11,
+const SURFACES := {Course.MATERIALS.damp_deck:9,Course.MATERIALS.slurry:11,
 		Course.MATERIALS.wet_wood:16,Course.MATERIALS.mud:16,Course.MATERIALS.sawdust:26}
 const Workshop = preload("workshop.gd")
-const Fair = preload("fair.gd")
 const Y := Workshop.Model.Y
 const Paint = preload("spray.gd")
 const Sound = preload("whistle.gd")
@@ -36,6 +37,10 @@ class Site:
 	var reach := FAR*FAR
 	var flash: Node3D
 	var clock := -1.0
+	var poses: Array
+	var traffic_area: AABB
+	var lead := 0.0
+	var speed := 0.0
 
 	func _init(node: Node3D, channel: int) -> void:
 		rig = node
@@ -44,7 +49,7 @@ class Site:
 			obstacle = 1
 		elif node.name.begins_with("Bin"):
 			obstacle = 2
-		elif node.name.begins_with("Bench"):
+		elif node.name.begins_with("Crate"):
 			obstacle = 8
 		station = rig.position
 		width = node.get_meta("width")
@@ -53,7 +58,17 @@ class Site:
 		flash = node.get_node_or_null("Warning")
 		size = node.get_meta("loose",Vector3.ZERO)
 		side = node.get_meta("side",0.0)
-		if node.name in [&"Traffic",&"FerrisWheel",&"Coaster",&"Railway"]:
+		if node.name in [&"Traffic",&"Motorists",&"Haulage"]:
+			poses = rig.get_meta("poses")
+			lead = rig.get_meta("lead")
+			speed = (poses.size()-1)*Traffic.Highway.STEP/period
+			# The motorway is a long, narrow corridor. A sphere around
+			# its midpoint would update all 37 vehicles up at the castle.
+			traffic_area = AABB(poses[0].origin,Vector3.ZERO)
+			for pose: Transform3D in poses:
+				traffic_area = traffic_area.expand(pose.origin)
+			traffic_area = traffic_area.grow(FAR)
+		elif node.name==&"Railway":
 			reach = 650*650
 		elif size!=Vector3.ZERO:
 			reach = 115*115
@@ -61,16 +76,29 @@ class Site:
 
 class Contact:
 	var site: Site
+	var vehicle: Node3D
 	var inverse: Transform3D
 	var half: Vector3
 	var response: Vector3 # speed factor, side thrust, yaw impulse
 	var channel: int
 
+	# Match the speed of a rear bumper and separate on a sideswipe.
+	# Limit the relative velocity instead of adding an impulse each tick.
+	func deflect(velocity: Vector3, mirror: bool) -> Vector3:
+		var forward := vehicle.basis.z.slide(Vector3.UP).normalized()
+		if mirror:
+			forward.x *= -1
+		var side := forward.cross(Vector3.UP)*(-response.y if mirror else response.y)
+		var closing := velocity.dot(forward)-site.speed
+		if response.z<0 and closing>0:
+			velocity -= forward*closing*1.08
+		return velocity+side*maxf(0,3.8-velocity.dot(side))
+
 class Passage:
 	var site: Site
 	var origin := Vector3.INF
 	var surface := 0
-	var beer := Vector3.INF
+	var damp_deck := Vector3.INF
 	var slurry := Vector3.INF
 	var until := {}
 
@@ -86,10 +114,11 @@ var washing: Site
 var drivers := PackedVector3Array()
 var elapsed := 0.0
 var enabled := true
+var weather: Weather
 var guest := false
 var focus := Vector3.INF
 var wash := Paint.new()
-var chimes := Sound.new()
+var whistle_sound := Sound.new()
 var shared
 var root: Node3D
 var last_beat := -1
@@ -102,7 +131,6 @@ func build(level, course) -> void:
 	var frame := Workshop.pivot(self,"Diorama")
 	frame.scale.y = Y
 	preload("street.gd").new(frame,course).build()
-	Fair.new(frame,course).build()
 	preload("country.gd").new(frame,course).build()
 	preload("industry.gd").new(frame,course).build()
 	# Also pose the joints in the saved editor scene.
@@ -133,8 +161,9 @@ func _local(p: Vector3) -> Vector3:
 	return Vector3(-p.x if mirror else p.x,p.y/Y,p.z)
 
 func prepare_view(drive) -> void:
-	enabled = drive.weather.enabled
-	guest = drive.weather.replicated
+	weather = drive.weather
+	enabled = weather.enabled
+	guest = weather.replicated
 	var race = drive.race
 	var field = race.field
 	focus = _local(drive.car.position)
@@ -157,6 +186,11 @@ func prepare_view(drive) -> void:
 		for i in range(field.first_cpu,field.cars.size()):
 			wash.apply(field.cars[i].get_child(0),_local(field.cars[i].position),root,elapsed,end,guest)
 
+# The race can switch obstacles off after loading the scene and before
+# the next animation frame. Ignore any traffic boxes from the old frame.
+func traffic_active() -> bool:
+	return enabled and not guest and weather and weather.enabled and not weather.replicated
+
 func move(time: float, _dt: float, _contact_time := NAN) -> void:
 	if time<elapsed:
 		cooldown.clear()
@@ -173,7 +207,12 @@ func move(time: float, _dt: float, _contact_time := NAN) -> void:
 		for site in sites:
 			var distance := 0.0 if drivers.is_empty() else INF
 			for driver in drivers:
-				distance = minf(distance,driver.distance_squared_to(site.station))
+				if site.speed>0:
+					if site.traffic_area.has_point(driver):
+						distance = 0.0
+						break
+				else:
+					distance = minf(distance,driver.distance_squared_to(site.station))
 			# Allow 36 m before rebuilding this list plus the 38 m
 			# broad-phase radius used by _hit.
 			site.probe = distance<75*75
@@ -204,20 +243,27 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 	var f := t/site.period
 	var hw := site.width*0.5
 	match rig.name:
-		&"Traffic":
-			var poses: Array = rig.get_meta("poses")
-			var lead: float = rig.get_meta("lead",1.0)
+		&"Traffic",&"Motorists",&"Haulage":
+			var opposite := rig.name==&"Traffic"
+			rig.visible = opposite or enabled
+			if not rig.visible:
+				return
 			var cars := rig.get_child_count()
-			for i in rig.get_child_count():
-				# Faster traffic passes in the lane beside the median.
-				# Use elapsed time so a wrap never resets both lanes.
-				var phase := time/site.period*(1.26 if i%2 else 1.0)
-				var p := fposmod(lead-phase-(i+.29*sin(i*1.72))/cars,1.0)*(poses.size()-1)
+			for i in cars:
+				var phase := site.lead+time/site.period+float(i)/cars
+				if opposite:
+					phase = site.lead-time/site.period*(1.0+.29*(i%3))-(i+.29*sin(i*1.72))/cars
+				var p := fposmod(phase,1.0)*(site.poses.size()-1)
 				var j := floori(p)
-				var tr: Transform3D = poses[j].interpolate_with(poses[j+1],p-j)
+				var tr: Transform3D = site.poses[j].interpolate_with(site.poses[j+1],p-j)
 				var vehicle := rig.get_child(i) as Node3D
 				var previous := vehicle.position
-				vehicle.transform = tr.translated_local(Vector3(3.52 if i%2 else -4.37,0,0))
+				if opposite:
+					tr = tr.translated_local(Vector3.RIGHT*Traffic.Highway.lane(2-i%3,true))
+				else:
+					var size := Traffic.LORRY if rig.name==&"Haulage" else Traffic.ESTATE
+					_box(site,tr,Vector3.UP*size.y*.5,size,Vector3.ZERO,-1,vehicle)
+				vehicle.transform = tr
 				if previous.distance_squared_to(vehicle.position)>30*30 and vehicle.is_inside_tree():
 					vehicle.reset_physics_interpolation()
 		&"Radar":
@@ -232,44 +278,7 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 		&"TownHall":
 			rig.get_child(0).rotation.z = -1.05-time*TAU/(site.period*12)
 			rig.get_child(1).rotation.z = 0.53-TAU*f
-		&"FerrisWheel":
-			var axle := rig.get_node("Base/Axle") as Node3D
-			axle.rotation.z = TAU*f
-			for i in 16:
-				axle.get_child(i).rotation.z = -TAU*f
-			axle.get_node("Star").visible = int(time*5)%4!=0
-		&"Dodgems":
-			rig.get_node("Pavilion/Circuit").rotation.y = -TAU*f
-		&"Strongman":
-			rig.get_node("Weight").position.y = 1+8.8*sin(PI*minf(1.0,t*0.7))
-		&"Ship":
-			var boat := rig.get_node("Longship") as Node3D
-			boat.rotation.z = -1.12*cos(TAU*(t-site.warning)/site.period+PI/2) if enabled else -1.18
-			# Two passes per cycle. The second descent also gets a full warning.
-			if enabled and t>=site.period/2 and t<site.period/2+site.warning:
-				site.flash.visible = floori(time*8)%2==0
-			rig.get_node("Shadow").position.x = (boat.transform*Vector3.DOWN*13).x
-			_box(site,boat.transform,Vector3.DOWN*13,Vector3(8.7,2.38,4.1),Vector3(0.46,-3.8,0.45))
-		&"ChairSwing":
-			var rotor := rig.get_node("Base/Rotor") as Node3D
-			rotor.rotation.y = TAU*f
-			rotor.position.y = 8.84 if enabled else 12.0
-			if not site.probe:
-				return
-			for i in 16:
-				var seat: Transform3D = rig.get_node("Base").transform*rotor.transform*rotor.get_child(i).transform
-				if seat.origin.x> -hw-5:
-					_box(site,seat,Vector3.DOWN*8.46,Vector3(1.82,1.12,1.64),Vector3(0.93,6,0.27))
-		&"Carousel":
-			rig.get_node("Stand/Horses").rotation.y = TAU*f
-		&"Dragon":
-			rig.get_node("Jaw").rotation.x = 0.31*cos(TAU*f)
-		&"Coaster":
-			for i in 4:
-				var phase := f-i*0.017
-				var p := Fair.coaster_point(phase)
-				rig.get_node("Cart%d"%i).transform = Transform3D(Basis.looking_at(p-Fair.coaster_point(phase+0.001)),p)
-		&"Beer":
+		&"Delivery":
 			for i in 4:
 				var keg := rig.get_node("Keg%d"%i) as Node3D
 				var dt := t-site.warning-i*0.64
@@ -330,8 +339,12 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 			prop.basis = Basis(Vector3.BACK,-prop.position.x/prop.position.y)*Workshop.FACE
 			var size := Vector3(2.78,2.35,2.78) if hay else Vector3(1.61,6.82,1.61)
 			_box(site,prop.transform,Vector3.ZERO,size,Vector3(0.81,-4.23,0.67))
-		&"Clock":
-			_clock(site,t if enabled else 0.0,time)
+		&"Loader":
+			var machine := rig.get_node("Machine") as Node3D
+			var reach := smoothstep(.3,1.54,t)*(1-smoothstep(2.2,3.9,t)) if enabled else 0.0
+			machine.position.x = hw+5.25-6.64*reach
+			_box(site,machine.transform,Vector3(-3.99,1.44,0),Vector3(1.99,1.51,4.54),Vector3.ZERO)
+			_box(site,machine.transform,Vector3(0,1.83,0),Vector3(5.3,3.66,2.65),Vector3.ZERO)
 		&"Bridge":
 			# Rotate around the hinge without shortening the contact plane.
 			var angle := Course.bridge_angle(clock)
@@ -341,34 +354,8 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 			var drop := smoothstep(site.warning,site.warning+0.63,t)*(1-smoothstep(3,4.1,t)) if enabled else 0.0
 			grid.position.y = 6.61-6.12*drop
 			_box(site,grid.transform,Vector3.UP*2,Vector3(site.width,4,0.6),Vector3(0.48,0,0))
-		&"Catapult":
-			_catapult(site,t if enabled else 0.0)
-		&"Armour":
-			# The helmet lands last and bounces while the greaves stay put.
-			var drop := clampf((t-2.6)/0.88,0,1)
-			var rise := smoothstep(5.4,6.51,t)
-			var spill := drop*(1-rise)
-			var chest := rig.get_node("Chest") as Node3D
-			chest.position = Vector3(0,2.52-1.42*spill*drop,-1.92*spill)
-			chest.rotation.x = -1.6*spill
-			for sign_x: int in [-1,1]:
-				var arm := rig.get_node("Arm%d"%sign_x) as Node3D
-				arm.position = Vector3(sign_x*(1.17+1.02*spill),2.43-1.95*spill*drop,spill)
-				arm.rotation.z = sign_x*(0.1+4.57*spill)
-			var helm := rig.get_node("Helmet") as Node3D
-			var fall := clampf((t-2.78)/1.01,0,1)
-			var roll := fall*(1-rise)
-			var bounce := clampf((t-3.79)/0.71,0,1)
-			helm.position = Vector3(0,3.84-3.13*roll*fall+sin(PI*bounce)*0.78,2.48*roll)
-			helm.rotation.x = TAU*roll
-		&"Knights":
-			for i in 2:
-				var knight := rig.get_child(i) as Node3D
-				# Lean into the attack so the point can also reach the
-				# lowest cars, without sinking the pedestal into the road.
-				var yaw := (TAU*f+0.88*i)*(1 if i else -1) if enabled else 0.0
-				knight.rotation = Vector3(.15,yaw,0)
-				_box(site,knight.transform,Vector3(0.81,1.78,3),Vector3(0.53,0.71,6.59),Vector3(0.89,0.0,2.5 if i else -2.5))
+		&"Rockfall":
+			_rockfall(site,t if enabled else 0.0)
 		&"Railway":
 			_train(site,time,f)
 		&"Waterwheel":
@@ -399,56 +386,24 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 		&"Inspection":
 			for i in Workshop.SIGNS.size():
 				rig.get_node("Message%d"%i).visible = i==floori(time/site.period)%Workshop.SIGNS.size()
-		_:
-			if rig.name.begins_with("Crypt"):
-				var side := signf(rig.get_node("Lid").position.x)
-				rig.get_node("Lid").rotation.y = side*-0.65*(1+sin(TAU*f))
-				rig.get_node("Skeleton").rotation.z = 0.56*cos(TAU*f)
 
-func _clock(site: Site, t: float, time: float) -> void:
-	var house := site.rig.get_node("House") as Node3D
-	var open := smoothstep(0,site.warning,t)*(1-smoothstep(2.4,2.9,t))
-	for i in 2:
-		house.get_node("Hand%d"%i).rotation.z = -time*(0.62 if i else 0.051)
-		house.get_node("Gallery/Hand%d"%i).rotation.z = -time*(0.62 if i else 0.051)
-		house.get_node("Gear%d"%i).rotation.z = time*(1.9 if i else -1.9)
-		house.get_node("Door%d"%i).rotation.y = (1 if i else -1)*1.59*open
-	house.get_node("Pendulum").rotation.z = 0.52*sin(PI*time)
-	var bird := house.get_node("Bird") as Node3D
-	var reach := smoothstep(site.warning,site.warning+0.32,t)*(1-smoothstep(1.76,2.41,t))
-	bird.position = Vector3(0,1.56,lerpf(-2.78,site.width*0.70-1.11,reach))
-	_box(site,house.transform*bird.transform,Vector3(0,0,-0.36*site.width+2.72),
-		Vector3(2.28,1.78,site.width*0.71),Vector3(0.86,-7.65,0.69))
-	if enabled and site.clock>t and focus.distance_squared_to(site.station)<110*110:
-		chimes.play(self,true)
-
-func _catapult(site: Site, t: float) -> void:
-	var rig := site.rig
-	var spoon := rig.get_node("Base/Spoon") as Node3D
-	var link := rig.get_node("Bratwurst") as Node3D
-	var launch := site.warning
-	spoon.rotation.z = 0.27-2.37*smoothstep(launch-0.31,launch,t)*(1-smoothstep(4,6,t))
-	if t<launch:
-		link.position = rig.get_node("Base").transform*spoon.transform*Vector3(-6,1.83,0)
-		link.rotation = Vector3.ZERO
-	else:
-		var a := clampf((t-launch)/1.52,0,1)
-		var b := clampf((t-launch-1.52)/0.82,0,1)
-		var c := clampf((t-launch-2.34)/0.54,0,1)
-		var u := clampf(t-launch-2.88,0,1)
-		var y := 0.85+7.13*(1-a)+28*a*(1-a)+2.32*sin(PI*b)+0.91*sin(PI*c)
-		link.position = Vector3(-site.width*0.5-1.37+(site.width*0.5-0.6)*a+2.44*b+1.52*c+u*7,y,0)
-		link.rotation = Vector3(a*TAU*1.35+2.7*(b+c+u),1.2*a,0.54*(1-a))
-	var mark := rig.get_node("Shadow") as Node3D
-	mark.visible = t>=launch and t<launch+3.86
-	link.visible = t<launch+3.86 or t>=6.9
-	mark.position.x = link.position.x
-	mark.scale = Vector3.ONE*clampf(1.2-link.position.y/15,0.18,1)
-	mark.rotation.y = link.rotation.y
-	# Only the first descent can flatten a roof. The later hops and the
-	# sausage rolling off the lane remain visible and harmless.
-	if t>launch+1.52*(28-7.13)/56 and t<launch+1.52:
-		_box(site,link.transform,Vector3.ZERO,Vector3(7,1.61,1.56),Vector3(0.75,4.76,-1.34))
+func _rockfall(site: Site, t: float) -> void:
+	var rock := site.rig.get_node("Boulder") as Node3D
+	var mark := site.rig.get_node("Shadow") as Node3D
+	var fall := maxf(0,t-site.warning)
+	var rebound := clampf((fall-1.52)/.67,0,1)
+	var height := maxf(0,11.3-4.9*fall*fall)+4*2.15*rebound*(1-rebound)
+	rock.visible = fall>0 and fall<3.96
+	mark.visible = rock.visible
+	if not rock.visible:
+		return
+	rock.position = Vector3(-8.1+4.16*fall,.97+height,0)
+	rock.rotation.z = -4.16*fall
+	mark.position.x = rock.position.x
+	mark.scale = Vector3.ONE*clampf(1-height*.07,.23,1)
+	# After the first bounce it rolls clear without a second impact.
+	if fall<1.52:
+		_box(site,rock.transform,Vector3.ZERO,Vector3.ONE*2,Vector3.ZERO)
 
 func _train(site: Site, time: float, f: float) -> void:
 	if site.rig.has_meta("rail_path"):
@@ -459,7 +414,7 @@ func _train(site: Site, time: float, f: float) -> void:
 		var whistle := fposmod(Rail.CROSSING-Rail.START,gap)*site.period/gap
 		if site.clock>=0 and site.clock<whistle and f*site.period>=whistle \
 				and focus.distance_squared_to(path.sample_baked(Rail.CROSSING))<148*148:
-			chimes.play(self,false)
+			whistle_sound.play(self)
 		return
 	# Existing exports predating the curved railway have a single rigid train.
 	var train := site.rig.get_node("Train") as Node3D
@@ -478,7 +433,7 @@ func _train(site: Site, time: float, f: float) -> void:
 		puff.position = nozzle+Vector3(-24*age,8*age-1.7*age*age,sin(i*2.35)*age)
 		puff.scale = Vector3.ONE*(0.54+0.84*sin(PI*age))
 	if site.clock<3.12 and site.clock>=0 and f*site.period>=3.12 and focus.distance_squared_to(site.station)<148*148:
-		chimes.play(self,false)
+		whistle_sound.play(self)
 
 func _factory(site: Site, time: float, t: float) -> void:
 	for i in 6:
@@ -545,39 +500,26 @@ func _loose(site: Site, beat: int) -> void:
 
 # Contact geometry is given in model space, before mirroring or the
 # vertical map compression. Reuse boxes; no rigid bodies or extra raycasts.
-func _box(site: Site, pose: Transform3D, at: Vector3, size: Vector3, impulse: Vector3, channel := -1) -> void:
+func _box(site: Site, pose: Transform3D, at: Vector3, size: Vector3, impulse: Vector3,
+		channel := -1, vehicle: Node3D = null) -> void:
 	if not enabled or guest or not site.probe:
 		return
 	if count==blocks.size():
 		blocks.append(Contact.new())
 	var block := blocks[count]
 	block.site = site
+	block.vehicle = vehicle
 	block.inverse = (site.rig.transform*pose.translated_local(at)).affine_inverse()
 	block.half = size*0.5
 	block.response = impulse
 	block.channel = channel
 	count += 1
 
-# Test the curved centreline from Workshop.sausage against the roof
-# expanded by the sausage radius. A tilted enclosing box alone can hit
-# the side of a car that never passes underneath the falling sausage.
+# Sphere against the roof rectangle in the car's local coordinates.
 func _on_roof(local: Transform3D, hull: AABB) -> bool:
-	const SIZE := 3.48
-	var link := local.affine_inverse()
-	if link.origin.y<hull.end.y:
-		return false
-	var roof := hull
-	roof.position.y = hull.end.y
-	roof.size.y = 0
-	roof = roof.grow(SIZE*.22)
-	var a := link*(Vector3.LEFT*SIZE)
-	for i in range(1,9):
-		var x := i*.25-1
-		var b := link*(Vector3(x,.35*(1-x*x),0)*SIZE)
-		if roof.intersects_segment(a,b)!=null:
-			return true
-		a = b
-	return false
+	var center := local.affine_inverse().origin
+	var nearest := center.clamp(hull.position,hull.end)
+	return center.y>=hull.end.y and center.distance_squared_to(nearest)<=1.0
 
 func _hit(body: Node3D, at: Vector3, hull: AABB) -> Contact:
 	var point := _local(at)
@@ -587,15 +529,16 @@ func _hit(body: Node3D, at: Vector3, hull: AABB) -> Contact:
 	var visit: Passage = cooldown[body_id]
 	if at.distance_squared_to(visit.origin)>100:
 		visit.site = null
-	if at.distance_squared_to(visit.beer)>25*25:
-		visit.beer = Vector3.INF
+	if at.distance_squared_to(visit.damp_deck)>25*25:
+		visit.damp_deck = Vector3.INF
 	var orientation := planar(body.transform)
 	if mirror:
 		orientation = orientation.scaled(Vector3(-1,1,1))
 	for i in count:
 		var block := blocks[i]
 		var site := block.site
-		if point.distance_squared_to(site.station)>38*38 or (block.channel>=0 and elapsed-_event(block.channel)<4):
+		var anchor := block.vehicle.position if block.vehicle else site.station
+		if point.distance_squared_to(anchor)>38*38 or (block.channel>=0 and elapsed-_event(block.channel)<4):
 			continue
 		var local := block.inverse*Transform3D(orientation,point)
 		if site.obstacle==21:
@@ -603,6 +546,16 @@ func _hit(body: Node3D, at: Vector3, hull: AABB) -> Contact:
 				continue
 		elif not (local*hull).intersects(AABB(-block.half,block.half*2)):
 			continue
+		if block.vehicle:
+			if not traffic_active():
+				continue
+			# The mesh faces +Z, so local +X points towards the median.
+			var side := -1.0 if local.origin.x>=0 else 1.0
+			block.response = Vector3(0,side,-1 if local.origin.z< -block.half.z else 0)
+			if elapsed>=visit.until.get(block.vehicle,REST):
+				hits += 1
+			visit.until[block.vehicle] = elapsed+1.82
+			return block
 		var until: float = visit.until.get(site,REST)
 		if not site.obstacle:
 			visit.until[site] = elapsed+1.82
@@ -613,9 +566,9 @@ func _hit(body: Node3D, at: Vector3, hull: AABB) -> Contact:
 			visit.origin = at
 		if elapsed<until:
 			continue
-		if site.obstacle in [6,17,22,27]:
+		if site.obstacle in [17,27]:
 			visit.until[site] = elapsed+10
-		elif site.obstacle in [5,10,13,19,24]:
+		elif site.obstacle in [10,13,19,24]:
 			visit.until[site] = elapsed+4
 		if block.channel>=0:
 			if shared:
@@ -652,9 +605,9 @@ func _zone(level: Level, body: Node3D, at: Vector3, action: Reaction) -> bool:
 	if not id or previous==code:
 		return false
 	if id==9:
-		if visit.beer.is_finite() or elapsed<visit.until.get(9,REST):
+		if visit.damp_deck.is_finite() or elapsed<visit.until.get(9,REST):
 			return false
-		visit.beer = at
+		visit.damp_deck = at
 		visit.until[9] = elapsed+10
 	# None of the surface or wash effects needs a sideways push.
 	action.start(id,body.transform,Vector3.ZERO,0)
@@ -672,6 +625,9 @@ func contact(car: Car, box: AABB, _axle_step := Vector3.INF) -> bool:
 		return _zone(level,car,at,reaction)
 	if block.site.obstacle:
 		_start(reaction,car,block.site)
+		return true
+	if block.vehicle:
+		car.linear_velocity = block.deflect(car.linear_velocity,mirror)
 		return true
 	var push := block.response
 	var side := block.site.rig.basis.x
@@ -695,6 +651,13 @@ func rival(field, i: int, box: AABB) -> void:
 		return
 	if block.site.obstacle:
 		_start(action,node,block.site)
+		return
+	if block.vehicle:
+		var axes: Basis = field._lane_axes(i)
+		var forward := -axes.z.slide(Vector3.UP).normalized()
+		var velocity := block.deflect(forward*field.speed[i]*field.motion_scale+axes.x*field.lateral[i],mirror)
+		field.speed[i] = velocity.dot(forward)/field.motion_scale
+		field.lateral[i] = velocity.dot(axes.x)
 		return
 	var push := block.response
 	field.speed[i] *= push.x

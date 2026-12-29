@@ -57,13 +57,13 @@ func _sample(id: int,action: int,d: float,x: float,time: float,branch := 0,keep_
 			check(hit.action==Reaction.NONE,"Mehrfachtreffer "+label)
 		samples += 1
 
-# Test both cars against the same spill without resetting the per-car
+# Test both cars against the same damp surface without resetting the per-car
 # passage. Slowing again requires leaving the area and waiting ten seconds.
-func _beer() -> void:
+func _deck() -> void:
 	_sample(9,Reaction.SLOW,2047,0,1)
 	_sample(0,Reaction.NONE,2100,0,4,0,true)
 	_sample(0,Reaction.NONE,2047,0,7,0,true) # Returned too soon.
-	_sample(0,Reaction.NONE,2047,0,13,0,true) # Still on the beer.
+	_sample(0,Reaction.NONE,2047,0,13,0,true) # Still on damp timber.
 	_sample(0,Reaction.NONE,2100,0,16,0,true)
 	_sample(9,Reaction.SLOW,2047,0,19,0,true) # New passage.
 	_sample(0,Reaction.NONE,2047,0,30,0,true)
@@ -78,18 +78,17 @@ func _test(mirror: bool) -> void:
 	field = Field.new()
 	field.setup(drive.level,drive.fleet,3,false,2)
 	drive.race.field = field
-	# Both roofs reach the jousting lances.
 	cpu = field.models.find(5)
 	check(cpu>=field.first_cpu,"Gegner im Startfeld")
 	_sample(1,Reaction.SLOW,548,-4.95,2.1)
 	_sample(2,Reaction.SLOW,1073,-3.93,3.8)
 	_sample(3,Reaction.SLOW,1278,3.94,3.8)
 	_sample(4,Reaction.SLOW,course.lengths[1]*.39,0,5.1,1)
-	_sample(5,Reaction.PUSH,1616,-1,.8)
-	_sample(6,Reaction.TURN,1740,-3.6,.8)
+	_sample(0,Reaction.NONE,1616,-1,.8)
+	_sample(0,Reaction.NONE,1740,-3.6,.8)
 	_sample(7,Reaction.SLOW,1880,0,3.2)
 	_sample(8,Reaction.SLOW,2008,-3.6,2.8)
-	_beer()
+	_deck()
 	_sample(10,Reaction.PUSH,2270,2.5,4)
 	# The tractor has left by 9.7 s. Only the wet right lane slows us.
 	_sample(11,Reaction.SLOW,2272,2.5,9.7)
@@ -106,11 +105,11 @@ func _test(mirror: bool) -> void:
 	_sample(17,Reaction.TURN,3232,0,1.51)
 	_sample(19,Reaction.PUSH,4180,0,2.52)
 	_sample(0,Reaction.NONE,course.lengths[4]*.69,0,5,4) # Dungeon gate.
-	# The sausage overlaps the roof on descent and again on the rebound.
-	_sample(21,Reaction.FLAT,4425,-2,2.96)
-	_sample(0,Reaction.NONE,4425,-2,3.09)
-	_sample(0,Reaction.NONE,4425,0,3.78)
-	_sample(22,Reaction.TURN,4560,3.6,1.3)
+	# The rock overlaps the roof on descent and again on the rebound.
+	_sample(21,Reaction.FLAT,4718,-2,2.92)
+	_sample(0,Reaction.NONE,4718,-2,3.09)
+	_sample(0,Reaction.NONE,4718,0,3.78)
+	_sample(0,Reaction.NONE,4560,3.6,1.3)
 	_sample(24,Reaction.PUSH,5270,0,4)
 	_sample(26,Reaction.SLOW,5319,0,4)
 	_sample(0,Reaction.NONE,5356,0,3.35) # Rolling logs.

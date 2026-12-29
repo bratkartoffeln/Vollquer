@@ -1,6 +1,7 @@
 extends Resource
 ## Local seed data. Updated lists live only in the player's ConfigFile.
 const Art = preload("option_art.gd")
+const Level = preload("../tracks/level.gd")
 const Results = preload("../tracks/results.gd")
 const COUNT := 5
 const SIZE := 60
@@ -31,7 +32,8 @@ static func tag(data: PackedByteArray, offset: int) -> String:
 	return name.strip_edges()
 
 static func key(track: int, lap: bool) -> String:
-	return ("lap" if lap else "total")+str(track)
+	var layout := Level.GERMANY_LAYOUT if track==Level.GERMANY else str(track)
+	return ("lap" if lap else "total")+layout
 
 func table(config: ConfigFile, track: int, lap: bool) -> Array:
 	var index := (2*track+int(lap))*SIZE

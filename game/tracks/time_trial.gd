@@ -2,7 +2,7 @@ extends RefCounted
 ## Local GST exchange. The game never writes into an original installation.
 const Grid = preload("surface_grid.gd")
 const Level = preload("level.gd")
-const FILES := ["MOOSEJAW","GOLDRUSH","SNAKEISL","LOSTRUIN","YODELPEA","CAPETHOR","TOKYOBUL","BRATWURS"]
+const FILES := ["MOOSEJAW","GOLDRUSH","SNAKEISL","LOSTRUIN","YODELPEA","CAPETHOR","TOKYOBUL",Level.GERMANY_LAYOUT]
 const HZ := 72
 const LIMIT := 21600
 const HEADER := 10

@@ -673,7 +673,8 @@ void fragment() {
 		// Cut a sight line through roofs and upper road decks.
 		vec3 rel = world - driver;
 #ifdef GERMANY
-		if (blitz && rel.y>1.3 && dot(rel,rel)<1350.0) {
+		// Traffic uses 3.25 so the roof cutaway never clips a truck beside us.
+		if (blitz && UV2.x<3.2 && rel.y>1.3 && dot(rel,rel)<1350.0) {
 			vec3 eye = CAMERA_POSITION_WORLD-driver;
 			float t = clamp(dot(rel,eye)/dot(eye,eye),0.0,1.0);
 			vec3 radial = rel-eye*t;
@@ -926,7 +927,7 @@ void fragment() {
 #ifdef GERMANY
 	if (germany && night && !overview) {
 		vec2 rest = vec2(german_mirror ? -world.x : world.x,world.z);
-		vec3 light = textureLod(blitz_lamps,(rest+vec2(220.5,1260.5))/1536.0,0.0).rgb;
+		vec3 light = textureLod(blitz_lamps,(rest+vec2(600.5,1260.5))/1536.0,0.0).rgb;
 		texel.rgb += light*(0.14+unlit*0.86);
 	}
 	if (blitz && !overview) {

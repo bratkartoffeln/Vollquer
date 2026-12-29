@@ -227,7 +227,7 @@ func _factory() -> void:
 			var spray := Model.new()
 			for k in 45:
 				var part := Vector3((5.61-k%9*0.45)*(-1 if k%2 else 1),2.71-k%9*0.22,-4+8*fposmod(k*7.216,1))
-				var color: Color = Color("9af8ff") if i else [Color("ff2891"),Color("79ff11"),ORANGE,Color("4acbff"),GOLD][j]
+				var color: Color = Color("9af8ff") if i else preload("spray.gd").COLOURS[j]
 				spray.bar(part,part+Vector3.UP*0.41,0.145,Model.glow(color),4)
 			spray.node(booth,"Spray%d"%j)
 	var inspection := station("Inspection",5860,2.6)

@@ -3,6 +3,7 @@ extends "res://tests/course.gd"
 const Actor = preload("../classic/germany/attractions.gd")
 const Level = preload("../classic/level_scene.gd")
 const Land = preload("../classic/germany/land.gd")
+const Highway = preload("../classic/germany/highway.gd")
 const WEST := Land.ORIGIN.x
 const EAST := WEST+(Land.W-1)*Land.STEP
 var samples := {}
@@ -19,23 +20,29 @@ func run() -> void:
 	var path: Array = traffic.get_meta("poses")
 	check(path.front().origin.x<WEST-6 and path.back().origin.x>EAST+6,"Gegenfahrbahn bis über beide Kartenränder")
 	_motion(actor,traffic)
-	for i in path.size()-1:
-		var pose: Transform3D = path[i].interpolate_with(path[i+1],.5)
-		pose.origin.y *= Actor.Y
-		for lane: float in [-4.37,3.52]:
-			for side: float in [-1.28,0,1.28]:
-				_probe(pose*Vector3(lane+side,0,0))
-		if pose.origin.x < -72:
-			for lane: float in [-13.75,-21.75]:
-				_probe(Vector3(pose.origin.x,0,lane))
+	# Check all six lanes, including the left lane reserved for racing.
+	# In addition, follow both fleets through the lane change and exit.
+	var course := Highway.Course.new()
+	_cross_section(path,true)
+	var main := Highway.approach_poses(course)
+	for d in range(Highway.FIRST+course.STEP,Highway.LAST+1,course.STEP):
+		main.append(course.frame(d))
+	_cross_section(Highway.sample(main),false)
+	for rig in ["Motorists","Haulage"]:
+		var cars := actor.get_node("Diorama/"+rig)
+		var route: Array = cars.get_meta("poses")
+		for i in route.size()-1:
+			var pose: Transform3D = route[i].interpolate_with(route[i+1],.5)
+			pose.origin.y *= Actor.Y
+			_wheels(pose,0)
 	var count := unsupported.size()
 	var terrain := level.get_node("Terrain")
-	for mesh in terrain.get_children()+terrain.get_node("Environment").get_children():
+	for mesh in [terrain]+terrain.get_children()+terrain.get_node("Environment").get_children():
 		if mesh is MeshInstance3D:
 			_test_mesh(mesh)
 	print("Autobahn | ",traffic.get_child_count()," Fahrzeuge, ",count," Straßenproben")
 	check(unsupported.is_empty(),"Fahrbahnlücken %d, erste Positionen %s" % [unsupported.size(),unsupported.keys().slice(0,5)])
-	check(blocked.is_empty(),"Hindernisse im Gegenverkehr %s" % [blocked])
+	check(blocked.is_empty(),"Hindernisse auf der Autobahn %s" % [blocked])
 	level.free()
 	quit(0 if failures==0 else 1)
 
@@ -59,6 +66,19 @@ func _motion(actor: Actor,traffic: Node3D) -> void:
 			previous[car] = car.position
 	check(wraps.size()==traffic.get_child_count() and wraps.size()>0,"Alle Fahrzeuge durchfahren die gesamte Autobahn")
 
+func _cross_section(path: Array,opposing: bool) -> void:
+	for i in path.size()-1:
+		var pose: Transform3D = path[i].interpolate_with(path[i+1],.5)
+		if opposing:
+			pose.origin.y *= Actor.Y
+		for lane in 3:
+			_wheels(pose,Highway.lane(lane,opposing))
+		_probe(pose*Vector3((Highway.RIGHT+Highway.HALF)*(.5 if not opposing else -.5),0,0))
+
+func _wheels(pose: Transform3D,lane: float) -> void:
+	for side: float in [-1.28,0,1.28]:
+		_probe(pose*Vector3(lane+side,0,0))
+
 func _probe(p: Vector3) -> void:
 	var key := Vector2i(floori(p.x*.25),floori(p.z*.25))
 	if not samples.has(key):
@@ -66,10 +86,10 @@ func _probe(p: Vector3) -> void:
 	samples[key].append(p)
 	unsupported[p] = true
 
-# Test triangles at the wheel tracks as well as the centre of both lanes.
+# Test triangles at the wheel tracks as well as the centre of the driving lanes.
 # A lower road below the motorway bridge must never count as support.
 func _test_mesh(mesh: MeshInstance3D) -> void:
-	var road := mesh.name.begins_with("Roadside_")
+	var road := mesh.name==&"Terrain" or mesh.name.begins_with("Roadside_")
 	var data := mesh.mesh.surface_get_arrays(0)
 	var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
 	var ids: PackedInt32Array = data[Mesh.ARRAY_INDEX]
@@ -79,7 +99,7 @@ func _test_mesh(mesh: MeshInstance3D) -> void:
 		var c := vertices[ids[i+2]]
 		var lo := a.min(b).min(c)
 		var hi := a.max(b).max(c)
-		if lo.z>48 or hi.z< -46:
+		if lo.z>90 or hi.z< -54:
 			continue
 		for z in range(floori(lo.z*.25),floori(hi.z*.25)+1):
 			for x in range(floori(lo.x*.25),floori(hi.x*.25)+1):

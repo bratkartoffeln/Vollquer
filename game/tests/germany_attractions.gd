@@ -1,6 +1,7 @@
 extends "res://tests/course.gd"
 ## Run against a converted Classic project. No window is required.
 const Drive = preload("../tracks/drive.gd")
+const Highway = preload("../classic/germany/highway.gd")
 const Course = preload("../classic/germany/course.gd")
 const Attraction = Drive.Attractions
 const Duel = preload("../classic/duel.gd")
@@ -27,27 +28,30 @@ func _test(mirror: bool) -> void:
 	check(actor.mirror==mirror and actor.events.size()==Attraction.CHANNELS,"Spiegelung und Ereigniskanäle")
 	var root_node := actor.root
 	drive.weather.enabled = true
-	_place(0,0,8.0)
+	_place(Highway.RADAR_APPROACH,0,8.0)
 	var traffic := root_node.get_node("Traffic") as Node3D
 	var cab := traffic.get_node("Vehicle0") as Node3D
-	var lane := course.frame(280)
+	var lane := course.frame(Highway.RADAR_APPROACH)
 	var x := lane.basis.x.dot(traffic.transform*cab.position-lane.origin)
-	check(absf(x+course.width(280)*0.5+12.87)<0.02,"Gegenverkehr bleibt auf der Nebenfahrbahn")
-	_place(1480,0,1.3)
-	var wheel := root_node.get_node("FerrisWheel/Base/Axle") as Node3D
-	for i in 16:
-		var cabin := wheel.get_child(i) as Node3D
-		check((wheel.basis*cabin.basis).y.is_equal_approx(Vector3.UP),"Gondel %d aufrecht" % i)
-	var pose := wheel.transform
-	actor.move(1.48,0.18)
-	actor.move(1.3,1.0/144)
-	check(wheel.transform.is_equal_approx(pose),"Gleiche Pose bei gleicher Zeit")
+	check(absf(x+Highway.HALF+Highway.MEDIAN-Highway.lane(2,true))<0.02,"Gegenverkehr bleibt auf der Nebenfahrbahn")
+	var pose := cab.transform
+	actor.move(8.18,.18)
+	actor.move(8,1.0/144)
+	check(cab.transform.is_equal_approx(pose),"Gleiche Verkehrsposition bei gleicher Zeit")
+	for name in ["FerrisWheel","Ship","ChairSwing","Clock","Catapult","Armour","Knights"]:
+		check(not root_node.has_node(name),"Keine veraltete Attraktion "+name)
+	_place(196,0,9.0)
+	check(root_node.get_node("Radar/Flash").visible,"Blitzer an der Autobahn")
+	_place(196,0,9.25)
+	check(not root_node.get_node("Radar/Flash").visible,"Kurzer Kamerablitz")
 	_place(3232,-4.32,1.51)
-	check(not actor.contact(drive.car,drive.footprint),"Ausweichspur Kuckuck")
+	for site in actor.nearby:
+		check(site.speed==0,"Kein Verkehrstakt abseits der Autobahn")
+	check(not actor.contact(drive.car,drive.footprint),"Ausweichspur Holzlader")
 	_place(3232,0,1.51)
-	check(actor.contact(drive.car,drive.footprint),"Kuckuck trifft")
+	check(actor.contact(drive.car,drive.footprint),"Holzlader trifft")
 	check(actor.reaction.obstacle==17 and actor.reaction.action==Attraction.Reaction.TURN,
-			"Kuckuck dreht den Wagen ohne zusätzlichen Seitenstoß")
+			"Holzlader dreht den Wagen ohne zusätzlichen Seitenstoß")
 	check(drive.car.linear_velocity.is_zero_approx(),"Keine doppelte Trefferwirkung")
 	actor.reaction.clear()
 	check(not actor.contact(drive.car,drive.footprint),"Kein Mehrfachtreffer")
@@ -60,11 +64,6 @@ func _test(mirror: bool) -> void:
 	check(actor.contact(drive.car,drive.footprint) and actor.reaction.obstacle==19
 			and actor.reaction.action==Attraction.Reaction.PUSH,"Fallgitter schiebt")
 	actor.reaction.clear()
-	_place(4458,0,4.52)
-	var helm := root_node.get_node("Armour/Helmet") as Node3D
-	check(helm.position.y<1,"Rüstung zerfällt")
-	_place(4458,0,7.2)
-	check(helm.position.y>3.5,"Rüstung wieder aufgestellt")
 	_place(2272,0,7.31)
 	check(root_node.get_node("Tanker/Slurry").visible,"Gülle auf der Straße")
 	_surfaces(mirror)
@@ -88,7 +87,7 @@ func _test(mirror: bool) -> void:
 	_passages()
 	_hazards()
 	drive.weather.enabled = false
-	for d in [548,1616,1740,1880,2270,2490,2690,3232,4136,4180,4425,4560,5270,5356,5736]:
+	for d in [548,1880,2270,2490,2690,3232,4136,4180,4718,5270,5356,5736]:
 		_place(d,0,5.14)
 		check(actor.count==0,"Hindernisse aus bei %d"%d)
 	check(not root_node.get_node("Tanker/Slurry").visible,"Keine Gülle")
@@ -105,7 +104,7 @@ func _passages() -> void:
 	check(not actor.contact(drive.car,drive.footprint),"Kein lokaler Gasttreffer")
 	actor.guest = false
 	check(actor.contact(drive.car,drive.footprint) and actor.reaction.obstacle==9
-			and actor.reaction.action==Attraction.Reaction.SLOW,"Bier bremst")
+			and actor.reaction.action==Attraction.Reaction.SLOW,"Nasses Holz bremst")
 	actor.reaction.clear()
 	_place(2272,2.5,9.7)
 	check(actor.contact(drive.car,drive.footprint) and actor.reaction.obstacle==11,"Güllespur bremst")
@@ -113,40 +112,35 @@ func _passages() -> void:
 	for t: float in [13,23.7]:
 		_place(2272,2.5,t)
 		check(not actor.contact(drive.car,drive.footprint),"Keine zweite Bremsung im Stand")
-	_place(4425,3.6,2.96)
-	check(not actor.contact(drive.car,drive.footprint),"Freie Spur neben der fallenden Wurst")
-	_place(4425,-1.85,2.96)
-	check(actor.contact(drive.car,drive.footprint) and actor.reaction.obstacle==21,"Wurst auf dem Dach")
+	_place(4718,3.6,2.92)
+	check(not actor.contact(drive.car,drive.footprint),"Freie Spur neben dem Steinschlag")
+	_place(4718,-1.85,2.92)
+	check(actor.contact(drive.car,drive.footprint) and actor.reaction.obstacle==21,"Fels auf dem Dach")
 	actor.cooldown.clear()
 	actor.reaction.clear()
-	_place(4425,0,4.2)
-	check(not actor.contact(drive.car,drive.footprint),"Rollende Wurst ist harmlos")
+	_place(4718,0,4.2)
+	check(not actor.contact(drive.car,drive.footprint),"Rollender Fels ist harmlos")
 	_roofs()
 
 # Roof heights range from the 1.26 m sports car to the 2.88 m bus.
 # A higher roof must be struck earlier in the first descent.
 func _roofs() -> void:
-	_place(4425,-2,2.89)
+	_place(4718,-2,2.74)
 	var at := drive.car.position-Vector3.UP*drive.car.height
 	var struck := {}
-	for step in range(289,302):
+	for step in range(274,302):
 		actor.move(step*.01,.01)
 		for i in drive.fleet.meshes.size()/5:
 			actor.cooldown.clear()
 			if not struck.has(i) and actor._hit(drive.car,at,drive.fleet.footprint(i)):
 				struck[i] = step
-	check(struck.size()==drive.fleet.meshes.size()/5,"Wurst erreicht alle Fahrzeugdächer")
+	check(struck.size()==drive.fleet.meshes.size()/5,"Fels erreicht alle Fahrzeugdächer")
 	check(struck.get(6,0)<struck.get(9,0),"Bus wird vor Sportwagen getroffen")
-	_place(4560,3.6,1.3)
-	at = drive.car.position-Vector3.UP*drive.car.height
-	for i in drive.fleet.meshes.size()/5:
-		actor.cooldown.clear()
-		check(actor._hit(drive.car,at,drive.fleet.footprint(i))!=null,"Ritterlanze erreicht Modell %d" % i)
 
 # Probe left, middle and right over a whole cycle. Each animated obstacle
 # must both hit a car and leave an opening in the course of its motion.
 func _hazards() -> void:
-	for d: int in [1616,1740,1880,2270,2490,2690,2865,3232,4180,4560,5270,5356,5736]:
+	for d: int in [1880,2270,2490,2690,2865,3232,4180,5270,5356,5736]:
 		_place(d,0,0)
 		var line := course.frame(d).basis.x
 		if actor.mirror:

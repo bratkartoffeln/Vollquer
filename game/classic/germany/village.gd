@@ -12,9 +12,8 @@ const BEAM := Color("613522")
 const GRASS := Color("87a94a")
 const SKY := Color("3088cd")
 const SIDES := [-1,1]
-const SIGNS_SHOPS := ["WURST CASE – METZGEREI","BROT & SPIELE","SCHRAUB & WEG","TEUER & SÖHNE",
-	"ZUM LETZTEN DRIFT","HOTEL ZUR KAPUTTEN ACHSE","FAHRSCHULE KEINE PANIK","VERSICHERUNG WIRD SCHON GUTGEHEN",
-	"ZUR FLOTTEN FRITTE","ABSCHLEPPDIENST GLEICH DA"]
+const SIGNS_SHOPS := ["BÄCKEREI","UHREN","APOTHEKE","POST","STADTHOTEL","METZGEREI",
+	"BUCHHANDLUNG","BLUMEN","WEINSTUBE","KONDITOREI"]
 var m := M.new()
 var land
 var rng := RandomNumberGenerator.new()
@@ -62,7 +61,7 @@ func window(p: Vector3,w: float,h: float,shutter := GREEN,flowers := false) -> v
 	m.tile = M.PAINT
 	m.box(p,Vector3(w+0.33,h+0.35,0.22),BEAM)
 	m.tile = M.WINDOW
-	m.box(p+Vector3.BACK*0.124,Vector3(w,h,0.05),Color("43859b"))
+	m.box(p+Vector3.BACK*0.124,Vector3(w,h,0.05),Color("507884"))
 	m.tile = M.PAINT
 	m.box(p+Vector3.BACK*.18,Vector3(0.10,h,0.09),CREAM)
 	m.box(p+Vector3.BACK*.18,Vector3(w,0.11,0.09),CREAM)
@@ -71,11 +70,18 @@ func window(p: Vector3,w: float,h: float,shutter := GREEN,flowers := false) -> v
 		for y: int in SIDES:
 			m.box(p+Vector3(w*.81*s,y*h*.31,0.22),Vector3(w*.44,0.08,0.08),BEAM)
 	if flowers:
-		var base := p+Vector3(0,-h*0.50,0.42)
-		m.box(base,Vector3(w+0.7,0.43,0.46),BRICK)
-		m.box(base+Vector3.UP*.28,Vector3(w+.6,.3,.44),GREEN)
-		for k in 6:
-			m.cylinder(base+Vector3((k-2.5)*.34,.42,0.15),.17,.23,RED if k%3 else WHITE,5,.25)
+		flower_box(p+Vector3(0,-h*.5,.42),w+.7)
+
+func flower_box(base: Vector3,w: float) -> void:
+	m.tile = M.BOARDS
+	m.box(base,Vector3(w,.4,.46),WOOD)
+	m.tile = M.FOLIAGE
+	m.box(base+Vector3.UP*.24,Vector3(w-.1,.28,.44),GREEN)
+	var count := ceili(w/.36)
+	for k in count:
+		var x := w*((k+.5)/count-.5)
+		m.cylinder(base+Vector3(x,.33+.09*(k%2),.18),.17,.23,RED if k%3 else WHITE,5,.23)
+	m.tile = M.PAINT
 
 func roof(w: float,depth: float,h: float,rise: float,shade: Color,wall: Color,hip := 0.0) -> void:
 	var x := w*.5
