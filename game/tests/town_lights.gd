@@ -373,8 +373,15 @@ func run() -> void:
 							check(journey==night_journeys[mirror],"Gleiche Korbpositionen und Winkel bei Tag und Nacht")
 					var volcanic: bool = mode=="eigen" and night and index==5
 					check((game.level.paint.get_shader_parameter("volcano")==true)==volcanic,"Vulkanglühen nur nachts in Eigen auf Cape Thor")
+					if index in [5,6]:
+						inspect_forest(game.level,mode=="eigen",43 if index==5 else 72)
+					if index==6:
+						for path in ["Terrain/TokyoTown","Terrain/TokyoHarbour"]:
+							check(game.level.has_node(path)==(mode=="eigen"),path+" nur in Eigen")
+						if mode=="eigen":
+							game._process(0.01)
+							check(game.level.paint.get_shader_parameter("wind_time")==game.level.clock,"Wind und Hafen zur Streckenzeit")
 					if index==5:
-						inspect_forest(game.level,mode=="eigen")
 						inspect_harbour(game,mode=="eigen")
 					if index==3:
 						game._process(0.01)
@@ -391,12 +398,12 @@ func run() -> void:
 	print("Stadt bei Nacht | Fehler ",failures)
 	quit(1 if failures else 0)
 
-func inspect_forest(level: Drive.Level, enabled: bool) -> void:
+func inspect_forest(level: Drive.Level, enabled: bool, trees: int) -> void:
 	var forest := level.get_node_or_null("AlpineForest") as Node3D
-	check((forest!=null)==enabled,"Fichten auf Cape Thor nur in Eigen")
+	check((forest!=null)==enabled,"Verschneite Fichten nur in Eigen")
 	if not enabled or not forest:
 		return
-	check((forest.basis.determinant()<0)==level.reflected,"Fichten mit dem Pass gespiegelt")
+	check((forest.basis.determinant()<0)==level.reflected,"Fichten mit der Strecke gespiegelt")
 	var fixed := 0
 	var phases := {}
 	var snow := 0
@@ -407,6 +414,8 @@ func inspect_forest(level: Drive.Level, enabled: bool) -> void:
 		var tags: PackedVector2Array = data[Mesh.ARRAY_TEX_UV2]
 		var sprays: PackedVector2Array = data[Mesh.ARRAY_TEX_UV]
 		for i in colours.size():
+			if tags[i].y>=0.0:
+				continue
 			if colours[i].a==0.0:
 				fixed += 1
 			elif sprays[i].x>1.9:
@@ -414,5 +423,5 @@ func inspect_forest(level: Drive.Level, enabled: bool) -> void:
 			elif sprays[i].y>0.6:
 				snow += 1
 	# Two stationary rings of seven vertices per trunk, even on the slopes.
-	check(fixed==43*14,"Alle 43 Stammfüße auf den Schneeflächen und Felsvorsprüngen")
-	check(phases.size()>40 and snow>2000,"Bewegliche Zweige mit Schnee und eigenen Windphasen")
+	check(fixed==trees*14,"Alle %d Stammfüße verankert" % trees)
+	check(phases.size()>=trees-2 and snow>2000,"Bewegliche Zweige mit Schnee und eigenen Windphasen")

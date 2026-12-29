@@ -97,6 +97,7 @@ uniform float wind_time;
 #include "ruins_finish.gdshaderinc"
 #include "alpine_finish.gdshaderinc"
 #include "iceland_finish.gdshaderinc"
+#include "tokyo_finish.gdshaderinc"
 
 // Wind moves across the island. Neighbouring palm crowns feel the same
 // gust, while smaller ripples follow the individual leaves and fabrics.
@@ -169,7 +170,7 @@ void vertex() {
 			VERTEX.y = max(VERTEX.y,-39.51);
 		}
 		VERTEX.y = projected_height(VERTEX.y, MODEL_MATRIX, elevation);
-		if ((canada || gold_rush || island_wind || rainforest || alpine || iceland) && UV2.x==3.0) {
+		if ((canada || gold_rush || island_wind || rainforest || alpine || iceland || tokyo) && UV2.x==3.0) {
 			if (UV2.y<0.0 && !overview) {
 				// Stand coordinates are reflected once, including the wind.
 				float flip = MODEL_MATRIX[0].x;
@@ -264,7 +265,8 @@ void fragment() {
 	}
 	bool traffic = !vehicle && UV2.x>3.5;
 	bool hardware = traffic && UV2.x>4.5;
-	bool prop = (canada || gold_rush || island_wind || rainforest || alpine || iceland) && !vehicle && abs(UV2.x-3.0)<0.05;
+	bool prop = (canada || gold_rush || island_wind || rainforest || alpine || iceland || tokyo) && !vehicle && abs(UV2.x-3.0)<0.05;
+	bool port = tokyo && !vehicle && abs(UV2.x-3.25)<0.05;
 	bool water = !vehicle && !prop && UV.x < 0.0;
 	vec2 uv = affine && !traffic ? linear_uv.xy / linear_uv.z : UV;
 	// One double-sided cloth mesh. Mirror the print on the reverse
@@ -297,7 +299,9 @@ void fragment() {
 			wall = facade_slots[tile];
 		}
 	}
-	if (wall>0) {
+	if (port) {
+		texel = vec4(tokyo_basin(world,map_y,CAMERA_POSITION_WORLD-world,UV2.y),1.0);
+	} else if (wall>0) {
 		texel = vec4(facade_colour(wall-1,uv,world,CAMERA_POSITION_WORLD-world),1.0);
 	} else if (prop && gold_rush && UV2.y>2.5) {
 		vec3 n = normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
@@ -305,7 +309,7 @@ void fragment() {
 		texel = vec4(gold_boulder(rock_position,n,UV2.y-3.0),1.0);
 	} else if (prop) {
 		texel = vec4(UV2.y>1.5 ? straw(COLOR.rgb,UV) : COLOR.rgb,1.0);
-		if (alpine || iceland) {
+		if (alpine || iceland || tokyo) {
 			texel.rgb = UV2.y<0.0 ? alpine_forest(texel.rgb,UV,UV2,world.xz)
 					: alpine_trim(texel.rgb,vec3(world.x,map_y,world.z),CAMERA_POSITION_WORLD-world);
 		} else if (rainforest) {
@@ -374,7 +378,7 @@ void fragment() {
 		}
 		texel.rgb = vec3(0.0);
 	}
-	if (!vehicle && !traffic && tokyo && !night) {
+	if (!vehicle && !traffic && tokyo && !night && !prop && !port) {
 		vec3 normal = normalize(cross(dFdx(world),dFdy(world)));
 		texel.rgb = tokyo_day(texel.rgb,normal);
 	}
@@ -426,7 +430,7 @@ void fragment() {
 			}
 		}
 	}
-	if (!vehicle && !traffic && !overview && !prop && dot(MODEL_MATRIX[1].xyz,MODEL_MATRIX[1].xyz)<2.0) {
+	if (!vehicle && !traffic && !overview && !prop && !port && dot(MODEL_MATRIX[1].xyz,MODEL_MATRIX[1].xyz)<2.0) {
 		vec3 point = vec3(world.x,map_y,world.z);
 		if (UV2.x>2.1 || canada) {
 			texel.rgb = road_finish(texel.rgb,uv,UV2,point,COLOR);
@@ -443,6 +447,8 @@ void fragment() {
 			texel.rgb = alpine_finish(texel.rgb,uv,UV2,point,COLOR,CAMERA_POSITION_WORLD-world,wall>0);
 		} else if (iceland) {
 			texel.rgb = iceland_finish(texel.rgb,uv,UV2,point,COLOR,CAMERA_POSITION_WORLD-world,wall>0);
+		} else if (tokyo && UV2.x<2.1) {
+			texel.rgb = tokyo_finish(texel.rgb,uv,point,COLOR,CAMERA_POSITION_WORLD-world);
 		}
 	}
 	if (!overview && !night && sun_projection.z>0.0) {
@@ -514,7 +520,7 @@ void fragment() {
 			vec3 road = texel.rgb;
 			vec3 ambient = road * vec3(0.22,0.31,0.46) + vec3(0.019,0.035,0.08);
 			// Tokyo already includes street lamps, shop windows and neon.
-			if (tokyo) {
+			if (tokyo && !(prop && UV2.y<0.0)) {
 				ambient = road*vec3(0.88,0.86,0.91)+vec3(0.035,0.046,0.074);
 			}
 			// Preserve the painted vehicle detail under moonlight.
@@ -588,7 +594,7 @@ void fragment() {
 			}
 			if (houses) {
 				bool moving = vehicle || hardware || dot(up,up)>=2.0;
-				texel.rgb += house_light(uv,world,road,moving || ((island_wind || rainforest || alpine || iceland) && prop),face)*(tokyo ? 0.36 : 1.0);
+				texel.rgb += house_light(uv,world,road,moving || port || ((island_wind || rainforest || alpine || iceland || tokyo) && prop),face)*(tokyo ? 0.36 : 1.0);
 				if (!vehicle && !hardware && moving && (cabins[0].w>0.0 || cabins[1].w>0.0)) {
 					texel.rgb += vec3(1.0,0.68,0.29)*texture(window_mask,uv).r;
 				}

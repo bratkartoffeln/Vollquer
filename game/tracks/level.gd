@@ -35,6 +35,8 @@ var debug_rails: MeshInstance3D
 var debug_footprint: MeshInstance3D
 var road := PackedVector3Array()
 var rounded_roads := false
+const Harbour = preload("tokyo_harbour.gd")
+var harbour: Harbour
 var original_start := Vector3.INF
 var sectors := PackedInt32Array()
 var centers := PackedVector3Array()

@@ -14,6 +14,7 @@ var gold_rush := false
 var rainforest := false
 var alpine := false
 var volcanic := false
+var tokyo := false
 var atlas_size := Vector2(16,16)
 var island_vertices := 0
 var island: bool:
@@ -40,6 +41,8 @@ static func stone(id: int) -> bool:
 # and gravel. The last three cells of the cliff sheet are built structures.
 # Never deform the mine mouths, rail bed, blue pool or town sidewalks.
 func _ground(id: int) -> int:
+	if tokyo:
+		return 0 if id==11 else -1
 	if volcanic:
 		# Cape Thor. Separate lava-bearing slopes and basalt from the
 		# turf and the glacier. Keep the crater pool, falls, quays,
@@ -342,7 +345,14 @@ func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: Packe
 			continue
 		# The elevated water tanks use the same tiles as the canyon pool.
 		var water := (id in [178,179] and v[solid[i]].y<0.0) if gold_rush else id in STREAM
-		if volcanic:
+		if tokyo:
+			# Only sculpt the southern hillside and outer breakwater.
+			if id!=11 or v[solid[i]].z> -225 and v[solid[i]].z<230:
+				continue
+			if maxf(v[solid[i]].y,maxf(v[solid[i+1]].y,v[solid[i+2]].y))< -14.2 and v[solid[i]].z<0:
+				continue
+			water = false
+		elif volcanic:
 			water = id in [114,115,130]
 		elif alpine:
 			water = false
@@ -376,7 +386,7 @@ func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: Packe
 		var cross := (b-a).cross(c-a)
 		var width := maxf(a.distance_to(b),maxf(b.distance_to(c),c.distance_to(a)))
 		var height := cross.length()/maxf(width,0.01)
-		if height<1.6 or width<5.0 or width>(140.0 if rainforest or alpine or volcanic else 40.0):
+		if height<1.6 or width<5.0 or width>(140.0 if rainforest or alpine or volcanic or tokyo else 40.0):
 			continue
 		var normal := cross.normalized()
 		var depth := (0.15 if ground else 0.58) if gold_rush else (0.075 if ground else 0.42)
@@ -418,7 +428,7 @@ func prepare(curves, v: PackedVector3Array, uv: PackedVector2Array, solid: Packe
 			continue
 		# Use the same sample order in map space. Reversing the lerp
 		# on mirrored cliffs can round an exact half-cell the other way.
-		if (island or rainforest or alpine or volcanic) and a.x*mirror>b.x*mirror:
+		if (island or rainforest or alpine or volcanic or tokyo) and a.x*mirror>b.x*mirror:
 			a = edge[1]
 			b = edge[0]
 		var u: Vector3 = normals[a]
@@ -446,7 +456,7 @@ func _banks(curves, edges: Dictionary, stream: Dictionary) -> void:
 		var b: Vector3 = edge[1]
 		if island and (curves.bends.has(edge) or curves.pavement.has(a) or curves.pavement.has(b)):
 			continue
-		if (island or rainforest or alpine or volcanic) and a.x*mirror>b.x*mirror:
+		if (island or rainforest or alpine or volcanic or tokyo) and a.x*mirror>b.x*mirror:
 			a = edge[1]
 			b = edge[0]
 		curves._link(a,b,_tangent(along[a],a,b),_tangent(along[b],b,a))
