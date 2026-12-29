@@ -394,6 +394,9 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 			preload("gold_vegetation.gd").add_to(level)
 		elif i==4:
 			AlpineTunnels.add_to(level)
+			preload("alpine_edges.gd").add_to(level)
+			preload("alpine_towers.gd").add_to(level)
+			preload("alpine_cannons.gd").add_to(level)
 		elif i==5:
 			preload("iceland_forest.gd").add_to(level)
 		elif i==6:
@@ -465,7 +468,7 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 	if eigen and Level.FILES[i]=="austria" and weather.precipitation.course==4:
 		weather.precipitation.add_showers(level,rear_lights.night,december)
 	snow_coat = null
-	if eigen and Level.FILES[i] in ["austria","iceland"]:
+	if eigen and (Level.FILES[i] in ["austria","iceland"] or weather.precipitation.course==4):
 		snow_coat = SnowCoat.new(level,weather.precipitation,rear_lights.night)
 	canada_lights = null
 	austria_lights = null
@@ -2010,9 +2013,6 @@ func _process(dt: float) -> void:
 		if day_shadows and not (race.field and race.field.duel_field):
 			_ground_effects(car.get_global_transform_interpolated(),fraction)
 		level.paint.set_shader_parameter("cutaway",(model<3 or classic_cutaway) and not snow and not returning)
-		if alpine_snow:
-			var opening := AlpineTunnels.sight(level.route,pose.origin,camera.position) if not overview and not inspect_car else 0.0
-			level.paint.set_shader_parameter("tunnel_view",opening)
 		level.paint.set_shader_parameter("driver",pose.origin)
 		if gold_sun:
 			gold_sun.project_stones(level.paint,pose.origin)

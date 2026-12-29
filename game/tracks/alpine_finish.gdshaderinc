@@ -125,12 +125,11 @@ float snowman_shade(vec3 p) {
 	return snowman_ground.w*max(0.48*base,umbra);
 }
 
-// Sunlit crust, blue reflected light under the head and hat, and a
-// subtle sparkle in the snow. The normal turns with each loose piece.
-vec3 alpine_powder(vec3 tint, vec3 n, vec3 point) {
+// Use the smooth normals for the small snowman. World-space grain and
+// subpixel highlights would swim across the four moving pieces.
+vec3 alpine_powder(vec3 tint, vec3 n) {
 	vec3 sun = vec3(-0.49*river_sign,0.76,-0.43);
 	float brightness = clamp(0.48+0.52*dot(n,sun),0.0,1.0);
 	vec3 sky = mix(vec3(0.49,0.61,0.77),vec3(1.06,1.045,1.0),brightness);
-	float grain = hd_course>=4 ? track_grain(point.xz+point.y*0.43,4) : 0.0;
-	return tint*(sky+0.42*grain);
+	return tint*sky;
 }

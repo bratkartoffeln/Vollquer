@@ -127,9 +127,9 @@ static func _snowcat(mesh, p: PackedVector3Array, surfaces: Dictionary, start: i
 	var b := p[roof+1]
 	var c := p[roof+2]
 	var d := p[roof+5]
-	snow_cap(mesh,a*mesh.units,b*mesh.units,c*mesh.units,d*mesh.units,0.34)
-	var rail := a.lerp(d,0.2)+Vector3.UP*0.18
-	var far := b.lerp(c,0.2)+Vector3.UP*0.18
+	snow_cap(mesh,a*mesh.units,b*mesh.units,c*mesh.units,d*mesh.units,0.86)
+	var rail := a.lerp(d,0.2)+Vector3.UP*0.42
+	var far := b.lerp(c,0.2)+Vector3.UP*0.42
 	mesh.rod(rail,far,0.105,STEEL)
 	for f: float in [0.14,0.86]:
 		var lamp := rail.lerp(far,f)
@@ -141,6 +141,15 @@ static func _snowcat(mesh, p: PackedVector3Array, surfaces: Dictionary, start: i
 	mesh.face(chassis[1],chassis[2],chassis[7],chassis[8],DARK)
 	mesh.face(chassis[0],chassis[1],chassis[8],chassis[11],STEEL)
 	mesh.face(chassis[5],chassis[6],chassis[7],chassis[2],STEEL)
+	# Pack the ledges below the two windscreens. Let the snow lap up
+	# against the panes, overlapping the banks above both tracks.
+	var sill := (a-d).slide(Vector3.UP).normalized()*0.22
+	for i: int in [34,38]:
+		var j := 3*(start+i)
+		var left: Vector3 = p[j+1]*mesh.units
+		var right: Vector3 = p[j+2]*mesh.units
+		snow_cap(mesh,left-sill,right-sill,right+sill,left+sill,0.29)
+		sill = -sill
 	# Work in physical space. The two machines have different pitch and roll.
 	# The original top corners define the length and width of each track.
 	var edge := 3*(start+28)
@@ -165,7 +174,7 @@ static func _track(mesh, a: Vector3, b: Vector3, width: Vector3) -> void:
 		up = -up
 	width -= along*along.dot(width)
 	var axis := width.normalized()
-	snow_cap(mesh,a,b,b+width,a+width,0.21)
+	snow_cap(mesh,a,b,b+width,a+width,0.64)
 	a -= up*RADIUS
 	b -= up*RADIUS
 	# Each semicircle wraps a drive wheel. The straight runs between them

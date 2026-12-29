@@ -5,21 +5,38 @@ const Field = preload("field.gd")
 const Plume = preload("snow_plume.gd")
 const Snowman = preload("alpine_snowman.gd")
 const SITE := 158
-# Route marker, lateral offset, half width. Leave room to pass on either side.
-const BANKS := [[8,3.8,4.2],[24,-3.9,3.8],[33,3.2,4.6],[59,-4.2,4.2],
-		[82,3.3,4.2],[98,-4.1,4.1],[155,-4.4,3.5],[169,4.1,3.6],[190,-3.5,4.1]]
+# Route marker, lateral offset, half width. Deepest on exposed, wide bends.
+# Keep both tunnels, the avalanche crossing and the jumps clear.
+const BANKS := [
+		[4,-3.0,5.3],[8,2.4,5.1],[14,-2.2,4.9],[24,-2.0,5.0],
+		[29,-3.8,6.1],[33,3.6,6.4],[50,-4.1,6.3],[59,-2.2,5.1],
+		[64,-3.6,6.2],[73,-3.7,6.1],[82,2.8,5.3],[90,-1.7,4.8],
+		[98,-2.0,5.2],[105,3.8,6.5],[112,-4.1,6.4],[116,2.7,5.2],
+		[128,-3.1,5.7],[137,2.5,4.9],[146,-2.8,5.3],[155,-3.6,5.1],
+		[169,3.1,5.0],[175,-3.2,5.9],[190,-2.9,5.4],[197,3.8,6.4]]
 const REFILL := 12.0
 const UP := Vector3.UP
+const CELL := 32.0
 
 class Bank:
 	var model := MeshInstance3D.new()
 	var along: Vector3
 	var side: Vector3
 	var width: float
+	var marker: int
 	var time := 0.0
 	var track := 0.0
 
+	func reach(x: float) -> float:
+		return width*0.68+0.57*sin(x*5+marker)+0.34*sin(marker*0.43)
+
+	func bend(x: float) -> float:
+		return 1.6*x*x+0.45*x
+
 var banks: Array[Bank] = []
+var cells := {}
+var grid: Level.SurfaceGrid
+var mirrored: bool
 var man: Snowman
 var paint: ShaderMaterial
 var lap := 0
@@ -30,11 +47,13 @@ var spray := PackedVector3Array()
 var headings := PackedVector3Array()
 
 static func add_to(level: Level):
-	if level.route.size()<=190 or not level.surface_grid:
+	if level.route.size()<=BANKS[-1][0]+1 or not level.surface_grid:
 		return null
 	var snow := new()
 	snow.name = "AlpineSnow"
 	snow.paint = level.paint
+	snow.grid = level.surface_grid
+	snow.mirrored = level.reflected
 	level.add_child(snow)
 	snow.finish = level.route[0]
 	snow.forward = _heading(level,0)
@@ -56,6 +75,7 @@ static func _heading(level: Level, marker: int) -> Vector3:
 
 func _drift(level: Level, marker: int, offset: float, width: float) -> void:
 	var bank := Bank.new()
+	bank.marker = marker
 	bank.width = width
 	bank.along = _heading(level,marker)
 	bank.side = bank.along.cross(UP)*(-1 if level.reflected else 1)
@@ -70,23 +90,24 @@ func _drift(level: Level, marker: int, offset: float, width: float) -> void:
 	var source := SurfaceTool.new()
 	source.begin(Mesh.PRIMITIVE_TRIANGLES)
 	source.set_uv2(Vector2(3,1.25))
-	const STEPS := 20
+	const STEPS := 16
+	var depth := 0.54+0.07*(width-5.5)
 	for row in STEPS+1:
 		var y := 2.0*row/STEPS-1.0
 		for col in STEPS+1:
 			var x := 2.0*col/STEPS-1.0
-			var reach := 2.65+0.52*sin(x*5+marker)+0.29*sin(marker*0.43)
-			var local := bank.side*x*width+bank.along*(reach*y+1.6*x*x+0.45*x)
+			var local := bank.side*x*width+bank.along*(bank.reach(x)*y+bank.bend(x))
 			var ground := level.surface_grid.contact(at+local,level.reflected,true)
-			var ridge := maxf(0,1.0-x*x)*maxf(0,1.0-y*y)
+			# Elliptical footprint follows the trigger, with a windward lip.
+			var ridge := maxf(0,1.0-x*x-y*y)
 			var flutes := sin(7*x+marker+2*y)+0.46*cos(14*y+4*x+marker)
-			var height := ridge*(0.32+0.10*flutes+0.06*cos(5.0*y+x)+0.095*x*signf(offset))
+			var height := ridge*(depth+0.11*flutes+0.08*cos(5.0*y+x)+0.16*x*signf(offset))
 			if is_finite(ground.y) and absf(ground.y-road.y)<1.55:
 				local.y = ground.y-road.y+height-0.045
 			else:
 				local.y = -0.5
 			source.set_uv(Vector2(x*width,height))
-			source.set_color(Color("c8d5e0").lerp(Color("fcfeff"),smoothstep(0,0.37,height)))
+			source.set_color(Color("d9e3eb").lerp(Color("fcfeff"),smoothstep(0,depth+0.08,height)))
 			source.add_vertex(local)
 			if row and col:
 				var k := row*(STEPS+1)+col
@@ -101,6 +122,13 @@ func _drift(level: Level, marker: int, offset: float, width: float) -> void:
 	bank.model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(bank.model)
 	banks.append(bank)
+	# Include the largest bank radius and a full eight-metre driver step.
+	for ix in range(floori((at.x-16)/CELL),floori((at.x+16)/CELL)+1):
+		for iz in range(floori((at.z-16)/CELL),floori((at.z+16)/CELL)+1):
+			var key := Vector2i(ix,iz)
+			if not cells.has(key):
+				cells[key] = []
+			cells[key].append(bank)
 
 func _spray(at: Vector3, heading: Vector3) -> void:
 	if spray.size()>=Plume.LIMIT:
@@ -169,14 +197,23 @@ func advance(dt: float, players: PackedVector3Array, field: Field) -> void:
 					man.age = 0
 					_spray(man.position+UP*0.4,heading)
 					_spray(man.position+UP*1.6,-heading)
-		for bank in banks:
-			if bank.time>REFILL-2 or at.distance_squared_to(bank.model.position)>100:
+		var key := Vector2i(floori(at.x/CELL),floori(at.z/CELL))
+		if not cells.has(key):
+			continue
+		for bank: Bank in cells[key]:
+			if bank.time>REFILL-2 or at.distance_squared_to(bank.model.position)>256:
 				continue
-			var delta := Geometry3D.get_closest_point_to_segment(bank.model.position,last,at)-bank.model.position
+			var point := Geometry3D.get_closest_point_to_segment(bank.model.position,last,at)
+			var delta := point-bank.model.position
 			var x := delta.dot(bank.side)/bank.width
-			var z := delta.dot(bank.along)-1.6*x*x-0.45*x
-			if absf(delta.y)<0.98 and x*x+z*z/6.0<1.0:
+			if absf(x)>=1.0:
+				continue
+			var z := (delta.dot(bank.along)-bank.bend(x))/bank.reach(x)
+			if x*x+z*z>=1.0:
+				continue
+			var road := grid.contact(point,mirrored,true)
+			if absf(point.y-road.y)<0.98:
 				bank.time = REFILL
 				bank.track = delta.dot(bank.side)
 				bank.model.set_instance_shader_parameter("drift_track",Vector2(bank.track,1))
-				_spray(at,heading)
+				_spray(point,heading)

@@ -2,13 +2,16 @@ extends RefCounted
 ## Per-shell snow in Eigen. Sample the unprojected road, never the spectator camera.
 const Level = preload("level.gd")
 const Precipitation = preload("precipitation.gd")
+const PackedSnow = preload("packed_snow.gd")
 const Plume = preload("snow_plume.gd")
 
 class Layer:
+	var cap: MeshInstance3D
 	var amount := 0.0
 	var previous := Vector3.INF
 	var boosting := false
 
+var shapes := {}
 var level: Level
 var weather: Precipitation
 var plume := Plume.new()
@@ -23,9 +26,22 @@ func layer_for(shell: MeshInstance3D) -> Layer:
 	if shell.has_meta(&"snow_coat"):
 		return shell.get_meta(&"snow_coat")
 	var layer := Layer.new()
-	layer.amount = 0.34 if Level.FILES[level.course_index]=="austria" else 0.23
+	if not shapes.has(shell.mesh):
+		shapes[shell.mesh] = PackedSnow.new().build(shell.mesh)
+	if shapes[shell.mesh]:
+		layer.cap = MeshInstance3D.new()
+		layer.cap.name = "PackedSnow"
+		layer.cap.mesh = shapes[shell.mesh]
+		layer.cap.material_override = shell.material_override
+		layer.cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		layer.cap.set_instance_shader_parameter(&"vehicle",true)
+		shell.add_child(layer.cap)
 	shell.set_meta(&"snow_coat",layer)
-	shell.set_instance_shader_parameter(&"snow_cover",layer.amount)
+	var initial := 0.0
+	match Level.FILES[level.course_index]:
+		"austria": initial = 0.36
+		"iceland": initial = 0.235
+	_apply(shell,layer,initial)
 	return layer
 
 func _deposit(point: Vector3, distance: float, dt: float) -> float:
@@ -34,15 +50,16 @@ func _deposit(point: Vector3, distance: float, dt: float) -> float:
 	var road := level.surface_grid.contact(point,level.reflected,true)
 	# Iceland's branch uses 4/14. Austria also has the snow ramp (9/19).
 	var alpine: bool = Level.FILES[level.course_index]=="austria"
-	var snowy: bool = int(road.x) in [4,14] or (alpine and int(road.x) in [24,9,19])
+	var snowy: bool = (alpine and int(road.x) in [4,14,24,9,19]) or (
+			Level.FILES[level.course_index]=="iceland" and int(road.x) in [4,14])
 	var gain := 0.0
 	if snowy and absf(road.y-point.y)<0.85:
 		# The Iceland snowfield is short. The Alpine circuit is snowy throughout.
-		gain = distance*(0.0024 if alpine else 0.009)
+		gain = distance*(0.0058 if alpine else 0.016)
 	# Light December snow outside the heavy showers. Only collect road
 	# powder on contact, never while jumping or falling off the course.
 	if weather.december and not weather.continuous and not Precipitation.active(4,int(road.z)):
-		return gain+0.004*dt if gain>0 else gain
+		return gain+0.011*dt if gain>0 else gain
 	if weather.course!=4 or not (weather.continuous or Precipitation.active(4,int(road.z))):
 		return gain
 	var density := 0.0
@@ -51,15 +68,21 @@ func _deposit(point: Vector3, distance: float, dt: float) -> float:
 		for slot in Precipitation.SHOWER_SLOTS:
 			var delta := level.route[slot]-point
 			density = maxf(density,1.0-smoothstep(25.0,65.0,Vector2(delta.x,delta.z).length()))
-	return gain+(0.008*dt+0.001*distance)*(1.0+3.0*density)
+	return gain+(0.021*dt+0.0023*distance)*(1.0+2.1*density)
 
 func _show(shell: MeshInstance3D, layer: Layer, amount: float, boost: bool) -> void:
 	if boost and not layer.boosting and layer.amount>0.025:
 		plume.burst(shell,layer.amount)
 	layer.boosting = boost
 	if layer.amount!=amount:
-		layer.amount = amount
-		shell.set_instance_shader_parameter(&"snow_cover",amount)
+		_apply(shell,layer,amount)
+
+func _apply(shell: MeshInstance3D, layer: Layer, amount: float) -> void:
+	layer.amount = amount
+	shell.set_instance_shader_parameter(&"snow_cover",amount)
+	if layer.cap:
+		layer.cap.visible = amount>0.20
+		layer.cap.set_instance_shader_parameter(&"snow_cover",amount)
 
 func advance(shell: MeshInstance3D, point: Vector3, boost: bool, dt: float) -> void:
 	var layer := layer_for(shell)

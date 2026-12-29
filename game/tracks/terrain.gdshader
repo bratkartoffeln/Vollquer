@@ -84,7 +84,6 @@ float incidence(vec3 normal, vec3 from_light) {
 
 uniform bool rainforest = false;
 uniform bool alpine = false;
-uniform float tunnel_view = 0.0;
 uniform bool iceland = false;
 uniform bool canada = false;
 #include "canada_props.gdshaderinc"
@@ -139,6 +138,11 @@ vec3 wind_offset(vec3 p, vec4 weights) {
 
 void vertex() {
 	// Player and rival meshes use their own UV2 tags for glass and lamps.
+	// PackedSnow stores the height at full load in UV.x. Retract along
+	// the local roof normal so the pile follows the body through a flip.
+	if (vehicle && UV2.x>7.5) {
+		VERTEX -= MODEL_MATRIX[1].xyz*UV.x*(1.0-smoothstep(0.10,1.0,snow_cover));
+	}
 	bool traffic = !vehicle && UV2.x>3.5;
 	if (traffic && UV2.x>7.0) {
 		// Spoke coordinates are (height, forward) relative to the axle.
@@ -317,10 +321,10 @@ void fragment() {
 		texel = vec4(gold_boulder(rock_position,n,UV2.y-3.0),1.0);
 	} else if (prop) {
 		texel = vec4(UV2.y>1.5 ? straw(COLOR.rgb,UV) : COLOR.rgb,1.0);
-		if (alpine && UV2.y==1.375) {
+		if (alpine && abs(UV2.y-1.375)<0.001) {
 			vec3 n = normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
 			if (dot(n,CAMERA_POSITION_WORLD-world)<0.0) { n = -n; }
-			texel.rgb = alpine_powder(texel.rgb,n,vec3(world.x,map_y,world.z));
+			texel.rgb = alpine_powder(texel.rgb,n);
 		} else if (alpine || iceland || tokyo) {
 			texel.rgb = UV2.y<0.0 ? alpine_forest(texel.rgb,UV,UV2,world.xz)
 					: alpine_trim(texel.rgb,vec3(world.x,map_y,world.z),CAMERA_POSITION_WORLD-world);
@@ -414,7 +418,9 @@ void fragment() {
 		bool detailed = tyre || UV2.x>0.5 || !paint_texture;
 		face = detailed ? normalize(mat3(INV_VIEW_MATRIX)*NORMAL) : normalize(cross(dFdx(world),dFdy(world)));
 		if (dot(face,eye)<0.0) { face = -face; }
-		if (detailed) {
+		if (UV2.x>7.5) {
+			texel.rgb = packed_powder(face,UV.y);
+		} else if (detailed) {
 			// Untextured metal parts are Smoke's exhaust stacks.
 			vec2 surface = paint_texture ? UV2 : vec2(2.0,0.0);
 			vec4 ink = paint_texture ? COLOR : vec4(texel.rgb,texel.r<0.15 ? 0.25 : 0.5);
@@ -472,16 +478,6 @@ void fragment() {
 		vec3 rel = world - driver;
 		if (!vehicle && cutaway && covers_driver(rel, CAMERA_POSITION_WORLD - driver)) {
 			discard;
-		}
-		if (alpine && !vehicle && tunnel_view>0.0 && rel.y>3.1) {
-			vec3 eye = CAMERA_POSITION_WORLD-driver;
-			float t = rel.y/max(0.01,eye.y);
-			// Elliptical opening elongated down the road, tapering to the eye.
-			vec2 ahead = -eye.xz/max(length(eye.xz),0.01);
-			vec2 off = (rel.xz-eye.xz*t)/max(0.01,1.0-t);
-			float depth = dot(off,ahead);
-			vec2 aperture = vec2(dot(off,vec2(ahead.y,-ahead.x))/6.9,(depth-4.8)/10.5);
-			if (t<1.0 && dot(aperture,aperture)<tunnel_view) { discard; }
 		}
 		// Moving meshes have a scaled up axis. Project onto static scenery only.
 		vec3 up = MODEL_MATRIX[1].xyz;

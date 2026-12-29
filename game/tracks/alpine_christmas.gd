@@ -36,9 +36,9 @@ static func add_to(level) -> void:
 		# Vary the decorated windows without consuming any race randomness.
 		var ornaments := RandomNumberGenerator.new()
 		ornaments.seed = 1224
-		for sill in village.sills:
+		for i in village.sills.size():
 			if ornaments.randf()<0.45:
-				scene._arch(sill)
+				scene._arch(village.sills[i],village.glazing[i])
 		for i in range(0,village.eaves.size(),2):
 			scene._garland(village.eaves[i],village.eaves[i+1],false)
 		for i in range(0,village.rails.size(),2):
@@ -54,8 +54,10 @@ static func add_to(level) -> void:
 	scene.glow.shader = preload("alpine_christmas.gdshader")
 	scene.glow.render_priority = -1 # Under mountain fog and falling snow.
 	scene.glow.set_shader_parameter("night",level.paint.get_shader_parameter("night")==true)
+	scene.glow.set_shader_parameter("window_mask",level.paint.get_shader_parameter("window_mask"))
 	for block: Batch in scene.batches.values():
-		block.mount.add(scene,scene.paint)
+		if not block.mount.points.is_empty():
+			block.mount.add(scene,scene.paint)
 		block.lamps.add(scene,scene.glow)
 	scene.batch = null
 	scene.batches.clear()
@@ -95,27 +97,20 @@ func _lamp(p: Vector3, hue: Color, radius: float, bend := 0.0) -> void:
 	mesh.face(k,k+1,k+2)
 	mesh.face(k,k+2,k+3)
 
-# A curved, dark cherrywood Schwibbogen catches the light from the panes.
-# Leave an opening below the bow and mount the candles along its arch.
-func _arch(frame: Transform3D) -> void:
+# The walls are opaque. Represent the indoor Schwibbogen only by the
+# diffuse light passing through the existing glass, never by outdoor bulbs.
+func _arch(frame: Transform3D, glass: Rect2) -> void:
 	if not VILLAGE.has_point(Vector2(frame.origin.x,frame.origin.z)):
 		return
-	var x := frame.basis.x*0.83
-	var height := minf(frame.basis.y.length()*1.60,x.length()*1.1)
-	var y := frame.basis.y.normalized()*height
-	var base := frame.origin+frame.basis.z*0.07+UP*0.045
-	_select(base)
-	_strip(base-x,base+x,UP*0.057,WOOD)
-	var previous := base+x
-	for i in range(1,11):
-		var angle := PI*i/10
-		var point := base+x*cos(angle)+y*(0.62*sin(angle))
-		_strip(previous,point,y*0.075,WOOD)
-		previous = point
-		if i%2==1:
-			var flame := point+y*0.25
-			_strip(point,flame,x*0.048,Color("d69343"))
-			_lamp(flame+y*0.036,GOLD,clampf(height*0.45,0.24,0.55))
+	_select(frame.origin)
+	var mesh := batch.lamps
+	mesh.tag = Vector2(0,1)
+	var k := mesh.points.size()
+	for st: Vector2 in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN]:
+		var point := frame*Vector3(st.x*2-1,st.y*2-1,0.014)
+		mesh.point(point/SCALE,Color(st.x,st.y,0),0.0,glass.position+glass.size*st)
+	mesh.face(k,k+1,k+2)
+	mesh.face(k,k+2,k+3)
 
 func _garland(a: Vector3, b: Vector3, balcony: bool) -> void:
 	if not VILLAGE.has_point(Vector2(a.x,a.z)):

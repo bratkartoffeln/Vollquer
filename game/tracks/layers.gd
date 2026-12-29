@@ -715,6 +715,8 @@ func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, 
 		if cursor<ids.size() and i==ids[cursor]:
 			dest = overlay
 			cursor += 1
+			if terrain and eigen and course==4 and preload("alpine_towers.gd").replaces(i,arrays[Mesh.ARRAY_TEX_UV]):
+				continue
 			if terrain and eigen and course==2:
 				# Tile 22 is the old palette wave film. Keep its vertices
 				# for HoverWake but draw the moving sea only once.
@@ -732,6 +734,9 @@ func _split(node: MeshInstance3D, ids: PackedInt32Array, paint: ShaderMaterial, 
 			_solid_black(arrays,course)
 		if eigen:
 			solid = preload("traffic_detail.gd").terrain(node,course,arrays,solid,paint,mirrored)
+			if course==4:
+				solid = preload("alpine_towers.gd").align(arrays,solid)
+				solid = preload("alpine_cannons.gd").trim(arrays,solid)
 	if actor and actor.kind==300 and count==74 and ids.size()==20 and _skirt(arrays[Mesh.ARRAY_VERTEX],solid):
 		node.set_instance_shader_parameter("opaque_skirt",true)
 	var flags := 0
