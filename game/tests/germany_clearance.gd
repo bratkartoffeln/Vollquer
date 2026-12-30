@@ -2,6 +2,7 @@ extends SceneTree
 ## Inspect the saved, triangulated terrain. The closest vertex alone misses
 ## water which intersects the road obliquely on an uphill or at a fork.
 const Parking = preload("../classic/germany/parking.gd")
+const Tunnel = preload("../classic/germany/tunnel.gd")
 const Course = preload("../classic/germany/course.gd")
 const Clearance = preload("../classic/germany/clearance.gd")
 const Rail = preload("../classic/germany/railway.gd")
@@ -67,9 +68,13 @@ func _initialize() -> void:
 	for mesh in terrain.get_node("Environment").get_children():
 		if mesh is MeshInstance3D:
 			_check_ground(mesh,true)
-	# Overhead signs and portcullis beams are short. No tunnel roofs
-	# should extend down a street or run the length of a shortcut.
+	# Require continuous cover inside the vault, and nowhere else.
+	for d in range(ceili(Tunnel.station(0)/2)*2,int(Tunnel.EXIT),2):
+		if covered.get(d)!=&"Burgtunnel":
+			issues["Fehlendes Gewölbe@%d"%d] = 1
 	for slot: int in covered:
+		if covered[slot]==&"Burgtunnel" and slot>=Tunnel.station(0) and slot<=Tunnel.EXIT:
+			continue
 		if covered.has(slot+2) and covered.has(slot+4) and covered.has(slot+6):
 			issues["Überdachung %s@%d" % [covered[slot],slot]] = 1
 	print("Freiraum | ",count," Straßenproben, ",plants," Pflanzen, davon ",trees,

@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.298 · Burgtunnel** – In der letzten Kehre vor der Zugbrücke führt die Strecke durch ein 100 Meter langes Gewölbe. Am Ausgang gibt die abgesenkte Kamera kurz den Blick auf die verschneite Burg frei.
+
 **0.0.297 · Bergwetter in Autobahnland** – Auf dem Weg zur Burg fällt der Regen wie in Kanada und der Schnee wie in Österreich. Tropfen und Flocken bewegen sich unabhängig von der Kamera.
 
 **0.0.296 · Autobahnland am Markt** – Acht Wasserstrahlen erzeugen Wellenringe im neuen Steinbrunnen. Bei Nacht bleiben manche Fenster dunkel und alle Autobahnfahrzeuge fahren mit Licht. Umgefahrene Leitbaken blinken am Boden weiter. Der Blitzer färbt kurz den ganzen Bildschirm rot.

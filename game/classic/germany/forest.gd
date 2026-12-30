@@ -1,5 +1,6 @@
 extends "village.gd"
 ## Forest floor, hillside cascade, gorge, mountain switchbacks and the lake.
+const Tunnel = preload("tunnel.gd")
 const Land = preload("land.gd")
 const MOSS := Color("628439")
 const BASALT := Color("776b61")
@@ -16,6 +17,8 @@ func build() -> void:
 	batch("Waterfall")
 	_hairpins()
 	batch("Switchbacks")
+	_tunnel()
+	batch("Burgtunnel")
 	_banks()
 	batch("Reeds")
 	_fireflies()
@@ -208,6 +211,8 @@ func _hairpins() -> void:
 		var stop: int = [3704,3830,3966,4090][i]
 		var outside := 1 if i%2==0 else -1
 		for d in range(start,stop,4):
+			if d>=Tunnel.station(0)-4 and d<Tunnel.EXIT:
+				continue
 			at(d,-outside*7.3,0,0,false)
 			var end: Transform3D = m.transform.affine_inverse()*course.frame(d+4)
 			end.basis.y = Vector3.UP
@@ -230,7 +235,7 @@ func _hairpins() -> void:
 				bend(Vector3.UP*2.4,-outside)
 	facing(3855,-1,5.4)
 	bench(Vector3.ZERO)
-	facing(3991,1,4.22)
+	facing(3880,1,4.22)
 	m.cylinder(Vector3.UP*1.22,.082,3.58,STEEL)
 	direction(Vector3(0,2.83,.13),"Schlossberg",1,true)
 
@@ -267,3 +272,44 @@ func _fireflies() -> void:
 			var width := rng.randf_range(.081,.168)
 			for axis: Vector3 in [Vector3.BACK,Vector3.UP]:
 				m.quad(p+axis*width,p+Vector3.RIGHT*width,p-axis*width,p-Vector3.RIGHT*width,shade)
+
+# One swept vault with a continuous lining, granite portal rings and a
+# snow-covered rock shell. Shared cross sections follow both hairpins.
+func _tunnel() -> void:
+	var last := PackedVector3Array()
+	var outer := PackedVector3Array()
+	var count := roundi(Tunnel.LENGTH/Tunnel.STEP)
+	for i in count+1:
+		var metre := i*Tunnel.STEP
+		var d := Tunnel.station(metre)
+		at(d,0,0,0,false)
+		var pose := m.transform
+		var inside := PackedVector3Array()
+		var shell := PackedVector3Array()
+		var portal := i==0 or i==count
+		for j in 15:
+			var angle := PI*clampf((j-1)/12.0,0,1)
+			var x := cos(angle)
+			var y := sin(angle)
+			var foot := j==0 or j==14
+			var rock := 1.7 if portal else 2.9+.5*sin(j*2.7+i*.36)
+			inside.append(pose*Vector3(8.15*x,-2.5 if foot else 6.9+4.4*y,0))
+			shell.append(pose*Vector3((8.15+rock)*x,-9 if foot else 7.6+(4.5+rock)*y,0))
+		m.transform = Transform3D.IDENTITY
+		m.tile = M.ROCK
+		for j in 14:
+			if portal:
+				m.panel(inside[j],inside[j+1],shell[j+1],shell[j],Color("c4b9a3"),M.STONE,Vector2(.6,.5))
+			if i>0:
+				var wall := j==0 or j==13
+				var tint := Color("928e85") if wall else Color("696866")
+				m.panel(last[j],inside[j],inside[j+1],last[j+1],tint,M.STONE,Vector2(.6,2.4 if wall else .6))
+				m.quad(outer[j],shell[j],shell[j+1],outer[j+1],BASALT)
+		last = inside
+		outer = shell
+		if i%5==0:
+			m.transform = pose
+			m.tile = M.STEEL
+			for side: int in SIDES:
+				m.box(Vector3(side*7.95,5.6,0),Vector3(.58,.68,1.94),IRON)
+				m.box(Vector3(side*7.62,5.6,0),Vector3(.15,.43,1.63),M.glow(BULB))

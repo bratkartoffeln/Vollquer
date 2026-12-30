@@ -32,6 +32,8 @@ var arm := 0.0
 var azimuth := 0.0
 var angle := 42.0
 var behind := 200.0
+const Tunnel = preload("../classic/germany/tunnel.gd")
+var tunnel: Curve3D
 var bridge_clearance := 0.0
 var crossing_side := 1.0
 var frame_step := 0.0
@@ -582,6 +584,7 @@ func _index_treads() -> void:
 
 func bind_course(level: Level) -> void:
 	# Leave the rear of the bus in frame on the long valley descent.
+	tunnel = level.get_meta("castle_tunnel") if level.has_meta("castle_tunnel") else null
 	bridge_clearance = 80.0 if level.course_index==Level.GERMANY else 0.0
 	crossing_side = -1.0 if level.reflected else 1.0
 	cells.clear()
@@ -783,9 +786,36 @@ func present(center: Vector3, rear: bool, lift_units := 0.0, fraction := 1.0) ->
 			height = lerpf(height,minf(height,5.25),low)
 			values.y = lerpf(values.y,minf(values.y,222),low)
 			values.z += rad_to_deg(atan2(height-.8,values.y*UNIT)-pitch)
+	# Keep the eye below the vault until the whole boom clears the exit.
+	# Clamp it inside the bend even when the car skids against a rail.
+	var yaw := heading+turn
+	var panorama := 0.0
+	if tunnel:
+		var metre := Tunnel.distance_along(tunnel,center,crossing_side)
+		var low := smoothstep(-44,-14,metre)*(1.0-smoothstep(136,169,metre))
+		if low>0:
+			var reveal := smoothstep(94,117,metre)
+			panorama = reveal*(1.0-smoothstep(121,149,metre)) if not rear else 0.0
+			var boom := direction*9.5
+			var eye := center+boom
+			eye.x *= crossing_side
+			var road := tunnel.get_closest_point(eye)
+			road.x *= crossing_side
+			road.y = center.y
+			eye = road+(center+boom-road).limit_length(5.8)
+			var offset := (direction*values.y*UNIT).lerp(eye-center,low)
+			values.y = offset.length()/UNIT
+			direction = offset.normalized()
+			yaw = lerp_angle(yaw,atan2(direction.x,direction.z),low)
+			height = lerpf(height,4.7-reveal*1.35,low)
+			values.z = lerpf(values.z,14.0-reveal*8-panorama*9.0,low)
+			# The angle to the car changes faster than the boom height.
+			values.z += 18.0*low*(1.0-low)
 	# 0x436db6 / 0x436dfc add the explosion offset to the eye only.
 	_view(center+Vector3.UP*(height+(5+lift_units)*UNIT)+direction*values.y*UNIT,
-			Vector3(-deg_to_rad(values.z),heading+turn,0))
+			Vector3(-deg_to_rad(values.z),yaw,0))
+	if panorama>0:
+		fov += 18*panorama
 
 func _underpass(center: Vector3, arm_offset: Vector3) -> float:
 	var p := center+arm_offset*.5

@@ -16,6 +16,43 @@ func crossings(mirror: bool) -> void:
 			var blend := game.camera._underpass(f.origin*reflect,arm*reflect)
 			check(blend==0 if upper else blend>.94,"Kamerahöhe an der Brücke "+str([d,mirror,rear]))
 
+func castle_view(mirror: bool) -> void:
+	var layout := Course.new()
+	var cam := game.camera
+	var side := -1 if mirror else 1
+	var reflect := Vector3(side,1,1)
+	var path := cam.tunnel
+	check(path!=null,"Führung am Burgtunnel")
+	if not path:
+		return
+	var before := cam.position
+	var rotation := cam.rotation
+	var old_fov := cam.fov
+	var length := 0.0
+	for i in 101:
+		var pose := layout.frame(cam.Tunnel.station(i))
+		var p := pose.origin*reflect
+		if i>0:
+			length += pose.origin.distance_to(layout.frame(cam.Tunnel.station(i-1)).origin)
+		var d := cam.Tunnel.distance_along(path,p,side)
+		check(absf(d-i)<.25,"Station im Tunnel %d"%i)
+		if i>0 and i<100:
+			check(cam.Tunnel.exposure(d)==0,"Geschützte Fahrbahn %d"%i)
+		cam.reset(pose.basis.get_euler().y*side)
+		for rear in [false,true]:
+			for x in [-5,0,5]:
+				cam.present(p+pose.basis.x*reflect*x,rear)
+				var eye := cam.position*reflect
+				check(eye.y-p.y<6.2 and eye.distance_to(path.get_closest_point(eye))<8.9,"Freie Kamera %d"%i)
+	check(absf(length-100)<.2,"100 m Tunnel entlang der Fahrbahn")
+	var exit_pose := layout.frame(4066)
+	cam.reset(exit_pose.basis.get_euler().y*side)
+	cam.present(exit_pose.origin*reflect,false)
+	check(cam.fov>70 and cam.rotation.x>-.12,"Panorama am Schlossberg")
+	cam.position = before
+	cam.rotation = rotation
+	cam.fov = old_fov
+
 func mountain_weather(hd: bool) -> void:
 	var rain := game.shower
 	var layout := Course.new()
@@ -72,6 +109,7 @@ func solo(variant: String) -> void:
 		check(not game.weather.enabled and game.night_course(TRACK)==(hd and mirror),"Hindernisse und Tageszeit "+title)
 		check(game.horizon==(Color("172438") if hd and mirror else Color("add1df")),"Himmel "+title)
 		mountain_weather(hd)
+		castle_view(mirror)
 		crossings(mirror)
 		await shot(title+"-frei")
 		keypress(KEY_ESCAPE)
