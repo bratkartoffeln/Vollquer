@@ -219,12 +219,16 @@ func _cattle_sign(d: int) -> void:
 		sign_rect(cow+Vector3(s*.27,-.28,0),Vector3(.12,.38,.07),INK)
 
 func _crest(d: int) -> void:
-	# Short reflective delineators mark the ridge without a billboard.
+	if m.classic:
+		# Keep this batch in the Classic pack even if the remaining farm
+		# geometry alone wouldn't qualify for a separate mesh.
+		traffic_signs = true
+		return
 	for s: int in SIDES:
 		at(d,s*(course.width(d)*.5+.45),0,0,false)
 		m.box(Vector3.UP*.47,Vector3(.16,1.42,.12),WHITE)
-		sign_rect(Vector3.UP*.94,Vector3(.17,.33,.13),INK)
-		sign_rect(Vector3(0,.94,.073),Vector3(.09,.19,.02),WHITE)
+		m.box(Vector3.UP*.94,Vector3(.17,.33,.13),INK)
+		m.box(Vector3(0,.94,.073),Vector3(.09,.19,.02),WHITE)
 
 func _house(d: int,side: int,wall: Color,shutters: Color) -> void:
 	at(d,side*(course.width(d)*.5+9.7),-side*1.35)

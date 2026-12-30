@@ -150,6 +150,8 @@ var horns := Horns.new()
 var clock := -INF
 var previous := PackedVector3Array()
 var speeds := PackedVector3Array()
+var chased := -1
+var chase_speed := 0.0
 var driver_area := AABB()
 var remote := PackedFloat64Array()
 var bus_limits := PackedFloat32Array()
@@ -222,6 +224,7 @@ func receive(values: PackedFloat64Array) -> void:
 
 func _reset(time: float) -> void:
 	previous.clear()
+	chased = -1
 	for v in vehicles:
 		v.dwell = Vehicle.WAIT if v.bus and v.start>=v.stop else 0.0
 		v.speed = 13.0 if v.bus and v.start<v.entry else v.site.speed
@@ -374,6 +377,13 @@ func _plan(actor, v: Vehicle, dt: float, drivers: PackedVector3Array) -> void:
 					if ahead+v.size.z<(v.speed-other.speed)*until_signal:
 						continue
 				var spare := ahead-v.size.z
+				# Before the paths touch, make room behind a car alongside
+				# by easing off. Its bumper isn't on our lane yet. At 40%
+				# of the lane change the two centres are still 3.2 m apart.
+				if v.express and to_gore>Vehicle.MERGE-Vehicle.CHANGE*.4:
+					var follow := other.speed+(spare-12)*.6
+					target = minf(target,maxf(other.speed*.5,follow))
+					continue
 				if spare<gap:
 					gap = spare
 					pace = other.speed
@@ -426,7 +436,7 @@ func _plan(actor, v: Vehicle, dt: float, drivers: PackedVector3Array) -> void:
 			elif spare<gap:
 				gap = spare
 				pace = other.speed
-	var racer := false
+	var driver := -1
 	var pose := v.node.transform
 	var forward := pose.basis.z
 	var across := pose.basis.x
@@ -457,28 +467,43 @@ func _plan(actor, v: Vehicle, dt: float, drivers: PackedVector3Array) -> void:
 		if spare<gap:
 			gap = spare
 			pace = maxf(0,speeds[i].dot(forward))
-			racer = true
+			driver = i
 	# Comfortable time headway and a hard bumper limit for sudden stops.
 	var braking := 5.2 if truck else 7.5
 	var passing := v.express and to_gore>Vehicle.MERGE
+	var racer := driver>=0
+	var speed_cap := maxf(0,gap-1.6)/dt
+	if v.express:
+		# The 72 Hz rival poses can repeat between physics ticks. Estimate
+		# pace only for the current leader, never across a lane change.
+		if passing and racer and previous.size()==drivers.size():
+			pace = clampf((drivers[driver]-previous[driver]).dot(forward)/dt,0,180)
+			chase_speed = lerpf(chase_speed,pace,1-exp(-dt*12)) if chased==driver else pace
+			pace = chase_speed
+			chased = driver
+		else:
+			chased = -1
 	if passing:
 		braking = Vehicle.DECEL
 	if gap<(190 if passing else 80):
-		var clear := maxf(0,gap-GAP)
 		if passing and racer:
-			# Brake on relative speed. Leave a short rolling gap behind a
-			# fast racer, while retaining the standstill bumper clearance.
-			var room := maxf(0,clear-pace*.14)
-			target = minf(target,pace+sqrt(2*braking*room))
-			target = minf(target,clear/.14)
+			# The racer has already moved this tick. Match its speed at a
+			# short bumper gap and correct spacing by relative speed only.
+			var room := gap-pace*dt-GAP
+			var closing := sqrt(2*braking*maxf(0,room))
+			target = minf(target,pace+clampf(room*4,-minf(1,pace*.15),closing))
+			# A cut-in can leave less than the usual 1.6 m. Maintain
+			# rolling speed while keeping 60 cm clear even on a sudden stop.
+			speed_cap = minf(maxf(0,gap-.6)/dt,maxf(speed_cap,pace))
 		else:
+			var clear := maxf(0,gap-GAP)
 			target = minf(target,sqrt(pace*pace+2*braking*clear))
 			target = minf(target,clear/(1.15 if truck else .9))
 	var acceleration := 1.7 if truck else 3.2
 	if passing and v.distance>110:
 		acceleration = 26.0
 	v.next_speed = move_toward(v.speed,target,dt*(braking if target<v.speed else acceleration))
-	v.next_speed = minf(v.next_speed,maxf(0,gap-1.6)/dt)
+	v.next_speed = minf(v.next_speed,speed_cap)
 	v.braking = v.next_speed<v.speed-.001 or v.next_speed<.45
 	var obstructed := racer and gap<maxf(10,v.speed*1.1) and (pace<2 or pace<v.speed+1)
 	v.blocked = v.blocked+dt if obstructed else 0.0
@@ -486,7 +511,7 @@ func _plan(actor, v: Vehicle, dt: float, drivers: PackedVector3Array) -> void:
 	if passing:
 		# Short double flashes only for a slower driver directly ahead.
 		# Do not keep dazzling a stopped queue or flash after passing.
-		var pressing := racer and gap<maxf(54,v.speed*.8) and pace<Vehicle.SPRINT and v.speed>3 and pace<=v.speed+2
+		var pressing := racer and gap<maxf(54,v.speed*.8) and pace<Vehicle.SPRINT and v.speed>3 and pace<=v.speed+maxf(2,v.speed*.12)
 		if pressing and clock-v.warned>1.85:
 			v.warned = clock
 		var elapsed := clock-v.warned

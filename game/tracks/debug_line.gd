@@ -91,15 +91,12 @@ func _build(level: Level, line: Line, fleet: Fleet, motor: Handling) -> void:
 		# The CPU follows speed zones on the main route. Traffic and
 		# passing manoeuvres are transient and do not repaint the line.
 		const Field = preload("field.gd")
-		var risk := level.driving_profiles[9*vehicle+4]
 		var driver := Driver.new()
 		speeds.resize(path.size())
 		for k in path.size():
 			var section := (k+1)%level.route.size()
 			driver.bearings(level,line,section,0,true)
-			var zone := Driver.autobahn_target(Field.speed_zone(level,section),section,risk)
-			if Field._launch_ahead(driver):
-				zone = 150
+			var zone := Field.autobahn_target(driver,Field.speed_zone(level,section),section)
 			speeds[k] = minf(_limits.x,zone/3.6) if zone>0 else _limits.x
 	else:
 		_braking(grip,_limits.x)

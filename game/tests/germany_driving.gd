@@ -62,6 +62,12 @@ func run() -> void:
 				if j==6:
 					var boosted := await jump(j,true)
 					check(boosted>normal+5,"Turbo am Talsprung")
+			if model==5:
+				# Neither of these launches is on an upper deck. Include a
+				# short ramp and the real gap, with both directions of drift.
+				for j in [1,6]:
+					for side in [-1,1]:
+						await jump(j,false,side*20)
 		drive.preferences = settings
 	drive.queue_free()
 	await process_frame
@@ -274,13 +280,14 @@ func passage(road: Field.Line.Road, mask: int, target: float) -> float:
 	check(before==car.systems.explosions and elapsed>0 and side==bool(mask),"Durchfahrt "+str([road.bit,mask]))
 	return elapsed
 
-func jump(j: int, boost: bool) -> float:
+func jump(j: int, boost: bool, degrees := 0) -> float:
 	var car := drive.car
 	var lip := drive.level.lips[j]
 	var direction := (drive.level.landings[j]-lip).slide(Vector3.UP).normalized()
 	Course.update_bridge(drive.level,5 if j==5 else 0)
 	await physics_frame
-	place(lip-direction*(25 if j==6 else 9),atan2(-direction.x,-direction.z),50)
+	var approach := 10 if degrees else (25 if j==6 else 9)
+	place(lip-direction*approach,atan2(-direction.x,-direction.z)+deg_to_rad(degrees),52 if degrees else 50)
 	var before := car.systems.landings
 	var crashes := car.systems.explosions
 	pedals(1,0,0)
@@ -303,6 +310,8 @@ func jump(j: int, boost: bool) -> float:
 			break
 		elapsed = drive.elapsed_time
 	var span := (car.position-start).slide(Vector3.UP).length()
+	if degrees:
+		check(drive.flight_hits>0,"Seitlicher Flugkontakt "+str([j+1,degrees,drive.level.reflected]))
 	print("Modell ",drive.model-3," | Sprung ",j+1," | Turbo ",boost," | ",snappedf(span,0.1)," m | ",snappedf(elapsed,0.01)," s")
 	for tick in 35:
 		await physics_frame

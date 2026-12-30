@@ -45,13 +45,6 @@ static func racing_offset(model: int, room: float, turn: float) -> float:
 	var apex := clampf(turn*1.6,-1,1)*style.y
 	return clampf(style.x*(1-.45*absf(apex))+apex,-room*.78,room*.78)
 
-# Carry speed up to the outside rail. The loop ramp and side roads
-# keep their calibrated approach. Take-off limits take precedence.
-static func autobahn_target(zone: int, section: int, risk: float) -> int:
-	if zone<110 or zone>=500 or section<=0:
-		return zone
-	return 0 if zone>=156 else zone+roundi((17+8*risk)*smoothstep(95,135,zone))
-
 func setup(source: Handling, model: int, level: Level) -> void:
 	motor.slot = model
 	motor.rows = source.rows

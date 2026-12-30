@@ -102,6 +102,8 @@ func _lap(model: int,skill: int) -> void:
 			break
 	check(field.racers[1].laps==1 and field.finish_times[1]>0,"Rundenwertung "+label)
 	check(returns==0,"Rücksetzung auf freier Strecke "+label)
+	if not short:
+		check(brakes*Field.STEP<.08*field.finish_times[1],"Bremszeit unter 8 % "+label)
 	print("Tempo ",label," ",snappedf(field.finish_times[1],.01)," ",brakes," ",slow," ",impacts,
 			" ",returns," ",jumps," ",branches)
 	drive.race.field = null
