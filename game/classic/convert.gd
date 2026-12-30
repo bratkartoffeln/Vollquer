@@ -272,6 +272,7 @@ func course(level: Level, title: String) -> void:
 		i += 1
 		var file := base+"_%03d.res" % i
 		if child is Moving and child.kind>=400:
+			child.name = "Marker_%03d" % i
 			continue
 		if child is Moving:
 			var kind: String = {150:"Cone",151:"Cone",152:"Prop",153:"Prop",154:"Cone",300:"Traffic",

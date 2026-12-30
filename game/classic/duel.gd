@@ -33,8 +33,10 @@ const Contact = preload("../tracks/contact.gd")
 var options := [0,0,1,3,true]
 
 var upcoming := preload("course_queue.gd").new()
+var loading := Drive.CourseLoading.new()
 
 func _ready() -> void:
+	add_child(loading)
 	add_child(upcoming)
 	options = get_tree().get_meta("duel",options)
 	process_physics_priority = 1
@@ -52,6 +54,7 @@ func _ready() -> void:
 	_start_round()
 
 func _start_round() -> void:
+	overlay.hide()
 	for view in views:
 		var frame := view.get_parent()
 		remove_child(frame)
@@ -76,14 +79,17 @@ func _start_round() -> void:
 		var view := SubViewport.new()
 		view.size = Vector2i(frame.size)
 		view.world_3d = World3D.new()
-		view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		# Keep both worlds out of the loading screen's intermediate draws.
+		view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		frame.add_child(view)
 		views.append(view)
 		var game := Drive.new()
+		game.loading = loading
 		game.seat = i+1
 		game.race.duel = true
 		view.add_child(game)
 		if not game.fleet.rules:
+			loading.finish(false)
 			push_error("Duell benötigt das konvertierte Projekt")
 			return
 		if i==1:
@@ -116,6 +122,9 @@ func _start_round() -> void:
 		if i==0:
 			game.race.second_model = Fleet.ORDER[options[2]]
 		game.race.start()
+		if game.race.state!=Race.GRID:
+			loading.finish(false)
+			return
 		if i==0:
 			field = game.race.field
 			field.second_contact.connect(_push_second)
@@ -163,6 +172,10 @@ func _start_round() -> void:
 	results.material = panel.paint
 	pause_layer.material = panel.paint
 	_sync()
+	for view in views:
+		view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	players[0].finish_loading()
+	overlay.show()
 	overlay.queue_redraw()
 
 func _knockout(index: int, point: Vector3) -> void:

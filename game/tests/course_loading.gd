@@ -61,6 +61,8 @@ func run() -> void:
 func measure(index: int, start: int) -> void:
 	var grid := (Time.get_ticks_usec()-start)*.001
 	check(game.race.state==Race.GRID and game.index==index and game.race.field.cars.size()==6,"Startfeld")
+	for actor in game.level.actors:
+		check(game.level.get_node_or_null(NodePath(actor.name))==actor,"Streckenobjekt im Startfeld "+str(actor.name))
 	if DisplayServer.get_name()!="headless":
 		await RenderingServer.frame_post_draw
 		print("%s | Startfeld %.1f ms | erstes Bild %.1f ms | %.1f MiB statisch" % [
