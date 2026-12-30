@@ -7,6 +7,8 @@ const ENAMEL := Color("dad9c4")
 const NEON := Color("c2faff")
 const OCHRE := Color("d79834")
 
+var signal_lenses := PackedVector3Array()
+
 func build() -> void:
 	_viaduct()
 	batch("UnfinishedBridge")
@@ -26,6 +28,7 @@ func build() -> void:
 	batch("AssemblyYard")
 	_dispatch()
 	batch("Dispatch")
+	root.set_meta("signal_lenses",signal_lenses)
 
 func _viaduct() -> void:
 	for s: int in SIDES:
@@ -491,12 +494,26 @@ func _shop(span: int,tone: Color) -> void:
 
 func _signal() -> void:
 	m.tile = M.STEEL
-	m.box(Vector3.UP*2.39,Vector3(.39,5.3,.39),ZINC)
-	m.box(Vector3.UP*5.12,Vector3(1.33,3.5,.87),INK)
+	m.cylinder(Vector3.UP*1.57,.092,3.8,ZINC)
+	m.cylinder(Vector3.UP*.15,.15,.48,IRON,10,.12)
+	m.box(Vector3.UP*3.95,Vector3(.62,1.94,.34),INK)
+	m.tile = M.PAINT
 	for j in 3:
-		var tint: Color = [M.glow(GREEN),Color("935123"),Color("7e1d1b")][j]
-		m.cylinder(Vector3(0,4.07+j*1.07,.51),.44,.32,tint,10,-1,FACE)
-		m.box(Vector3(0,4.54+j*1.07,.65),Vector3(1,.17,.78),INK)
+		var center := Vector3(0,3.33+j*.62,.17)
+		var tint: Color = [M.glow(M.SIGNAL_GREEN),Color("63391c"),Color("631717")][j]
+		m.cylinder(center,.247,.10,IRON,16,-1,FACE)
+		m.cylinder(center+Vector3.BACK*.064,.21,.048,tint,16,.195,FACE)
+		if j==0:
+			signal_lenses.append(m.transform*(center+Vector3.BACK*.09))
+		# Short, curved hoods keep the lenses visible from the chase camera.
+		var last := Vector3.ZERO
+		for i in 9:
+			var angle := (i-4)*PI/10
+			var edge := center+Vector3(sin(angle),cos(angle),0)*.26
+			var lip := Vector3.BACK*.21
+			if i>0:
+				m.quad(last,edge,edge+lip,last+lip,INK)
+			last = edge
 
 func _motor_works() -> void:
 	for s: int in SIDES:

@@ -224,6 +224,17 @@ func _lights() -> void:
 	check(lamps!=null,"Fahrzeuglicht bei Nacht")
 	if not lamps:
 		return
+	check(lamps.signal_lenses.size()==6,"Sechs grüne Werkampeln")
+	for d in [5552,5658,5866]:
+		var frame := course.frame(d)
+		var sides := 0
+		for lens in lamps.signal_lenses:
+			if actor.mirror:
+				lens.x *= -1
+			var local := frame.affine_inverse()*lens
+			if absf(local.z-.26)<.05 and absf(absf(local.x)-7.54)<.06:
+				sides |= 1 if local.x<0 else 2
+		check(sides==3,"Lichtpunkte auf beiden Ampeln bei %d"%d)
 	for time in [4.8,5.1]:
 		_place(2270,0,time)
 		var fronts := PackedVector4Array()
