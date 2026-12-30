@@ -241,6 +241,46 @@ func return_target(level: Level, slot: int, fallback: int) -> int:
 				return level.recovery_target(road.sector(j))
 	return level.recovery_target(fallback)
 
+# Follow the signed branch's successors, including its merge, rather
+# than searching for a nearby point on another deck or across a bend.
+# The usual one-gate advance can leave the rear axle inside a crossing.
+func clear_return(level: Level, target: int, body: CollisionShape3D = null,
+		height := 0.0, bounds := AABB()) -> int:
+	if level.course_index!=Level.GERMANY or target<0:
+		return target
+	var actor := level.get_node_or_null("Attractions")
+	var first := level.centers[target]
+	for step in 24:
+		var center := level.centers[target]
+		if center.distance_squared_to(first)>=10*10 and not main.ramps.has(target):
+			var pose = level.placement(target,body,height,bounds)
+			if pose!=null and _clear_crossing(level,actor,pose.origin):
+				return target
+		target = level.recovery_target(target)
+		if target<0:
+			break
+	return -1
+
+static func _clear_crossing(level: Level, actor: Node, point: Vector3) -> bool:
+	var hit := level.surface_grid.contact(point,level.reflected,true)
+	if hit.x<0 or hit.x>=30 or absf(hit.y-point.y)>1:
+		return false
+	if actor:
+		const Germany = preload("../classic/germany/course.gd")
+		var reflect := Vector3(-1 if level.reflected else 1,Germany.Y,1)
+		for site in actor.sites:
+			# Test the whole swept area. The machine can travel a fair
+			# distance during the explosion and the subsequent drop.
+			if site.obstacle in [10,13,17,19,24,27]:
+				var radius := 12
+				if site.obstacle==10:
+					radius = 25 # Tractor and tank turn 18 m from the yard entrance.
+				elif site.obstacle==27:
+					radius = 30 # Clear the entire 54 m assembly line.
+				if point.distance_squared_to(site.station*reflect)<radius*radius:
+					return false
+	return true
+
 # 0x43652b restores the destination slot before the next tyre sample.
 func return_slot(level: Level, sector: int) -> int:
 	if sector<0 or not level.surface_grid or not level.surface_grid.slot_count:

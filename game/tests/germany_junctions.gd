@@ -35,6 +35,7 @@ func run() -> void:
 			check_decks(drive.level.get_node("Terrain"))
 		endpoints()
 		configure(0)
+		landing_edges()
 		for branch in range(1,layout.lengths.size()):
 			var fork: Array = Course.FORKS[branch-1]
 			if branch!=4: # The full castle loop includes its own junction.
@@ -135,6 +136,29 @@ func impact(point: Vector3, direction: Vector3, distance: float, speed: float) -
 		if car.guardrail(drive.level,prior,at,yaw,mass,velocity,0,Flight.STEP):
 			return true
 	return false
+
+# Probe above the road, outside ordinary rail height. The vehicle
+# must meet the side of the landing before its centre crosses it.
+func landing_edges() -> void:
+	for jump in Course.LANDINGS.size():
+		var landing: int = Course.LANDINGS[jump]
+		for d in [landing-6,landing+2,landing+22,landing+54]:
+			var frame := layout.frame(d)
+			var forward := -frame.basis.z*axis
+			for side in [-1,1]:
+				var lateral: Vector3 = frame.basis.x*axis*side
+				var velocity := forward*35+lateral*22
+				var at := frame.origin*axis+Vector3.UP*5+lateral*layout.width(d)*.5
+				car.reset()
+				car.yaw = Basis.looking_at(velocity).get_euler().y
+				var contact := false
+				for tick in range(12,-1,-1):
+					var p := at-velocity*Flight.STEP*tick
+					if car.landing_rail(drive.level,jump,p-velocity*Flight.STEP,p,velocity,
+							(13-tick)*Flight.STEP,mass,Flight.STEP,true):
+						contact = true
+						break
+				check(contact,"Flugbegrenzung "+str([jump,d,side,drive.level.reflected]))
 
 func supported(p: Vector3, tolerance: float) -> bool:
 	var ray := PhysicsRayQueryParameters3D.create(p+Vector3.UP,p-Vector3.UP,1)

@@ -257,7 +257,7 @@ func _factory() -> void:
 		var line := Vector3(9.7*side,0,0)
 		_roller_bed(model,line)
 		for i in 3:
-			var seat := Vector3(side*6.93,0,15-i*15)
+			var seat := Vector3(side*7.43,0,15-i*15)
 			model.cylinder(seat+Vector3.UP*.13,.94,.33,IRON,12)
 			model.cylinder(seat+Vector3.UP*1.2,.73,1.89,ORANGE,12,.56)
 			model.cylinder(seat+Vector3.UP*2.1,.72,.24,IRON,12)

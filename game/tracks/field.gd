@@ -1598,6 +1598,7 @@ func _crash(i: int, water := false) -> void:
 	# second gate on the side road, before its first exclusive sector.
 	if slot==Level.SurfaceGrid.NO_SLOT and road.bit and j==0 and effect.flight.jump<0:
 		target = road.offset+1 if road.points.size()>3 else road.exit
+	target = line.clear_return(course,target,null,0,bodies[i].bounds)
 	var result = course.placement(target,null,0,bodies[i].bounds)
 	if result==null:
 		target = -1

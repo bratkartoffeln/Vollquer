@@ -5,6 +5,7 @@ enum { NONE, PUSH, FLAT, TURN, SLOW, EXPLODE }
 const SLOW_FACTOR := .78
 const TURN_TIME := .62
 const PUSH_TIME := .52
+var pending_turn := false
 var action := NONE
 var obstacle := 0
 var elapsed := 0.0
@@ -21,11 +22,11 @@ func start(id: int, pose: Transform3D, side: Vector3, width: float) -> void:
 	clear()
 	obstacle = id
 	match id:
-		10,13,19,24:
+		13,19,24:
 			action = PUSH
 		21:
 			action = FLAT
-		17:
+		10,17:
 			action = EXPLODE
 		27:
 			action = TURN
@@ -35,7 +36,13 @@ func start(id: int, pose: Transform3D, side: Vector3, width: float) -> void:
 	_side = side.slide(Vector3.UP).normalized()
 	_width = width
 
+# Shift towards the middle during the first quarter turn so the long
+# chassis can swing around without sweeping through the guardrail.
+func turn_clearance(lane: float) -> void:
+	_offset = _side*(clampf(lane,-1.5,1.5)-lane)
+
 func clear() -> void:
+	pending_turn = false
 	action = NONE
 	obstacle = 0
 	elapsed = 0.0
@@ -75,6 +82,7 @@ func advance(dt: float, level) -> Transform3D:
 	var pose := _start
 	if action==TURN:
 		var phase := smoothstep(0,TURN_TIME,elapsed)
+		pose.origin += _offset*smoothstep(0,.5,phase)
 		pose.basis = _start.basis.rotated(Vector3.UP,PI*phase*(-1 if level.reflected else 1))
 		_done = elapsed>=TURN_TIME-1e-8
 	elif action==PUSH:

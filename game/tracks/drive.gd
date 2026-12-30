@@ -689,7 +689,12 @@ func _shell_height(flat: bool) -> float:
 
 func _return_path() -> ReturnPath:
 	var sector := crash_sector if crash_sector>=0 else level.sector_at(last_contact)
+	if sector<0 and level.course_index==Level.GERMANY:
+		# Autobahnland stores its safe points in the same order as its
+		# sectors. Even without a tyre sample, follow the road forward.
+		sector = safe
 	var target := free_line.return_target(level,car.flight.steering_slot,sector)
+	target = free_line.clear_return(level,target,car.chassis,car.height)
 	var pose = level.placement(target,car.chassis,car.height)
 	if pose==null:
 		target = -1
@@ -1203,7 +1208,7 @@ func _obstacle_step(dt: float) -> bool:
 	elif reaction.action==GermanyReaction.FLAT:
 		car.squash()
 	elif reaction.action==GermanyReaction.EXPLODE:
-		car.systems.wreck("Vom Holzlader erfasst")
+		car.systems.wreck("Vom Gülletraktor erfasst" if reaction.obstacle==10 else "Vom Holzlader erfasst")
 	elif reaction.active():
 		if reaction.elapsed==0:
 			trails.interrupt()

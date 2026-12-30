@@ -40,15 +40,15 @@ const PLAN := [
 	[6637,180],[6698,180],[6769,360],[6808,360]
 ]
 # Measured heights in the player's perspective. Extra points on either
-# side of the launch ramps keep the final run-up at a constant slope.
+# side of the crests define the approach and the run-out.
 const PROFILE := [
 	[0,0],[190,0],[238,2],[305,0],[450,0],[600,14],[656,14],
 	[776,3.54],[808,3],[838,3],[910,9],[1160,11],[1300,11],[1320,11.8],
 	[1340,14.8],[1360,10.5],[1412,10.8],[1450,12],
-	[1700,14],[1850,15],[2096,15],[2120,19.5],[2140,13],[2250,15],
-	[2340,21],[2376,27.5],[2404,20],[2440,21],[2500,26],
+	[1700,14],[1850,15],[2096,15],[2120,18.9],[2140,13],[2250,15],
+	[2340,21],[2376,26.6],[2404,20],[2440,21],[2500,26],
 	[2556,27],[2592,33.6],[2632,24.5],[2680,24],[2752,30],
-	[2780,31],[2808,37],[2832,28],[2892,30],[2950,35],
+	[2780,31],[2808,36.1],[2832,28],[2892,30],[2950,35],
 	[3020,43],[3130,58],[LOADER-12,67.5],[LOADER+12,67.5],[3280,72],[3380,81],[3470,89],[3600,98],
 	[3710,102],[3820,106],[3970,111],[4100,SUMMIT],[4152,SUMMIT],
 	[4160,SUMMIT-2.4],[4200,SUMMIT-1],[4524,SUMMIT],
@@ -61,14 +61,14 @@ const PROFILE := [
 # The imported car bodies average 1.784 m across, the bus is 2.115 m.
 const WIDTHS := [
 	[0,19.5],[492,19.5],[570,11],[800,11],[870,10],[1120,10],
-	[1180,10.6],[1290,10.6],[1328,13],[1356,16],[1384,16],[1432,12],
-	[1700,13],[1900,12],[1980,8.9],[2096,8.9],[2136,16],[2176,16],
-	[2220,12],[2336,12],[2392,16],[2432,16],[2480,12],
-	[2552,12],[2608,17],[2640,17],[2680,12],[2776,12],[2824,16],
-	[2856,16],[2930,10.6],[3600,10.6],[3640,12],[4072,12],
-	[4120,10],[4152,10],[4168,15],[4192,15],[4224,8.9],[4560,8.9],
-	[4650,12],[4840,13],[4932,17],[4968,22],[5080,22],[5160,12],
-	[5850,12],[5940,14],[6032,14],[6100,11],[6616,11],[6718,14],[6784,19.5],[6808,19.5]
+	[1180,10.6],[1290,10.6],[1328,13],[1356,18],[1384,18],[1432,12],
+	[1700,13],[1900,12],[1980,8.9],[2096,8.9],[2136,18],[2176,18],
+	[2220,12],[2336,12],[2392,18],[2432,18],[2480,12],
+	[2552,12],[2608,19],[2640,19],[2680,12],[2776,12],[2824,18],
+	[2856,18],[2930,10.6],[3600,10.6],[3640,12],[4072,12],
+	[4120,10],[4152,10],[4168,17],[4192,17],[4224,8.9],[4560,8.9],
+	[4650,12],[4840,13],[4932,17],[4968,22],[5080,24],[5160,12],
+	[5688,12],[5712,13],[5788,13],[5812,12],[5850,12],[5940,14],[6032,14],[6100,11],[6616,11],[6718,14],[6784,19.5],[6808,19.5]
 ]
 # [entrance, exit, side, tangent length at entrance, length at exit].
 # Branch zero is the main road. Other distances run from the junction
@@ -190,6 +190,17 @@ static func _profile(d: float) -> float:
 	var a: Array = PROFILE[i]
 	var b: Array = PROFILE[i+1]
 	var t := inverse_lerp(a[0],b[0],d)
+	# Round the five low crests into the land. Preserve the final two
+	# tyre samples on the approach and ease the fall into the landing.
+	if b[0] in RAMPS and b[0]<4152:
+		var lead: float = 1.0-12.0/(b[0]-a[0])
+		var u := minf(1,t/lead)
+		return lerpf(a[1],b[1],t-.68*lead*u*(1-u)*(1-u))
+	if a[0] in RAMPS and a[0]<4152:
+		# Keep the bus axle probes clear of the first bridge lip.
+		if a[0]==RAMPS[0]:
+			return lerpf(a[1],b[1],t+.65*t*t*t*(1-t))
+		return lerpf(a[1],b[1],lerpf(t,smoothstep(0,1,t),.45))
 	if a[0] in RAMPS or b[0] in RAMPS:
 		return lerpf(a[1],b[1],t)
 	var before: Array = PROFILE[maxi(i-1,0)]
@@ -526,6 +537,21 @@ func build(level) -> void:
 			level.surfaces.append(code)
 	var wall := Circuit.collision(level,"Bande",bars,4)
 	wall.set_meta("splitter_edges",splitters)
+	# Airborne cars use the Classic bridge guides even when high above
+	# the contact raster. Follow the actual rail, including curved exits.
+	var guides := PackedVector3Array()
+	for jump in RAMPS.size():
+		for side: int in [-1,1]:
+			var p := _edge((RAMPS[jump]-8)/STEP,side,0)
+			for d in range(RAMPS[jump]-4,LANDINGS[jump]+(124 if jump==RAMPS.size()-1 else 76),STEP):
+				if gap(d) and d!=RAMPS[jump]:
+					continue
+				var q := _edge(d/STEP,side,0)
+				guides.append(p)
+				guides.append(q)
+				p = q
+	wall.set_meta("flight_edges",guides)
+	level.guardrails.guides = guides
 	level.guardrails.configure(bars)
 	register_splitters(level.guardrails,bars,splitters,false)
 
