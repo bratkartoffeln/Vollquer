@@ -66,7 +66,11 @@ float bug_window(vec2 st, float panel) {
 
 // The geometry stores surface IDs in UV2, and material IDs in vertex alpha.
 // Never write ALPHA: the windows, frames and recessed hubs all occlude.
-vec3 vehicle_finish(vec3 base, vec2 st, vec2 surface, vec4 ink, vec3 n, vec3 eye, bool wheel, bool dark, bool sprayed) {
+vec3 vehicle_finish(vec3 base, vec2 st, vec2 surface, vec4 ink, vec3 n, vec3 eye, bool wheel, bool dark, bool sprayed,
+		out vec2 glass_edges) {
+	// Signed window distance and lamp radius are also the masks used by
+	// snow, dirt, ash and wipers. Evaluate each atlas outline only once.
+	glass_edges = vec2(100.0);
 	vec3 r = reflect(-eye,n);
 	vec3 sun = normalize(vec3(-0.47,0.81,-0.35));
 	float diffuse = 0.65+0.14*n.y+0.26*max(0.0,dot(n,sun));
@@ -77,6 +81,7 @@ vec3 vehicle_finish(vec3 base, vec2 st, vec2 surface, vec4 ink, vec3 n, vec3 eye
 			return dark ? vec3(1.78,1.67,1.28) : ink.rgb*(0.62+0.46*env)+0.13*rim;
 		}
 		float d = bug_window(st,surface.y);
+		glass_edges.x = d;
 		float aa = clamp(0.5*fwidth(d),0.03,0.38);
 		vec3 paint = ink.rgb*diffuse+env*(0.105+0.34*rim);
 		vec3 glass = vec3(0.018,0.05,0.089)+env*vec3(0.38,0.49,0.59)*(0.86+0.45*rim);
@@ -105,9 +110,12 @@ vec3 vehicle_finish(vec3 base, vec2 st, vec2 surface, vec4 ink, vec3 n, vec3 eye
 	vec3 pigment = sprayed ? base : body_pigment(base,st);
 	vec3 paint = pigment*diffuse+env*(0.105+0.34*rim)+vec3(glint);
 	if (surface.y>1.5) {
-		paint = headlamp(paint,st,env,dark);
+		vec3 lens = headlamp_coords(st);
+		glass_edges.y = lens.z;
+		paint = headlamp(paint,lens,env,dark);
 	} else if (surface.y>0.5) {
-		vec2 pane = glass_mask(st);
+		glass_edges.x = glass_distance(st);
+		vec2 pane = glass_mask(st,glass_edges.x);
 		vec3 glass = vec3(0.018,0.050,0.089)+env*vec3(0.38,0.49,0.59)*(0.86+0.45*rim);
 		paint = mix(paint,vec3(0.035,0.041,0.055),pane.y);
 		paint = mix(paint,glass+vec3(glint),pane.x);

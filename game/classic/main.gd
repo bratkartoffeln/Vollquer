@@ -33,6 +33,7 @@ func _ready() -> void:
 	front.setup(self)
 	if open_menu:
 		enter_menu()
+		preload("../tracks/effect_warmup.gd").startup(self)
 		if get_tree().has_meta("lan_failure"):
 			front.page = Menu.NETWORK
 			front.lobby.link = front.lobby.Link.new()
@@ -118,9 +119,11 @@ func _process(dt: float) -> void:
 	if front.visible and not front.duel and not front.network:
 		if front.page==Menu.COURSES:
 			target = front.row
-		elif front.page==Menu.CARS and race.mode==Competition.CUP:
-			target = race.cup_track(0)
-	upcoming.advance(target,race.skill==3,variants.active=="eigen",dt)
+		elif front.page==Menu.CARS:
+			# The course picker opens on this same row. Keep its request
+			# alive while the player is choosing a car or returning to it.
+			target = race.cup_track(0) if race.mode==Competition.CUP else race.track
+	upcoming.advance(target,race.skill==3,variants.active=="eigen",dt,front.visible and front.hd)
 	if race.state==Competition.MENU and not front.visible:
 		# The retry dialogue returns asynchronously after the iris closes.
 		front.page = Menu.HOME

@@ -5,40 +5,68 @@ extends Node3D
 static var compiled := {}
 var pending: Array[Shader] = []
 
+static func startup(drive) -> void:
+	# Submit only shared programs with the first normal window draw. The
+	# intro is still on its opening black frame, before playback starts.
+	if DisplayServer.get_name()=="headless" or drive.get_viewport().disable_3d or not drive.camera.is_current():
+		return
+	var common := preload("volume_smoke.gdshader") if drive.rear_lights else preload("level.gd").CLASSIC_TERRAIN
+	if compiled.has(common):
+		return
+	var view := new()
+	if drive.rear_lights:
+		drive.trails.prepare_volume()
+	elif drive.variants.active=="classic":
+		view._program(preload("level.gd").CLASSIC_TERRAIN)
+	view._common(drive.trails)
+	_submit(view,drive,false)
+
+func _common(trails) -> void:
+	# All courses can have a skid, impact or boost on the first corner.
+	if not compiled.has(preload("fire.gdshader")):
+		_sample(trails.rubber,false)
+	_program(preload("fire.gdshader"))
+	_program(preload("spark.gdshader"))
+	_program(preload("shade.gdshader"))
+	# Classic also has brake lamps on the opponents. These first appear
+	# after the grid, when the first driver touches the brake.
+	_program(preload("rear_lights.gdshader"))
+	_program(preload("rear_glow.gdshader"))
+	if not trails.volume:
+		return
+	var smoke := preload("volume_smoke.gdshader")
+	if not compiled.has(smoke):
+		pending.append(smoke)
+		# The box and its density texture select a different OpenGL
+		# variant than a flat triangle at the first launch.
+		_instance(trails.volume.multimesh.mesh,true)
+
 static func prepare(drive) -> void:
 	if drive.seat==2 or DisplayServer.get_name()=="headless":
 		return
 	var view := new()
-	view.position = Vector3.FORWARD*10
-	view.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	view._common(drive.trails)
 	# Compile only programs used by this course, without emitting particles.
 	if drive.attractions:
 		view._program(preload("../classic/germany/mist.gdshader"))
-	if drive.rear_lights:
-		# Tyre marks and rear lights are shared by all Eigen courses.
-		if not compiled.has(preload("rear_lights.gdshader")):
-			view._sample(drive.trails.rubber,false)
-		view._program(preload("rear_lights.gdshader"))
-		view._program(preload("rear_glow.gdshader"))
-		view._program(preload("fire.gdshader"))
-		if drive.trails.volume:
-			var smoke := preload("volume_smoke.gdshader")
-			if not compiled.has(smoke):
-				view.pending.append(smoke)
-				# The box and its density texture select a different OpenGL
-				# variant than a flat triangle at the first launch.
-				view._instance(drive.trails.volume.multimesh.mesh,true)
-		if drive.rear_lights.night:
-			view._program(preload("lighthouse.gdshader"))
-		if drive.trails.cone_glow or drive.road_flashes:
-			view._program(preload("cone_glow.gdshader"))
-		if drive.shower or not drive.weather.precipitation.pairs.is_empty():
-			view._program(preload("precipitation.gdshader"))
-		if drive.weather.precipitation.showers or (drive.shower and drive.shower.flakes.showers):
-			view._program(preload("snow_shower.gdshader"),true)
+	if drive.rear_lights and drive.rear_lights.night:
+		view._program(preload("lighthouse.gdshader"))
+	if drive.trails.cone_glow or drive.road_flashes:
+		view._program(preload("cone_glow.gdshader"))
+	if drive.shower or not drive.weather.precipitation.pairs.is_empty():
+		view._program(preload("precipitation.gdshader"))
+	if drive.weather.precipitation.showers or (drive.shower and drive.shower.flakes.showers):
+		view._program(preload("snow_shower.gdshader"),true)
+	_submit(view,drive,true)
+
+static func _submit(view, drive, loading: bool) -> void:
 	if view.get_child_count()==0:
 		view.free()
 		return
+	if loading:
+		drive.loading.effects()
+	view.position = Vector3.FORWARD*10
+	view.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	drive.camera.add_child(view)
 	RenderingServer.frame_post_draw.connect(view._done,CONNECT_ONE_SHOT)
 
@@ -89,6 +117,8 @@ func _instance(mesh: Mesh, smoke: bool) -> void:
 	add_child(batch)
 
 func _done() -> void:
-	for shader in pending:
-		compiled[shader] = true
+	# A direct race start may disable 3D before the first menu frame.
+	if not get_viewport().disable_3d:
+		for shader in pending:
+			compiled[shader] = true
 	queue_free()

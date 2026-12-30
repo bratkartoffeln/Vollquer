@@ -27,11 +27,12 @@ const PLOTS := {
 
 func _hamlet() -> void:
 	residential = true
+	var gates := road_gates(course.HAMLET_START,course.HAMLET_END)
 	for side: int in SIDES:
-		# Follow the exact edges of the asphalt, including its vertical profile.
 		m.transform = Transform3D.IDENTITY
-		for d in range(course.HAMLET_START,course.HAMLET_END,course.STEP):
-			var end := mini(d+course.STEP,course.HAMLET_END)
+		for i in gates.size()-1:
+			var d := gates[i]
+			var end := gates[i+1]
 			var a: Transform3D = course.frame(d)
 			var b: Transform3D = course.frame(end)
 			var start_edge := a.basis.x*side

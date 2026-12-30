@@ -377,6 +377,27 @@ func showroom(game: Drive, eigen: bool) -> void:
 		await compare_bug(view,game)
 	view.free()
 
+func second_view(first: Drive.Fleet) -> void:
+	var second := Drive.Fleet.new()
+	check(second.load_file(),"Zweite Fahrzeugauswahl")
+	second.share_details(first)
+	check(second.detailed.is_empty(),"Classic übernimmt keine Eigen-Modelle")
+	second.bind_lighting(first.lighting.duplicate())
+	var original := second.meshes[0]
+	second.meshes[0] = second.meshes[5]
+	second.share_details(first)
+	check(second.detailed.is_empty(),"Eigene Karosserie behält ihre Geometrie")
+	second.meshes[0] = original
+	second.offsets[1] += Vector3.RIGHT
+	second.share_details(first)
+	check(second.detailed.is_empty(),"Geänderte Radpositionen benötigen eigene Radkästen")
+	second.offsets[1] = first.offsets[1]
+	second.share_details(first)
+	for i in rendered.size():
+		check(second.visual_mesh(i)==rendered[i],"Duell teilt Karosserie und Räder "+str(i))
+	check(second.rear_pairs[43][0].mesh==first.rear_pairs[43][0].mesh,"Geteilte Doppelachse")
+	check(second.lighting!=first.lighting and second.handling!=first.handling,"Eigene Beleuchtung und Physik")
+
 func run() -> void:
 	for mode in ["classic","eigen","classic"]:
 		var cfg := ConfigFile.new()
@@ -392,6 +413,7 @@ func run() -> void:
 		inspect(game,mode=="eigen")
 		await showroom(game,mode=="eigen")
 		if mode=="eigen":
+			second_view(game.fleet)
 			rolling(game)
 			game.race.config.set_value("night","1",true)
 			check(game.choose(1,true),"Streckenwechsel")

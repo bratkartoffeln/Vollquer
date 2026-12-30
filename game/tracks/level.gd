@@ -83,20 +83,25 @@ func speed_limit(section: int) -> int:
 				_zone_limits[speed_zones[i]] = speed_zones[i+1]
 	return _zone_limits.get(section & ~1,0)
 
-# Store just the last program for split screen and restarts. The renderer
-# keeps its own disk cache. Edited materials with custom shaders stay intact.
+# Cache only the programs. Textures, uniforms and scenes belong to each
+# view. Classic needs just the shared atlas program and the German swatches.
 const TERRAIN = preload("terrain.gdshader")
-static var _terrain_index := -1
-static var _terrain: Shader
+const CLASSIC_TERRAIN = preload("classic_terrain.gdshader")
+static var _programs: Dictionary[int,Shader] = {}
 
-func select_terrain(index: int) -> void:
+func select_terrain(index: int, classic: bool) -> void:
 	if paint.shader!=TERRAIN:
 		return
-	if _terrain_index!=index:
-		_terrain = Shader.new()
-		_terrain.code = "#define VQ_SINGLE\n#define %s\n" % FILES[index].to_upper()+TERRAIN.code
-		_terrain_index = index
-	paint.shader = _terrain
+	if classic and index!=GERMANY:
+		paint.shader = CLASSIC_TERRAIN
+		return
+	var key := -1 if classic else index
+	if not _programs.has(key):
+		var shader := Shader.new()
+		var source := CLASSIC_TERRAIN if classic else TERRAIN
+		shader.code = "#define VQ_SINGLE\n#define %s\n" % FILES[index].to_upper()+source.code
+		_programs[key] = shader
+	paint.shader = _programs[key]
 
 static func native() -> bool:
 	return ResourceLoader.exists("res://classic/rules.tres")

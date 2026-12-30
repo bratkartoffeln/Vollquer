@@ -46,6 +46,8 @@ func _init() -> void:
 	var box := BoxMesh.new()
 	box.size = Vector3.ONE*2
 	paint.shader = preload("volume_smoke.gdshader")
+	if DisplayServer.get_name()!="headless":
+		paint.set_shader_parameter("density_field",density_field())
 	paint.render_priority = 0
 	box.material = paint
 	multimesh = MultiMesh.new()
@@ -61,8 +63,6 @@ func setup(index: int, dark: bool, material: ShaderMaterial) -> void:
 	night = dark
 	road = material
 	reset()
-	if DisplayServer.get_name()!="headless":
-		paint.set_shader_parameter("density_field",density_field())
 
 func reset() -> void:
 	entries.clear()

@@ -285,15 +285,30 @@ func _court() -> void:
 	for y in [5.26,8.81]:
 		m.box(Vector3(0,y,5.3),Vector3(19.6,.29,.28),BEAM)
 	# Stone coping and wrought-iron lights along the terrace.
-	for d in range(4268,4556,4):
+	var gates := road_gates(4268,4556)
+	for i in gates.size()-1:
+		var d := gates[i]
 		at(d,7.54,0,0,false)
-		var next: Transform3D = course.frame(d+4)
+		var next: Transform3D = course.frame(gates[i+1])
 		var end: Vector3 = m.transform.affine_inverse()*(next*(Vector3.RIGHT*7.54))
 		m.tile = M.STONE
-		m.beam(Vector3.DOWN*.33,end-Vector3.UP*.33,1.51,STONE)
-		m.beam(Vector3.UP*.63,end+Vector3.UP*.63,.49,CHALK)
-		if d%32==12:
-			lantern(Vector3.UP*.72,3.31)
+		if m.classic:
+			# Mitre the coping at each road joint. Butt-ended beams leave
+			# small wedges open on the outside of the coarser bends.
+			var a := Vector3.RIGHT*.64
+			var b := m.transform.basis.inverse()*next.basis.x*.64
+			var top := Vector3.UP*.72
+			for side in SIDES:
+				var p: Vector3 = side*a
+				var q: Vector3 = end+side*b
+				m.quad(p-Vector3.UP,q-Vector3.UP,q+top,p+top,STONE)
+			m.quad(top-a,top+a,end+top+b,end+top-b,CHALK)
+		else:
+			m.beam(Vector3.DOWN*.33,end-Vector3.UP*.33,1.51,STONE)
+			m.beam(Vector3.UP*.63,end+Vector3.UP*.63,.49,CHALK)
+		for station in range(d,gates[i+1],4):
+			if station%32==12:
+				lantern(Vector3.UP*.72+end*inverse_lerp(d,gates[i+1],station),3.31)
 	for d in [4220,4259,4352,4449,4512]:
 		facing(d,1,4.68)
 		bench(Vector3.ZERO)

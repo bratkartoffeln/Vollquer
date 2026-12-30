@@ -10,6 +10,19 @@ static func enabled(variant: String, pixels: Vector2i) -> bool:
 	return variant=="eigen" and pixels.x>800 and pixels.y>600
 
 const PATH := "res://assets/hd/"
+const Dashboard = preload("dashboard.gd")
+const RACE_SHEETS := ["cars","panel","particles","cones","sparks","soot","splash","masks","laurels","pursuit","notices"]
+
+# Queue the four large sheets first, before the intro starts moving.
+# Leave the procedural fallback for older imports to bind().
+static func shared_files() -> Array[String]:
+	var files: Array[String] = []
+	if ResourceLoader.exists(Dashboard.SHEET) and ResourceLoader.exists(Dashboard.AWARDS):
+		files.append(Dashboard.SHEET)
+		files.append(Dashboard.AWARDS)
+	for key in RACE_SHEETS:
+		files.append(PATH+key+".res")
+	return files
 
 static func fetch(key: String, fallback: Texture2D = null) -> Texture2D:
 	var path := PATH+key+".res"
@@ -23,9 +36,9 @@ static func fetch(key: String, fallback: Texture2D = null) -> Texture2D:
 # The usual bind calls reuse the cached resources, including old imports
 # where some HD sheets are missing and the low-resolution fallback applies.
 static func prepare_race() -> Array[Texture2D]:
-	preload("dashboard.gd").prepare()
+	Dashboard.prepare()
 	var sheets: Array[Texture2D] = []
-	for key in ["cars","particles","cones","sparks","soot","splash","panel","masks","laurels","pursuit","notices"]:
+	for key in RACE_SHEETS:
 		sheets.append(fetch(key))
 	return sheets
 
@@ -68,7 +81,7 @@ static func enlarge(source: Texture2D, tiled: bool) -> ImageTexture:
 var pending_atlas := ""
 
 func request_course(key: String) -> void:
-	preload("dashboard.gd").prepare()
+	Dashboard.prepare()
 	var path := PATH+key+".res"
 	if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path)==OK:
 		pending_atlas = path
@@ -130,7 +143,7 @@ func instruments(hud, trails, active: bool) -> void:
 	panel.pursuit.hd = active
 	if active:
 		preload("../classic/lettering.gd").bind(panel.paint)
-		preload("dashboard.gd").bind(panel.paint)
+		Dashboard.bind(panel.paint)
 	panel.sheet = select("panel",panel.sheet,active)
 	trails.gold.albedo_texture = panel.sheet
 	trails.fire.albedo_texture = panel.sheet

@@ -24,6 +24,11 @@ const TREAD := [Vector2(.16,.91),Vector2(.30,.81),Vector2(.50,.96),Vector2(.70,.
 # Classic shades the tyre bands in the shader. Keep the two vertices
 # under each lane marking so it follows the grade even on sharp bends.
 const CLASSIC_TREAD := [Vector2(1,.84)]
+# Up to 18 m of roadway per panel. A tight bend gets shorter
+# chords so the visible edge stays within half a metre of the tyre wall.
+const CLASSIC_STEPS := 6
+const CLASSIC_EDGE := .5
+const CLASSIC_RISE := .045
 var road := M.new()
 var m := M.new()
 var course
@@ -124,58 +129,64 @@ func _surface_tint(d: float, base: Color) -> Color:
 		return base.lerp(before.lerp(after,.5),1-smoothstep(0,reach,absf(delta)))
 	return base
 
-# Join up to four consecutive intervals, never across a mesh
-# boundary. Keep the original seams at splits, aprons, jumps, structures
-# and the village pavement, which is built separately from the deck.
-func _classic_steps(stations: PackedFloat32Array,i: int) -> int:
-	var count := mini(4-i%4,stations.size()-1-i)
-	if count<2:
-		return 1
-	var d := stations[i]
-	var end := stations[i+count]
-	if d<24 or end>course.LENGTH-24 or (d<864 and end>288) or (d<course.JOIN and end>course.HAMLET_START):
-		return 1
-	# Farm track, forest crossing, factory bridge and bus stop.
-	if (d<2308 and end>2220) or (d<3428 and end>3200) or (d<6184 and end>5788) or (d<6532 and end>6500):
-		return 1
-	# Breaks in the barriers and changes of centre-line marking.
-	for gate in [2480,2500,4748,4816,5348,5364]:
-		if d<gate and end>gate:
-			return 1
+# Keep the joints shared with ramps, aprons and the slip roads. At a
+# fork the clipped side deck extends inwards from the two junctions.
+func _fixed_span(d: float) -> bool:
+	if d<24 or d>=course.LENGTH-24 or (d>=288 and d<664) or (d>=Highway.RAMP and d<Highway.JOIN):
+		return true
+	if (d>=2220 and d<2308) or course.logging_access(d) or (d>=5788 and d<5816) or (d>=6500 and d<6532):
+		return true
 	for fork: Array in course.FORKS:
-		for gate: int in [fork[0],fork[1]]:
-			if d<gate+64 and end>gate-64:
-				return 1
+		if d>=fork[0]-12 and d<fork[0]+48 or d>=fork[1]-48 and d<fork[1]+12:
+			return true
 	for j in course.RAMPS.size():
-		if d<course.LANDINGS[j]+8 and end>course.RAMPS[j]-course.RUN_UP:
-			return 1
+		if d>=course.RAMPS[j]-course.RUN_UP and d<course.LANDINGS[j]+8:
+			return true
 	for bay: Vector3i in Parking.BAYS.values():
-		if d<bay.y and end>bay.x:
-			return 1
+		if d>=bay.x and d<bay.y:
+			return true
+	return false
+
+# Select the longest chord that fits both edges. End at the first
+# protected station instead of subdividing the whole preceding bend.
+func _classic_steps(stations: PackedFloat32Array,i: int) -> int:
+	var d := stations[i]
+	# All 32-station mesh boundaries must match Eigen for culling.
+	var count := mini(CLASSIC_STEPS,mini(32-i%32,stations.size()-1-i))
+	var bridge := Land.bridge(d)
+	if bridge:
+		count = mini(count,3-i%3) # Every pier remains on a cross section.
+	var divided := d<Highway.LAST or d>=Highway.JOIN
 	var kind: String = course.material(d)
 	for j in range(i,i+count):
 		var s := stations[j]
-		if Land.bridge(s) or course.material(s)!=kind:
-			return 1
-	# Check both tyre boundaries, including changes in road width. A long
-	# chord can otherwise put the visible barrier inside a hairpin.
+		# Keep the ends of painted stripes, retaining walls and pavements.
+		if _fixed_span(s) or Land.bridge(s)!=bridge or course.material(s)!=kind or (j>i and int(s) in [
+				668,688,724,836,848,2184,2480,2500,3580,3640,3704,3760,3832,
+				3892,3912,4044,4092,4268,4556,4748,4816,5348,5364,5888,6184,
+				course.HAMLET_START,course.HAMLET_END,course.LOOP]):
+			count = j-i
+			break
 	for length in range(count,1,-1):
-		if _fits_edges(i,length):
+		if _fits_edges(i,length,divided):
 			return length
 	return 1
 
-func _fits_edges(i: int,length: int) -> bool:
+func _fits_edges(i: int,length: int,divided: bool) -> bool:
 	for side: int in [-1,1]:
 		var first: PackedVector3Array = course.rail_span(i,side)
 		var last: PackedVector3Array = course.rail_span(i+length-1,side)
-		if first.is_empty() or last.is_empty() or first[0].distance_to(last[1])>12.01:
+		# The motorway shares its median with the opposing carriageway.
+		# One panel can show at most one dash and the gap beside it.
+		if first.is_empty() or last.is_empty() or (divided and first[0].distance_to(last[1])>12.01):
 			return false
+		var limit := .22 if divided else CLASSIC_EDGE
 		for j in range(1,length):
 			var span: PackedVector3Array = course.rail_span(i+j,side)
 			if span.is_empty():
 				return false
 			var delta := span[0]-Geometry3D.get_closest_point_to_segment(span[0],first[0],last[1])
-			if absf(delta.y)>.045*M.Y or delta.length_squared()>.22*.22:
+			if absf(delta.y)>CLASSIC_RISE*M.Y or delta.length_squared()>limit*limit:
 				return false
 	return true
 
@@ -345,7 +356,7 @@ func _span(branch: int,d: float,end: float,i: int,steps: int) -> void:
 		var first := a.basis.x*side
 		var last := b.basis.x*side
 		var urban := kind=="cobbles"
-		var curb := (i%2==0 and not urban and not motorway and (d>=540 and d<848 or d>=3580 and d<4100))
+		var curb := not urban and not motorway and (d>=540 and d<848 or d>=3580 and d<4100)
 		var edge := WHITE if not urban else Color("c4bca7")
 		var rail := Color("796357") if urban else CHROME
 		var timber := kind in ["wood","gravel","wet_wood","damp_deck","mud"] or d>=2950 and d<3376 or branch!=0 and not services
@@ -356,7 +367,18 @@ func _span(branch: int,d: float,end: float,i: int,steps: int) -> void:
 			# before the tight turn, leaving a paved inner margin.
 			_line(_loop_edge(d),_loop_edge(end),a,b,.23,WHITE)
 		elif not motorway and d<Highway.RAMP and kind not in ["grass","mud"]:
-			_line(x-first*.23,z-last*.23,a,b,.31,RED if curb else edge)
+			var start := x-first*.23
+			var finish := z-last*.23
+			if curb and steps>1:
+				# Alternate red and white on the chord, even when every
+				# visible section joins an even number of tyre intervals.
+				for j in steps:
+					var t := float(j)/steps
+					var u := float(j+1)/steps
+					_line(start.lerp(finish,t),start.lerp(finish,u),
+						a.interpolate_with(b,t),a.interpolate_with(b,u),.31,RED if (i+j)%2==0 else edge)
+			else:
+				_line(start,finish,a,b,.31,RED if curb and i%2==0 else edge)
 		var shoulder := rural and not bridge and kind=="asphalt"
 		var walk := (1.42 if urban else (.93 if shoulder else .5)) if not bridge else 0.23
 		var up := Vector3.UP*M.Y

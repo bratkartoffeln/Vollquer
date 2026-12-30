@@ -375,7 +375,7 @@ func choose(i: int, mirror := false, vehicle := -1, racing := false) -> bool:
 	level = next
 	shower = null
 	road_flashes = null
-	level.select_terrain(i)
+	level.select_terrain(i,variants.active=="classic")
 	if use_hd:
 		hd.request_course(Level.FILES[i])
 	if not fx and DisplayServer.get_name()!="headless":
@@ -597,10 +597,8 @@ func choose(i: int, mirror := false, vehicle := -1, racing := false) -> bool:
 	return true
 
 func finish_loading() -> void:
-	# The warm-up listens for frame_post_draw. Register it only after
-	# the last 2D update, once both views of a duel are ready.
 	if seat==0:
-		loading.step(96)
+		loading.graphics()
 	preload("effect_warmup.gd").prepare(self)
 	loading.finish()
 

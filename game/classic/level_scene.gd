@@ -41,7 +41,8 @@ func prepare(mirrored: bool) -> bool:
 		for p in _points($Storm):
 			sources.append(p)
 			source_types.append(301)
-	paint = $Terrain.material_override.duplicate()
+	var original: Material = $Terrain.material_override
+	paint = original.duplicate()
 	$Terrain.material_override = paint
 	if paint.get_shader_parameter("germany")==true:
 		paint.set_shader_parameter("german_mirror",mirrored)
@@ -67,8 +68,12 @@ func prepare(mirrored: bool) -> bool:
 					return false
 				for i in node.route.size():
 					node.route[i] += node.position
-			if node.has_node("Model"):
-				node.get_node("Model").material_override = paint
+			# Some markers kept auto-generated child names in older imports.
+			# Leaving their original material bound also compiles the full
+			# editor shader on the very first frame of the race.
+			for child in node.get_children():
+				if child is MeshInstance3D and child.material_override==original:
+					child.material_override = paint
 		elif node is StaticBody3D:
 			var rails: bool = node.collision_layer == 4
 			node.add_to_group("Bande" if rails else "Tarmac")

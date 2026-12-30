@@ -1,6 +1,7 @@
 extends "res://tests/native.gd"
 ## Optional: -- /tmp/ladebilder saves one intermediate frame per start.
 const Loading = preload("../classic/course_loading.gd")
+const Warmup = preload("../tracks/effect_warmup.gd")
 var steps: Array[int] = []
 var screenshot: Image
 
@@ -37,6 +38,7 @@ func run() -> void:
 func solo(variant: String) -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("start","variant",variant)
+	cfg.set_value("start","intro",false)
 	check(cfg.save("user://loading-screen-start.cfg")==OK,"Testprofil")
 	game = load("res://classic/main.tscn").instantiate()
 	game.race.save_path = "user://loading-screen.cfg"
@@ -44,6 +46,15 @@ func solo(variant: String) -> void:
 	check(game.variants.active==variant,"Variante "+variant)
 	game.preferences.values.resolution = 3
 	game.front.update_resolution()
+	await RenderingServer.frame_post_draw
+	var common := Main.Level.CLASSIC_TERRAIN if variant=="classic" else preload("../tracks/volume_smoke.gdshader")
+	check(not game.variants.intro and game.front.visible and not game.front.intro,"Direkt ins Menü "+variant)
+	check(Warmup.compiled.has(common) and Warmup.compiled.has(preload("../tracks/spark.gdshader")),
+		"Gemeinsame Grafik ohne Intro "+variant)
+	check(Warmup.compiled.has(preload("../tracks/rear_lights.gdshader")) and Warmup.compiled.has(preload("../tracks/rear_glow.gdshader")),
+		"Bremslichter vor der ersten Kurve "+variant)
+	if variant=="classic":
+		check(not Warmup.compiled.has(preload("../tracks/volume_smoke.gdshader")),"Kein Eigen-Rauch in Classic")
 	game.race.mode = Race.SINGLE
 	game.race.skill = 2
 	for index in Main.Level.course_count():
@@ -80,7 +91,11 @@ func exercise(host: Node, index: int, title: String, start: Callable) -> void:
 	var loading: Loading = host.loading
 	check(not loading.active and not loading.visible,"Ladeanzeige ausgeblendet "+title)
 	check(root.disable_3d==was_disabled,"3D-Ausgabe wiederhergestellt "+title)
-	check(steps.size()>=4 and steps[0]==0 and steps[-2]==96 and steps[-1]==100,"Ladephasen bis zum ersten 3D-Bild "+title)
+	check(steps.size()>=4 and steps[0]==0 and Loading.GRAPHICS in steps and steps[-1]==100,"Ladephasen bis zum ersten 3D-Bild "+title)
+	if title=="classic-germany-rennen":
+		check(steps[-2]==Loading.EFFECTS,"Erstes 3D-Bild vor dem Sprühnebel")
+		check(Warmup.compiled.has(preload("../tracks/cone_glow.gdshader")) and Warmup.compiled.has(preload("../tracks/precipitation.gdshader")),
+			"Warnleuchten und Niederschlag auch in Classic")
 	print(title," | ",steps)
 	if not folder.is_empty():
 		check(screenshot!=null and screenshot.save_png(folder.path_join(title+".png"))==OK,"Bild "+title)
@@ -104,10 +119,10 @@ func sample(host: Node, index: int, title: String) -> void:
 		return
 	check(loading.visible and loading.course==index,"Sichtbare Strecke "+title)
 	var percent := loading.percent
-	check(root.disable_3d==(percent<100),"3D-Ausgabe erst für das letzte Ladebild "+title)
+	check(root.disable_3d==(percent<=Loading.GRAPHICS),"3D-Ausgabe erst nach dem Aufbau der Strecke "+title)
 	if not steps.is_empty() and steps[-1]==percent:
 		return
 	check(steps.is_empty() or steps[-1]<percent,"Steigender Fortschritt "+title)
 	steps.append(percent)
-	if not folder.is_empty() and not screenshot and percent>=40 and percent<100:
+	if not folder.is_empty() and percent==Loading.GRAPHICS:
 		screenshot = root.get_texture().get_image()

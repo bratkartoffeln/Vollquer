@@ -209,14 +209,19 @@ func _hairpins() -> void:
 		var start: int = [3640,3760,3890,4010][i]
 		var stop: int = [3704,3830,3966,4090][i]
 		var outside := 1 if i%2==0 else -1
-		for d in range(start,stop,4):
+		var gates := road_gates(start,stop)
+		for j in gates.size()-1:
+			var d := gates[j]
+			var next := gates[j+1]
 			if d>=Tunnel.station(0)-4 and d<Tunnel.EXIT:
 				continue
-			at(d,-outside*7.3,0,0,false)
-			var end: Transform3D = m.transform.affine_inverse()*course.frame(d+4)
+			# Leave the kerb visible over the inner wall in the chase view.
+			var offset := -outside*(7.47 if m.classic else 7.3)
+			at(d,offset,0,0,false)
+			var end: Transform3D = m.transform.affine_inverse()*course.frame(next)
 			end.basis.y = Vector3.UP
-			var edge := Vector3(-outside*7.3,0,0)
-			var p := Vector3.UP*2.36
+			var edge := Vector3(offset,0,0)
+			var p := Vector3.UP*(1.65 if m.classic else 2.36)
 			var q: Vector3 = end*(edge+p)
 			# Match the end of one retaining section to the start of the
 			# next. The stone coping rises continuously around the bend.
@@ -224,14 +229,15 @@ func _hairpins() -> void:
 				var across := Vector3.RIGHT*.52*side
 				var a := p+across
 				var b := q+end.basis*across
-				m.panel(a,b,b-Vector3.UP*7,a-Vector3.UP*7,STONE,M.STONE,Vector2(.86,2.1))
+				m.panel(a,b,b-Vector3.UP*7,a-Vector3.UP*7,STONE,M.STONE,Vector2(.86*((next-d)/4),2.1))
 			m.tile = M.STONE
 			var cap := Vector3.RIGHT*.58
 			var lip := end.basis*cap
 			m.quad(p-cap,p+cap,q+lip,q-lip,Color("d4c7b1"))
-			if d%12<4:
-				at(d,outside*7.28,-outside*.94,0,false)
-				bend(d,Vector3.UP*2.4,-outside)
+			for station in range(d,next,4):
+				if station%12<4:
+					at(station,outside*7.28,-outside*.94,0,false)
+					bend(station,Vector3.UP*2.4,-outside)
 	facing(3855,-1,5.4)
 	bench(Vector3.ZERO)
 	facing(3880,1,4.22)

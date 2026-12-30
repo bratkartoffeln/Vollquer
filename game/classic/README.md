@@ -103,7 +103,7 @@ Unter „Einzelspieler“ stehen Meisterschaft, Einzelrennen, Zeitrennen, Verfol
 
 In **Classic** hat die Strecke in jeder Auflösung grobe Fahrbahntexturen, wenige Farbstufen und vereinfachte Gebäude, Bäume und Fahrzeuge. Längere Flächen bilden die Straße und die Hänge. In der Stadt und auf dem Burghof sind die Pflastersteine größer und die Fugen dezenter. Die Piktogramme auf den Schildern bleiben auch in der niedrigsten Detailstufe erhalten. **Eigen** behält auch bei niedriger Auflösung die detailreichen Modelle. Beide Varianten verwenden dieselben Fahrwege, Kollisionen, Sprünge und Hindernisse.
 
-Nur Classic lädt zusätzlich `geometry/germany_classic.res`. Die Konvertierung legt dort seit 0.0.327 vereinfachte Gebäude ab und seit 0.0.330 auch die neuen Verkehrszeichen, die Fahrbahn, die Straßenränder und das Gelände. Ältere Importe funktionieren mit ihren bisherigen Modellen weiter und erhalten die neuen Formen bei der nächsten Konvertierung.
+Nur Classic lädt zusätzlich `geometry/germany_classic.res`. Ab 0.0.332 bilden längere Geraden die Kurven. Die erste Bergkehre hat zum Beispiel acht statt 16 Abschnitte. Randsteine, Gehwege und Mauern schließen an den neuen Ecken an. An Abzweigen, Schanzen und engen Stellen bleiben zusätzliche Stützpunkte erhalten. Die sichtbaren Straßenränder weichen an den zusammengefassten Punkten höchstens einen halben Meter vom Fahrweg ab. Ältere Importe erhalten die neuen Formen bei der nächsten Konvertierung.
 
 In beiden Varianten bremsen die Computergegner in gewöhnlichen Kurven seltener. Vor Sprüngen, in der engen Auffahrt, auf Nebenstrecken und bei Verkehr passen sie ihr Tempo weiter an. An allen sieben Schanzen reichen die seitlichen Kollisionsflächen von rund 27 m vor dem Absprung bis 90 m hinter die Landestelle, beim Talsprung bis 144 m dahinter. Für den erweiterten Sprungschutz und die geänderten Classic-Straßenränder müssen ältere Importe mit Version 0.0.331 oder neuer konvertiert werden.
 
@@ -117,7 +117,7 @@ An der Salzbrücke siehst du die Segelboote auf dem See. In den Bergen setzt Reg
 
 Ab 0.0.293 hat die Burgabfahrt ein flacheres Höhenprofil. Zeitfahrgeister speichern die absolute Höhe des Wagens. Deshalb gibt es für diese Fassung eigene Rekordtafeln und Zeitfahrgeister. Alte Aufzeichnungen und Zeiten bleiben getrennt im Profil erhalten.
 
-Die Streckenauswahl lädt einen Kurs nach kurzer Verweildauer vor. In der Meisterschaft beginnt das nach deiner Zielankunft auf einem der ersten drei Plätze. Im Duell müssen beide im Ziel sein und einer von euch unter den ersten drei liegen. Bei langsamen Bildern pausieren weitere Ladeaufträge. Die Grafikkarte bereitet die Effekte eines Kurses bei der ersten Fahrt vor. Dieser erste Start kann länger dauern.
+Die Fahrzeugauswahl lädt die voraussichtliche Strecke nach kurzer Verweildauer vor. In der Streckenauswahl hat der markierte Kurs Vorrang. In der Meisterschaft beginnt das Vorladen nach deiner Zielankunft auf einem der ersten drei Plätze. Im Duell müssen beide im Ziel sein und einer von euch unter den ersten drei liegen. Beide Ansichten können identische Karosserien und Räder gemeinsam nutzen. Beleuchtung und Fahrphysik bleiben je Ansicht getrennt.
 
 Ein neuer lokaler Import erzeugt die geänderte Deutschlandstrecke, die HD-Instrumente und die vorberechneten Kurven der sieben älteren Strecken für beide Fahrtrichtungen. Nach Änderungen an deren Geometrie kann man im konvertierten Projekt mit `godot4.8 --headless --script classic/bake_roads.gd` nur die Kurven und Kollisionen aktualisieren. Bei fehlenden oder unpassenden Daten berechnet das Spiel sie beim Start.
 
@@ -205,12 +205,23 @@ Bei einem verfehlten Sprung zählt der Abschnitt der Absprungrampe. Bei einem St
 
 ### Ladefortschritt vor dem Start
 
-Classic zeigt beim Laden die runde Pixelkarte aus der Streckenauswahl und den Streckennamen auf dunklem Grund. Eigen zeigt zusätzlich das Streckenbild im Hintergrund. In beiden Varianten berücksichtigt der goldene Balken zuerst den von Godot gemeldeten Ladefortschritt der Szene. Danach zählen abgeschlossene Schritte wie der Aufbau der Landschaft, die Beleuchtung und das Startfeld. Die letzten vier Prozent gehören dem ersten 3D-Bild. Beim ersten Start kann dieser Schritt länger dauern, weil der Grafiktreiber die benötigten Shader vorbereitet. Bei vorgeladenen Daten springt der Balken weiter. Es gibt keine Mindestanzeigezeit.
+Beim ersten Bild nach dem Spielstart bereitet Godot gemeinsame Effekte für Reifenspuren, Bremslichter, Funken und Feuer vor. Die sieben importierten Classic-Strecken nutzen ein gemeinsames Grafikprogramm. Autobahnland benötigt in Classic seine eigene Variante. Eigen bereitet zusätzlich räumlichen Rauch vor. Streckenspezifische Programme bleiben nach dem ersten Einsatz bis zum Spielende verfügbar, ohne die zugehörigen Szenen im Speicher zu halten.
+
+Das funktioniert auch mit **deaktiviertem Intro**. In Eigen lädt das Spiel bei hoher Auflösung während des Intros oder direkt im Menü bis zu 13 gemeinsame Texturen für Fahrzeuge, Instrumente und Effekte. Die Warteschlange bearbeitet jeweils eine Datei. Wenn ein Bild mehr als 18 ms braucht, pausieren neue Aufträge. Bei knappem Arbeitsspeicher gibt das Spiel die vorgeladenen Daten frei. Du kannst jederzeit starten.
+
+Classic zeigt beim Laden die runde Pixelkarte und den Streckennamen auf dunklem Grund. Eigen zeigt zusätzlich das Streckenbild im Hintergrund. Der goldene Balken berücksichtigt zunächst die Szene, die Landschaft, die Beleuchtung und das Startfeld. **Grafik** bei 75 % steht für das erste 3D-Bild. **Effekte** bei 92 % erscheint nur bei zusätzlichen Effekten. Bei 100 % ist die Vorbereitung abgeschlossen. Die Prozentwerte gewichten Arbeitsschritte. Beim ersten Einsatz eines Grafikprogramms kann der Treiber mehrere Sekunden brauchen, ohne Zwischenstände zu melden. Das gilt auch nach Änderungen am Programm oder am Grafiktreiber.
 
 Im Duell und im LAN entfällt je eine Hälfte des Balkens auf die beiden lokal aufgebauten Ansichten. Der folgende Grafiktest lädt im aufbereiteten Spiel alle acht Strecken in beiden Varianten und startet anschließend ein Duell. Optional speichert er mit `-- /tmp/ladebilder` pro Start ein Bild.
 
 ```sh
 godot4.8 --path . --disable-vsync --audio-driver Dummy --resolution 1280x720 --script res://tests/loading_screen.gd
+```
+
+Diese Tests prüfen die gemeinsame Warteschlange und messen den ersten und zweiten Rennstart sowie die Rückkehr nach einem Streckenwechsel. Ohne `--classic` misst der zweite Befehl Eigen.
+
+```sh
+godot4.8 --headless --path . --script res://tests/course_cache.gd
+godot4.8 --path . --disable-vsync --audio-driver Dummy --script res://tests/course_loading.gd -- --classic 7 7 0 7
 ```
 
 ### Bildzeiten im Eigenmodus prüfen

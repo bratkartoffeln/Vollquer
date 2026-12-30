@@ -320,10 +320,13 @@ func lights(shell: Node3D, active: bool, charge: float) -> void:
 	if active and composite and not lamps.has(lamp):
 		lamps.append(lamp)
 
-func configure_volume(level: Level, night: bool) -> void:
+func prepare_volume() -> void:
 	if not volume:
 		volume = Volume.new()
 		add_child(volume)
+
+func configure_volume(level: Level, night: bool) -> void:
+	prepare_volume()
 	volume.setup(level.course_index,night,level.paint)
 	if DisplayServer.get_name()!="headless":
 		level.paint.set_shader_parameter("coat_grain",Volume.density_field())
