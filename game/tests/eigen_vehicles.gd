@@ -175,8 +175,14 @@ func inspect(game: Drive, eigen: bool) -> void:
 			var index := 5*slot+j
 			geometry.append(fleet.mount(index))
 			geometry.append(fleet.visual_mount(index,true))
-			if slot!=6:
-				geometry.append(fleet.visual_mount(index))
+			# Larger tyres raise hubs and body, but never move them sideways.
+			var visible := fleet.visual_mount(index)
+			geometry.append(Vector2(visible.x,visible.z))
+			if j==0:
+				var lift := 0.0
+				for hub in range(index+1,index+5):
+					lift += (fleet.visual_mount(hub).y-fleet.visual_mount(hub,true).y)*0.25
+				check(is_equal_approx(visible.y,fleet.visual_mount(index,true).y+lift),label+" Karosseriehöhe")
 			var original := fleet.meshes[index]
 			var part := fleet.part(index)
 			var name := label+" Teil "+str(j)
@@ -191,7 +197,16 @@ func inspect(game: Drive, eigen: bool) -> void:
 						check(box.size.is_equal_approx(fleet.visual_mesh(31).get_aabb().size),name+" vier gleiche Reifen")
 						check(is_equal_approx(box.position.y,fleet.meshes[31].get_aabb().position.y),name+" vorderer Radius")
 					else:
-						check(is_equal_approx(box.position.y,original.get_aabb().position.y),name+" Originalradius")
+						var mate := index+1 if j%2 else index-1
+						var other := fleet.meshes[mate].get_aabb()
+						var source := original.get_aabb()
+						var radius := maxf(-source.position.y,-other.position.y)
+						check(is_equal_approx(-box.position.y,radius),name+" größerer Achsradius")
+						check(box.size.is_equal_approx(fleet.visual_mesh(mate).get_aabb().size),name+" gleiche Radgröße je Achse")
+						var half := source.size.x*.5
+						if j<=2:
+							half = minf(half,-source.position.y*.60-absf(source.get_center().x))
+						check(box.size.x>=2*half-.00001,name+" Reifen nicht verschmälert")
 				else:
 					arches(fleet,slot,part.mesh)
 					suspension(game,slot,part)
@@ -207,12 +222,18 @@ func inspect(game: Drive, eigen: bool) -> void:
 			reference.append(geometry)
 		else:
 			check(geometry==reference[slot],label+" Fahrzeugdaten und Montagepunkte")
+	var tandem_sizes := []
 	for index in [43,44]:
 		var pair := fleet.tandem(index)
 		check(pair.get_child_count()==2,"Smoke Doppelachse")
 		for tyre: MeshInstance3D in pair.get_children():
 			if eigen:
 				detailed(tyre.mesh,"Smoke Doppelachse")
+				var size := tyre.mesh.get_aabb().size
+				if index==43:
+					tandem_sizes.append(size)
+				else:
+					check(size.is_equal_approx(tandem_sizes[tyre.get_index()]),"Smoke gleiche Radgröße je Hinterachse")
 				check(triangles(tyre.mesh)>100,"Smoke Profil")
 				check(is_equal_approx(tyre.mesh.get_aabb().position.y,fleet.meshes[index].get_aabb().position.y),"Smoke Bodenkontakt")
 		pair.free()

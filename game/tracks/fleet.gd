@@ -528,29 +528,37 @@ func tandem(i: int) -> Node3D:
 		pivot.add_child(tyre)
 	return pivot
 
-# Keep the full steering angle. The old front tyres are up to 2.17 radii
-# wide. Fit the rounded shoulders inside the new arch even on full lock,
-# retaining the original hub, radius, lateral offset and contact height.
+# Pair only the visible tyres on the same axle. Use the larger radius
+# and the wider of the two steering-safe treads, leaving physics intact.
 func _tyre_bounds(i: int) -> AABB:
 	var bounds := meshes[i].get_aabb()
-	if detailed_models and i in [31,32,33,34]:
-		# Monster uses one tyre size. Keep each axle's own lateral centre,
-		# with the front radius and the narrower steering clearance.
-		var front := meshes[31].get_aabb()
-		var radius := -front.position.y
-		var half := minf(front.size.x*0.5,radius*0.60-absf(front.get_center().x))
-		if half>0:
-			return AABB(Vector3(bounds.get_center().x-half,-radius,-radius),Vector3(half,radius,radius)*2.0)
-	if detailed_models and physical and i%5 in [1,2]:
-		var centre := bounds.get_center().x
-		var half := -bounds.position.y*0.60-absf(centre)
-		if half>0 and 2*half<bounds.size.x:
-			bounds.position.x = centre-half
-			bounds.size.x = 2*half
-	return bounds
+	if not detailed_models or not physical or i%5==0:
+		return bounds
+	var left := i if i%5 in [1,3] else i-1
+	var centre := bounds.get_center().x
+	var front := left%5==1
+	var radius := 0.0
+	var half := 0.0
+	if i in [31,32,33,34]:
+		# Monster already uses the same front tyre on all four hubs.
+		var tyre := meshes[31].get_aabb()
+		radius = -tyre.position.y
+		half = minf(tyre.size.x*.5,radius*.60-absf(tyre.get_center().x))
+	else:
+		for j in range(left,left+2):
+			var tyre := meshes[j].get_aabb()
+			var width := tyre.size.x*.5
+			if front:
+				width = minf(width,-tyre.position.y*.60-absf(tyre.get_center().x))
+			half = maxf(half,width)
+			radius = maxf(radius,-tyre.position.y)
+		if front:
+			# Move an off-centre tread only as far as necessary for full lock.
+			var margin := radius*.60-half
+			centre = clampf(centre,-margin,margin)
+	return AABB(Vector3(centre-half,-radius,-radius),Vector3(half,radius,radius)*2)
 
-# X centre relative to the hub and half of the tread width. Keep each
-# side separate because some of the source meshes differ by one unit.
+# X centre relative to the hub and half of the tread width.
 func tread(i: int) -> Vector2:
 	var bounds := _tyre_bounds(i)
 	return Vector2(bounds.get_center().x,bounds.size.x*0.5)
