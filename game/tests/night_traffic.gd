@@ -54,6 +54,7 @@ func cone_pass() -> void:
 	camera.look_at(at)
 	camera.reset_physics_interpolation()
 	trails.composite.begin(camera)
+	trails.frustum = camera.get_frustum()
 	game.weather.frame = 23
 	trails.batch.clear_surfaces()
 	trails._warning_cones()
@@ -178,6 +179,19 @@ func effects() -> void:
 		gold = gold or sparks[i].w>0
 		blue = blue or sparks[i].w<0
 	check(gold and blue,"Nitro und Wiederbelebung gleichzeitig")
+	# All three light sources are still in range, but behind the camera.
+	var camera := game.camera
+	var saved := camera.transform
+	camera.position = eye+Vector3.UP*41
+	camera.look_at(camera.position+Vector3.UP,Vector3.BACK)
+	game.rear_lights.project(paint,game.level,view,null,trails,0,null,null,camera.get_frustum())
+	for key in ["flash_count","spark_count","rear_count"]:
+		check(paint.get_shader_parameter(key)==0,"Keine abgewandten Lichtquellen "+key)
+	camera.look_at(eye,Vector3.BACK)
+	game.rear_lights.project(paint,game.level,view,null,trails,0,null,null,camera.get_frustum())
+	for key in ["flash_count","spark_count","rear_count"]:
+		check(paint.get_shader_parameter(key)>0,"Licht nach Kameraschwenk "+key)
+	camera.transform = saved
 	trails.advance(trails.SPARK+0.01)
 	lights.project(paint,trails,view,eye)
 	check(paint.get_shader_parameter("spark_count")>0,"Blaue Sterne noch sichtbar")

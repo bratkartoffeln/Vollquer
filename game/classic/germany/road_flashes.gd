@@ -2,8 +2,10 @@ extends MeshInstance3D
 ## Reuse the Canadian warning mask and clock. Batch the work lights
 ## separately from the short, red exposure in this player's viewport.
 const Trails = preload("../../tracks/trails.gd")
+const EffectView = preload("../../tracks/effect_view.gd")
 const Actor = preload("attractions.gd")
 const Traffic = preload("traffic.gd")
+var planes: Array[Plane]
 var motors: Array[Node3D] = []
 var beams := PackedVector3Array()
 var brakes := PackedVector3Array()
@@ -21,6 +23,8 @@ var screen := ColorRect.new()
 # must keep travelling when the torch lifts or the camera changes height.
 const BURST_HZ := 29
 const LIFE := .41
+# At up to 9.3 m/s a spark can enter the view from a hidden torch.
+const BURST_RADIUS := 4.2
 var bursts: Array[Vector4] = []
 var last_tick := -1
 var emitted := 0
@@ -42,7 +46,7 @@ func _welding(camera: Camera3D,view: Transform3D) -> void:
 			continue
 		var origin := torch.get_global_transform_interpolated().origin
 		var p := view*origin
-		if camera.global_position.distance_squared_to(p)>65*65 or camera.is_position_behind(p):
+		if camera.global_position.distance_squared_to(p)>65*65 or not EffectView.sphere(planes,p,BURST_RADIUS):
 			continue
 		if not (emitted & (1<<i)):
 			emitted |= 1<<i
@@ -62,6 +66,8 @@ func _welding(camera: Camera3D,view: Transform3D) -> void:
 			bursts.remove_at(k)
 			continue
 		var origin := view*Vector3(burst.x,burst.y,burst.z)
+		if not EffectView.sphere(planes,origin,BURST_RADIUS):
+			continue
 		var seed := burst.w*2.37+burst.x
 		for j in 14:
 			var angle := seed+j*2.4
@@ -127,6 +133,22 @@ func _star(camera: Camera3D,p: Vector3,size: Vector2,frame: int) -> void:
 		batch.surface_set_uv(Vector2((frame+uv.x)/3.0,uv.y))
 		batch.surface_add_vertex(p+camera.global_basis*Vector3(offset.x,-offset.y,.36))
 
+# Open the batch only once its first billboard can touch the image.
+func _stars(camera: Camera3D,points: PackedVector3Array,width: float,paint: ShaderMaterial) -> bool:
+	if points.is_empty():
+		return false
+	var size := Trails.SpriteBatch.effect_size(camera,width)
+	var radius := size.length()*.5+.36
+	var drawing := false
+	for p in points:
+		if not EffectView.sphere(planes,p,radius):
+			continue
+		if not drawing:
+			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,paint)
+			drawing = true
+		_star(camera,p,size,1)
+	return drawing
+
 func _bulbs(points: PackedVector3Array,pose: Transform3D,bulb: Vector3) -> void:
 	points.append(pose*bulb)
 	points.append(pose*Vector3(-bulb.x,bulb.y,bulb.z))
@@ -162,24 +184,17 @@ func _traffic(camera: Camera3D,view: Transform3D) -> void:
 					indicators.append(pose*bulb)
 				if state & Traffic.RIGHT:
 					indicators.append(pose*Vector3(-bulb.x,bulb.y,bulb.z))
-	if not beams.is_empty():
-		batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,white)
-		var size := Trails.SpriteBatch.effect_size(camera,212)
-		for p in beams:
-			_star(camera,p,size,1)
+	if _stars(camera,beams,212,white):
 		batch.surface_end()
-	if not brakes.is_empty():
-		batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,red)
-		var size := Trails.SpriteBatch.effect_size(camera,95)
-		for p in brakes:
-			_star(camera,p,size,1)
+	if _stars(camera,brakes,95,red):
 		batch.surface_end()
 
 func project(camera: Camera3D,view: Transform3D,tick: int,active: bool) -> void:
 	batch.clear_surfaces()
 	screen.hide()
-	if not active:
+	if not active or not camera:
 		return
+	planes = camera.get_frustum()
 	_welding(camera,view)
 	if actor.enabled:
 		_traffic(camera,view)
@@ -188,21 +203,19 @@ func project(camera: Camera3D,view: Transform3D,tick: int,active: bool) -> void:
 	if left>0 and lens and lens.is_visible_in_tree():
 		var age := Actor.FLASH_TIME-left
 		var point := view*lens.global_position
-		batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,red)
-		_star(camera,point,Trails.SpriteBatch.effect_size(camera,650),1 if left>.045 else 2)
-		batch.surface_end()
+		var size := Trails.SpriteBatch.effect_size(camera,650)
+		if EffectView.sphere(planes,point,size.length()*.5+.36):
+			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,red)
+			_star(camera,point,size,1 if left>.045 else 2)
+			batch.surface_end()
+		# Exposure belongs to the followed driver, even as the lens leaves the frame.
 		screen.color = Color(1,0,0,1.0-smoothstep(.025,.12,age))
 		screen.visible = age<.12
-	var drawing := actor.enabled and not indicators.is_empty()
-	if drawing:
-		batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,amber)
-		var size := Trails.SpriteBatch.effect_size(camera,96)
-		for point in indicators:
-			_star(camera,point,size,1)
+	var drawing := actor.enabled and _stars(camera,indicators,96,amber)
 	if loader_beacon.is_visible_in_tree():
 		var point := view*loader_beacon.get_global_transform_interpolated().origin
 		var pulse := beacon_frame(actor.elapsed)
-		if pulse>=0 and point.distance_squared_to(camera.global_position)<6400 and not camera.is_position_behind(point):
+		if pulse>=0 and point.distance_squared_to(camera.global_position)<6400 and EffectView.sphere(planes,point,6):
 			if not drawing:
 				batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,amber)
 				drawing = true
@@ -213,7 +226,7 @@ func project(camera: Camera3D,view: Transform3D,tick: int,active: bool) -> void:
 			continue
 		var pose := view*markers[i].get_global_transform_interpolated()
 		var p := pose*(Vector3.UP*2.71)
-		if p.distance_squared_to(camera.global_position)>6400 or camera.is_position_behind(p):
+		if p.distance_squared_to(camera.global_position)>6400 or not EffectView.sphere(planes,p,6):
 			continue
 		if not drawing:
 			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,amber)

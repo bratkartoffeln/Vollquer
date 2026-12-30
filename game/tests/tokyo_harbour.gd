@@ -125,6 +125,13 @@ func rival(axis: float, near_ship: bool) -> void:
 		check(other.origin.origin.z> -289 and absf(other.origin.origin.y+14.3)<0.2,"Gegner vor dem Frachter")
 	drive.splashes.sync(null,null,field)
 	check(drive.splashes.active==1,"Gischt des Gegners")
+	var harbour := drive.level.harbour
+	var planes: Array[Plane] = [Plane(Vector3.FORWARD,0)]
+	harbour.ripples(drive.level.paint,drive.splashes,Transform3D.IDENTITY,planes)
+	check(harbour.active==0 and drive.splashes.active==1,"Kein Wellenring hinter der Kamera")
+	planes[0] = Plane(Vector3.BACK,0)
+	harbour.ripples(drive.level.paint,drive.splashes,Transform3D.IDENTITY,planes)
+	check(harbour.active==1,"Wellenring nach Kamerawechsel")
 
 func run() -> void:
 	for eigen in [true,false]:

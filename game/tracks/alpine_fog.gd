@@ -7,6 +7,8 @@ const TILES := {
 	"iceland": [83,96,97,98]
 }
 const Level = preload("level.gd")
+const EffectView = preload("effect_view.gd")
+const BOX := AABB(-Vector3.ONE,Vector3.ONE*2)
 var panels: Array[Transform3D] = []
 
 func bind(level: Level, dark: bool) -> void:
@@ -62,24 +64,30 @@ func bind(level: Level, dark: bool) -> void:
 		paint.set_shader_parameter("alpine_fog",true)
 
 func project(camera: Camera3D, view: Transform3D, clock: float, overview: bool) -> void:
-	visible = not overview
-	if overview:
+	if overview or not camera:
+		hide()
+		reset()
 		return
 	begin(camera)
-	# Move the density field with simulation time. Undo the vertical camera
-	# offset so the texture stays in the mountains when the camera climbs.
-	paint.set_shader_parameter("wind",Vector3(-0.74*clock,-view.origin.y,-0.23*clock))
 	for panel in panels:
 		var at := view*panel.origin
 		var depth := (at-eye).dot(direction)
 		if depth< -30 or eye.distance_squared_to(at)>22500:
 			continue
-		var item := _next_puff()
 		var axes := view.basis*panel.basis
 		axes.y = panel.basis.y
-		item.pose = Transform3D(axes,at)
+		var pose := Transform3D(axes,at)
+		if not EffectView.intersects(frustum,pose*BOX):
+			continue
+		var item := _next_puff()
+		item.pose = pose
 		item.depth = depth
 		item.tint = Color("859fbe") if night else Color("f0f7ff")
 		item.tint.a = 0.21 if course==4 else 0.16
 		entries.append(item)
+	visible = not entries.is_empty()
+	if visible:
+		# Use absolute time after a camera switch and undo the vertical
+		# camera offset so the texture stays in the mountains.
+		paint.set_shader_parameter("wind",Vector3(-0.74*clock,-view.origin.y,-0.23*clock))
 	finish()

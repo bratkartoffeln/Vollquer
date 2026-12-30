@@ -119,6 +119,33 @@ func inspect_island(game: Drive) -> void:
 		check(before[i].distance_to(after[i])>20,"Scheinwerfer folgen dem Bug")
 		var midpoint: Vector3 = (island.pairs[i].get_child(0).global_position+island.pairs[i].get_child(1).global_position)*0.5
 		check(midpoint.distance_to(Vector3(after[i].x,after[i].y,after[i].z))<0.001,"Kegel an den Leuchten")
+	var camera := game.camera
+	var old := camera.global_transform
+	var far_plane := camera.far
+	camera.far = 100
+	var centre := view*island.tower
+	for side: int in [-1,1]:
+		camera.global_transform = Transform3D(Basis(Vector3.RIGHT,-PI*.5),centre+Vector3(side*838,18,0))
+		var planes := camera.get_frustum()
+		island.project(view,0,planes)
+		check(not camera.is_position_in_frustum(centre) and island.shaft_box.visible,
+				"Strahlspitze sichtbar bei verdecktem Leuchtturm")
+		check(not island.lamps[0].visible and paint.get_shader_parameter("craft_count")==0,
+				"Keine fernen Dach- und Hovercraftlichter")
+		island.project(view,2,planes)
+		check(not island.shaft_box.visible and paint.get_shader_parameter("island_axis")==Vector2.ZERO,
+				"Kein Lichtvolumen nach dem Wegdrehen")
+	var bow := island.pairs[0].global_position
+	camera.global_position = bow-island.pairs[0].global_basis.z*17+Vector3.UP*4
+	island.project(view,3,camera.get_frustum())
+	check(not camera.is_position_in_frustum(bow) and island.pairs[0].visible,
+			"Hovercraft-Kegel vor dem Bug bleibt sichtbar")
+	camera.global_position = view*island.pad[0]+Vector3.UP*8
+	island.project(view,0,camera.get_frustum())
+	check(island.lamps[0].visible and paint.get_shader_parameter("pad_lamps")[0].w>.5,
+			"Dachlichter folgen beim Einblenden der aktuellen Blinkphase")
+	camera.global_transform = old
+	camera.far = far_plane
 	island.craft[0].hide()
 	island.project(view,3.0)
 	check(paint.get_shader_parameter("craft_count")==3 and not island.pairs[0].visible,"Verdecktes Hovercraft")
@@ -308,13 +335,27 @@ func inspect(game: Drive, index: int) -> void:
 				p.x = -p.x
 			check(fires.anchors[i+4]==p,"Position der Schale")
 			check(houses.lamps.has(Vector4(p.x,p.y+0.9,p.z,17+i%4)),"Licht an der Schale")
+		var pose := game.camera.transform
+		for i in fires.anchors.size():
+			var at := fires.anchors[i]
+			game.camera.position = at+Vector3(0,9,4)
+			game.camera.look_at(at)
+			fires.project(Transform3D.IDENTITY,2)
+			check(fires.get_child(i).visible and fires.get_child(i).position==at,"Flamme am Standort")
+		game.camera.position = Vector3(0,100,30)
+		game.camera.look_at(Vector3(0,130,31))
+		fires.project(Transform3D.IDENTITY,3)
+		for fire in fires.get_children():
+			check(not fire.visible,"Feuer außerhalb des Bildes")
+		check(is_equal_approx(fires.flame.get_shader_parameter("clock"),2),"Keine Shader-Updates für unsichtbare Feuer")
+		game.camera.position = fires.anchors[0]+Vector3(0,9,4)
+		game.camera.look_at(fires.anchors[0])
 		var powers := []
 		for t in [0.0,0.33]:
 			game.level.clock = t
 			lights.project(game.level,Transform3D.IDENTITY,PackedVector4Array(),PackedVector4Array(),PackedVector4Array())
 			check(is_equal_approx(fires.flame.get_shader_parameter("clock"),t),"Flammen folgen der Spielzeit")
-			for i in fires.anchors.size():
-				check(fires.get_child(i).position==fires.anchors[i],"Flamme am Standort")
+			check(fires.get_child(0).visible,"Feuer beim Kameraschwenk wieder sichtbar")
 			var mouths: PackedVector4Array = game.level.paint.get_shader_parameter("rock_mouths")
 			check(mouths.size()==2 and (mouths[0].x>0)==game.level.reflected,"Beide Felsausgänge gespiegelt")
 			var power: Vector4 = game.level.paint.get_shader_parameter("campfire_power")
@@ -324,6 +365,7 @@ func inspect(game: Drive, index: int) -> void:
 				check(houses.lamps.has(Vector4(p.x,p.y+0.38,p.z,lights.CAMPFIRE+i)),"Licht am Glutbett")
 				check(power[i]>0.6 and power[i]<1.2,"Begrenztes Glimmen")
 		check(powers[0]!=powers[1],"Glut folgt der Spielzeit")
+		game.camera.transform = pose
 	else:
 		check(lights.campfires.is_empty(),"Lagerfeuer nur in Brasilien")
 	if index==2:

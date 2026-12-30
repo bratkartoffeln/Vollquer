@@ -4,6 +4,7 @@ extends "volume_smoke.gd"
 ## actors, timed ride and original dust emitters continue to run as before.
 const Moving = preload("moving.gd")
 const Level = preload("level.gd")
+const EffectView = preload("effect_view.gd")
 const CROSSING := Vector3(0,0,205)
 const SNOW_TAG := Vector2(3,1)
 const ICE := Color("c3d7ed")
@@ -170,7 +171,7 @@ func _billow(at: Vector3, radius: float, lift: float, depth: float, light: float
 	cloud.pose.basis.y *= lift
 
 func project(camera: Camera3D, view: Transform3D, motion: float, overview: bool, dust: bool) -> void:
-	if overview or camera.position.distance_squared_to(view*(CROSSING+Vector3.DOWN*26))>155*155:
+	if overview or not camera or camera.global_position.distance_squared_to(view*(CROSSING+Vector3.DOWN*26))>155*155:
 		snow.visible_instance_count = 0
 		reset()
 		return
@@ -199,8 +200,11 @@ func project(camera: Camera3D, view: Transform3D, motion: float, overview: bool,
 		# Most of the front is airborne powder. Small, denser rolls are
 		# only visible through the gaps at its foot.
 		var roll := radius*(0.29+0.07*sin(i*2.6))
-		snow.set_instance_transform(count,Transform3D(axes.scaled_local(Vector3.ONE*roll*8),p))
-		count += 1
+		# Only the pivot is elevated by the terrain shader. The widest
+		# clump axis including noise is 1.13 * 1.105 times its radius.
+		if EffectView.sphere(frustum,view*p,roll*1.25):
+			snow.set_instance_transform(count,Transform3D(axes.scaled_local(Vector3.ONE*roll*8),p))
+			count += 1
 		var center := view*(p-downhill*0.55)
 		var strength := reveal*(1.0-sink)
 		var roll_up := 0.5+0.5*sin(angle)
@@ -226,9 +230,10 @@ func project(camera: Camera3D, view: Transform3D, motion: float, overview: bool,
 			var lag := (0.85-1.7*u)*radius
 			var bit := p+downhill*lag+across*side
 			bit.y = _floor_y(s+lag,t+side)-0.25-buried+0.5*GRAVITY*THROW*THROW*u*(1.0-u)
-			var size := (0.31+0.085*sin(i*7.0+j))*8.0
-			snow.set_instance_transform(count,Transform3D(axes.scaled_local(Vector3.ONE*size),bit))
-			count += 1
+			var size := 0.31+0.085*sin(i*7.0+j)
+			if EffectView.sphere(frustum,view*bit,size*1.25):
+				snow.set_instance_transform(count,Transform3D(axes.scaled_local(Vector3.ONE*size*8),bit))
+				count += 1
 		# A second billow breaks upward at the wall and lingers after
 		# the solid front disappears. Never feed this back into gameplay.
 		if s>runout and i%2==0:

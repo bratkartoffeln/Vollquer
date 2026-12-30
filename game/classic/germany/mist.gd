@@ -3,11 +3,11 @@ extends MeshInstance3D
 ## positions and particle seeds. Motion is evaluated from the race clock.
 const Palette = preload("spray.gd")
 const MistShader = preload("mist.gdshader")
+const EffectView = preload("../../tracks/effect_view.gd")
 const QUAD := [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]
 @export_storage var water := false
 var material: ShaderMaterial
 var previous := -1
-var prime := false
 
 func build(booth: Node3D,wash: bool) -> void:
 	name = "Mist"
@@ -43,44 +43,27 @@ func build(booth: Node3D,wash: bool) -> void:
 	booth.add_child(self)
 
 func _ready() -> void:
-	# Level.prepare assigns the terrain override to every geometry node.
-	# Install the translucent override afterwards, local to this viewport.
-	material = ShaderMaterial.new()
-	material.shader = MistShader
-	material.set_shader_parameter("water",water)
-	material_override = material
-	process_priority = 12
-	advance(0.0)
-	# Both booths share one program. Submit just the wash on the first
-	# draw so OpenGL links it with the grid instead of during the race.
-	if water and DisplayServer.get_name()!="headless":
-		prime = true
-		var margin := extra_cull_margin
-		extra_cull_margin = 3000
-		await RenderingServer.frame_post_draw
-		extra_cull_margin = margin
-		prime = false
+	hide()
 
-func advance(clock: float) -> void:
-	if not material:
+# Only the camera requests a draw. Reconstruct the current spray directly
+# from the actor clock, even after a cut to another car or a LAN seek.
+func project(camera: Camera3D, view: Transform3D, clock: float, night: bool) -> void:
+	if not camera or camera.global_position.distance_squared_to(view*global_position)>160*160 \
+			or not EffectView.sees(camera,((view*global_transform)*custom_aabb).grow(1.0)):
+		hide()
 		return
+	if not material:
+		# Level.prepare starts every geometry node with the terrain material.
+		# Each viewport gets its own translucent material on first sight.
+		material = ShaderMaterial.new()
+		material.shader = MistShader
+		material.set_shader_parameter("water",water)
+		material_override = material
+	material.set_shader_parameter("elevation",Vector2(view.basis.y.y,view.origin.y))
+	material.set_shader_parameter("night",night)
 	material.set_shader_parameter("clock",clock)
 	var index := Palette.index_at(clock)
 	if not water and index!=previous:
 		previous = index
 		material.set_shader_parameter("pigment",Palette.COLOURS[index])
-
-func _process(_delta: float) -> void:
-	if not owner or not owner.paint:
-		return
-	var camera := get_viewport().get_camera_3d()
-	var active := camera and camera.global_position.distance_squared_to(global_position)<160*160
-	visible = active and not owner.paint.get_shader_parameter("overview")
-	if prime and not visible:
-		visible = true
-		# Clip the spray above the camera even in an overview.
-		material.set_shader_parameter("elevation",Vector2(1,100000))
-		return
-	if visible:
-		material.set_shader_parameter("elevation",owner.paint.get_shader_parameter("elevation"))
-		material.set_shader_parameter("night",owner.paint.get_shader_parameter("night"))
+	show()

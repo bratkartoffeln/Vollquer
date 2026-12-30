@@ -78,7 +78,7 @@ func scenery(game: Calendar) -> void:
 	for item in game.avalanche.tracks:
 		check(not item.get_child(0).visible,"Alte Lawinenform ausgeblendet")
 	var camera := game.camera
-	camera.position = level.route[131]+Vector3(0,27,6)
+	camera.position = level.route[131]+Vector3(0,65,6)
 	camera.look_at(level.route[131])
 	game.avalanche.project(camera,Transform3D.IDENTITY,60*STEP,false,true)
 	var dense := false
@@ -87,6 +87,11 @@ func scenery(game: Calendar) -> void:
 			dense = true
 	check(game.avalanche.snow.visible_instance_count==57 and dense,
 			"Lawinenfront mit losen Brocken und Pulverschnee")
+	camera.look_at(camera.position+Vector3(0,65,6))
+	game.avalanche.project(camera,Transform3D.IDENTITY,60*STEP,false,true)
+	check(game.avalanche.snow.visible_instance_count==0 and game.avalanche.entries.is_empty(),
+			"Keine Brocken oder Schneewolken hinter der Kamera")
+	camera.look_at(level.route[131])
 	game.avalanche.project(camera,Transform3D.IDENTITY,155*STEP,false,true)
 	check(game.avalanche.snow.visible_instance_count==0,"Im Auslauf verschwunden")
 	var town := level.get_node("Terrain/AlpineTown")

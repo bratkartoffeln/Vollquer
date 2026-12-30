@@ -1,5 +1,6 @@
 extends Node3D
 const Level = preload("level.gd")
+const EffectView = preload("effect_view.gd")
 const TownWindows = preload("town_windows.gd")
 const IslandLights = preload("island_lights.gd")
 var island: IslandLights
@@ -31,6 +32,7 @@ var mines := PackedVector3Array()
 var halos: Array[MeshInstance3D] = []
 var meshes := {}
 var used := 0
+var frustum: Array[Plane]
 
 func setup(level: Level, index: int, gold_lift: GoldLift) -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -161,6 +163,8 @@ func _harbour_lights(mirror: bool) -> void:
 			houses.radial(at,PORT if side==0 else STARBOARD)
 
 func _glow(point: Vector3, colour: Vector3, diameter: float) -> void:
+	if not frustum.is_empty() and not EffectView.sphere(frustum,point,diameter*.5+.14):
+		return
 	var key := Vector4(colour.x,colour.y,colour.z,diameter)
 	if not meshes.has(key):
 		var quad := QuadMesh.new()
@@ -185,9 +189,10 @@ func _glow(point: Vector3, colour: Vector3, diameter: float) -> void:
 	used += 1
 
 func project(level: Level, view: Transform3D, fronts: PackedVector4Array,
-		lamps: PackedVector4Array, axes: PackedVector4Array) -> void:
+		lamps: PackedVector4Array, axes: PackedVector4Array, planes: Array[Plane] = []) -> void:
+	frustum = planes
 	if island:
-		island.project(view,level.clock)
+		island.project(view,level.clock,planes)
 	if fires:
 		fires.project(view,level.clock)
 		used = 0
@@ -196,6 +201,8 @@ func project(level: Level, view: Transform3D, fronts: PackedVector4Array,
 			var p := view*mouths[i]
 			var angle := (0.31 if i==0 else -0.21)*(-1.0 if level.reflected else 1.0)
 			sources.append(Vector4(p.x,p.y,p.z,angle))
+			if not planes.is_empty() and not EffectView.sphere(planes,p,14):
+				continue
 			var inside := p-Vector3(sin(angle),0,cos(angle))*3.0
 			var across := Vector3(cos(angle),0,-sin(angle))
 			for j in range(-2,3):
@@ -209,10 +216,11 @@ func project(level: Level, view: Transform3D, fronts: PackedVector4Array,
 			var t := level.clock+2.37*i
 			power[i] = 0.88+0.12*sin(3.1*t)+0.07*sin(8.7*t)+0.035*sin(17.3*t)
 		level.paint.set_shader_parameter("campfire_power",power)
+		for i in range(used,halos.size()):
+			halos[i].hide()
 	if lava:
 		used = 0
-		for i in harbour.size():
-			harbour[i].position = view*lanterns[i]
+		IslandLights.project_street(harbour,lanterns,view,planes)
 		for i in navigation.size():
 			_glow(view*navigation[i],RED if i%2==0 else GREEN,2.7)
 		var flash := fposmod(level.clock,1.5)<0.42
@@ -255,9 +263,11 @@ func project(level: Level, view: Transform3D, fronts: PackedVector4Array,
 		var rear := pose*(Vector3(1.5975,-0.54,-14.355) if second else Vector3(-1.08,-0.73,9.675))
 		var back := (rear-front).slide(Vector3.UP).normalized()
 		var side := Vector3(back.z,0,-back.x)
-		fronts.append(Vector4(front.x,front.y,front.z,0.78))
-		lamps.append(Vector4(rear.x,rear.y,rear.z,0.84))
-		axes.append(Vector4(back.x,back.z,1,0))
+		# The entire 19 m cone may enter the frame ahead of the lorry.
+		if planes.is_empty() or EffectView.sphere(planes,front-back*9.5,16) or EffectView.sphere(planes,rear,5):
+			fronts.append(Vector4(front.x,front.y,front.z,0.78))
+			lamps.append(Vector4(rear.x,rear.y,rear.z,0.84))
+			axes.append(Vector4(back.x,back.z,1,0))
 		for signum in [-1,1]:
 			var edge := side*float(signum)
 			_glow(front-back*0.1+edge*0.78,Vector3(1,0.92,0.72),1.65)
@@ -266,10 +276,13 @@ func project(level: Level, view: Transform3D, fronts: PackedVector4Array,
 			_glow(tail+Vector3.UP*2.85,Vector3(1,0.02,0.01),0.72)
 			for t in [0.23,0.59,0.97]:
 				var at := front.lerp(rear,t)+edge*1.14+Vector3.UP*0.38
+				if not planes.is_empty() and not EffectView.sphere(planes,at,3.5):
+					continue
 				_glow(at,Vector3(1,0.46,0.02),0.85)
 				markers.append(Vector4(at.x,at.y,at.z,0.45))
 	level.paint.set_shader_parameter("warning_count",markers.size())
-	markers.resize(12)
-	level.paint.set_shader_parameter("warnings",markers)
+	if not markers.is_empty():
+		markers.resize(12)
+		level.paint.set_shader_parameter("warnings",markers)
 	for i in range(used,halos.size()):
 		halos[i].hide()

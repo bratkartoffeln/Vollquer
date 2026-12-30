@@ -252,12 +252,16 @@ func _loader(root_node: Node3D) -> void:
 
 func _welding(line: Node3D) -> void:
 	_place(5736,0,0)
+	var camera := drive.level.get_viewport().get_camera_3d()
+	var old := camera.global_transform
+	camera.global_transform = Transform3D(Basis(Vector3.RIGHT,-PI*.5),drive.car.position+Vector3.UP*45)
 	var active := 0
+	var turned := false
 	for tick in 180:
 		actor.move(tick/30.0,1.0/30)
 		actor.reset_physics_interpolation()
 		var lamps := drive.german_lights
-		lamps.project(drive.level.paint,Transform3D.IDENTITY,drive.car.position,
+		lamps.project(drive.level.paint,Transform3D.IDENTITY,camera.global_position,
 				PackedVector4Array(),PackedVector4Array(),PackedVector4Array())
 		var count := 0
 		for i in 6:
@@ -278,6 +282,25 @@ func _welding(line: Node3D) -> void:
 					break
 			check(touching,"Schweißfunken nur am Karosseriedach")
 		check(drive.level.paint.get_shader_parameter("weld_count")==count,"Licht nur an aktiven Brennern")
+		if count and not turned:
+			turned = true
+			# The normal headless setup skips the sprite batch.
+			var flashes := Drive.RoadFlashes.new()
+			drive.level.add_child(flashes)
+			flashes.setup(actor,drive.trails.cone_map)
+			flashes.project(camera,Transform3D.IDENTITY,tick,true)
+			check(flashes.batch.get_surface_count()>0,"Sichtbare Schweißfunken")
+			camera.rotate_x(PI)
+			lamps.project(drive.level.paint,Transform3D.IDENTITY,camera.global_position,
+					PackedVector4Array(),PackedVector4Array(),PackedVector4Array())
+			flashes.project(camera,Transform3D.IDENTITY,tick,true)
+			check(drive.level.paint.get_shader_parameter("weld_count")==0 and flashes.batch.get_surface_count()==0,
+					"Keine Schweißlichter oder fliegenden Funken hinter der Kamera")
+			camera.rotate_x(-PI)
+			flashes.project(camera,Transform3D.IDENTITY,tick,true)
+			check(flashes.batch.get_surface_count()>0,"Funken beim Zurückschwenken wieder sichtbar")
+			flashes.free()
+	camera.global_transform = old
 	check(active==63,"Alle sechs Schweißroboter arbeiten")
 
 func _lights() -> void:
@@ -296,15 +319,26 @@ func _lights() -> void:
 			if absf(local.z-.26)<.05 and absf(absf(local.x)-7.54)<.06:
 				sides |= 1 if local.x<0 else 2
 		check(sides==3,"Lichtpunkte auf beiden Ampeln bei %d"%d)
+	var camera := drive.level.get_viewport().get_camera_3d()
+	var old := camera.global_transform
 	for time in [4.8,5.1]:
 		_place(2270,0,time)
+		camera.global_transform = Transform3D(Basis(Vector3.RIGHT,-PI*.5),drive.car.position+Vector3.UP*45)
 		var fronts := PackedVector4Array()
 		var rear := PackedVector4Array()
 		var axes := PackedVector4Array()
-		lamps.project(drive.level.paint,Transform3D.IDENTITY,drive.car.position,fronts,rear,axes)
+		lamps.project(drive.level.paint,Transform3D.IDENTITY,camera.global_position,fronts,rear,axes)
 		check(fronts.size()==1 and rear.size()==1 and axes.size()==1,"Scheinwerfer und Rücklicht am Traktor")
 		check(drive.level.paint.get_shader_parameter("warning_count")== (5 if time==4.8 else 2),
 				"Zwei Rücklichter am Fass und drei synchronisierte Blinker")
+		camera.rotate_x(PI)
+		fronts.clear()
+		rear.clear()
+		axes.clear()
+		lamps.project(drive.level.paint,Transform3D.IDENTITY,camera.global_position,fronts,rear,axes)
+		check(fronts.is_empty() and drive.level.paint.get_shader_parameter("warning_count")==0,
+				"Kein projiziertes Traktorlicht hinter der Kamera")
+	camera.global_transform = old
 
 func _farm_circuit(root_node: Node3D) -> void:
 	const Route = preload("../classic/germany/farm_drive.gd")

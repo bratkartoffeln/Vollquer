@@ -1,6 +1,8 @@
 extends MeshInstance3D
 ## Bounded world-space effects, independent of engine sounds and HUD visibility.
 const Volume = preload("volume_smoke.gd")
+const EffectView = preload("effect_view.gd")
+var frustum: Array[Plane] = []
 var volume: Volume
 const HoverWake = preload("hover_wake.gd")
 var wake: HoverWake
@@ -448,8 +450,7 @@ func track(id: int, p: Vector3, side: Vector3) -> void:
 			mark.b = last[id]+edges[id]
 			mark.c = p+side
 			mark.d = p-side
-			if volume:
-				mark.radius = maxf(mark.a.distance_to(mark.b),maxf(mark.a.distance_to(mark.c),mark.a.distance_to(mark.d)))
+			mark.radius = maxf(mark.a.distance_to(mark.b),maxf(mark.a.distance_to(mark.c),mark.a.distance_to(mark.d)))
 			mark.time = now
 			marks.append(mark)
 			if marks.size()>LIMIT:
@@ -600,7 +601,7 @@ func rival(id: int, node: Node3D, tick: int, velocity: Vector3,
 		last.erase(key)
 
 func _process(_dt: float) -> void:
-	if DisplayServer.get_name()=="headless":
+	if DisplayServer.get_name()=="headless" or not EffectView.active(get_viewport()):
 		return
 	var camera := get_viewport().get_camera_3d()
 	if not camera:
@@ -608,6 +609,9 @@ func _process(_dt: float) -> void:
 	batch.clear_surfaces()
 	if volume:
 		gather_volumes(camera)
+		frustum = volume.frustum
+	else:
+		frustum = camera.get_frustum()
 	if wake:
 		wake.spray(batch,rubber,camera,terrain)
 	if composite:
@@ -637,7 +641,7 @@ func _draw_player(source, camera: Camera3D) -> void:
 	_draw_trails(source.marks,source.stars,source.now,camera)
 	_draw_spray(source.spray,source.now,camera)
 	if source.debris and show_smoke:
-		source.debris.draw(batch,rubber,terrain,camera,source.now)
+		source.debris.draw(batch,rubber,terrain,camera,source.now,frustum)
 	_draw_bursts(source.explosions,camera)
 	if not composite:
 		if volume:
@@ -665,6 +669,8 @@ func _draw_player(source, camera: Camera3D) -> void:
 			composite.effect(terrain*star.point(age),star.width(age),tile,true)
 
 func _warning_cones() -> void:
+	if cones.is_empty():
+		return
 	var camera := composite.camera
 	var drawing := false
 	var size := SpriteBatch.effect_size(camera,400)
@@ -677,7 +683,8 @@ func _warning_cones() -> void:
 		if not cone_glow:
 			composite.effect(point,400,SpriteBatch.WARNING+frame,true)
 			continue
-		if point.distance_squared_to(camera.global_position)>6400 or camera.is_position_behind(point):
+		if point.distance_squared_to(camera.global_position)>6400 \
+				or not EffectView.sphere(frustum,point,size.length()*.5+.27):
 			continue
 		if not drawing:
 			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,cone_glow)
@@ -743,7 +750,7 @@ func _draw_bursts(pool: Explosion, camera: Camera3D) -> void:
 			continue
 		var age := pool.clock-piece.born
 		var point := terrain*piece.point(age)
-		if point.distance_squared_to(camera.position)>6400:
+		if point.distance_squared_to(camera.position)>6400 or not EffectView.sphere(frustum,point,.6):
 			continue
 		if not drawing:
 			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,rubber)
@@ -770,6 +777,9 @@ func _draw_bursts(pool: Explosion, camera: Camera3D) -> void:
 			var point := terrain*puff.point(age)
 			if point.distance_squared_to(camera.position)>6400:
 				continue
+			var size := SpriteBatch.effect_size(camera,puff.width+puff.growth*age)
+			if not EffectView.sphere(frustum,point,size.length()*.5):
+				continue
 			if not drawing:
 				var material: Material = dark if smoke else fire
 				if flashes:
@@ -788,7 +798,6 @@ func _draw_bursts(pool: Explosion, camera: Camera3D) -> void:
 					corner.y += 256
 			elif not smoke:
 				corner += Vector2(768,256 if puff.kind==Explosion.EMBER else 0)
-			var size := SpriteBatch.effect_size(camera,puff.width+puff.growth*age)
 			_sprite(camera,puff.point(age),corner+Vector2(0.5,0.5),63,size,atlas)
 		if drawing:
 			batch.surface_end()
@@ -801,14 +810,17 @@ func _draw_clouds(items: Array[Cloud], time: float, camera: Camera3D) -> void:
 	for cloud in items:
 		var age := (time-cloud.time)*36
 		var point := cloud.point(age)
-		if (terrain*point).distance_squared_to(camera.position)>6400:
+		var centre := terrain*point
+		if centre.distance_squared_to(camera.position)>6400:
+			continue
+		var size := SpriteBatch.effect_size(camera,cloud.width+age*cloud.growth)
+		if not EffectView.sphere(frustum,centre,size.length()*.5):
 			continue
 		if not drawing:
 			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,material)
 			drawing = true
 		var tile := cloud.base+((int(age)*cloud.rate)>>10)
 		var origin := Vector2(tile%4,tile>>2)*64+Vector2(0.5,512.5)
-		var size := SpriteBatch.effect_size(camera,cloud.width+age*cloud.growth)
 		batch.surface_set_color(Color(1,1,1,1-smoothstep(0.55,1,age/cloud.life)))
 		_sprite(camera,point,origin,63,size,MASK_SIZE)
 	if drawing:
@@ -819,7 +831,7 @@ func _draw_soot(smoke: Array[Star], time: float, camera: Camera3D) -> void:
 	for puff in smoke:
 		var age := time-puff.time
 		var point := terrain*(puff.at+puff.drift*age)
-		if point.distance_squared_to(camera.position)>6400:
+		if point.distance_squared_to(camera.position)>6400 or not EffectView.sphere(frustum,point,3.6):
 			continue
 		if not drawing:
 			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,dark)
@@ -849,7 +861,8 @@ func _draw_spray(drops: Array[Drop], time: float, camera: Camera3D) -> void:
 	for drop in drops:
 		var age := (time-drop.time)*36
 		var point := terrain*drop.point(age)
-		if point.distance_squared_to(camera.position)>6400 or point.y<(terrain*drop.at).y:
+		if point.distance_squared_to(camera.position)>6400 or point.y<(terrain*drop.at).y \
+				or not EffectView.sphere(frustum,point,.12):
 			continue
 		if not drawing:
 			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,rubber)
@@ -870,7 +883,7 @@ func _draw_trails(lines: Array[Mark], sparks: Array[Star], time: float, camera: 
 		if m.a.distance_squared_to(eye)>10000:
 			continue
 		var a := terrain*m.a
-		if volume and m.outside(a,terrain.basis.y.y,volume.frustum):
+		if m.outside(a,terrain.basis.y.y,frustum):
 			continue
 		if not drawing:
 			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,rubber)
@@ -893,7 +906,11 @@ func _draw_trails(lines: Array[Mark], sparks: Array[Star], time: float, camera: 
 		if star.expired(age):
 			continue
 		var p := star.point(age)
-		if p.distance_squared_to(camera.position)>6400:
+		var centre := terrain*p
+		if centre.distance_squared_to(camera.position)>6400:
+			continue
+		var size := SpriteBatch.effect_size(camera,star.width(age)) if spark_shader else Vector2.ONE*1.14
+		if not EffectView.sphere(frustum,centre,size.length()*.5):
 			continue
 		if not drawing:
 			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,spark_shader if spark_shader else gold)
@@ -902,14 +919,13 @@ func _draw_trails(lines: Array[Mark], sparks: Array[Star], time: float, camera: 
 			# The EXE entries at 0x4983c0 and 0x4983d0 point to two
 			# different 33x33 masks, each with a transparent index zero.
 			var xy := Vector2(33,84) if star.recovery else Vector2(0,148)
-			var size := SpriteBatch.effect_size(camera,star.width(age))
 			_sprite(camera,p,xy+Vector2(0.5,0.5),32,size,Vector2(256,256))
 			continue
 		var life := RECOVERY_LIFE if star.recovery else SPARK
 		var frame := clampi(int(age/life*5),0,4)
 		var origin := Vector2(544+33*frame,360 if star.recovery else 320)
 		batch.surface_set_color(Color(1,1,1,1-smoothstep(0.28,life,age)))
-		_sprite(camera,p,origin,33,Vector2.ONE*1.14)
+		_sprite(camera,p,origin,33,size)
 	if drawing:
 		batch.surface_end()
 
@@ -928,7 +944,10 @@ func _draw_mist(camera: Camera3D) -> void:
 			continue
 		var point := puff.point()
 		var at := terrain*point
-		if at.distance_squared_to(camera.position)>6400 or camera.is_position_behind(at):
+		if at.distance_squared_to(camera.position)>6400:
+			continue
+		var size := SpriteBatch.effect_size(camera,puff.map_width())
+		if not EffectView.sphere(frustum,at,size.length()*.5):
 			continue
 		if not drawing:
 			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,smoke_shader)
@@ -936,7 +955,7 @@ func _draw_mist(camera: Camera3D) -> void:
 			drawing = true
 		var tile := puff.tile()
 		var corner := Vector2(tile%4*64,puff.page+(tile>>2)*64)+Vector2(0.5,0.5)
-		_sprite(camera,point,corner,63,SpriteBatch.effect_size(camera,puff.map_width()),MASK_SIZE)
+		_sprite(camera,point,corner,63,size,MASK_SIZE)
 	if drawing:
 		batch.surface_end()
 
@@ -946,6 +965,10 @@ func _eruptions(camera: Camera3D) -> void:
 		var age := plume.draw_age(weather.frame)
 		if age<0 or not plume.vent.visible or plume.origin.distance_squared_to(camera.position)>6400:
 			continue
+		var point := plume.point(age)
+		var size := SpriteBatch.effect_size(camera,plume.map_width(age))
+		if not EffectView.sphere(frustum,terrain*point,size.length()*.5):
+			continue
 		if not drawing:
 			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,smoke_shader if smoke_shader else gold)
 			drawing = true
@@ -953,7 +976,7 @@ func _eruptions(camera: Camera3D) -> void:
 		batch.surface_set_color(Color.WHITE)
 		var corner := Vector2(tile%4*64,(tile>>2)*64+(640 if smoke_shader else 384))
 		var atlas := MASK_SIZE if smoke_shader else Vector2(1024,512)
-		_sprite(camera,plume.point(age),corner,64,SpriteBatch.effect_size(camera,plume.map_width(age)),atlas)
+		_sprite(camera,point,corner,64,size,atlas)
 	if drawing:
 		batch.surface_end()
 

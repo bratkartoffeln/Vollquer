@@ -86,6 +86,14 @@ func inspect(lights: Drive.AustriaLights, mirror: bool) -> void:
 	var after: PackedVector4Array = lights.paint.get_shader_parameter("cabins")
 	for i in lights.cabins.size():
 		check(before[i].distance_to(after[i])>1 and after[i].w==1,"Mitfahrende Lichtquelle")
+	var planes: Array[Plane] = [Plane(Vector3.UP,-1000)]
+	lights.project(view,false,planes)
+	var off: PackedVector4Array = lights.paint.get_shader_parameter("cabins")
+	check(off[0].w==0 and off[1].w==0 and not lights.get_child(0).visible,"Lichter außerhalb des Sichtfelds")
+	planes[0] = Plane(Vector3.UP,after[0].y-10)
+	lights.project(view,false,planes)
+	var edge: PackedVector4Array = lights.paint.get_shader_parameter("cabins")
+	check(edge[0].w==1,"Licht einer Gondel über dem Bildrand")
 	lights.project(view,true)
 	check(not lights.visible,"Übersicht ohne Lichtkränze")
 

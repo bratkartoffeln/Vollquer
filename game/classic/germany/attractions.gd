@@ -17,6 +17,7 @@ const SURFACES := {Course.MATERIALS.damp_deck:9,Course.MATERIALS.slurry:11,
 const Workshop = preload("workshop.gd")
 const Y := Workshop.Model.Y
 const Paint = preload("spray.gd")
+const Mist = preload("mist.gd")
 const Sound = preload("whistle.gd")
 const KIND := 400
 const CHANNELS := 55 # LAN timestamps, one per loose prop or startled cow
@@ -149,6 +150,7 @@ var count := 0
 var cooldown := {}
 var reaction := Reaction.new()
 var washing: Site
+var booths: Array[Mist] = []
 var convoy := Convoy.new()
 var drivers := PackedVector3Array()
 var spans := PackedVector3Array()
@@ -200,11 +202,14 @@ func setup_model() -> void:
 	reaction.clear()
 	sites.clear()
 	welders.clear()
+	booths.clear()
 	nearby.clear()
 	var channels := 0
 	for rig: Node3D in root.get_children():
 		var site := Site.new(rig,channels)
 		sites.append(site)
+		if rig.name in [&"Paint",&"Wash"]:
+			booths.append(rig.get_node("Mist"))
 		if site.obstacle==27:
 			for i in 6:
 				welders.append(rig.get_node("Arm%d/Elbow/Sparks"%i))
@@ -276,6 +281,10 @@ func prepare_view(drive) -> void:
 # the next animation frame. Ignore any traffic boxes from the old frame.
 func traffic_active() -> bool:
 	return enabled and not guest and weather and weather.enabled and not weather.replicated
+
+func project_spray(camera: Camera3D, view: Transform3D, night: bool) -> void:
+	for booth in booths:
+		booth.project(camera,view,elapsed,night)
 
 func move(time: float, _dt: float, _contact_time := NAN) -> void:
 	if time<elapsed:
@@ -480,10 +489,6 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 		&"Wash",&"CowBrushes":
 			for side: int in [-1,1]:
 				rig.get_node("Brush%d"%side).rotation.y = side*time*8.1
-			if rig.name==&"Wash":
-				rig.get_node("Mist").advance(time)
-		&"Paint":
-			rig.get_node("Mist").advance(time)
 		&"Inspection":
 			for i in Workshop.SIGNS.size():
 				rig.get_node("Message%d"%i).visible = i==floori(time/site.period)%Workshop.SIGNS.size()

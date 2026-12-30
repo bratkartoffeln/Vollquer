@@ -5,6 +5,7 @@ const Level = preload("level.gd")
 const Flight = preload("flight.gd")
 const CanadaLights = preload("canada_lights.gd")
 const Trails = preload("trails.gd")
+const EffectView = preload("effect_view.gd")
 ## Lens centres and half sizes in shell space, measured at
 ## 80 pixels per Godot unit. The last two values centre the pair and
 ## exclude the front and sides of the car from the projection.
@@ -194,11 +195,24 @@ func _shafts(pair: Node3D) -> void:
 	volume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pair.add_child(volume)
 
+# Bound the whole light, including the 19 m cone and its scattering in
+# fog. The rear, reverse and beacon glows reach up to 5.5 m past a car.
+func _reaches(planes: Array[Plane], pose: Transform3D, slopes: bool) -> bool:
+	if not night:
+		return EffectView.sphere(planes,pose.origin,10)
+	var tip := pose.origin-pose.basis.z.normalized()*22
+	# Be conservative before querying the deck on the Canadian hills.
+	var reach := 22.0 if slopes else 16.0
+	for plane in planes:
+		if plane.distance_to(pose.origin)>10 and plane.distance_to(tip)>reach:
+			return false
+	return true
+
 # The road is unshaded. Supply each viewport with its own visible
 # light sources in the same height space as the rendered scenery.
 func project(paint: ShaderMaterial, level: Level = null, view := Transform3D.IDENTITY,
 		canada: CanadaLights = null, trails: Trails = null, tick := 0, town: TownLights = null,
-		german: GermanLights = null) -> void:
+		german: GermanLights = null, planes: Array[Plane] = []) -> void:
 	var fronts := PackedVector4Array()
 	var backs := PackedVector4Array()
 	var rights := PackedVector4Array()
@@ -219,6 +233,10 @@ func project(paint: ShaderMaterial, level: Level = null, view := Transform3D.IDE
 			continue
 		var shell := pair.get_parent_node_3d()
 		var pose := shell.get_global_transform_interpolated()
+		if not planes.is_empty() and not _reaches(planes,pose,canada!=null):
+			if pair.get_child_count()>6:
+				pair.get_child(6).hide()
+			continue
 		# The original roof sprite already supplies the side and blink
 		# phase. Use its mount even when drawn by the indexed compositor.
 		var beacon := shell.get_node_or_null("Beacons") as MeshInstance3D
@@ -269,12 +287,12 @@ func project(paint: ShaderMaterial, level: Level = null, view := Transform3D.IDE
 	paint.set_shader_parameter("reverse_lamps",reverse)
 	if night and trails and level:
 		var camera := level.get_viewport().get_camera_3d()
-		effects.project(paint,trails,view,camera.global_position if camera else Vector3.ZERO)
+		effects.project(paint,trails,view,camera.global_position if camera else Vector3.ZERO,planes)
 	else:
 		paint.set_shader_parameter("flash_count",0)
 		paint.set_shader_parameter("spark_count",0)
 	if canada and night:
-		canada.project(level,view,trails,tick,fronts,lamps,axes)
+		canada.project(level,view,trails,tick,fronts,lamps,axes,planes)
 		var profiles := PackedVector4Array()
 		for i in fronts.size():
 			if backs[i].w>0:
@@ -290,7 +308,7 @@ func project(paint: ShaderMaterial, level: Level = null, view := Transform3D.IDE
 		if camera:
 			german.project(paint,view,camera.global_position,fronts,lamps,axes)
 	if town and night:
-		town.project(level,view,fronts,lamps,axes)
+		town.project(level,view,fronts,lamps,axes,planes)
 	paint.set_shader_parameter("night",night)
 	if not fronts.is_empty():
 		fronts.resize(8)

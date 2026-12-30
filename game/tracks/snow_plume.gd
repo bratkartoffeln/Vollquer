@@ -2,6 +2,7 @@ extends Node3D
 ## Loose roof snow lifted by the initial rush of air when nitro fires.
 ## One volume pass and one flake batch serve all drivers in this view.
 const Volume = preload("volume_smoke.gd")
+const EffectView = preload("effect_view.gd")
 const LIFE := 0.72
 const LIMIT := 8
 const FLAKES := 40
@@ -85,7 +86,7 @@ func _enqueue(cloud: Burst) -> void:
 func advance(dt: float) -> void:
 	if active.is_empty() or dt<=0:
 		return
-	var camera := get_viewport().get_camera_3d()
+	var camera := get_viewport().get_camera_3d() if EffectView.active(get_viewport()) else null
 	flakes.clear_surfaces()
 	if camera:
 		powder.begin(camera)
@@ -108,7 +109,11 @@ func advance(dt: float) -> void:
 				cloud.centre += step*(1.0-smoothstep(0.06,0.42,cloud.age))
 			else:
 				cloud.shell = null
-		if not camera or powder.eye.distance_squared_to(cloud.centre)>6400 or camera.is_position_behind(cloud.centre):
+		if not camera or powder.eye.distance_squared_to(cloud.centre)>6400:
+			continue
+		# Include the wake trailing the roof, with room for powder puffs.
+		var tail := cloud.age*4.9
+		if not EffectView.sphere(powder.frustum,cloud.centre+cloud.back*tail,cloud.length+tail+5):
 			continue
 		if not drawing:
 			flakes.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
