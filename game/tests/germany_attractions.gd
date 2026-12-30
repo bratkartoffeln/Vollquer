@@ -72,6 +72,7 @@ func _test(mirror: bool) -> void:
 	_markers()
 	_farm_circuit(root_node)
 	_lights()
+	_welding(root_node.get_node("Production"))
 	_place(2272,0,7.31)
 	check(root_node.get_node("Tanker/Slurry").visible,"Gülle auf der Straße")
 	_surfaces(mirror)
@@ -218,6 +219,27 @@ func _loader(root_node: Node3D) -> void:
 			1020: check(not load.visible and machine.basis.x.x<-.99 and absf(prior.x)<.2,"Leer nach rechts")
 			1290: check(load.visible and prior.x>16,"Rechts aufgenommen")
 	check(step<.13 and machine.transform.is_equal_approx(start),"Durchgehender Wendezyklus")
+
+func _welding(line: Node3D) -> void:
+	_place(5736,0,0)
+	var active := 0
+	for tick in 180:
+		actor.move(tick/30.0,1.0/30)
+		for i in 6:
+			var elbow := line.get_node("Arm%d/Elbow"%i) as Node3D
+			if not elbow.get_node("Sparks").visible:
+				continue
+			active |= 1<<i
+			var tip := elbow.to_global(Vector3(0,-1.37,4.15))
+			var touching := false
+			for j in 12:
+				var body := line.get_node("Chassis%d"%j) as Node3D
+				var offset := body.to_local(tip)-Vector3(0,1.54,-.27)
+				if absf(offset.x)<.77 and absf(offset.y)<.06 and absf(offset.z)<.79:
+					touching = true
+					break
+			check(touching,"Schweißfunken nur am Karosseriedach")
+	check(active==63,"Alle sechs Schweißroboter arbeiten")
 
 func _lights() -> void:
 	var lamps := drive.german_lights

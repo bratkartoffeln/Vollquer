@@ -467,30 +467,58 @@ func _chimney(h: float) -> void:
 	for s: int in SIDES:
 		m.cylinder(Vector3(2.56*s,h+.84,0),.28,.6,M.glow(RED),7)
 
+# Narrow glazing bars and a recessed strip of glass in each sectional door.
+func _service_bay(x: float, alternate: bool) -> void:
+	m.tile = M.STEEL
+	m.box(Vector3(x,2.38,9.06),Vector3(5.96,4.92,.17),IRON)
+	var finish := Color("778b96") if alternate else Color("657886")
+	for j in 8:
+		var y := .31+j*.58
+		if j==3:
+			m.tile = M.GLASS
+			m.box(Vector3(x,y,9.17),Vector3(5.56,.46,.07),Color("354957"))
+			m.tile = M.STEEL
+			for i in 5:
+				m.box(Vector3(x+(i-2)*.94,y,9.22),Vector3(.095,.58,.065),finish)
+		else:
+			m.box(Vector3(x,y,9.19),Vector3(5.62,.542,.15),finish)
+	m.box(Vector3(x,5.04,9.58),Vector3(6.31,.105,1.36),ZINC)
+	m.box(Vector3(x,4.93,9.76),Vector3(2.84,.12,.14),M.glow(NEON))
+	for side: int in SIDES:
+		var post := x+side*2.9
+		m.box(Vector3(post,2.4,9.22),Vector3(.16,4.88,.21),ENAMEL)
+		m.beam(Vector3(post,4.48,9.29),Vector3(post,4.99,10.06),.078,IRON)
+		m.cylinder(Vector3(post+side*.24,.44,9.58),.089,1.02,OCHRE,8)
+		m.cylinder(Vector3(post+side*.24,.72,9.58),.092,.15,INK,8)
+	m.box(Vector3(x-4.1,3.98,9.07),Vector3(.14,8.35,.17),ZINC)
+	m.tile = M.WINDOW
+	m.box(Vector3(x,6.51,9.03),Vector3(7.46,1.67,.11),Color("506571"))
+	m.tile = M.STEEL
+	for j in 7:
+		m.box(Vector3(x+(j-3)*1.24,6.51,9.13),Vector3(.083,1.73,.11),ENAMEL)
+	for y in [5.66,6.83,7.36]:
+		m.box(Vector3(x,y,9.14),Vector3(7.56,.077,.14),ENAMEL)
+
 func _shop(span: int,tone: Color) -> void:
 	var w := span*9
 	m.tile = M.STONE
-	m.box(Vector3.UP*4,Vector3(w,14,18),tone)
+	m.box(Vector3.UP*2.5,Vector3(w,11,18),tone)
+	m.box(Vector3(0,.23,-.08),Vector3(w+.09,.72,18.08),Color("706e66"))
 	for i in span:
 		var x := 9*(i-(span-1)*.5)
+		_service_bay(x,i%2==0)
+		# Sawtooth roof with a glazed north face and closed gable ends.
 		m.tile = M.STEEL
-		m.box(Vector3(x,11.86,0),Vector3(9.47,.26,18.9),ZINC,Basis(Vector3.BACK,.29))
-		m.box(Vector3(x,3.47,9.13),Vector3(7,6.41,.29),IRON)
-		for j in 7:
-			m.box(Vector3(x,.66+j*.86,9.34),Vector3(6.7,.74,.12),ZINC)
-		m.tile = M.WINDOW
-		m.box(Vector3(x,8.48,9.096),Vector3(7.87,2.64,.28),Color("54666e"))
-		m.box(Vector3(x+4.16,12.21,0),Vector3(.34,2,18),Color("54666e"))
-		m.tile = M.STEEL
-		m.box(Vector3(x-4.3,5.6,9.16),Vector3(.21,11.1,.22),ENAMEL)
-		m.box(Vector3(x,6.68,9.91),Vector3(7.71,.18,2),ZINC)
-		m.box(Vector3(x,6.51,10.48),Vector3(5.83,.11,.14),M.glow(NEON))
-		for s: int in SIDES:
-			m.tri(Vector3(x-4.5,10.68,9*s),Vector3(x+4.5,10.68,9*s),Vector3(x+4.5,13.13,9*s),tone)
-			m.box(Vector3(x+s*1.48,8.56,9.29),Vector3(.12,2.72,.1),ENAMEL)
+		m.box(Vector3(x,8.87,0),Vector3(9.29,.15,18.63),ZINC,Basis(Vector3.BACK,.19))
+		m.tile = M.GLASS
+		m.box(Vector3(x+4.43,8.83,0),Vector3(.13,1.66,17.98),Color("465c69"))
+		m.tile = M.STONE
+		for side: int in SIDES:
+			m.tri(Vector3(x-4.5,8,9*side),Vector3(x+4.5,8,9*side),Vector3(x+4.5,9.68,9*side),tone)
 		if i%2==0:
-			m.cylinder(Vector3(x,12.65,4),.67,2.9,STEEL,8)
-			m.cylinder(Vector3(x,14.18,4),.89,.32,IRON,8,.64)
+			m.tile = M.STEEL
+			m.cylinder(Vector3(x,9.32,4),.42,1.45,STEEL,12)
+			m.cylinder(Vector3(x,10.13,4),.57,.21,IRON,12,.45)
 
 func _signal() -> void:
 	m.tile = M.STEEL
@@ -638,9 +666,19 @@ func _assembly() -> void:
 	at(5821,-10.46,0,0,false)
 	_tyres()
 	at(5852,-11.9)
-	m.box(Vector3.UP*1.23,Vector3(5.6,3.4,7),NAVY)
-	glass(m,Vector3.UP*3.81,Vector3(5.7,2.15,7))
-	enamel(Vector3(0,1.81,3.532),"PRÜFSTAND",.61,WHITE,NAVY)
+	# Inspection kiosk with a shallow fascia and a wraparound window band.
+	m.tile = M.STEEL
+	m.box(Vector3.UP*.22,Vector3(5.6,2.58,7),NAVY)
+	glass(m,Vector3.UP*2.32,Vector3(5.54,1.65,6.94))
+	m.tile = M.STEEL
+	for side: int in SIDES:
+		m.box(Vector3(side*1.1,2.32,3.48),Vector3(.083,1.71,.105),ENAMEL)
+		for j in 3:
+			m.box(Vector3(side*2.78,2.32,(j-1)*1.74),Vector3(.12,1.71,.08),ENAMEL)
+	m.box(Vector3.UP*3.23,Vector3(6.1,.22,7.61),IRON)
+	m.box(Vector3.UP*3.39,Vector3(6.14,.11,7.65),ZINC)
+	m.box(Vector3(0,3.084,3.61),Vector3(3.21,.077,.133),M.glow(NEON))
+	enamel(Vector3(0,.96,3.532),"PRÜFSTAND",.61,WHITE,NAVY)
 	at(5799,-10.4,.36,0,false)
 	m.transform = m.transform.translated_local(Vector3.UP*.021)
 	var stacker := m.points.size()

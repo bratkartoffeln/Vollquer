@@ -214,33 +214,58 @@ func _mill() -> void:
 	Driftwood.build(crossing)
 	lamp(crossing,Vector3(course.width(5356)*0.5+1,2.63,6))
 
+func _roller_bed(model: Model,line: Vector3) -> void:
+	model.box(line+Vector3.UP*1.14,Vector3(3.21,.43,58),INK)
+	for side: int in [-1,1]:
+		var rail := line+Vector3.RIGHT*side*1.62
+		model.box(rail+Vector3.UP*1.45,Vector3(.17,.61,58),IRON)
+		model.box(rail+Vector3.UP*1.77,Vector3(.19,.064,58),GOLD)
+		for j in 15:
+			model.box(rail+Vector3(0,.52,j*4-28),Vector3(.21,1.21,.29),STEEL)
+	for j in 72:
+		model.cylinder(line+Vector3(0,1.67,j*.8-28.4),.24,3.12,STEEL,8,-1,AXLE)
+
+func _welder(arm: Node3D) -> void:
+	var boom := Model.new()
+	var joint := Vector3(0,3.27,2.23)
+	boom.cylinder(Vector3.UP*.1,.73,.47,ORANGE,12)
+	boom.beam(Vector3.UP*.32,joint,.79,ORANGE)
+	boom.box(Vector3(0,.28,.67),Vector3(.51,.42,.71),ORANGE)
+	boom.bar(Vector3(0,.46,.91),Vector3(0,1.86,1.74),.17,IRON)
+	boom.bar(Vector3(0,1.86,1.74),joint,.102,STEEL)
+	boom.cylinder(joint,.69,1.14,ORANGE,14,-1,AXLE)
+	for side: int in [-1,1]:
+		boom.cylinder(joint+Vector3.RIGHT*side*.61,.49,.136,IRON,12,-1,AXLE)
+		boom.cylinder(joint+Vector3.RIGHT*side*.69,.28,.071,STEEL,12,-1,AXLE)
+	boom.node(arm,"Shoulder")
+	# Preserve the animated wrist position and the original contact volume.
+	var forearm := Model.new()
+	forearm.box(Vector3(0,0,2.12),Vector3(.58,.55,4.16),ORANGE)
+	forearm.bar(Vector3(0,.45,0),Vector3(0,.64,1.24),.082,INK)
+	forearm.bar(Vector3(0,.64,1.24),Vector3(0,.29,3.95),.082,INK)
+	forearm.cylinder(Vector3(0,0,4.15),.41,.84,IRON,12,-1,AXLE)
+	forearm.cylinder(Vector3(0,-.62,4.15),.31,.84,ORANGE,10)
+	forearm.cylinder(Vector3(0,-1.19,4.15),.12,.36,STEEL,10,.26)
+	forearm.node(arm,"Elbow",Transform3D(Basis.IDENTITY,joint))
+	var sparks := Model.new()
+	for j in 14:
+		var p := Vector3(0,-1.37,4.15)
+		sparks.bar(p,p+Vector3(cos(j*1.78),sin(j*1.79),sin(j*0.77))*(0.6+j*0.072),0.034,Model.glow(GOLD if j%2 else Color.WHITE),4)
+	sparks.node(arm.get_node("Elbow"),"Sparks")
+
 func _factory() -> void:
 	var rig := station("Production",5736,5.5,1)
 	var model := Model.new()
 	model.tile = Model.STEEL
 	for side: int in [-1,1]:
 		var line := Vector3(9.7*side,0,0)
-		model.box(line+Vector3.UP*0.7,Vector3(5,1.52,58),INK)
-		for j in 29:
-			model.cylinder(line+Vector3(0,1.4,j*2-28),0.48,4.61,STEEL,8,-1,AXLE)
+		_roller_bed(model,line)
 		for i in 3:
 			var seat := Vector3(side*6.93,0,15-i*15)
-			model.cylinder(seat+Vector3.UP,1.28,2.8,IRON,8)
-			var arm := pivot(rig,"Arm%d"%(3*(side+1)/2+i),seat+Vector3.UP*2.26)
-			var boom := Model.new()
-			boom.box(Vector3(0,1.52,1.16),Vector3(1.41,1.35,4.26),ORANGE,Basis(Vector3.RIGHT,-0.92))
-			boom.cylinder(Vector3(0,3.27,2.23),1.04,1.89,IRON,10,-1,AXLE)
-			boom.node(arm,"Shoulder")
-			var forearm := Model.new()
-			forearm.box(Vector3(0,0,2.16),Vector3(0.91,0.94,4.51),ORANGE)
-			forearm.bar(Vector3(0,0.56,0),Vector3(0,0.54,4.11),0.17,INK)
-			forearm.bar(Vector3(0,0,4.15),Vector3(0,-1.42,4.15),0.47,IRON)
-			forearm.node(arm,"Elbow",Transform3D(Basis.IDENTITY,Vector3(0,3.27,2.23)))
-			var sparks := Model.new()
-			for j in 14:
-				var p := Vector3(0,-1.37,4.15)
-				sparks.bar(p,p+Vector3(cos(j*1.78),sin(j*1.79),sin(j*0.77))*(0.6+j*0.072),0.034,Model.glow(GOLD if j%2 else Color.WHITE),4)
-			sparks.node(arm.get_node("Elbow"),"Sparks")
+			model.cylinder(seat+Vector3.UP*.13,.94,.33,IRON,12)
+			model.cylinder(seat+Vector3.UP*1.2,.73,1.89,ORANGE,12,.56)
+			model.cylinder(seat+Vector3.UP*2.1,.72,.24,IRON,12)
+			_welder(pivot(rig,"Arm%d"%(3*(side+1)/2+i),seat+Vector3.UP*2.26))
 		for i in 6:
 			var body := Model.new()
 			var hue: Color = [Color("717983"),Color("7c423e"),Color("ccd2d3")][i%3] if side==1 else STEEL
@@ -255,18 +280,18 @@ func _factory() -> void:
 		for side: int in [-1,1]:
 			var x := side*6.67
 			for z in [-4,0,4]:
-				frame.box(Vector3(x,1.97,z),Vector3(.59,4.77,.57),tone)
-				frame.box(Vector3(x,4.32,z),Vector3(.79,.24,.66),STEEL)
-				frame.box(Vector3(x-side*.32,3.54,z),Vector3(.17,.57,.29),Model.glow(BULB))
-			frame.box(Vector3(x,3.84,0),Vector3(.38,.39,9.24),tone)
-			frame.box(Vector3(x,2.13,0),Vector3(.24,.18,9.06),IRON)
+				frame.box(Vector3(x,1.97,z),Vector3(.32,4.77,.34),tone)
+				frame.box(Vector3(x,4.32,z),Vector3(.44,.16,.46),STEEL)
+				frame.box(Vector3(x-side*.21,3.54,z),Vector3(.17,.57,.29),Model.glow(BULB))
+			frame.box(Vector3(x,3.84,0),Vector3(.23,.24,8.52),tone)
+			frame.box(Vector3(x,2.13,0),Vector3(.16,.14,8.45),IRON)
 			if i:
 				var brush := Model.new()
 				for j in 9:
 					brush.cylinder(Vector3.UP*(.33+j*.51),1.81,.51,NAVY if j%3 else STEEL,14)
-				for k in 6:
-					var rot := Basis(Vector3.UP,k*PI/3)
-					brush.box(rot*Vector3(1.73,2.37,0),Vector3(.45,4.38,.35),Color("53748c"),rot)
+				for k in 18:
+					var rot := Basis(Vector3.UP,k*TAU/18)
+					brush.box(rot*Vector3(1.73,2.37,0),Vector3(.41,4.38,.16),Color("53748c"),rot)
 				brush.node(booth,"Brush%d"%side,Transform3D(Basis.IDENTITY,Vector3(side*4.76,0,2)))
 			for z in ([-4,0] if i else [-4,0,4]):
 				var nozzle := Vector3(side*6.12,2.76,z)
