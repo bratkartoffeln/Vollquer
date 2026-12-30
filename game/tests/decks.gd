@@ -86,6 +86,32 @@ func lower_road(mirror: bool) -> void:
 	check(crossed and car.visible and drive.jump<0 and car.systems.explosions==before,
 			"Freie Fahrt auf der unteren Straße")
 
+# The school bus briefly lifts off on the approach to the first puddle.
+# The centre ray finds the lower road while the chassis still touches it.
+func bus_under_bridge(mirror: bool) -> void:
+	drive.restore()
+	var car := drive.car
+	var route := drive.level.route
+	var forward := (route[64]-route[61]).slide(Vector3.UP).normalized()
+	var start := route[60]+Vector3.UP*(car.height+0.035)
+	car.reset_at(start,195.0/3.6,atan2(-forward.x,-forward.z))
+	pedals(1,0,0)
+	var landed := false
+	var max_loss := 0.0
+	for tick in 100:
+		var flying := drive.jump==Drive.Flight.CREST
+		var before := car.classic_speed()
+		await physics_frame
+		if flying and drive.jump<0:
+			landed = true
+		max_loss = maxf(max_loss,(before-car.classic_speed())*3.6)
+		if (car.position-route[63]).dot(forward)>0:
+			break
+	pedals(0,0,0)
+	print("Schulbus unter der Brücke | Spiegel ",mirror," | Max. Verlust pro Tick in km/h ",max_loss)
+	check(landed and max_loss<5 and (car.position-route[63]).dot(forward)>0,
+			"Schulbus behält beim Aufsetzen an der Pfütze sein Tempo")
+
 # SRF references from the seven supplied courses, grouped like flight_shapes.
 # Upper deck, lower deck, barriers 80/90, rock and water.
 const SURFACES := [
@@ -153,6 +179,7 @@ func run() -> void:
 		drive.spawn(8)
 		await physics_frame
 		await lower_road(mirror)
+		await bus_under_bridge(mirror)
 		await jump(1,19,"Sprung verfehlt")
 		await jump(1,23,"Am Felsen abgestürzt")
 		await jump(1,27,"Am Felsen abgestürzt")

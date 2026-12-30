@@ -817,7 +817,7 @@ func rainforest_landing(slot: int, speed: float) -> void:
 
 # Bug at the second step in Lost Ruins. The chassis still touches the
 # vertical edge at the rear when the last fraction of flight ends.
-func rear_edge() -> void:
+func rear_edge(sampled: bool) -> void:
 	drive.set_physics_process(false)
 	for direction in [1,-1]:
 		drive.spawn(3+7)
@@ -826,7 +826,7 @@ func rear_edge() -> void:
 		car.reset_at(Vector3(-300.0888,-7.014752,-26.73077))
 		car.rotation = Vector3(-0.042402,0.414325,-0.023595)
 		car.linear_velocity = Vector3(-19.53145*direction,-4.87565,-33.42663*direction)
-		car.flight.landed_on_grid = true
+		car.flight.landed_on_grid = sampled
 		car.finish_landing(1.0/Engine.physics_ticks_per_second,0,false)
 		await physics_frame
 		var speed := car.linear_velocity.slide(Vector3.UP).length()
@@ -1017,6 +1017,7 @@ func run() -> void:
 	await rainforest_landing(7,6)
 	await rainforest_landing(1,44)
 	await downhill_support()
-	await rear_edge()
+	await rear_edge(true)
+	await rear_edge(false)
 	print("Kuppen | Fehler ",failures)
 	quit(1 if failures else 0)
