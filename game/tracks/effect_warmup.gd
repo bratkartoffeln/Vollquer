@@ -12,8 +12,8 @@ static func prepare(camera: Camera3D, rubber: Material) -> void:
 	view.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	view._sample(rubber,false)
 	for shader: Shader in [preload("rear_lights.gdshader"),preload("rear_glow.gdshader"),
-			preload("fire.gdshader"),preload("precipitation.gdshader"),preload("lighthouse.gdshader"),
-			preload("snow_shower.gdshader"),preload("volume_smoke.gdshader")]:
+			preload("fire.gdshader"),preload("cone_glow.gdshader"),preload("precipitation.gdshader"),
+			preload("lighthouse.gdshader"),preload("snow_shower.gdshader"),preload("volume_smoke.gdshader")]:
 		var paint := ShaderMaterial.new()
 		paint.shader = shader
 		view._sample(paint,shader==preload("snow_shower.gdshader") or shader==preload("volume_smoke.gdshader"))
