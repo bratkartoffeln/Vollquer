@@ -19,7 +19,7 @@ func _contact(ai: bool) -> void:
 	else:
 		actor.contact(drive.car,drive.footprint)
 
-func _sample(id: int,action: int,d: float,x: float,time: float,branch := 0,keep_passage := false) -> void:
+func _sample(id: int,action: int,d: float,x: float,time: float,branch := 0,keep_passage := false, speed := 20.0) -> void:
 	var pose := course.frame(d,branch).translated_local(Vector3.RIGHT*x)
 	if actor.mirror:
 		pose.origin.x *= -1
@@ -35,9 +35,11 @@ func _sample(id: int,action: int,d: float,x: float,time: float,branch := 0,keep_
 			field.cars[cpu].transform = pose
 			field.bodies[cpu].pose = pose
 			field.guard[cpu] = 0
-			field.speed[cpu] = 20
+			field.speed[cpu] = speed
+			field.effects[cpu].yaw_offset = 0
+			field.lateral[cpu] = 0
 		else:
-			drive.place_on_road(pose.origin,Vector3.UP,pose.basis.get_euler().y,20)
+			drive.place_on_road(pose.origin,Vector3.UP,pose.basis.get_euler().y,speed)
 			drive.car.systems.shield_until = 0
 		drive.level.clock = time
 		drive._advance_course(0,false)
@@ -46,18 +48,39 @@ func _sample(id: int,action: int,d: float,x: float,time: float,branch := 0,keep_
 		var other: Reaction = actor.reaction if ai else rival
 		var label := "%s%s Strecke %d/%d x=%.2f t=%.2f" % ["KI" if ai else "Spieler",
 				" gespiegelt" if actor.mirror else "",branch,d,x,time]
-		if id==27:
-			check(hit.pending_turn and hit.action==Reaction.NONE,"Weiterfahrt nach Armkontakt "+label)
-			var body: Node3D = field.cars[cpu] if ai else drive.car
-			var start := body.transform
-			body.position = start.origin-start.basis.z*19
-			_contact(ai)
-			check(hit.pending_turn and hit.action==Reaction.NONE,"Keine Drehung zwischen den Armen "+label)
-			body.position = start.origin-start.basis.z*26
-			_contact(ai)
 		check(hit.action==action and (id==0 or hit.obstacle==id),
 				"%s erwartet %02d/%d erhalten %02d/%d" % [label,id,action,hit.obstacle,hit.action])
 		check(other.action==Reaction.NONE,"Fremder Treffer "+label)
+		if id==27:
+			var body: Node3D = field.cars[cpu] if ai else drive.car
+			var start := body.transform
+			var station := field.line.project(pose.origin,d*Course.MAP_SCALE-Course.START_X)
+			if ai:
+				field.progress[cpu] = station
+				field._attraction(cpu)
+			var world_speed := speed*(field.motion_scale if ai else Drive.Car.Handling.TRAVEL)
+			var mid := start
+			for tick in 62:
+				if ai:
+					field._reaction_step(cpu,.01)
+				else:
+					drive._obstacle_step(.01)
+				if tick==4:
+					var travel := (start.origin-body.position).dot(start.basis.z)
+					check(body.basis.z.dot(start.basis.z)<.9999 and travel>world_speed*.04,
+							"Sofortige Drehung mit Schwung "+label)
+				if tick==30:
+					mid = body.transform
+			var last := body.transform
+			var slide := (start.origin-last.origin).dot(start.basis.z)
+			check(absf(mid.basis.z.dot(start.basis.z))<.01 and last.basis.z.dot(start.basis.z)<-.9999,
+					"Gleitende halbe Drehung "+label)
+			check(absf(slide-world_speed*Reaction.TURN_TIME*.5)<.01 and mid.origin.distance_to(last.origin)<start.origin.distance_to(mid.origin),
+					"Abnehmendes Rutschtempo "+label)
+			check(not hit.active() and absf((course.frame(d).inverse()*actor._local(last.origin)).x)<1.6,
+					"Wieder fahrbereit innerhalb der Fahrbahn "+label)
+			if ai:
+				check(absf(field.progress[cpu]-station-slide)<.03,"KI-Fortschritt beim Rutschen "+label)
 		if id:
 			# Completing an effect without moving out of the obstacle
 			# must not immediately trigger another one.
@@ -194,7 +217,8 @@ func _test(mirror: bool) -> void:
 	_sample(24,Reaction.PUSH,5270,0,4)
 	_sample(26,Reaction.SLOW,5319,0,4)
 	_sample(0,Reaction.NONE,5356,0,3.35) # Rolling logs.
-	_sample(27,Reaction.TURN,5736,3.6,2.4)
+	for speed in [8.0,20.0,55.0]:
+		_sample(27,Reaction.TURN,5736,3.6,2.4,0,false,speed)
 	_sample(0,Reaction.NONE,5786,0,2.34)
 	_sample(29,Reaction.SLOW,5837,0,2.34)
 	drive.weather.enabled = false

@@ -139,7 +139,6 @@ var blocks: Array[Contact] = []
 var count := 0
 var cooldown := {}
 var reaction := Reaction.new()
-var production: Site
 var washing: Site
 var convoy := Convoy.new()
 var drivers := PackedVector3Array()
@@ -195,7 +194,6 @@ func setup_model() -> void:
 		var site := Site.new(rig,channels)
 		sites.append(site)
 		if site.obstacle==27:
-			production = site
 			for i in 6:
 				welders.append(rig.get_node("Arm%d/Elbow/Sparks"%i))
 		if site.obstacle==29:
@@ -701,31 +699,16 @@ func _hit(body: Node3D, at: Vector3, hull: AABB) -> Contact:
 		return block
 	return null
 
-func _start(action: Reaction, body: Node3D, site: Site) -> void:
+func _start(action: Reaction, body: Node3D, site: Site, velocity: Vector3) -> void:
+	var reflect := Vector3(-1 if mirror else 1,1,1)
+	var axes := site.rig.basis
+	action.start(site.obstacle,body.transform,axes.x*reflect,site.width)
 	if site.obstacle==27:
-		# Keep normal steering and wheel contacts through the work area.
-		action.pending_turn = true
-		return
-	var side := site.rig.basis.x
-	if mirror:
-		side.x *= -1
-	action.start(site.obstacle,body.transform,side.normalized(),site.width)
+		var local := site.rig.transform.affine_inverse()*_local(body.position)
+		action.skid(velocity,-axes.z*reflect,local)
 
 func _zone(level: Level, body: Node3D, at: Vector3, action: Reaction) -> bool:
 	var visit: Passage = cooldown[body.get_instance_id()]
-	if action.pending_turn:
-		# The final pair of arms is 15 m past the centre. Leave space
-		# for the full bus before turning, short of the paint booth.
-		var local := production.rig.transform.affine_inverse()*_local(at)
-		if absf(local.x)>production.width*.5 or local.z>25 or local.z< -30:
-			action.pending_turn = false
-		elif local.z<= -25:
-			var side := production.rig.basis.x
-			if mirror:
-				side.x *= -1
-			action.start(27,body.transform,side,production.width)
-			action.turn_clearance(local.x)
-			return true
 	var sample := level.surface_grid.contact(at,mirror,true)
 	var code := int(sample.x) if absf(at.y-sample.y)<.8 else -1
 	var id: int = SURFACES.get(code,0)
@@ -763,7 +746,7 @@ func contact(car: Car, box: AABB, _axle_step := Vector3.INF) -> bool:
 	if not block:
 		return _zone(level,car,at,reaction)
 	if block.site.obstacle:
-		_start(reaction,car,block.site)
+		_start(reaction,car,block.site,car.linear_velocity)
 		return true
 	if block.vehicle:
 		car.position += block.separation
@@ -790,7 +773,9 @@ func rival(field, i: int, box: AABB) -> void:
 		_zone(level,node,node.position,action)
 		return
 	if block.site.obstacle:
-		_start(action,node,block.site)
+		var axes: Basis = field._lane_axes(i)
+		var velocity: Vector3 = -axes.z*field.speed[i]*field.motion_scale+axes.x*field.lateral[i]
+		_start(action,node,block.site,velocity)
 		return
 	if block.vehicle:
 		var axes: Basis = field._lane_axes(i)
