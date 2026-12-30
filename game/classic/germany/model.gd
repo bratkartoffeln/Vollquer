@@ -15,6 +15,38 @@ var uv := PackedVector2Array()
 var tags := PackedVector2Array()
 var ink := PackedColorArray()
 var indices := PackedInt32Array()
+var lods := {}
+var trim := PackedInt32Array()
+
+# Record entire small fittings rather than removing individual faces.
+# Roofs, walls, long beams, signs, windows and luminous lenses stay intact.
+func _fitting(length: float, color: Color) -> bool:
+	return length<1.38 and color.a>.4 and tile!=WINDOW and tile<TEXT
+
+func simplify(error: float) -> void:
+	if trim.is_empty() or indices.size()<600:
+		return
+	var reduced := PackedInt32Array()
+	var start := 0
+	for i in range(0,trim.size(),2):
+		if trim[i]>start:
+			reduced.append_array(indices.slice(start,trim[i]))
+		start = trim[i+1]
+	reduced.append_array(indices.slice(start))
+	if reduced.size()>=60 and reduced.size()<indices.size()*.8:
+		lods[error] = reduced
+
+# Alternative index buffers share the original material, instance transforms
+# and lighting. Godot selects the projected error per camera and viewport.
+func silhouette(proxy: RefCounted, error: float) -> void:
+	var reduced := PackedInt32Array()
+	for i in proxy.indices:
+		reduced.append(points.size()+i)
+	points.append_array(proxy.points)
+	uv.append_array(proxy.uv)
+	tags.append_array(proxy.tags)
+	ink.append_array(proxy.ink)
+	lods[error] = reduced
 
 static func glow(color: Color) -> Color:
 	return Color(color,0.2)
@@ -50,6 +82,7 @@ func tri(a: Vector3,b: Vector3,c: Vector3,color: Color) -> void:
 	_face(a,b,c,c,color,tile,Vector2.ZERO,Vector2(a.distance_to(b)/size,0),tip,tip,true)
 
 func box(center: Vector3,dimensions: Vector3,color: Color,rot:=Basis.IDENTITY) -> void:
+	var start := indices.size()
 	var x := rot.x*dimensions.x*0.5
 	var y := rot.y*dimensions.y*0.5
 	var z := rot.z*dimensions.z*0.5
@@ -60,8 +93,12 @@ func box(center: Vector3,dimensions: Vector3,color: Color,rot:=Basis.IDENTITY) -
 		quad(p-x-y,p+x-y,p+x+y,p-x+y,color)
 		p = center+y*edge
 		quad(p-x-z,p+x-z,p+x+z,p-x+z,color)
+	if _fitting(dimensions[dimensions.max_axis_index()],color):
+		trim.append(start)
+		trim.append(indices.size())
 
 func cylinder(center: Vector3,radius: float,height: float,color: Color,sides:=10,top:=-1.0,rot:=Basis.IDENTITY) -> void:
+	var start := indices.size()
 	if top<0:
 		top = radius
 	var base := center-rot.y*height*0.5
@@ -81,6 +118,9 @@ func cylinder(center: Vector3,radius: float,height: float,color: Color,sides:=10
 			tri(a,b,lid,color)
 		tri(a,b,base,color)
 		previous = spoke
+	if _fitting(maxf(height,2*maxf(radius,top)),color):
+		trim.append(start)
+		trim.append(indices.size())
 
 static func along(v: Vector3) -> Basis:
 	var up := v.normalized()
@@ -113,7 +153,7 @@ func mesh() -> ArrayMesh:
 	data[Mesh.ARRAY_TEX_UV2] = tags
 	data[Mesh.ARRAY_INDEX] = indices
 	var result := ArrayMesh.new()
-	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data,[],lods)
 	return result
 
 func node(parent: Node3D,title: String,at:=Transform3D.IDENTITY) -> MeshInstance3D:

@@ -256,6 +256,15 @@ func _pine(i: int) -> Mesh:
 			var tint: Color = NEEDLES[i].lightened(.021*layer+rng.randf_range(0,.09))
 			tree.tri(boughs[j],boughs[(j+1)%12],crown,tint)
 			tree.tri(boughs[j],boughs[(j+1)%12],Vector3.UP*(high+.23),NEEDLES[i])
+	var pine := M.new()
+	pine.tile = M.BARK
+	pine.cylinder(Vector3.UP*1.35,.31,4.7,BEAM,3,.18)
+	pine.tile = M.FOLIAGE
+	for layer in 2:
+		var low := 2+layer*4
+		var height := 7.0+layer*(1.16+.87*i)
+		pine.cylinder(Vector3.UP*(low+height*.5),2.79-layer*.94,height,NEEDLES[i].lightened(.05+.04*layer),6,0)
+	tree.silhouette(pine,.15)
 	return tree.mesh()
 
 func _fruit(i: int) -> Mesh:
@@ -285,7 +294,24 @@ func _fruit(i: int) -> Mesh:
 					tree.quad(prior[n-1],prior[n],ring[n],ring[n-1],col)
 				if k==2:
 					tree.tri(ring[n-1],ring[n],bough+Vector3.UP*3.86,col.lightened(.048))
+	tree.silhouette(_crown(LEAVES[i],3.2,3.8,10.4),.15)
 	return tree.mesh()
+
+func _crown(color: Color,radius: float,base: float,top: float) -> M:
+	var proxy := M.new()
+	if base>0:
+		proxy.tile = M.BARK
+		proxy.cylinder(Vector3.UP*1.72,.35,4.88,BEAM,3,.23)
+	proxy.tile = M.FOLIAGE
+	for j in 7:
+		var a := Vector3.RIGHT.rotated(Vector3.UP,j*TAU/7)*radius
+		var b := a.rotated(Vector3.UP,TAU/7)
+		var lower := Vector3.UP*lerpf(base,top,.33)
+		var upper := Vector3.UP*lerpf(base,top,.72)
+		proxy.tri(lower+a,lower+b,Vector3.UP*base,color.darkened(.13))
+		proxy.quad(lower+a,lower+b,upper+b*.88,upper+a*.88,color)
+		proxy.tri(upper+a*.88,upper+b*.88,Vector3.UP*top,color.lightened(.07))
+	return proxy
 
 func _sunflower() -> Mesh:
 	var flower := M.new()
@@ -310,6 +336,11 @@ func _sunflower() -> Mesh:
 		var q := Vector3.RIGHT*b.x+up*b.y
 		flower.tri(head,head+p*.137,head+q*.137,Color("604222"))
 		flower.tri(head+p*.137,head+q*.137,head+(p+q)*.144,Color("edb125") if j%2 else Color("ffcd31"))
+	var proxy := M.new()
+	proxy.tri(Vector3.LEFT*.06,Vector3.RIGHT*.06,head,stalk)
+	proxy.tri(head-Vector3.RIGHT*.27,head+Vector3.RIGHT*.27,head+up*.29,GOLD)
+	proxy.tri(head-Vector3.RIGHT*.27,head+Vector3.RIGHT*.27,head-up*.29,GOLD)
+	flower.silhouette(proxy,.09)
 	return flower.mesh()
 
 func _bush() -> Mesh:
@@ -323,15 +354,19 @@ func _bush() -> Mesh:
 			var b := p+Vector3.RIGHT.rotated(Vector3.UP,TAU*(j+1)/7+i)*.76+Vector3.UP*(.79-.09*i+.2*sin((j+1)%7*2.1))
 			bush.tri(a,b,top,LEAVES[i%3])
 			bush.tri(a,b,p+Vector3.DOWN*.16,LEAVES[i%3].darkened(.17))
+	bush.silhouette(_crown(LEAVES[1],1.21,-.12,1.71),.09)
 	return bush.mesh()
 
 func _grass() -> Mesh:
 	var grass := M.new()
 	grass.tile = M.FOLIAGE
+	var tuft := PackedInt32Array()
 	for i in 9:
 		var v := Vector3.RIGHT.rotated(Vector3.UP,TAU*i/9)
 		var u := v.cross(Vector3.UP)
 		grass.tri(v*.3-u*.16,v*.3+u*.16,v*.59+Vector3.UP*(.6+i%3*.24),LEAVES[i%3])
+		if i in [0,2,5,7]:
+			tuft.append_array(grass.indices.slice(-3))
 		if i in [3,7]:
 			grass.cylinder(v*.6+Vector3.UP*.93,.12,.17,GOLD if i==3 else WHITE,5)
 	# Extra flower spikes sway in Eigen. Keep the coarse tufts in Classic.
@@ -342,4 +377,5 @@ func _grass() -> Mesh:
 		var top := v*1.1+Vector3.UP*(.83+i*.18)
 		grass.tri(v*.39-u*.12,v*.39+u*.12,top,GREEN)
 		grass.tri(top-u*.15,top+u*.15,top+Vector3.UP*.29,WHITE if i%2 else Color("af7ddd"))
+	grass.lods[.08] = tuft
 	return grass.mesh()

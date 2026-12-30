@@ -28,6 +28,7 @@ func _init(parent: Node3D,landscape) -> void:
 
 func batch(title: String) -> void:
 	if not m.points.is_empty():
+		m.simplify(.24)
 		var model := m.node(root,title)
 		if not parked.is_empty():
 			model.set_meta("parked",parked)

@@ -189,6 +189,10 @@ func _lights(cars: Node3D, trucks: Node3D) -> void:
 	var car := cars.get_child(0) as Node3D
 	var forward := car.global_basis.z.normalized()
 	check(lamps.traffic_axis[0].is_equal_approx(-Vector2(forward.x,forward.z)),"Licht folgt der Fahrtrichtung")
+	check(paint.get_shader_parameter("traffic_near")==0,"Ferne Lichter bleiben aus der Nahberechnung heraus")
+	camera.global_position = car.global_position+Vector3.UP*45
+	lamps.project(paint,Transform3D.IDENTITY,camera.global_position,fronts,rear,axes)
+	check(paint.get_shader_parameter("traffic_near")>0,"Nahes Fahrzeug beleuchtet die Fahrbahn")
 	camera.global_transform = Transform3D(Basis.IDENTITY,Vector3.UP*3000)
 	lamps.project(paint,Transform3D.IDENTITY,camera.global_position,fronts,rear,axes)
 	check(paint.get_shader_parameter("traffic_count")==0,"Verkehr außerhalb des Bilds ausgeblendet")

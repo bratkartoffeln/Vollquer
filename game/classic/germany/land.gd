@@ -322,6 +322,7 @@ func build(parent: Node3D) -> void:
 					m.ink[-3] = soil[k+1]
 					m.ink[-2] = soil[k+W+1]
 					m.ink[-1] = soil[k+W]
+			_relief(m,mini(36,W-1-ix),mini(36,H-1-iz))
 			var patch := m.node(parent,"Contour_%d_%d" % [ix,iz])
 			# The shader expands hills vertically around the camera's
 			# ground plane. Include the raised peak in frustum culling.
@@ -329,6 +330,74 @@ func build(parent: Node3D) -> void:
 			bounds.size.y += maxf(0,bounds.end.y)*(1.0/M.Y-1.0)
 			patch.custom_aabb = bounds
 	_lake(parent)
+	_horizon(parent)
+
+# Join four cells only if the material stays constant and the new
+# diagonals are within half a metre of the original ground. A border
+# always keeps its full set of vertices, even against a different LOD.
+static func _relief(m: M,w: int,h: int) -> void:
+	var coarse := PackedByteArray()
+	coarse.resize(w*h)
+	for z in range(0,h-1,2):
+		for x in range(0,w-1,2):
+			var k := z*w+x
+			var a := k*4
+			var b := a+4
+			var d := a+w*4
+			var c := d+4
+			var tile := m.tags[a].y
+			if tile!=m.tags[b].y or tile!=m.tags[c].y or tile!=m.tags[d].y:
+				continue
+			var p := m.points
+			if absf(p[a+2].y-(p[a].y+p[c+2].y)*.5)>.22:
+				continue
+			if absf(p[a+1].y-(p[a].y+p[b+1].y)*.5)>.22 or absf(p[a+3].y-(p[a].y+p[d+3].y)*.5)>.22:
+				continue
+			if absf(p[b+2].y-(p[b+1].y+p[c+2].y)*.5)>.22 or absf(p[d+2].y-(p[d+3].y+p[c+2].y)*.5)>.22:
+				continue
+			coarse[k] = 1
+	var far := PackedInt32Array()
+	for z in h:
+		for x in w:
+			var k := z*w+x
+			if not coarse[(z-z%2)*w+x-x%2]:
+				far.append_array(m.indices.slice(k*6,k*6+6))
+			elif coarse[k]:
+				var a := k*4
+				var b := a+4
+				var d := a+w*4
+				var c := d+4
+				_half(far,a,b+1,c+2,a+1,b+2,z==0 or not coarse[k-2*w],x+2>=w or not coarse[k+2])
+				_half(far,c+2,d+3,a,d+2,a+3,z+2>=h or not coarse[k+2*w],x==0 or not coarse[k-2])
+	if far.size()<m.indices.size()*.88:
+		m.lods[.38] = far
+
+static func _half(ids: PackedInt32Array,a: int,b: int,c: int,ab: int,bc: int,first: bool,last: bool) -> void:
+	if first:
+		ids.append_array([a,ab,c])
+		a = ab
+	if last:
+		ids.append_array([a,bc,c])
+		c = bc
+	ids.append_array([a,b,c])
+
+# Continue the motorway cutting beyond the traffic turnaround. A low
+# folded ridge closes the horizon without adding another full terrain grid.
+func _horizon(parent: Node3D) -> void:
+	var ridge := M.new()
+	ridge.tile = M.ROCK
+	var previous := Vector3.ZERO
+	var foot := Vector3.ZERO
+	for i in range(-18,19):
+		var z := i*25.0
+		var height := 104+19*sin(i*.36)+12*sin(i*.91)+6*cos(i*2.9)
+		var peak := Vector3(1310+54*cos(i*.45),height*M.Y,z)
+		var base := Vector3(1100,-24,z)
+		if i> -18:
+			ridge.quad(foot,base,peak,previous,Color("798d92"))
+		foot = base
+		previous = peak
+	ridge.node(parent,"HarzPanorama")
 
 func _lake(parent: Node3D) -> void:
 	var center := Vector3(LAKE.x,WATER*M.Y,LAKE.y)

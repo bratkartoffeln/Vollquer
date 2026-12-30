@@ -52,6 +52,7 @@ func build(scene,layout,ground: Land) -> Node3D:
 	# The single road surface remains inspectable in the level editor.
 	var parent := road.node(scene,"Terrain")
 	for i in verges.size():
+		verges[i].simplify(.24)
 		var strip := verges[i].node(parent,"Roadside_%02d" % i)
 		strip.extra_cull_margin = 16
 	return parent
