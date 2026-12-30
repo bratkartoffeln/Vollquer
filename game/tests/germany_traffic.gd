@@ -93,6 +93,37 @@ func _contact(vehicle: Node3D, size: Vector3, lane: int) -> void:
 	check(not actor.contact(drive.car,drive.footprint),"Keine veraltete Kollision nach dem Abschalten")
 	drive.weather.enabled = true
 
+func _open_lane() -> void:
+	var cpu := field.first_cpu
+	var sign_x := -1.0 if actor.mirror else 1.0
+	var pose := field.line.pose(90,0)
+	field.progress[cpu] = 90
+	field.lane[cpu] = 4*sign_x
+	var saved: Array[Transform3D] = []
+	var motors: Array[Node3D] = []
+	for slot in actor.count:
+		var vehicle: Node3D = actor.blocks[slot].vehicle
+		if vehicle:
+			motors.append(vehicle)
+			saved.append(vehicle.transform)
+			vehicle.position = Vector3(2000,0,0)
+	var base := pose.origin.x*sign_x
+	for i in 2:
+		motors[i].transform = Transform3D(Basis(Vector3.UP,PI/2),Vector3(base+32,0,-5 if i==0 else 5))
+	var target := field._motorway_lane(cpu,pose.basis,pose.origin,45,4*sign_x,-6,6)
+	check(absf(target)<2.5 and field.effects[cpu].traffic_limit==0,"Freie Mitte zwischen zwei Kolonnen nutzen")
+	field.effects[cpu].passing = 0
+	field._motorway_lane(cpu,pose.basis,pose.origin,45,4*sign_x,-6,6,0)
+	check(field.effects[cpu].traffic_limit>0,"Beim Überholen keine durch Rennwagen belegte Lücke wählen")
+	field.effects[cpu].passing = -1
+	field.effects[cpu].traffic_limit = 0
+	motors[2].transform = Transform3D(Basis(Vector3.UP,PI/2),Vector3(base+24,0,0))
+	field._motorway_lane(cpu,pose.basis,pose.origin,45,4*sign_x,-6,6)
+	check(field.effects[cpu].traffic_limit>0,"Bei drei belegten Spuren bremsen")
+	for i in motors.size():
+		motors[i].transform = saved[i]
+	field.effects[cpu].traffic_limit = 0
+
 func _indicators() -> void:
 	var convoy := actor.convoy
 	for v in [convoy.vehicles[0],convoy.vehicles[Traffic.CARS]]:
@@ -327,6 +358,7 @@ func _test(mirror: bool) -> void:
 		actor.prepare_view(drive)
 	_contact(cars.get_child(0),Traffic.ESTATE,1)
 	_contact(trucks.get_child(0),Traffic.LORRY,2)
+	_open_lane()
 	_jam(false)
 	_jam(true)
 	drive.weather.enabled = false

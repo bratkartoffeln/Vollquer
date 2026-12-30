@@ -32,6 +32,26 @@ var cached_section := -999
 var cached_mask := -1
 var surface := 0
 
+# Lateral bias in metres and apex commitment, in fleet order. The
+# wide, long chassis (5 and 8) take a shallower cut through bends.
+const LINES := [
+	Vector2(-2.6,.85),Vector2(3.2,1.15),Vector2(-1.25,1.0),Vector2(2.4,.95),
+	Vector2(-3.45,.75),Vector2(1.45,.45),Vector2(-.55,.65),Vector2(3.65,1.2),
+	Vector2(-1.95,.5),Vector2(.75,1.05),Vector2(-3.05,1.25)
+]
+
+static func racing_offset(model: int, room: float, turn: float) -> float:
+	var style: Vector2 = LINES[model]
+	var apex := clampf(turn*1.6,-1,1)*style.y
+	return clampf(style.x*(1-.45*absf(apex))+apex,-room*.78,room*.78)
+
+# Carry speed up to the outside rail. The loop ramp and side roads
+# keep their calibrated approach. Take-off limits take precedence.
+static func autobahn_target(zone: int, section: int, risk: float) -> int:
+	if zone<110 or zone>=500 or section<=0:
+		return zone
+	return 0 if zone>=156 else zone+roundi((17+8*risk)*smoothstep(95,135,zone))
+
 func setup(source: Handling, model: int, level: Level) -> void:
 	motor.slot = model
 	motor.rows = source.rows

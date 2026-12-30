@@ -61,10 +61,14 @@ func test_line() -> void:
 		check(ribbon.branch==0 and ribbon.path.size()==main.size(),"Rückkehr zur Hauptstrecke")
 	check(route.player_mask==0,"Fahrzeugnavigation unverändert")
 	if drive.index==Drive.Level.GERMANY:
+		var lanes: Array[Vector3] = []
 		for i in drive.fleet.names.size():
 			drive.spawn(3+i)
 			drive._show_ideal_line(true,view)
 			check(ribbon.vehicle==i and ribbon.branch==0,"Wagenauswahl "+str(i))
+			for other in lanes:
+				check(other.distance_to(ribbon.path[12])>.1,"Eigene Autobahnlinie "+str(i))
+			lanes.append(ribbon.path[12])
 			# One strip from the start to the first lip, then one
 			# from each landing to the next lip or the finish line.
 			var pairs: int = ribbon.mesh.surface_get_array_len(0)/2
