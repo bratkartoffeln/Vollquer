@@ -113,6 +113,7 @@ static func _finish(m: Model, size: Vector3) -> Mesh:
 			m.ink[-1] = Color("66676c")
 		previous = edge
 		outer = rim
+	m.simplify(.16)
 	return m.mesh()
 
 static func _passenger(paint: Color,style: int) -> Mesh:

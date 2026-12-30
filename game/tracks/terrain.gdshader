@@ -65,6 +65,7 @@ uniform bool tokyo = false;
 uniform vec4 headlights[8];
 #ifdef GERMANY
 uniform int traffic_count = 0;
+uniform int traffic_near = 0;
 uniform vec4 traffic_front[85];
 uniform vec4 traffic_rear[85];
 uniform vec2 traffic_axis[85];
@@ -675,6 +676,11 @@ void fragment() {
 	}
 #endif
 	vec3 unlit = texel.rgb;
+#ifdef GERMANY
+	// night_lights.gd includes a 40 m margin for cones beyond this sphere.
+	vec3 view_delta = CAMERA_POSITION_WORLD-world;
+	int local_traffic = dot(view_delta,view_delta)<6400.0 ? traffic_near : traffic_count;
+#endif
 	if (!overview) {
 		// Cut a sight line through roofs and upper road decks.
 		vec3 rel = world - driver;
@@ -771,15 +777,15 @@ void fragment() {
 			beams += craft_count;
 #endif
 #ifdef GERMANY
-			beams += traffic_count;
+			beams += local_traffic;
 #endif
 			for (int i=0; i<beams; i++) {
 				vec4 lamp;
 				vec2 axis;
 #ifdef GERMANY
 				bool high_beam = false;
-				if (i>=beams-traffic_count) {
-					int index = i-(beams-traffic_count);
+				if (i>=beams-local_traffic) {
+					int index = i-(beams-local_traffic);
 					lamp = traffic_front[index];
 					high_beam = lamp.w<0.0;
 					lamp.w = abs(lamp.w);
@@ -910,7 +916,7 @@ void fragment() {
 		int tails = rear_count;
 #ifdef GERMANY
 		if (night) {
-			tails += traffic_count;
+			tails += local_traffic;
 		}
 #endif
 		for (int i=0; i<tails; i++) {

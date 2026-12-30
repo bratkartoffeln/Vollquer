@@ -118,7 +118,8 @@ func shot(label: String) -> void:
 	var buffer := root.get_texture().get_image()
 	if buffer.save_png(directory.path_join(prefix+"_"+label+".png"))!=OK:
 		quit(1)
-	print(label," | ",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," draw calls")
+	print(label," | ",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," draw calls | ",
+			Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)," primitives")
 
 # Only our generated landscape is visible on the country card.
 func postcard() -> void:

@@ -142,6 +142,26 @@ func _traffic(paint: ShaderMaterial, view: Transform3D) -> void:
 			var pulse := Flashes.beacon_frame(actor.elapsed)
 			if pulse>=0 and loader_beacon.is_visible_in_tree():
 				_signal(pose*loader_beacon.position,1.55 if pulse==1 else 1.05)
+	# Keep lights within 120 m first. Even a 26 m high beam with its
+	# full width cannot cross the 40 m guard band into the near pixels.
+	var nearby := 0
+	if camera:
+		var eye := camera.global_position
+		for i in count:
+			var a := traffic_front[i]
+			var b := traffic_rear[i]
+			if eye.distance_squared_to(Vector3(a.x,a.y,a.z))>120*120 and eye.distance_squared_to(Vector3(b.x,b.y,b.z))>120*120:
+				continue
+			if i!=nearby:
+				traffic_front[i] = traffic_front[nearby]
+				traffic_rear[i] = traffic_rear[nearby]
+				traffic_front[nearby] = a
+				traffic_rear[nearby] = b
+				var axis := traffic_axis[nearby]
+				traffic_axis[nearby] = traffic_axis[i]
+				traffic_axis[i] = axis
+			nearby += 1
+	paint.set_shader_parameter("traffic_near",nearby)
 	paint.set_shader_parameter("traffic_count",count)
 	if count:
 		paint.set_shader_parameter("traffic_front",traffic_front)
