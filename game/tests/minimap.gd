@@ -15,6 +15,21 @@ func distance_to_road(img: Image, p: Vector2, start: Vector2) -> float:
 				best = minf(best,p.distance_to(Vector2(x+0.5,y+0.5)))
 	return best
 
+func reference(map: Minimap, point: Vector3) -> Vector2:
+	var p := map.origin+Vector2(-point.x if map.mirror else point.x,point.z)*map.scale_by
+	var sum := Vector2.ZERO
+	var weight := 0.0
+	for i in map.samples.size():
+		var d := p.distance_squared_to(map.samples[i])
+		if d<64:
+			var w := (64.0-d)/(0.25+d)
+			weight += w
+			sum += map.corrections[i]*w
+	p += sum/(1.0+weight)
+	if map.mirror:
+		p.x = Minimap.SIZE.x-p.x
+	return p
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size():
@@ -45,6 +60,7 @@ func run() -> void:
 			var hd_distance := 0.0
 			for j in route.size():
 				var p := map.project(route[j],frame)
+				check(p.distance_to(reference(map,route[j]))<.0001,"Alle lokalen Korrekturen berücksichtigt")
 				check(frame.has_point(p) and hud.project(route[j])==map.project(route[j]),"HUD-Projektion")
 				if mirrored:
 					p.x = 115-p.x

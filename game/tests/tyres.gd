@@ -20,6 +20,7 @@ func loops(bank: Bank) -> void:
 		check(not bank.decode(raw),"Ungültiges Schleifenende")
 
 func voices(fx: Effects) -> void:
+	check(not fx.rolling[0].playing and not fx.rolling[1].playing,"Keine Rollschleifen im Stand")
 	# Observed in the Windows version, Tokyo Bullet, Monster, time trial.
 	fx.road_contact(0,15.128261,true)
 	check(roundi(fx.rolling[0].pitch_scale*22050)==17896 and roundi(fx.rolling[0].volume_linear*65536)==2478,"Anfahren")
@@ -35,6 +36,7 @@ func voices(fx: Effects) -> void:
 	fx.road_contact(0,130.199846,true)
 	check(roundi(fx.squeal.pitch_scale*22050)==13254,"Bremsverlauf")
 	fx.road_contact(1,100,true)
+	check(not fx.rolling[0].playing and fx.rolling[1].playing,"Nur Schotter nach Belagwechsel")
 	check(fx.squeal.stream==fx.bank.samples[3] and is_equal_approx(fx.squeal.volume_linear,0.5),"Schotter")
 	check(fx.rolling[0].volume_linear<0.001 and is_equal_approx(fx.rolling[1].volume_linear,0.375),"Rollkanal")
 	var unique := {}
@@ -62,6 +64,7 @@ func voices(fx: Effects) -> void:
 	fx.muted = false
 	fx.road_contact(0,100,true)
 	fx.road_contact(-1,100,true)
+	check(not fx.rolling[0].playing and not fx.rolling[1].playing,"Kein Rollkanal im Flug")
 	check(not fx.squeal.playing and fx.rolling[0].volume_linear<0.001,"Flug")
 
 func rivals(fx: Effects) -> void:
@@ -77,10 +80,15 @@ func rivals(fx: Effects) -> void:
 	field.effects[4].airtime = 1
 	field.effects[5].flat = 1
 	fx.mix_motors(drive.car,field,false)
+	var far := fx.motors[3]
+	check(far.channels.all(func(channel): return not channel.playing),"Ferne Motoren belegen keinen Kanal")
 	check(fx.skids[1].playing and fx.skids[2].playing,"Zwei rutschende Gegner")
 	check(is_equal_approx(fx.skids[1].volume_linear*0.5,fx.skids[2].volume_linear),"Entfernung")
 	check(not fx.skids[3].playing and not fx.skids[4].playing and not fx.skids[5].playing,"Ferne, Flug und platt")
 	fx.mix_motors(drive.car,field,false,1.0/36,3)
+	check(far.channels.all(func(channel): return channel.playing) and far.settings==
+			Effects.Voice.mix(far.curve,field.effects[3].driver.motor.engine_load,1),"Sofort hörbar mit aktueller Drehzahl")
+	check(fx.motors[1].channels.all(func(channel): return not channel.playing),"Bisherige Motoren außer Reichweite")
 	check(fx.skids[3].playing and not fx.skids[1].playing and fx.terrain.stream==fx.textures[2],"Zielkamera")
 	var sensor := field.effects[3].flight
 	sensor.touchdown(0,20)
@@ -93,6 +101,16 @@ func rivals(fx: Effects) -> void:
 	fx.muted = true
 	check(not fx.skids[3].playing and not fx.terrain.playing,"Alle Reifen stumm")
 	fx.muted = false
+	# Only the shared mix projects rivals relative to the second human.
+	field.first_cpu = 2
+	field.duel_car = Drive.Car.new()
+	field.duel_car.position = field.cars[3].position
+	fx.mix_motors(drive.car,field,false)
+	check(far.channels.all(func(channel): return channel.playing),"Motor am zweiten Hörer")
+	field.duel_car.position = drive.car.position
+	fx.mix_motors(drive.car,field,false)
+	check(far.channels.all(func(channel): return not channel.playing),"Motor außerhalb beider Hörbereiche")
+	field.duel_car.free()
 	fx.motor(drive.fleet,0)
 	check(fx.skids.size()==1,"Zeitrennen")
 

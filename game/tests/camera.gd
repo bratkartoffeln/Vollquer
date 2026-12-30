@@ -146,7 +146,11 @@ func heights() -> void:
 	check(rival.position.is_equal_approx(point+rise),"Physikposition unverändert")
 	check(rival.get_child(0).global_position.is_equal_approx(point+Vector3.UP*4.5+mount),"Gegnerhöhe")
 	var between := point+rise+Vector3(0.35,0,0.2)
-	cam.vehicle(rival,between)
+	var planes: Array[Plane] = [Plane(Vector3.RIGHT,-100)]
+	cam.vehicle(rival,between,null,null,1,0,0,planes)
+	check(rival.get_child(0).global_position.is_equal_approx(point+Vector3.UP*4.5+mount),"Abseits der Kamera ruht die Karosserie")
+	planes[0] = Plane(Vector3.RIGHT,0)
+	cam.vehicle(rival,between,null,null,1,0,0,planes)
 	check(rival.get_child(0).global_position.is_equal_approx(cam.terrain*between+mount),"Geglättete Position")
 	check(rival.position.is_equal_approx(point+rise),"Geglättete Anzeige lässt die Physik am Ort")
 	cam.scenery(false)

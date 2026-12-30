@@ -10,11 +10,12 @@ const Plume = preload("snow_plume.gd")
 
 class Layer:
 	var cap: MeshInstance3D
+	var pending := false
 	var amount := 0.0
 	var previous := Vector3.INF
 	var boosting := false
 
-var shapes := {}
+var jobs: Dictionary[Mesh,PackedSnow] = {}
 var level: Level
 var weather: Precipitation
 var plume := Plume.new()
@@ -27,27 +28,57 @@ func _init(course: Level, flakes: Precipitation, night: bool) -> void:
 	level.add_child(plume)
 	plume.setup(level.course_index,night,level.paint)
 
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE:
+		for job in jobs.values():
+			job.join()
+
 func layer_for(shell: MeshInstance3D) -> Layer:
 	if shell.has_meta(&"snow_coat"):
 		return shell.get_meta(&"snow_coat")
 	var layer := Layer.new()
-	if not shapes.has(shell.mesh):
-		shapes[shell.mesh] = PackedSnow.new().build(shell.mesh)
-	if shapes[shell.mesh]:
-		layer.cap = MeshInstance3D.new()
-		layer.cap.name = "PackedSnow"
-		layer.cap.mesh = shapes[shell.mesh]
-		layer.cap.material_override = shell.material_override
-		layer.cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		layer.cap.set_instance_shader_parameter(&"vehicle",true)
-		shell.add_child(layer.cap)
 	shell.set_meta(&"snow_coat",layer)
 	var initial := 0.0
 	match Level.FILES[level.course_index]:
 		"austria": initial = 0.36
 		"iceland": initial = 0.235
+	if initial>.20:
+		_cap(shell,layer,false)
 	_apply(shell,layer,initial)
 	return layer
+
+# Only Austria and Iceland need a visible cap on the grid. Elsewhere
+# start sampling at the first flakes, well before the .20 threshold.
+# The immutable shape lives exactly as long as the fleet's body mesh.
+func _cap(shell: MeshInstance3D, layer: Layer, background: bool) -> void:
+	var mesh := shell.mesh
+	if not mesh:
+		return
+	if not mesh.has_meta(&"packed_snow_mesh") and not jobs.has(mesh):
+		var job := PackedSnow.new()
+		job.prepare(mesh,background)
+		jobs[mesh] = job
+	if jobs.has(mesh):
+		var job := jobs[mesh]
+		if job.task>=0 and not WorkerThreadPool.is_task_completed(job.task):
+			layer.pending = true
+			return
+		job.join()
+		jobs.erase(mesh)
+		if not mesh.has_meta(&"packed_snow_mesh") and not job.arrays.is_empty():
+			var shape := ArrayMesh.new()
+			shape.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,job.arrays)
+			mesh.set_meta(&"packed_snow_mesh",shape)
+	layer.pending = false
+	if not mesh.has_meta(&"packed_snow_mesh"):
+		return
+	layer.cap = MeshInstance3D.new()
+	layer.cap.name = "PackedSnow"
+	layer.cap.mesh = mesh.get_meta(&"packed_snow_mesh")
+	layer.cap.material_override = shell.material_override
+	layer.cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	layer.cap.set_instance_shader_parameter(&"vehicle",true)
+	shell.add_child(layer.cap)
 
 func _deposit(point: Vector3, distance: float, dt: float) -> float:
 	if not level.surface_grid:
@@ -87,7 +118,10 @@ func _show(shell: MeshInstance3D, layer: Layer, amount: float, boost: bool) -> v
 	if boost and not layer.boosting and layer.amount>0.025:
 		plume.burst(shell,layer.amount)
 	layer.boosting = boost
-	if layer.amount!=amount:
+	if layer.pending or (not layer.cap and amount>0 and layer.amount==0):
+		_cap(shell,layer,true)
+		_apply(shell,layer,amount)
+	elif layer.amount!=amount:
 		_apply(shell,layer,amount)
 
 # A dry valley has no residual frost, even at the start of the race.
@@ -111,6 +145,9 @@ func advance(shell: MeshInstance3D, point: Vector3, boost: bool, dt: float) -> v
 	if boost:
 		amount = maxf(0.0,amount-3.6*dt)
 	elif previous.is_finite() and (amount<1.0 or level.course_index==Level.GERMANY):
+		if level.course_index==Level.GERMANY and weather.course!=4 and amount==0 and Shower.snowfall(point.y)==0:
+			_show(shell,layer,0.0,false)
+			return
 		var delta := point-previous
 		var travel := Vector2(delta.x,delta.z).length()
 		# Teleports, course resets and large network corrections are not driving.

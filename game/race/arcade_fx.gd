@@ -11,7 +11,7 @@ var stamps: Array[int] = []
 var poses: Array[Transform3D] = []
 var engine := AudioStreamPlayer.new()
 var idle := AudioStreamPlayer.new()
-var synthesized: AudioStream
+static var loops: Array[AudioStreamWAV] = [null,null,null]
 var tyres := AudioStreamPlayer.new()
 const TyreBank = preload("../tracks/tyre_bank.gd")
 var bank: TyreBank
@@ -41,6 +41,7 @@ var muted := false:
 				skid.stop()
 			for channel in rolling:
 				channel.volume_linear = 0
+				channel.stop()
 			for player in impacts:
 				player.stop()
 			_stop_all_nitro()
@@ -79,8 +80,7 @@ func _ready() -> void:
 	paint.vertex_color_use_as_albedo = true
 	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_loop(engine,0)
-	synthesized = engine.stream
+	add_child(engine)
 	add_child(idle)
 	add_child(squeal)
 	skids.append(squeal)
@@ -92,7 +92,8 @@ func _ready() -> void:
 		var clip := AudioBank.Mixer.extra(name)
 		if clip:
 			hits[name] = clip
-	_loop(tyres,1)
+	add_child(tyres)
+	add_child(wind)
 	_loop(wind,2)
 	add_child(bang)
 	add_child(boost_sample)
@@ -143,10 +144,9 @@ func road_sounds(folder: String) -> void:
 	for i in 2:
 		var voice := AudioStreamPlayer.new()
 		voice.stream = bank.samples[i]
-		voice.volume_db = -80
+		voice.volume_linear = 0
 		add_child(voice)
 		rolling.append(voice)
-		voice.play()
 
 func road_contact(surface: int, kmh: float, slipping: bool, dt := 1.0/36) -> void:
 	if not bank:
@@ -162,8 +162,15 @@ func _roll(surface: int, kmh: float) -> void:
 	var base := bank.rolling_hz[code] if code>=0 else 0
 	var hz := int(base+kmh*100) if code>=0 else 1000
 	for i in 2:
+		if code!=i:
+			if rolling[i].playing:
+				rolling[i].stop()
+				rolling[i].volume_linear = 0
+			continue
 		rolling[i].pitch_scale = maxf(1,hz)/RATE
-		rolling[i].volume_linear = minf(1,int(base*kmh*0.01)/65536.0) if code==i else 0.0
+		rolling[i].volume_linear = minf(1,int(base*kmh*0.01)/65536.0)
+		if not rolling[i].playing:
+			rolling[i].play()
 	if not textures.has(code) or (code==6 and kmh<=5):
 		terrain.stop()
 		return
@@ -297,8 +304,7 @@ func motor(fleet: Voice.Fleet, slot: int) -> void:
 	# Earlier projects only have a pair of WAVs without ENGINE.INF.
 	var sounds := fleet.sounds
 	if slot < 0 or sounds.is_empty() or not sounds[slot*2] or not sounds[slot*2+1]:
-		engine.stream = synthesized
-		engine.play()
+		_loop(engine,0)
 		return
 	for i in 2:
 		var sample := sounds[slot*2+i].duplicate() as AudioStreamWAV
@@ -377,6 +383,12 @@ func mix_motors(car: Car, field: Field, returning: bool, dt := 1.0/36, target :=
 		active_nitro[i] = pulse
 		motors[i].update(driver.motor.engine_load if driver else 0.0,gain)
 		if not bank:
+			continue
+		if gain<=0:
+			# Keep the boost state above so a spectator can join mid-pulse.
+			# The tyre probes and slip calculation only feed the audio mix.
+			if skids[i].playing:
+				skids[i].stop()
 			continue
 		var body := field.bodies[i]
 		var local := node.basis.inverse()*body.velocity
@@ -526,6 +538,15 @@ func play_signal(index: int) -> void:
 		signal_player.play()
 
 func _loop(voice: AudioStreamPlayer, kind: int) -> void:
+	# Samples use a fixed seed. Share the PCM across restarts and screens
+	# while keeping playback and gain independent for each listener.
+	if not loops[kind]:
+		loops[kind] = _sample(kind)
+	voice.stream = loops[kind]
+	voice.volume_db = -80
+	voice.play()
+
+static func _sample(kind: int) -> AudioStreamWAV:
 	var stream := AudioStreamWAV.new()
 	var bytes := PackedByteArray()
 	var random := RandomNumberGenerator.new()
@@ -552,10 +573,7 @@ func _loop(voice: AudioStreamPlayer, kind: int) -> void:
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
 	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	stream.loop_end = RATE
-	voice.stream = stream
-	voice.volume_db = -80
-	add_child(voice)
-	voice.play()
+	return stream
 
 func _impact(flat: bool) -> void:
 	var sound := AudioStreamWAV.new()
@@ -655,6 +673,8 @@ func update(car: Car, dt: float, water := false, on_road := true) -> void:
 	var blend := 1-exp(-12*dt)
 	var level := 0.0 if muted else 1.0
 	if motors.is_empty():
+		if not engine.stream:
+			_loop(engine,0)
 		engine.pitch_scale = lerpf(engine.pitch_scale,clampf(car.rpm/3000,0.35,2.25),blend)
 		var load := 0.21 if car.driving_forward and not car.shift_left else 0.09
 		if not car.visible:
@@ -665,8 +685,13 @@ func update(car: Car, dt: float, water := false, on_road := true) -> void:
 			load *= rev
 			engine.pitch_scale = clampf(0.8+car.rpm/9600.0,0.8,1.8)
 		engine.volume_linear = lerpf(engine.volume_linear,level*load,blend)
-	tyres.pitch_scale = 0.8+speed*0.012
-	tyres.volume_linear = lerpf(tyres.volume_linear,level*0.45*drift,blend)
+	if not bank or not car.handling:
+		if not tyres.stream:
+			_loop(tyres,1)
+		tyres.pitch_scale = 0.8+speed*0.012
+		tyres.volume_linear = lerpf(tyres.volume_linear,level*0.45*drift,blend)
+	elif tyres.stream:
+		tyres.stream = null
 	wind.pitch_scale = 0.65+speed*0.016
 	var boosting := focus_boost if focus else s.boosting
 	wind.volume_linear = lerpf(wind.volume_linear,level*(0.60 if boosting else 0.08*smoothstep(20,46,speed)),blend)

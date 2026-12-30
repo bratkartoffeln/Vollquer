@@ -94,13 +94,21 @@ func mountain(mirror: bool) -> void:
 	var coat := game.snow_coat
 	var layer := coat.layer_for(game.car.shell)
 	check(layer.amount==0 and coat.cover(layer.amount)<0,"Kein Frost beim Autobahnstart")
+	check(not layer.cap and coat.jobs.is_empty(),"Trockener Start ohne Schneegeometrie oder Hintergrundarbeit")
+	if not mirror:
+		check(not game.car.shell.mesh.has_meta(&"packed_snow_mesh"),"Erste Bergfahrt ohne vorbereitete Dachform")
 	var sheltered := layout.frame(3980).origin
 	if mirror:
 		sheltered.x *= -1
 	check(coat._deposit(sheltered,.5,DT)==0,"Kein Neuschnee im Burgtunnel")
 	for d in range(4270,4420):
 		sample(layout.frame(d).origin)
-	check(layer.amount>.7 and layer.cap.visible,"Schnee sammelt sich im Burghof")
+	# The synthetic drive above runs without waiting for any real frames.
+	for job in coat.jobs.values():
+		job.join()
+	sample(layout.frame(4419).origin)
+	check(layer.amount>.7 and layer.cap and layer.cap.visible,"Schnee sammelt sich im Burghof")
+	check(not layer.pending and coat.jobs.is_empty(),"Schneeauftrag vollständig abgeholt")
 	sample(layout.frame(4420).origin,true)
 	check(coat.plume.active.size()==1,"Nitro wirbelt Burgschnee auf")
 	var before := layer.amount
@@ -121,6 +129,9 @@ func run() -> void:
 		root.add_child(game)
 		game.set_physics_process(false)
 		game.set_process(false)
+		if mode=="eigen":
+			for mirror in [false,true]:
+				mountain(mirror)
 		for index in [4,5,0,1,2,3,6]:
 			if mode=="classic" or index not in [4,5]:
 				check(game.choose(index) and not game.snow_coat,"Ohne Schneebelag "+mode+str(index))
@@ -146,12 +157,10 @@ func run() -> void:
 					game.spawn(10 if index==4 else 3)
 					await compare()
 		if mode=="eigen":
-			for mirror in [false,true]:
-				mountain(mirror)
 			game.variants.extras.weather = "snow"
 			check(game.choose(2) and game.snow_coat!=null,"Schneevorgabe auf der Insel")
 			var fresh := game.snow_coat.layer_for(game.car.shell)
-			check(fresh.amount==0 and not fresh.cap.visible,"Erst bei Niederschlag verschneit")
+			check(fresh.amount==0 and not fresh.cap,"Erst bei Niederschlag verschneit")
 			for i in 60:
 				sample(game.level.route[0]+Vector3.RIGHT*(i%2))
 			check(fresh.amount>0.1,"Auch künstlich gewählter Schneefall bleibt liegen")

@@ -2,6 +2,7 @@ extends RefCounted
 ## The two track centres share one alignment but have independent chainage.
 ## Keep heights in uncompressed scenery space until drawing the static rails.
 const Y := preload("model.gd").Y
+const EffectView = preload("../../tracks/effect_view.gd")
 const OFFSET := 2.45
 const GAUGE := .76 # Rail centres, allowing for the width of the railhead.
 const CARS := 4
@@ -83,7 +84,8 @@ const START := 178.0
 const CROSSING := 66.0
 const TAIL := (CARS+1)*PITCH
 
-static func run(line: Curve3D,rig: Node3D,time: float,period: float, reverse := false) -> void:
+static func run(line: Curve3D,rig: Node3D,time: float,period: float, reverse := false,
+		view := Transform3D.IDENTITY, planes: Array[Plane] = []) -> void:
 	var length := line.get_baked_length()
 	var circuit := length+TAIL
 	var phase := fposmod(time,period*FLEET)/period
@@ -91,6 +93,14 @@ static func run(line: Curve3D,rig: Node3D,time: float,period: float, reverse := 
 	for index in FLEET:
 		var d := fposmod(start+(index+phase)*circuit/FLEET,circuit)
 		var convoy := rig.get_child(index+FLEET if reverse else index) as Node3D
+		if not planes.is_empty():
+			# One centreline sample bounds the whole train, including
+			# both cab ends and the 26 m beam with its 14 m halo.
+			var mid := CARS*PITCH*.5
+			var centre := line.sample_baked(clampf(d-mid,0,length))
+			convoy.visible = EffectView.sphere(planes,view*centre,mid+HALF+42)
+			if not convoy.visible:
+				continue
 		var ahead: Node3D
 		for j in CARS+1:
 			var offset := d-j*PITCH
@@ -114,6 +124,6 @@ static func run(line: Curve3D,rig: Node3D,time: float,period: float, reverse := 
 					var x := b-a
 					var z := x.cross(Vector3.UP).normalized()
 					joint.transform = Transform3D(Basis(x,z.cross(x.normalized()),z),(a+b)*.5)
-			if reset and part.is_inside_tree():
+			if reset and planes.is_empty() and part.is_inside_tree():
 				part.reset_physics_interpolation()
 			ahead = part

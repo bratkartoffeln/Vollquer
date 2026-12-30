@@ -26,6 +26,7 @@ var origin: Vector2
 var scale_by: Vector2
 var samples := PackedVector2Array()
 var corrections := PackedVector2Array()
+var neighbours: Dictionary[Vector2i,Array] = {}
 
 static func region(index: int) -> Rect2:
 	return Rect2(Vector2(0,ORDER[index]*SIZE.y),SIZE)
@@ -97,6 +98,7 @@ func setup(level: Level, index: int) -> void:
 	mirror = level.reflected
 	samples.clear()
 	corrections.clear()
+	neighbours.clear()
 	if index==Level.GERMANY:
 		var plate := artwork(index)
 		origin = plate.get_meta("origin")
@@ -128,6 +130,15 @@ func setup(level: Level, index: int) -> void:
 		if distance>4:
 			offset = offset.lerp(_road_offset(image,p),smoothstep(4,10,distance))
 		corrections.append(offset)
+		# A correction reaches at most eight pixels. Index the neighbouring
+		# cells in route order to keep interpolation identical at crossings.
+		var cell := Vector2i((p/8).floor())
+		for y in range(cell.y-1,cell.y+2):
+			for x in range(cell.x-1,cell.x+2):
+				var key := Vector2i(x,y)
+				if not neighbours.has(key):
+					neighbours[key] = []
+				neighbours[key].append(i)
 
 # The menu drawings simplify bends. Find the nearest red line at each
 # route sample once, then interpolate locally so the dots never snap.
@@ -150,7 +161,7 @@ func project(point: Vector3, frame := FRAME) -> Vector2:
 	var p := origin+Vector2(-point.x if mirror else point.x,point.z)*scale_by
 	var sum := Vector2.ZERO
 	var weight := 0.0
-	for i in samples.size():
+	for i: int in neighbours.get(Vector2i((p/8).floor()),[]):
 		var d := p.distance_squared_to(samples[i])
 		if d<64:
 			var w := (64.0-d)/(0.25+d)

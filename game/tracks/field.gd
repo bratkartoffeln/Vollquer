@@ -319,11 +319,13 @@ static func vehicle(fleet: Fleet, slot: int, ghost := false) -> Node3D:
 		node.add_child(part)
 	return node
 
-func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0, second := -1) -> void:
+func setup(level: Level, fleet: Fleet, player: int, solo: bool, skill := 0, second := -1,
+		prepared_line: Line = null) -> void:
 	course = level
 	grid_center = level.start_center()
 	return_curve = fleet.return_curve
-	line = Line.new(level.route,level)
+	# Drive builds the gates for this viewport just before the race starts.
+	line = prepared_line if prepared_line else Line.new(level.route,level)
 	# At some merges the PLC gate spans both arms. Its centre may be
 	# inside the island between them (Japan), outside the SRF pavement.
 	for road in line.roads:

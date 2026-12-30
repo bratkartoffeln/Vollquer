@@ -557,6 +557,47 @@ func _spray() -> void:
 	check(paint.visible and paint.previous==actor.Paint.index_at(13) and not paint.material.get_shader_parameter("night"),
 			"Rückkehr ohne veralteten Sprühnebel")
 
+func _scenery() -> void:
+	var camera := drive.camera
+	var view := Transform3D(Basis.from_scale(Vector3(1,1.0/actor.Y,1)),Vector3.UP*18)
+	var car := actor.root.get_node("Traffic/Vehicle0") as MeshInstance3D
+	var cab := actor.root.get_node("Railway/ICE/Cab0") as Node3D
+	actor.drivers.clear()
+	actor.move(.1,.1)
+	var road := car.transform
+	var train := cab.transform
+	var wheel: Vector2 = car.get_instance_shader_parameter(&"wheel_travel")
+	actor.move(0,.1)
+	var old_road := car.transform
+	var old_train := cab.transform
+	camera.position = Vector3.UP*250
+	camera.look_at(camera.position+Vector3.UP,Vector3.BACK)
+	actor.project_scenery(camera,view,camera.get_frustum(),1)
+	actor.move(.2,.2)
+	actor.project_scenery(camera,view,camera.get_frustum(),1)
+	check(not car.is_visible_in_tree() and not cab.is_visible_in_tree(),"Gegenverkehr und ICE außerhalb der Kamera")
+	check(car.transform==old_road and cab.transform==old_train,"Keine Bewegung hinter der Kamera")
+	for node: Node3D in [car,cab]:
+		var point := view*node.global_position
+		camera.position = point+Vector3.UP*30
+		camera.look_at(point,Vector3.BACK)
+		var before := actor.convoy.snapshot()
+		actor.project_scenery(camera,view,camera.get_frustum(),.5)
+		check(node.is_visible_in_tree() and node.transform.is_equal_approx(road if node==car else train),
+				"Interpolierte Position nach Kamerasprung bei "+node.name)
+		check(actor.convoy.snapshot()==before,"Kamerawechsel ändert keine Verkehrsdaten")
+		# A beam can enter the view from behind the camera.
+		var pose := view*node.global_transform
+		var direction := (pose.basis.z if node==car else pose.basis.x).normalized()
+		camera.position = pose.origin+direction*14
+		camera.look_at(camera.position+direction)
+		actor.project_scenery(camera,view,camera.get_frustum(),.5)
+		check(camera.is_position_behind(pose.origin) and node.is_visible_in_tree(),
+				"Lichtkegel bleibt vom Bildrand aus aktiv bei "+node.name)
+	check(car.get_instance_shader_parameter(&"wheel_travel")==wheel,"Räder nach Kamerasprung aktuell")
+	actor.project_scenery(null,view,[],1)
+	check(not car.is_visible_in_tree() and not cab.is_visible_in_tree(),"Kein Gegenverkehr im inaktiven Teilbild")
+
 func _test(mirror: bool) -> void:
 	drive.race.config.set_value("night","7",true)
 	check(drive.choose(Drive.Level.GERMANY,mirror,3),"Deutschland laden")
@@ -592,6 +633,7 @@ func _test(mirror: bool) -> void:
 	check(not cars.visible and not trucks.visible and actor.count==0,"Verkehr ohne Hindernisse")
 	check(actor.root.get_node("Traffic").visible,"Gegenverkehr bleibt sichtbar")
 	_spray()
+	_scenery()
 	drive.race.field = null
 	field = null
 

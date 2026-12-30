@@ -28,6 +28,37 @@ func checkpoints(line: Line) -> void:
 	field.track_player(line.length+1)
 	check(field.progress[0]>line.length and field.quarters==0,"Gewertete Überfahrt")
 
+# The bounded search must agree with the full scan, including the first
+# matching branch at a tie, negative distances and crossings of the line.
+func projection(line: Line, point: Vector3, previous: float) -> void:
+	var best := INF
+	var progress := previous
+	var mask := line.player_mask
+	for road in line.roads:
+		for i in range(1,road.points.size()):
+			var a := road.points[i-1]
+			var p := Geometry3D.get_closest_point_to_segment(point,a,road.points[i])
+			var d := road.lengths[i-1]+a.distance_to(p)*road.scale+floorf(previous/line.length)*line.length
+			d += roundf((previous-d)/line.length)*line.length
+			var gap := absf(d-previous)
+			var score := point.distance_squared_to(p)+gap*gap*.002
+			if gap<=minf(line.length*.21,370) and score<best:
+				best = score
+				progress = d
+				mask = road.bit
+	check(line.project(point,previous)==progress and line.player_mask==mask,"Position und Streckenarm bei %f" % previous)
+
+func projections(line: Line) -> void:
+	for road in line.roads:
+		projection(line,road.points[0],road.lengths[0]-.5)
+		projection(line,road.points[-1],road.lengths[-1]+.5)
+		for j in 8:
+			var d := lerpf(road.lengths[0],road.lengths[-1],(j+.5)/8)
+			var previous := d+line.length*(j%3-1)
+			if j%2:
+				previous -= minf(line.length*.21,370)
+			projection(line,road.at(d)+Vector3(j-4,.5,2),previous)
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() and not args[0].begins_with("--"):
@@ -46,6 +77,7 @@ func run() -> void:
 		return
 	for i in Drive.Level.course_count():
 		drive.choose(i)
+		projections(drive.free_line)
 		var line := Line.new(drive.level.route)
 		checkpoints(line)
 		var distance := 0.0
@@ -60,6 +92,7 @@ func run() -> void:
 		check(absf(line.project(line.at(line.length*0.5),0))<line.length/4,"Abkürzung")
 		var at := drive.level.points[0]
 		drive.choose(i,true)
+		projections(drive.free_line)
 		check(drive.level.points[0].is_equal_approx(at*Vector3(-1,1,1)),"Spiegel")
 		await ticks(92)
 		check(drive.car.contacts>=2,"Spiegel Startkontakt")
@@ -69,6 +102,7 @@ func run() -> void:
 	check(race.state==Race.MENU,"Menü")
 	race.input_key(KEY_ENTER)
 	await ticks(32)
+	check(race.field.line==drive.free_line,"Gemeinsame Rennlinie")
 	await snap("start")
 	check(race.field.order.size()==6 and race.field.profiles.size()==42,"Fahrer")
 	await ticks(ceili(race.countdown*120)+12)

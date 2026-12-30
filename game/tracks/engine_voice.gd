@@ -1,5 +1,5 @@
 extends RefCounted
-## Two continuously looping instruments per vehicle. Keep mixer headroom
+## Two looping instruments per audible vehicle. Keep mixer headroom
 ## for six engines, tyres, weather, the countdown and impact sounds.
 const LEVEL := 0.21
 const Fleet = preload("fleet.gd")
@@ -22,8 +22,7 @@ func start(parent: Node, fleet: Fleet, slot: int) -> bool:
 		parent.add_child(player)
 		channels.append(player)
 		player.stream = sample
-		player.volume_db = -80
-		player.play()
+		player.volume_linear = 0
 	return true
 
 func clear() -> void:
@@ -31,6 +30,7 @@ func clear() -> void:
 		player.stop()
 		player.queue_free()
 	channels.clear()
+	settings = Vector4i.ZERO
 
 static func distance_gain(delta: Vector3) -> float:
 	var offset := Vector2(delta.x,delta.z)*(0.8/0.045)
@@ -46,6 +46,16 @@ static func mix(profile: PackedByteArray, revs: float, gain: float) -> Vector4i:
 func update(revs: float, gain: float) -> void:
 	if channels.is_empty():
 		return
+	# Stopping a distant pair also keeps it silent when the pause menu
+	# resumes all voices. Frequency is always positive for an active pair.
+	var silent := settings==Vector4i.ZERO
+	if gain<=0:
+		if not silent:
+			for voice in channels:
+				voice.stop()
+				voice.volume_linear = 0
+			settings = Vector4i.ZERO
+		return
 	var next := mix(curve,revs,gain)
 	if next==settings:
 		return
@@ -55,3 +65,5 @@ func update(revs: float, gain: float) -> void:
 		var sample := voice.stream as AudioStreamWAV
 		voice.pitch_scale = float(settings[2*i])/sample.mix_rate
 		voice.volume_linear = settings[2*i+1]*LEVEL/65536.0
+		if silent:
+			voice.play()

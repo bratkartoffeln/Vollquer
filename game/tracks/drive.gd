@@ -2115,7 +2115,7 @@ func _process(dt: float) -> void:
 	var rendering := EffectView.active(get_viewport())
 	var local_effects := rendering and not overview and not inspect_car and race.state!=Competition.MENU
 	var planes: Array[Plane] = []
-	if rendering and (rear_lights or trails.wake or level.harbour or gold_sun):
+	if rendering and (race.field or rear_lights or trails.wake or level.harbour or gold_sun):
 		planes = camera.get_frustum()
 	camera.scenery(model>=3 and not overview and not inspect_car)
 	if level.harbour and rendering:
@@ -2140,6 +2140,7 @@ func _process(dt: float) -> void:
 			_ground_effects(pose,fraction)
 		var view := camera.terrain
 		if attractions:
+			attractions.project_scenery(camera if rendering else null,view,planes,render_fraction)
 			attractions.project_spray(camera if local_effects else null,view,german_lights!=null)
 		if road_flashes:
 			road_flashes.project(camera,view,weather.frame,local_effects)
@@ -2168,7 +2169,7 @@ func _process(dt: float) -> void:
 				pose.origin = view*race.field.display_position(race.focus,fraction)
 			for i in range(1,race.field.cars.size()):
 				camera.vehicle(race.field.cars[i],_rival_position(race.field,i,fraction),level,
-						race.field.display_motor(i),fraction,race.field.display_lift(i,fraction),dt)
+						race.field.display_motor(i),fraction,race.field.display_lift(i,fraction),dt,planes)
 			if is_instance_valid(race.ghost):
 				camera.vehicle(race.ghost,Vector3.INF,level)
 		# The second split-screen camera aligns its copies later in Duel.

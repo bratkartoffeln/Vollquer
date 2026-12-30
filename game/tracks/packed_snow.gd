@@ -9,6 +9,8 @@ const TAG := Vector2(8,0)
 var origin: Vector3
 var stride: int
 var height := PackedFloat32Array()
+var task := -1
+var arrays: Array
 
 # Rasterise just the upward painted panels. Gaps along the glazing and
 # between the cab and the rear axles stay open even at full accumulation.
@@ -30,17 +32,29 @@ func _sample(a: Vector3, b: Vector3, c: Vector3) -> void:
 				var k := z*stride+x
 				height[k] = maxf(height[k],a.y+ab.y*u+ac.y*v)
 
-func build(shell: Mesh) -> ArrayMesh:
+func prepare(shell: Mesh, background: bool) -> void:
 	if not shell or shell.get_surface_count()!=1:
-		return null
+		return
 	var data := shell.surface_get_arrays(0)
 	if data[Mesh.ARRAY_TEX_UV2]==null or data[Mesh.ARRAY_INDEX]==null:
-		return null
+		return
+	# Snapshot the source on the main thread. The worker owns just its
+	# raster and surface arrays, never a scene node or a rendering RID.
+	if background:
+		task = WorkerThreadPool.add_task(_raster.bind(data,shell.get_aabb()))
+	else:
+		_raster(data,shell.get_aabb())
+
+func join() -> void:
+	if task>=0:
+		WorkerThreadPool.wait_for_task_completion(task)
+		task = -1
+
+func _raster(data: Array, box: AABB) -> void:
 	var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
 	var tags: PackedVector2Array = data[Mesh.ARRAY_TEX_UV2]
 	var indices: PackedInt32Array = data[Mesh.ARRAY_INDEX]
 	var ink: PackedColorArray = data[Mesh.ARRAY_COLOR]
-	var box := shell.get_aabb()
 	origin = box.position-Vector3(STEP,0,STEP)
 	stride = ceili(box.size.x/STEP)+3
 	height.resize(stride*(ceili(box.size.z/STEP)+3))
@@ -55,9 +69,9 @@ func build(shell: Mesh) -> ArrayMesh:
 		var c := indices[i+2]
 		if maxf(points[a].y,maxf(points[b].y,points[c].y))>0.0:
 			_sample(points[a],points[b],points[c])
-	return _surface()
+	arrays = _surface()
 
-func _surface() -> ArrayMesh:
+func _surface() -> Array:
 	var ids := PackedInt32Array()
 	ids.resize(height.size())
 	ids.fill(-1)
@@ -82,7 +96,7 @@ func _surface() -> ArrayMesh:
 		faces.append_array(PackedInt32Array([ids[i],ids[i+1],ids[i+stride],
 				ids[i+1],ids[i+stride+1],ids[i+stride]]))
 	if faces.is_empty():
-		return null
+		return []
 	# Roll the edge down into the paint. Four short passes measure the
 	# distance from each point to the nearest rim, including interior holes.
 	var depth := PackedFloat32Array()
@@ -117,4 +131,4 @@ func _surface() -> ArrayMesh:
 	for i in faces:
 		surface.add_index(i)
 	surface.generate_normals()
-	return surface.commit()
+	return surface.commit_to_arrays()
