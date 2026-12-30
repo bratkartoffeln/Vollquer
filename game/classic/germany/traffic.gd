@@ -42,11 +42,20 @@ static func build(course, opposite: Node3D, motorists: Node3D, haulage: Node3D) 
 const FLASH := 1
 const BRAKE := 2
 const TRUCK := 4
+# Vehicle fronts face +Z. The right-hand lens is on local -X.
+const RIGHT := 8
+const LEFT := 16
+const HAZARDS := LEFT | RIGHT
+
+static func indicator(truck: bool,front: bool) -> Vector3:
+	if front:
+		return Vector3(1.05,.99,5.97) if truck else Vector3(.80,.71,2.35)
+	return Vector3(1.15,.92,-5.91) if truck else Vector3(.80,.73,-2.35)
 
 # Keep one state per vehicle. Each viewport projects the same warning at
 # its own interpolated pose without attaching lights to every mesh.
-static func warn(vehicle: Node3D,truck: bool,flash: bool,brake: bool) -> void:
-	var state := (FLASH if flash else 0) | (BRAKE if brake else 0)
+static func warn(vehicle: Node3D,truck: bool,flash: bool,brake: bool,indicators: int) -> void:
+	var state := indicators | (FLASH if flash else 0) | (BRAKE if brake else 0)
 	if state and truck:
 		state |= TRUCK
 	if vehicle.get_meta(&"warning_lights",0)!=state:

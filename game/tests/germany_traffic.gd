@@ -93,6 +93,29 @@ func _contact(vehicle: Node3D, size: Vector3, lane: int) -> void:
 	check(not actor.contact(drive.car,drive.footprint),"Keine veraltete Kollision nach dem Abschalten")
 	drive.weather.enabled = true
 
+func _indicators() -> void:
+	var convoy := actor.convoy
+	for v in [convoy.vehicles[0],convoy.vehicles[Traffic.CARS]]:
+		var on: float = 1.62-v.phase
+		v.braking = false
+		v.distance = v.length-340
+		v.signal_lights(.05,on)
+		check(v.indicators==(0 if v.truck else Traffic.RIGHT),"Nur die Mittelspur kündigt den Wechsel an")
+		v.distance = v.length-226
+		v.signal_lights(.05,on)
+		check(v.indicators==Traffic.RIGHT,"Blinker vor der Ausfahrt")
+		v.signal_lights(.05,on+.38)
+		check(v.indicators==0,"Dunkelphase an der Ausfahrt")
+		v.distance = v.length-145
+		v.signal_lights(.05,on+.76)
+		check(v.indicators==0,"Blinker nach der Ausfahrt aus")
+		for side in [-1,1]:
+			v.offset = side
+			v.signal_lights(.05,on)
+			check(v.indicators==(Traffic.LEFT if side<0 else Traffic.RIGHT),"Rückkehr zur Fahrspur")
+		v.offset = 0
+	actor.move(0,0)
+
 func _jam(truck: bool) -> void:
 	var convoy := actor.convoy
 	actor.move(0,0)
@@ -108,6 +131,9 @@ func _jam(truck: bool) -> void:
 	actor.drivers.resize(1)
 	var clear := true
 	var flashed := false
+	var hazard_on := false
+	var hazard_off := false
+	var follower := false
 	var minimum := INF
 	for step in range(1,361):
 		actor.move(step*.05,.05)
@@ -115,13 +141,19 @@ func _jam(truck: bool) -> void:
 		minimum = minf(minimum,gap)
 		clear = clear and first.distance-second.distance>first.size.z+1
 		flashed = flashed or first.flashing
+		if step>240:
+			hazard_on = hazard_on or first.indicators==Traffic.HAZARDS
+			hazard_off = hazard_off or first.indicators==0
+			follower = follower or second.indicators==Traffic.HAZARDS
 	check(minimum>1 and minimum<3,"Sicherheitsabstand am stehenden Rennwagen %.2f"%minimum)
 	check(clear and first.speed<.05 and second.speed<.05,"Stau mit Abstand und vollständigem Stillstand")
 	check(flashed and first.braking and second.braking,"Lichthupe und Bremslichter im Stau")
+	check(hazard_on and hazard_off and follower,"Warnblinker in der stehenden Kolonne")
 	check(second.warned<0,"Kein Hupkonzert bei normaler Folgefahrt")
 	actor.drivers.clear()
 	for step in range(361,421):
 		actor.move(step*.05,.05)
+	check(first.indicators!=Traffic.HAZARDS and second.indicators!=Traffic.HAZARDS,"Warnblinker beim Anfahren aus")
 	check(first.speed>4 and second.speed>1 and second.speed<first.speed,"Zeitversetztes Anfahren")
 	# Abrupt cut-in with a short but still positive bumper gap.
 	actor.move(0,0)
@@ -129,6 +161,7 @@ func _jam(truck: bool) -> void:
 	actor.prepare_view(drive)
 	actor.drivers.resize(1)
 	actor.move(.02,.02)
+	check(first.indicators!=Traffic.HAZARDS,"Kein Warnblinker beim kurzen Bremsen")
 	check(first.flashing and first.braking and first.honking and first.warned>0,"Sofortige Warnung beim Einscheren")
 	var warning := first.warned
 	actor.move(.17,.15)
@@ -188,7 +221,7 @@ func _lights(cars: Node3D, trucks: Node3D) -> void:
 	check(fronts.size()==8 and rear.size()==8 and axes.size()==8,"Separate Lichtpaare für den Verkehr")
 	var car := cars.get_child(0) as Node3D
 	var forward := car.global_basis.z.normalized()
-	check(lamps.traffic_axis[0].is_equal_approx(-Vector2(forward.x,forward.z)),"Licht folgt der Fahrtrichtung")
+	check(lamps.traffic_axis[0].is_equal_approx(Vector4(-forward.x,-forward.z,0,0)),"Licht folgt der Fahrtrichtung")
 	check(paint.get_shader_parameter("traffic_near")==0,"Ferne Lichter bleiben aus der Nahberechnung heraus")
 	camera.global_position = car.global_position+Vector3.UP*45
 	lamps.project(paint,Transform3D.IDENTITY,camera.global_position,fronts,rear,axes)
@@ -214,6 +247,7 @@ func _test(mirror: bool) -> void:
 	drive.weather.enabled = true
 	actor.prepare_view(drive)
 	_lookahead()
+	_indicators()
 	var cars := actor.root.get_node("Motorists") as Node3D
 	var trucks := actor.root.get_node("Haulage") as Node3D
 	actor.move(1,.1)

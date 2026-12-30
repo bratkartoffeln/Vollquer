@@ -68,7 +68,18 @@ uniform int traffic_count = 0;
 uniform int traffic_near = 0;
 uniform vec4 traffic_front[85];
 uniform vec4 traffic_rear[85];
-uniform vec2 traffic_axis[85];
+uniform vec4 traffic_axis[85];
+
+// Local amber light at the front and rear corners, accumulated inside
+// the existing traffic passes. A queue needs no extra loop over lamps.
+float indicator_light(vec3 delta, vec4 axis) {
+	float across = dot(delta.xz,vec2(axis.y,-axis.x));
+	float side = axis.w>0.5 ? abs(across)-abs(axis.z) : across-axis.z;
+	vec3 d = vec3(side,delta.y,dot(delta.xz,axis.xy));
+	float fade = max(0.0,1.0-dot(d,d)/6.25);
+	return fade*fade*(1.0-smoothstep(0.0,0.65,delta.y));
+}
+const vec3 AMBER_LIGHT = vec3(0.46,0.115,0.004);
 #endif
 #ifdef CARIB
 uniform int craft_count = 0;
@@ -777,6 +788,7 @@ void fragment() {
 			beams += craft_count;
 #endif
 #ifdef GERMANY
+			float indicators = 0.0;
 			beams += local_traffic;
 #endif
 			for (int i=0; i<beams; i++) {
@@ -789,7 +801,11 @@ void fragment() {
 					lamp = traffic_front[index];
 					high_beam = lamp.w<0.0;
 					lamp.w = abs(lamp.w);
-					axis = -traffic_axis[index];
+					vec4 direction = traffic_axis[index];
+					axis = -direction.xy;
+					if (direction.z!=0.0) {
+						indicators += indicator_light(world-lamp.xyz,direction);
+					}
 				} else
 #endif
 #ifdef CARIB
@@ -835,6 +851,9 @@ void fragment() {
 			}
 			vec3 lit = vec3(1.0,0.955,0.84) * (road*0.74+0.32);
 			texel.rgb = mix(ambient,max(ambient,lit),illumination);
+#ifdef GERMANY
+			texel.rgb += AMBER_LIGHT*indicators*(0.48+0.52*road);
+#endif
 #ifdef ICELAND
 			if (volcano) {
 				texel.rgb += lava_light(world,road,face,prop ? vec2(0.0) : uv,dot(up,up)>=2.0);
@@ -925,7 +944,11 @@ void fragment() {
 #ifdef GERMANY
 			if (i>=rear_count) {
 				lamp = traffic_rear[i-rear_count];
-				axis = vec4(traffic_axis[i-rear_count],lamp.w<0.0 ? 1.65 : 0.72,0.0);
+				vec4 direction = traffic_axis[i-rear_count];
+				axis = vec4(direction.xy,lamp.w<0.0 ? 1.65 : 0.72,0.0);
+				if (direction.z!=0.0) {
+					texel.rgb += AMBER_LIGHT*indicator_light(world-lamp.xyz,direction)*(0.48+0.52*texel.rgb);
+				}
 				lamp.w = abs(lamp.w);
 			} else
 #endif

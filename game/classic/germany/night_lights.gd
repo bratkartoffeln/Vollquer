@@ -5,7 +5,7 @@ const Traffic = preload("traffic.gd")
 const TRAFFIC_LIMIT := Traffic.CARS+Traffic.TRUCKS+Traffic.ONCOMING+1 # Including the loader
 var traffic_front := PackedVector4Array()
 var traffic_rear := PackedVector4Array()
-var traffic_axis := PackedVector2Array()
+var traffic_axis := PackedVector4Array()
 var tractor: Node3D
 var trailer: Node3D
 var actor: Flashes.Actor
@@ -128,7 +128,17 @@ func _traffic(paint: ShaderMaterial, view: Transform3D) -> void:
 					taillights.w *= -1
 				traffic_front[count] = headlights
 				traffic_rear[count] = taillights
-				traffic_axis[count] = Vector2(back.x,back.z)
+				# Pack the signed lens offset and double flash into the spare
+				# components of the existing light pair, including mirrored views.
+				var axis := Vector4(back.x,back.z,0,0)
+				var blink := state & Traffic.HAZARDS
+				if blink:
+					var side := Traffic.indicator(truck,false).x
+					if blink==Traffic.RIGHT:
+						side = -side
+					axis.z = side*signf(pose.basis.x.dot(Vector3.UP.cross(back)))
+					axis.w = float(blink==Traffic.HAZARDS)
+				traffic_axis[count] = axis
 				count += 1
 		if loader_lights.is_visible_in_tree() and eye_near_loader(camera,view):
 			var pose := view*loader.get_global_transform_interpolated()
@@ -137,7 +147,7 @@ func _traffic(paint: ShaderMaterial, view: Transform3D) -> void:
 			# at the clearing, including while the loader turns away from us.
 			traffic_front[count] = _pair(pose*Vector3(-1.30,3.52,0),back,.82,white,pose.origin.y)
 			traffic_rear[count] = _pair(pose*Vector3(2.62,1.62,0),back,.91,red,pose.origin.y)
-			traffic_axis[count] = Vector2(back.x,back.z)
+			traffic_axis[count] = Vector4(back.x,back.z,0,0)
 			count += 1
 			var pulse := Flashes.beacon_frame(actor.elapsed)
 			if pulse>=0 and loader_beacon.is_visible_in_tree():
