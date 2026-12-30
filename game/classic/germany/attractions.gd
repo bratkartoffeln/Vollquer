@@ -2,6 +2,7 @@ extends "../../tracks/moving.gd"
 ## A single Classic actor owns traffic, machinery and the factory. Joints and
 ## contact boxes are sampled from the same clock, including on LAN clients.
 const Course = preload("course.gd")
+const Convoy = preload("convoy.gd")
 const Traffic = preload("traffic.gd")
 const Weather = preload("../../tracks/weather.gd")
 const Level = preload("../../tracks/level.gd")
@@ -76,6 +77,8 @@ class Site:
 
 class Contact:
 	var site: Site
+	var motor: Convoy.Vehicle
+	var separation := Vector3.ZERO
 	var vehicle: Node3D
 	var inverse: Transform3D
 	var half: Vector3
@@ -89,7 +92,7 @@ class Contact:
 		if mirror:
 			forward.x *= -1
 		var side := forward.cross(Vector3.UP)*(-response.y if mirror else response.y)
-		var closing := velocity.dot(forward)-site.speed
+		var closing := velocity.dot(forward)-motor.speed
 		if response.z<0 and closing>0:
 			velocity -= forward*closing*1.08
 		return velocity+side*maxf(0,3.8-velocity.dot(side))
@@ -111,7 +114,11 @@ var count := 0
 var cooldown := {}
 var reaction := Reaction.new()
 var washing: Site
+var convoy := Convoy.new()
 var drivers := PackedVector3Array()
+var spans := PackedVector3Array()
+var widths := PackedVector3Array()
+
 var elapsed := 0.0
 var enabled := true
 var weather: Weather
@@ -160,12 +167,26 @@ func setup_model() -> void:
 			channels += 1
 		elif rig.name==&"Herd":
 			channels += 4
+	convoy.setup(sites)
 	events.resize(channels)
 	assert(channels==CHANNELS)
 	events.fill(REST)
 
 func _local(p: Vector3) -> Vector3:
 	return Vector3(-p.x if mirror else p.x,p.y/Y,p.z)
+
+func _driver(node: Node3D, box: AABB) -> void:
+	var reflect := Vector3(-1 if mirror else 1,1,1)
+	var axes := planar(node.transform)
+	drivers.append(_local(node.position)+axes*box.get_center().slide(Vector3.UP)*reflect)
+	spans.append(axes.z*reflect*(box.size.z*.5))
+	widths.append(axes.x*reflect*(box.size.x*.5))
+
+func driver_extent(i: int, side: Vector3, along: Vector3) -> Vector2:
+	if i>=spans.size():
+		return Vector2(1,2.4)
+	return Vector2(absf(spans[i].dot(side))+absf(widths[i].dot(side)),
+			absf(spans[i].dot(along))+absf(widths[i].dot(along)))
 
 func prepare_view(drive) -> void:
 	loader_night = drive.german_lights!=null
@@ -176,20 +197,23 @@ func prepare_view(drive) -> void:
 	var field = race.field
 	focus = _local(drive.car.position)
 	drivers.clear()
-	drivers.append(focus)
+	widths.clear()
+	spans.clear()
+	_driver(drive.car,drive.footprint)
 	if field and field.course==get_parent():
 		if field.duel_car:
-			drivers.append(_local(field.duel_car.position))
+			var body = field.duel_field.bodies[0] if field.duel_field else field.bodies[1]
+			_driver(field.duel_car,body.bounds)
 		if field.duel_field:
 			field = field.duel_field
 		for i in range(field.first_cpu,field.cars.size()):
-			drivers.append(_local(field.cars[i].position))
+			_driver(field.cars[i],field.bodies[i].bounds)
 		if race.focus>0 and race.focus<field.cars.size():
 			focus = _local(field.cars[race.focus].position)
 	# Paint is calculated from the cab's actual occupancy, independently
 	# of invulnerability, finish parades or who controls the steering.
 	var end: bool = race.state==race.RESULTS or race.state==race.MENU
-	wash.apply(drive.car.shell,drivers[0],root,elapsed,end,guest)
+	wash.apply(drive.car.shell,_local(drive.car.position),root,elapsed,end,guest)
 	if field and field.course==get_parent():
 		for i in range(field.first_cpu,field.cars.size()):
 			wash.apply(field.cars[i].get_child(0),_local(field.cars[i].position),root,elapsed,end,guest)
@@ -229,7 +253,17 @@ func move(time: float, _dt: float, _contact_time := NAN) -> void:
 			if distance<site.reach:
 				nearby.append(site)
 		last_positions = drivers.duplicate()
+	var moved := false
 	for site in nearby:
+		if site.rig.name in [&"Motorists",&"Haulage"]:
+			site.rig.visible = enabled
+			if enabled and not moved:
+				moved = true
+				convoy.advance(self,time)
+				if not guest:
+					for v in convoy.vehicles:
+						_box(v.site,v.node.transform,Vector3.UP*v.size.y*.5,v.size,Vector3.ZERO,-1,v.node,v)
+			continue
 		var t := fposmod(time,site.period)
 		if site.size!=Vector3.ZERO:
 			_loose(site)
@@ -252,27 +286,16 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 	var f := t/site.period
 	var hw := site.width*0.5
 	match rig.name:
-		&"Traffic",&"Motorists",&"Haulage":
-			var opposite := rig.name==&"Traffic"
-			rig.visible = opposite or enabled
-			if not rig.visible:
-				return
+		&"Traffic":
 			var cars := rig.get_child_count()
 			for i in cars:
-				var phase := site.lead+time/site.period+float(i)/cars
-				if opposite:
-					phase = site.lead-time/site.period*(1.0+.29*(i%3))-(i+.29*sin(i*1.72))/cars
+				var phase := site.lead-time/site.period*(1.0+.29*(i%3))-(i+.29*sin(i*1.72))/cars
 				var p := fposmod(phase,1.0)*(site.poses.size()-1)
 				var j := floori(p)
 				var tr: Transform3D = site.poses[j].interpolate_with(site.poses[j+1],p-j)
 				var vehicle := rig.get_child(i) as Node3D
 				var previous := vehicle.position
-				if opposite:
-					tr = tr.translated_local(Vector3.RIGHT*Traffic.Highway.lane(2-i%3,true))
-				else:
-					var size := Traffic.LORRY if rig.name==&"Haulage" else Traffic.ESTATE
-					_box(site,tr,Vector3.UP*size.y*.5,size,Vector3.ZERO,-1,vehicle)
-				vehicle.transform = tr
+				vehicle.transform = tr.translated_local(Vector3.RIGHT*Traffic.Highway.lane(2-i%3,true))
 				if previous.distance_squared_to(vehicle.position)>30*30 and vehicle.is_inside_tree():
 					vehicle.reset_physics_interpolation()
 		&"Radar":
@@ -513,7 +536,7 @@ func _loose(site: Site) -> void:
 # Contact geometry is given in model space, before mirroring or the
 # vertical map compression. Reuse boxes; no rigid bodies or extra raycasts.
 func _box(site: Site, pose: Transform3D, at: Vector3, size: Vector3, impulse: Vector3,
-		channel := -1, vehicle: Node3D = null) -> void:
+		channel := -1, vehicle: Node3D = null, motor: Convoy.Vehicle = null) -> void:
 	if not enabled or guest or not site.probe:
 		return
 	if count==blocks.size():
@@ -521,6 +544,7 @@ func _box(site: Site, pose: Transform3D, at: Vector3, size: Vector3, impulse: Ve
 	var block := blocks[count]
 	block.site = site
 	block.vehicle = vehicle
+	block.motor = motor
 	block.inverse = (site.rig.transform*pose.translated_local(at)).affine_inverse()
 	block.half = size*0.5
 	block.response = impulse
@@ -562,8 +586,22 @@ func _hit(body: Node3D, at: Vector3, hull: AABB) -> Contact:
 			if not traffic_active():
 				continue
 			# The mesh faces +Z, so local +X points towards the median.
-			var side := -1.0 if local.origin.x>=0 else 1.0
-			block.response = Vector3(0,side,-1 if local.origin.z< -block.half.z else 0)
+			var bounds := local*hull
+			var center := bounds.get_center()
+			var depth := block.half+bounds.size*.5-center.abs()
+			var side := -1.0 if center.x>=0 else 1.0
+			var longitudinal := depth.z<depth.x
+			var shift := Vector3(0,0,signf(center.z)*depth.z) if longitudinal else Vector3(-side*depth.x,0,0)
+			block.separation = (block.vehicle.basis*shift).slide(Vector3.UP)
+			if mirror:
+				block.separation.x *= -1
+			if not longitudinal:
+				if shared:
+					var slot := convoy.vehicles.find(block.motor)
+					shared.convoy.shove(shared.convoy.vehicles[slot],side)
+				else:
+					convoy.shove(block.motor,side)
+			block.response = Vector3(0,side,-1 if longitudinal and center.z<0 else 0)
 			if elapsed>=visit.until.get(block.vehicle,REST):
 				hits += 1
 			visit.until[block.vehicle] = elapsed+1.82
@@ -642,6 +680,7 @@ func contact(car: Car, box: AABB, _axle_step := Vector3.INF) -> bool:
 		_start(reaction,car,block.site)
 		return true
 	if block.vehicle:
+		car.position += block.separation
 		car.linear_velocity = block.deflect(car.linear_velocity,mirror)
 		return true
 	var push := block.response
@@ -670,6 +709,8 @@ func rival(field, i: int, box: AABB) -> void:
 	if block.vehicle:
 		var axes: Basis = field._lane_axes(i)
 		var forward := -axes.z.slide(Vector3.UP).normalized()
+		field.lane[i] += block.separation.dot(axes.x)
+		field.travel(i,block.separation.dot(forward))
 		var velocity := block.deflect(forward*field.speed[i]*field.motion_scale+axes.x*field.lateral[i],mirror)
 		field.speed[i] = velocity.dot(forward)/field.motion_scale
 		field.lateral[i] = velocity.dot(axes.x)

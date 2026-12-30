@@ -870,7 +870,7 @@ func _motorway_lane(i: int, axes: Basis, center: Vector3, pace: float, goal: flo
 			continue
 		var at: Vector3 = block.vehicle.position*reflect
 		var gap := -(at-center).dot(axes.z)
-		var closing: float = pace*motion_scale-block.site.speed
+		var closing: float = pace*motion_scale-block.motor.speed
 		if gap< -block.half.z-5 or gap>clampf(24+closing*1.6,22,78):
 			continue
 		if (block.vehicle.basis.z*reflect).dot(axes.z)>-.8:
@@ -885,7 +885,7 @@ func _motorway_lane(i: int, axes: Basis, center: Vector3, pace: float, goal: flo
 		hi = maxf(hi,side+clearance)
 		if gap>0 and absf(lane[i]-side)<clearance:
 			var spare: float = gap-block.half.z-bodies[i].bounds.size.z*.5-5
-			limit = minf(limit,block.site.speed+maxf(0,spare*.64))
+			limit = minf(limit,block.motor.speed+maxf(0,spare*.64))
 	if goal<=lo or goal>=hi:
 		return goal
 	# Pass towards the central reservation unless already alongside
@@ -900,7 +900,7 @@ func _motorway_lane(i: int, axes: Basis, center: Vector3, pace: float, goal: flo
 	# Boxed in by another racer, let that racer through first. Feed a
 	# temporary limit to the regular brake and throttle controller.
 	if is_finite(limit):
-		effects[i].traffic_limit = roundi(limit*3.6/motion_scale)
+		effects[i].traffic_limit = maxi(1,roundi(limit*3.6/motion_scale))
 	return left if goal-lo<hi-goal else right
 
 func aim_driver(i: int, driver: Driver, car: Car, difficulty: int, speed_mps: float, motion: Vector3) -> void:

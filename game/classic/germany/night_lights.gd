@@ -1,7 +1,8 @@
 extends "../../tracks/lamp_pairs.gd"
 ## Independent of the race grid, including in the wide replay camera.
 const Flashes = preload("road_flashes.gd")
-const TRAFFIC_LIMIT := 73 # 5 estates, 7 lorries, 60 oncoming vehicles and one loader
+const Traffic = preload("traffic.gd")
+const TRAFFIC_LIMIT := Traffic.CARS+Traffic.TRUCKS+Traffic.ONCOMING+1 # Including the loader
 var traffic_front := PackedVector4Array()
 var traffic_rear := PackedVector4Array()
 var traffic_axis := PackedVector2Array()
@@ -86,9 +87,9 @@ func project(paint: ShaderMaterial,view: Transform3D,eye: Vector3,
 		get_child(i).hide()
 
 # A conservative hull around the rear glow, lenses and far end of the
-# 19 m cone. An offscreen lorry can still illuminate the camera foreground.
-static func _in_view(planes: Array[Plane], front: Vector3, rear: Vector3, back: Vector3) -> bool:
-	var tip := front-back*19.0
+# 19 m cone (26 m with high beams). An offscreen lorry can still illuminate the camera foreground.
+static func _in_view(planes: Array[Plane], front: Vector3, rear: Vector3, back: Vector3, flash := false) -> bool:
+	var tip := front-back*(26.0 if flash else 19.0)
 	for plane in planes:
 		if plane.distance_to(rear)>4 and plane.distance_to(tip)>11:
 			return false
@@ -109,12 +110,24 @@ func _traffic(paint: ShaderMaterial, view: Transform3D) -> void:
 				var pose := view*car.get_global_transform_interpolated()
 				var back := -pose.basis.z.slide(Vector3.UP).normalized()
 				var truck := fleet.name==&"Haulage" or (fleet.name==&"Traffic" and i%3==0)
-				var front := pose*(Vector3(0,.66,5.97) if truck else Vector3(0,.68,2.34))
-				var rear := pose*(Vector3(0,.89,-5.9) if truck else Vector3(0,.68,-2.34))
-				if not _in_view(planes,front,rear,back):
+				var head := Traffic.bulb(truck,true)
+				var tail := Traffic.bulb(truck,false)
+				var front := pose*Vector3(0,head.y,head.z)
+				var rear := pose*Vector3(0,tail.y,tail.z)
+				var state: int = car.get_meta(&"warning_lights",0)
+				var flash := (state & Traffic.FLASH)!=0
+				if not _in_view(planes,front,rear,back,flash):
 					continue
-				traffic_front[count] = _pair(front,back,.95 if truck else .59,white)
-				traffic_rear[count] = _pair(rear,back,.94 if truck else .63,red)
+				# Signed half-width packs the warning into the current light
+				# pair, without an extra pass over vehicles for warning lights.
+				var headlights := _pair(front,back,head.x,white)
+				var taillights := _pair(rear,back,tail.x,red)
+				if flash:
+					headlights.w *= -1
+				if state & Traffic.BRAKE:
+					taillights.w *= -1
+				traffic_front[count] = headlights
+				traffic_rear[count] = taillights
 				traffic_axis[count] = Vector2(back.x,back.z)
 				count += 1
 		if loader_lights.is_visible_in_tree() and eye_near_loader(camera,view):

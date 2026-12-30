@@ -3,6 +3,11 @@ extends MeshInstance3D
 ## separately from the short, red exposure in this player's viewport.
 const Trails = preload("../../tracks/trails.gd")
 const Actor = preload("attractions.gd")
+const Traffic = preload("traffic.gd")
+var motors: Array[Node3D] = []
+var beams := PackedVector3Array()
+var brakes := PackedVector3Array()
+var white: ShaderMaterial
 var actor: Actor
 var markers: Array[Node3D] = []
 var lens: Node3D
@@ -20,11 +25,16 @@ func setup(source: Actor,masks: Texture2D) -> void:
 	for site in actor.sites:
 		if site.obstacle==1:
 			markers.append(site.rig.get_node("Pieces/Beacon"))
+	for fleet in ["Motorists","Haulage"]:
+		for car in actor.root.get_node(fleet).get_children():
+			motors.append(car)
 	lens = actor.root.get_node("Radar/Flash")
 	loader_beacon = actor.root.get_node("Loader/Machine/Beacon")
 	amber.shader = preload("../../tracks/cone_glow.gdshader")
 	amber.set_shader_parameter("masks",masks)
 	amber.render_priority = -1
+	white = amber.duplicate()
+	white.set_shader_parameter("high_beam",true)
 	red = amber.duplicate()
 	red.set_shader_parameter("radar",true)
 	var layer := CanvasLayer.new()
@@ -45,11 +55,46 @@ func _star(camera: Camera3D,p: Vector3,size: Vector2,frame: int) -> void:
 		batch.surface_set_uv(Vector2((frame+uv.x)/3.0,uv.y))
 		batch.surface_add_vertex(p+camera.global_basis*Vector3(offset.x,-offset.y,.36))
 
+func _bulbs(points: PackedVector3Array,pose: Transform3D,bulb: Vector3) -> void:
+	points.append(pose*bulb)
+	points.append(pose*Vector3(-bulb.x,bulb.y,bulb.z))
+
+# Two draw calls at most, even with a long queue of braking vehicles.
+func _traffic(camera: Camera3D,view: Transform3D) -> void:
+	beams.clear()
+	brakes.clear()
+	for car in motors:
+		var state: int = car.get_meta(&"warning_lights",0)
+		if not state or not car.is_visible_in_tree():
+			continue
+		var pose := view*car.get_global_transform_interpolated()
+		if pose.origin.distance_squared_to(camera.global_position)>100*100:
+			continue
+		var truck := (state & Traffic.TRUCK)!=0
+		if state & Traffic.FLASH:
+			_bulbs(beams,pose,Traffic.bulb(truck,true))
+		if state & Traffic.BRAKE:
+			_bulbs(brakes,pose,Traffic.bulb(truck,false))
+	if not beams.is_empty():
+		batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,white)
+		var size := Trails.SpriteBatch.effect_size(camera,212)
+		for p in beams:
+			_star(camera,p,size,1)
+		batch.surface_end()
+	if not brakes.is_empty():
+		batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,red)
+		var size := Trails.SpriteBatch.effect_size(camera,95)
+		for p in brakes:
+			_star(camera,p,size,1)
+		batch.surface_end()
+
 func project(camera: Camera3D,view: Transform3D,tick: int,active: bool) -> void:
 	batch.clear_surfaces()
 	screen.hide()
 	if not active:
 		return
+	if actor.enabled:
+		_traffic(camera,view)
 	var left := actor.flash_until-actor.elapsed
 	if left>0 and lens.is_visible_in_tree():
 		var age := Actor.FLASH_TIME-left

@@ -220,6 +220,11 @@ func run() -> void:
 					var packet := Network.State.encode(pair,pair.clock)
 					check(state.accept(packet) and not state.accept(packet),"Doppelter Rennstand")
 					check(not pair._receive(PackedByteArray([Link.CONTROL,255,255,255,255,255])),"Ungültige Eingabe")
+				if germany and not host:
+					var main := pair.players[0].level.get_node("Attractions") as Network.Drive.Attractions
+					var guest := player.level.get_node("Attractions") as Network.Drive.Attractions
+					check(main.convoy.remote.size()==Network.State.Convoy.FRAME_SIZE
+							and main.convoy.snapshot()==guest.convoy.snapshot(),"Verkehr in der Ansicht des LAN-Gasts")
 				capture("fahrt")
 				print("FAHRT ",player.car.position," ",pair.field.order," ",pair.players[1].car.systems.launches)
 				if host and abort:

@@ -7,9 +7,10 @@ const Model = Vehicles.Model
 const ESTATE := Vector3(1.86,1.52,4.64)
 const LORRY := Vector3(2.55,3.83,11.8)
 
-# Both convoys repeat at the same interval. Keep the leading vehicles
-# beyond the grid until the start and stagger their arrival at the exit.
-const HEADWAY := 9.0
+# Nominal cruising speeds are the route length divided by fleet travel time.
+const HEADWAY := 4.5
+const CARS := 10
+const TRUCKS := 14
 const ONCOMING := 60 # Complete groups of three, one per lane.
 
 static func build(course, opposite: Node3D, motorists: Node3D, haulage: Node3D) -> void:
@@ -34,10 +35,27 @@ static func build(course, opposite: Node3D, motorists: Node3D, haulage: Node3D) 
 	for i in ONCOMING:
 		var mesh := trucks[(i/3)%2] if i%3==0 else cars[i%cars.size()]
 		_add(opposite,mesh)
-	# A common headway but different fleet sizes keep the slower lorries
-	# and the estates staggered at the one-lane exit, on every lap.
-	_convoy(course,motorists,1,5,292.0,cars)
-	_convoy(course,haulage,2,7,274.0,trucks)
+	preload("horns.gd").bake(motorists)
+	_convoy(course,motorists,1,CARS,292.0,cars)
+	_convoy(course,haulage,2,TRUCKS,274.0,trucks)
+
+const FLASH := 1
+const BRAKE := 2
+const TRUCK := 4
+
+# Keep one state per vehicle. Each viewport projects the same warning at
+# its own interpolated pose without attaching lights to every mesh.
+static func warn(vehicle: Node3D,truck: bool,flash: bool,brake: bool) -> void:
+	var state := (FLASH if flash else 0) | (BRAKE if brake else 0)
+	if state and truck:
+		state |= TRUCK
+	if vehicle.get_meta(&"warning_lights",0)!=state:
+		vehicle.set_meta(&"warning_lights",state)
+
+static func bulb(truck: bool,front: bool) -> Vector3:
+	if front:
+		return Vector3(.95,.66,5.97) if truck else Vector3(.59,.68,2.34)
+	return Vector3(.94,.89,-5.90) if truck else Vector3(.63,.68,-2.34)
 
 static func _add(rig: Node3D, mesh: Mesh) -> void:
 	var car := MeshInstance3D.new()

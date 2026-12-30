@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.303 · Stau auf der Autobahn** – Zehn Pkw und vierzehn Lkw fahren in Rennrichtung. Ist die Spur blockiert, bremsen sie bis zum Stillstand und fahren nacheinander wieder an. Bei knappem Einscheren warnen sie mit Lichthupe und Hupe oder Drucklufthorn. Für LAN-Rennen brauchen beide Spieler das neue Protokoll ab 0.0.303.
+
 **0.0.302 · Motorenwerk** – Die Werkhallen in Autobahnland haben niedrigere Dächer und verglaste Sektionaltore. Schlankere Schweißroboter arbeiten an den neuen Rollenbahnen.
 
 **0.0.301 · Werkampeln** – In Autobahnland stehen am Motorenwerk sechs schlanke Ampeln. Nachts fällt ihr grünes Licht auf den Straßenrand und die Fahrbahn.

@@ -355,6 +355,21 @@ func _network() -> void:
 	check(packet.size()+1<=Link.MAX_PACKET,"LAN-Paketgröße")
 	var snapshot := State.new()
 	check(snapshot.accept(packet),"LAN-Zusatzdaten")
+	var traffic := main.convoy.snapshot()
+	for i in traffic.size():
+		check(absf(snapshot.frame[State.TRAFFIC+i]-traffic[i])<=.0051,"Verkehr im LAN auf einen Zentimeter genau")
+	var sample := packet.slice(0,State.TRAFFIC*8)
+	traffic[0] = 1001.56
+	traffic[1] = -1.73
+	traffic[2] = 3
+	State._append_traffic(sample,traffic)
+	var decoded := State.new()
+	check(decoded.accept(sample) and is_equal_approx(decoded.frame[State.TRAFFIC],1001.56)
+			and is_equal_approx(decoded.frame[State.TRAFFIC+1],-1.73) and decoded.frame[State.TRAFFIC+2]==3,
+			"LAN überträgt seitliche Verschiebung, Lichthupe und Bremslicht")
+	var invalid := packet.duplicate()
+	invalid.encode_u32(State.TRAFFIC*8,0x1ffff)
+	check(not State.new().accept(invalid),"Ungültige Fahrzeugposition abweisen")
 	main.events[trigger] = Attraction.REST
 	other.wash.restore_all()
 	snapshot.apply(pair)
@@ -363,7 +378,7 @@ func _network() -> void:
 	pair.players[1].weather.replicated = true
 	other.prepare_view(pair.players[1])
 	check(car.get_meta(Attraction.Paint.TAG,-1)==4,"Gast respektiert Lackfarbe des Hosts")
-	packet.encode_double(packet.size()-8,8)
+	packet.encode_double((State.TRAFFIC-1)*8,8)
 	check(not State.new().accept(packet),"Ungültige Lackierung abweisen")
 	var host := pair.players[0].race
 	var guest := pair.players[1].race
