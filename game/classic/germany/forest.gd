@@ -21,7 +21,7 @@ func build() -> void:
 	_fireflies()
 	batch("Fireflies")
 
-func _stone(p: Vector3,r: float,h: float,col:=BASALT) -> void:
+func _stone(p: Vector3,r: float,h: float,col:=BASALT,rooted:=false) -> void:
 	# A broken, off-centre ridge avoids a flat cap on every outcrop.
 	var rot := Basis(Vector3.UP,rng.randf()*TAU)
 	var shoulder := h*rng.randf_range(.2,.39)
@@ -33,7 +33,10 @@ func _stone(p: Vector3,r: float,h: float,col:=BASALT) -> void:
 	for i in 8:
 		var ray := Vector3.RIGHT.rotated(Vector3.UP,TAU*i/8)
 		var edge := rot*Vector3(ray.x*r,0,ray.z*r*.76)
-		bottom.append(p+edge-Vector3.UP*h*.55)
+		var foot := p+edge-Vector3.UP*h*.55
+		if rooted:
+			foot.y = minf(foot.y,(land.ground(m.transform*foot)-m.transform.origin.y)/Y-1.6)
+		bottom.append(foot)
 		crest.append(p+edge*(.73+.17*cos(i*4.2))+tilt*.3+Vector3.UP*(shoulder+.11*h*sin(i*2.4)))
 	for i in 8:
 		m.tile = M.ROCK
@@ -127,35 +130,72 @@ func _woodland() -> void:
 	for x in SIDES:
 		m.beam(Vector3(x*.46,0,2.46),Vector3(x*.46,4.68,1.16),.11,BEAM)
 	at(3252,-9.6)
-	m.cylinder(Vector3.UP*2.2,.19,4.83,WOOD)
-	plaque(Vector3(-1,4,0),"< TAL",4.61,1.12,GREEN)
-	plaque(Vector3(1,2.7,0),"BURG >",4.61,1.12,GREEN)
+	m.cylinder(Vector3.UP*1.95,.083,4.9,STEEL)
+	direction(Vector3(0,4,.13),"Tal", -1)
+	direction(Vector3(0,2.7,.13),"Burg",1,true)
+
+# The mountain spring runs between two rock ribs before entering a
+# masonry culvert. Both banks extend down into the triangulated terrain.
+func _cascade(path: PackedVector3Array, width: float) -> void:
+	var last := PackedVector3Array()
+	for i in path.size():
+		var p := path[i]
+		var r := width*(.74+.48*i/(path.size()-1))
+		var section := PackedVector3Array()
+		for side: int in SIDES:
+			var edge := p+Vector3.BACK*r*side
+			var ridge := edge+Vector3(0,1.35+.63*sin(i*1.6+side),side*1.24)
+			var foot := ridge+Vector3.BACK*side*2.35
+			foot.y = minf(edge.y,(land.ground(m.transform*foot)-m.transform.origin.y)/Y)-2.5
+			section.append_array([edge,ridge,foot])
+			if i>0 and i<path.size()-1:
+				_stone(ridge+Vector3.DOWN*.86,1.25,2.52,BASALT,true)
+		if i:
+			var span := p.distance_to(path[i-1])
+			m.panel(last[0],last[3],section[3],section[0],FRESH.lerp(SPRAY,.46),
+					M.FOAM,Vector2(.94,span/4.2))
+			m.tile = M.ROCK
+			for k: int in [0,1,3,4]:
+				m.quad(last[k],last[k+1],section[k+1],section[k],BASALT)
+		last = section
 
 func _falls() -> void:
-	# The road follows the rim of a gorge. A narrow chute drops to the
-	# tributary on the valley side and leaves the road open to the sky.
 	at(3400,0,0,0,false)
-	var bank := PackedVector3Array([Vector3(-7.74,-.53,0),Vector3(-10.2,-1.45,.64),
-			Vector3(-11.1,-7.12,.66),Vector3(-12.72,-8.09,.57),Vector3(-14.35,-20,-.47),
-			Vector3(-19,-24,-.78),Vector3(-22.8,-39,-.78),Vector3(-25.8,-45,-.66)])
-	for k in bank.size()-1:
-		var a := bank[k]
-		var b := bank[k+1]
-		var u := Vector3.BACK*(2.02+k*.32)
-		var v := Vector3.BACK*(2.34+k*.32)
-		m.panel(a-u,a+u,b+v,b-v,FRESH.lerp(SPRAY,.34+k*.056),M.FOAM,Vector2(1.1,a.distance_to(b)/4.2))
-		for s: int in SIDES:
-			_stone(a+s*u*1.33-Vector3.UP*.94,1.48+k*.16,3.54,BASALT)
-		if k in [3,5,6]:
-			m.tile = M.FOAM
-			for j in 5:
-				m.cylinder(a+Vector3.BACK*(j-2)*1.21,.93,.43,SPRAY,7,.54)
+	# A spring breaks through the retaining rock below the hairpin.
+	# The top of the curtain stays under the road directly above it.
+	_stone(Vector3(11.9,5.2,.15),3.12,8.36,BASALT,true)
+	_cascade(PackedVector3Array([Vector3(10.5,6.1,.42),Vector3(9.2,5.8,.26),
+			Vector3(8.7,2.1,.11),Vector3(7.5,.4,0),Vector3(6,-2.14,0)]),1.08)
+	# Carry the water through the road embankment, then spill it into
+	# the head of the existing tributary at the foot of the gorge.
+	m.tile = M.STONE
+	m.box(Vector3(0,-.55,0),Vector3(12,.66,4.45),STONE)
+	for side: int in SIDES:
+		m.box(Vector3(0,-3.36,side*1.89),Vector3(12,5,.67),STONE)
+	m.tile = M.WATER
+	m.quad(Vector3(6,-2.14,-1.32),Vector3(6,-2.14,1.32),
+			Vector3(-6,-2.76,1.32),Vector3(-6,-2.76,-1.32),FRESH)
+	_cascade(PackedVector3Array([Vector3(-6,-2.76,0),Vector3(-7.74,-3,0),
+			Vector3(-9,-7,-.3),Vector3(-10,-9,-.6),Vector3(-11,-22,-1.4),
+			Vector3(-12.4,-25,-2.5),Vector3(-13.65,-39,-4.6),Vector3(-14.6,-45,-6.8)]),1.78)
+	# Retaining stonework below the downhill shoulder on both sides
+	# of the outlet. Match the top edge to the actual gradient.
+	for side: int in SIDES:
+		var last := Vector3.ZERO
+		for i in range(2,27,2):
+			var q: Vector3 = m.transform.affine_inverse()*(course.frame(3400-side*i/.75)*Vector3.LEFT*5.87)
+			q.y -= .35
+			if i>2:
+				m.tile = M.STONE
+				m.quad(last,q,q+Vector3.DOWN*42,last+Vector3.DOWN*42,STONE.darkened(.24))
+			last = q
 	for d in range(3336,3480,7):
-		at(d,rng.randf_range(10.47,12.7),0,0,false)
-		_stone(Vector3.ZERO,3.21,rng.randf_range(4.17,10.32),BASALT)
+		if abs(d-3400)>9:
+			at(d,rng.randf_range(10.47,12.7))
+			_stone(Vector3.ZERO,3.21,rng.randf_range(4.17,10.32),BASALT,true)
 		if abs(d-3400)>14:
 			at(d,-9)
-			_stone(Vector3.ZERO,2.12,rng.randf_range(2.8,5.4))
+			_stone(Vector3.ZERO,2.12,rng.randf_range(2.8,5.4),BASALT,true)
 
 func _ravine() -> void:
 	for d in range(3480,3552,4):
@@ -200,19 +240,12 @@ func _hairpins() -> void:
 			m.quad(p-cap,p+cap,q+lip,q-lip,Color("d4c7b1"))
 			if d%12<4:
 				at(d,outside*7.28,-outside*.94,0,false)
-				m.box(Vector3.UP*.77,Vector3(.17,2.3,.24),SLATE)
-				plaque(Vector3.UP*2.4,"<<<" if outside==1 else ">>>",3.42,1.87,RED)
-		at(start-11,-outside*11,-.22)
-		park(Vector3.ZERO,0,HUES[i])
-		at(stop+8,-outside*10,.17)
-		park(Vector3.ZERO,2,HUES[i+1])
+				bend(Vector3.UP*2.4,-outside)
 	facing(3855,-1,5.4)
 	bench(Vector3.ZERO)
 	facing(3991,1,4.22)
-	m.tile = M.BOARDS
-	for i in [-1,1]:
-		m.box(Vector3(i*1.82,1.52,0),Vector3(.22,3.63,.21),BEAM)
-	plaque(Vector3(0,2.35,0),"SCHLOSSBERG",4.16,1.1,GREEN)
+	m.cylinder(Vector3.UP*1.22,.082,3.58,STEEL)
+	direction(Vector3(0,2.83,.13),"Schlossberg",1,true)
 
 func _banks() -> void:
 	# Plant the wet bank contour, never the open water. The river follows

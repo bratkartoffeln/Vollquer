@@ -110,7 +110,11 @@ func _keep() -> void:
 	roof(19,12,13,7.6,SHALE,CREAM,2)
 	for j in 5:
 		window(Vector3(j*3.47-7,8,6.1),1.26,3.21,RED)
-	plaque(Vector3(0,4.37,6.24),"BURGSCHÄNKE",15,2.14,MAROON)
+	m.tile = M.BOARDS
+	m.box(Vector3(0,1.51,6.075),Vector3(2.07,3.2,.18),BEAM)
+	for x in [-7,-3.5,3.5,7]:
+		window(Vector3(x,2.3,6.046),1.29,1.93,MAROON)
+	enamel(Vector3(0,4.24,6.034),"BURGSCHÄNKE",.72,MAROON)
 
 func _gates() -> void:
 	# Two flanking towers and a narrow winding beam carry the gate.

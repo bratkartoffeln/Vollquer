@@ -3,8 +3,8 @@ extends "village.gd"
 ## a handful of reusable silhouettes and a single terrain material.
 const Land = preload("land.gd")
 const Clearance = preload("clearance.gd")
-const NEEDLES := [Color("315d38"),Color("245c41"),Color("3d753b")]
-const LEAVES := [Color("5b873f"),Color("7b9348"),Color("4a7339")]
+const NEEDLES := [Color("354f3e"),Color("2a443a"),Color("4b6141")]
+const LEAVES := [Color("687f43"),Color("818c45"),Color("476839")]
 var meshes: Array[Mesh] = []
 var stands := {}
 var points := PackedVector3Array()
@@ -38,6 +38,7 @@ func build() -> void:
 		meshes.append(_fruit(i))
 	meshes.append(_bush())
 	meshes.append(_grass())
+	meshes.append(_sunflower())
 	for mesh in meshes:
 		radii.append(Clearance.radius(mesh))
 	# Avoid regular rows even along the planted windbreaks.
@@ -77,14 +78,9 @@ func build() -> void:
 				continue
 			if d>3600 and d<3680 and s>0:
 				continue
-			# Leave the ranger cabin, the lookout points and
-			# the switchback parking bays out of the dense tree line.
+			# Leave the ranger cabin and the lookout points out of the dense tree line.
 			if s<0 and (abs(d-3151)<11 or abs(d-3855)<8) or s>0 and abs(d-3991)<8:
 				continue
-			if d>=3600 and d<4100:
-				var bays := [3629,3712,3879,3974] if s<0 else [3749,3838,3999,4098]
-				if bays.any(func(pos: int): return absi(d-pos)<8):
-					continue
 			var x: float = course.width(d)*.5
 			if rng.randf()>.32:
 				_plant(face*Vector3(s*(x+rng.randf_range(4.6,10.6)),0,rng.randf_range(-1,1)),d%3,rng.randf_range(.7,1.34))
@@ -155,6 +151,11 @@ func build() -> void:
 		var p := Vector3(537+j%4*3,0,-333-5*j)*Land.SCALE
 		if land.ground(p)>=Land.WATER*Y:
 			_plant(p,j%3,.9)
+	# Replace the flat floating crop sheets with rows rooted in the terrain.
+	# Leave tramlines between the blocks on the long valley field.
+	for field: Vector3i in [Vector3i(116,137,19),Vector3i(315,349,21),
+			Vector3i(-2335,2353,8),Vector3i(2563,2579,7),Vector3i(-6196,6266,21)]:
+		_field(field)
 	for key: Vector3i in stands:
 		var data: Array = stands[key]
 		var forest := MultiMesh.new()
@@ -175,8 +176,27 @@ func build() -> void:
 		patch.extra_cull_margin = 13
 		root.add_child(patch)
 
-func _plant(p: Vector3,kind: int,factor: float) -> void:
+func _field(field: Vector3i) -> void:
+	var side := signi(field.x)
+	for d in range(absi(field.x),field.y):
+		var face: Transform3D = course.frame(d)
+		var heading := face.basis.get_euler().y-side*.87
+		for row in field.z:
+			if row in [6,9] and field.z>15:
+				continue
+			var width: float = course.width(d)*.5+3.46+.76*row+rng.randf_range(-.11,.11)
+			var p := face*Vector3(side*width,0,rng.randf_range(-.12,.12))
+			p.y = land.ground(p)
+			if space.blocked(p,.46,1.26):
+				continue
+			_plant(p,8,rng.randf_range(.85,1.08),heading+rng.randf_range(-.25,.25))
+
+func _plant(p: Vector3,kind: int,factor: float,orientation := INF) -> void:
 	var k: int = land.cell(p)
+	if kind<8 and land.distance[k]<28 and land.region[k]>=6186 and land.region[k]<6275:
+		return
+	if kind in [6,7] and space.blocked(Vector3(p.x,land.ground(p),p.z),factor*.5,factor*Y):
+		return
 	if land.banks[k]<INF or land.distance[k]<4 and kind<6:
 		return
 	var plan := Vector2(p.x,p.z)/Land.SCALE
@@ -186,12 +206,12 @@ func _plant(p: Vector3,kind: int,factor: float) -> void:
 			return
 	if plan.x>550 and plan.x<806 and plan.y< -890 and plan.y> -1045:
 		return
-	if plan.x>=-620 and plan.x<557 and plan.y> -41 and plan.y<1 or plan.x>558 and plan.x<706 and plan.y>26 and plan.y<78:
+	if kind<8 and (plan.x>=-620 and plan.x<557 and plan.y> -41 and plan.y<1 or plan.x>558 and plan.x<706 and plan.y>26 and plan.y<78):
 		return
 	p.y = land.ground(p)
 	if p.y<Land.WATER*M.Y and Land.shore(Vector2(p.x,p.z))<1.24:
 		return
-	var angle := rng.randf()*TAU
+	var angle := rng.randf()*TAU if orientation==INF else orientation
 	var basis := Basis(Vector3.UP,angle)*Basis.from_scale(Vector3(1,Y*rng.randf_range(.88,1.19),1)*factor)
 	for outline in shortcuts:
 		if Geometry2D.is_point_in_polygon(Vector2(p.x,p.z),outline):
@@ -220,12 +240,12 @@ func _pine(i: int) -> Mesh:
 	tree.tile = M.FOLIAGE
 	for layer in 4:
 		var high := 2+layer*2.35
-		var r := 3.04-layer*.52
-		var crown := Vector3(.13*layer,high+5.23+.72*i,0)
+		var r := 2.92-layer*.46+.22*cos(i*3.1+layer*2.7)
+		var crown := Vector3(.09*layer,high+5.11+.87*i,.06*layer*sin(i*3.9))
 		var boughs := PackedVector3Array()
 		for j in 12:
-			var radius := r*(.69 if j%2 else 1.08)*(1+.099*sin(2.42*j+layer+i))
-			var theta := TAU*j/12+layer*.8
+			var radius := r*(.72 if j%2 else 1.05)*(1+.18*sin(2.42*j+layer+i))
+			var theta := TAU*j/12+layer*.8+.11*sin(j*3.2+i*4.68)
 			boughs.append(Vector3(radius*cos(theta),high+rng.randf_range(-.46,.53)+(j%2)*.8,radius*sin(theta)))
 		for j in 12:
 			var tint: Color = NEEDLES[i].lightened(.021*layer+rng.randf_range(0,.09))
@@ -249,8 +269,8 @@ func _fruit(i: int) -> Mesh:
 			ring = PackedVector3Array()
 			for n in 8:
 				var radial := Vector3.RIGHT.rotated(Vector3.UP,n*TAU/8+angle+k*.22)
-				var h := k*1.46-.18+.32*sin(4.7*n+j+i*k)
-				var r := 2.0+.61*sin(k*PI*.5)+.22*cos(2.45*n+k*i)
+				var h := k*1.39-.18+.56*sin(4.7*n+j+i*k)
+				var r := 1.91+.64*sin(k*PI*.5)+.36*cos(2.45*n+k*i)
 				ring.append(bough+Vector3.UP*h+radial*r)
 			for n in 8:
 				var col: Color = LEAVES[i].lightened(.035*k+.018*cos(n*4.3))
@@ -262,14 +282,42 @@ func _fruit(i: int) -> Mesh:
 					tree.tri(ring[n-1],ring[n],bough+Vector3.UP*3.86,col.lightened(.048))
 	return tree.mesh()
 
+func _sunflower() -> Mesh:
+	var flower := M.new()
+	var stalk := Color("637331")
+	var head := Vector3(0,1.83,.12)
+	flower.tri(Vector3(-.045,-.11,0),Vector3(.045,-.11,0),head,stalk)
+	flower.tri(Vector3(0,-.11,.045),Vector3(0,-.11,-.045),head,stalk)
+	flower.tile = M.FOLIAGE
+	for i in 6:
+		var tip := Vector3.RIGHT.rotated(Vector3.UP,i*2.39)
+		var base := head*(.19+i*.108)
+		var mid := base+tip*.24+Vector3.UP*.15
+		var edge := tip.cross(Vector3.UP)*.147
+		flower.quad(base,mid+edge,base+tip*.43,mid-edge,Color("5d752f") if i%2 else Color("76923f"))
+	flower.tile = M.PAINT
+	# A tilted seed disc and a single fringed petal ring.
+	var up := Vector3(0,.94,-.342)
+	for j in 12:
+		var a := Vector2.from_angle(j*TAU/12)
+		var b := Vector2.from_angle((j+1)*TAU/12)
+		var p := Vector3.RIGHT*a.x+up*a.y
+		var q := Vector3.RIGHT*b.x+up*b.y
+		flower.tri(head,head+p*.137,head+q*.137,Color("604222"))
+		flower.tri(head+p*.137,head+q*.137,head+(p+q)*.144,Color("edb125") if j%2 else Color("ffcd31"))
+	return flower.mesh()
+
 func _bush() -> Mesh:
 	var bush := M.new()
 	bush.tile = M.FOLIAGE
-	for i in 7:
-		var across := Vector3.BACK.rotated(Vector3.UP,i*TAU/7)*1.5
-		bush.tri(Vector3.LEFT*.35,Vector3.RIGHT*.35,across+Vector3.UP*1.87,GREEN)
-		bush.tri(across+Vector3.UP*.95,Vector3.UP*1.3,Vector3.ZERO,LEAVES[i%3])
-	bush.cylinder(Vector3.UP*.65,.78,1.83,GRASS,7,.13)
+	for i in 4:
+		var p := Vector3.RIGHT.rotated(Vector3.UP,i*2.38)*(.68 if i else .08)
+		var top := p+Vector3.UP*(1.71-i*.26)
+		for j in 7:
+			var a := p+Vector3.RIGHT.rotated(Vector3.UP,TAU*j/7+i)*.76+Vector3.UP*(.79-.09*i+.2*sin(j*2.1))
+			var b := p+Vector3.RIGHT.rotated(Vector3.UP,TAU*(j+1)/7+i)*.76+Vector3.UP*(.79-.09*i+.2*sin((j+1)%7*2.1))
+			bush.tri(a,b,top,LEAVES[i%3])
+			bush.tri(a,b,p+Vector3.DOWN*.16,LEAVES[i%3].darkened(.17))
 	return bush.mesh()
 
 func _grass() -> Mesh:

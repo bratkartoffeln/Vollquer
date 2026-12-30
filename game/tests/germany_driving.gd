@@ -22,6 +22,7 @@ func run() -> void:
 		await physics_frame
 		print("Spiegel ",mirror," | Länge ",drive.free_line.length," m | Rücksetzpunkte ",drive.level.centers.size())
 		routes()
+		descent(mirror)
 		if "--field" in args:
 			race(3)
 			if "--full" in args:
@@ -66,6 +67,33 @@ func run() -> void:
 	await process_frame
 	print("Autobahnland | Fehler ",failures)
 	quit(1 if failures else 0)
+
+# Trace all four tyres on the imported mesh at a fixed road speed.
+# Stop before the intended launch. One map unit is the tyre effect
+# tolerance used by Flight.tyres_clear().
+func descent(mirror: bool) -> void:
+	var worst := 0.0
+	for model in 11:
+		var sensor := Drive.Flight.new()
+		sensor.configure(drive.fleet.meshes[model*5].get_aabb(),drive.level)
+		for kmh in [120,160,200,245]:
+			sensor.reset_hill()
+			var d := 4510.0
+			while d<4900:
+				var pose := layout.frame(d)
+				var yaw := pose.basis.get_euler().y
+				if mirror:
+					pose.origin.x *= -1
+					yaw *= -1
+				var y := sensor.hill_sample(pose.origin,yaw,kmh)
+				if not is_finite(y):
+					check(false,"Bodenprobe "+str(d))
+					return
+				sensor.hill_step(y,kmh)
+				worst = maxf(worst,sensor.hill_lift())
+				d += kmh/3.6*Drive.STEP/Course.MAP_SCALE
+	print("Talabfahrt | maximaler Hub ",worst," m")
+	check(worst<=Drive.Flight.UNIT,"Bodenkontakt bis zur Anfahrt auf den Talsprung")
 
 func routes() -> void:
 	var line := drive.free_line
