@@ -15,7 +15,9 @@ const SKIRT := Color("495663")
 
 func _train() -> void:
 	var rig := station("Railway",5200,10)
-	rig.set_meta("rail_path",Rail.route(course))
+	var line := Rail.route(course)
+	rig.set_meta("rail_path",Rail.track(line,false))
+	rig.set_meta("return_path",Rail.track(line,true))
 	rig.set_meta("rail_sound",preload("whistle.gd").sample())
 	var unit := pivot(rig,"ICE")
 	unit.transform = rig.transform.affine_inverse()
@@ -34,7 +36,7 @@ func _train() -> void:
 			var joint := Model.new()
 			joint.box(Vector3.ZERO,Vector3(1,2.68,1.81),Color("373b3e"))
 			joint.node(car,"Gangway")
-	for i in range(1,Rail.FLEET):
+	for i in range(1,Rail.FLEET*2):
 		var other := unit.duplicate()
 		other.name = "ICE%d"%i
 		rig.add_child(other)

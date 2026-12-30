@@ -40,15 +40,34 @@ func _height(faces: PackedVector3Array,p: Vector3) -> float:
 	return top
 
 
-func _alignment(line: Curve3D) -> void:
+func _alignment(line: Curve3D,reverse: bool) -> void:
 	var layout := Course.new()
 	for d in range(4990,5151,5):
 		var road := layout.frame(d)
 		road.origin.y /= Course.Y
 		var track := Rail.pose(line,line.get_closest_offset(road.origin))
 		var gap := road.basis.x.dot(track.origin-road.origin)
-		check(gap>layout.width(d)*.5+3 and gap<19 and track.basis.x.dot(-road.basis.z)>.94,
+		check(gap>layout.width(d)*.5+3 and gap<19+Rail.OFFSET and track.basis.x.dot(road.basis.z if reverse else -road.basis.z)>.94,
 				"Gleis parallel und neben der Fahrbahn bei %d"%d)
+
+func _passing(line: Curve3D,other: Curve3D) -> void:
+	var median := Rail.route(Course.new())
+	var clearance := INF
+	for d in range(1,floori(line.get_baked_length())):
+		var frame := Rail.pose(line,d)
+		var opposite := Rail.pose(other,other.get_closest_offset(frame.origin))
+		check(absf(frame.origin.distance_to(opposite.origin)-2*Rail.OFFSET)<.08,"Gleisabstand bei %d"%d)
+		check(frame.basis.x.dot(opposite.basis.x)<-.99,"Gegenrichtung bei %d"%d)
+	# Check overhang at both ends and the centre of a coach on each
+	# curve. Local +Z points towards the median on both running lines.
+	for track: Curve3D in [line,other]:
+		for i in range(14,floori((track.get_baked_length()-7)*2)):
+			var car := Rail.pose(track,i*.5,Rail.BOGIE)
+			for x in [-Rail.HALF,0,Rail.HALF]:
+				var p := car*Vector3(x,0,1.52)
+				clearance = minf(clearance,p.distance_to(median.get_closest_point(p)))
+	print("ICE | Mindestabstand zur Trassenmitte %.2f m"%clearance)
+	check(clearance>.2,"Freiraum bei Zugbegegnungen")
 
 func _river(line: Curve3D,water: MeshInstance3D) -> void:
 	var triangles := water.mesh.get_faces()
@@ -70,10 +89,10 @@ func _river(line: Curve3D,water: MeshInstance3D) -> void:
 	print("Bahnbrücken | ",samples," Wasserproben, mindestens %.2f m Abstand"%minimum)
 	check(samples>0 and minimum>4,"Trasse über dem Fluss")
 
-func _motion(actor: Attractions,rig: Node3D,line: Curve3D) -> void:
+func _motion(actor: Attractions,rig: Node3D,line: Curve3D,reverse: bool) -> void:
 	actor.setup_model()
 	actor.drivers = PackedVector3Array([rig.position])
-	var convoy := rig.get_node("ICE") as Node3D
+	var convoy := rig.get_child(Rail.FLEET if reverse else 0) as Node3D
 	check(convoy.get_child_count()==Rail.CARS+1 and convoy.has_node("Cab0") and convoy.has_node("Cab%d"%Rail.CARS),
 			"Zwei ICE-Triebköpfe und Reisezugwagen")
 	check(convoy.find_child("Steam*",true,false)==null,"Keine Dampfwolken am ICE")
@@ -113,7 +132,7 @@ func _motion(actor: Attractions,rig: Node3D,line: Curve3D) -> void:
 			else:
 				if i and prev[j].is_finite():
 					check(line.get_closest_offset(prev[j])>line.get_baked_length()-12,
-							"Wagen verschwindet nur im ICE-Werk")
+							"Wagen verschwindet nur am Streckenende")
 					hidden = true
 				points.append(Vector3.INF)
 		prev = points
@@ -146,12 +165,18 @@ func run() -> void:
 		check(line!=null and actor.mirror==mirror,"Bahnlinie in beiden Fahrtrichtungen")
 		var sound: AudioStreamWAV = rig.get_meta("rail_sound",null)
 		check(sound!=null and is_equal_approx(sound.get_length(),3.0),"Fahrgeräusch im Streckenimport")
-		if line:
+		var other: Curve3D = rig.get_meta("return_path")
+		check(other!=null and rig.get_child_count()==2*Rail.FLEET,"ICE-Gegenverkehr")
+		if line and other:
 			if not mirror:
-				_alignment(line)
 				_drift(level)
-				_river(line,level.get_node("Terrain/Bergsee"))
-			_motion(actor,rig,line)
+				_passing(line,other)
+			for reverse in [false,true]:
+				var track := other if reverse else line
+				if not mirror:
+					_alignment(track,reverse)
+					_river(track,level.get_node("Terrain/Bergsee"))
+				_motion(actor,rig,track,reverse)
 		level.free()
 	print("Autobahnland | ICE | Fehler ",failures)
 	quit(1 if failures else 0)

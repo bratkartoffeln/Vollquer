@@ -1,7 +1,8 @@
 extends RefCounted
-## Both ICE end cars, coaches and the track bed follow the same curve.
+## The two track centres share one alignment but have independent chainage.
 ## Keep heights in uncompressed scenery space until drawing the static rails.
 const Y := preload("model.gd").Y
+const OFFSET := 2.45
 const GAUGE := .76 # Rail centres, allowing for the width of the railhead.
 const CARS := 4
 const PITCH := 15.2
@@ -19,11 +20,11 @@ static func route(course) -> Curve3D:
 	# Start under the hillside. Cross the gorge diagonally on a high
 	# trestle, then swing into the outside lane beside the landing.
 	var points := PackedVector3Array()
-	for p: Vector3 in [Vector3(-79,25,42),Vector3(-36,25,21),Vector3(-6,26,13),
-			Vector3(11.5,27.8,2),Vector3(18,30,-21),Vector3(16,33,-47)]:
+	for p: Vector3 in [Vector3(-79,25,42),Vector3(-36,25,21),Vector3(-6,26,14.4),
+			Vector3(14.3,27.8,2),Vector3(18.25,30,-21),Vector3(18.75,33,-47)]:
 		points.append(jump*p)
 	for d in [5060,5100,5130]:
-		var p: Vector3 = course.frame(d)*(Vector3.RIGHT*(18 if d==5130 else 16))
+		var p: Vector3 = course.frame(d)*(Vector3.RIGHT*18.75)
 		p.y = 33.3-(d-5060)*.021
 		points.append(p)
 	# Pass behind the lumber yard and cross the mill stream on a
@@ -31,7 +32,7 @@ static func route(course) -> Curve3D:
 	points.append_array(PackedVector3Array([
 		Vector3(87,30.5,-529),Vector3(61,28.5,-499),Vector3(47,25.2,-446),
 		Vector3(32,21,-394),Vector3(11,17.4,-351),Vector3(-11,16.9,-322),
-		Vector3(-47,15.2,-286),Vector3(-52,14.4,-264),Vector3(-35,12.4,-239),
+		Vector3(-50,15.2,-288),Vector3(-52,14.4,-264),Vector3(-35,12.4,-239),
 		Vector3(-5,10.2,-217),Vector3(1,9.1,-191),Vector3(1,9.1,-169),Vector3(1,9.1,-99)
 	]))
 	for i in points.size():
@@ -50,6 +51,19 @@ static func pose(line: Curve3D,d: float,span := .25) -> Transform3D:
 	var z := x.cross(Vector3.UP).normalized()
 	return Transform3D(Basis(x,z.cross(x),z),(a+b)*.5)
 
+# Bake each running line in its direction of travel. The inside of a
+# bend is shorter, so measure bogie spacing on that line, not the median.
+static func track(line: Curve3D,reverse: bool) -> Curve3D:
+	var path := Curve3D.new()
+	path.bake_interval = line.bake_interval
+	var length := line.get_baked_length()
+	var steps := ceili(length)
+	for i in steps+1:
+		var d := length*(steps-i if reverse else i)/steps
+		var frame := pose(line,d)
+		path.add_point(line.sample_baked(d,true)+frame.basis.z*(OFFSET if reverse else -OFFSET))
+	return path
+
 # Trim only the soil near the line. Leave the river beds, the raceway and
 # the approach hillside at the mouth of the railway tunnel undisturbed.
 static func grade(land) -> void:
@@ -61,7 +75,7 @@ static func grade(land) -> void:
 			for x in range(-2,3):
 				var k: int = cell+z*land.W+x
 				var offset: Vector3 = (land._point(k)-p).slide(Vector3.UP)
-				if offset.length_squared()<36 and land.distance[k]>2:
+				if offset.length_squared()<(6+OFFSET)*(6+OFFSET) and land.distance[k]>2:
 					land.terrain[k] = minf(land.terrain[k],p.y-.85)
 
 # Leave one cab alongside the landing at editor time.
@@ -69,13 +83,14 @@ const START := 178.0
 const CROSSING := 66.0
 const TAIL := (CARS+1)*PITCH
 
-static func run(line: Curve3D,rig: Node3D,time: float,period: float) -> void:
+static func run(line: Curve3D,rig: Node3D,time: float,period: float, reverse := false) -> void:
 	var length := line.get_baked_length()
 	var circuit := length+TAIL
 	var phase := fposmod(time,period*FLEET)/period
+	var start := length-START+PITCH*2 if reverse else START
 	for index in FLEET:
-		var d := fposmod(START+(index+phase)*circuit/FLEET,circuit)
-		var convoy := rig.get_child(index) as Node3D
+		var d := fposmod(start+(index+phase)*circuit/FLEET,circuit)
+		var convoy := rig.get_child(index+FLEET if reverse else index) as Node3D
 		var ahead: Node3D
 		for j in CARS+1:
 			var offset := d-j*PITCH

@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.300 · Zweigleisige ICE-Strecke** – Zwischen dem Tunnel an der Schlucht und dem ICE-Werk begegnen sich die Züge auf zwei Gleisen. Beide haben eigene Oberleitungen und Signale.
+
 **0.0.299 · Holztransport am Schlossberg** – Vor der matschigen Querung schaltet der Holzlader nachts die Scheinwerfer und das Warnlicht ein. Er bringt Stämme zum linken Holzplatz und fährt leer zurück. Eine Kollision löst eine Explosion aus.
 
 **0.0.298 · Burgtunnel** – In der letzten Kehre vor der Zugbrücke führt die Strecke durch ein 100 Meter langes Gewölbe. Am Ausgang gibt die abgesenkte Kamera kurz den Blick auf die verschneite Burg frei.
