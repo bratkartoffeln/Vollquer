@@ -12,7 +12,7 @@ var custom_courses := false
 var course_view := -1
 var course_page: ImageTexture
 var course_top := 51
-const PREVIEW := "res://classic/germany/preview.png"
+var germany_map: ImageTexture
 var night_button := Rect2()
 var button_captions := {}
 var version_stamp: ImageTexture
@@ -115,8 +115,6 @@ void fragment() {
 	material = paint
 	for title in ["front","Car_sel","players","courses","course_maps","ratings"]:
 		images[title] = load("res://assets/menu/"+title+".png")
-	if ResourceLoader.exists(PREVIEW):
-		images.germany = load(PREVIEW)
 	images.boards = load("res://assets/menu/boards.png")
 	boards = images.boards.get_image()
 	for title in ["0_sel","1_flip","2_no"]:
@@ -518,24 +516,22 @@ func draw_night_button(zoom: float) -> void:
 		draw_colored_polygon(PackedVector2Array([edge+Vector2(side*6,0)*zoom,
 				edge+Vector2(0,-5)*zoom,edge+Vector2(0,5)*zoom]),GOLD)
 
-func draw_germany(zoom: float) -> void:
-	var pos := SCREEN.position
-	Lettering.button(self,211,38,90,"  DEUTSCHLAND",Lettering.WHITE,true)
-	# Reserve the first part of the blue country badge for the flag.
-	var flag := Rect2(pos+Vector2(201,42)*zoom,Vector2(13,10)*zoom)
-	draw_rect(flag.grow(zoom),Color("eae4d7"))
-	flag.size.y /= 3.0
-	for stripe: Color in [Color.BLACK,Color("d52919"),Color("ffcc00")]:
-		draw_rect(flag,stripe)
-		flag.position.y += flag.size.y
-	var frame := Rect2(pos+Vector2(193,68)*zoom,Minimap.SIZE*zoom)
-	if images.has("germany"):
-		var view := Rect2(pos+Vector2(197,60)*zoom,Vector2(109,49)*zoom)
-		draw_rect(view.grow(zoom*2),Color("130e0c"))
-		draw_rect(view.grow(zoom),Color("f7efe0"))
-		draw_texture_rect(images.germany,view,false)
-		frame = Rect2(pos+Vector2(216,112)*zoom,Minimap.SIZE*zoom*0.62)
-	draw_texture_rect(Minimap.artwork(row),frame,false)
+# The imported strip has only seven courses. Keep its chrome rim and shadow
+# and fit the generated route into the same pixel grid once on first use.
+func classic_germany_map() -> ImageTexture:
+	if germany_map:
+		return germany_map
+	var face := Minimap.artwork(Race.Level.GERMANY).get_image().duplicate() as Image
+	face.resize(int(Minimap.SIZE.x),int(Minimap.SIZE.y),Image.INTERPOLATE_TRILINEAR)
+	var border: Image = images.course_maps.get_image().get_region(Rect2i(Minimap.region(0)))
+	# The original opening is centred at (56,47), one pixel above and
+	# left of the vector artwork. Copy just the inner ellipse, row by row.
+	for dy in range(-41,42):
+		var half := roundi(50.5*sqrt(1.0-pow(dy/41.5,2)))
+		var target := Vector2i(56-half,47+dy)
+		border.blit_rect(face,Rect2i(target+Vector2i.ONE,Vector2i(2*half+1,1)),target)
+	germany_map = ImageTexture.create_from_image(border)
+	return germany_map
 
 func draw_selection() -> void:
 	if page==COURSES and course_top<51:
@@ -544,12 +540,11 @@ func draw_selection() -> void:
 		plate(images.front,Vector2.ZERO,Rect2(0,0,320,60))
 	var zoom := SCREEN.size.x/320
 	if page==COURSES:
-		if row==Race.Level.GERMANY:
-			draw_germany(zoom)
-		elif hd:
-			draw_texture_rect(Minimap.artwork(row),Rect2(SCREEN.position+Vector2(193,78)*zoom,Minimap.SIZE*zoom),false)
+		var map_rect := Rect2(SCREEN.position+Vector2(193,78)*zoom,Minimap.SIZE*zoom)
+		if hd or row==Race.Level.GERMANY:
+			draw_texture_rect(Minimap.artwork(row) if hd else classic_germany_map(),map_rect,false)
 		else:
-			plate(images.course_maps,Vector2(193,78),Minimap.region(row))
+			draw_texture_rect_region(images.course_maps,map_rect,Minimap.region(row))
 		if separate_buttons():
 			Lettering.column(self,34,course_top,course_labels,row,false,-1,count())
 		elif not custom_courses:

@@ -53,8 +53,7 @@ func run() -> void:
 	check(view.selected==7 and view.previous==5,"Monster übersprungen")
 	joy(JOY_BUTTON_DPAD_LEFT)
 	check(view.selected==5,"Zurück zum Bus")
-	for i in 20:
-		await process_frame
+	await create_timer(view.DURATION).timeout
 	check(view.progress==1 and view.angles[5]>0,"Drehung und Wechsel")
 	click(menu.boxes[1].get_center())
 	check(menu.page==Main.Menu.COURSES and menu.count()==5,"Streckenliste")
@@ -96,7 +95,14 @@ func run() -> void:
 	joy(JOY_BUTTON_A)
 	await shot("kurse")
 	check(menu.row==7 and menu.boxes.size()==8 and menu.course_labels[7]=="AUTOBAHNLAND","Letzter Kurs")
-	check(menu.images.has("germany") and menu.boxes[7].end.y<=menu.SCREEN.end.y,"Vorschau und Klickfläche")
+	check(menu.boxes[7].end.y<=menu.SCREEN.end.y,"Klickfläche für Autobahnland")
+	var card := menu.germany_map
+	check(card and card.get_size()==Main.Menu.Minimap.SIZE,"Autobahnland im Classic-Kartenformat")
+	if card:
+		var pixels := card.get_image()
+		check(pixels.get_pixel(0,0).a==0 and pixels.get_pixel(56,47).a==1,"Freigestellte Rundkarte")
+		check(menu.classic_germany_map()==card,"Classic-Karte wiederverwenden")
+		check(Main.Menu.Minimap.artwork(7).get_size()==Main.Menu.Minimap.SIZE*8,"HD-Karte bleibt unverändert")
 	click(menu.boxes[1].get_center())
 	check(race.state==Race.GRID and game.index==1 and game.model==8,"Start mit gewähltem Wagen")
 	check(view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"Keine Vorschau im Rennen")
