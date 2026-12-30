@@ -79,12 +79,16 @@ func traction(surface: float) -> float:
 # Automatic finish braking keeps the tyres steerable down to rest.
 var auto_finish := false
 
+# A locked tyre samples lateral slip once per 72 Hz movement. Keep
+# that end rate across shorter Jolt ticks, even as the nose turns.
+var slide_rate := NAN
+
 # XZ carry planar velocity in m/s, Y carries the new yaw rate in rad/s.
 # Resolve gravity in the new heading. Locked wheels oppose the previous
 # direction of motion, rolling tyres cancel slip across the new heading.
 func motion(dt: float, velocity: Vector3, forward: Vector3, spin: float, drive: float,
 		limit: float, locked: bool, surface: float, braking := 1.0, angle: float = lock_angle,
-		sampled := false) -> Vector3:
+		sampled := false, held_rate := NAN) -> Vector3:
 	# Rolling tyres steer from the speed at the start of each original
 	# 72 Hz movement. Shorter steps sample accelerating cars later on
 	# average. Offset the sample by half the difference in step lengths.
@@ -97,7 +101,7 @@ func motion(dt: float, velocity: Vector3, forward: Vector3, spin: float, drive: 
 	var desired := velocity.dot(forward.cross(Vector3.UP))*0.2 if locked and not auto_finish else \
 			-tan(angle)*speed/steering_length
 	var change := limit*rows[slot][1]/8000.0*(2 if locked else 3)
-	var yaw := move_toward(spin,desired,dt*change)
+	var yaw := held_rate if is_finite(held_rate) else move_toward(spin,desired,dt*change)
 	yaw_travel = yaw*dt
 	# While sliding or turning at the tyre limit, yaw accelerates
 	# through the step. The original applies the end rate throughout.
@@ -124,28 +128,33 @@ func motion(dt: float, velocity: Vector3, forward: Vector3, spin: float, drive: 
 	result.y = yaw
 	return result
 
-# On a ramp the 72 Hz tyre clock is known. The original applies the
+# Use the 72 Hz tyre clock on ramps and during braking. The original applies the
 # end velocity throughout each movement. A shorter Jolt tick may span
 # two such movements with opposite slip or a new steering command.
-var ramp_speed := Vector3.ZERO
+var sampled_speed := Vector3.ZERO
 
-func ramp_motion(dt: float, phase_at_start: float, velocity: Vector3, forward: Vector3,
+func sampled_motion(dt: float, phase_at_start: float, velocity: Vector3, forward: Vector3,
 		spin: float, drive: float, limit: float, surface: float, angle: float,
-		next_drive: float, next_angle: float) -> Vector3:
+		next_drive: float, next_angle: float, locked := false, braking := 1.0) -> Vector3:
 	var remaining := MOVE_STEP-phase_at_start
 	var first := minf(remaining,dt)
-	var target := motion(remaining,velocity,forward,spin,drive,limit,false,surface,1.0,angle,true)
+	var held := slide_rate if locked and phase_at_start>1e-8 else NAN
+	var target := motion(remaining,velocity,forward,spin,drive,limit,locked,surface,braking,angle,true,held)
+	if locked:
+		slide_rate = target.y
 	var turn := target.y*first
-	ramp_speed = target.slide(Vector3.UP)
+	sampled_speed = target.slide(Vector3.UP)
 	if first>=dt-1e-8:
 		yaw_travel = turn
 		velocity.y = spin
 		return velocity.lerp(target,first/remaining)
 	var tail := dt-first
-	var next := motion(MOVE_STEP,ramp_speed,forward.rotated(Vector3.UP,turn),target.y,
-			next_drive,limit,false,surface,1.0,next_angle,true)
+	var next := motion(MOVE_STEP,sampled_speed,forward.rotated(Vector3.UP,turn),target.y,
+			next_drive,limit,locked,surface,braking,next_angle,true)
+	if locked:
+		slide_rate = next.y
 	yaw_travel = turn+next.y*tail
-	ramp_speed = ramp_speed.lerp(next.slide(Vector3.UP),tail/dt)
+	sampled_speed = sampled_speed.lerp(next.slide(Vector3.UP),tail/dt)
 	return target.lerp(next,tail/MOVE_STEP)
 
 func set_rivals(values: PackedFloat32Array) -> bool:
@@ -408,6 +417,7 @@ func tyres_at(fraction: float) -> Vector2:
 	return prior_tyres.lerp(tyre_grade,fraction) if tyre_grade.is_finite() else Vector2.INF
 
 func reset() -> void:
+	slide_rate = NAN
 	auto_finish = false
 	tyre_grade = Vector2.INF
 	prior_tyres = Vector2.INF
