@@ -26,24 +26,26 @@ var rng := RandomNumberGenerator.new()
 var mirror := 1
 var showers: MultiMeshInstance3D
 
-func add_showers(level: Level, night: bool, festive := false) -> void:
-	# Open slopes and the hairpin, clear of the tunnel and the split-level jump.
-	if level.route.size()<=SHOWER_SLOTS[-1]:
+func add_showers(level: Level, night: bool, festive := false, regional := false) -> void:
+	if level.route.is_empty() or (not regional and level.route.size()<=SHOWER_SLOTS[-1]):
 		return
 	var centres := PackedVector2Array()
-	var bounds := AABB(level.route[SHOWER_SLOTS[0]],Vector3.ZERO)
-	for slot in SHOWER_SLOTS:
-		var at := level.route[slot]
-		centres.append(Vector2(at.x,at.z))
-		bounds = bounds.expand(at)
+	var bounds := AABB(level.route[0 if regional else SHOWER_SLOTS[0]],Vector3.ZERO)
+	if not regional:
+		# Open slopes and the hairpin on the Alpine course.
+		for slot in SHOWER_SLOTS:
+			var at := level.route[slot]
+			centres.append(Vector2(at.x,at.z))
+			bounds = bounds.expand(at)
 	december = festive
-	if december:
+	if december or regional:
 		for point in level.route:
 			bounds = bounds.expand(point)
 	var snow := ShaderMaterial.new()
 	snow.shader = preload("snow_shower.gdshader")
 	snow.render_priority = paint.render_priority
-	snow.set_shader_parameter("centres",centres)
+	if not regional:
+		snow.set_shader_parameter("centres",centres)
 	snow.set_shader_parameter("night",night)
 	snow.set_shader_parameter("december",december)
 	snow.set_shader_parameter("mirror",float(mirror))
@@ -81,16 +83,7 @@ func setup(index: int, reflected: bool, preset := "original") -> void:
 		"rain": course = 0
 		"snow": course = 4
 	continuous = preset in ["rain","snow"]
-	mirror = -1 if reflected else 1
-	top_level = true
-	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	if course in [0,4]:
-		mesh = batch
-		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		paint.shader = preload("precipitation.gdshader")
-		paint.set_shader_parameter("rain",course==0)
-		paint.render_priority = 2
-		seed_volume()
+	setup_volume(course,reflected)
 	if course not in [0,1]:
 		return
 	var file := "00_rain.wav" if course==0 else "02_syrsa.wav"
@@ -108,6 +101,19 @@ func setup(index: int, reflected: bool, preset := "original") -> void:
 		sound = AudioStreamPlayer.new()
 		sound.stream = clip
 		add_child(sound)
+
+func setup_volume(index: int, reflected: bool) -> void:
+	course = index
+	mirror = -1 if reflected else 1
+	top_level = true
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	if course in [0,4]:
+		mesh = batch
+		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		paint.shader = preload("precipitation.gdshader")
+		paint.set_shader_parameter("rain",course==0)
+		paint.render_priority = 2
+		seed_volume()
 
 func seed_volume() -> void:
 	pairs.clear()
@@ -154,6 +160,13 @@ func mix(muted: bool, paused: bool) -> void:
 	if not sound.playing and not paused:
 		sound.play()
 
+func particle_position(i: int, eye: Vector3) -> Vector3:
+	var point := pairs[i]+offset
+	point.x = eye.x+wrapf(mirror*point.x-eye.x,-PERIOD/2,PERIOD/2)
+	point.z = eye.z+wrapf(point.z-eye.z,-PERIOD/2,PERIOD/2)
+	point.y = eye.y+wrapf(point.y-eye.y,-HEIGHT,0)
+	return point
+
 func draw_weather(camera: Camera3D, enabled: bool) -> void:
 	batch.clear_surfaces()
 	if showers:
@@ -168,10 +181,7 @@ func draw_weather(camera: Camera3D, enabled: bool) -> void:
 	var drawing := false
 	# Wrap around the camera instead of building nine copies of the volume.
 	for i in amount:
-		var point := pairs[i]+offset
-		point.x = eye.x+wrapf(mirror*point.x-eye.x,-PERIOD/2,PERIOD/2)
-		point.z = eye.z+wrapf(point.z-eye.z,-PERIOD/2,PERIOD/2)
-		point.y = eye.y+wrapf(point.y-eye.y,-HEIGHT,0)
+		var point := particle_position(i,eye)
 		var depth := (eye-point).dot(camera.global_basis.z)
 		if depth<2 or not camera.is_position_in_frustum(point):
 			continue

@@ -16,6 +16,28 @@ func crossings(mirror: bool) -> void:
 			var blend := game.camera._underpass(f.origin*reflect,arm*reflect)
 			check(blend==0 if upper else blend>.94,"Kamerahöhe an der Brücke "+str([d,mirror,rear]))
 
+func mountain_weather(hd: bool) -> void:
+	var rain := game.shower
+	var layout := Course.new()
+	check((rain.flakes.showers!=null)==hd,"Alpenschauer in Eigen")
+	for volume in [rain.drops,rain.flakes]:
+		check(volume.course==(0 if volume==rain.drops else 4),"Classic-Niederschlag")
+		volume.advance(72,0)
+		var eye: Vector3 = volume.pairs[0]+volume.offset
+		eye.x *= volume.mirror
+		eye.y += 10
+		var point: Vector3 = volume.particle_position(0,eye)
+		check(point.is_equal_approx(volume.particle_position(0,eye+Vector3(3,1,-2))),"Partikel bleibt bei Kamerafahrt ortsfest")
+		volume.advance(73,0)
+		check(volume.particle_position(0,eye).y<point.y,"Niederschlag fällt bei laufender Zeit")
+	for d in [0,1990,3230,3400,3654,4330,4772,5200]:
+		var height := layout.frame(d).origin.y
+		rain.update_weather(height,76,true,game.camera)
+		check(rain.visible==(d in [3230,3400,3654,4330,4772]),"Niederschlag bei %d"%d)
+		check((rain.snow>.95)==(d==4330),"Schneefall bei der Burg")
+		rain.update_weather(height,76,false,game.camera)
+		check(not rain.visible and not rain.flakes.visible and not rain.drops.visible,"Freie Sicht in der Übersicht")
+
 func solo(variant: String) -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("start","variant",variant)
@@ -49,6 +71,7 @@ func solo(variant: String) -> void:
 		check(race.state==Race.FREE and game.index==TRACK and game.level.reflected==mirror,"Freie Fahrt "+title)
 		check(not game.weather.enabled and game.night_course(TRACK)==(hd and mirror),"Hindernisse und Tageszeit "+title)
 		check(game.horizon==(Color("172438") if hd and mirror else Color("add1df")),"Himmel "+title)
+		mountain_weather(hd)
 		crossings(mirror)
 		await shot(title+"-frei")
 		keypress(KEY_ESCAPE)
@@ -118,16 +141,6 @@ func split(mode: int) -> void:
 	await process_frame
 
 func run() -> void:
-	var rain := preload("../classic/germany/shower.gd").new()
-	var layout := Course.new()
-	for d in [0,1990,3230,3400,3654,4330,4772,5200]:
-		var height := layout.frame(d).origin.y
-		rain.update_weather(height,2.1,true)
-		check(rain.visible==(d in [3230,3400,3654,4330,4772]),"Niederschlag bei %d"%d)
-		check((rain.snow>.95)==(d==4330),"Schneefall bei der Burg")
-		rain.update_weather(height,2.1,false)
-		check(not rain.visible,"Freie Sicht in der Übersicht")
-	rain.free()
 	var args := OS.get_cmdline_user_args()
 	if args.size():
 		folder = args[0]

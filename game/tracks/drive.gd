@@ -381,9 +381,6 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 	level.setup_surfaces(i,eigen)
 	if i==Level.GERMANY:
 		Germany.set_grip(fleet)
-		if DisplayServer.get_name()!="headless":
-			shower = Shower.new()
-			level.add_child(shower)
 		level.paint.set_shader_parameter("german_eigen",eigen)
 		trails.debris = trails.Debris.new(level)
 	elif index==Level.GERMANY:
@@ -511,6 +508,10 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 	weather.child_entered_tree.connect(Preferences.route_sfx)
 	weather.precipitation.child_entered_tree.connect(Preferences.route_sfx)
 	weather.setup(level,index,variants.extras.weather if variants.extras else "original")
+	if i==Level.GERMANY and weather.precipitation.course==i:
+		shower = Shower.new()
+		level.add_child(shower)
+		shower.setup(level,eigen and rear_lights.night,eigen)
 	mud_coat = MudCoat.new(level,weather.precipitation) if eigen else null
 	ash_coat = AshCoat.new(mud_coat,weather,trails) if eigen else null
 	if eigen and Level.FILES[i]=="austria" and weather.precipitation.course==4:
@@ -2086,7 +2087,8 @@ func _process(dt: float) -> void:
 	hud.racing = race.state != Competition.FREE
 	hud.has_races = race.available()
 	if shower:
-		shower.update_weather(car.position.y-car.height,level.clock,not overview and not inspect_car and race.state!=Competition.MENU)
+		shower.update_weather(car.position.y-car.height,weather.frame,
+			not overview and not inspect_car and race.state!=Competition.MENU,camera)
 	if canada_lights:
 		var strength := weather.sky_light() if not overview and not inspect_car and race.state!=Competition.MENU else 0.0
 		var strike := weather.target
