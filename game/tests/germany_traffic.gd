@@ -198,6 +198,37 @@ func _lookahead() -> void:
 				break
 		check(Field._launch_ahead(driver)==expected,"Sprungvorschau an Tor %d" % section)
 
+func _train_lights(camera: Camera3D) -> void:
+	var lamps := drive.german_lights
+	var view := Transform3D(Basis.from_scale(Vector3(1,1.0/Highway.Course.Y,1)),Vector3.ZERO)
+	actor.drivers.clear()
+	actor.move(0,0)
+	actor.reset_physics_interpolation()
+	var tested := 0
+	for i in lamps.cabs.size():
+		var cab := lamps.cabs[i]
+		if not cab.is_visible_in_tree():
+			continue
+		var pose := view*cab.get_global_transform_interpolated()
+		var leading := i%2==0
+		var lens := pose*Vector3(6.08 if leading else -6.08,1.47,0)
+		camera.global_position = lens+Vector3.UP*30
+		var n := lamps._trains(camera,camera.get_frustum(),view,0)
+		var found := false
+		for j in n:
+			var head := lamps.traffic_front[j]
+			var tail := lamps.traffic_rear[j]
+			if Vector3(head.x,head.y,head.z).distance_to(lens)>.01:
+				continue
+			var axis := lamps.traffic_axis[j]
+			var back := -pose.basis.x.slide(Vector3.UP).normalized()
+			check(Vector2(axis.x,axis.y).is_equal_approx(Vector2(back.x,back.z)),"ICE-Licht folgt dem jeweiligen Triebkopf")
+			check((head.w<0 and tail.w==0) if leading else (head.w==0 and tail.w>0),"ICE weiß vorn, rot hinten")
+			found = true
+		check(found,"ICE-Licht an der Fahrzeugspitze")
+		tested += 1
+	check(tested>=8,"Beide ICE-Fahrtrichtungen geprüft")
+
 func _lights(cars: Node3D, trucks: Node3D) -> void:
 	var lamps := drive.german_lights
 	check(lamps!=null,"Fahrzeuglicht bei Nacht")
@@ -234,6 +265,8 @@ func _lights(cars: Node3D, trucks: Node3D) -> void:
 	var front := camera.global_position+Vector3.BACK*10
 	check(lamps._in_view(planes,front,front+Vector3.BACK*5,Vector3.BACK),"Lichtkegel im Bild trotz verdecktem Fahrzeug")
 	check(not lamps._in_view(planes,front,front+Vector3.FORWARD*5,Vector3.FORWARD),"Abgewandter Lichtkegel ausgeblendet")
+	camera.global_transform = Transform3D(Basis(Vector3.RIGHT,-PI*.5),Vector3.UP*30)
+	_train_lights(camera)
 	camera.global_transform = old
 	camera.far = far_plane
 

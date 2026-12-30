@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.310 · ICE bei Nacht** – In Autobahnland beleuchten die ICEs auf beiden Gleisen die Strecke mit weißen Scheinwerfern und roten Schlusslichtern.
+
 **0.0.309 · Tempokontrolle am Ortseingang** – Neben dem Polizeiwagen in Autobahnland blitzt ein mobiler Blitzer bei mehr als 55 km/h.
 
 **0.0.308 · Holzlader in Autobahnland** – Auch seitliche Treffer an Rädern, Hubarmen, Greifer und Ladung lösen eine Explosion aus. Stehende Rennwagen können bei der nächsten Überquerung erneut getroffen werden.
