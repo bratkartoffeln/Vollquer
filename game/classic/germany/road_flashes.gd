@@ -17,8 +17,81 @@ var amber := ShaderMaterial.new()
 var red: ShaderMaterial
 var screen := ColorRect.new()
 
+# Store launch points before camera elevation correction. Detached sparks
+# must keep travelling when the torch lifts or the camera changes height.
+const BURST_HZ := 29
+const LIFE := .41
+var bursts: Array[Vector4] = []
+var last_tick := -1
+var emitted := 0
+var metal := StandardMaterial3D.new()
+
+static func arc_power(time: float, arm: int) -> float:
+	return .84+.16*sin(floorf(time*58)*13.73+arm*2.7)
+
+func _welding(camera: Camera3D,view: Transform3D) -> void:
+	var tick := floori(actor.elapsed*BURST_HZ)
+	if tick<last_tick or tick-last_tick>13:
+		bursts.clear()
+	if tick!=last_tick:
+		emitted = 0
+	var arc := false
+	for i in actor.welders.size():
+		var torch := actor.welders[i]
+		if not torch.is_visible_in_tree():
+			continue
+		var origin := torch.get_global_transform_interpolated().origin
+		var p := view*origin
+		if camera.global_position.distance_squared_to(p)>65*65 or camera.is_position_behind(p):
+			continue
+		if not (emitted & (1<<i)):
+			emitted |= 1<<i
+			bursts.append(Vector4(origin.x,origin.y,origin.z,tick))
+		if not arc:
+			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,white)
+			arc = true
+		_star(camera,p,Trails.SpriteBatch.effect_size(camera,235*arc_power(actor.elapsed,i)),1)
+	if arc:
+		batch.surface_end()
+	last_tick = tick
+	var drawing := false
+	for k in range(bursts.size()-1,-1,-1):
+		var burst := bursts[k]
+		var age := actor.elapsed-burst.w/BURST_HZ
+		if age>=LIFE:
+			bursts.remove_at(k)
+			continue
+		var origin := view*Vector3(burst.x,burst.y,burst.z)
+		var seed := burst.w*2.37+burst.x
+		for j in 14:
+			var angle := seed+j*2.4
+			var life := LIFE*(.72+.28*sin(angle*7.1))
+			if age>=life:
+				continue
+			var speed := 6.2+3.1*sin(angle*3.1)
+			var v := Vector3(cos(angle)*speed,2.4+1.9*sin(angle*4.7),sin(angle)*speed)
+			var head := origin+v*age+Vector3.DOWN*4.905*age*age
+			var trail := (v+Vector3.DOWN*9.81*age)*minf(.047,age+.008)
+			var edge := camera.global_basis.z.cross(trail).normalized()*.046
+			if not drawing:
+				batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,metal)
+				drawing = true
+			var heat := 1-age/life
+			batch.surface_set_color(Color(1,.12+.7*heat,.02+.3*heat*heat,sqrt(heat)))
+			batch.surface_add_vertex(head-edge)
+			batch.surface_add_vertex(head+edge)
+			batch.surface_set_color(Color(1,.18,.01,.26*heat))
+			batch.surface_add_vertex(head-trail)
+	if drawing:
+		batch.surface_end()
+
 func setup(source: Actor,masks: Texture2D) -> void:
 	actor = source
+	metal.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	metal.vertex_color_use_as_albedo = true
+	metal.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	metal.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	metal.cull_mode = BaseMaterial3D.CULL_DISABLED
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	mesh = batch
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -107,6 +180,7 @@ func project(camera: Camera3D,view: Transform3D,tick: int,active: bool) -> void:
 	screen.hide()
 	if not active:
 		return
+	_welding(camera,view)
 	if actor.enabled:
 		_traffic(camera,view)
 	var left := actor.flash_until-actor.elapsed
