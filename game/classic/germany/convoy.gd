@@ -24,6 +24,7 @@ class Vehicle:
 	var entry: float
 	var dwell := 0.0
 	const WAIT := 5.0
+	var slot: int
 	var leader: int
 	var size: Vector3
 	var length: float
@@ -34,6 +35,7 @@ class Vehicle:
 	var push := 0.0
 	var speed: float
 	var next_speed: float
+	var remaining_at_step: float
 	var blocked := 0.0
 	var warned := -20.0
 	var braking := false
@@ -96,21 +98,21 @@ class Vehicle:
 
 	func pose(ahead := 0.0) -> Transform3D:
 		var p := minf(distance+ahead,length)/STEP
-		var j := mini(floori(p),site.poses.size()-2)
-		var tr: Transform3D = site.poses[j].interpolate_with(site.poses[j+1],p-j)
+		var tr: Transform3D = site.sample_pose(p)
 		if express:
 			# The middle-lane spline faces +Z, so local +X points left.
 			var t := lane_change(distance+ahead)
 			var width := Traffic.Highway.LANE_WIDTH
 			tr = tr.translated_local(Vector3.RIGHT*width*(1-smoothstep(0,1,t)))
 			tr.basis = tr.basis.rotated(Vector3.UP,atan(-6*width*t*(1-t)/CHANGE))
-		return tr.translated_local(Vector3.RIGHT*offset)
+		return tr.translated_local(Vector3.RIGHT*offset) if offset else tr
 
 var vehicles: Array[Vehicle] = []
 var horns := Horns.new()
 var clock := -INF
 var previous := PackedVector3Array()
 var speeds := PackedVector3Array()
+var driver_area := AABB()
 var remote := PackedFloat64Array()
 
 func setup(sites: Array) -> void:
@@ -134,6 +136,7 @@ func setup(sites: Array) -> void:
 			v.site = site
 			v.truck = truck
 			v.express = i==regular
+			v.slot = base+i
 			v.leader = base+(i+1)%regular
 			v.phase = fposmod((base+i)*.293,.76)
 			v.node = site.rig.get_child(i)
@@ -183,11 +186,13 @@ func _reset(time: float) -> void:
 		v.flashing = false
 		v.braking = false
 
-func _show(v: Vehicle) -> void:
+func _show(actor, v: Vehicle) -> void:
 	var old := v.node.position
-	v.node.transform = v.pose()
-	v.site.wheels(v.node,v.distance/STEP,v.distance,v.truck,v.bus,v.steering() if v.express else 0.0)
-	if old.distance_squared_to(v.node.position)>900 and v.node.is_inside_tree():
+	var pose := v.pose()
+	v.node.transform = pose
+	if actor.update_wheels(v.slot,pose.origin):
+		v.site.wheels(v.node,v.distance/STEP,v.distance,v.truck,v.bus,v.steering() if v.express else 0.0)
+	if old.distance_squared_to(pose.origin)>900 and v.node.is_inside_tree():
 		v.node.reset_physics_interpolation()
 	Traffic.warn(v.node,v.truck,v.flashing,v.braking,v.indicators)
 
@@ -206,7 +211,7 @@ func advance(actor, time: float) -> void:
 			copy.braking = source.braking
 			copy.honking = source.honking
 			copy.indicators = source.indicators
-			_show(copy)
+			_show(actor,copy)
 		return
 	if actor.guest and remote.size()==vehicles.size()*3:
 		for i in vehicles.size():
@@ -220,7 +225,7 @@ func advance(actor, time: float) -> void:
 				v.indicators = int(remote[3*i+2]) & Traffic.HAZARDS
 			else:
 				v.signal_lights(dt,time)
-			_show(v)
+			_show(actor,v)
 			if horn and not v.honking:
 				horns.play(actor,v.truck,v.node.position-actor.focus)
 			v.honking = horn
@@ -229,14 +234,24 @@ func advance(actor, time: float) -> void:
 		_reset(time)
 		dt = 0
 	if dt>0:
-		speeds.resize(actor.drivers.size())
+		var drivers: PackedVector3Array = actor.drivers
+		speeds.resize(drivers.size())
+		# Most motorists are well outside the pack. Include both ends
+		# of the closed 75 m range, even at the positive AABB boundary.
+		if not drivers.is_empty():
+			driver_area = AABB(drivers[0],Vector3.ZERO)
+			for point in drivers:
+				driver_area = driver_area.expand(point)
+			driver_area = driver_area.grow(76)
 		for i in speeds.size():
 			var velocity := Vector3.ZERO
 			if previous.size()==speeds.size():
-				velocity = (actor.drivers[i]-previous[i])/dt
+				velocity = (drivers[i]-previous[i])/dt
 			speeds[i] = velocity.limit_length(100)
 		for v in vehicles:
-			_plan(actor,v,dt)
+			v.remaining_at_step = v.to_exit()
+		for v in vehicles:
+			_plan(actor,v,dt,drivers)
 		for v in vehicles:
 			v.speed = v.next_speed
 			var next := v.distance+dt*v.speed
@@ -262,9 +277,10 @@ func advance(actor, time: float) -> void:
 	previous = actor.drivers.duplicate()
 	for v in vehicles:
 		v.signal_lights(dt,time)
-		_show(v)
+		_show(actor,v)
 
-func _plan(actor, v: Vehicle, dt: float) -> void:
+func _plan(actor, v: Vehicle, dt: float, drivers: PackedVector3Array) -> void:
+	var remaining := v.remaining_at_step
 	# The order on each route is invariant, including across recirculation.
 	# Store an index rather than keeping a circular chain of RefCounteds.
 	var leader := vehicles[v.leader]
@@ -282,11 +298,11 @@ func _plan(actor, v: Vehicle, dt: float) -> void:
 			gap = INF
 			# Keep the approach clear during the grid. Reserve enough
 			# stopping distance to rejoin the ordinary traffic before merging.
-			var runway := maxf(0,v.to_exit()-Vehicle.MERGE)
+			var runway := maxf(0,remaining-Vehicle.MERGE)
 			var limit := sqrt(target*target+2*Vehicle.DECEL*runway)
 			var cap := 32.0 if v.distance<110 else (54.0 if v.distance<201 else Vehicle.SPRINT)
 			target = minf(limit,cap)
-		if v.to_exit()<Vehicle.MERGE+180:
+		if remaining<Vehicle.MERGE+180:
 			for i in range(0 if v.express else Traffic.CARS-1,Traffic.CARS):
 				var other := vehicles[i]
 				if other==v:
@@ -323,7 +339,7 @@ func _plan(actor, v: Vehicle, dt: float) -> void:
 			var other := vehicles[i]
 			if other.bus and other.distance<other.entry:
 				continue
-			var ahead := v.to_exit()-other.to_exit()
+			var ahead := remaining-other.remaining_at_step
 			if ahead<0 or (ahead==0 and v.bus):
 				continue
 			var spare := ahead-(other.size.z+v.size.z)*.5
@@ -332,12 +348,11 @@ func _plan(actor, v: Vehicle, dt: float) -> void:
 				pace = other.speed
 	# Both paths end at the same point. Order the merging queues by
 	# remaining distance before the middle lane bends into the right one.
-	var remaining := v.to_exit()
 	if remaining<=405:
 		for other in vehicles:
 			if other.truck==truck:
 				continue
-			var ahead := remaining-other.to_exit()
+			var ahead := remaining-other.remaining_at_step
 			if ahead<0 or (ahead==0 and truck):
 				continue
 			var spare := ahead-(other.size.z+v.size.z)*.5
@@ -349,10 +364,12 @@ func _plan(actor, v: Vehicle, dt: float) -> void:
 				gap = spare
 				pace = other.speed
 	var racer := false
-	var forward := v.node.basis.z
-	var across := v.node.basis.x
-	for i in speeds.size():
-		var delta: Vector3 = actor.drivers[i]-v.node.position
+	var pose := v.node.transform
+	var forward := pose.basis.z
+	var across := pose.basis.x
+	var nearby := v.express or driver_area.has_point(pose.origin)
+	for i in (drivers.size() if nearby else 0):
+		var delta := drivers[i]-pose.origin
 		if delta.length_squared()>(190*190 if v.express else 75*75) or absf(delta.y)>4:
 			continue
 		var along := delta.dot(forward)
@@ -361,7 +378,7 @@ func _plan(actor, v: Vehicle, dt: float) -> void:
 		if along>15 and (v.distance>490 or v.bus or v.express):
 			# Check the path at the racer, not the tangent before a bend.
 			var ahead := v.pose(along)
-			var local: Vector3 = ahead.affine_inverse()*actor.drivers[i]
+			var local: Vector3 = ahead.affine_inverse()*drivers[i]
 			side = local.x
 			along += local.z
 			extent = actor.driver_extent(i,ahead.basis.x,ahead.basis.z)
@@ -378,7 +395,7 @@ func _plan(actor, v: Vehicle, dt: float) -> void:
 			racer = true
 	# Comfortable time headway and a hard bumper limit for sudden stops.
 	var braking := 5.2 if truck else 7.5
-	var passing := v.express and v.to_exit()>Vehicle.MERGE
+	var passing := v.express and remaining>Vehicle.MERGE
 	if passing:
 		braking = Vehicle.DECEL
 	if gap<(190 if passing else 80):

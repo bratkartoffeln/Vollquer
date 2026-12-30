@@ -7,6 +7,7 @@ const QUAD := [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]
 @export_storage var water := false
 var material: ShaderMaterial
 var previous := -1
+var prime := false
 
 func build(booth: Node3D,wash: bool) -> void:
 	name = "Mist"
@@ -50,6 +51,15 @@ func _ready() -> void:
 	material_override = material
 	process_priority = 12
 	advance(0.0)
+	# Both booths share one program. Submit just the wash on the first
+	# draw so OpenGL links it with the grid instead of during the race.
+	if water and DisplayServer.get_name()!="headless":
+		prime = true
+		var margin := extra_cull_margin
+		extra_cull_margin = 3000
+		await RenderingServer.frame_post_draw
+		extra_cull_margin = margin
+		prime = false
 
 func advance(clock: float) -> void:
 	if not material:
@@ -66,6 +76,11 @@ func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var active := camera and camera.global_position.distance_squared_to(global_position)<160*160
 	visible = active and not owner.paint.get_shader_parameter("overview")
+	if prime and not visible:
+		visible = true
+		# Clip the spray above the camera even in an overview.
+		material.set_shader_parameter("elevation",Vector2(1,100000))
+		return
 	if visible:
 		material.set_shader_parameter("elevation",owner.paint.get_shader_parameter("elevation"))
 		material.set_shader_parameter("night",owner.paint.get_shader_parameter("night"))

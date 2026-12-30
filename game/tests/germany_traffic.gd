@@ -415,6 +415,29 @@ func _wheels() -> void:
 		check(before!=car.get_instance_shader_parameter(&"wheel_travel"),path+" rollt")
 		actor.move(1,.1)
 
+	# Keep the convoy active while moving the spectator away. A distant
+	# wheel should update once per cycle and catch up on the very next
+	# close frame, using the same absolute pose as an unrestricted replay.
+	var focus := actor.focus
+	var v := actor.convoy.vehicles[0]
+	var node := v.node as MeshInstance3D
+	var expected: Vector2 = node.get_instance_shader_parameter(&"wheel_travel")
+	actor.drivers.append(v.node.position)
+	actor.focus = v.node.position+Vector3.RIGHT*300
+	var changes := 0
+	var last := expected
+	for step in range(1,7):
+		actor.move(1+step/120.0,1.0/120)
+		var current: Vector2 = node.get_instance_shader_parameter(&"wheel_travel")
+		changes += int(current!=last)
+		last = current
+	check(changes==1,"Entfernte Radanimation über sechs Schritte verteilt")
+	actor.focus = v.node.position
+	actor.move(1,0)
+	check(expected==node.get_instance_shader_parameter(&"wheel_travel"),"Radstellung nach Kamerasprung aktuell")
+	actor.drivers.clear()
+	actor.focus = focus
+
 func _bus() -> void:
 	actor.drivers.clear()
 	var buses := actor.convoy.vehicles.slice(Traffic.CARS+Traffic.TRUCKS)
