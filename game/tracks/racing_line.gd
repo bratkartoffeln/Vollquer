@@ -81,10 +81,14 @@ var main_gates: Array[Gate] = []
 var side_gates: Array[Gate] = []
 var padding_heights: Dictionary[int,int] = {}
 var skip_canada_exit := false
+var _redirect := PackedByteArray()
 
 # The original numbers both arms in parallel. Padding on the short arm
 # and the common merge gate all lead to the first gate beyond the merge.
 func _target_slot(slot: int, mask: int) -> int:
+	# Only padding and the shared merge can redirect a sight target.
+	if not _redirect[slot]:
+		return slot
 	for road in roads:
 		if not road.bit:
 			continue
@@ -105,6 +109,10 @@ func _build_gates(level: Level) -> void:
 	if level.surface_grid:
 		count = maxi(count,level.surface_grid.slot_count)
 	skip_canada_exit = level.course_index==0 and count==179
+	_redirect.resize(count)
+	if skip_canada_exit:
+		for slot in range(171,174):
+			_redirect[slot] = 1
 	side_gates.resize(count)
 	for slot in count:
 		var id := posmod(mini(slot,level.route.size()-1)-1,level.route.size())
@@ -121,6 +129,9 @@ func _build_gates(level: Level) -> void:
 			side_gates[road.first+1+j] = Gate.new(level,road.sector(j),road.points[j],road.bit)
 		for slot in range(road.first+road.points.size(),road.exit+1):
 			padding_heights[slot] = 0
+			_redirect[slot] = 1
+		if road.exit+1<count:
+			_redirect[road.exit+1] = 1
 	# 0x41581a packs missing gates as consecutive single bytes of value 1.
 	# The grade lookup still reads four bytes at offset 6. Reproduce the
 	# observed zero-filled tail without reading outside a gate record.
@@ -167,6 +178,11 @@ var points := PackedVector3Array()
 var lengths := PackedFloat64Array([0])
 var length := 0.0
 var player_mask := 0
+# Most lookups are for the main road, even with an alternate route
+# planned. Include a margin for the ±4 m steering probes and tyre travel.
+const CELL := 32.0
+const MARGIN := 8.0
+var _fork_bits := PackedInt64Array()
 
 func _init(route: PackedVector3Array, level: Level = null) -> void:
 	for p in route:
@@ -183,6 +199,7 @@ func _init(route: PackedVector3Array, level: Level = null) -> void:
 	main.lengths = lengths
 	if not level or route.size()+1!=points.size():
 		return
+	_fork_bits.resize(floori(length/CELL)+1)
 	main.mark_jumps(level)
 	for i in range(0,level.forks.size(),4):
 		var first := level.forks[i]
@@ -214,10 +231,16 @@ func _init(route: PackedVector3Array, level: Level = null) -> void:
 		road.lengths[-1] = lengths[end]
 		road.mark_jumps(level)
 		roads.append(road)
+		var begin := maxi(0,floori((road.lengths[0]-MARGIN)/CELL))
+		var last := mini(_fork_bits.size()-1,floori((road.lengths[-1]+MARGIN)/CELL))
+		for cell in range(begin,last+1):
+			_fork_bits[cell] |= road.bit
 	if level.gate_edges.size()==level.route.size()+level.side_route.size():
 		_build_gates(level)
 
 func road_at(d: float, mask: int) -> Road:
+	if mask and d>=0 and d<length and not _fork_bits.is_empty():
+		mask &= _fork_bits[floori(d/CELL)]
 	if mask:
 		for road in roads:
 			if road.bit & mask and d>=road.lengths[0] and d<road.lengths[-1]:
@@ -359,6 +382,10 @@ func move(distance: float, step: float, mask: int) -> float:
 	if not mask:
 		return distance+step
 	var d := fposmod(distance,length)
+	if absf(step)<=MARGIN and not _fork_bits.is_empty():
+		mask &= _fork_bits[floori(d/CELL)]
+		if not mask:
+			return distance+step
 	for road in roads:
 		if not (road.bit & mask):
 			continue

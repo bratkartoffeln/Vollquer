@@ -209,6 +209,14 @@ Die drei Argumente nach `--` wählen Strecke (0–7), Tageszeit (`tag` oder `nac
 
 P95 und P99 geben die Zeit an, die 95 bzw. 99 Prozent der Bilder höchstens benötigen. Der Test meldet außerdem den Rennzeitpunkt des langsamsten Bildes und die höchste Anzahl an Zeichenaufrufen pro Bild. Die letzten beiden Spalten zählen Bilder über dem Zeitbudget von 60 und 30 FPS. Für einen Vergleich dieselbe Grafikhardware, Fenstergröße und Godot-Version verwenden und andere Tests vorher beenden.
 
+Für eine Messung über ganz Autobahnland setzt der folgende Test die Verfolgerkamera in der freien Fahrt entlang der Hauptstrecke und aller sechs Abkürzungen um. Er nutzt die Straßengeometrie der lokal aufbereiteten Spielversion. Ersetze `tag` durch `nacht` oder ergänze `spiegel`, um die Ansicht zu wechseln.
+
+```sh
+godot4.8 --path . --disable-vsync --fixed-fps 120 --audio-driver Dummy --resolution 1280x720 --script res://tests/germany_profile.gd -- tag
+```
+
+Nach jeweils rund 24 Metern Fahrweg lässt der Test zwei Bilder für die neue Kameraeinstellung verstreichen und misst dann sechs Bilder. `--fixed-fps` vereinheitlicht den Zeitschritt der Simulation. Die Bildzeiten stammen von der realen Uhr. Jede Zeile mit `P` zeigt den Abzweig (0 für die Hauptstrecke), die interne Streckenposition, Median und Maximum in Millisekunden sowie Zeichenaufrufe und Primitive des letzten Bilds. Für die Belastung durch fünf Gegner nutze zusätzlich `frame_times.gd -- 7 nacht 15 eigen` ohne `--fixed-fps`.
+
 ## Spiel anpassen
 
 - In `classic/rules.tres` bestimmt `Surface Grip` die Haftung der zehn Beläge. Beim Wechsel zwischen zwei Belägen zählt der Mittelwert an den vier Fahrzeugecken. Bei Felskontakt gilt der letzte vollständige Wert weiter. Für den Spieler zählt zusätzlich der Haftwert der Fahrzeugvorlage. Bei den Gegnern enthält `Rival Grip` zuerst den gemeinsamen Faktor für den Antrieb, dann vier Gruppen mit je elf Faktoren für die Seitenführung. Die Gruppen folgen den vier Klassen, die Wagen innerhalb jeder Gruppe der Reihenfolge von `Car Scenes`.

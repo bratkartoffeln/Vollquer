@@ -48,6 +48,12 @@ func silhouette(proxy: RefCounted, error: float) -> void:
 	ink.append_array(proxy.ink)
 	lods[error] = reduced
 
+# The vertex shader projects scenery around the driver's elevation.
+# Keep the vertical clearance but only allow a metre for wind in X/Z.
+static func projected_bounds(box: AABB, height: float) -> AABB:
+	var padding := Vector3(1,height,1)
+	return AABB(box.position-padding,box.size+padding*2)
+
 static func glow(color: Color) -> Color:
 	return Color(color,0.2)
 

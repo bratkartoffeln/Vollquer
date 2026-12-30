@@ -11,8 +11,7 @@ static func prepare(drive) -> void:
 	var view := new()
 	view.position = Vector3.FORWARD*10
 	view.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	# Compile only programs used by this course. Never submit the real
-	# particle meshes to prime OpenGL, even for the first frame.
+	# Compile only programs used by this course, without emitting particles.
 	if drive.attractions:
 		view._program(preload("../classic/germany/mist.gdshader"))
 	if drive.rear_lights:
@@ -22,7 +21,13 @@ static func prepare(drive) -> void:
 		view._program(preload("rear_lights.gdshader"))
 		view._program(preload("rear_glow.gdshader"))
 		view._program(preload("fire.gdshader"))
-		view._program(preload("volume_smoke.gdshader"),true)
+		if drive.trails.volume:
+			var smoke := preload("volume_smoke.gdshader")
+			if not compiled.has(smoke):
+				view.pending.append(smoke)
+				# The box and its density texture select a different OpenGL
+				# variant than a flat triangle at the first launch.
+				view._instance(drive.trails.volume.multimesh.mesh,true)
 		if drive.rear_lights.night:
 			view._program(preload("lighthouse.gdshader"))
 		if drive.trails.cone_glow or drive.road_flashes:
@@ -56,25 +61,32 @@ func _sample(paint: Material, instanced: bool) -> void:
 	for i in 3:
 		mesh.surface_add_vertex(Vector3.ZERO)
 	mesh.surface_end()
-	var sample: GeometryInstance3D
 	if instanced:
-		var batch := MultiMeshInstance3D.new()
-		var copies := MultiMesh.new()
-		copies.transform_format = MultiMesh.TRANSFORM_3D
-		copies.use_colors = true
-		copies.use_custom_data = true
-		copies.mesh = mesh
-		copies.instance_count = 1
-		copies.set_instance_transform(0,Transform3D.IDENTITY)
-		batch.multimesh = copies
-		sample = batch
-	else:
-		var part := MeshInstance3D.new()
-		part.mesh = mesh
-		sample = part
+		_instance(mesh,false)
+		return
+	var sample := MeshInstance3D.new()
+	sample.mesh = mesh
 	sample.custom_aabb = AABB(-Vector3.ONE,Vector3.ONE*2)
 	sample.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sample)
+
+func _instance(mesh: Mesh, smoke: bool) -> void:
+	var batch := MultiMeshInstance3D.new()
+	var copies := MultiMesh.new()
+	copies.transform_format = MultiMesh.TRANSFORM_3D
+	copies.use_colors = true
+	copies.use_custom_data = true
+	copies.mesh = mesh
+	copies.instance_count = 1
+	# The smoke shader inverts this transform. Keep the box non-singular
+	# and transparent, and leave the live simulation's instances untouched.
+	copies.set_instance_transform(0,Transform3D.IDENTITY.scaled(Vector3.ONE*.005) if smoke else Transform3D.IDENTITY)
+	copies.set_instance_custom_data(0,Color.TRANSPARENT)
+	batch.multimesh = copies
+	if not smoke:
+		batch.custom_aabb = AABB(-Vector3.ONE,Vector3.ONE*2)
+	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(batch)
 
 func _done() -> void:
 	for shader in pending:

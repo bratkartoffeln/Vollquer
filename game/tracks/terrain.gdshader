@@ -820,6 +820,11 @@ void fragment() {
 					lamp = traffic_front[index];
 					if (lamp.w==0.0) { continue; }
 					high_beam = lamp.w<0.0;
+					// Conservative spheres include the full cone and side
+					// indicators. Reject distant traffic before fetching its
+					// orientation or computing a beam on a parallel road.
+					vec3 ray = world-lamp.xyz;
+					if (dot(ray,ray)>(high_beam ? 1024.0 : 576.0)) { continue; }
 					lamp.w = abs(lamp.w);
 					vec4 direction = traffic_axis[index];
 					axis = -direction.xy;
@@ -858,6 +863,9 @@ void fragment() {
 				float across = abs(lateral);
 				float width = 0.6+0.29*ahead;
 				float edge = abs(across-lamp.w-0.045*ahead)/width;
+#ifdef GERMANY
+				if (edge>=1.15) { continue; }
+#endif
 				float cone = 1.0-smoothstep(0.14,1.15,edge);
 				float height = stunt ? air_beam_height(ahead,local.y)
 						: follow_road ? beam_height(i,world.y,lateral,ahead)
@@ -937,6 +945,7 @@ void fragment() {
 			for (int i=0; i<weld_count; i++) {
 				vec3 ray = world-weld_arcs[i].xyz;
 				float d2 = dot(ray,ray);
+				if (d2>=81.0) { continue; }
 				float fade = max(0.0,1.0-d2/81.0);
 				float power = weld_arcs[i].w*fade*fade/(1.0+0.09*d2);
 				texel.rgb += vec3(0.55,0.82,1.25)*power*incidence(face,ray)*(0.58+texel.rgb);
@@ -974,6 +983,10 @@ void fragment() {
 			if (i>=rear_count) {
 				lamp = traffic_rear[i-rear_count];
 				if (lamp.w==0.0) { continue; }
+				// Rear indicators reach 2.5 m from the outside lens,
+				// within the 5 m radius already used by the tail lights.
+				vec3 ray = world-lamp.xyz;
+				if (dot(ray,ray)>25.0) { continue; }
 				vec4 direction = traffic_axis[i-rear_count];
 				axis = vec4(direction.xy,lamp.w<0.0 ? 1.65 : 0.72,direction.w>1.5 ? 1.0 : 0.0);
 				if (direction.z!=0.0) {

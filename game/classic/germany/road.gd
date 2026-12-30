@@ -33,6 +33,7 @@ func build(scene,layout,ground: Land) -> Node3D:
 	course = layout
 	motorway_distance = 0.0
 	exit_x = course.frame(Highway.EXIT).origin.x
+	var decks: Array[M] = []
 	var verges: Array[M] = []
 	for branch in layout.lengths.size():
 		var stations: PackedFloat32Array = layout.stations(branch)
@@ -41,23 +42,42 @@ func build(scene,layout,ground: Land) -> Node3D:
 			if layout.gap(d,branch) or (not branch and d>=4136 and d<4152):
 				continue
 			_span(branch,d,stations[i+1],i)
+			# Only split between complete spans. The two sides then share
+			# exactly the same vertices, UV phase and boundary colours.
+			if (i+1)%64==0 and not road.points.is_empty():
+				decks.append(road)
+				road = M.new()
 			# Bound the kerbs and upright posts separately. The chase camera
 			# normally sees only one or two of the strips.
 			if (i+1)%32==0 and not m.points.is_empty():
 				verges.append(m)
 				m = M.new()
+		if not road.points.is_empty():
+			decks.append(road)
+			road = M.new()
 		if not m.points.is_empty():
 			verges.append(m)
 			m = M.new()
 	_exit_island()
 	_forecourt()
 	_through_road(verges)
-	# The single road surface remains inspectable in the level editor.
+	# Keep the apron and the island at the root. Give the long ribbon
+	# its own local bounds so Godot can reject hidden road sections.
 	var parent := road.node(scene,"Terrain")
+	for i in decks.size():
+		var deck := decks[i].node(parent,"Deck_%02d" % i)
+		# A road in the valley may also be visible from the summit.
+		var box := deck.get_aabb()
+		var scale_delta := 1.0/M.Y-1.0
+		var low := box.position.y+minf(0,box.position.y-Highway.Course.SUMMIT*M.Y)*scale_delta
+		var high := box.end.y+maxf(0,box.end.y)*scale_delta
+		box.position.y = low
+		box.size.y = high-low
+		deck.custom_aabb = box.grow(1.0)
 	for i in verges.size():
 		verges[i].simplify(.24)
 		var strip := verges[i].node(parent,"Roadside_%02d" % i)
-		strip.extra_cull_margin = 16
+		strip.custom_aabb = M.projected_bounds(strip.get_aabb(),16)
 	return parent
 
 # The service lanes and apron carry the exiting traffic. Their top

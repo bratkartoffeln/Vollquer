@@ -33,9 +33,7 @@ func batch(title: String) -> void:
 		if not parked.is_empty():
 			model.set_meta("parked",parked)
 			parked = []
-		# The vertex shader projects scenery around the driver's elevation.
-		# Don't let the CPU clip the top of a steep hill ahead.
-		model.extra_cull_margin = 18
+		model.custom_aabb = M.projected_bounds(model.get_aabb(),18)
 	m = M.new()
 
 # Keep the cars in their existing mesh batch. The clearance test needs

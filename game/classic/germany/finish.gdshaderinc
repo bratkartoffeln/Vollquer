@@ -35,6 +35,7 @@ vec4 blitz_colour(vec4 ink, vec2 st, float tag, vec3 point, vec3 eye) {
 	if (timber_crossing) { tile = 24; }
 	bool hill_road = tile==24 || tile==25;
 	if (hill_road) { tile -= 23; }
+	if (tile==20 && (!german_eigen || night)) { discard; }
 	if (tile==22 && !german_eigen) { discard; }
 	if (tile==23 && (!german_eigen || !night)) { discard; }
 	vec2 pattern = timber_crossing ? st/5.0 : st;
@@ -60,7 +61,7 @@ vec4 blitz_colour(vec4 ink, vec2 st, float tag, vec3 point, vec3 eye) {
 	// repeats on a two-lane road, so runoff gathers near either edge.
 	// Use the original world height before the chase camera compresses relief.
 	float storm_height = map_y*(.045/.021);
-	if (hill_road && tile==1 && storm_height>53.0) {
+	if (hill_road && tile==1 && storm_height>53.0 && (storm_height<111.0 || timber_crossing)) {
 		float wet = smoothstep(53.0,76.0,storm_height)*(1.0-smoothstep(98.0,111.0,storm_height));
 		vec2 storm_pos = point.xz*vec2(german_mirror ? -1.0 : 1.0,1.0);
 		float edge = timber_crossing ? abs(st.x)/5.3 : abs(st.x/0.84-1.0);
@@ -86,7 +87,7 @@ vec4 blitz_colour(vec4 ink, vec2 st, float tag, vec3 point, vec3 eye) {
 		}
 	}
 	// Snow settles on the upper faces of roofs, crenellations and boughs.
-	if (storm_height>94.0 && tile!=11 && tile!=17 && tile!=19 && tile!=16 && tile!=21) {
+	if (storm_height>96.0 && tile!=11 && tile!=17 && tile!=19 && tile!=16 && tile!=21) {
 		float frost = smoothstep(96.0,112.0,storm_height);
 		float facing_up = smoothstep(.23,.74,normal.y);
 		float speck = clamp(grain.r-.72,-.3,.24);
@@ -108,7 +109,6 @@ vec4 blitz_colour(vec4 ink, vec2 st, float tag, vec3 point, vec3 eye) {
 		sun *= sin(point.x*1.72-point.z*.83+wind_time*.92);
 		colour += vec3(.08,.11,.12)*smoothstep(.72,1.0,sun)*grain;
 	}
-	if (tile==20 && (!german_eigen || night)) { discard; }
 	return vec4(colour,1.0);
 }
 

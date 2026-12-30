@@ -68,6 +68,17 @@ func check_decks(terrain: MeshInstance3D) -> void:
 					cells[key] = PackedVector3Array()
 				cells[key].append(p)
 				hits[p] = 0
+	_check_strip(terrain,cells,hits)
+	var decks := terrain.find_children("Deck_*","MeshInstance3D",false,false)
+	check(decks.size()>1,"Fahrbelag in Abschnitte geteilt")
+	for deck: MeshInstance3D in decks:
+		_check_strip(deck,cells,hits)
+	for p: Vector3 in hits:
+		if hits[p]!=1:
+			check(false,"Sichtbare Fahrbahnen %d bei %s" % [hits[p],p])
+	print("Abzweige | ",hits.size()," Sichtproben")
+
+func _check_strip(terrain: MeshInstance3D,cells: Dictionary,hits: Dictionary) -> void:
 	var data := terrain.mesh.surface_get_arrays(0)
 	var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
 	var ids: PackedInt32Array = data[Mesh.ARRAY_INDEX]
@@ -85,10 +96,6 @@ func check_decks(terrain: MeshInstance3D) -> void:
 				for p: Vector3 in cells.get(Vector2i(x,z),[]):
 					if Geometry3D.segment_intersects_triangle(p-Vector3.UP,p+Vector3.UP,a,b,c)!=null:
 						hits[p] += 1
-	for p: Vector3 in hits:
-		if hits[p]!=1:
-			check(false,"Sichtbare Fahrbahnen %d bei %s" % [hits[p],p])
-	print("Abzweige | ",hits.size()," Sichtproben")
 
 func configure(model: int) -> void:
 	car.configure(drive.fleet.meshes[model*5].get_aabb(),drive.level)

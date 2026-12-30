@@ -297,23 +297,29 @@ func _promenade() -> void:
 	_boathouse(false)
 	facing(1734,-1,10)
 	_pavilion()
+	batch("Waterfront")
 	# Retain a clear loading area for barrel deliveries at station 1880.
 	for lot: Vector3i in [Vector3i(1542,-17,4),Vector3i(1597,-17,7),Vector3i(1695,-17,13),
 			Vector3i(1794,-17,5),Vector3i(1848,-12,13),Vector3i(1896,-12,7),Vector3i(1924,-12,2),
 			Vector3i(1866,17,1),Vector3i(1476,17,3)]:
 		facing(lot.x,signi(lot.y),absi(lot.y))
 		_house(lot.z)
+		if lot.x in [1695,1896]:
+			batch("QuayHouses%d"%lot.x)
 	facing(1918,1,12)
 	_boathouse(true)
 	for d in [-1450,1510,-1535,1580,-1602,-1675,-1704,1712,-1774,-1812,1860,1890,-1950]:
 		facing(absi(d),signi(d),6.65)
 		_linden(d)
+	batch("Promenade")
 	for bay: Vector2i in [Vector2i(-1508,0),Vector2i(-1552,1),Vector2i(-1588,2),
 			Vector2i(-1714,1),Vector2i(-1800,0),Vector2i(1901,2),Vector2i(1934,1)]:
 		var side := signi(bay.x)
 		var d := absi(bay.x)
 		pull_off(bay.x,course.width(d)*.5+3.8,PI if side>0 else 0)
 		park(Vector3.ZERO,[Vehicles.SALOON,Vehicles.ESTATE,Vehicles.HATCH][bay.y],[OXBLOOD,STEEL,FIR][bay.y])
+		if d in [1588,1800]:
+			batch("Bays%d"%d)
 	for d in [-1568,1556,1742,1878,1950]:
 		facing(absi(d),signi(d),4)
 		_seat()

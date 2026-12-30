@@ -462,10 +462,7 @@ static func take_side(weight: int, preference: float, draw: int) -> bool:
 	return weight*(0.7*preference+0.3)*(draw/32768.0)*0.01>0.125
 
 static func speed_zone(level: Level, section: int) -> int:
-	for k in range(0,level.speed_zones.size()-1,2):
-		if level.speed_zones[k]==(section & ~1):
-			return level.speed_zones[k+1]
-	return 0
+	return level.speed_limit(section)
 
 # At the sawmill both tyre strips overlap for the first four gates.
 # A wheel can report the other arm before the divider. Honour the
