@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.315 · Überholen in Autobahnland** – Jedes Rennfahrzeug hat eine eigene bevorzugte Linie. Die Gegner nutzen freie Lücken zwischen Pkw, Lkw und Bus, bremsen bei blockierter Fahrbahn und nehmen schnelle Kurven mit mehr Tempo.
+
 **0.0.314 · Gleichmäßigere Bildzeiten im Rennen** – Der Eigenmodus bereitet Grafikeffekte in der Rennkamera vor. In Kanada und Autobahnland werden die Lichthöfe des Verkehrs nach Farbe gebündelt. Fahrzeugkontakte, Raddaten und Partikeleffekte benötigen weniger wiederholte Berechnungen.
 
 **0.0.313 · Radgrößen im Eigenmodus** – Bei allen elf Rennfahrzeugen haben die Räder jeder Achse jetzt denselben Durchmesser und dieselbe Breite. Maßgeblich ist jeweils das größere Rad.

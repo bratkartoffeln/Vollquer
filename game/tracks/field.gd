@@ -121,6 +121,7 @@ class Reaction extends RoutePlan:
 	var passing := -1
 	var pass_lane := 0.0
 	var traffic_limit := 0
+	var passing_traffic := false
 
 	func reacting() -> bool:
 		return reaction!=null and reaction.active()
@@ -769,9 +770,9 @@ func _heading(i: int, node: Node3D) -> Vector3:
 			return flight.horizontal_forward(flight.elapsed)
 	return -node.basis.z.slide(Vector3.UP).normalized()
 
-# The two starting columns prefer opposite lanes after a bend.
+# Keep the preferred side tied to the model across grid changes.
 func _preferred_side(i: int) -> float:
-	var side := -1.0 if boxes[i]%2 else 1.0
+	var side := signf(Driver.LINES[models[i]].x)
 	return -side if course.reflected else side
 
 # The third sight target is normally four gates (24 m) ahead. Before
@@ -779,6 +780,7 @@ func _preferred_side(i: int) -> float:
 func _passing_lane(i: int, car: Car, driver: Driver, speed_mps: float) -> float:
 	var effect := effects[i]
 	effect.traffic_limit = 0
+	effect.passing_traffic = false
 	var room := INF
 	for gate in [driver.origin,driver.gates[0],driver.gates[1],driver.gates[2]]:
 		room = minf(room,gate.left.distance_to(gate.right)*.5)
@@ -790,13 +792,16 @@ func _passing_lane(i: int, car: Car, driver: Driver, speed_mps: float) -> float:
 	var axes := _lane_axes(i)
 	var center := line.at(d,effect.mask)
 	var preferred := _preferred_side(i)
-	var home := preferred*minf(2.95,room*.60)
+	var mirror := -1.0 if course.reflected else 1.0
+	var turn := angle_difference(driver.origin.heading,driver.gates[2].heading)
+	var home := mirror*Driver.racing_offset(models[i],room,mirror*turn)
 	var nearest := INF
 	var leader := -1
 	var across := 0.0
 	var left := -room
 	var right := room
 	var hold := false
+	var passing_side := INF
 	for j in order:
 		if i==j:
 			continue
@@ -821,6 +826,7 @@ func _passing_lane(i: int, car: Car, driver: Driver, speed_mps: float) -> float:
 		# Release it once the rear axle is clear or the leader pulls away.
 		if j==effect.passing and (gap<12 or closing> -2):
 			hold = true
+			passing_side = side
 			if gap>4 and absf(effect.pass_lane-side)<2.9:
 				effect.pass_lane = clampf(side+signf(effect.pass_lane-side)*3.65,-room,room)
 		# Reserve the occupied lane even when the cars have not yet
@@ -847,23 +853,27 @@ func _passing_lane(i: int, car: Car, driver: Driver, speed_mps: float) -> float:
 				dir = -dir
 			if across+dir*2.52>=left and across+dir*2.52<=right:
 				effect.passing = leader
+				passing_side = across
 				effect.pass_lane = across+dir*3.65
 	var goal := effect.pass_lane if effect.passing>=0 else home
 	if left>right:
 		return clampf(lane[i],-room,room)
-	return _motorway_lane(i,axes,center,speed_mps,clampf(goal,left,right),left,right)
+	return _motorway_lane(i,axes,center,speed_mps,clampf(goal,left,right),left,right,passing_side)
 
 # Only the German drivers call _passing_lane. Use the same positions as
 # the contact test, keeping the space already reserved by nearby rivals.
 func _motorway_lane(i: int, axes: Basis, center: Vector3, pace: float, goal: float,
-		left: float, right: float) -> float:
+		left: float, right: float, passing_side := INF) -> float:
 	var actor := course.get_node_or_null("Attractions")
 	if not actor or not actor.traffic_active():
 		return goal
-	var lo := INF
-	var hi := -INF
-	var limit := INF
+	# Each interval stores lateral edges and the safe following speed
+	# in world m/s. Keep gaps between vehicles, including a free middle
+	# lane. A car already alongside also blocks crossing to its far side.
+	var occupied: Array[Vector3] = []
 	var reflect := Vector3(-1 if course.reflected else 1,Germany.Y,1)
+	var half := bodies[i].bounds.size*.5
+	var mask := effects[i].mask
 	for slot in actor.count:
 		var block = actor.blocks[slot]
 		if not block.vehicle:
@@ -871,37 +881,60 @@ func _motorway_lane(i: int, axes: Basis, center: Vector3, pace: float, goal: flo
 		var at: Vector3 = block.vehicle.position*reflect
 		var gap := -(at-center).dot(axes.z)
 		var closing: float = pace*motion_scale-block.motor.speed
-		if gap< -block.half.z-5 or gap>clampf(24+closing*1.6,22,78):
+		var length: float = block.half.z+half.z
+		if gap< -length-3 or gap>length+clampf(22+closing*1.9,18,88):
 			continue
 		if (block.vehicle.basis.z*reflect).dot(axes.z)>-.8:
 			continue
-		# Use the centre line at the obstacle, even in a sweeping bend.
-		var offset := at-line.at(progress[i]+gap,effects[i].mask)
+		var d := line.move(progress[i],gap,mask)
+		var offset := at-line.at(d,mask)
 		var side := offset.dot(axes.x)
-		if absf(offset.y)>2.6 or absf(side)>8.5:
+		if absf(offset.y)>2.6 or absf(side)>11:
 			continue
-		var clearance: float = block.half.x+bodies[i].bounds.size.x*.5+.65
-		lo = minf(lo,side-clearance)
-		hi = maxf(hi,side+clearance)
-		if gap>0 and absf(lane[i]-side)<clearance:
-			var spare: float = gap-block.half.z-bodies[i].bounds.size.z*.5-5
-			limit = minf(limit,block.motor.speed+maxf(0,spare*.64))
-	if goal<=lo or goal>=hi:
+		var clearance: float = block.half.x+half.x+.65
+		var lo := side-clearance
+		var hi := side+clearance
+		if gap<length+2:
+			if lane[i]<side:
+				hi = INF
+			else:
+				lo = -INF
+		if hi<=left or lo>=right:
+			continue
+		var safe: float = block.motor.speed+maxf(0,gap-length-4)*.64
+		occupied.append(Vector3(lo,hi,safe if gap>=length+2 else -1.0))
+	if occupied.is_empty():
 		return goal
-	# Pass towards the central reservation unless already alongside
-	# on the outside or another racer is using the passing lane.
-	if lo>=left and hi<=right:
-		var outside := lane[i]>hi-.6 if not course.reflected else lane[i]<lo+.6
-		return hi if outside!=course.reflected else lo
-	if lo>=left:
-		return lo
-	if hi<=right:
-		return hi
-	# Boxed in by another racer, let that racer through first. Feed a
-	# temporary limit to the regular brake and throttle controller.
+	var effect := effects[i]
+	if effect.passing>=0 and is_finite(passing_side):
+		occupied.append(Vector3(passing_side-2.65,passing_side+2.65,-1))
+	# The best reachable point is the requested line or an interval
+	# endpoint. If boxed in, follow the fastest available queue.
+	var best := goal
+	var limit := -INF
+	var cost := INF
+	var candidates := PackedFloat64Array([goal,clampf(lane[i],left,right),left,right])
+	for span in occupied:
+		candidates.append(span.x)
+		candidates.append(span.y)
+	for target in candidates:
+		if target<left or target>right:
+			continue
+		var safe := INF
+		for span in occupied:
+			if target>span.x and target<span.y:
+				safe = minf(safe,span.z)
+		var effort := absf(target-goal)+.55*absf(target-lane[i])
+		if safe>limit or (safe==limit and effort<cost):
+			best = target
+			cost = effort
+			limit = safe
+	if limit<0:
+		return clampf(lane[i],left,right)
 	if is_finite(limit):
-		effects[i].traffic_limit = maxi(1,roundi(limit*3.6/motion_scale))
-	return left if goal-lo<hi-goal else right
+		effect.traffic_limit = maxi(1,roundi(limit*3.6/motion_scale))
+	effect.passing_traffic = not is_equal_approx(best,goal)
+	return best
 
 func aim_driver(i: int, driver: Driver, car: Car, difficulty: int, speed_mps: float, motion: Vector3) -> void:
 	var node: Node3D = cars[i] if i else car
@@ -916,7 +949,7 @@ func aim_driver(i: int, driver: Driver, car: Car, difficulty: int, speed_mps: fl
 			if d> -100 and d<145:
 				merge = smoothstep(-100,-80,d)*(1.0-smoothstep(29,145,d))
 		driver.aim(node.position,facing,course,difficulty,speed_mps,motion,INF,Vector2.ZERO,0.0,
-				offset,effects[i].passing>=0,merge)
+				offset,effects[i].passing>=0 or effects[i].passing_traffic,merge)
 		return
 	var front := node.position+facing*axles[models[i]].x
 	var nearest := INF
@@ -985,8 +1018,11 @@ func _decide(i: int, level: Level, car: Car, difficulty: int, grid_motion := Vec
 	driver.motor.class_speed *= pace
 	# 0x413ed6 gates braking on signed forward speed, even in reverse.
 	var zone := effect.zone
-	if level.course_index==Level.GERMANY and _launch_ahead(driver):
-		zone = 150
+	if level.course_index==Level.GERMANY:
+		if _launch_ahead(driver):
+			zone = 150
+		else:
+			zone = Driver.autobahn_target(zone,effect.section,driver.profile[4])
 	if effect.traffic_limit and (not zone or effect.traffic_limit<zone):
 		zone = effect.traffic_limit
 	driver.zone_command(zone,forward)

@@ -118,8 +118,7 @@ func pass_leader(count: int, skill: int) -> void:
 	check(passed and is_finite(clearance) and clearance>1.8 and not recovery and impacts.is_empty(),"Überholen auf der Autobahn")
 	dispose(field)
 
-# Slots 1 and 3 normally seek the same side of the road. Approach at
-# speed, first alone and then with slot 2 already on that side,
+# Approach at speed, first alone and then with slot 2 on the left,
 # ahead or behind. Only cap the leader's speed, never its steering.
 func pass_column(skill: int, headway: int, flank: int, approach: int) -> void:
 	var field := new_field(skill)
@@ -144,7 +143,8 @@ func pass_column(skill: int, headway: int, flank: int, approach: int) -> void:
 		var gap := field.progress[1]-field.progress[3]
 		if start<0 and field.effects[3].passing==1:
 			start = gap
-			check(field.effects[3].pass_lane*sign_x>0,"Freie Spur wählen")
+			var free_side: float = sign_x if flank else -field._preferred_side(1)
+			check(field.effects[3].pass_lane*free_side>0,"Freie Spur wählen")
 		if absf(gap)<1:
 			clearance = minf(clearance,absf(field.lane[1]-field.lane[3]))
 		if gap< -7:

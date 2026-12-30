@@ -1,6 +1,7 @@
 extends MeshInstance3D
 ## A visual driving aid. All samples are private to the viewport. The AI
 ## route, lap counter and the player's branch detection remain untouched.
+const Driver = preload("rival_driver.gd")
 const Level = preload("level.gd")
 const Line = preload("racing_line.gd")
 const Fleet = preload("fleet.gd")
@@ -13,6 +14,7 @@ var path := PackedVector3Array()
 var speeds := PackedFloat32Array()
 var paint := ShaderMaterial.new()
 var _limits := Vector2.ZERO
+var _cpu := false
 
 func _init() -> void:
 	name = "DebugIdealLine"
@@ -30,7 +32,8 @@ func present(level: Level, line: Line, fleet: Fleet, model: int, motor: Handling
 				mask = mask | road.bit if slot<0 else mask & ~road.bit
 	# The same vehicle can run under a different class or CPU profile.
 	var limits := Vector2(motor.max_speed(),motor.longitudinal(1.0)*motor.class_grip*9.81)
-	if vehicle!=model or branch!=mask or _limits!=limits:
+	if vehicle!=model or branch!=mask or _limits!=limits or _cpu!=motor.cpu:
+		_cpu = motor.cpu
 		vehicle = model
 		branch = mask
 		_limits = limits
@@ -68,14 +71,43 @@ func _build(level: Level, line: Line, fleet: Fleet, motor: Handling) -> void:
 			var surface := posmod(gate.surface,10) if gate.surface>=0 and gate.surface<30 else 1
 			grip.append(_limits.y*motor.surfaces[surface])
 		i = road.exit if road.bit else i+1
+	path = centers.duplicate()
+	if level.course_index==Level.GERMANY:
+		# Start the relaxation on the model's preferred line. Jump lips
+		# and landings remain fixed to the centre of their gates.
+		var n := path.size()
+		var mirror := -1.0 if level.reflected else 1.0
+		for k in n:
+			if jumps.has(k) or jumps.has((k-1+n)%n):
+				continue
+			var a := centers[(k+1)%n]-centers[k]
+			var b := centers[(k+5)%n]-centers[(k+4)%n]
+			var turn := Vector2(a.x,a.z).angle_to(Vector2(b.x,b.z))
+			var room := edges[k].length()
+			if room>=1.6 and centers[k].distance_to(centers[(k+4)%n])<=31:
+				path[k] += edges[k].normalized()*Driver.racing_offset(vehicle,room,mirror*turn)
 	_smooth(centers,edges,wheelbase,jumps)
-	_braking(grip,_limits.x)
+	if _cpu and level.course_index==Level.GERMANY and not branch:
+		# The CPU follows speed zones on the main route. Traffic and
+		# passing manoeuvres are transient and do not repaint the line.
+		const Field = preload("field.gd")
+		var risk := level.driving_profiles[9*vehicle+4]
+		var driver := Driver.new()
+		speeds.resize(path.size())
+		for k in path.size():
+			var section := (k+1)%level.route.size()
+			driver.bearings(level,line,section,0,true)
+			var zone := Driver.autobahn_target(Field.speed_zone(level,section),section,risk)
+			if Field._launch_ahead(driver):
+				zone = 150
+			speeds[k] = minf(_limits.x,zone/3.6) if zone>0 else _limits.x
+	else:
+		_braking(grip,_limits.x)
 	_ribbon(level,jumps,clampf(width*.22,.33,.51))
 
 # Minimise changes of direction across adjacent bends. Constrain each
 # update to the vehicle's clear gate width and straighten the take-offs.
 func _smooth(centers: PackedVector3Array, edges: PackedVector3Array, wheelbase: float, jumps: Dictionary) -> void:
-	path = centers.duplicate()
 	# Tightly spaced gates need a longer baseline for the entry and
 	# exit of the bend. Refine those offsets with the immediate neighbours.
 	var spacing := 0.0
