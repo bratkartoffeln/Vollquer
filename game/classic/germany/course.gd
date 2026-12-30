@@ -5,6 +5,7 @@ extends RefCounted
 ## world heights retain the 21:45 compression of the Classic chase camera.
 const Y := 0.021/0.045
 const STEP := 4
+const TOWN_RADAR := 884
 const LOADER := 3232
 const LENGTH := 6808
 const START_X := -432.0

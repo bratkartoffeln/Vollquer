@@ -4,8 +4,35 @@ extends "workshop.gd"
 
 func build() -> void:
 	_road()
+	_town_radar()
 	_street()
 	_shortcuts()
+
+# Measure across the bend upstream of the police car. Seat the tripod on
+# the same pitched parking bay as the car, with the lens facing the gate.
+func _town_radar() -> void:
+	var gate := station("TownRadar",course.TOWN_RADAR,1)
+	var bay := preload("parking.gd").pose(course,900)
+	var foot := bay*Vector3(7.6,0,3.8)
+	foot.y /= Model.Y
+	var offset := gate.transform.inverse()*foot
+	var stand := pivot(gate,"Tripod",offset,Basis.looking_at(offset.slide(Vector3.UP)))
+	var camera := Model.new()
+	camera.tile = Model.STEEL
+	for i in 3:
+		var leg := Vector3.BACK.rotated(Vector3.UP,i*TAU/3)*.65
+		camera.bar(leg+Vector3.DOWN*.09,Vector3.UP*1.21,.061,IRON)
+		camera.cylinder(leg,.105,.17,INK,8)
+	camera.cylinder(Vector3.UP*1.22,.19,.25,STEEL)
+	camera.box(Vector3.UP*1.77,Vector3(1.16,.94,.71),Color("697464"))
+	camera.box(Vector3(0,1.77,.36),Vector3(1.04,.76,.05),INK)
+	camera.box(Vector3(0,2.25,.12),Vector3(1.22,.07,1.04),IRON)
+	for side in [-1,1]:
+		var lens := Vector3(side*.265,1.77,.41)
+		camera.cylinder(lens,.235,.12,IRON,12,-1,FACE)
+		camera.cylinder(lens+Vector3.BACK*.07,.193,.04,Color("971928") if side>0 else GLASS,12,-1,FACE)
+	camera.node(stand,"Housing")
+	pivot(gate,"Flash",stand.transform*Vector3(.265,1.77,.53)).hide()
 
 func _road() -> void:
 	preload("traffic.gd").build(course,station("Traffic",0,1),station("Motorists",0,1),station("Haulage",0,1))

@@ -130,7 +130,9 @@ var shared
 var root: Node3D
 const FLASH_TIME := .19
 var flash_until := REST
-var radar_inside := false
+var radar_inside: Site
+var flash_lens: Node3D
+var focus_kmh := 0.0
 var driftwood := preload("driftwood.gd").new()
 var loader := preload("log_loader.gd").new()
 var loader_night := false
@@ -197,6 +199,7 @@ func prepare_view(drive) -> void:
 	var race = drive.race
 	var field = race.field
 	focus = _local(drive.car.position)
+	focus_kmh = absf(drive.car.classic_speed() if drive.car.handling else drive.car.linear_velocity.length())*3.6
 	drivers.clear()
 	widths.clear()
 	spans.clear()
@@ -211,6 +214,7 @@ func prepare_view(drive) -> void:
 			_driver(field.cars[i],field.bodies[i].bounds)
 		if race.focus>0 and race.focus<field.cars.size():
 			focus = _local(field.cars[race.focus].position)
+			focus_kmh = absf(field.effects[race.focus].measured_speed)*3.6
 	# Paint is calculated from the cab's actual occupancy, independently
 	# of invulnerability, finish parades or who controls the steering.
 	var end: bool = race.state==race.RESULTS or race.state==race.MENU
@@ -228,7 +232,7 @@ func move(time: float, _dt: float, _contact_time := NAN) -> void:
 	if time<elapsed:
 		cooldown.clear()
 		flash_until = REST
-		radar_inside = false
+		radar_inside = null
 	elapsed = time
 	count = 0
 	var clock := time if enabled else 0.0
@@ -299,14 +303,21 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 				vehicle.transform = tr.translated_local(Vector3.RIGHT*Traffic.Highway.lane(2-i%3,true))
 				if previous.distance_squared_to(vehicle.position)>30*30 and vehicle.is_inside_tree():
 					vehicle.reset_physics_interpolation()
-		&"Radar":
+		&"Radar",&"TownRadar":
 			if focus.is_finite():
 				var p := rig.transform.inverse()*focus
-				var inside := absf(p.x)<hw and absf(p.z-8)<2
-				if inside and not radar_inside and time>flash_until+2:
-					flash_until = time+FLASH_TIME
-				radar_inside = inside
-			rig.get_node("Flash").visible = time<flash_until
+				var town := rig.name==&"TownRadar"
+				var inside := absf(p.x)<hw and absf(p.z-(0 if town else 8))<2
+				if inside and radar_inside!=site:
+					radar_inside = site
+					# Ignore float roundoff when projecting exactly 55 km/h.
+					if time>flash_until+2 and (not town or (focus_kmh>55 and not is_equal_approx(focus_kmh,55.0))):
+						flash_lens = rig.get_node("Flash")
+						flash_until = time+FLASH_TIME
+				elif not inside and radar_inside==site:
+					radar_inside = null
+			var lens := rig.get_node("Flash") as Node3D
+			lens.visible = lens==flash_lens and time<flash_until
 		&"Excavator":
 			rig.get_node("Boom").rotation.x = 0.32*sin(TAU*f)
 			rig.get_node("Boom/Bucket").rotation.x = 0.51*cos(TAU*f)
