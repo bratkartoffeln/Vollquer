@@ -295,7 +295,7 @@ func start(first_frame_ms := -1) -> void:
 	if host.fx:
 		host.fx.signal_player.stop()
 	host.inspect_car = false
-	if not host.choose(track,skill==3,3+Fleet.ORDER[slot]):
+	if not host.choose(track,skill==3,3+Fleet.ORDER[slot],true):
 		state = MENU
 		return
 	if host.car.handling:
@@ -325,6 +325,7 @@ func start(first_frame_ms := -1) -> void:
 	if host.fx:
 		host.fx.rivals(host.fleet,field)
 	if field.line.length < 50:
+		host.loading.finish(false)
 		menu()
 		return
 	var side := 0.0 if mode==TRIAL and not duel else Field.SIDE
@@ -393,6 +394,8 @@ func start(first_frame_ms := -1) -> void:
 		host._advance_course(0.0,true)
 	if host.car.handling and mode!=TRIAL:
 		host.car.handling.place_bonus = 1.0
+	if not duel:
+		host.finish_loading()
 	queue_redraw()
 
 func ghost_step() -> void:

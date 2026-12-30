@@ -197,6 +197,16 @@ Beim Bremsen und Driften zeichnen die Hinterräder Spuren auf die Fahrbahn. In K
 
 Bei einem verfehlten Sprung zählt der Abschnitt der Absprungrampe. Bei einem Sturz ins Wasser spritzt Gischt auf. Am Felsen kann der Wagen explodieren. In beiden Fällen bewegt sich die Kamera zum Rückkehrpunkt. Der Wagen fällt dort mit blauen Sternen auf die Fahrbahn. Ist der Platz in der Luft besetzt, wartet der nächste Fahrer.
 
+### Ladefortschritt vor dem Start
+
+In Classic und Eigen zeigen Streckenbild, Karte und Name, welche Strecke gerade lädt. Der Balken berücksichtigt zuerst den von Godot gemeldeten Ladefortschritt der Szene. Danach zählen abgeschlossene Schritte wie der Aufbau der Landschaft, die Beleuchtung und das Startfeld. Die letzten vier Prozent gehören dem ersten 3D-Bild. Beim ersten Start kann dieser Schritt länger dauern, weil der Grafiktreiber die benötigten Shader vorbereitet. Bei vorgeladenen Daten springt der Balken weiter. Es gibt keine Mindestanzeigezeit.
+
+Im Duell und im LAN entfällt je eine Hälfte des Balkens auf die beiden lokal aufgebauten Ansichten. Der folgende Grafiktest lädt im aufbereiteten Spiel alle acht Strecken in beiden Varianten und startet anschließend ein Duell. Optional speichert er mit `-- /tmp/ladebilder` pro Start ein Bild.
+
+```sh
+godot4.8 --path . --disable-vsync --audio-driver Dummy --resolution 1280x720 --script res://tests/loading_screen.gd
+```
+
 ### Bildzeiten im Eigenmodus prüfen
 
 Im Ordner der lokal aufbereiteten Spielversion startet dieser Befehl eine automatische Fahrt mit fünf Gegnern auf der Schneestrecke bei Nacht.

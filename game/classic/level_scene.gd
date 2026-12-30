@@ -50,6 +50,11 @@ func prepare(mirrored: bool) -> bool:
 				model.multimesh.buffer = model.multimesh.get_meta("placements")
 	for node in get_children():
 		if node is Moving:
+			# Earlier conversions stored automatic @Node3D@ names. A change to
+			# the startup UI can shift the runtime name counter onto a marker,
+			# displacing it from the level when the starting grid is added.
+			if node.kind>=400 and String(node.name).begins_with("@"):
+				node.name = "Marker_%03d" % (node.get_index()+1)
 			actors.append(node)
 			node.rest = node.position
 			if node.has_node("Motion"):

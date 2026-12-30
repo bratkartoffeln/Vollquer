@@ -11,6 +11,8 @@ const AshCoat = preload("ash_coat.gd")
 var ash_coat: AshCoat
 const Preferences = preload("../classic/preferences.gd")
 var preferences: Preferences
+const CourseLoading = preload("../classic/course_loading.gd")
+var loading: CourseLoading
 const TRACK_BACKGROUND := Color("243f50")
 const Shower = preload("../classic/germany/shower.gd")
 var shower: Shower
@@ -187,6 +189,9 @@ func _ready() -> void:
 	hud.info = "Import fehlt oder ist beschädigt"
 
 func _setup_driver() -> bool:
+	if not loading:
+		loading = CourseLoading.new()
+		add_child(loading)
 	var canvas := CanvasLayer.new()
 	add_child(canvas)
 	weather_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -331,32 +336,34 @@ func _release_course() -> void:
 func _december() -> bool:
 	return Time.get_date_dict_from_system().month==12
 
-func choose(i: int, mirror := false, vehicle := -1) -> bool:
+func choose(i: int, mirror := false, vehicle := -1, racing := false) -> bool:
 	var next: Level
 	var loaded := false
 	var start_textures: Array[Texture2D]
 	var use_hd := preferences!=null and HD.enabled(variants.active,preferences.pixels())
+	loading.begin(self,i,use_hd)
 	if Level.native():
 		var path := Level.path(i)
 		var scene: PackedScene
-		# Waiting for a threaded scene can dispatch draw callbacks. A duel
-		# constructs the two seats in sequence and needs both before drawing.
-		var parallel := i==Level.GERMANY and seat==0 and not ResourceLoader.has_cached(path)
+		var parallel := (loading.active or (i==Level.GERMANY and seat==0)) and not ResourceLoader.has_cached(path)
 		if parallel and ResourceLoader.load_threaded_request(path,"PackedScene")==OK:
-			if use_hd:
+			if use_hd and i==Level.GERMANY:
 				start_textures = HD.prepare_race()
 			if not fx and DisplayServer.get_name()!="headless":
 				_setup_race_audio()
-			scene = ResourceLoader.load_threaded_get(path) as PackedScene
+			scene = loading.collect(path)
 		else:
 			scene = load(path) as PackedScene
 		if scene:
+			loading.step(38)
 			next = scene.instantiate() as Level
+			loading.step(45)
 			loaded = next and next.call("prepare",mirror)
 	else:
 		next = Level.new()
 		loaded = next.build(i,mirror)
 	if not loaded:
+		loading.finish(false)
 		if next:
 			next.free()
 		hud.info = "Strecke %d nicht lesbar" % (i+1)
@@ -364,6 +371,7 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 		return false
 	if level:
 		level.free()
+	loading.step(51)
 	level = next
 	shower = null
 	road_flashes = null
@@ -405,6 +413,7 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 	for actor in level.actors:
 		actor.prepare_contacts(i,centres)
 	level.setup_layers(i,eigen)
+	loading.step(59)
 	if eigen:
 		if i==0:
 			preload("canada_props.gd").add_to(level)
@@ -453,6 +462,7 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 			preload("iceland_forest.gd").add_to(level)
 		elif i==6:
 			preload("tokyo_forest.gd").add_to(level)
+	loading.step(69)
 	splashes.use_harbour(level.harbour!=null)
 	alpine_fog = null
 	if rear_lights and level.shade and Level.FILES[i] in AlpineFog.TILES:
@@ -476,6 +486,7 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 				if indices:
 					level.shade.set_shader_parameter("indices",indices)
 	trails.cones.clear()
+	loading.step(76)
 	reaction = null
 	attractions = null
 	for actor in level.actors:
@@ -509,6 +520,7 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 		hd.instruments(hud,trails,use_hd)
 	start_textures.clear()
 	camera.bind_course(level)
+	loading.step(84)
 	free_line = Line.new(level.route,level)
 	free_distance = 0
 	add_child(level)
@@ -569,11 +581,22 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 	if fx and seat!=2:
 		ambience.bind(fx,level)
 	trails.weather = weather
-	preload("effect_warmup.gd").prepare(self)
 	trails.set_process(true)
 	safe = 0
 	spawn(model if vehicle<0 else vehicle)
+	if not racing:
+		finish_loading()
+	else:
+		loading.step(92)
 	return true
+
+func finish_loading() -> void:
+	# The warm-up listens for frame_post_draw. Register it only after
+	# the last 2D update, once both views of a duel are ready.
+	if seat==0:
+		loading.step(96)
+	preload("effect_warmup.gd").prepare(self)
+	loading.finish()
 
 func spawn(i: int) -> void:
 	if reaction:

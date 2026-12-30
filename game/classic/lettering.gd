@@ -131,6 +131,11 @@ static func prepare_rims() -> void:
 	rims = raster(svg,40,52)
 
 static func text(canvas: CanvasItem, label: String, box: Rect2, style: int, art = null, tint := Color.MAGENTA) -> void:
+	text_on(canvas.get_canvas_item(),label,box,style,art,tint)
+
+# The loading screen draws directly into its canvas between synchronous
+# build steps. Use the same glyph spacing as the regular menu draw pass.
+static func text_on(item: RID, label: String, box: Rect2, style: int, art = null, tint := Color.MAGENTA) -> void:
 	var total: float = art.width(label) if art else label.length()
 	if total<=0:
 		return
@@ -149,7 +154,7 @@ static func text(canvas: CanvasItem, label: String, box: Rect2, style: int, art 
 				width = minf(box.size.y,w*2.15)
 			var dest := Rect2(x+(w-width)*0.5,box.position.y,width,box.size.y)
 			# Magenta selects true-colour lettering in the indexed HUD shader.
-			canvas.draw_texture_rect_region(atlas,dest,src,tint if not art else Color.WHITE)
+			atlas.draw_rect_region(item,dest,src,tint if not art else Color.WHITE)
 		x += w
 
 static func button(menu, x: float, y: float, width: float, label: String, style: int, blue: bool) -> void:
@@ -178,10 +183,13 @@ static func button(menu, x: float, y: float, width: float, label: String, style:
 		menu.draw_texture_rect(menu.button_captions[key],box,false)
 
 static func bar(canvas: CanvasItem, start: Vector2, zoom: float, width: float, blue: bool, indexed := true, height := 24.0) -> void:
+	bar_on(canvas.get_canvas_item(),start,zoom,width,blue,indexed,height)
+
+static func bar_on(item: RID, start: Vector2, zoom: float, width: float, blue: bool, indexed := true, height := 24.0) -> void:
 	for segment in [Vector3(0,0,14),Vector3(14,14,width),Vector3(26,14+width,14)]:
 		var source := Rect2(segment.x,26*int(blue),12 if segment.x==14 else 14,24)
 		var dest := Rect2(start+Vector2(segment.y*zoom,0),Vector2(segment.z,height)*zoom)
-		canvas.draw_texture_rect_region(rims,dest,Rect2(source.position*DIM,source.size*DIM),Color.BLUE if indexed else Color.WHITE)
+		rims.draw_rect_region(item,dest,Rect2(source.position*DIM,source.size*DIM),Color.BLUE if indexed else Color.WHITE)
 
 static func bind(paint: ShaderMaterial) -> void:
 	prepare()
