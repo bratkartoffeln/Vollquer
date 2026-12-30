@@ -156,6 +156,16 @@ func build() -> void:
 	for field: Vector3i in [Vector3i(116,137,19),Vector3i(315,349,21),
 			Vector3i(-2335,2353,8),Vector3i(2563,2579,7),Vector3i(-6196,6266,21)]:
 		_field(field)
+	# Follow the outside of the west bend, keeping the inside clear
+	# so that drivers can see approaching motorway traffic.
+	for d in range(course.HAMLET_END,course.RAMP-24,5):
+		var pose: Transform3D = course.frame(d)
+		var edge: float = course.width(d)*.5
+		var tree := pose*Vector3(-edge-rng.randf_range(7,15),0,rng.randf_range(-1,1))
+		if tree.x>Land.ORIGIN.x+2:
+			_plant(tree,(d/5)%6,rng.randf_range(.66,1.08))
+		var shrub := pose*Vector3(-edge-rng.randf_range(3.2,5.6),0,1.5)
+		_plant(shrub,6,rng.randf_range(.56,1.16))
 	for key: Vector3i in stands:
 		var data: Array = stands[key]
 		var forest := MultiMesh.new()
@@ -196,7 +206,7 @@ func _plant(p: Vector3,kind: int,factor: float,orientation := INF) -> void:
 	if kind<6 and p.x>430 and p.x<512 and p.z< -648 and p.z> -701:
 		return
 	var k: int = land.cell(p)
-	if land.region[k]>=6656 and land.region[k]<=6824 and land.distance[k]<15:
+	if land.region[k]>=course.HAMLET_START-8 and land.region[k]<=course.HAMLET_END+12 and land.distance[k]<20:
 		return
 	if land.region[k]>=3905 and land.region[k]<4048 and land.distance[k]<12:
 		return
@@ -213,7 +223,7 @@ func _plant(p: Vector3,kind: int,factor: float,orientation := INF) -> void:
 			return
 	if plan.x>550 and plan.x<806 and plan.y< -890 and plan.y> -1045:
 		return
-	if kind<8 and (plan.x>=-812 and plan.x<557 and plan.y> -41 and plan.y<1 or plan.x>558 and plan.x<706 and plan.y>26 and plan.y<78):
+	if kind<8 and (p.x>=Land.Highway.WEST-4 and plan.x<557 and plan.y> -41 and plan.y<1 or plan.x>558 and plan.x<706 and plan.y>26 and plan.y<78):
 		return
 	p.y = land.ground(p)
 	if p.y<Land.WATER*M.Y and Land.shore(Vector2(p.x,p.z))<1.24:

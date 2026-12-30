@@ -7,12 +7,17 @@ const Y := 0.021/0.045
 const STEP := 4
 const TOWN_RADAR := 884
 const LOADER := 3232
-# Extend the westbound village road and the motorway return equally.
-# The two new straights cancel out at the original start line.
-const VILLAGE := 192
-const LOOP := 6640+VILLAGE
+# The two village bends add 88 stations to the westward displacement.
+# Only the latter determines where the motorway meets the ramp.
+const VILLAGE := 432
+const LOOP := 6640+VILLAGE+88
+const HAMLET_START := 6664
+const HAMLET_END := LOOP-20
 const RAMP := LOOP+104
-const LENGTH := 6808+2*VILLAGE
+const LENGTH := LOOP+168+VILLAGE
+const JOIN := RAMP+40
+const ENTRY_LENGTH := 250.0
+const TAPER := 60.0
 const START_X := -432.0
 const SUMMIT := 116.0
 const MAP_SCALE := 0.75
@@ -42,7 +47,12 @@ const PLAN := [
 	[5230,58],[5280,58],[5370,172],[5440,127],[5550,127],
 	[5640,33],[5700,90],[5864,90],[5884,102],[5924,78],[5944,90],
 	[5994,90],[6029,180],[6181,147.542939],[6333,180],[6485,212.457061],
-	[6637,180],[LOOP+58,180],[LOOP+129,360],[LENGTH,360]
+	[6637,180],[HAMLET_START,180],
+	# Two offset streets around the hillside. Integrating the arcs gives
+	# exactly 394 stations west and zero cross-track drift at station 7146.
+	[6716,123.831296],[6740,123.831296],[6828,212],[6904,137],[6928,137],
+	[7032,239.931237],[7072,239.931237],[7146,180],
+	[LOOP+58,180],[LOOP+129,360],[LENGTH,360]
 ]
 # Measured heights in the player's perspective. Extra points on either
 # side of the crests define the approach and the run-out.
@@ -298,9 +308,9 @@ func gap(d: float, branch := 0) -> bool:
 # Widen only the outside of the motorway for the acceleration lane.
 # Keep the racing line, the median and all three through lanes fixed.
 static func entry_margin(d: float) -> float:
-	if d>=RAMP:
-		return 1.65*smoothstep(RAMP,RAMP+20,d)
-	return 1.65*(1-smoothstep(68,96,d))
+	# The entire acceleration lane now ends before the starting grid.
+	var metres := (d-JOIN)*MAP_SCALE
+	return 1.65*smoothstep(RAMP,RAMP+20,d)*(1-smoothstep(ENTRY_LENGTH-TAPER,ENTRY_LENGTH,metres))
 
 func _edge(i: int, side: int, branch: int) -> Vector3:
 	var d := _stations[branch][i]
@@ -674,7 +684,9 @@ static func _speed_limit(d: float) -> int:
 		[3592,3656,118],[3712,3776,118],[3840,3904,118],[3960,4024,118],
 		[4176,4256,120],[4272,4352,113],[4616,4760,128],[4816,4864,156],
 		[5080,5160,137],[5264,5312,135],[5504,5568,162],
-		[5944,6008,116],[6512,LOOP-128,105],[LOOP-128,RAMP+8,62]
+		[5944,6008,116],[6512,6656,105],
+		[6656,6712,98],[6728,6888,102],[6912,7024,100],[7064,7136,109],
+		[7136,RAMP+8,62]
 	]:
 		if d>=zone[0] and d<zone[1]:
 			return zone[2]

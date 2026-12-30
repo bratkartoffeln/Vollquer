@@ -20,7 +20,6 @@ class Vehicle:
 	const DECEL := 38.0
 
 	var stop: float
-	var bend: float
 	var entry: float
 	var dwell := 0.0
 	const WAIT := 5.0
@@ -114,6 +113,20 @@ var previous := PackedVector3Array()
 var speeds := PackedVector3Array()
 var driver_area := AABB()
 var remote := PackedFloat64Array()
+var bus_limits := PackedFloat32Array()
+
+# Share one braking profile for all three buses on the winding village
+# street. Work backwards from the ramp using 3 m/s² lateral acceleration
+# and the same comfortable deceleration as the stop approach.
+func _bus_limits(site) -> void:
+	var last := ceili(site.rig.get_meta("bend")/STEP)
+	bus_limits.resize(last+1)
+	bus_limits[last] = 7.0
+	for i in range(last-1,-1,-1):
+		var bend := absf(site.bends[i])
+		var corner := minf(14,sqrt(3/maxf(.001,bend)))
+		var next := bus_limits[i+1]
+		bus_limits[i] = minf(corner,sqrt(next*next+2*2.35*STEP))
 
 func setup(sites: Array) -> void:
 	vehicles.clear()
@@ -125,6 +138,8 @@ func setup(sites: Array) -> void:
 		var truck: bool = site.rig.name!=&"Motorists"
 		if not truck:
 			horns.setup(site.rig)
+		elif site.rig.name==&"LineBus":
+			_bus_limits(site)
 		# Reserve the first six seconds of the grid. Stagger the vehicles
 		# already on the common slip road and leave a gap at the wrap.
 		var spacing := 62.0 if truck else 88.0
@@ -152,9 +167,9 @@ func setup(sites: Array) -> void:
 				v.bus = true
 				v.size = Traffic.BUS
 				v.stop = site.rig.get_meta("stop")
-				v.bend = site.rig.get_meta("bend")
 				v.entry = site.rig.get_meta("entry")
-				v.start = v.stop-174+i*v.length/count
+				# Phase the third coach into a gap on the lorry lane.
+				v.start = v.stop-160+i*v.length/count
 			vehicles.append(v)
 
 func snapshot() -> PackedFloat64Array:
@@ -322,7 +337,7 @@ func _plan(actor, v: Vehicle, dt: float, drivers: PackedVector3Array) -> void:
 			v.dwell += dt
 			target = 0
 		elif v.distance<v.entry:
-			target = clampf(7+(v.bend-v.distance)*.18,7,14)
+			target = bus_limits[mini(floori(v.distance/STEP),bus_limits.size()-1)]
 		elif v.length-v.distance<120:
 			target = 15
 		# Ease off when catching an earlier service. Preserve the dwell,

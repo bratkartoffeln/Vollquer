@@ -25,7 +25,8 @@ func _motion(cars: Node3D, trucks: Node3D) -> void:
 		var time := step*.1
 		actor.move(time,.1)
 		for a: Node3D in all:
-			if time<6 and a.position.x>Highway.Course.START_X-42 and a.position.x<Highway.Course.START_X+6:
+			var nose := (Traffic.LORRY.z if a.get_parent()==trucks else Traffic.ESTATE.z)*.5
+			if time<6 and a.position.x+nose>Highway.Course.START_X-42 and a.position.x-nose<Highway.Course.START_X+6:
 				grid = false
 			if step:
 				var previous: Vector3 = last[a]
@@ -449,6 +450,10 @@ func _bus() -> void:
 		var gap := fposmod(ahead.distance-coach.distance,coach.length)
 		check(ahead.bus and absf(gap-coach.length/3)<.01,"Gleichmäßiger Startabstand")
 		check(coach.distance<coach.stop or coach.dwell==coach.WAIT,"Kein Phantomhalt auf der Autobahn")
+		if coach.distance>coach.entry:
+			for truck in actor.convoy.vehicles.slice(Traffic.CARS,Traffic.CARS+Traffic.TRUCKS):
+				var separation := absf(truck.to_exit()-coach.to_exit())
+				check(separation>(truck.size.z+coach.size.z)*.5+1,"Linienbus startet in freier Lkw-Lücke")
 	check(bus.bus and bus.size==Traffic.BUS,"Linienbus im Verkehrsverbund")
 	var signals: Array[int] = []
 	var halt := 0.0
@@ -458,14 +463,18 @@ func _bus() -> void:
 	var served := {}
 	var parked := Vector2.ZERO
 	var lock := 0.0
-	for i in 1200:
+	var lateral := 0.0
+	for i in 1500:
 		actor.move(i*.1,.1)
 		for coach in buses:
 			if coach.distance==coach.stop and not served.has(coach):
 				served[coach] = true
 				arrivals.append(i*.1)
-		if i>=720:
-			continue
+		if arrivals.size()==buses.size() and bus.distance>bus.entry+300:
+			break
+		if bus.distance>bus.stop+90 and bus.distance<bus.entry-75:
+			var curve := absf(bus.site.bends[floori(bus.distance/Highway.STEP)])
+			lateral = maxf(lateral,bus.speed*bus.speed*curve)
 		var lights := int(bus.node.get_meta("warning_lights",0))
 		var blink := lights & Traffic.HAZARDS
 		if bus.distance<bus.entry and blink and (signals.is_empty() or signals.back()!=blink):
@@ -490,10 +499,12 @@ func _bus() -> void:
 				var offset := bus.node.transform.inverse()*other.node.position
 				check(absf(offset.x)>2.6 or absf(offset.z)>(other.size.z+bus.size.z)*.5,"Lücke beim Einfädeln")
 	check(lock>.1,"Bus lenkt in der Kurve ein")
+	check(lateral>2 and lateral<4.2,"Bus passt das Tempo den Dorfkurven an")
 	check(arrivals.size()==3,"Alle drei Linienbusse bedienen die Haltestelle")
 	for i in range(1,arrivals.size()):
 		var interval := arrivals[i]-arrivals[i-1]
-		check(interval>=28 and interval<=45,"Regelmäßiger Takt ohne Buskolonnen")
+		# Three coaches now cover nearly two kilometres per circuit.
+		check(interval>=40 and interval<=60,"Regelmäßiger Takt ohne Buskolonnen")
 	check(joined and absf(halt-5)<.2,"Fünf Sekunden Halt, anschließend Auffahrt")
 	check(signals==[Traffic.RIGHT,Traffic.HAZARDS,Traffic.LEFT],"Rechts blinken, Warnblinker, links blinken")
 	actor.prepare_view(drive)

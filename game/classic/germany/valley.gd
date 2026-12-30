@@ -16,13 +16,22 @@ func build() -> void:
 	batch("BusStop")
 	_hamlet()
 
+# Inside lots need wider station intervals because their rear corners
+# converge. Leave the steeper banks as gardens between groups of houses.
+const PLOTS := {
+	-1: [6674,6704,6728,6748,6762,6778,6796,6810,6825,6856,6885,6912,
+			6932,6947,6963,6980,6994,7010,7028,7045,7064,7091,7117],
+	1: [6678,6692,6707,6726,6746,6777,6812,6834,6849,6866,6881,6897,
+			6917,6938,6969,7004,7033,7052,7073,7088,7104,7122]
+}
+
 func _hamlet() -> void:
 	residential = true
 	for side: int in SIDES:
 		# Follow the exact edges of the asphalt, including its vertical profile.
 		m.transform = Transform3D.IDENTITY
-		for d in range(6664,6812,course.STEP):
-			var end := mini(d+course.STEP,6812)
+		for d in range(course.HAMLET_START,course.HAMLET_END,course.STEP):
+			var end := mini(d+course.STEP,course.HAMLET_END)
 			var a: Transform3D = course.frame(d)
 			var b: Transform3D = course.frame(end)
 			var start_edge := a.basis.x*side
@@ -39,53 +48,100 @@ func _hamlet() -> void:
 			m.quad(p,q,s,r,Color("c4b8a2"))
 			m.tile = M.STONE
 			m.quad(r,s,s-Vector3.UP,r-Vector3.UP,STONE)
-		for d in range(6670 if side>0 else 6687,6808,34):
+		var first: int = course.HAMLET_START+(6 if side>0 else 23)
+		for d in range(first,course.HAMLET_END,34):
 			at(d,side*(course.width(d)*.5+.72),0,0,false)
 			lantern(Vector3.UP*.15)
-		for i in 6:
-			_cottage(6674+i*24+(4 if side>0 else 0),side,i+(3 if side>0 else 0))
-		batch("Dorfstrasse%d"%side)
+	batch("Dorfweg")
+	# Cull the houses in short rows, even from the parallel carriageway.
+	for side: int in SIDES:
+		var lots: Array = PLOTS[side]
+		for i in lots.size():
+			_cottage(lots[i],side,i+(3 if side>0 else 0),lots[i]==6866)
+			if i%6==5 or i==lots.size()-1:
+				batch("Dorfstrasse%d"%lots[i])
 
-func _cottage(d: int,side: int,style: int) -> void:
+func _cottage(d: int,side: int,style: int,hall := false) -> void:
 	var wall: Color = [WHITE,Color("dabca1"),Color("c5cebb"),LIME,Color("e0d8c6")][style%5]
 	var timber: Color = [Color("36564c"),BEAM,Color("456078")][style%3]
 	var w := 9.0+style%3
-	var floors := 1+int(style%3!=1)
+	var floors := 1+int(hall or style%3!=1)
 	var h := 3.1*floors+.55
-	var setback := 3.1+.65*(style%4)
+	var setback := 3.45+.4*(style%4)
 	at(d,side*(course.width(d)*.5+setback+4),-side*PI/2,0,false)
 	# Stone plinths anchor the cottages on the bank behind the pavement.
 	m.tile = M.STONE
 	m.box(Vector3.DOWN*1.65,Vector3(w+.19,4.2,8.19),STONE)
 	m.tile = M.PLASTER
 	m.box(Vector3.UP*(h+.45)*.5,Vector3(w,h-.45,8),wall)
-	if style%2 and floors==2:
+	if hall or style%2 and floors==2:
 		m.tile = M.BARK
 		m.box(Vector3.UP*3.47,Vector3(w+.15,.18,8.15),BEAM)
 		for s: int in SIDES:
 			m.box(Vector3(s*(w*.5-.09),5.08,4),Vector3(.18,3.2,.15),BEAM)
 			m.beam(Vector3(s*(w*.5-.14),3.53,4),Vector3(s*(w*.5-.94),6.65,4),.15,BEAM)
-	roof(w,8,h,3.65+style%3*.45,SLATE if style%3==0 else OXIDE,wall,1.8 if style%4==0 else 0.0)
-	m.tile = M.STONE
-	m.box(Vector3(1.8,h+2.94,-1.47),Vector3(.79,3.62,.92),OXIDE)
-	m.box(Vector3(1.8,h+4.8,-1.47),Vector3(.94,.16,1.06),SLATE)
+	var face := m.transform
+	var parallel := hall or style%5 in [1,3]
+	var hip := not parallel and style%4==0
+	var rise := 3.65+style%3*.45
+	var tile: Color = [SLATE,Color("99543d"),OXIDE,Color("723c31")][style%4]
+	if parallel:
+		m.transform = face.rotated_local(Vector3.UP,PI/2)
+		roof(8,w,h,rise,SLATE if hall else tile,wall)
+		m.transform = face
+	else:
+		roof(w,8,h,rise,tile,wall,1.8 if hip else 0.0)
+		if not hip:
+			window(Vector3(0,h+1.15,4.04),.91,1.12)
+	if hall:
+		_belfry(h+rise)
+	else:
+		m.tile = M.STONE
+		m.box(Vector3(1.8,h+2.94,-1.47),Vector3(.79,3.62,.92),OXIDE)
+		m.box(Vector3(1.8,h+4.8,-1.47),Vector3(.94,.16,1.06),SLATE)
 	m.tile = M.SETTS
-	m.box(Vector3(0,-.17,4+setback*.5-1.175),Vector3(1.92,.68,setback-2.35),STONE)
+	m.box(Vector3(0,-.67,4+setback*.5-1.175),Vector3(1.92,1.68,setback-2.35),STONE)
 	m.tile = M.BOARDS
 	m.box(Vector3(0,1.53,4.13),Vector3(1.45,2.77,.16),timber)
 	m.box(Vector3(0,2.99,4.45),Vector3(2.06,.14,1.06),SLATE)
 	m.box(Vector3(.5,1.28,4.23),Vector3(.21,.07,.07),STEEL)
-	var face := m.transform
+	if floors==2:
+		window(Vector3(0,5.16,4.04),1.2,1.51)
 	for s: int in SIDES:
 		m.transform = face
+		if style%4 in [1,3]:
+			# Hedges stop short of the front path and the corner of the lot.
+			m.tile = M.FOLIAGE
+			m.box(Vector3(s*w*.32,-.32,4+(setback-2.35)*.5),Vector3(w*.32,2.1,.48),Color("537342"))
 		for f in floors:
 			window(Vector3(s*w*.31,2.06+f*3.1,4.04),1.22,1.51,timber,f==0)
 		m.transform = face.rotated_local(Vector3.UP,s*PI/2)
 		for f in floors:
 			for j: int in SIDES:
 				window(Vector3(j*1.96,2.06+f*3.1,w*.5+.04),1.1,1.44)
+		if parallel:
+			window(Vector3(0,h+1.15,w*.5+.04),.91,1.12)
 	m.transform = face
-	window(Vector3(0,h+1.15,4.04),.91,1.12)
+
+# Open timber bell turret over the village hall, on the outside of the bend.
+func _belfry(ridge: float) -> void:
+	var base := Vector3.UP*ridge
+	m.tile = M.ROOF
+	m.box(base-Vector3.UP*.38,Vector3(2.62,3.62,2.62),SLATE)
+	m.tile = M.BARK
+	m.box(base+Vector3.UP*1.52,Vector3(2.89,.23,2.89),BEAM)
+	for x: int in SIDES:
+		for z: int in SIDES:
+			m.box(base+Vector3(x*1.15,2.68,z*1.15),Vector3(.21,2.2,.21),BEAM)
+	m.box(base+Vector3.UP*3.82,Vector3(2.89,.23,2.89),BEAM)
+	m.tile = M.STEEL
+	m.cylinder(base+Vector3.UP*3.12,.47,1.22,Color("bc9052"),10,.32)
+	m.cylinder(base+Vector3.UP*2.35,.76,.39,Color("aa7b42"),10,.46)
+	m.cylinder(base+Vector3.UP*2.05,.13,.24,INK,7)
+	m.tile = M.ROOF
+	m.cylinder(base+Vector3.UP*6.23,1.97,4.68,Color("46635e"),8,.08)
+	m.tile = M.STEEL
+	m.cylinder(base+Vector3.UP*8.62,.21,.33,GOLD,8,.12)
 
 func _foot(d: float,x: float) -> Vector3:
 	var p: Vector3 = course.frame(d)*Vector3(x,0,0)

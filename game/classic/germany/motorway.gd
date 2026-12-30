@@ -9,6 +9,9 @@ func build() -> void:
 	for d: int in [8,240,346,483]:
 		at(d,0,0,0,false)
 		_gantry(d)
+	batch("Startbruecken")
+	_green_bridge()
+	batch("Wildbruecke")
 	# Shield the rear gardens along the new motorway approach.
 	for d in range(Highway.JOIN+72,course.LENGTH,4):
 		_sound_barrier(d,Highway.HALF+2.6+Highway.Course.entry_margin(d))
@@ -52,6 +55,38 @@ func build() -> void:
 		at(d,-course.width(d)*.5-2.14,.77,0,false)
 		bend(Vector3.UP*2.46,1)
 	batch("Exit")
+
+# Vegetated crossing at the edge of the traffic circuit. The abutments
+# sit beyond the outer guardrails even on the angled entry to the cut.
+func _green_bridge() -> void:
+	var west := Highway.WEST_EDGE
+	var median := Highway.extension(west).x+Highway.MEDIAN
+	m.transform = Transform3D(Basis.from_scale(Vector3(1,Y,1)),Vector3(west,0,median))
+	m.tile = M.STONE
+	var stone := Color("928f82")
+	m.box(Vector3.UP*7.62,Vector3(32,1.42,61),stone)
+	for side: int in SIDES:
+		m.box(Vector3(0,2.1,side*27),Vector3(32,10,2.8),stone)
+		m.box(Vector3(side*15.8,8.29,0),Vector3(.66,.68,61.4),Color("c8c1ac"))
+		m.tile = M.PASTURE
+		var foot := Vector3(0,-2,side*50)
+		var top := Vector3(0,8.63,side*30)
+		var edge := Vector3.RIGHT*15.6
+		m.quad(foot-edge,foot+edge,top+edge,top-edge,Color("798d50"))
+		for s: int in SIDES:
+			m.quad(top+edge*s,foot+edge*s,foot+edge*s*1.9,top+edge*s*1.65-Vector3.UP*11,Color("697e47"))
+		m.tile = M.STONE
+	m.tile = M.PASTURE
+	m.box(Vector3.UP*8.46,Vector3(31.3,.32,60),Color("798d50"))
+	m.tile = M.BOARDS
+	for s: int in SIDES:
+		m.box(Vector3(15*s,9.42,0),Vector3(.22,1.68,60),OAK)
+		for z in range(-30,31,3):
+			m.box(Vector3(15.16*s,9.56,z),Vector3(.19,1.94,.18),WOOD)
+	m.tile = M.FOLIAGE
+	for i in 30:
+		var p := Vector3(10*sin(i*2.7),8.43,i*1.88-27)
+		m.cylinder(p,2.3,1.94+sin(i*1.3),Color("59743d") if i%2 else Color("476339"),7,1.38)
 
 # Earth-coloured concrete plinth, ribbed sound absorbers and steel cap.
 func _sound_barrier(d: int,offset: float) -> void:
@@ -283,16 +318,7 @@ func _site() -> void:
 			var p := Vector3((j-1)*.86,2.81,.1)
 			m.beam(p+Vector3(-.25,-.53,0),p+Vector3(.25,.53,0),.32,RED)
 	# Ortstafel at the start of the residential street, followed by 30.
-	at(819,9.1,0,0,false)
-	var yellow := Color("f6c835")
-	for side: int in SIDES:
-		m.cylinder(Vector3(1.38*side,1.34,0),.071,4.4,STEEL,6)
-	var town := Vector3(0,3.54,.12)
-	m.box(town,Vector3(4.14,2.4,.09),yellow)
-	m.box(town+Vector3.BACK*.057,Vector3(4.02,2.28,.032),INK)
-	m.box(town+Vector3.BACK*.091,Vector3(3.88,2.14,.04),yellow)
-	m.label(town+Vector3(0,.29,.135),"Stolberg",3.17,.73,INK)
-	m.label(town+Vector3(0,-.52,.135),"Südharz",1.82,.38,INK)
+	_town_sign(819,9.1,"Stolberg")
 	at(837,8.29,0,0,false)
 	m.cylinder(Vector3.UP*1.24,.081,4.24,STEEL,8)
 	m.cylinder(Vector3.UP*3.63+Vector3.BACK*.16,1.14,.11,RED,24,-1,FACE)
@@ -337,9 +363,30 @@ func _roller() -> void:
 		m.bar(Vector3(.66*s,1.42,1.13),Vector3(.66*s,1.67,1.69),.078,STEEL)
 	vehicle(first)
 
+func _town_sign(d: int, offset: float, title: String, leaving := false) -> void:
+	at(d,offset,0,0,false)
+	var yellow := Color("f6c835")
+	for side: int in SIDES:
+		var foot := _footing(Vector3(1.38*side,0,0),.34,.34)
+		m.cylinder(foot+Vector3.UP*((3.54-foot.y)*.5),.071,3.54-foot.y,STEEL,6)
+	var town := Vector3(0,3.54,.12)
+	m.box(town,Vector3(4.14,2.4,.09),yellow)
+	m.box(town+Vector3.BACK*.057,Vector3(4.02,2.28,.032),INK)
+	m.box(town+Vector3.BACK*.091,Vector3(3.88,2.14,.04),yellow)
+	if leaving:
+		m.label(town+Vector3(0,.52,.135),"A 38",1.33,.58,INK)
+		m.label(town+Vector3(0,-.43,.135),title,3.35,.61,INK)
+		m.beam(town+Vector3(-1.73,-.87,.18),town+Vector3(1.73,.02,.18),.13,RED)
+	else:
+		m.label(town+Vector3(0,.29,.135),title,3.17,.73,INK)
+		m.label(town+Vector3(0,-.52,.135),"Südharz",1.82,.38,INK)
+
 # Sign 330.1 shows the two carriageways passing underneath a bridge.
 func _approach() -> void:
-	at(Highway.Course.LOOP,course.width(Highway.Course.LOOP)*.5+2.1,-.1,0,false)
+	_town_sign(Highway.Course.HAMLET_START-10,8.6,"Breitungen")
+	_town_sign(Highway.Course.HAMLET_END+3,8.6,"Breitungen",true)
+	var entry := Highway.Course.LOOP+16
+	at(entry,course.width(entry)*.5+2.65,-.1,0,false)
 	var foot := _footing(Vector3.ZERO,.57,.57)
 	m.box(foot+Vector3.UP*((3.79-foot.y)*.5),Vector3(.22,3.79-foot.y,.22),STEEL)
 	var center := Vector3.UP*4.44

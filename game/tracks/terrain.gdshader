@@ -1021,7 +1021,7 @@ void fragment() {
 #ifdef GERMANY
 	if (germany && night && !overview) {
 		vec2 rest = vec2(german_mirror ? -world.x : world.x,world.z);
-		vec3 light = textureLod(blitz_lamps,(rest+vec2(600.5,1260.5))/1536.0,0.0).rgb;
+		vec3 light = textureLod(blitz_lamps,(rest+blitz_origin+vec2(0.5))/vec2(textureSize(blitz_lamps,0)),0.0).rgb;
 		// Keep projected pools below the eaves.
 		if (blitz && round(UV2.y)==5.0) { light *= 0.12; }
 		texel.rgb += light*(0.34+0.78*unlit);

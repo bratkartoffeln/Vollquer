@@ -30,6 +30,7 @@ func build(level,course) -> void:
 	level.paint.set_shader_parameter("atlas",preload("atlas.gd").texture())
 	level.paint.set_shader_parameter("germany",true)
 	var light := preload("sun.gd").new()
+	level.paint.set_shader_parameter("blitz_origin",light.ORIGIN)
 	level.paint.set_shader_parameter("blitz_sun",light.bake(world,trees.points))
 	level.paint.set_shader_parameter("blitz_lamps",ImageTexture.create_from_image(light.illumination))
 	terrain.material_override = level.paint

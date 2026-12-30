@@ -87,7 +87,9 @@ func _init(scene,layout) -> void:
 			hills += 52*_hill(plan,Vector2(658,-1160),Vector2(340,222))
 			hills += 31*_hill(plan,Vector2(-302,-171),Vector2(360,171))
 			var peaks := noise.get_noise_2d(p.x*.29+15,p.y*.29)
-			hills += smoothstep(0.95,1.35,outer)*(125+45*peaks)
+			# The western rim falls away towards the motorway cutting.
+			var cutting := smoothstep(620,770,-p.x)*smoothstep(-60,30,p.y)
+			hills += smoothstep(0.95,1.35,outer)*(125+45*peaks)*(1-.68*cutting)
 			# Cut road beds into the hills. Leave a gentle shoulder around
 			# towns and yards, but let rock and pasture meet the open road.
 			var d := region[k]
@@ -106,8 +108,8 @@ func _init(scene,layout) -> void:
 			var rim := shore(p)
 			# Cut the old town and the promenade into a level terrace above the lake.
 			var station := region[k]
-			if station>=6656 and station<=6820:
-				y = lerpf(terrain[k]-.4,y,smoothstep(13,20,distance[k]))
+			if station>=course.HAMLET_START-8 and station<=course.HAMLET_END+8:
+				y = lerpf(terrain[k]-.4,y,smoothstep(19,27,distance[k]))
 			# The keep and herb beds stand on the same stone terrace.
 			# Let the ridge climb only *outside* the northern curtain wall.
 			var court := (plan-Vector2(674,-959)).abs()-Vector2(126,90)
@@ -333,6 +335,41 @@ func build(parent: Node3D) -> void:
 			patch.custom_aabb = bounds
 	_lake(parent)
 	_horizon(parent)
+	_west_bank(parent,soil)
+
+# Close the view past the last bend. Continue the exact border vertices
+# into the cutting with a few wider strips outside the collision grid.
+func _west_bank(parent: Node3D,soil: PackedColorArray) -> void:
+	const FIRST_ROW := 166 # Continue the western edge from z = -189 m.
+	var bank := M.new()
+	var last := PackedVector3Array()
+	var edge := PackedColorArray()
+	for i in range(FIRST_ROW,H):
+		last.append(_point(i*W))
+		edge.append(soil[i*W])
+	for offset in [6,12,18,24,30,36,48,72,100,124,170]:
+		var next := PackedVector3Array()
+		var tint := PackedColorArray()
+		for j in last.size():
+			var p := last[j]
+			p.x = ORIGIN.x-offset
+			var distance := absf(p.z-Highway.extension(p.x).x-Highway.MEDIAN)-24
+			var noise_y := noise.get_noise_2d(p.x,p.z)
+			var height := -.76+smoothstep(0,51,distance)*(24+noise_y*12)
+			height += smoothstep(116,170,offset)*(56+noise_y*18)
+			p.y = lerpf(_point((FIRST_ROW+j)*W).y,height*M.Y,smoothstep(0,12,offset))
+			next.append(p)
+			tint.append(Color("819555").lightened(noise_y*.13))
+			if j:
+				bank.tile = M.PASTURE
+				bank.size = 6.7
+				bank.quad(next[j-1],last[j-1],last[j],p,tint[j])
+				bank.ink[-4] = tint[j-1]
+				bank.ink[-3] = edge[j-1]
+				bank.ink[-2] = edge[j]
+		last = next
+		edge = tint
+	bank.node(parent,"Westhang")
 
 # Join four cells only if the material stays constant and the new
 # diagonals are within half a metre of the original ground. A border

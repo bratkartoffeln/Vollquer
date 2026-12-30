@@ -2,14 +2,14 @@ extends RefCounted
 ## The motorway continues beyond both ends of the raceable section.
 ## Asphalt, the terrain cut and traffic share these cross sections.
 const Course = preload("course.gd")
-const FIRST := -24-Course.VILLAGE
-const JOIN := Course.LENGTH+FIRST
+const JOIN := Course.JOIN
+const FIRST := JOIN-Course.LENGTH
 const LAST := 492
 const WEST := Course.START_X+FIRST*Course.MAP_SCALE
 const EAST := 364.4966
 const RADAR_APPROACH := 185
 const RADAR := 212
-const WEST_EDGE := WEST-246.0
+const WEST_EDGE := -840.0
 const EAST_EDGE := 1080.0
 const HALF := 9.75
 const MEDIAN := HALF+1.5
@@ -19,10 +19,10 @@ const RIGHT := LEFT+LANE_WIDTH*3
 const STEP := Course.STEP*Course.MAP_SCALE
 const RAMP := Course.RAMP
 # E1 entrance. Chainage starts at the tip of the hatched island and
-# continues across the finish line. Distances here are world metres,
+# ends before the starting grid. Distances here are world metres,
 # not the variable station intervals of the extended start straight.
-const ENTRY_LENGTH := 250.0
-const TAPER := 60.0
+const ENTRY_LENGTH := Course.ENTRY_LENGTH
+const TAPER := Course.TAPER
 const ENTRY_WIDTH := LANE_WIDTH
 const SOLID := ENTRY_LENGTH*.20
 const ENTRY_END := WEST+ENTRY_LENGTH
@@ -89,10 +89,10 @@ static func _outer(x: float) -> Transform3D:
 
 # Keep the original stations for the mesh. This avoids hairline gaps in
 # the central reservation at the bends and where the entry ramp merges.
-static func deck(course) -> Array[Transform3D]:
+static func deck(course, approach := WEST_EDGE) -> Array[Transform3D]:
 	var path: Array[Transform3D] = []
-	for i in roundi((WEST-WEST_EDGE)/STEP):
-		path.append(_outer(WEST_EDGE+i*STEP))
+	for i in roundi((WEST-approach)/STEP):
+		path.append(_outer(approach+i*STEP))
 	for d in range(FIRST,LAST+1,Course.STEP):
 		var tr: Transform3D = course.frame(d)
 		path.append(tr.translated_local(Vector3.LEFT*(HALF+MEDIAN)))
