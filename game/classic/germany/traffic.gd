@@ -10,8 +10,9 @@ const LORRY := Vector3(2.55,3.83,11.8)
 
 # Nominal cruising speeds are the route length divided by fleet travel time.
 const HEADWAY := 4.5
-const CARS := 10
+const CARS := 11
 const TRUCKS := 14
+const BUSES := 3
 const ONCOMING := 60 # Complete groups of three, one per lane.
 
 static func build(course, opposite: Node3D, motorists: Node3D, haulage: Node3D) -> void:
@@ -37,7 +38,14 @@ static func build(course, opposite: Node3D, motorists: Node3D, haulage: Node3D) 
 		var mesh := trucks[(i/3)%2] if i%3==0 else cars[i%cars.size()]
 		_add(opposite,mesh)
 	preload("horns.gd").bake(motorists)
-	_convoy(course,motorists,1,CARS,292.0,cars)
+	_convoy(course,motorists,1,CARS-1,292.0,cars)
+	# Keep the fast estate out of the opposing traffic mesh pool.
+	var estate := Model.new()
+	Vehicles.car(estate,Color("d92020"),Vehicles.ESTATE,true)
+	for side in [-1,1]:
+		estate.label(Vector3(side*.944,.636,-.17),"WILDI",1.24,.31,Color.WHITE,Basis(Vector3.UP,side*PI*.5))
+	estate.label(Vector3(0,1.522,-.68),"WILDI",1.16,.42,Color.WHITE,Basis(Vector3.RIGHT,PI*.5)*Basis(Vector3.UP,PI))
+	_add(motorists,_finish(estate,ESTATE))
 	_convoy(course,haulage,2,TRUCKS,274.0,trucks)
 
 const FLASH := 1
@@ -103,7 +111,9 @@ static func bus_route(course, rig: Node3D) -> void:
 	_route(rig,path,(path.size()-1)*Highway.STEP/21.0,0)
 	var body := Model.new()
 	Vehicles.coach(body)
-	_add(rig,_finish(body,BUS))
+	var coach := _finish(body,BUS)
+	for i in BUSES:
+		_add(rig,coach)
 
 static func _convoy(course, rig: Node3D, lane: int, count: int, lead_metres: float, meshes: Array[Mesh]) -> void:
 	var path := Highway.approach_poses(course)

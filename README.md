@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.317 · Linienverkehr in Autobahnland** – Drei Linienbusse starten im Abstand von 410 Metern und passen ihr Tempo nach Haltestopps und Staus an. Pkw und Lkw variieren ihre Reisegeschwindigkeit. Auf der Überholspur drängelt gelegentlich ein roter WILDI-Kombi mit Lichthupe. Die Räder der fahrenden Straßenfahrzeuge rollen und lenken in Kurven mit. Für LAN-Rennen müssen alle Teilnehmer auf dieselbe Version wechseln.
+
 **0.0.316 · Burg und Sprünge in Autobahnland** – Verwittertes Mauerwerk und unterschiedliche Türme prägen den Schlossberg. Die kurzen Schanzen steigen sanfter an und die Landebereiche führen Fahrzeuge seitlich. Nach einer Explosion geht es hinter dem Hindernis weiter. Der Gülletraktor löst den Feuerball direkt aus. Die Roboterarme drehen getroffene Wagen erst hinter der verbreiterten Fertigungsstraße.
 
 **0.0.315 · Überholen in Autobahnland** – Jedes Rennfahrzeug hat eine eigene bevorzugte Linie. Die Gegner nutzen freie Lücken zwischen Pkw, Lkw und Bus, bremsen bei blockierter Fahrbahn und nehmen schnelle Kurven mit mehr Tempo.

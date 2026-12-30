@@ -10,7 +10,7 @@ var field: Field
 var actor: Drive.Attractions
 
 func _motion(cars: Node3D, trucks: Node3D) -> void:
-	check(cars.get_child_count()==10 and trucks.get_child_count()==14,"Zehn Pkw und vierzehn Lkw in Rennrichtung")
+	check(cars.get_child_count()==11 and trucks.get_child_count()==14,"Elf Pkw und vierzehn Lkw in Rennrichtung")
 	var all := cars.get_children()+trucks.get_children()
 	var last := {}
 	var wraps := {}
@@ -18,7 +18,8 @@ func _motion(cars: Node3D, trucks: Node3D) -> void:
 	var smooth := true
 	var grid := true
 	var speeds := {}
-	for step in range(1+ceili(10*trucks.get_meta("period"))):
+	# Allow one additional slot for the fast estate on the shared exit.
+	for step in range(1+ceili(10*(trucks.get_meta("period")+Traffic.HEADWAY))):
 		var time := step*.1
 		actor.move(time,.1)
 		for a: Node3D in all:
@@ -278,7 +279,7 @@ func _lights(cars: Node3D, trucks: Node3D) -> void:
 	camera.far = 6000
 	camera.global_transform = Transform3D(Basis(Vector3.RIGHT,-PI*.5),Vector3.UP*3000)
 	lamps.project(paint,Transform3D.IDENTITY,camera.global_position,fronts,rear,axes)
-	var count := cars.get_child_count()+trucks.get_child_count()+Traffic.ONCOMING+1
+	var count := cars.get_child_count()+trucks.get_child_count()+Traffic.ONCOMING+Traffic.BUSES
 	check(lamps.white.visible_instance_count==2*count and lamps.red.visible_instance_count==2*count,"Zwei Scheinwerfer und Rücklichter pro Fahrzeug")
 	check(lamps.get_child_count()==5,"Lichthöfe nach Farbe gebündelt")
 	check(paint.get_shader_parameter("traffic_count")==count,"Alle Fahrzeuge trotz vollem Starterfeld beleuchtet")
@@ -304,21 +305,88 @@ func _lights(cars: Node3D, trucks: Node3D) -> void:
 	camera.global_transform = old
 	camera.far = far_plane
 
+func _express() -> void:
+	actor.drivers.clear()
+	actor.move(0,0)
+	var car := actor.convoy.vehicles[Traffic.CARS-1]
+	check(car.express,"WILDI-Kombi im Verkehr")
+	var flashes := 0
+	var lit := false
+	var minimum := INF
+	var slow := false
+	for i in range(1,176):
+		# A slower racer occupies the passing lane, then pulls right.
+		var at := Vector3(Highway.Course.START_X+30+maxf(0,i-73)*1.6,0,Highway.lane(0 if i<135 else 1))
+		actor.drivers = PackedVector3Array([at])
+		actor.move(i*.1,.1)
+		if i<135:
+			var gap := at.x-car.node.position.x
+			minimum = minf(minimum,gap)
+			slow = slow or (gap<20 and car.speed<20)
+			if car.flashing and not lit:
+				flashes += 1
+			lit = car.flashing
+		else:
+			check(not car.flashing,"Lichthupe endet bei freier Spur")
+	check(flashes>=2 and slow,"Doppelblitz und Abbremsen hinter langsamem Fahrer")
+	check(minimum>4 and minimum<18,"Dichtes Auffahren ohne Kontakt")
+	check(car.speed>24,"Kombi beschleunigt wieder")
+	actor.drivers.clear()
+	actor.prepare_view(drive)
+
+func _wheels() -> void:
+	for path in ["Motorists","Haulage","LineBus","Traffic"]:
+		var car := actor.root.get_node(path).get_child(0) as MeshInstance3D
+		var tags: PackedVector2Array = car.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
+		var rear := false
+		var front := false
+		for tag in tags:
+			rear = rear or tag.x==-1
+			front = front or tag.x< -1.5
+		check(rear and front,path+" mit Roll- und Lenkachsen")
+		var before: Vector2 = car.get_instance_shader_parameter(&"wheel_travel")
+		actor.move(1.1,.1)
+		check(before!=car.get_instance_shader_parameter(&"wheel_travel"),path+" rollt")
+		actor.move(1,.1)
+
 func _bus() -> void:
 	actor.drivers.clear()
-	var bus := actor.convoy.vehicles[-1]
+	var buses := actor.convoy.vehicles.slice(Traffic.CARS+Traffic.TRUCKS)
+	check(buses.size()==3,"Drei Linienbusse")
+	actor.move(0,0)
+	var bus := actor.convoy.vehicles[Traffic.CARS+Traffic.TRUCKS]
+	for coach in buses:
+		var ahead := actor.convoy.vehicles[coach.leader]
+		var gap := fposmod(ahead.distance-coach.distance,coach.length)
+		check(ahead.bus and absf(gap-coach.length/3)<.01,"Gleichmäßiger Startabstand")
+		check(coach.distance<coach.stop or coach.dwell==coach.WAIT,"Kein Phantomhalt auf der Autobahn")
 	check(bus.bus and bus.size==Traffic.BUS,"Linienbus im Verkehrsverbund")
 	var signals: Array[int] = []
 	var halt := 0.0
 	var joined := false
 	var stop := Highway.Course.new().frame(6512)
-	for i in 620:
+	var arrivals: Array[float] = []
+	var served := {}
+	var parked := Vector2.ZERO
+	var lock := 0.0
+	for i in 1000:
 		actor.move(i*.1,.1)
+		for coach in buses:
+			if coach.distance==coach.stop and not served.has(coach):
+				served[coach] = true
+				arrivals.append(i*.1)
+		if i>=620:
+			continue
 		var lights := int(bus.node.get_meta("warning_lights",0))
 		var blink := lights & Traffic.HAZARDS
 		if blink and (signals.is_empty() or signals.back()!=blink):
 			signals.append(blink)
+		var wheels: Vector2 = bus.node.get_instance_shader_parameter(&"wheel_travel")
+		lock = maxf(lock,absf(wheels.y))
 		if bus.distance==bus.stop:
+			if halt==0:
+				parked = wheels
+			check(wheels==parked,"Räder stehen am Bordstein still")
 			halt += .1
 			var at := stop.inverse()*(bus.node.position*Vector3(1,Highway.Course.Y,1))
 			check(absf(at.x-3.88)<.08 and absf(at.z)<.1,"Bus am Bordstein")
@@ -332,6 +400,11 @@ func _bus() -> void:
 					continue
 				var offset := bus.node.transform.inverse()*other.node.position
 				check(absf(offset.x)>2.6 or absf(offset.z)>(other.size.z+bus.size.z)*.5,"Lücke beim Einfädeln")
+	check(lock>.1,"Bus lenkt in der Kurve ein")
+	check(arrivals.size()==3,"Alle drei Linienbusse bedienen die Haltestelle")
+	for i in range(1,arrivals.size()):
+		var interval := arrivals[i]-arrivals[i-1]
+		check(interval>=28 and interval<=45,"Regelmäßiger Takt ohne Buskolonnen")
 	check(joined and absf(halt-5)<.2,"Fünf Sekunden Halt, anschließend Auffahrt")
 	check(signals==[Traffic.RIGHT,Traffic.HAZARDS,Traffic.LEFT],"Rechts blinken, Warnblinker, links blinken")
 	actor.prepare_view(drive)
@@ -351,7 +424,9 @@ func _test(mirror: bool) -> void:
 	var trucks := actor.root.get_node("Haulage") as Node3D
 	actor.move(1,.1)
 	_lights(cars,trucks)
+	_wheels()
 	_bus()
+	_express()
 	if not mirror:
 		actor.drivers.clear()
 		_motion(cars,trucks)

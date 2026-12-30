@@ -24,20 +24,21 @@ const FACE := Basis(Vector3.RIGHT,PI/2)
 static func build(parent: Node3D) -> void:
 	var tractor := _body().node(parent,"Tractor")
 	var tank := _barrel().node(parent,"Trailer")
-	var rear := M.new()
-	var tandem := M.new()
 	for side: int in SIDES:
+		var rear := M.new()
+		var tandem := M.new()
 		var wheel := M.new()
-		_tyre(wheel,0,side,FORE,.52,RIM)
+		_tyre(wheel,side,FORE,.52,RIM)
 		wheel.node(tractor,"Front%d"%side,Transform3D(Basis.IDENTITY,Vector3(side*.99,FORE,WHEELBASE)))
-		_tyre(rear,.98,side,REAR,.66,RIM)
-		_tyre(tandem,1.05,side,TANDEM,.66,METAL)
-	rear.node(tractor,"Rear",Transform3D(Basis.IDENTITY,Vector3.UP*REAR))
-	var pair := tandem.node(tank,"Forward",Transform3D(Basis.IDENTITY,Vector3(0,TANDEM,.77)))
-	var back := pair.duplicate() as MeshInstance3D
-	back.name = "Aft"
-	back.position.z = -.77
-	tank.add_child(back)
+		_tyre(rear,side,REAR,.66,RIM)
+		_tyre(tandem,side,TANDEM,.66,METAL)
+		rear.node(tractor,"Rear%d"%side).position = Vector3(side*.98,REAR,0)
+		var pair := tandem.node(tank,"Forward%d"%side)
+		pair.position = Vector3(side*1.05,TANDEM,.77)
+		var back := pair.duplicate() as MeshInstance3D
+		back.name = "Aft%d"%side
+		back.position.z = -.77
+		tank.add_child(back)
 	var lamps := M.new()
 	lamps.box(Vector3(-1.16,1.9,-.831),Vector3(.17,.13,.057),M.glow(AMBER))
 	lamps.box(Vector3(-.57,1.52,3.892),Vector3(.12,.13,.062),M.glow(AMBER))
@@ -46,24 +47,25 @@ static func build(parent: Node3D) -> void:
 	flasher.box(Vector3(-1.18,.75,-2.921),Vector3(.18,.16,.05),M.glow(AMBER))
 	flasher.node(tank,"Signal").hide()
 
-static func animate(parent: Node3D,distance: float,steering: float,blink: bool) -> void:
+static func animate(parent: Node3D,spin: PackedVector3Array,steering: float,blink: bool) -> void:
 	var tractor := parent.get_node("Tractor")
 	var tank := parent.get_node("Trailer")
 	tractor.get_node("Signal").visible = blink
 	tank.get_node("Signal").visible = blink
-	tractor.get_node("Rear").rotation.x = distance/REAR
-	tank.get_node("Forward").rotation.x = distance/TANDEM
-	tank.get_node("Aft").rotation.x = distance/TANDEM
 	# Ackermann steering measured at the two front kingpins.
 	var curvature := tan(steering)
 	for side: int in SIDES:
+		var angle := spin[0 if side<0 else 1]
+		tractor.get_node("Rear%d"%side).rotation.x = angle.y
+		tank.get_node("Forward%d"%side).rotation.x = angle.z
+		tank.get_node("Aft%d"%side).rotation.x = angle.z
 		var yaw := atan2(WHEELBASE*curvature,WHEELBASE-side*.99*curvature)
-		tractor.get_node("Front%d"%side).basis = Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,distance/FORE)
+		tractor.get_node("Front%d"%side).basis = Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,angle.x)
 
 # Hollow shoulders expose the recessed painted rim. The tread is a
 # pair of swept strips around the carcass rather than individual boxes.
-static func _tyre(m: M,x: float,side: int,r: float,width: float,paint: Color) -> void:
-	var hub := Vector3.RIGHT*x*side
+static func _tyre(m: M,side: int,r: float,width: float,paint: Color) -> void:
+	var hub := Vector3.ZERO
 	var out := Vector3.RIGHT*side*width*.5
 	var a := Vector3.UP*r
 	for i in range(1,25):

@@ -68,9 +68,9 @@ uniform int weld_count = 0;
 uniform vec4 weld_arcs[6];
 uniform int traffic_count = 0;
 uniform int traffic_near = 0;
-uniform vec4 traffic_front[98];
-uniform vec4 traffic_rear[98];
-uniform vec4 traffic_axis[98];
+uniform vec4 traffic_front[101];
+uniform vec4 traffic_rear[101];
+uniform vec4 traffic_axis[101];
 
 // Local amber light at the front and rear corners, accumulated inside
 // the existing traffic passes. A queue needs no extra loop over lamps.
@@ -222,6 +222,23 @@ const bool germany = false;
 #endif
 
 void vertex() {
+#ifdef GERMANY
+	if (germany && !vehicle && UV2.x < -0.5) {
+		// Roll about local X first, then steer each front tyre around
+		// its own kingpin. The vehicle pose includes the mirrored map.
+		vec3 rel = vec3(UV2.y,UV);
+		float a = wheel_travel.x;
+		vec3 spun = vec3(rel.x,mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a)))*UV);
+		if (UV2.x < -1.5) {
+			float turn = wheel_travel.y;
+			vec2 dir = normalize(vec2(1.0-(UV2.x+2.0)*turn,turn));
+			spun.xz = mat2(vec2(dir.x,-dir.y),dir.yx)*spun.xz;
+		}
+		VERTEX += mat3(MODEL_MATRIX)*(spun-rel);
+		UV = vec2(0.0);
+		UV2 = vec2(3.0,0.0);
+	}
+#endif
 	// Player and rival meshes use their own UV2 tags for glass and lamps.
 	// PackedSnow stores the height at full load in UV.x. Retract along
 	// the local roof normal so the pile follows the body through a flip.

@@ -110,15 +110,20 @@ func _loader() -> void:
 	var machine := body.node(rig,"Machine")
 	for x: float in [-1.65,1.65]:
 		var wheels := Model.new()
-		for s: int in [-1,1]:
-			var p := Vector3(0,0,1.08*s)
-			wheels.cylinder(p,.89,.58,INK,16,-1,FACE)
-			wheels.cylinder(p,.49,.63,ochre,12,-1,FACE)
-			wheels.cylinder(p,.23,.69,IRON,10,-1,FACE)
-			for k in 16:
-				var rot := Basis(Vector3.BACK,TAU*k/16)
-				wheels.box(p+rot.y*.886,Vector3(.19,.073,.57),Color("393836"),rot)
-		wheels.node(machine,"Front" if x<0 else "Rear").position = Vector3(x,.89,0)
+		var p := Vector3.ZERO
+		wheels.cylinder(p,.89,.58,INK,16,-1,FACE)
+		wheels.cylinder(p,.49,.63,ochre,12,-1,FACE)
+		wheels.cylinder(p,.23,.69,IRON,10,-1,FACE)
+		for k in 16:
+			var rot := Basis(Vector3.BACK,TAU*k/16)
+			wheels.box(p+rot.y*.886,Vector3(.19,.073,.57),Color("393836"),rot)
+		var axle := "Front" if x<0 else "Rear"
+		var wheel := wheels.node(machine,axle+"1")
+		wheel.position = Vector3(x,.89,1.08)
+		var other := wheel.duplicate() as MeshInstance3D
+		other.name = axle+"-1"
+		other.position.z = -1.08
+		machine.add_child(other)
 	lamps.node(machine,"Lights")
 	reverse.node(machine,"Reverse")
 	hazards.node(machine,"Hazards")

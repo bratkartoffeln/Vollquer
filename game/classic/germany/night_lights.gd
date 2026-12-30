@@ -4,7 +4,7 @@ const Flashes = preload("road_flashes.gd")
 const Traffic = preload("traffic.gd")
 const Rail = preload("railway.gd")
 # Road traffic, bus, loader and two independently visible cabs per train on both lines.
-const TRAFFIC_LIMIT := Traffic.CARS+Traffic.TRUCKS+Traffic.ONCOMING+2+4*Rail.FLEET
+const TRAFFIC_LIMIT := Traffic.CARS+Traffic.TRUCKS+Traffic.ONCOMING+Traffic.BUSES+1+4*Rail.FLEET
 var cabs: Array[Node3D] = []
 var traffic_front := PackedVector4Array()
 var traffic_rear := PackedVector4Array()

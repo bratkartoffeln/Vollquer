@@ -2,8 +2,8 @@ extends RefCounted
 ## One private IPv4 race. Only the host simulates vehicles and accepts commands.
 ## A length-prefixed byte stream avoids deserializing remote objects or resources.
 const PORT := 34142
-const VERSION := 2 # Includes the host-authoritative Autobahnland traffic frame.
-const MAX_PACKET := 2048
+const VERSION := 3 # Autobahnland traffic includes three scheduled buses.
+const MAX_PACKET := 2064 # Includes the message type and 28 traffic records.
 const TIMEOUT := 10000
 enum {HELLO, GRID, START, READY, CONTROL, SNAPSHOT, LEAVE, PROP}
 var server: TCPServer
