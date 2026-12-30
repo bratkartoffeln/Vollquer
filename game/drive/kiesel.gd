@@ -594,6 +594,7 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	# The suspension would cancel the release impulse before the wheels
 	# leave the road. Follow the measured arc until we descend onto ground.
 	if spring_time>=0:
+		handling.slide_rate = NAN
 		flight.bounce_time = -1
 		var next := spring_time+dt
 		if next<Squash.POP_TIME:
@@ -614,6 +615,7 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	if contacts < 2 and rear_support:
 		surface_mean = last_surface
 	if contacts < 2 and not rear_support:
+		handling.slide_rate = NAN
 		skid_ticks = 0
 		return
 	var prior_angle := handling.lock_angle
@@ -634,6 +636,9 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	var turbo := systems.classic_turbo if systems.boosting else null
 	var prior_pull := handling.pull
 	var to_sample := (1-handling.phase)/Handling.Turbo.RATE
+	var tyre_phase := fposmod(handling.phase*2,1.0)*Handling.MOVE_STEP
+	if Handling.MOVE_STEP-tyre_phase<1e-8:
+		tyre_phase = 0
 	handling.advance(dt,speed,throttle,not backwards,turbo,steering,surface_mean)
 	_front_wheels()
 	# The motor still uses the old gear. Only the part after the
@@ -678,12 +683,17 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	var yaw_travel := 0.0
 	var target: Vector3
 	# Only resample steering. Straight approaches retain the existing slope correction.
-	var sampled := on_ramp and flight.grid!=null and dt<flight.STEP-1e-8 and motor_dt>1e-8 \
+	var ramp_turn := on_ramp and flight.grid!=null and dt<flight.STEP-1e-8 and motor_dt>1e-8 \
 			and (prior_angle!=0 or handling.lock_angle!=0) \
 			and not locked and not next_locked and absf(speed)>1.0
-	if sampled:
-		target = handling.ramp_motion(motor_dt,maxf(0,flight.phase),launched,forward,angular_velocity.y,
-				prior_pull*factor,traction,surface_mean,prior_angle,rail_drive,handling.lock_angle)
+	var sliding := locked and next_locked and not handling.auto_finish and not on_ramp \
+			and dt<flight.STEP-1e-8 and not flight.rail_contact
+	if not sliding or not is_equal_approx(angular_velocity.y,desired_rate):
+		handling.slide_rate = NAN
+	if sliding or ramp_turn:
+		var phase := tyre_phase if sliding else maxf(0,flight.phase)
+		target = handling.sampled_motion(motor_dt,phase,launched,forward,angular_velocity.y,
+				prior_pull*factor,traction,surface_mean,prior_angle,rail_drive,handling.lock_angle,sliding,rail_braking)
 	elif locked!=next_locked or (not locked and prior_angle!=handling.lock_angle):
 		var first := minf(motor_dt,to_sample)
 		target = handling.motion(first,launched,forward,angular_velocity.y,prior_pull*factor,traction,
@@ -714,8 +724,8 @@ func _classic(dt: float, gas: float, brake: float, handbrake: bool) -> void:
 	# acceleration a, the mean travel speed therefore includes a*h/2.
 	# Restore the difference between h=1/72 and Jolt's shorter tick.
 	# Skip the correction near rest or during reversal.
-	if sampled:
-		travel_correction = handling.ramp_speed-target.slide(Vector3.UP)
+	if sliding or ramp_turn:
+		travel_correction = handling.sampled_speed-target.slide(Vector3.UP)
 	else:
 		travel_correction = _travel_offset(velocity,target,forward,locked,dt)
 	target += travel_correction
