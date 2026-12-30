@@ -1,12 +1,12 @@
 # Autobahnland – Aktionen für die Fahrzeuge
 
-Stand 0.0.294. Die Einträge gelten für Spieler und Computergegner. Die Nummern bleiben für die weitere Abstimmung gleich. Die früheren Fahrgeschäfte und Ritter entfallen. Die freigewordenen Nummern 05, 06, 22, 35–41 und 44 bleiben unbesetzt.
+Stand 0.0.296. Die Einträge gelten für Spieler und Computergegner. Die Nummern bleiben für die weitere Abstimmung gleich. Die früheren Fahrgeschäfte und Ritter entfallen. Die freigewordenen Nummern 05, 06, 22, 35–41 und 44 bleiben unbesetzt.
 
 ## Hindernisse und Fahrbahneffekte
 
 Ein kurzer Treffer nimmt dem Fahrzeug einmalig 22 % seines horizontalen Tempos. Es kann sofort wieder beschleunigen. Die halbe Drehung dauert 0,62 s und endet mit dem Heck in der bisherigen Fahrtrichtung. Beim Herausschieben bleibt der Wagen sichtbar, bis er die Straße verlassen hat. Erst dort folgen der normale Feuerball und die Rücksetzung. Ein fallender Fels nutzt den bestehenden Platt-Effekt. Beläge behalten zusätzlich ihre bisherige Haftung.
 
-Die Prozentwerte auf Belägen beziehen sich auf die Reifenhaftung auf Asphalt. Lose Hindernisse stehen nach fünf Sekunden wieder an ihrem Platz.
+Die Prozentwerte auf Belägen beziehen sich auf die Reifenhaftung auf Asphalt. Die 40 Leitbaken bleiben nach einem Treffer bis zum nächsten Rennstart liegen und blinken weiter. Die übrigen losen Hindernisse stehen nach fünf Sekunden wieder an ihrem Platz.
 
 | Nr. | Hindernis | Aktion in 0.0.292 |
 |---|---|---|
@@ -47,7 +47,7 @@ Diese Objekte haben bisher keinen eigenen Stoß oder Einfluss auf die Fahrleistu
 | Nr. | Objekt oder Ereignis | Gewünschte Aktion |
 |---|---|---|
 | 30 | Gegenverkehr auf der Autobahn | |
-| 31 | Blitzer mit Kamerablitz | |
+| 31 | Blitzer | Kurzer roter Vollbildblitz ohne Einfluss auf das Fahrverhalten. |
 | 32 | Bagger mit beweglicher Schaufel | |
 | 33 | Schlammspuren der Baufahrzeuge an der Ausfahrt | |
 | 34 | Rathausuhr | |

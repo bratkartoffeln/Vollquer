@@ -13,15 +13,19 @@ func _road() -> void:
 	var speed_camera := station("Radar",Highway.RADAR,1)
 	var camera_box := Model.new()
 	var at := Vector3(course.width(Highway.RADAR)*0.5+0.9,0,0)
-	camera_box.cylinder(at+Vector3.UP*1.1,0.22,4.7,IRON,8)
-	camera_box.box(at+Vector3.UP*3.2,Vector3(1.63,2.14,1.31),ORANGE)
+	# Galvanised mast, weather hood, separate camera and red flash glass.
+	camera_box.tile = Model.STEEL
+	camera_box.cylinder(at+Vector3.UP*.43,.21,6.1,STEEL,10)
+	camera_box.box(at+Vector3.UP*3.2,Vector3(1.47,2.14,1.22),Color("8b9383"))
+	camera_box.box(at+Vector3.UP*4.29,Vector3(1.58,.11,1.52),Color("ced1c8"))
 	for i in 2:
-		camera_box.cylinder(at+Vector3(0,2.76+i,0.66),0.45,0.33,INK,10,-1,FACE)
+		var lens := at+Vector3(0,2.71+i,.64)
+		camera_box.box(lens,Vector3(1.26,.91,.095),INK)
+		camera_box.cylinder(lens+Vector3.BACK*.06,.39,.14,IRON,16,-1,FACE)
+		camera_box.cylinder(lens+Vector3.BACK*.15,.33,.06,Color("801920") if i else Color("182832"),16,-1,FACE)
+		camera_box.box(lens+Vector3(0,.44,.17),Vector3(1.3,.063,.43),IRON)
 	camera_box.node(speed_camera,"Camera")
-	var flash := Model.new()
-	for i in 8:
-		flash.box(Vector3.ZERO,Vector3(0.25,4,0.08),Model.glow(Color.WHITE),Basis(Vector3.BACK,i*PI/8))
-	flash.node(speed_camera,"Flash",Transform3D(Basis.IDENTITY,at+Vector3(0,3.8,0.91))).hide()
+	pivot(speed_camera,"Flash",at+Vector3(0,3.71,.89)).hide()
 	var rig := station("Excavator",680,7.8)
 	rig.position += rig.basis.x*(course.width(680)*0.5+7)
 	var digger := Model.new()
@@ -91,6 +95,11 @@ func _road() -> void:
 		var width: float = course.width(d)*0.5
 		var x := side*(width-0.64-1.29*pow(sin(i*0.24),6))
 		var panel := loose("Marker%d"%i,d,x,Vector3(0.88,2.4,0.51))
+		# Use the longitudinal slope at this exact edge of the bend.
+		var end: Vector3 = course.frame(d+4)*(Vector3.RIGHT*x)
+		end.y /= Model.Y
+		var delta: Vector3 = panel.get_parent().transform.affine_inverse()*end
+		panel.set_meta("pitch",atan2(delta.y,-delta.z))
 		var obstacle := MeshInstance3D.new()
 		obstacle.name = "Board"
 		obstacle.mesh = barrier_mesh

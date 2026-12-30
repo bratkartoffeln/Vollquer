@@ -45,6 +45,8 @@ func _test(mirror: bool) -> void:
 	check(root_node.get_node("Radar/Flash").visible,"Blitzer an der Autobahn")
 	_place(Highway.RADAR-4,0,9.25)
 	check(not root_node.get_node("Radar/Flash").visible,"Kurzer Kamerablitz")
+	_place(Highway.RADAR-4,0,12.0)
+	check(not root_node.get_node("Radar/Flash").visible,"Kein wiederholter Blitz im Stand")
 	_place(3232,-4.32,1.51)
 	for site in actor.nearby:
 		check(site.speed==0,"Kein Verkehrstakt abseits der Autobahn")
@@ -65,6 +67,7 @@ func _test(mirror: bool) -> void:
 	check(actor.contact(drive.car,drive.footprint) and actor.reaction.obstacle==19
 			and actor.reaction.action==Attraction.Reaction.PUSH,"Fallgitter schiebt")
 	actor.reaction.clear()
+	_markers()
 	_farm_circuit(root_node)
 	_lights()
 	_place(2272,0,7.31)
@@ -97,6 +100,31 @@ func _test(mirror: bool) -> void:
 	check(is_zero_approx(deck.rotation.x),"Zugbrücke eben")
 	_place(2047,0,8.0)
 	check(not actor.contact(drive.car,drive.footprint),"Keine Bremsung bei ausgeschalteten Hindernissen")
+
+func _markers() -> void:
+	var d := 548
+	var x := -.5*course.width(d)+.64
+	_place(d,x,2.0)
+	var panel := actor.root.get_node("Marker0/Pieces") as Node3D
+	var upright := panel.transform
+	for site in actor.sites:
+		if site.obstacle==1:
+			check(absf(site.rig.get_node("Pieces").get_meta("pitch",0.0))<.4,"Leitbake am Fahrbahnrand steht aufrecht")
+	check(actor.contact(drive.car,drive.footprint) and actor.reaction.obstacle==1,"Leitbake getroffen")
+	actor.reaction.clear()
+	actor.move(2.26,.26)
+	check(panel.basis.y.dot(upright.basis.y)<.9,"Leitbake kippt")
+	actor.move(3,.74)
+	var down := panel.transform
+	check(absf(panel.basis.y.dot(upright.basis.y))<.13,"Bake liegt flach")
+	check(panel.get_node("Beacon").visible and panel.get_node("Board").visible,"Lampe und Bake bleiben zusammen")
+	_place(d,x,63.0)
+	actor.cooldown.clear()
+	check(panel.is_visible_in_tree() and panel.transform.is_equal_approx(down),"Bake bleibt liegen")
+	check(not actor.contact(drive.car,drive.footprint),"Keine zweite Kollision mit liegender Bake")
+	actor.events.fill(Attraction.REST)
+	actor.move(0,0)
+	check(panel.transform.is_equal_approx(upright),"Aufrechte Bake beim Neustart")
 
 func _passages() -> void:
 	_place(2047,0,14.0)
@@ -246,6 +274,20 @@ func _network() -> void:
 	var main := pair.players[0].level.get_node("Attractions") as Attraction
 	var other := pair.players[1].level.get_node("Attractions") as Attraction
 	check(other.shared==main,"Gemeinsamer Zustand im Duell")
+	for site in main.sites:
+		if site.obstacle!=1:
+			continue
+		main.events[site.key] = 2.0
+		main.drivers = PackedVector3Array([site.station])
+		other.drivers = PackedVector3Array([site.station])
+		main.move(4.0,0)
+		other.move(4.0,0)
+		var path := "Marker0/Pieces"
+		var host_panel := main.root.get_node(path) as Node3D
+		var guest_panel := other.root.get_node(path) as Node3D
+		check(host_panel.transform.is_equal_approx(guest_panel.transform) and absf(guest_panel.basis.y.y)<.3,
+				"Gefallene Leitbake in beiden Duellansichten")
+		break
 	var trigger := main.events.size()-1
 	main.events[trigger] = 3.8
 	var car := pair.players[1].car.shell as MeshInstance3D

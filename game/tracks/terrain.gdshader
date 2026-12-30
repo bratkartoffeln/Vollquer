@@ -63,6 +63,12 @@ uniform bool night = false;
 uniform vec4 lightning = vec4(0.0);
 uniform bool tokyo = false;
 uniform vec4 headlights[8];
+#ifdef GERMANY
+uniform int traffic_count = 0;
+uniform vec4 traffic_front[72];
+uniform vec4 traffic_rear[72];
+uniform vec2 traffic_axis[72];
+#endif
 #ifdef CARIB
 uniform int craft_count = 0;
 uniform vec4 craft_fronts[4];
@@ -760,23 +766,33 @@ void fragment() {
 			}
 			unlit = ambient;
 			float illumination = 0.0;
-			// Keep the four hovercraft independent of the racing grid.
+			int beams = rear_count;
 #ifdef CARIB
-			for (int i=0; i<rear_count+craft_count; i++) {
+			beams += craft_count;
+#endif
+#ifdef GERMANY
+			beams += traffic_count;
+#endif
+			for (int i=0; i<beams; i++) {
 				vec4 lamp;
 				vec2 axis;
-				if (i<rear_count) {
-					lamp = headlights[i];
-					axis = -rear_axes[i].xy;
-				} else {
+#ifdef GERMANY
+				if (i>=beams-traffic_count) {
+					int index = i-(beams-traffic_count);
+					lamp = traffic_front[index];
+					axis = -traffic_axis[index];
+				} else
+#endif
+#ifdef CARIB
+				if (i>=rear_count) {
 					lamp = craft_fronts[i-rear_count];
 					axis = craft_axes[i-rear_count];
-				}
-#else
-			for (int i=0; i<rear_count; i++) {
-				vec4 lamp = headlights[i];
-				vec2 axis = -rear_axes[i].xy;
+				} else
 #endif
+				{
+					lamp = headlights[i];
+					axis = -rear_axes[i].xy;
+				}
 				vec3 delta = world-lamp.xyz;
 				bool stunt = i<rear_count && stunt_back[min(i,7)].w>0.5;
 				vec3 local = stunt ? beam_local(min(i,7),delta) : delta;
@@ -880,14 +896,30 @@ void fragment() {
 			vec3 flash = beacon.w<0.0 ? vec3(1.0,0.025,0.015) : vec3(0.03,0.34,1.0);
 			texel.rgb += flash*incidence(face,delta)*abs(beacon.w)*fade*fade*rear_intensity*(0.5+0.5*texel.rgb);
 		}
-		for (int i=0; i<rear_count; i++) {
-			vec4 lamp = rear_lamps[i];
+		int tails = rear_count;
+#ifdef GERMANY
+		if (night) {
+			tails += traffic_count;
+		}
+#endif
+		for (int i=0; i<tails; i++) {
+			vec4 lamp;
+			vec4 axis;
+#ifdef GERMANY
+			if (i>=rear_count) {
+				lamp = traffic_rear[i-rear_count];
+				axis = vec4(traffic_axis[i-rear_count],0.72,0.0);
+			} else
+#endif
+			{
+				lamp = rear_lamps[i];
+				axis = rear_axes[i];
+			}
 			vec3 delta = world-lamp.xyz;
 			if (dot(delta,delta)>25.0) {
 				continue;
 			}
-			vec4 axis = rear_axes[i];
-			if (night && stunt_back[i].w>0.5) {
+			if (night && i<rear_count && stunt_back[min(i,7)].w>0.5) {
 				float red = air_rear_light(i,delta,lamp.w,3.2);
 				vec3 light = vec3(1.0,0.045,0.01)*axis.z*red*incidence(face,delta);
 				if (axis.w>0.0) {
@@ -907,7 +939,7 @@ void fragment() {
 			vec2 white = vec2(across/2.4,along/4.7);
 			vec3 light = vec3(1.0,0.045,0.01)*axis.z*max(0.0,1.0-length(red));
 			light += vec3(0.58,0.68,0.8)*axis.w*max(0.0,1.0-length(white));
-			texel.rgb += light*incidence(face,delta)*sweep*rear_intensity*(0.45+0.55*texel.rgb);
+			texel.rgb += light*incidence(face,delta)*sweep*(night ? 1.0 : rear_intensity)*(0.45+0.55*texel.rgb);
 		}
 	}
 	if (vehicle || traffic) {

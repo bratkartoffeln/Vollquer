@@ -121,8 +121,9 @@ var wash := Paint.new()
 var whistle_sound := Sound.new()
 var shared
 var root: Node3D
-var last_beat := -1
+const FLASH_TIME := .19
 var flash_until := REST
+var radar_inside := false
 var driftwood := preload("driftwood.gd").new()
 var farm_drive := preload("farm_drive.gd").new()
 
@@ -199,6 +200,8 @@ func traffic_active() -> bool:
 func move(time: float, _dt: float, _contact_time := NAN) -> void:
 	if time<elapsed:
 		cooldown.clear()
+		flash_until = REST
+		radar_inside = false
 	elapsed = time
 	count = 0
 	var clock := time if enabled else 0.0
@@ -227,13 +230,12 @@ func move(time: float, _dt: float, _contact_time := NAN) -> void:
 	for site in nearby:
 		var t := fposmod(time,site.period)
 		if site.size!=Vector3.ZERO:
-			_loose(site,beat)
+			_loose(site)
 			continue
 		if site.flash:
 			site.flash.visible = enabled and t<site.warning and beat%2==0
 		_animate(site,time,t,clock)
 		site.clock = t
-	last_beat = beat
 
 func _changed() -> bool:
 	if nearby.is_empty() or drivers.size()!=last_positions.size():
@@ -274,8 +276,10 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 		&"Radar":
 			if focus.is_finite():
 				var p := rig.transform.inverse()*focus
-				if absf(p.x)<hw and absf(p.z-8)<2 and time>flash_until+2:
-					flash_until = time+0.12
+				var inside := absf(p.x)<hw and absf(p.z-8)<2
+				if inside and not radar_inside and time>flash_until+2:
+					flash_until = time+FLASH_TIME
+				radar_inside = inside
 			rig.get_node("Flash").visible = time<flash_until
 		&"Excavator":
 			rig.get_node("Boom").rotation.x = 0.32*sin(TAU*f)
@@ -434,8 +438,27 @@ func _factory(site: Site, time: float, t: float) -> void:
 func _event(channel: int) -> float:
 	return shared.events[channel] if shared else events[channel]
 
-func _loose(site: Site, beat: int) -> void:
-	var age := elapsed-_event(site.key)
+# Pivot about the front edge of the rubber foot. At rest the foot and
+# the lens touch the asphalt. No new bodies or replicated transforms:
+# the event timestamp also reproduces a settled board for a late view.
+func _fallen_marker(prop: Node3D,site: Site,age: float) -> void:
+	var road := Basis(Vector3.RIGHT,prop.get_meta("pitch",0.0))
+	var t := minf(age/.43,1.0)
+	var bounce := clampf((age-.43)/.23,0,1)
+	var angle := (PI*.5+atan2(.425-.19,2.71))*(.62*t+.38*t*t)
+	angle -= .12*4*bounce*(1-bounce)
+	var slide := 1.0-pow(1.0-minf(age/.83,1.0),2)
+	var skew := site.side*(.21+.047*(site.key%4))*slide
+	var heading := Basis(Vector3.UP,skew)
+	var offset := heading*Vector3.FORWARD*(.88*slide)
+	var turn := Basis(Vector3.RIGHT,-angle)
+	var toe := Vector3.FORWARD*.425
+	var pivot := offset+heading*(toe-turn*toe)
+	prop.transform = Transform3D(road*heading*turn,road*pivot)
+
+func _loose(site: Site) -> void:
+	var stamp := _event(site.key)
+	var age := elapsed-stamp
 	var rig := site.rig
 	var prop := rig.get_child(0) as Node3D
 	if not enabled:
@@ -444,6 +467,11 @@ func _loose(site: Site, beat: int) -> void:
 		rig.visible = false
 		return
 	rig.visible = true
+	if site.obstacle==1:
+		if stamp!=REST and age>=0:
+			_fallen_marker(prop,site,age)
+			return
+		prop.transform = Transform3D(Basis(Vector3.RIGHT,prop.get_meta("pitch",0.0)),Vector3.ZERO)
 	if rig.name==&"Door1":
 		var flour := rig.get_node("Flour") as Node3D
 		flour.visible = age>0 and age<0.92
@@ -467,8 +495,6 @@ func _loose(site: Site, beat: int) -> void:
 		prop.show()
 		for piece in prop.get_children():
 			piece.transform = Transform3D.IDENTITY
-	if beat!=last_beat and rig.name.begins_with("Marker"):
-		prop.get_node("Beacon").visible = (beat+site.key/2)%3!=0
 	if rig.name.begins_with("Bin"):
 		prop.position.z = 2.71*sin(elapsed+site.key)
 	_box(site,prop.transform,Vector3.UP*site.size.y*0.5,site.size,

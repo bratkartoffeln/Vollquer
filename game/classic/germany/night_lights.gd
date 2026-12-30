@@ -1,6 +1,9 @@
 extends "../../tracks/lamp_pairs.gd"
-## Project only nearby vehicles. The eight shared light pairs always
-## reserve the first slots for the racing grid.
+## Independent of the race grid, including in the wide replay camera.
+const TRAFFIC_LIMIT := 72 # 5 estates, 7 lorries and 60 oncoming vehicles
+var traffic_front := PackedVector4Array()
+var traffic_rear := PackedVector4Array()
+var traffic_axis := PackedVector2Array()
 var tractor: Node3D
 var trailer: Node3D
 var warning_pairs: Array[MeshInstance3D] = []
@@ -10,6 +13,9 @@ var signals := PackedVector4Array()
 
 func setup(level: Node3D) -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	traffic_front.resize(TRAFFIC_LIMIT)
+	traffic_rear.resize(TRAFFIC_LIMIT)
+	traffic_axis.resize(TRAFFIC_LIMIT)
 	var scene := level.get_node("Attractions/Diorama")
 	tractor = scene.get_node("Tanker/Tractor")
 	trailer = scene.get_node("Tanker/Trailer")
@@ -53,27 +59,48 @@ func project(paint: ShaderMaterial,view: Transform3D,eye: Vector3,
 			var offset := Vector3.RIGHT*(bounds.size.x*.5-.28)
 			_signal(mount*(center-offset),.72)
 			_signal(mount*(center+offset),.72)
-	# Opposing traffic also casts light when optional obstacles are off.
-	for fleet in fleets:
-		if not fleet.is_visible_in_tree() or absf(eye.z)>240:
-			continue
-		for i in fleet.get_child_count():
-			if lamps.size()>=8:
-				break
-			var car := fleet.get_child(i) as Node3D
-			if eye.distance_squared_to(car.global_position)>80*80:
-				continue
-			var pose := view*car.get_global_transform_interpolated()
-			var back := -pose.basis.z.slide(Vector3.UP).normalized()
-			var truck := fleet.name==&"Haulage" or (fleet.name==&"Traffic" and i%3==0)
-			var front := Vector3(0,.66,5.97) if truck else Vector3(0,.68,2.34)
-			var rear := Vector3(0,.89,-5.9) if truck else Vector3(0,.68,-2.34)
-			fronts.append(_pair(pose*front,back,.95 if truck else .59,white))
-			lamps.append(_pair(pose*rear,back,.94 if truck else .63,red))
-			axes.append(Vector4(back.x,back.z,.72,0))
+	_traffic(paint,view)
 	paint.set_shader_parameter("warning_count",signals.size())
 	if not signals.is_empty():
 		signals.resize(12)
 		paint.set_shader_parameter("warnings",signals)
 	for i in range(used,get_child_count()):
 		get_child(i).hide()
+
+# A conservative hull around the rear glow, lenses and far end of the
+# 19 m cone. An offscreen lorry can still illuminate the camera foreground.
+static func _in_view(planes: Array[Plane], front: Vector3, rear: Vector3, back: Vector3) -> bool:
+	var tip := front-back*19.0
+	for plane in planes:
+		if plane.distance_to(rear)>4 and plane.distance_to(tip)>11:
+			return false
+	return true
+
+func _traffic(paint: ShaderMaterial, view: Transform3D) -> void:
+	var camera := get_viewport().get_camera_3d()
+	var count := 0
+	if camera:
+		var planes := camera.get_frustum()
+		for fleet in fleets:
+			if not fleet.is_visible_in_tree():
+				continue
+			for i in fleet.get_child_count():
+				var car := fleet.get_child(i) as Node3D
+				if not car.visible:
+					continue
+				var pose := view*car.get_global_transform_interpolated()
+				var back := -pose.basis.z.slide(Vector3.UP).normalized()
+				var truck := fleet.name==&"Haulage" or (fleet.name==&"Traffic" and i%3==0)
+				var front := pose*(Vector3(0,.66,5.97) if truck else Vector3(0,.68,2.34))
+				var rear := pose*(Vector3(0,.89,-5.9) if truck else Vector3(0,.68,-2.34))
+				if not _in_view(planes,front,rear,back):
+					continue
+				traffic_front[count] = _pair(front,back,.95 if truck else .59,white)
+				traffic_rear[count] = _pair(rear,back,.94 if truck else .63,red)
+				traffic_axis[count] = Vector2(back.x,back.z)
+				count += 1
+	paint.set_shader_parameter("traffic_count",count)
+	if count:
+		paint.set_shader_parameter("traffic_front",traffic_front)
+		paint.set_shader_parameter("traffic_rear",traffic_rear)
+		paint.set_shader_parameter("traffic_axis",traffic_axis)
