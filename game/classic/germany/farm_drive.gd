@@ -3,13 +3,16 @@ extends RefCounted
 ## the yard. The coordinates here use true metres before map compression.
 const PERIOD := 26.0
 const SAMPLES := 768
-const PIN := preload("tanker.gd").HITCH
-const EYE := preload("tanker.gd").EYE
+const Tanker = preload("tanker.gd")
+const PIN := Tanker.HITCH
+const EYE := Tanker.EYE
 const RADIUS := 8.0
 const BEND := PI*.5*RADIUS
 const HALF := 20.0+BEND+8.0+BEND
 const LENGTH := 2*HALF
 var axles := PackedVector3Array()
+# Front, rear and tandem travel for each side of the rig.
+var tracks: Array[PackedVector3Array] = [PackedVector3Array(),PackedVector3Array()]
 
 static func height(z: float) -> float:
 	return -.0668*z+.00061*z*z
@@ -51,23 +54,51 @@ static func _tractor(s: float) -> Transform3D:
 # peers and replays seek to any tick without running a physics loop.
 func _init() -> void:
 	var axle := _point(-6)
-	for j in range(-2*SAMPLES,SAMPLES):
-		var pin := _tractor(j*LENGTH/SAMPLES)*PIN
+	var last_cab := Transform3D.IDENTITY
+	var last_tank := Transform3D.IDENTITY
+	for j in range(-2*SAMPLES,SAMPLES+1):
+		var cab := _tractor(j*LENGTH/SAMPLES)
+		var pin := cab*PIN
 		var towards := (pin-axle).slide(Vector3.UP).normalized()
 		axle = pin-towards*EYE.z
 		axle.y = height(axle.z)
-		if j>=0:
-			axles.append(axle)
+		if j<0:
+			continue
+		axles.append(axle)
+		var tank := _frame(axle,pin-axle-Vector3.UP*.8)
+		for i in 2:
+			var side := i*2-1
+			var front := Vector3(side*.99,0,Tanker.WHEELBASE)
+			var rear := Vector3.RIGHT*(side*.98)
+			var tandem := Vector3.RIGHT*(side*1.05)
+			var distance := Vector3.ZERO
+			if j:
+				distance = tracks[i][-1]+Vector3(
+						(cab*front).distance_to(last_cab*front),
+						(cab*rear).distance_to(last_cab*rear),
+						(tank*tandem).distance_to(last_tank*tandem))
+			tracks[i].append(distance)
+		last_cab = cab
+		last_tank = tank
+	# Match a whole number of revolutions across the clock wrap.
+	var pitch := Vector3(Tanker.FORE,Tanker.REAR,Tanker.TANDEM)*TAU
+	for track in tracks:
+		var scale := (track[-1]/pitch).round()*TAU/track[-1]
+		for k in track.size():
+			track[k] *= scale
 
 func pose(time: float) -> Array:
 	var angle := TAU*(time-3.18)/PERIOD
 	var s := LENGTH/TAU*(angle+.34*sin(angle))
 	var cab := _tractor(s)
 	var u := fposmod(s,LENGTH)*SAMPLES/LENGTH
-	var j := floori(u)
-	var axle := axles[j].lerp(axles[(j+1)%SAMPLES],u-j)
+	var j := mini(floori(u),SAMPLES-1)
+	var axle := axles[j].lerp(axles[j+1],u-j)
 	var pin := cab*PIN
 	var tank := _frame(axle,pin-axle-Vector3.UP*.8)
 	tank.origin = pin-tank.basis*EYE
 	var steering := atan2((_point(s-1.6)-cab.origin).cross(_point(s+1.6)-cab.origin).y*(-2.9),4.096)
-	return [cab,tank,s,steering]
+	var spin := PackedVector3Array()
+	for track in tracks:
+		spin.append(track[j].lerp(track[j+1],u-j))
+	return [cab,tank,s,steering,spin]

@@ -23,23 +23,39 @@ func move(rig: Node3D,clock: float,enabled: bool,night: bool,focus: Vector3) -> 
 	var travel := smoothstep(1.42,7.42,t)*(DEPOT+WAIT)
 	var pos := Vector3(WAIT-travel,0,0)
 	var yaw := 0.0
+	var back := 0.0
+	var forward := 0.0
 	# Reverse out of the timber rack on a quarter circle, then pull
 	# forward on opposite lock. Both arcs meet at zero speed.
 	if t>=BACK_START:
-		var back := smoothstep(BACK_START,BACK_END,t)*PI*.5
-		var forward := smoothstep(BACK_END,12.9,t)*PI*.5
+		back = smoothstep(BACK_START,BACK_END,t)*PI*.5
+		forward = smoothstep(BACK_END,12.9,t)*PI*.5
 		yaw = back+forward
 		pos.x += RADIUS*(sin(back)+1-cos(forward))
 		pos.z = RADIUS*(cos(back)-1+sin(forward))
-		travel += RADIUS*(forward-back)
 	if returning:
 		pos = -pos
 		yaw += PI
 	machine.transform = Transform3D(Basis(Vector3.UP,yaw),pos)
-	# Five revolutions per crossing keep the treads continuous at wrap.
-	var spin := travel*TAU*5/(DEPOT+WAIT)
-	machine.get_node("Front").rotation.z = spin
-	machine.get_node("Rear").rotation.z = spin
+	# The chassis turns about its centre. Front and rear counter-steer
+	# around the same pivot, swapping inside tyres when changing gear.
+	var reverse_lock := smoothstep(8.42,8.85,t)*(1-smoothstep(10.61,10.8,t))
+	var forward_lock := smoothstep(10.8,11.0,t)*(1-smoothstep(12.72,12.99,t))
+	for side: int in [-1,1]:
+		var inner := RADIUS-side*1.08
+		var outer := RADIUS+side*1.08
+		var reverse_radius := Vector2(outer,1.65).length()
+		var forward_radius := Vector2(inner,1.65).length()
+		var leg := DEPOT+WAIT+(forward_radius-reverse_radius)*PI*.5
+		var distance := travel-back*reverse_radius+forward*forward_radius
+		if returning:
+			distance += leg
+		# The two complete legs end at the initial wheel orientation.
+		var spin := distance*roundf(2*leg/(.89*TAU))*TAU/(2*leg)
+		var lock := atan2(1.65,inner)*forward_lock-atan2(1.65,outer)*reverse_lock
+		var rolling := Basis(Vector3.BACK,spin)
+		machine.get_node("Front%d"%side).basis = Basis(Vector3.UP,lock)*rolling
+		machine.get_node("Rear%d"%side).basis = Basis(Vector3.UP,-lock)*rolling
 	var working := enabled and clock>=.35 and clock<LEG*2+.1
 	machine.get_node("Lights").visible = working and night
 	machine.get_node("Beacon").visible = working

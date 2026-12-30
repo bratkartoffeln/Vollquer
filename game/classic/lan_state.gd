@@ -135,7 +135,7 @@ static func encode(game, tick: int) -> PackedByteArray:
 	return data.to_byte_array()
 
 # Leave the timing data at double precision. One extra word per vehicle
-# fits the remaining space in a 2 KiB packet. The low 17 bits hold the
+# keeps the state within the packet limit. The low 17 bits hold the
 # route position, the next 12 the biased lateral offset (both in cm),
 # and the high 3 bits the warning flags.
 static func _append_traffic(packet: PackedByteArray, values: PackedFloat64Array) -> void:
@@ -145,9 +145,9 @@ static func _append_traffic(packet: PackedByteArray, values: PackedFloat64Array)
 		var along := roundi(values[i]*100)
 		var side := roundi(values[i+1]*100)+2048
 		var lights := int(values[i+2])
-		# The last vehicle is the bus. Its longer route needs 18 bits.
-		# Its smaller side travel leaves room for both indicator bits.
-		if i==Convoy.FRAME_SIZE-3:
+		# Buses share the final slots. Their longer route needs 18 bits.
+		# Their smaller side travel leaves room for both indicator bits.
+		if i>=Convoy.BUS_START*3:
 			packet.encode_u32(start+i/3*4,along | ((side-2048+256)<<18) | (lights<<27))
 		else:
 			packet.encode_u32(start+i/3*4,along | (side<<17) | (lights<<29))
@@ -163,7 +163,7 @@ func accept(bytes: PackedByteArray) -> bool:
 	if next.size()==TRAFFIC:
 		for j in range(8*TRAFFIC,BLITZ_BYTES,4):
 			var word := bytes.decode_u32(j)
-			var bus := j==BLITZ_BYTES-4
+			var bus := j>=8*TRAFFIC+Convoy.BUS_START*4
 			var along := word&0x3ffff if bus else word&0x1ffff
 			var side := ((word>>18)&0x1ff)-256 if bus else ((word>>17)&0xfff)-2048
 			if along>(160000 if bus else 110000) or absi(side)>1000:

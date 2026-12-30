@@ -34,7 +34,8 @@ static func park(m: Model, p: Vector3, style: int, colour: Color) -> void:
 
 # An annular sidewall with a tapered shoulder exposes the full rim and
 # avoids three overlapping pairs of coplanar caps per wheel.
-static func _wheel(m: Model, x: float, z: float, radius: float) -> void:
+static func _wheel(m: Model, x: float, z: float, radius: float, wheelbase := 0.0) -> void:
+	var start := m.points.size()
 	var hub := Vector3(x,radius,z)
 	var out := Vector3.RIGHT*signf(x)*radius
 	var v := Vector3.UP*radius
@@ -51,18 +52,28 @@ static func _wheel(m: Model, x: float, z: float, radius: float) -> void:
 		m.tri(hub+u-out*.34,hub+v-out*.34,hub-out*.34,TARMAC)
 	m.cylinder(hub+out*.342,radius*.21,radius*.10,SILVER,6,-1,AXLE)
 
+	# Only moving meshes need hub-local coordinates. Negative tags are
+	# exclusive to these wheels. Encode the lateral fraction of the
+	# wheelbase for the inner and outer steering angles.
+	if wheelbase>0:
+		var tag := -2.0+x/wheelbase if z>0 else -1.0
+		for i in range(start,m.points.size()):
+			var offset := m.points[i]-hub
+			m.uv[i] = Vector2(offset.y,offset.z)
+			m.tags[i] = Vector2(tag,offset.x)
+
 static func _plate(m: Model, at: Vector3) -> void:
 	m.box(at,Vector3(.53,.13,.04),Color("eae8db"))
 	m.box(at+Vector3(-.232*signf(at.z),0,0),Vector3(.065,.13,.05),Color("2451a2"))
 	m.box(at+Vector3(-.03,0,0),Vector3(.33,.041,.045),TRIM)
 
-static func _wing(m: Model, s: int, paint: Color) -> void:
+static func _wing(m: Model, s: int, paint: Color, moving: bool) -> void:
 	var edge := PackedVector2Array([Vector2(-2.16,.22)])
 	for axle in [-1.4,1.4]:
 		for i in 9:
 			var angle := PI*i/8
 			edge.append(Vector2(axle-.395*cos(angle),.22+.51*sin(angle)))
-		_wheel(m,s*.806,axle,.331)
+		_wheel(m,s*.806,axle,.331,2.8 if moving else 0.0)
 	edge.append(Vector2(2.16,.22))
 	for i in range(1,edge.size()):
 		var a := Vector3(.915*s,edge[i-1].y,edge[i-1].x)
@@ -142,7 +153,7 @@ static func car(m: Model, paint: Color, style := ESTATE, lit := false) -> void:
 				Vector3(.745,height,roof),Vector3(-.745,height,roof),WINDOW)
 	m.tile = Model.PAINT
 	for s in [-1,1]:
-		_wing(m,s,paint)
+		_wing(m,s,paint,lit)
 		_doors(m,s,paint,lerpf(tail,front,.555))
 		var a := Vector3(.875*s,.89,tail)
 		var b := Vector3(.875*s,.89,front)
@@ -203,7 +214,7 @@ static func coach(m: Model) -> void:
 	for s: int in [-1,1]:
 		var arch := PackedVector2Array([Vector2(-5.7,.32)])
 		for axle: float in [-3.14,2.95]:
-			_wheel(m,1.09*s,axle,.51)
+			_wheel(m,1.09*s,axle,.51,6.09)
 			for j in 11:
 				var a := PI*j/10
 				arch.append(Vector2(axle-.61*cos(a),.32+.79*sin(a)))
@@ -286,7 +297,7 @@ static func lorry(m: Model, cab: Color, canvas: Color, lit := false) -> void:
 	_cab(m,cab,lit)
 	for x: int in [-1,1]:
 		for z: float in [-4.16,-2.76,4.35]:
-			_wheel(m,1.09*x,z,.51)
+			_wheel(m,1.09*x,z,.51,7.81 if lit else 0.0)
 		m.box(Vector3(1.09*x,.64,-4.76),Vector3(.36,.89,.059),TARMAC)
 		m.box(Vector3(1.06*x,.81,.62),Vector3(.36,.67,3.94),SILVER)
 		m.box(Vector3(1.25*x,1.11,-1.33),Vector3(.05,.19,9.0),SILVER)

@@ -39,6 +39,7 @@ class Site:
 	var flash: Node3D
 	var clock := -1.0
 	var poses: Array
+	var bends := PackedFloat32Array()
 	var traffic_area: AABB
 	var oncoming: Array[Node3D] = []
 	var spacing := PackedFloat64Array()
@@ -65,6 +66,13 @@ class Site:
 		if node.name in [&"Traffic",&"Motorists",&"Haulage",&"LineBus"]:
 			poses = rig.get_meta("poses")
 			lead = rig.get_meta("lead")
+			# Signed curvature in the direction of travel. Average over
+			# two samples to avoid snapping at the start of each curve.
+			for i in poses.size():
+				var a: Vector3 = poses[maxi(0,i-1)].basis.z
+				var b: Vector3 = poses[mini(i+1,poses.size()-1)].basis.z
+				var angle := a.slide(Vector3.UP).signed_angle_to(b.slide(Vector3.UP),Vector3.UP)
+				bends.append(angle/(2*Traffic.Highway.STEP)*(-1 if node.name==&"Traffic" else 1))
 			speed = (poses.size()-1)*Traffic.Highway.STEP/period
 			# The motorway is a long, narrow corridor. A sphere around
 			# its midpoint would update all vehicles up at the castle.
@@ -83,6 +91,15 @@ class Site:
 		elif size!=Vector3.ZERO:
 			reach = 115*115
 		key = channel
+
+	# Use absolute route distance, including for network snapshots,
+	# so a stopped vehicle holds its angle and seeking is repeatable.
+	func wheels(node: GeometryInstance3D, p: float, distance: float, truck: bool, bus := false, change := 0.0) -> void:
+		var j := clampi(floori(p),0,bends.size()-2)
+		var bend := lerpf(bends[j],bends[j+1],p-j)
+		var roll := distance/(.51 if truck else .331)
+		var steering := (bend+change)*(6.09 if bus else (7.81 if truck else 2.8))
+		node.set_instance_shader_parameter(&"wheel_travel",Vector2(fposmod(roll,TAU),clampf(steering,-.7,.7)))
 
 class Contact:
 	var site: Site
@@ -310,13 +327,17 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 		&"Traffic":
 			var progress := time/site.period
 			for i in site.oncoming.size():
-				var phase := site.lead-progress*(1.0+.29*(i%3))-site.spacing[i]
+				# Bounded variation keeps every lane in order, even after
+				# many laps. Vehicle zero still reaches the radar at 8 s.
+				var drift := 6.0*sin((time-8)*.26+i*2.37)
+				var phase := site.lead-progress*(1.0+.29*(i%3))-site.spacing[i]+drift/(site.period*site.speed)
 				var p := fposmod(phase,1.0)*(site.poses.size()-1)
 				var j := floori(p)
 				var tr: Transform3D = site.poses[j].interpolate_with(site.poses[j+1],p-j)
 				var vehicle := site.oncoming[i]
 				var previous := vehicle.position
 				vehicle.transform = tr.translated_local(site.lanes[i])
+				site.wheels(vehicle,p,-p*Traffic.Highway.STEP,i%3==0)
 				if previous.distance_squared_to(vehicle.position)>30*30 and vehicle.is_inside_tree():
 					vehicle.reset_physics_interpolation()
 		&"Radar",&"TownRadar":
@@ -356,7 +377,7 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 			tractor.transform = poses[0]
 			trailer.transform = poses[1]
 			var blink := enabled and (t<1.6 or t>24 or t>3.7 and t<7.7) and fposmod(t,.76)<.38
-			preload("tanker.gd").animate(rig,poses[2],poses[3],blink)
+			preload("tanker.gd").animate(rig,poses[4],poses[3],blink)
 			var push := Vector3(.58,-4.5,.43)
 			_box(site,tractor.transform,Vector3(0,1.72,1.58),Vector3(2.64,3.45,5.35),push)
 			_box(site,trailer.transform,Vector3(0,1.56,-.4),Vector3(2.8,3.12,6.1),push)
