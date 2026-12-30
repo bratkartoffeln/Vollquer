@@ -17,6 +17,7 @@ var ink := PackedColorArray()
 var indices := PackedInt32Array()
 var lods := {}
 var trim := PackedInt32Array()
+var classic := false
 
 # Record entire small fittings rather than removing individual faces.
 # Roofs, walls, long beams, signs, windows and luminous lenses stay intact.
@@ -88,6 +89,8 @@ func tri(a: Vector3,b: Vector3,c: Vector3,color: Color) -> void:
 	_face(a,b,c,c,color,tile,Vector2.ZERO,Vector2(a.distance_to(b)/size,0),tip,tip,true)
 
 func box(center: Vector3,dimensions: Vector3,color: Color,rot:=Basis.IDENTITY) -> void:
+	if classic and color.a>.4 and dimensions[dimensions.max_axis_index()]<.36:
+		return
 	var start := indices.size()
 	var x := rot.x*dimensions.x*0.5
 	var y := rot.y*dimensions.y*0.5
@@ -104,6 +107,8 @@ func box(center: Vector3,dimensions: Vector3,color: Color,rot:=Basis.IDENTITY) -
 		trim.append(indices.size())
 
 func cylinder(center: Vector3,radius: float,height: float,color: Color,sides:=10,top:=-1.0,rot:=Basis.IDENTITY) -> void:
+	if classic:
+		sides = mini(sides,8 if maxf(radius,top)>1 else 5)
 	var start := indices.size()
 	if top<0:
 		top = radius

@@ -4,6 +4,7 @@ render_mode unshaded, cull_disabled, fog_disabled, depth_draw_never, skip_vertex
 uniform vec2 elevation = vec2(1.0,0.0);
 uniform vec3 pigment : source_color;
 uniform bool water;
+uniform bool classic_art;
 uniform bool night;
 uniform float clock;
 varying float density;
@@ -21,7 +22,7 @@ void vertex() {
 	vec3 seed = mist_seed(UV2.y+1.0);
 	droplet = step(66.0,UV2.x);
 	// Evenly distributed travel phases prevent pulsing gaps between puffs.
-	float group = floor(UV2.y/(water ? 208.0 : 96.0));
+	float group = floor(UV2.y/(classic_art ? 12.0 : (water ? 208.0 : 96.0)));
 	float speed = (water ? 2.45 : 1.85)+.09*sin(group*1.72);
 	float age = fract(clock*speed+group*.128+UV2.x*.618034);
 	float cone = age*(water ? 1.55 : 1.48);
@@ -52,6 +53,7 @@ void fragment() {
 	float r2 = dot(UV,UV);
 	if (r2>=1.0) { discard; }
 	float fade = (1.0-r2)*(1.0-r2);
+	if (classic_art) { fade = r2<.44 ? 1.0 : .45; }
 	vec3 tint = water ? vec3(.79,.92,.99) : mix(pigment,vec3(1.0),.09);
 	ALBEDO = mix(tint,vec3(.96,.98,1.0),droplet*(water ? .84 : .21))*(night ? .62 : 1.0);
 	ALPHA = density*fade*mix((water ? .29 : .3)*(.64+.62*grain),.9,droplet);

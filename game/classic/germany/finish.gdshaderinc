@@ -6,7 +6,10 @@ uniform sampler2D blitz_sun : filter_nearest, repeat_disable;
 uniform vec2 blitz_origin = vec2(600.0,1260.0);
 uniform bool germany = false;
 uniform bool german_eigen = false;
+uniform bool german_classic = false;
 uniform bool german_mirror = false;
+
+#include "res://classic/germany/classic_finish.gdshaderinc"
 
 vec4 blitz_colour(vec4 ink, vec2 st, float tag, vec3 point, vec3 eye) {
 	int tile = int(round(tag));
@@ -16,6 +19,10 @@ vec4 blitz_colour(vec4 ink, vec2 st, float tag, vec3 point, vec3 eye) {
 		vec2 letter = vec2(german_mirror ? 1.0-st.x : st.x,st.y);
 		vec2 pos = address+0.5+letter*vec2(255.0,23.0);
 		return vec4(ink.rgb,textureLod(atlas,pos/vec2(1024.0,1024.0),0.0).a);
+	}
+	if (german_classic) {
+		if (tile==20 || tile==22 || tile==23) { discard; }
+		return vec4(classic_surface(ink.rgb,st,tile,point,eye),1.0);
 	}
 	// The fountain's concentric waves belong to the basin surface itself.
 	if (tile==26) {

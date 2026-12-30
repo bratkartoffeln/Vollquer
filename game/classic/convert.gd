@@ -118,7 +118,9 @@ func germany() -> void:
 	var level := Level.new()
 	var layout := preload("germany/course.gd").new()
 	layout.build(level)
-	preload("germany/world.gd").new().build(level,layout)
+	var world := preload("germany/world.gd").new()
+	var landscape := world.build(level,layout)
+	save(world.classic_scenery(landscape),preload("germany/classic_scenery.gd").PACK)
 	save(level.surface_grid,"res://geometry/germany_surface.res")
 	if preload("../tracks/minimap.gd").save_route(level,"res://geometry/germany_map.res")!=OK:
 		failed = true
@@ -272,7 +274,9 @@ func course(level: Level, title: String) -> void:
 		i += 1
 		var file := base+"_%03d.res" % i
 		if child is Moving and child.kind>=400:
-			child.name = "Marker_%03d" % i
+			# Autobahnland's named Attractions rig also has kind 400.
+			if title!="germany":
+				child.name = "Marker_%03d" % i
 			continue
 		if child is Moving:
 			var kind: String = {150:"Cone",151:"Cone",152:"Prop",153:"Prop",154:"Cone",300:"Traffic",

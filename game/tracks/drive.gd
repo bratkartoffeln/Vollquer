@@ -399,11 +399,15 @@ func choose(i: int, mirror := false, vehicle := -1, racing := false) -> bool:
 	level.course_index = i
 	level.original_return_heading = fleet.rules==null or fleet.rules.original_return_heading
 	var eigen := variants.active=="eigen"
+	var classic_germany := i==Level.GERMANY and variants.active=="classic"
 	var december := eigen and i==4 and _december()
 	level.setup_surfaces(i,eigen)
 	if i==Level.GERMANY:
 		Germany.set_grip(fleet)
 		level.paint.set_shader_parameter("german_eigen",eigen)
+		level.paint.set_shader_parameter("german_classic",classic_germany)
+		if classic_germany:
+			preload("../classic/germany/classic_scenery.gd").apply(level)
 		trails.debris = trails.Debris.new(level)
 	elif index==Level.GERMANY:
 		# Free driving changes the level directly, without a menu teardown.
@@ -492,6 +496,8 @@ func choose(i: int, mirror := false, vehicle := -1, racing := false) -> bool:
 	for actor in level.actors:
 		if actor is Attractions:
 			attractions = actor
+			if classic_germany:
+				attractions.use_classic_art()
 			reaction = actor.reaction
 		if actor.kind==154:
 			trails.cones.append(actor)

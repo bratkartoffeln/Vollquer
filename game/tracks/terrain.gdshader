@@ -700,7 +700,7 @@ void fragment() {
 #endif
 #endif
 #ifdef GERMANY
-	if (blitz && !night) {
+	if (blitz && !night && !german_classic) {
 		float shade = blitz_shade(vec3(world.x,map_y,world.z));
 		texel.rgb *= vec3(1.0)-vec3(0.43,0.38,0.25)*shade*(german_eigen ? 1.0 : 0.78);
 	}

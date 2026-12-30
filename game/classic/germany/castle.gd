@@ -34,6 +34,14 @@ func _place(x: float,z: float,yaw:=0.0) -> void:
 # and course height at each lift break up the small repeating atlas tile.
 # Weathering uses world space so it continues across corners and turrets.
 func _stonework(ring: PackedVector3Array, low: float, high: float, tint: Color, flare := 0.0) -> void:
+	if m.classic:
+		m.tile = M.STONE
+		for i in ring.size():
+			var a := ring[i-1]
+			var b := ring[i]
+			m.quad(a*(1+flare)+Vector3.UP*low,b*(1+flare)+Vector3.UP*low,
+					b+Vector3.UP*high,a+Vector3.UP*high,tint)
+		return
 	var base := low
 	while base<high:
 		var top := minf(base+rng.randf_range(2.6,4.6),high)
@@ -72,8 +80,9 @@ func _walls(x: float,z: float,low: float,high: float) -> void:
 func _turret(r: float,h: float,pitch: float,slate := SHALE) -> void:
 	var ring := PackedVector3Array()
 	var bottom := -4.0
-	for i in 16:
-		var p := Vector3.RIGHT.rotated(Vector3.UP,TAU*i/16)*r
+	var sides := 8 if m.classic else 16
+	for i in sides:
+		var p := Vector3.RIGHT.rotated(Vector3.UP,TAU*i/sides)*r
 		ring.append(p)
 		bottom = minf(bottom,(land.ground(m.transform*p)-m.transform.origin.y)/Y-1)
 	_stonework(ring,bottom,h,Color("b8a992"),.76/r)
