@@ -10,7 +10,7 @@ var field: Field
 var actor: Drive.Attractions
 
 func _motion(cars: Node3D, trucks: Node3D) -> void:
-	check(cars.get_child_count()==5 and trucks.get_child_count()==7,"Fünf Pkw und sieben Lkw in Rennrichtung")
+	check(cars.get_child_count()==10 and trucks.get_child_count()==14,"Zehn Pkw und vierzehn Lkw in Rennrichtung")
 	var all := cars.get_children()+trucks.get_children()
 	var last := {}
 	var wraps := {}
@@ -93,6 +93,63 @@ func _contact(vehicle: Node3D, size: Vector3, lane: int) -> void:
 	check(not actor.contact(drive.car,drive.footprint),"Keine veraltete Kollision nach dem Abschalten")
 	drive.weather.enabled = true
 
+func _jam(truck: bool) -> void:
+	var convoy := actor.convoy
+	actor.move(0,0)
+	var first := convoy.vehicles[Traffic.CARS+1 if truck else 1]
+	var second := convoy.vehicles[Traffic.CARS if truck else 0]
+	var forward := Vector3.LEFT if actor.mirror else Vector3.RIGHT
+	var pos := first.node.position*Vector3(forward.x,Highway.Course.Y,1)
+	var stop := pos+forward*48
+	var basis := Basis.looking_at(forward)
+	drive.place_on_road(stop,Vector3.UP,basis.get_euler().y,0)
+	actor.prepare_view(drive)
+	# Keep the rest of the starting field off this lane.
+	actor.drivers.resize(1)
+	var clear := true
+	var flashed := false
+	var minimum := INF
+	for step in range(1,361):
+		actor.move(step*.05,.05)
+		var gap := actor.drivers[0].x-first.node.position.x-first.size.z*.5-drive.footprint.size.z*.5
+		minimum = minf(minimum,gap)
+		clear = clear and first.distance-second.distance>first.size.z+1
+		flashed = flashed or first.flashing
+	check(minimum>1 and minimum<3,"Sicherheitsabstand am stehenden Rennwagen %.2f"%minimum)
+	check(clear and first.speed<.05 and second.speed<.05,"Stau mit Abstand und vollständigem Stillstand")
+	check(flashed and first.braking and second.braking,"Lichthupe und Bremslichter im Stau")
+	check(second.warned<0,"Kein Hupkonzert bei normaler Folgefahrt")
+	actor.drivers.clear()
+	for step in range(361,421):
+		actor.move(step*.05,.05)
+	check(first.speed>4 and second.speed>1 and second.speed<first.speed,"Zeitversetztes Anfahren")
+	# Abrupt cut-in with a short but still positive bumper gap.
+	actor.move(0,0)
+	drive.place_on_road(pos+forward*12,Vector3.UP,basis.get_euler().y,0)
+	actor.prepare_view(drive)
+	actor.drivers.resize(1)
+	actor.move(.02,.02)
+	check(first.flashing and first.braking and first.honking and first.warned>0,"Sofortige Warnung beim Einscheren")
+	var warning := first.warned
+	actor.move(.17,.15)
+	check(not first.flashing,"Pause zwischen den Lichtimpulsen")
+	actor.move(.30,.13)
+	check(first.flashing and first.warned==warning,"Doppelblitz ohne zweite Hupe")
+	actor.move(0,0)
+	var across := Vector3.BACK
+	drive.place_on_road(pos+across*(first.size.x*.5+.35),Vector3.UP,basis.get_euler().y,0)
+	drive.car.systems.shield_until = 0
+	drive.car.linear_velocity = forward*20
+	check(actor.contact(drive.car,drive.footprint),"Seitlicher Kontakt")
+	actor.drivers.clear()
+	for step in range(1,12):
+		actor.move(step*.05,.05)
+	check(first.offset>1 and first.offset<2.6,"Verkehr weicht dem seitlichen Druck aus")
+	for step in range(12,101):
+		actor.move(step*.05,.05)
+	check(is_zero_approx(first.offset),"Verkehr findet zur Spur zurück")
+	actor.prepare_view(drive)
+
 func _lookahead() -> void:
 	# The motorway spacing alone must not trigger the speed cap. Compare
 	# the driver's sight targets with independently marked launch gates.
@@ -158,9 +215,13 @@ func _test(mirror: bool) -> void:
 	actor.move(1,.1)
 	_lights(cars,trucks)
 	if not mirror:
+		actor.drivers.clear()
 		_motion(cars,trucks)
+		actor.prepare_view(drive)
 	_contact(cars.get_child(0),Traffic.ESTATE,1)
 	_contact(trucks.get_child(0),Traffic.LORRY,2)
+	_jam(false)
+	_jam(true)
 	drive.weather.enabled = false
 	actor.prepare_view(drive)
 	actor.move(1,.1)

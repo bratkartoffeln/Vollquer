@@ -2,7 +2,7 @@ extends RefCounted
 ## One private IPv4 race. Only the host simulates vehicles and accepts commands.
 ## A length-prefixed byte stream avoids deserializing remote objects or resources.
 const PORT := 34142
-const VERSION := 1
+const VERSION := 2 # Includes the host-authoritative Autobahnland traffic frame.
 const MAX_PACKET := 2048
 const TIMEOUT := 10000
 enum {HELLO, GRID, START, READY, CONTROL, SNAPSHOT, LEAVE, PROP}

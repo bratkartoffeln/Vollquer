@@ -65,9 +65,9 @@ uniform bool tokyo = false;
 uniform vec4 headlights[8];
 #ifdef GERMANY
 uniform int traffic_count = 0;
-uniform vec4 traffic_front[73];
-uniform vec4 traffic_rear[73];
-uniform vec2 traffic_axis[73];
+uniform vec4 traffic_front[85];
+uniform vec4 traffic_rear[85];
+uniform vec2 traffic_axis[85];
 #endif
 #ifdef CARIB
 uniform int craft_count = 0;
@@ -777,9 +777,12 @@ void fragment() {
 				vec4 lamp;
 				vec2 axis;
 #ifdef GERMANY
+				bool high_beam = false;
 				if (i>=beams-traffic_count) {
 					int index = i-(beams-traffic_count);
 					lamp = traffic_front[index];
+					high_beam = lamp.w<0.0;
+					lamp.w = abs(lamp.w);
 					axis = -traffic_axis[index];
 				} else
 #endif
@@ -802,7 +805,11 @@ void fragment() {
 					axis = normalize(axis);
 				}
 				float ahead = dot(local.xz,axis);
-				if (ahead< -0.15 || ahead>19.0) {
+				float reach = 19.0;
+#ifdef GERMANY
+				if (high_beam) { reach = 26.0; }
+#endif
+				if (ahead< -0.15 || ahead>reach) {
 					continue;
 				}
 				float lateral = dot(local.xz,vec2(axis.y,-axis.x));
@@ -813,7 +820,10 @@ void fragment() {
 				float height = stunt ? air_beam_height(ahead,local.y)
 						: follow_road ? beam_height(i,world.y,lateral,ahead)
 						: 1.0-smoothstep(1.0,2.4+ahead*0.19,abs(local.y+0.55));
-				float beam = cone*height*smoothstep(-0.15,0.4,ahead)*(1.0-smoothstep(3.0,19.0,ahead));
+				float beam = cone*height*smoothstep(-0.15,0.4,ahead)*(1.0-smoothstep(3.0,reach,ahead));
+#ifdef GERMANY
+				if (high_beam) { beam = min(1.0,1.8*beam); }
+#endif
 				// Keep road markings legible when cones overlap on the grid.
 				illumination += (1.0-illumination)*beam*min(1.0,incidence(face,delta));
 			}
@@ -909,7 +919,8 @@ void fragment() {
 #ifdef GERMANY
 			if (i>=rear_count) {
 				lamp = traffic_rear[i-rear_count];
-				axis = vec4(traffic_axis[i-rear_count],0.72,0.0);
+				axis = vec4(traffic_axis[i-rear_count],lamp.w<0.0 ? 1.65 : 0.72,0.0);
+				lamp.w = abs(lamp.w);
 			} else
 #endif
 			{

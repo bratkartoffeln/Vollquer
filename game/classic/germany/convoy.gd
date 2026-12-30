@@ -1,0 +1,239 @@
+extends RefCounted
+## Distances follow the two sampled routes to the shared service exit.
+## Keep braking, contact boxes and visuals on the same simulation clock.
+const Traffic = preload("traffic.gd")
+const Horns = preload("horns.gd")
+const FRAME_SIZE := (Traffic.CARS+Traffic.TRUCKS)*3
+const GAP := 2.2
+const STEP := Traffic.Highway.STEP
+
+class Vehicle:
+	var node: Node3D
+	var site
+	var truck: bool
+	var leader: int
+	var size: Vector3
+	var length: float
+	var start: float
+	var distance: float
+	var offset := 0.0
+	var push := 0.0
+	var speed: float
+	var next_speed: float
+	var blocked := 0.0
+	var warned := -20.0
+	var braking := false
+	var flashing := false
+	var honking := false
+
+	func pose(ahead := 0.0) -> Transform3D:
+		var p := minf(distance+ahead,length)/STEP
+		var j := mini(floori(p),site.poses.size()-2)
+		var tr: Transform3D = site.poses[j].interpolate_with(site.poses[j+1],p-j)
+		return tr.translated_local(Vector3.RIGHT*offset)
+
+var vehicles: Array[Vehicle] = []
+var horns := Horns.new()
+var clock := -INF
+var previous := PackedVector3Array()
+var speeds := PackedVector3Array()
+var remote := PackedFloat64Array()
+
+func setup(sites: Array) -> void:
+	vehicles.clear()
+	clock = -INF
+	remote.clear()
+	for site in sites:
+		if site.rig.name not in [&"Motorists",&"Haulage"]:
+			continue
+		var truck: bool = site.rig.name==&"Haulage"
+		if not truck:
+			horns.setup(site.rig)
+		# Reserve the first six seconds of the grid. Stagger the vehicles
+		# already on the common slip road and leave a gap at the wrap.
+		var spacing := 62.0 if truck else 88.0
+		var base := vehicles.size()
+		var count: int = site.rig.get_child_count()
+		for i in count:
+			var v := Vehicle.new()
+			v.site = site
+			v.truck = truck
+			v.leader = base+(i+1)%count
+			v.node = site.rig.get_child(i)
+			v.size = Traffic.LORRY if truck else Traffic.ESTATE
+			v.length = (site.poses.size()-1)*STEP
+			v.start = site.lead*v.length+spacing*i
+			if i==count-1:
+				v.start = 62 if truck else 36
+			vehicles.append(v)
+
+func snapshot() -> PackedFloat64Array:
+	var result := PackedFloat64Array()
+	for v in vehicles:
+		result.append(v.distance)
+		result.append(v.offset)
+		result.append(int(v.flashing)+2*int(v.braking)+4*int(v.honking))
+	return result
+
+func receive(values: PackedFloat64Array) -> void:
+	if values.size()==FRAME_SIZE:
+		remote = values
+
+func _reset(time: float) -> void:
+	previous.clear()
+	for v in vehicles:
+		v.speed = v.site.speed
+		v.distance = fposmod(v.start+clampf(time,0,1)*v.speed,v.length)
+		v.offset = 0
+		v.push = 0
+		v.blocked = 0
+		v.honking = false
+		v.warned = -20
+		v.flashing = false
+		v.braking = false
+
+func _show(v: Vehicle) -> void:
+	var old := v.node.position
+	v.node.transform = v.pose()
+	if old.distance_squared_to(v.node.position)>900 and v.node.is_inside_tree():
+		v.node.reset_physics_interpolation()
+	Traffic.warn(v.node,v.truck,v.flashing,v.braking)
+
+func advance(actor, time: float) -> void:
+	var dt := time-clock
+	clock = time
+	if actor.shared:
+		# Both views share one simulation, including speed at impact.
+		for i in vehicles.size():
+			var source: Vehicle = actor.shared.convoy.vehicles[i]
+			var copy := vehicles[i]
+			copy.distance = source.distance
+			copy.offset = source.offset
+			copy.speed = source.speed
+			copy.flashing = source.flashing
+			copy.braking = source.braking
+			copy.honking = source.honking
+			_show(copy)
+		return
+	if actor.guest and remote.size()==vehicles.size()*3:
+		for i in vehicles.size():
+			var v := vehicles[i]
+			v.distance = clampf(remote[3*i],0,v.length)
+			v.offset = clampf(remote[3*i+1],-3,3)
+			v.flashing = (int(remote[3*i+2])&1)!=0
+			v.braking = (int(remote[3*i+2])&2)!=0
+			var horn := (int(remote[3*i+2])&4)!=0
+			_show(v)
+			if horn and not v.honking:
+				horns.play(actor,v.truck,v.node.position-actor.focus)
+			v.honking = horn
+		return
+	if dt<0 or dt>.3:
+		_reset(time)
+		dt = 0
+	if dt>0:
+		speeds.resize(actor.drivers.size())
+		for i in speeds.size():
+			var velocity := Vector3.ZERO
+			if previous.size()==speeds.size():
+				velocity = (actor.drivers[i]-previous[i])/dt
+			speeds[i] = velocity.limit_length(100)
+		for v in vehicles:
+			_plan(actor,v,dt)
+		for v in vehicles:
+			v.speed = v.next_speed
+			v.distance = fposmod(v.distance+dt*v.speed,v.length)
+			v.offset = move_toward(v.offset,v.push,dt*(3.6 if v.push else .85))
+			v.push = move_toward(v.push,0,dt*.63)
+	previous = actor.drivers.duplicate()
+	for v in vehicles:
+		_show(v)
+
+func _plan(actor, v: Vehicle, dt: float) -> void:
+	# The order on each route is invariant, including across recirculation.
+	# Store an index rather than keeping a circular chain of RefCounteds.
+	var leader := vehicles[v.leader]
+	var gap := fposmod(leader.distance-v.distance,v.length)-v.size.z
+	var pace := leader.speed
+	var truck := v.truck
+	var target: float = v.site.speed
+	# Both paths end at the same point. Order the merging queues by
+	# remaining distance before the middle lane bends into the right one.
+	var remaining := v.length-v.distance
+	if remaining<=405:
+		for other in vehicles:
+			if other.truck==truck:
+				continue
+			var ahead := remaining-(other.length-other.distance)
+			if ahead<0 or (ahead==0 and truck):
+				continue
+			var spare := ahead-(other.size.z+v.size.z)*.5
+			if remaining>330:
+				# Open a gap progressively while the lanes are still parallel.
+				if spare<30:
+					target = minf(target,maxf(0,other.speed+(spare-20)*.4))
+			elif spare<gap:
+				gap = spare
+				pace = other.speed
+	var racer := false
+	var forward := v.node.basis.z
+	var across := v.node.basis.x
+	for i in speeds.size():
+		var delta: Vector3 = actor.drivers[i]-v.node.position
+		if delta.length_squared()>75*75 or absf(delta.y)>4:
+			continue
+		var along := delta.dot(forward)
+		var extent: Vector2 = actor.driver_extent(i,across,forward)
+		var side := delta.dot(across)
+		if along>15 and v.distance>490:
+			# Check the path at the racer, not the tangent before a bend.
+			var ahead := v.pose(along)
+			var local: Vector3 = ahead.affine_inverse()*actor.drivers[i]
+			side = local.x
+			along += local.z
+			extent = actor.driver_extent(i,ahead.basis.x,ahead.basis.z)
+		var clearance := v.size.x*.5+extent.x+.12
+		if absf(along)<v.size.z*.5+extent.y and side*v.offset<0 and absf(side+v.offset)<clearance:
+			# Do not steer back through a racer still alongside us.
+			v.push = signf(v.offset)*maxf(absf(v.push),absf(v.offset))
+		if along<=0 or absf(side)>clearance:
+			continue
+		var spare := along-v.size.z*.5-extent.y
+		if spare<gap:
+			gap = spare
+			pace = maxf(0,speeds[i].dot(forward))
+			racer = true
+	# Comfortable time headway and a hard bumper limit for sudden stops.
+	var braking := 5.2 if truck else 7.5
+	if gap<80:
+		var clear := maxf(0,gap-GAP)
+		target = minf(target,sqrt(pace*pace+2*braking*clear))
+		target = minf(target,clear/(1.15 if truck else .9))
+	v.next_speed = move_toward(v.speed,target,dt*(braking if target<v.speed else (1.7 if truck else 3.2)))
+	v.next_speed = minf(v.next_speed,maxf(0,gap-1.6)/dt)
+	v.braking = v.next_speed<v.speed-.001 or v.next_speed<.45
+	var obstructed := racer and gap<maxf(10,v.speed*1.1) and (pace<2 or pace<v.speed+1)
+	v.blocked = v.blocked+dt if obstructed else 0.0
+	var cut_in := racer and gap<v.speed*.58 and v.speed>5
+	if (cut_in or v.blocked>.65) and clock-v.warned>6:
+		v.warned = clock
+		if not actor.guest and not actor.shared:
+			horns.play(actor,truck,v.node.position-actor.focus)
+	var age := clock-v.warned
+	v.honking = age<.2
+	v.flashing = age<.14 or (age>.23 and age<.39)
+
+func shove(v: Vehicle, side: float) -> void:
+	# Leave room for the barrier and any occupied neighbouring lane.
+	var limit := 1.7 if v.truck else 2.45
+	if v.distance>680:
+		limit = 1.0
+	for other in vehicles:
+		if other==v:
+			continue
+		var delta := other.node.position-v.node.position
+		if absf(delta.dot(v.node.basis.z))<(v.size.z+other.size.z)*.5+2:
+			var room := side*delta.dot(v.node.basis.x)
+			if room>0:
+				limit = minf(limit,room-(v.size.x+other.size.x)*.5-.35)
+	v.push = side*maxf(0,limit)

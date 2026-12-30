@@ -13,7 +13,10 @@ const MESSAGES := ["","Sprung!","Geysir!","Vulkankugel getroffen","Wirbelsturm!"
 enum {X, Y, Z, RX, RY, RZ, VX, VY, VZ, VISIBLE, FLAT, TURBO, STEER, WHEEL, BODY}
 const VEHICLES := HEADER+2*DRIVER
 const LENGTH := VEHICLES+6*BODY
-const BLITZ_LENGTH := LENGTH+Drive.Attractions.CHANNELS+6
+const Convoy = preload("germany/convoy.gd")
+const TRAFFIC := LENGTH+Drive.Attractions.CHANNELS+6
+const BLITZ_LENGTH := TRAFFIC+Convoy.FRAME_SIZE
+const BLITZ_BYTES := TRAFFIC*8+Convoy.FRAME_SIZE/3*4
 var previous := PackedFloat64Array()
 var frame := PackedFloat64Array()
 var blend := 1.0
@@ -24,8 +27,7 @@ var scattering := {}
 const SLIDING := 2
 var snow_mask := 0
 
-# Traffic follows the common course clock. Send moved cones, barrels
-# and rocks only while in motion, plus the final pose at rest.
+# Send displaced props only while moving and once at rest.
 func send_props(link, level: Drive.Level) -> void:
 	for index in level.actors.size():
 		var actor := level.actors[index]
@@ -127,26 +129,52 @@ static func encode(game, tick: int) -> PackedByteArray:
 		for i in 6:
 			var body: Node3D = game.players[i].car.shell if i<2 else field.cars[i].get_child(0)
 			data.append(body.get_meta(&"spray_index",-1))
+		var packet := data.to_byte_array()
+		_append_traffic(packet,attractions.convoy.snapshot())
+		return packet
 	return data.to_byte_array()
 
+# Leave the timing data at double precision. One extra word per vehicle
+# fits the remaining space in a 2 KiB packet. The low 17 bits hold the
+# route position, the next 12 the biased lateral offset (both in cm),
+# and the high 3 bits the warning flags.
+static func _append_traffic(packet: PackedByteArray, values: PackedFloat64Array) -> void:
+	var start := packet.size()
+	packet.resize(start+Convoy.FRAME_SIZE/3*4)
+	for i in range(0,Convoy.FRAME_SIZE,3):
+		var along := roundi(values[i]*100)
+		var side := roundi(values[i+1]*100)+2048
+		var lights := int(values[i+2])
+		packet.encode_u32(start+i/3*4,along | (side<<17) | (lights<<29))
+
 func accept(bytes: PackedByteArray) -> bool:
-	if bytes.size()!=8*LENGTH and bytes.size()!=8*BLITZ_LENGTH:
+	if bytes.size()!=8*LENGTH and bytes.size()!=BLITZ_BYTES:
 		return false
-	var next := bytes.to_float64_array()
+	var payload := bytes.slice(0,TRAFFIC*8) if bytes.size()==BLITZ_BYTES else bytes
+	var next := payload.to_float64_array()
 	for value in next:
 		if not is_finite(value) or absf(value)>10000000:
 			return false
-	if next.size()==BLITZ_LENGTH:
+	if next.size()==TRAFFIC:
+		for j in range(8*TRAFFIC,BLITZ_BYTES,4):
+			var word := bytes.decode_u32(j)
+			var along := word&0x1ffff
+			var side := ((word>>17)&0xfff)-2048
+			if along>110000 or absi(side)>1000:
+				return false
+			next.append(along*.01)
+			next.append(side*.01)
+			next.append(word>>29)
 		# The winner's lap timer stops at the line. Moving props still
 		# follow Race.motion_time() while the other racers finish.
 		var motion := next[HEADER+TIME]+next[HEADER+FINISH]
-		for i in range(LENGTH,BLITZ_LENGTH-6):
+		for i in range(LENGTH,TRAFFIC-6):
 			if next[i]<Drive.Attractions.REST or next[i]>motion+120:
 				return false
-		for i in range(BLITZ_LENGTH-6,BLITZ_LENGTH):
+		for i in range(TRAFFIC-6,TRAFFIC):
 			if next[i]< -1 or next[i]>=Drive.Attractions.Paint.COLOURS.size() or next[i]!=int(next[i]):
 				return false
-	if not frame.is_empty() and next[TICK]<=frame[TICK]:
+	if not frame.is_empty() and (next.size()!=frame.size() or next[TICK]<=frame[TICK]):
 		return false
 	if next[CLOCK]<0 or int(next[FOCUS]) not in [-1,2,3,4,5] or int(next[RESULTS]) not in [0,1]:
 		return false
@@ -186,11 +214,11 @@ func apply(game) -> void:
 	if frame.size()==BLITZ_LENGTH and field.course.course_index==Drive.Level.GERMANY:
 		var actor := field.course.get_node_or_null("Attractions") as Drive.Attractions
 		if actor:
-			actor.events = frame.slice(LENGTH,BLITZ_LENGTH-6)
+			actor.events = frame.slice(LENGTH,TRAFFIC-6)
 			for i in 6:
 				var driver := game.players[i] as Drive if i<2 else game.players[0] as Drive
 				var body: MeshInstance3D = driver.car.shell if i<2 else field.cars[i].get_child(0)
-				driver.level.get_node("Attractions").wash._tint(body,int(frame[BLITZ_LENGTH-6+i]))
+				driver.level.get_node("Attractions").wash._tint(body,int(frame[TRAFFIC-6+i]))
 	field.race_clock = frame[CLOCK]
 	game.winner = int(frame[WINNER])
 	for i in 6:
@@ -272,6 +300,15 @@ func apply(game) -> void:
 func present(game, dt: float) -> void:
 	blend = minf(1,blend+dt*RATE)
 	var field: Race.Field = game.field
+	if frame.size()==BLITZ_LENGTH and field.course.course_index==Drive.Level.GERMANY:
+		var actor := field.course.get_node("Attractions") as Drive.Attractions
+		var vehicles := frame.slice(TRAFFIC)
+		for j in range(TRAFFIC,BLITZ_LENGTH,3):
+			# Snap on recirculation instead of traversing the entire road.
+			if absf(frame[j]-previous[j])<10:
+				vehicles[j-TRAFFIC] = lerpf(previous[j],frame[j],blend)
+				vehicles[j-TRAFFIC+1] = lerpf(previous[j+1],frame[j+1],blend)
+		actor.convoy.receive(vehicles)
 	for i in 6:
 		var j := VEHICLES+i*BODY
 		var node: Node3D = game.players[i].car if i<2 else field.cars[i]
