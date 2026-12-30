@@ -65,6 +65,8 @@ func _farm() -> void:
 func _loader() -> void:
 	var rig := station("Loader",course.LOADER,preload("log_loader.gd").PERIOD,1.42)
 	var lamps := Model.new()
+	var reverse := Model.new()
+	var hazards := Model.new()
 	var fork := Model.new()
 	var claw := Model.new()
 	var body := Model.new()
@@ -87,6 +89,12 @@ func _loader() -> void:
 		for j in 3:
 			body.box(Vector3(0,.51+j*.31,1.03*s),Vector3(.64,.06,.34),IRON)
 			body.box(Vector3(1.68+.21*j,1.99,.949*s),Vector3(.101,.32,.034),INK)
+		body.box(Vector3(2.64,1.77,.68*s),Vector3(.1,.18,.22),CREAM)
+		reverse.box(Vector3(2.71,1.77,.68*s),Vector3(.05,.18,.22),Model.glow(BULB))
+		for lens in preload("log_loader.gd").INDICATORS:
+			var p := Vector3(lens.x,lens.y,lens.z*s)
+			body.box(p,Vector3(.11,.16,.18),ORANGE.darkened(.35))
+			hazards.box(p,Vector3(.13,.18,.2),Model.glow(ORANGE))
 		body.box(Vector3(2.62,1.62,.91*s),Vector3(.09,.17,.22),RED)
 		body.box(Vector3(-1.3,3.52,.82*s),Vector3(.12,.16,.28),CREAM)
 		body.beam(Vector3(-1,1.77,.72*s),Vector3(-3.43,.88,.72*s),.27,ochre)
@@ -112,6 +120,8 @@ func _loader() -> void:
 				wheels.box(p+rot.y*.886,Vector3(.19,.073,.57),Color("393836"),rot)
 		wheels.node(machine,"Front" if x<0 else "Rear").position = Vector3(x,.89,0)
 	lamps.node(machine,"Lights")
+	reverse.node(machine,"Reverse")
+	hazards.node(machine,"Hazards")
 	var beacon := Model.new()
 	beacon.cylinder(Vector3.ZERO,.15,.31,Model.glow(ORANGE),10)
 	beacon.node(machine,"Beacon").position = Vector3(.23,3.78,0)

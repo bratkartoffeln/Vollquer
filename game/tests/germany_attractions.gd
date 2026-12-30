@@ -203,21 +203,35 @@ func _loader(root_node: Node3D) -> void:
 	var lights := machine.get_node("Lights") as Node3D
 	var beacon := machine.get_node("Beacon") as Node3D
 	var load := machine.get_node("Fork/Timber") as Node3D
+	var reverse := machine.get_node("Reverse") as Node3D
+	var hazards := machine.get_node("Hazards") as Node3D
 	var start := machine.transform
 	check(not lights.visible and not beacon.visible,"Lader ruht vor dem Start")
 	actor.move(.9,.01)
 	check(start.is_equal_approx(machine.transform) and lights.visible and beacon.visible,"Licht vor dem Anfahren")
 	var prior := machine.position
 	var step := 0.0
+	var beeps := 0
 	for i in range(1,int(rig.get_meta("period")*60)+1):
+		var previous_pulse := actor.loader.last_pulse
 		actor.move(i/60.0,1.0/60)
+		if actor.loader.last_pulse>previous_pulse:
+			beeps += 1
 		step = maxf(step,machine.position.distance_to(prior))
 		prior = machine.position
+		var leg := i%780
+		var backing := i<1560 and leg>=522 and leg<648
+		check(reverse.visible==backing and (actor.loader.last_pulse>=0)==backing,"Rückfahrlicht und Warnton beim Rangieren")
+		if i<522 or i>=1226:
+			check(not hazards.visible,"Warnblinker außerhalb der Rückfahrt aus")
 		match i:
+			530,865,1034: check(hazards.visible,"Warnblinker nach Abladen und bei Leerfahrt")
+			550,890,1055: check(not hazards.visible,"Blinkpause bei Rückfahrt")
 			240: check(load.visible and machine.basis.x.x>.99 and absf(prior.x)<.2,"Beladen nach links")
 			510: check(not load.visible and rig.get_node("Delivered").visible and prior.x< -16,"Links abgeladen")
 			1020: check(not load.visible and machine.basis.x.x<-.99 and absf(prior.x)<.2,"Leer nach rechts")
 			1290: check(load.visible and prior.x>16,"Rechts aufgenommen")
+	check(beeps==6,"Drei Pieptöne pro Rückwärtsmanöver")
 	check(step<.13 and machine.transform.is_equal_approx(start),"Durchgehender Wendezyklus")
 
 func _welding(line: Node3D) -> void:

@@ -9,7 +9,14 @@ const WAIT := DEPOT-2*RADIUS
 const LOAD := Vector3(-4.1,1.31,0)
 const LOWER := .7
 
-static func move(rig: Node3D,clock: float,enabled: bool,night: bool) -> bool:
+const INDICATORS := [Vector3(-1.29,3.32,.93),Vector3(2.62,1.85,.93)]
+const BACK_START := 8.7
+const BACK_END := 10.8
+const PULSE := .7
+var alarm: AudioStreamPlayer
+var last_pulse := -1
+
+func move(rig: Node3D,clock: float,enabled: bool,night: bool,focus: Vector3) -> bool:
 	var returning := enabled and clock>=LEG
 	var t := clock-LEG if returning else (clock if enabled else 0.0)
 	var machine := rig.get_node("Machine") as Node3D
@@ -18,9 +25,9 @@ static func move(rig: Node3D,clock: float,enabled: bool,night: bool) -> bool:
 	var yaw := 0.0
 	# Reverse out of the timber rack on a quarter circle, then pull
 	# forward on opposite lock. Both arcs meet at zero speed.
-	if t>=8.7:
-		var back := smoothstep(8.7,10.8,t)*PI*.5
-		var forward := smoothstep(10.8,12.9,t)*PI*.5
+	if t>=BACK_START:
+		var back := smoothstep(BACK_START,BACK_END,t)*PI*.5
+		var forward := smoothstep(BACK_END,12.9,t)*PI*.5
 		yaw = back+forward
 		pos.x += RADIUS*(sin(back)+1-cos(forward))
 		pos.z = RADIUS*(cos(back)-1+sin(forward))
@@ -36,6 +43,12 @@ static func move(rig: Node3D,clock: float,enabled: bool,night: bool) -> bool:
 	var working := enabled and clock>=.35 and clock<LEG*2+.1
 	machine.get_node("Lights").visible = working and night
 	machine.get_node("Beacon").visible = working
+	var reversing := enabled and t>=BACK_START and t<BACK_END
+	machine.get_node("Reverse").visible = reversing
+	# Keep flashing through the turn and the empty forward crossing.
+	machine.get_node("Hazards").visible = enabled and clock>=BACK_START and clock<LEG+7.42 \
+			and fposmod(clock-BACK_START,PULSE)<PULSE*.5
+	_warn(machine,rig.transform*pos-focus,t-BACK_START if reversing else -1.0)
 	var lower := smoothstep(6.7,7.8,t)*(1-smoothstep(8.5,9.42,t))
 	var transfer := smoothstep(7.7,8.52,t)
 	var open := 1-transfer if returning else transfer
@@ -53,3 +66,42 @@ static func move(rig: Node3D,clock: float,enabled: bool,night: bool) -> bool:
 	left.position.x = -DEPOT+LOAD.x-2.25*smoothstep(9.4,15.95,clock)
 	right.position.x = DEPOT-LOAD.x+2.25*(1-smoothstep(16,19.5,clock))
 	return loaded
+
+func _warn(machine: Node3D,relative: Vector3,seconds: float) -> void:
+	var gain := 0.0
+	if seconds>=0 and relative.is_finite():
+		gain = preload("../../tracks/engine_voice.gd").distance_gain(relative)
+	if gain<=0:
+		if is_instance_valid(alarm) and alarm.playing:
+			alarm.stop()
+		last_pulse = -1
+		return
+	if not is_instance_valid(alarm):
+		alarm = AudioStreamPlayer.new()
+		if AudioServer.get_bus_index("SFX")>=0:
+			alarm.bus = &"SFX"
+		alarm.stream = _beep()
+		machine.add_child(alarm)
+	alarm.volume_linear = .19*gain
+	var pulse := floori(seconds/PULSE)
+	if pulse!=last_pulse:
+		last_pulse = pulse
+		var offset := seconds-pulse*PULSE
+		if offset<alarm.stream.get_length():
+			alarm.play(offset)
+
+static func _beep() -> AudioStreamWAV:
+	const RATE := 22050
+	const LENGTH := .27
+	var data := PackedByteArray()
+	data.resize(roundi(RATE*LENGTH)*2)
+	for i in data.size()/2:
+		var t := float(i)/RATE
+		var envelope := smoothstep(0,.009,t)*(1-smoothstep(LENGTH-.024,LENGTH,t))
+		var phase := TAU*1020*t
+		data.encode_s16(i*2,roundi(envelope*(27000*sin(phase)+4600*sin(phase*2))))
+	var sound := AudioStreamWAV.new()
+	sound.format = AudioStreamWAV.FORMAT_16_BITS
+	sound.mix_rate = RATE
+	sound.data = data
+	return sound
