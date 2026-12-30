@@ -145,7 +145,12 @@ static func _append_traffic(packet: PackedByteArray, values: PackedFloat64Array)
 		var along := roundi(values[i]*100)
 		var side := roundi(values[i+1]*100)+2048
 		var lights := int(values[i+2])
-		packet.encode_u32(start+i/3*4,along | (side<<17) | (lights<<29))
+		# The last vehicle is the bus. Its longer route needs 18 bits.
+		# Its smaller side travel leaves room for both indicator bits.
+		if i==Convoy.FRAME_SIZE-3:
+			packet.encode_u32(start+i/3*4,along | ((side-2048+256)<<18) | (lights<<27))
+		else:
+			packet.encode_u32(start+i/3*4,along | (side<<17) | (lights<<29))
 
 func accept(bytes: PackedByteArray) -> bool:
 	if bytes.size()!=8*LENGTH and bytes.size()!=BLITZ_BYTES:
@@ -158,13 +163,14 @@ func accept(bytes: PackedByteArray) -> bool:
 	if next.size()==TRAFFIC:
 		for j in range(8*TRAFFIC,BLITZ_BYTES,4):
 			var word := bytes.decode_u32(j)
-			var along := word&0x1ffff
-			var side := ((word>>17)&0xfff)-2048
-			if along>110000 or absi(side)>1000:
+			var bus := j==BLITZ_BYTES-4
+			var along := word&0x3ffff if bus else word&0x1ffff
+			var side := ((word>>18)&0x1ff)-256 if bus else ((word>>17)&0xfff)-2048
+			if along>(160000 if bus else 110000) or absi(side)>1000:
 				return false
 			next.append(along*.01)
 			next.append(side*.01)
-			next.append(word>>29)
+			next.append(word>>27 if bus else word>>29)
 		# The winner's lap timer stops at the line. Moving props still
 		# follow Race.motion_time() while the other racers finish.
 		var motion := next[HEADER+TIME]+next[HEADER+FINISH]

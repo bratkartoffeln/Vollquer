@@ -36,6 +36,7 @@ func _town_radar() -> void:
 
 func _road() -> void:
 	preload("traffic.gd").build(course,station("Traffic",0,1),station("Motorists",0,1),station("Haulage",0,1))
+	preload("traffic.gd").bus_route(course,station("LineBus",6512,1))
 	const Highway = preload("highway.gd")
 	var speed_camera := station("Radar",Highway.RADAR,1)
 	var camera_box := Model.new()

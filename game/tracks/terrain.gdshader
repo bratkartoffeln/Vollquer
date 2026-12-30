@@ -68,9 +68,9 @@ uniform int weld_count = 0;
 uniform vec4 weld_arcs[6];
 uniform int traffic_count = 0;
 uniform int traffic_near = 0;
-uniform vec4 traffic_front[97];
-uniform vec4 traffic_rear[97];
-uniform vec4 traffic_axis[97];
+uniform vec4 traffic_front[98];
+uniform vec4 traffic_rear[98];
+uniform vec4 traffic_axis[98];
 
 // Local amber light at the front and rear corners, accumulated inside
 // the existing traffic passes. A queue needs no extra loop over lamps.

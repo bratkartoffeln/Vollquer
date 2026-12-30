@@ -98,7 +98,7 @@ func setup(source: Actor,masks: Texture2D) -> void:
 	for site in actor.sites:
 		if site.obstacle==1:
 			markers.append(site.rig.get_node("Pieces/Beacon"))
-	for fleet in ["Motorists","Haulage"]:
+	for fleet in ["Motorists","Haulage","LineBus"]:
 		for car in actor.root.get_node(fleet).get_children():
 			motors.append(car)
 	loader_beacon = actor.root.get_node("Loader/Machine/Beacon")

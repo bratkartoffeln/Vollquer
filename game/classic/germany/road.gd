@@ -214,6 +214,16 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		# The on-ramp and parking apron meet flush with the road.
 		if not branch and side<0 and d>=Highway.RAMP and d<Highway.JOIN:
 			continue
+		if not branch and side==1 and d>=6500 and d<6532:
+			# A raised platform instead of a guardrail across the bus doors.
+			var up := Vector3.UP*.17*M.Y
+			var edge := a.basis.x*2.85
+			var next := b.basis.x*2.85
+			m.panel(x+up,x+edge+up,z+next+up,z+up,Color("bab6ad"),M.SETTS,Vector2(.86,1))
+			m.quad(x,x+up,z+up,z,WHITE)
+			m.quad(x+edge+up,x+edge-Vector3.UP*2,z+next-Vector3.UP*2,z+next+up,Color("897464"))
+			_line(x-a.basis.x*.23,z-b.basis.x*.23,a,b,.16,WHITE)
+			continue
 		if not branch and Parking.access(m,course,int(d),side,x,z):
 			_line(x-a.basis.x*side*.2,z-b.basis.x*side*.2,a,b,.16,WHITE)
 			continue

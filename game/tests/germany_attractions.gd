@@ -401,11 +401,16 @@ func _network() -> void:
 	traffic[0] = 1001.56
 	traffic[1] = -1.73
 	traffic[2] = 3
+	traffic[-3] = 1200.35
+	traffic[-2] = -.72
+	traffic[-1] = 26 # Hazard lights and brakes on the bus.
 	State._append_traffic(sample,traffic)
 	var decoded := State.new()
 	check(decoded.accept(sample) and is_equal_approx(decoded.frame[State.TRAFFIC],1001.56)
 			and is_equal_approx(decoded.frame[State.TRAFFIC+1],-1.73) and decoded.frame[State.TRAFFIC+2]==3,
 			"LAN überträgt seitliche Verschiebung, Lichthupe und Bremslicht")
+	check(is_equal_approx(decoded.frame[-3],1200.35) and is_equal_approx(decoded.frame[-2],-.72)
+			and decoded.frame[-1]==26,"Busposition und Warnblinker im LAN")
 	var invalid := packet.duplicate()
 	invalid.encode_u32(State.TRAFFIC*8,0x1ffff)
 	check(not State.new().accept(invalid),"Ungültige Fahrzeugposition abweisen")

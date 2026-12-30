@@ -3,7 +3,7 @@ extends RefCounted
 ## Keep braking, contact boxes and visuals on the same simulation clock.
 const Traffic = preload("traffic.gd")
 const Horns = preload("horns.gd")
-const FRAME_SIZE := (Traffic.CARS+Traffic.TRUCKS)*3
+const FRAME_SIZE := (Traffic.CARS+Traffic.TRUCKS+1)*3
 const GAP := 2.2
 const STEP := Traffic.Highway.STEP
 
@@ -11,6 +11,12 @@ class Vehicle:
 	var node: Node3D
 	var site
 	var truck: bool
+	var bus := false
+	var stop: float
+	var bend: float
+	var entry: float
+	var dwell := 0.0
+	const WAIT := 5.0
 	var leader: int
 	var size: Vector3
 	var length: float
@@ -42,7 +48,16 @@ class Vehicle:
 		if fposmod(time+phase,.76)>=.38:
 			return
 		var remaining := length-distance
-		if stopped>=.55:
+		if bus and distance>=stop-52 and distance<stop+24:
+			if distance<stop:
+				indicators = Traffic.RIGHT
+			elif dwell<WAIT-1.0:
+				indicators = Traffic.HAZARDS
+			else:
+				indicators = Traffic.LEFT
+		elif bus and distance>entry+45 and distance<entry+157:
+			indicators = Traffic.LEFT
+		elif stopped>=.55:
 			indicators = Traffic.HAZARDS
 		elif absf(offset)>.45:
 			# Signal the return to the original lane after a lateral shove.
@@ -72,9 +87,9 @@ func setup(sites: Array) -> void:
 	clock = -INF
 	remote.clear()
 	for site in sites:
-		if site.rig.name not in [&"Motorists",&"Haulage"]:
+		if site.rig.name not in [&"Motorists",&"Haulage",&"LineBus"]:
 			continue
-		var truck: bool = site.rig.name==&"Haulage"
+		var truck: bool = site.rig.name!=&"Motorists"
 		if not truck:
 			horns.setup(site.rig)
 		# Reserve the first six seconds of the grid. Stagger the vehicles
@@ -94,6 +109,13 @@ func setup(sites: Array) -> void:
 			v.start = site.lead*v.length+spacing*i
 			if i==count-1:
 				v.start = 62 if truck else 36
+			if site.rig.name==&"LineBus":
+				v.bus = true
+				v.size = Traffic.BUS
+				v.stop = site.rig.get_meta("stop")
+				v.bend = site.rig.get_meta("bend")
+				v.entry = site.rig.get_meta("entry")
+				v.start = v.stop-88
 			vehicles.append(v)
 
 func snapshot() -> PackedFloat64Array:
@@ -101,7 +123,7 @@ func snapshot() -> PackedFloat64Array:
 	for v in vehicles:
 		result.append(v.distance)
 		result.append(v.offset)
-		result.append(int(v.flashing)+2*int(v.braking)+4*int(v.honking))
+		result.append(int(v.flashing)+2*int(v.braking)+4*int(v.honking)+(v.indicators if v.bus else 0))
 	return result
 
 func receive(values: PackedFloat64Array) -> void:
@@ -111,7 +133,8 @@ func receive(values: PackedFloat64Array) -> void:
 func _reset(time: float) -> void:
 	previous.clear()
 	for v in vehicles:
-		v.speed = v.site.speed
+		v.dwell = 0
+		v.speed = 13.0 if v.bus else v.site.speed
 		v.distance = fposmod(v.start+clampf(time,0,1)*v.speed,v.length)
 		v.offset = 0
 		v.push = 0
@@ -154,7 +177,10 @@ func advance(actor, time: float) -> void:
 			v.flashing = (int(remote[3*i+2])&1)!=0
 			v.braking = (int(remote[3*i+2])&2)!=0
 			var horn := (int(remote[3*i+2])&4)!=0
-			v.signal_lights(dt,time)
+			if v.bus:
+				v.indicators = int(remote[3*i+2]) & Traffic.HAZARDS
+			else:
+				v.signal_lights(dt,time)
 			_show(v)
 			if horn and not v.honking:
 				horns.play(actor,v.truck,v.node.position-actor.focus)
@@ -174,7 +200,24 @@ func advance(actor, time: float) -> void:
 			_plan(actor,v,dt)
 		for v in vehicles:
 			v.speed = v.next_speed
-			v.distance = fposmod(v.distance+dt*v.speed,v.length)
+			var next := v.distance+dt*v.speed
+			if v.bus:
+				if v.distance<v.stop and next>=v.stop-.01:
+					next = v.stop
+					v.speed = 0
+					v.braking = true
+				if next>=v.length:
+					# Wait in the service yard if someone can see the next
+					# run begin or is standing on the first stretch of road.
+					for driver in actor.drivers:
+						if driver.distance_squared_to(v.site.poses[0].origin)<85*85:
+							next = v.length-.001
+							v.speed = 0
+							v.braking = true
+							break
+					if next>=v.length:
+						v.dwell = 0
+			v.distance = fposmod(next,v.length)
 			v.offset = move_toward(v.offset,v.push,dt*(3.6 if v.push else .85))
 			v.push = move_toward(v.push,0,dt*.63)
 	previous = actor.drivers.duplicate()
@@ -186,10 +229,38 @@ func _plan(actor, v: Vehicle, dt: float) -> void:
 	# The order on each route is invariant, including across recirculation.
 	# Store an index rather than keeping a circular chain of RefCounteds.
 	var leader := vehicles[v.leader]
-	var gap := fposmod(leader.distance-v.distance,v.length)-v.size.z
+	var gap := INF if v.bus else fposmod(leader.distance-v.distance,v.length)-v.size.z
 	var pace := leader.speed
 	var truck := v.truck
 	var target: float = v.site.speed
+	if v.bus:
+		# Brake to the kerb, dwell once, then slow again for the loop ramp.
+		if v.distance<v.stop:
+			target = minf(13,sqrt(2*2.35*(v.stop-v.distance)))
+		elif v.dwell<Vehicle.WAIT:
+			v.dwell += dt
+			target = 0
+		elif v.distance<v.entry:
+			target = clampf(7+(v.bend-v.distance)*.18,7,14)
+		elif v.length-v.distance<160:
+			target = 13
+	# Establish order on the acceleration lane before the bus moves left.
+	# Routes use a common distance to the service yard from here onwards.
+	var bus := vehicles[-1]
+	if truck and bus.distance>=bus.entry:
+		# The bus occupies the last slot. Only compare it with the
+		# lorry queue, whose existing predecessor links stay intact.
+		var first := Traffic.CARS if v.bus else vehicles.size()-1
+		var end := vehicles.size()-1 if v.bus else vehicles.size()
+		for i in range(first,end):
+			var other := vehicles[i]
+			var ahead := (v.length-v.distance)-(other.length-other.distance)
+			if ahead<0 or (ahead==0 and v.bus):
+				continue
+			var spare := ahead-(other.size.z+v.size.z)*.5
+			if spare<gap:
+				gap = spare
+				pace = other.speed
 	# Both paths end at the same point. Order the merging queues by
 	# remaining distance before the middle lane bends into the right one.
 	var remaining := v.length-v.distance
@@ -218,7 +289,7 @@ func _plan(actor, v: Vehicle, dt: float) -> void:
 		var along := delta.dot(forward)
 		var extent: Vector2 = actor.driver_extent(i,across,forward)
 		var side := delta.dot(across)
-		if along>15 and v.distance>490:
+		if along>15 and (v.distance>490 or v.bus):
 			# Check the path at the racer, not the tangent before a bend.
 			var ahead := v.pose(along)
 			var local: Vector3 = ahead.affine_inverse()*actor.drivers[i]
@@ -259,7 +330,7 @@ func _plan(actor, v: Vehicle, dt: float) -> void:
 func shove(v: Vehicle, side: float) -> void:
 	# Leave room for the barrier and any occupied neighbouring lane.
 	var limit := 1.7 if v.truck else 2.45
-	if v.distance>680:
+	if v.distance>680 or v.bus:
 		limit = 1.0
 	for other in vehicles:
 		if other==v:

@@ -59,7 +59,7 @@ class Site:
 		flash = node.get_node_or_null("Warning")
 		size = node.get_meta("loose",Vector3.ZERO)
 		side = node.get_meta("side",0.0)
-		if node.name in [&"Traffic",&"Motorists",&"Haulage"]:
+		if node.name in [&"Traffic",&"Motorists",&"Haulage",&"LineBus"]:
 			poses = rig.get_meta("poses")
 			lead = rig.get_meta("lead")
 			speed = (poses.size()-1)*Traffic.Highway.STEP/period
@@ -265,7 +265,7 @@ func move(time: float, _dt: float, _contact_time := NAN) -> void:
 		last_positions = drivers.duplicate()
 	var moved := false
 	for site in nearby:
-		if site.rig.name in [&"Motorists",&"Haulage"]:
+		if site.rig.name in [&"Motorists",&"Haulage",&"LineBus"]:
 			site.rig.visible = enabled
 			if enabled and not moved:
 				moved = true
