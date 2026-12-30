@@ -26,9 +26,10 @@ func build() -> void:
 		var w: float = course.width(d)*.5
 		if d in [76,228,328.5,500]:
 			at(d,w+1.25+Highway.Course.exit_margin(d),0,0,false)
-			m.box(Vector3.UP*1.1,Vector3(.66,2.4,.62),ORANGE)
+			var base := sign_base().y if m.classic else -.1
+			m.box(Vector3.UP*((2.3+base)*.5),Vector3(.66,2.3-base,.62),ORANGE)
 			plaque(Vector3(0,2.32,.37),"SOS",1.24,.68,ORANGE,INK)
-			m.box(Vector3(0,1.23,.33),Vector3(.38,.57,.11),INK)
+			sign_rect(Vector3(0,1.23,.33),Vector3(.38,.57,.11),INK)
 		if d<116 or d>=400 and d<452:
 			_sound_barrier(d,stations[i+1],-w-Highway.MEDIAN-Highway.HALF-1.6)
 			if d<116:
@@ -60,7 +61,7 @@ func build() -> void:
 	# correctly when the championship runs the mirrored layout.
 	for d in [6004,6016,6028,Highway.RAMP-39,Highway.RAMP-25,Highway.RAMP-9]:
 		at(d,-course.width(d)*.5-2.14,.77,0,false)
-		bend(Vector3.UP*2.46,1)
+		bend(d,Vector3.UP*2.46,1)
 	batch("Exit")
 
 # Vegetated crossing at the edge of the traffic circuit. The abutments
@@ -204,7 +205,7 @@ func _gantry(d: float,exit_board: bool) -> void:
 		for s: int in SIDES:
 			for row in 2:
 				for i in 4:
-					m.box(Vector3(s*(8.07+i*.52),10.74+row*.53,.38),Vector3(.53,.54,.28),WHITE if (i+row)%2 else INK)
+					sign_rect(Vector3(s*(8.07+i*.52),10.74+row*.53,.38),Vector3(.53,.54,.28),WHITE if (i+row)%2 else INK)
 
 func _board(p: Vector3,w: float,h: float) -> void:
 	m.box(p,Vector3(w+.13,h+.13,.16),WHITE)
@@ -368,15 +369,15 @@ func _site() -> void:
 		m.box(Vector3.UP*2.81,Vector3(2.84,1.4,.15),WHITE)
 		for j in 3:
 			var p := Vector3((j-1)*.86,2.81,.1)
-			m.beam(p+Vector3(-.25,-.53,0),p+Vector3(.25,.53,0),.32,RED)
+			sign_bar(p+Vector3(-.25,-.53,0),p+Vector3(.25,.53,0),.32,RED)
 	batch("Construction")
 	# Ortstafel at the start of the residential street, followed by 30.
 	_town_sign(879.4,9.1,"Stolberg")
 	at(879.74,8.29,0,0,false)
 	var base := _footing(Vector3.ZERO,.45,.45)
 	m.cylinder(base+Vector3.UP*((3.63-base.y)*.5),.081,3.63-base.y,STEEL,8)
-	m.cylinder(Vector3.UP*3.63+Vector3.BACK*.16,1.14,.11,RED,24,-1,FACE)
-	m.cylinder(Vector3.UP*3.63+Vector3.BACK*.22,.9,.15,WHITE,24,-1,FACE)
+	sign_disc(Vector3.UP*3.63+Vector3.BACK*.16,1.14,.11,RED,24)
+	sign_disc(Vector3.UP*3.63+Vector3.BACK*.22,.9,.15,WHITE,24)
 	m.label(Vector3(0,3.63,.313),"30",1.23,.86,INK)
 
 # Tandem asphalt roller. The drums and hydraulic brackets sit on
@@ -452,12 +453,14 @@ func _approach() -> void:
 				p+Vector3(.65*s,.61,0),p+Vector3(.14*s,.61,0),WHITE)
 		m.quad(p+Vector3(.18*s,-.29,0),p+Vector3(.89*s,-.29,0),
 				p+Vector3(1.25*s,-1.61,0),p+Vector3(.24*s,-1.61,0),WHITE)
-		m.box(center+Vector3(1.41*s,-.46,.23),Vector3(.26,1.14,.11),WHITE)
-	m.box(center+Vector3(0,.18,.23),Vector3(3.43,.44,.11),WHITE)
+		sign_rect(center+Vector3(1.41*s,-.46,.23),Vector3(.26,1.14,.11),WHITE)
+	sign_rect(center+Vector3(0,.18,.23),Vector3(3.43,.44,.11),WHITE)
 
 # Foundations follow the actual terrain triangles even when the road
 # is on an embankment. Keep the signs level with the driver's eye.
 func _footing(p: Vector3, width: float, depth: float) -> Vector3:
+	if m.classic:
+		return sign_base(p)
 	var low := INF
 	var high := -INF
 	for x: int in [-1,0,1]:
@@ -500,17 +503,17 @@ func _smiley(i: int) -> void:
 	m.box(board,Vector3(3.53,5.55,.23),INK)
 	m.box(board+Vector3.BACK*.13,Vector3(3.32,5.34,.09),WHITE)
 	var p := board+Vector3(0,.92,.19)
-	m.cylinder(p,1.36,.1,INK,28,-1,FACE)
-	m.cylinder(p+Vector3.BACK*.085,1.29,.1,disk,28,-1,FACE)
+	sign_disc(p,1.36,.1,INK,28)
+	sign_disc(p+Vector3.BACK*.085,1.29,.1,disk,28)
 	for side: int in SIDES:
-		m.cylinder(p+Vector3(.47*side,.36,.19),.166,.08,INK,8,-1,FACE)
+		sign_disc(p+Vector3(.47*side,.36,.19),.166,.08,INK,8)
 	var curve: float = [-.52,0,.33,.62][i]
 	for j in 10:
 		var x := -.8+.16*j
 		var u := x+.16
 		var a := p+Vector3(x,-.45+curve*(x*x/.64-.45),.21)
 		var b := p+Vector3(u,-.45+curve*(u*u/.64-.45),.21)
-		m.beam(a,b,.17,INK)
+		sign_bar(a,b,.17,INK)
 	if i<3:
 		m.label(board+Vector3(0,-1.04,.22),"Noch",1.82,.64,INK)
 		m.label(board+Vector3(0,-1.99,.22),["150 m","100 m","50 m"][i],2.65,.85,INK)
@@ -529,12 +532,12 @@ func _closure() -> void:
 	for i in 6:
 		var p := Vector3(2.21*i-5.51,0,0)
 		m.box(p+Vector3.UP*.93,Vector3(.22,2.52,.38),IRON)
-		m.box(p+Vector3.UP*1.91,Vector3(.39,.5,.36),INK)
+		sign_rect(p+Vector3.UP*1.91,Vector3(.39,.5,.36),INK)
 		m.cylinder(p+Vector3(0,2.4,0),.36,.35,M.glow(ORANGE),10,-1,FACE)
 		m.cylinder(p+Vector3(0,2.4,.19),.21,.02,M.glow(BULB),9,-1,FACE)
 	for i in 16:
 		for j in 2:
-			m.box(Vector3(i*.76-5.7,.67+j*.88,.23),Vector3(.765,.54,.22),WHITE if (i+j)%2 else RED)
+			sign_rect(Vector3(i*.76-5.7,.67+j*.88,.23),Vector3(.765,.54,.22),WHITE if (i+j)%2 else RED)
 	m.tile = M.ROCK
 	for i in 8:
 		m.cylinder(Vector3(i*1.38-4.9,.26,-2.5),1.76,3.31-1.11*sin(i*7.1),Color("855536"),8,.47)
@@ -543,4 +546,4 @@ func _closure() -> void:
 	for i in 6:
 		var d := 576+i*13
 		at(d,-course.width(d)*.5-1.13,0,0,false)
-		bend(Vector3.UP*2.65,1,1)
+		bend(d,Vector3.UP*2.65,1,1)

@@ -236,7 +236,7 @@ func _shelter() -> void:
 	m.cylinder(Vector3(3.83,1.94,1.42),.074,5.34,STEEL,6)
 	var p := Vector3(3.83,4.33,1.42)
 	m.tile = M.PAINT
-	m.cylinder(p,.64,.12,GREEN,24,-1,AXLE)
+	sign_disc(p,.64,.12,GREEN,24,-1,AXLE)
 	for s in [-1,1]:
-		m.cylinder(p+Vector3.RIGHT*.08*s,.54,.06,Color("f4d137"),24,-1,AXLE)
+		sign_disc(p+Vector3.RIGHT*.08*s,.54,.06,Color("f4d137"),24,-1,AXLE)
 		m.label(p+Vector3.RIGHT*.13*s,"H",.54,.71,GREEN,Basis(Vector3.UP,s*PI/2))

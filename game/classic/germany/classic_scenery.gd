@@ -13,13 +13,18 @@ static func apply(level: Node3D) -> void:
 	var terrain: Node = level.get_node("Terrain")
 	# Pre-existing conversions still have their original distance meshes.
 	var models := {}
+	var ground := {}
 	if ResourceLoader.exists(PACK):
 		var pack := load(PACK)
 		# Let Godot reuse the same resource for both views in a duel.
 		terrain.set_meta("classic_scenery",pack)
 		models = pack.get_meta("meshes")
+		ground = pack.get_meta("terrain",{})
 	for part in terrain.get_children():
-		if part is MeshInstance3D and (part.name.begins_with("Roadside_") or part.name.begins_with("Contour_")):
+		if ground.has(part.name):
+			# Retain the original projected bounds and per-instance paint.
+			part.mesh = ground[part.name]
+		elif part is MeshInstance3D and (part.name.begins_with("Roadside_") or part.name.begins_with("Contour_")):
 			part.lod_bias = .01
 	for part in terrain.get_node("Environment").get_children():
 		if part is MeshInstance3D:
@@ -63,7 +68,7 @@ static func _plant(species: int) -> Mesh:
 	if species==SUNFLOWER:
 		var head := Vector3(0,1.83,.12)
 		var petal := Vector3(0,.24,-.16)
-		tree.tri(Vector3.LEFT*.06,Vector3.RIGHT*.06,head,Color("667c36"))
+		tree.tri(Vector3.LEFT*.06+Vector3.DOWN*.04,Vector3.RIGHT*.06+Vector3.DOWN*.04,head,Color("667c36"))
 		tree.quad(head+petal,head+Vector3.RIGHT*.27,head-petal,head+Vector3.LEFT*.27,Color("ffc429"))
 		return tree.mesh()
 	var birch := species==Woods.BIRCH
@@ -82,7 +87,8 @@ static func _plant(species: int) -> Mesh:
 			model.transform.basis = Basis.from_scale(Vector3(.74,1.29,.74))
 		model.tile = M.BARK
 		for side: Vector3 in [Vector3.RIGHT,Vector3.BACK]:
-			model.tri(Vector3.DOWN-side*.38,Vector3.DOWN+side*.38,middle,bark)
+			# The coarse hills can run below the detailed planting grid.
+			model.tri(Vector3.DOWN*2.5-side*.45,Vector3.DOWN*2.5+side*.45,middle,bark)
 		model.tile = M.FOLIAGE
 	for i in 4:
 		var a := Vector3.RIGHT.rotated(Vector3.UP,i*PI*.5)*radius

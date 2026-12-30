@@ -96,12 +96,12 @@ func run() -> void:
 	await shot("kurse")
 	check(menu.row==7 and menu.boxes.size()==8 and menu.course_labels[7]=="AUTOBAHNLAND","Letzter Kurs")
 	check(menu.boxes[7].end.y<=menu.SCREEN.end.y,"Klickfläche für Autobahnland")
-	var card := menu.germany_map
+	var card := Main.Menu.Minimap.germany_classic
 	check(card and card.get_size()==Main.Menu.Minimap.SIZE,"Autobahnland im Classic-Kartenformat")
 	if card:
 		var pixels := card.get_image()
 		check(pixels.get_pixel(0,0).a==0 and pixels.get_pixel(56,47).a==1,"Freigestellte Rundkarte")
-		check(menu.classic_germany_map()==card,"Classic-Karte wiederverwenden")
+		check(Main.Menu.Minimap.classic_germany_map(menu.images.course_maps)==card,"Classic-Karte wiederverwenden")
 		check(Main.Menu.Minimap.artwork(7).get_size()==Main.Menu.Minimap.SIZE*8,"HD-Karte bleibt unverändert")
 	click(menu.boxes[1].get_center())
 	check(race.state==Race.GRID and game.index==1 and game.model==8,"Start mit gewähltem Wagen")

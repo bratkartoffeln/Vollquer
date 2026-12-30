@@ -4,6 +4,7 @@ const Level = preload("level.gd")
 const MapArt = preload("map_art.gd")
 const GERMANY_MAP := "res://geometry/germany_map.res"
 static var germany: Texture2D
+static var germany_classic: ImageTexture
 const ORDER := [1,2,3,6,4,0,5]
 const SIZE := Vector2(115,99)
 const FRAME := Rect2(1045,36,207,178)
@@ -37,6 +38,23 @@ static func artwork(index: int) -> Texture2D:
 			germany = load(GERMANY_MAP)
 		return germany
 	return MapArt.plate(index,START[index])
+
+# The imported strip has only seven courses. Keep its chrome rim and shadow
+# and fit the generated route into the same pixel grid once on first use.
+static func classic_germany_map(sheet: Texture2D) -> ImageTexture:
+	if germany_classic:
+		return germany_classic
+	var face := artwork(Level.GERMANY).get_image().duplicate() as Image
+	face.resize(int(SIZE.x),int(SIZE.y),Image.INTERPOLATE_TRILINEAR)
+	var border: Image = sheet.get_image().get_region(Rect2i(region(0)))
+	# The original opening is centred at (56,47), one pixel above and
+	# left of the vector artwork. Copy just the inner ellipse, row by row.
+	for dy in range(-41,42):
+		var half := roundi(50.5*sqrt(1.0-pow(dy/41.5,2)))
+		var target := Vector2i(56-half,47+dy)
+		border.blit_rect(face,Rect2i(target+Vector2i.ONE,Vector2i(2*half+1,1)),target)
+	germany_classic = ImageTexture.create_from_image(border)
+	return germany_classic
 
 # The new route has no hand-drawn Windows plate. Build it once during
 # conversion, and store the exact affine map with the texture. Rendering

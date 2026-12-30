@@ -41,7 +41,7 @@ func begin(driver, index: int, hd: bool) -> void:
 	get_viewport().disable_3d = true
 	_picture = _item()
 	_meter = _item()
-	_background(driver.hud.titles[index])
+	_background(driver.hud.titles[index],driver.variants.active=="classic")
 	active = true
 	percent = -1
 	step(0)
@@ -106,7 +106,34 @@ func _texture(path: String) -> Texture2D:
 	_textures.append(texture)
 	return texture
 
-func _background(title: String) -> void:
+func _classic_background(label: String) -> void:
+	# A quiet chequered band behind the menu map. No course photograph
+	# or HD enamel strips are needed while Classic is loading.
+	RenderingServer.canvas_item_add_rect(_picture,SCREEN,Color("090d19"))
+	for row in 2:
+		for x in 16:
+			var start := 20*x+10*row
+			RenderingServer.canvas_item_add_rect(_picture,Rect2(start,45+10*row,10,10),Color("202e45"))
+	var frame := Rect2(Vector2(103,6),Minimap.SIZE)
+	var sheet := _texture(MENU+"course_maps.png")
+	if course==Level.GERMANY:
+		Minimap.classic_germany_map(sheet).draw_rect(_picture,frame,false)
+	else:
+		sheet.draw_rect_region(_picture,frame,Minimap.region(course))
+	var caption := _art.course_caption(label,course,true)
+	var button := ImageTexture.create_from_image(_art.picture(_art.column(0,96,[caption],0,false)))
+	_textures.append(button)
+	button.draw(_picture,Vector2.ZERO)
+	_text(_picture,"LADEN",Rect2(38,136,49,15))
+	RenderingServer.canvas_item_add_rect(_picture,BAR.grow(1),Color("babac3"))
+	RenderingServer.canvas_item_add_rect(_picture,BAR,Color("251e25"))
+
+func _background(title: String, classic: bool) -> void:
+	if not _hd and not _classic:
+		_classic = _bitmap_font()
+	if classic:
+		_classic_background(Art.name_label(title))
+		return
 	var file: String = "res://classic/germany/preview.png" if course==Level.GERMANY else MENU+Level.FILES[course]+".png"
 	RenderingServer.canvas_item_add_rect(_picture,SCREEN,Color("112745"))
 	if ResourceLoader.exists(file):
@@ -122,8 +149,6 @@ func _background(title: String) -> void:
 		Letters.prepare()
 	else:
 		Letters.prepare_rims()
-		if not _classic:
-			_classic = _bitmap_font()
 	var label := Art.name_label(title)
 	var width := clampf(_art.width(label)*1.15,105,205)
 	# Chequered wings tucked behind the enamel course plate.

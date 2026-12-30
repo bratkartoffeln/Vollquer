@@ -25,7 +25,17 @@ vec3 classic_surface(vec3 ink, vec2 st, int tag, vec3 point, vec3 eye) {
 	}
 	if (tile==27) { return vec3(.79,.94,.98); }
 	float grain = 1.0;
-	if (tile>0 && tile<19 && tile!=16) {
+	if (tile==2) {
+		// Large staggered setts with just three values. A common origin
+		// keeps the joints continuous from the road to the market square.
+		vec2 stones = point.xz*vec2(german_mirror ? -1.5 : 1.5,2.25);
+		float span = max(length(dFdx(stones)),length(dFdy(stones)));
+		stones.x += mod(floor(stones.y),2.0)*.5;
+		vec2 seam = fract(stones);
+		float tone = mod(floor(stones.x)+floor(stones.y)*2.0,3.0)==0.0 ? 1.04 : .97;
+		if (seam.x<.065 || seam.y<.09) { tone = .86; }
+		grain = mix(tone,.97,smoothstep(.08,.27,span));
+	} else if (tile>0 && tile<19 && tile!=16) {
 		// Pick one texel per block. Keep brick joints and planks aligned
 		// with the grid and respect the menu's mip setting in the distance.
 		float span = 64.0*max(length(dFdx(uv)),length(dFdy(uv)));

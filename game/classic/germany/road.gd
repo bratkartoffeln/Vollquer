@@ -1,5 +1,5 @@
 extends RefCounted
-## The paved deck reuses every physical gate, including fork tangents.
+## Build both road meshes from the same physical gates and fork tangents.
 const M = preload("model.gd")
 const Land = preload("land.gd")
 const Parking = preload("parking.gd")
@@ -21,14 +21,19 @@ const SHOULDER := Color("595b61")
 const LANE_DASH := 6.0
 # Lateral positions and brightness of worn strips on one driving lane.
 const TREAD := [Vector2(.16,.91),Vector2(.30,.81),Vector2(.50,.96),Vector2(.70,.81),Vector2(.84,.91),Vector2(1,1)]
+# Classic shades the tyre bands in the shader. Keep the two vertices
+# under each lane marking so it follows the grade even on sharp bends.
+const CLASSIC_TREAD := [Vector2(1,.84)]
 var road := M.new()
 var m := M.new()
 var course
 var landscape: Land
 var motorway_distance := 0.0
 var exit_x: float
+var is_classic := false
 
-func build(scene,layout,ground: Land) -> Node3D:
+func build(scene,layout,ground: Land,classic := false) -> Node3D:
+	is_classic = classic
 	landscape = ground
 	course = layout
 	motorway_distance = 0.0
@@ -37,19 +42,24 @@ func build(scene,layout,ground: Land) -> Node3D:
 	var verges: Array[M] = []
 	for branch in layout.lengths.size():
 		var stations: PackedFloat32Array = layout.stations(branch)
+		var next := 0
 		for i in stations.size()-1:
+			if i<next:
+				continue
 			var d := stations[i]
 			if layout.gap(d,branch) or (not branch and d>=4136 and d<4152):
 				continue
-			_span(branch,d,stations[i+1],i)
+			var steps := _classic_steps(stations,i) if is_classic and not branch else 1
+			next = i+steps
+			_span(branch,d,stations[next],i,steps)
 			# Only split between complete spans. The two sides then share
 			# exactly the same vertices, UV phase and boundary colours.
-			if (i+1)%64==0 and not road.points.is_empty():
+			if next%64==0 and not road.points.is_empty():
 				decks.append(road)
 				road = M.new()
 			# Bound the kerbs and upright posts separately. The chase camera
 			# normally sees only one or two of the strips.
-			if (i+1)%32==0 and not m.points.is_empty():
+			if next%32==0 and not m.points.is_empty():
 				verges.append(m)
 				m = M.new()
 		if not road.points.is_empty():
@@ -114,7 +124,62 @@ func _surface_tint(d: float, base: Color) -> Color:
 		return base.lerp(before.lerp(after,.5),1-smoothstep(0,reach,absf(delta)))
 	return base
 
-func _span(branch: int,d: float,end: float,i: int) -> void:
+# Join up to four intervals between reflector posts, never across a mesh
+# boundary. Keep the original seams at splits, aprons, jumps, structures
+# and the village pavement, which is built separately from the deck.
+func _classic_steps(stations: PackedFloat32Array,i: int) -> int:
+	var count := mini(4-i%4,stations.size()-1-i)
+	if count<2:
+		return 1
+	var d := stations[i]
+	var end := stations[i+count]
+	if d<24 or end>course.LENGTH-24 or (d<864 and end>288) or (d<course.JOIN and end>course.HAMLET_START):
+		return 1
+	# Farm track, forest crossing, factory bridge and bus stop.
+	if (d<2308 and end>2220) or (d<3428 and end>3200) or (d<6184 and end>5788) or (d<6532 and end>6500):
+		return 1
+	# Breaks in the barriers and changes of centre-line marking.
+	for gate in [2480,2500,4748,4816,5348,5364]:
+		if d<gate and end>gate:
+			return 1
+	for fork: Array in course.FORKS:
+		for gate: int in [fork[0],fork[1]]:
+			if d<gate+64 and end>gate-64:
+				return 1
+	for j in course.RAMPS.size():
+		if d<course.LANDINGS[j]+8 and end>course.RAMPS[j]-course.RUN_UP:
+			return 1
+	for bay: Vector3i in Parking.BAYS.values():
+		if d<bay.y and end>bay.x:
+			return 1
+	var kind: String = course.material(d)
+	for j in range(i,i+count):
+		var s := stations[j]
+		if Land.bridge(s) or course.material(s)!=kind:
+			return 1
+	# Check both tyre boundaries, including changes in road width. A long
+	# chord can otherwise put the visible barrier inside a hairpin.
+	for length in range(count,1,-1):
+		if _fits_edges(i,length):
+			return length
+	return 1
+
+func _fits_edges(i: int,length: int) -> bool:
+	for side: int in [-1,1]:
+		var first: PackedVector3Array = course.rail_span(i,side)
+		var last: PackedVector3Array = course.rail_span(i+length-1,side)
+		if first.is_empty() or last.is_empty() or first[0].distance_to(last[1])>12.01:
+			return false
+		for j in range(1,length):
+			var span: PackedVector3Array = course.rail_span(i+j,side)
+			if span.is_empty():
+				return false
+			var delta := span[0]-Geometry3D.get_closest_point_to_segment(span[0],first[0],last[1])
+			if absf(delta.y)>.045*M.Y or delta.length_squared()>.22*.22:
+				return false
+	return true
+
+func _span(branch: int,d: float,end: float,i: int,steps: int) -> void:
 	var a: Transform3D = course.frame(d,branch)
 	var b: Transform3D = course.frame(end,branch)
 	var w: float = course.width(d,branch)*0.5
@@ -196,8 +261,15 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		_work_deck(la,lb,d,end)
 	if rural and kind=="asphalt" and d<Highway.Course.LOOP and not logging:
 		var solid := d>=3480 and d<4100 or d>=4748 and d<4816
-		if solid or i%3==0:
+		if solid or steps==1 and i%3==0:
 			_line(a.origin,b.origin,a,b,.17,WHITE)
+		elif steps>1:
+			# Preserve the old dash spacing on the new straight chord.
+			for j in steps:
+				if (i+j)%3==0:
+					var p := a.origin.lerp(b.origin,float(j)/steps)
+					var q := a.origin.lerp(b.origin,float(j+1)/steps)
+					_line(p,q,a,b,.17,WHITE)
 	if not branch and d>=436 and d<836:
 		for side: int in [-1,1]:
 			if side<0 and d>=780 and d<796:
@@ -229,7 +301,8 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		if span.is_empty():
 			continue
 		var x := span[0]
-		var z := span[1]
+		var far_edge: Vector3 = span[1] if steps==1 else course.rail_span(i+steps-1,side,branch)[1]
+		var z := far_edge
 		if branch:
 			x = course.merge_corner(x,d,branch)
 			z = course.merge_corner(z,end,branch)
@@ -296,7 +369,7 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		var walk_a := .23 if approach and d==6012 else walk
 		var walk_b := .23 if approach and end==5928 else walk
 		var p := x+first*minf(walk_a,course.rail_reach(span[0]))
-		var q := z+last*minf(walk_b,course.rail_reach(span[1]))
+		var q := z+last*minf(walk_b,course.rail_reach(far_edge))
 		if shoulder:
 			m.panel(x+lip,p+lip,q+lip,z+lip,Color("9d998b"),M.GRAVEL,Vector2(.36,1))
 			var bank := Color("958d6d")
@@ -317,13 +390,16 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		elif height>0.4 and not (branch==0 and (d>=2480 and d<2500 or d>=5348 and d<5364)):
 			var lo := up*(height-0.36)
 			var hi := up*height
-			m.quad(x+lo,z+lo,z+hi,x+hi,rail.darkened(.22))
-			m.quad(x+hi,z+hi,z+hi+last*.22,x+hi+first*.22,rail)
-			m.quad(x+hi+first*.22,z+hi+last*.22,z+lo+last*.22,x+lo+first*.22,rail.darkened(.24))
-			m.box(x+hi*.5+first*.11,Vector3(.17,hi.y,.20),rail.darkened(.35),a.basis)
+			if is_classic:
+				_classic_rail(x,z,first,last,lo,hi,rail)
+			else:
+				m.quad(x+lo,z+lo,z+hi,x+hi,rail.darkened(.22))
+				m.quad(x+hi,z+hi,z+hi+last*.22,x+hi+first*.22,rail)
+				m.quad(x+hi+first*.22,z+hi+last*.22,z+lo+last*.22,x+lo+first*.22,rail.darkened(.24))
+				m.box(x+hi*.5+first*.11,Vector3(.17,hi.y,.20),rail.darkened(.35),a.basis)
 			if (motorway or shoulder) and _marker(d,i,side):
 				_post(x+first*(.65 if shoulder else .54),a.basis,side)
-			elif not (motorway or shoulder) and i%3==0:
+			elif not is_classic and not (motorway or shoulder) and i%3==0:
 				m.box(x+hi+first*.1,Vector3(.22,.075,.29),RED if side>0 else WHITE,a.basis)
 		if bridge and i%3==0 and not (d>609 and d<645 or d>=5928 or d>4920 and d<5016):
 			# Seat the pier below the lowest terrain sample around its foot.
@@ -333,9 +409,17 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 				foot = minf(foot,landscape.ground(top+Vector3.RIGHT.rotated(Vector3.UP,k*PI*.25)*1.24))
 			var depth := top.y-foot+1.3*M.Y
 			if depth>0:
-				m.cylinder(top-Vector3.UP*depth*.5,.83,depth,Color("99958d"),12)
+				var shaft := top-Vector3.UP*depth*.5
+				var foot_center := top-Vector3.UP*(depth-.6*M.Y)
+				if is_classic:
+					m.box(shaft,Vector3(1.48,depth,1.48),Color("99958d"),a.basis)
+				else:
+					m.cylinder(shaft,.83,depth,Color("99958d"),12)
 				m.box(top,Vector3(2.28,.6*M.Y,1.98),Color("aaa69e"),a.basis)
-				m.cylinder(top-Vector3.UP*(depth-.6*M.Y),1.24,1.4*M.Y,Color("777570"),12)
+				if is_classic:
+					m.box(foot_center,Vector3(2.2,1.4*M.Y,2.2),Color("777570"),a.basis)
+				else:
+					m.cylinder(foot_center,1.24,1.4*M.Y,Color("777570"),12)
 	if not branch and (d==5928 or d==6012):
 		# A solid transverse abutment closes the void behind the slab.
 		for k in 6:
@@ -674,11 +758,27 @@ func _verge(p: Vector3,q: Vector3) -> void:
 	var up := Vector3.UP*M.Y
 	m.panel(p,q,q-up*1.42,p-up*1.42,Color("88847b"),M.STONE,Vector2(1,.4))
 
+# Double-sided strips retain the continuous edge and a bright top visible
+# from above. Flat supports also survive the distance filter for fittings.
+func _classic_rail(p: Vector3,q: Vector3,first: Vector3,last: Vector3,low: Vector3,high: Vector3,tint: Color) -> void:
+	m.quad(p+low,q+low,q+high,p+high,tint.darkened(.22))
+	m.quad(p+high,q+high,q+high+last*.22,p+high+first*.22,tint)
+	var count := maxi(1,ceili(p.distance_to(q)/5.0))
+	for i in count:
+		var t := float(i)/count
+		var outer := first.lerp(last,t)
+		var base := p.lerp(q,t)+outer*.11
+		var half := (outer+outer.cross(Vector3.UP))*.10
+		m.quad(base-half,base+half,base+half+high,base-half+high,tint.darkened(.35))
+
 # Rolled steel profile, posts and darker groove below the upper flange.
 func _guardrail(p: Vector3,q: Vector3,first: Vector3,last: Vector3,axes: Basis) -> void:
 	var low := Vector3.UP*.43*M.Y
 	var mid := Vector3.UP*.65*M.Y
 	var high := Vector3.UP*.89*M.Y
+	if is_classic:
+		_classic_rail(p,q,first,last,low,high,CHROME)
+		return
 	m.quad(p+low,q+low,q+mid+last*.12,p+mid+first*.12,Color("9fa6a9"))
 	m.quad(p+mid+first*.12,q+mid+last*.12,q+high,p+high,Color("767f86"))
 	m.quad(p+high,q+high,q+high+last*.22,p+high+first*.22,CHROME)
@@ -762,6 +862,8 @@ func _post(p: Vector3,axes: Basis,side: int) -> void:
 	var back := Vector3.BACK*.13
 	var slash := Vector3.UP*.096*side
 	for face: int in [-1,1]:
+		if is_classic and face<0:
+			continue
 		var a := back*face-across
 		var b := back*face+across
 		var l := a+Vector3.UP*.85+slash
@@ -770,8 +872,9 @@ func _post(p: Vector3,axes: Basis,side: int) -> void:
 		m.quad(a+lower,b+lower,r,l,WHITE)
 		m.quad(l,r,r+hi,l+hi,RUBBER)
 		m.quad(l+hi,r+hi,b+top,a+top,WHITE)
-		var c := across*face
-		m.quad(c-back+lower,c+back+lower,c+back+top,c-back+top,CHROME)
+		if not is_classic:
+			var c := across*face
+			m.quad(c-back+lower,c+back+lower,c+back+top,c-back+top,CHROME)
 		var pos := Vector3(0,1.17,.145*face)
 		if face==side:
 			var x := Vector3.RIGHT*.084
@@ -781,6 +884,10 @@ func _post(p: Vector3,axes: Basis,side: int) -> void:
 			for j: int in [-1,1]:
 				var center := pos+Vector3.UP*j*.14
 				var offset := Vector3.RIGHT*.095
+				if is_classic:
+					var up := Vector3.UP*.095
+					m.quad(center-offset,center+up,center+offset,center-up,M.glow(WHITE))
+					continue
 				for k in 6:
 					var next := offset.rotated(Vector3.BACK,PI/3)
 					m.tri(center,center+offset,center+next,M.glow(WHITE))
@@ -796,8 +903,9 @@ func _asphalt(la: Vector3,ra: Vector3,rb: Vector3,lb: Vector3,d: float,end: floa
 	var start := 0.0
 	var colour := tint.darkened(.16)
 	var tiles := lanes*.84
+	var pattern := CLASSIC_TREAD if is_classic else TREAD
 	for lane in lanes:
-		for groove: Vector2 in TREAD:
+		for groove: Vector2 in pattern:
 			var f := (lane+groove.x)/lanes
 			var x := la.lerp(ra,f)
 			var z := lb.lerp(rb,f)

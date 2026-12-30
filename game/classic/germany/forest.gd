@@ -231,7 +231,7 @@ func _hairpins() -> void:
 			m.quad(p-cap,p+cap,q+lip,q-lip,Color("d4c7b1"))
 			if d%12<4:
 				at(d,outside*7.28,-outside*.94,0,false)
-				bend(Vector3.UP*2.4,-outside)
+				bend(d,Vector3.UP*2.4,-outside)
 	facing(3855,-1,5.4)
 	bench(Vector3.ZERO)
 	facing(3880,1,4.22)

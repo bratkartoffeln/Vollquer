@@ -7,6 +7,7 @@ const SCALE := preload("course.gd").MAP_SCALE
 const STEP := 6*SCALE
 const W := 420
 const H := 263
+const PATCH := 36
 const ORIGIN := Vector2(-1098,-1248)*SCALE
 const LAKE := Vector2(490,-418)*SCALE
 const WATER := 7.5
@@ -16,6 +17,8 @@ const BIRCH_LEVEL := 5.5
 var birch_bank := Curve2D.new()
 var outline := PackedVector2Array()
 var terrain := PackedFloat32Array()
+var soil := PackedColorArray()
+var materials := PackedByteArray()
 var near := PackedFloat32Array()
 var distance := PackedFloat32Array()
 var region := PackedFloat32Array()
@@ -290,8 +293,6 @@ func _paving(k: int) -> float:
 func build(parent: Node3D) -> void:
 	# All patches sharing a corner inherit its colour, including the
 	# transition between paving, grass and the rock face below the keep.
-	var soil := PackedColorArray()
-	var materials := PackedByteArray()
 	soil.resize(W*H)
 	materials.resize(W*H)
 	for z in H:
@@ -354,11 +355,11 @@ func build(parent: Node3D) -> void:
 					tag = M.GRAVEL
 			soil[k] = col.lightened(maxf(0,tint*.14)).darkened(maxf(0,-tint*.16))
 			materials[k] = tag
-	for iz in range(0,H-1,36):
-		for ix in range(0,W-1,36):
+	for iz in range(0,H-1,PATCH):
+		for ix in range(0,W-1,PATCH):
 			var m := M.new()
-			for z in range(iz,mini(H-1,iz+36)):
-				for x in range(ix,mini(W-1,ix+36)):
+			for z in range(iz,mini(H-1,iz+PATCH)):
+				for x in range(ix,mini(W-1,ix+PATCH)):
 					var k := z*W+x
 					var a := _point(k)
 					var b := _point(k+1)
@@ -372,7 +373,7 @@ func build(parent: Node3D) -> void:
 					m.ink[-3] = soil[k+1]
 					m.ink[-2] = soil[k+W+1]
 					m.ink[-1] = soil[k+W]
-			_relief(m,mini(36,W-1-ix),mini(36,H-1-iz))
+			_relief(m,mini(PATCH,W-1-ix),mini(PATCH,H-1-iz))
 			var patch := m.node(parent,"Contour_%d_%d" % [ix,iz])
 			# The shader expands hills vertically around the camera's
 			# ground plane. Include the raised peak in frustum culling.
@@ -382,11 +383,131 @@ func build(parent: Node3D) -> void:
 	_lake(parent)
 	_birkensee(parent)
 	_horizon(parent)
-	_west_bank(parent,soil)
+	_west_bank(parent)
+
+# Leave the road bed, channels, beaches and track ballast at their
+# original elevations. Permit larger facets out in the hills.
+func _classic_limits() -> PackedFloat32Array:
+	var limits := PackedFloat32Array()
+	limits.resize(W*H)
+	for x in W:
+		var east := ORIGIN.x+x*STEP
+		var cut := east<=Highway.WEST or east>=Highway.EAST-STEP
+		var axis := Highway.extension(east).x if cut else 0.0
+		for z in H:
+			var j := z*W+x
+			limits[j] = clampf((distance[j]-5)*.045,.02,1.8)
+			if banks[j]<INF or rims[j]>-INF or materials[j]==M.GRAVEL and terrain[j]<WATER+3:
+				limits[j] = .01
+			if cut and absf(ORIGIN.y+z*STEP-axis)<40:
+				limits[j] = .02
+	var rail := preload("railway.gd").route(course)
+	for d in range(0,ceili(rail.get_baked_length()),3):
+		var k := cell(rail.sample_baked(d))
+		for z in range(maxi(0,k/W-2),mini(H,k/W+3)):
+			for x in range(maxi(0,k%W-2),mini(W,k%W+3)):
+				var j := z*W+x
+				limits[j] = minf(limits[j],.1)
+	return limits
+
+# Test every sample against the two triangles of the proposed block.
+# Rock and pasture share the Classic ground shader and UV scale.
+func _fits(k: int,n: int,limits: PackedFloat32Array) -> bool:
+	var a := terrain[k]
+	var b := terrain[k+n]
+	var c := terrain[k+n+n*W]
+	var d := terrain[k+n*W]
+	var ground := materials[k] in [M.PASTURE,M.ROCK]
+	var limit := limits[k]
+	var error := 0.0
+	for z in n+1:
+		for x in n+1:
+			var j := k+z*W+x
+			if x<n and z<n and materials[j]!=materials[k]:
+				if not ground or materials[j] not in [M.PASTURE,M.ROCK]:
+					return false
+			var y := (a*(n-x)+b*(x-z)+c*z if x>=z else a*(n-z)+d*(z-x)+c*x)/n
+			limit = minf(limit,limits[j])
+			error = maxf(error,absf(terrain[j]-y))
+			if error>limit:
+				return false
+	return true
+
+# Adjacent cells can share all attributes except at a material boundary.
+func _vertex(m: M, ids: Dictionary, k: int, tag: int) -> int:
+	var key := k+tag*W*H
+	if not ids.has(key):
+		ids[key] = m.points.size()
+		m.points.append(_point(k))
+		m.tags.append(Vector2(3,tag))
+		m.ink.append(soil[k])
+		m.uv.append(Vector2(k%W,k/W)*(STEP/(3.2 if tag==M.SETTS else 6.7)))
+	return ids[key]
+
+func classic_geometry(parent: Node3D) -> void:
+	var limits := _classic_limits()
+	var corners := PackedByteArray()
+	corners.resize(W*H)
+	for iz in range(0,H-1,PATCH):
+		for ix in range(0,W-1,PATCH):
+			var blocks := PackedInt32Array()
+			var last_x := mini(ix+PATCH,W-1)
+			var last_z := mini(iz+PATCH,H-1)
+			# Keep every vertex on a patch boundary, including the west bank.
+			for z in range(iz,last_z+1):
+				corners[z*W+ix] = 1
+				corners[z*W+last_x] = 1
+			for x in range(ix,last_x+1):
+				corners[iz*W+x] = 1
+				corners[last_z*W+x] = 1
+			for z in range(iz,last_z,4):
+				for x in range(ix,last_x,4):
+					_subdivide(x,z,4,blocks,corners,limits)
+			var m := M.new()
+			var ids := {}
+			for i in range(0,blocks.size(),2):
+				var k := blocks[i]
+				var n := blocks[i+1]
+				var tag := materials[k]
+				# Keep the original diagonal. Split each half at every
+				# finer neighbour's corner to avoid opening T-junctions.
+				for step: int in [1,-1]:
+					var end := k+step*n*(W+1)
+					var a := _vertex(m,ids,k,tag)
+					var c := _vertex(m,ids,end,tag)
+					for j in range(1,n):
+						var p := k+step*j
+						if corners[p]:
+							var b := _vertex(m,ids,p,tag)
+							m.indices.append_array([a,b,c])
+							a = b
+					for j in range(1,n):
+						var p := end-step*j*W
+						if corners[p]:
+							var b := _vertex(m,ids,p,tag)
+							m.indices.append_array([a,b,c])
+							c = b
+					m.indices.append_array([a,_vertex(m,ids,k+step*n,tag),c])
+					k = end
+			m.node(parent,"Contour_%d_%d" % [ix,iz])
+
+func _subdivide(x: int,z: int,n: int,blocks: PackedInt32Array,corners: PackedByteArray,limits: PackedFloat32Array) -> void:
+	if x>=W-1 or z>=H-1:
+		return
+	var k := z*W+x
+	if n>1 and (x+n>=W or z+n>=H or not _fits(k,n,limits)):
+		for dz in [0,n/2]:
+			for dx in [0,n/2]:
+				_subdivide(x+dx,z+dz,n/2,blocks,corners,limits)
+		return
+	blocks.append(k)
+	blocks.append(n)
+	for point in [k,k+n,k+n*W,k+n*W+n]:
+		corners[point] = 1
 
 # Close the view past the last bend. Continue the exact border vertices
 # into the cutting with a few wider strips outside the collision grid.
-func _west_bank(parent: Node3D,soil: PackedColorArray) -> void:
+func _west_bank(parent: Node3D) -> void:
 	const FIRST_ROW := 166 # Continue the western edge from z = -189 m.
 	var bank := M.new()
 	var last := PackedVector3Array()
