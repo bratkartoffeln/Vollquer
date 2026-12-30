@@ -5,7 +5,8 @@ const Drive = preload("../tracks/drive.gd")
 const Field = preload("../tracks/field.gd")
 const Effect = Drive.GermanyReaction
 const DT := 1.0/120
-const PUSHES := {10:2270,13:2690,19:4180,24:5270}
+const EXPLOSIONS := {10:2270,17:3232}
+const PUSHES := {13:2690,19:4180,24:5270}
 var drive: Drive
 var layout := Drive.Germany.new()
 var mirror := false
@@ -24,6 +25,19 @@ func place(d: float, x := 0.0) -> void:
 	drive.last_contact = pose.origin
 	drive.air = 0
 
+func check_return(path, d: int) -> void:
+	if not path or path.target<0:
+		check(false,"Rücksetzpunkt fehlt "+str(d))
+		return
+	var pose := layout.frame(d)
+	var center := drive.level.centers[path.target]
+	var hit := drive.level.surface_grid.contact(center,mirror,true)
+	if mirror:
+		center.x *= -1
+	var ahead := (center-pose.origin).dot(-pose.basis.z)
+	check(ahead>(20 if d==2270 else 6) and hit.x>=0 and hit.x<30 and absf(hit.y-center.y)<1,
+			"Rückkehr auf der Straße hinter dem Hindernis "+str(d))
+
 func push(id: int, x: float) -> void:
 	var d: int = PUSHES[id]
 	place(d,x)
@@ -40,6 +54,7 @@ func push(id: int, x: float) -> void:
 		if drive.returning:
 			break
 	check(drive.returning!=null and not car.visible and car.systems.explosions==count+1,"Genau eine Explosion "+str(id))
+	check_return(drive.returning,d)
 	if drive.returning:
 		var crash := car.systems.crash_position
 		var surface := drive.level.surface_grid.contact(crash,mirror,true)
@@ -65,20 +80,23 @@ func player() -> void:
 	drive._obstacle_step(DT)
 	check(is_equal_approx(car.classic_speed(),approach*Effect.SLOW_FACTOR) and not car.freeze
 			and facing.is_equal_approx(car.basis.z) and not drive.reaction.active(),"Nasses Holz bremst ohne Drehung")
-	place(3232)
-	var origin := car.position
-	var count := car.systems.explosions
-	drive.reaction.start(17,car.transform,car.basis.x,layout.width(3232))
-	drive._update_drive(DT)
-	check(drive.returning!=null and drive.returning.blast!=null and not car.visible
-			and car.systems.explosions==count+1 and car.systems.crash_position.is_equal_approx(origin),
-			"Holzlader löst sofort einen Feuerball am Trefferort aus")
-	for i in 400:
-		if not drive.returning:
-			break
+	for id: int in EXPLOSIONS:
+		var d: int = EXPLOSIONS[id]
+		place(d)
+		var origin := car.position
+		var count := car.systems.explosions
+		drive.reaction.start(id,car.transform,car.basis.x,layout.width(d))
 		drive._update_drive(DT)
-	check(not drive.returning and car.visible and not car.freeze and car.systems.explosions==count+1,
-			"Genau eine Explosion mit Rücksetzung am Holzlader")
+		check(drive.returning!=null and drive.returning.blast!=null and not car.visible
+				and car.systems.explosions==count+1 and car.systems.crash_position.is_equal_approx(origin),
+				"Sofortiger Feuerball am Trefferort "+str(id))
+		check_return(drive.returning,d)
+		for i in 400:
+			if not drive.returning:
+				break
+			drive._update_drive(DT)
+		check(not drive.returning and car.visible and not car.freeze and car.systems.explosions==count+1,
+				"Genau eine Explosion mit Rücksetzung "+str(id))
 	place(5736)
 	facing = car.basis.z
 	drive.reaction.start(27,car.transform,car.basis.x,layout.width(5736))
@@ -140,15 +158,20 @@ func rivals() -> void:
 		if i==12:
 			check(blasts==before and node.visible,"KI bleibt beim Herausschieben sichtbar")
 	check(blasts==before+1 and state.returning!=null and not node.visible,"KI explodiert nach dem Schub")
-	place(3232)
-	var other := field.cars[2]
-	other.transform = drive.car.transform.translated(Vector3.DOWN*drive.car.height)
-	field.effects[2].flight.steering_slot = drive.car.flight.steering_slot
-	before = blasts
-	field.effects[2].reaction.start(17,other.transform,other.basis.x,layout.width(3232))
-	field._attraction(2)
-	check(blasts==before+1 and field.effects[2].returning!=null and not other.visible
-			and not field.bodies[2].active,"KI explodiert sofort beim Kontakt mit dem Holzlader")
+	check_return(state.returning,4180)
+	for id: int in EXPLOSIONS:
+		var d: int = EXPLOSIONS[id]
+		place(d)
+		var slot := 2 if id==10 else 3
+		var other := field.cars[slot]
+		other.transform = drive.car.transform.translated(Vector3.DOWN*drive.car.height)
+		field.effects[slot].flight.steering_slot = drive.car.flight.steering_slot
+		before = blasts
+		field.effects[slot].reaction.start(id,other.transform,other.basis.x,layout.width(d))
+		field._attraction(slot)
+		check_return(field.effects[slot].returning,d)
+		check(blasts==before+1 and field.effects[slot].returning!=null and not other.visible
+				and not field.bodies[slot].active,"KI explodiert sofort bei Kontakt "+str(id))
 	for i in range(1,field.cars.size()):
 		field.cars[i].free()
 

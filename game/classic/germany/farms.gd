@@ -219,13 +219,12 @@ func _cattle_sign(d: int) -> void:
 		m.box(cow+Vector3(s*.27,-.28,0),Vector3(.12,.38,.07),INK)
 
 func _crest(d: int) -> void:
-	# Red and white hazard boards mark the lip even at night.
+	# Short reflective delineators mark the ridge without a billboard.
 	for s: int in SIDES:
-		at(d,s*(course.width(d)*.5+.81),0,0,false)
-		m.box(Vector3.UP*1.08,Vector3(.15,2.52,.16),STEEL)
-		m.box(Vector3.UP*2.08,Vector3(.68,2.08,.14),WHITE)
-		for k in 4:
-			m.box(Vector3(0,1.35+.49*k,.09),Vector3(.72,.24,.05),RED,Basis(Vector3.BACK,s*.42))
+		at(d,s*(course.width(d)*.5+.45),0,0,false)
+		m.box(Vector3.UP*.47,Vector3(.16,1.42,.12),WHITE)
+		m.box(Vector3.UP*.94,Vector3(.17,.33,.13),INK)
+		m.box(Vector3(0,.94,.073),Vector3(.09,.19,.02),WHITE)
 
 func _house(d: int,side: int,wall: Color,shutters: Color) -> void:
 	at(d,side*(course.width(d)*.5+9.7),-side*1.35)

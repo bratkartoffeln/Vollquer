@@ -77,6 +77,11 @@ func prepare(mirrored: bool) -> bool:
 			if rails and not collider.disabled:
 				var bars: PackedVector3Array = node.transform*collider.transform*faces
 				guardrails.configure(bars)
+				if node.has_meta("flight_edges"):
+					var guides: PackedVector3Array = node.get_meta("flight_edges")
+					if mirrored:
+						guides = Transform3D(Basis.FLIP_X,Vector3.ZERO)*guides
+					guardrails.guides = guides
 				if node.has_meta("splitter_edges"):
 					preload("germany/course.gd").register_splitters(guardrails,bars,node.get_meta("splitter_edges"),mirrored)
 	if mirrored:

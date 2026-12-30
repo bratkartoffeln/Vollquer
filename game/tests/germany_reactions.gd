@@ -46,6 +46,15 @@ func _sample(id: int,action: int,d: float,x: float,time: float,branch := 0,keep_
 		var other: Reaction = actor.reaction if ai else rival
 		var label := "%s%s Strecke %d/%d x=%.2f t=%.2f" % ["KI" if ai else "Spieler",
 				" gespiegelt" if actor.mirror else "",branch,d,x,time]
+		if id==27:
+			check(hit.pending_turn and hit.action==Reaction.NONE,"Weiterfahrt nach Armkontakt "+label)
+			var body: Node3D = field.cars[cpu] if ai else drive.car
+			var start := body.transform
+			body.position = start.origin-start.basis.z*19
+			_contact(ai)
+			check(hit.pending_turn and hit.action==Reaction.NONE,"Keine Drehung zwischen den Armen "+label)
+			body.position = start.origin-start.basis.z*26
+			_contact(ai)
 		check(hit.action==action and (id==0 or hit.obstacle==id),
 				"%s erwartet %02d/%d erhalten %02d/%d" % [label,id,action,hit.obstacle,hit.action])
 		check(other.action==Reaction.NONE,"Fremder Treffer "+label)
@@ -157,7 +166,7 @@ func _test(mirror: bool) -> void:
 	_sample(7,Reaction.SLOW,1880,0,3.2)
 	_sample(8,Reaction.SLOW,2008,-3.6,2.8)
 	_deck()
-	_sample(10,Reaction.PUSH,2270,2.5,4)
+	_sample(10,Reaction.EXPLODE,2270,2.5,4)
 	# The tractor has left by 9.7 s. Only the wet right lane slows us.
 	_sample(11,Reaction.SLOW,2272,2.5,9.7)
 	_sample(0,Reaction.NONE,2272,-3,9.7)
