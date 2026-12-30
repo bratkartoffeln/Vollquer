@@ -187,8 +187,13 @@ func race(skill: int) -> void:
 	var field := new_field(skill)
 	var distance := field.line.length
 	var limited := 0.0
+	var driver := Field.Driver.new()
 	for i in drive.level.route.size():
-		var zone := Field.speed_zone(drive.level,i+1)
+		var section := (i+1)%drive.level.route.size()
+		var zone := Field.speed_zone(drive.level,section)
+		if drive.level.course_index==Drive.Level.GERMANY:
+			driver.bearings(drive.level,field.line,section,0,true)
+			zone = Field.autobahn_target(driver,zone,section)
 		if zone>0 and zone!=500:
 			limited += field.line.lengths[i+1]-field.line.lengths[i]
 	var duels: Array[Duel] = []
@@ -258,8 +263,8 @@ func race(skill: int) -> void:
 			" | Limit %.1f %% | Tempo %.1f km/h | Bremse %.1f %% | Spreizung %.2f m" % [100*limited/distance,pace,brake,width],
 			" | Überholungen ",passes," | davon kontaktfrei ",clean," | Rücksetzungen ",resets)
 	if drive.level.course_index==Drive.Level.GERMANY and skill==PRO:
-		# 0.0.287: 104 km/h and 52% brake time. Leave headroom for
+		# 0.0.330: 169 km/h and 15% brake time. Leave headroom for
 		# individual collisions and minor changes to the course.
-		check(pace>120,"Renntempo über 120 km/h")
-		check(brake<30,"Weniger als 30 % Bremszeit")
+		check(pace>165,"Renntempo über 165 km/h")
+		check(brake<10,"Weniger als 10 % Bremszeit")
 	dispose(field)

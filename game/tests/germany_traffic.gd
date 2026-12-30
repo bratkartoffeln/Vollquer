@@ -371,6 +371,68 @@ func _green() -> void:
 	race.time = 0
 	actor.prepare_view(drive)
 
+func _tailgate() -> void:
+	# A rolling cut-in inside the ordinary bumper clearance used to force
+	# the estate to zero. Then sample the leader at the rivals' 72 Hz.
+	actor.drivers.clear()
+	actor.move(0,0)
+	var convoy := actor.convoy
+	var car := convoy.vehicles[Traffic.CARS-1]
+	car.distance = 350
+	car.speed = 75
+	car.node.transform = car.pose()
+	var half := car.size.z*.5+actor.driver_extent(0,car.node.basis.x,car.node.basis.z).y
+	var start := car.node.position.x+half+1.2
+	actor.drivers = PackedVector3Array([Vector3(start,0,Highway.lane(1))])
+	convoy.advance(actor,0)
+	var rolling := true
+	var closest := INF
+	var farthest := 0.0
+	var flashes := 0
+	var lit := false
+	for tick in range(1,601):
+		var time := tick/120.0
+		# Hold 18 m/s, accelerate at 12 m/s², then cruise at 36 m/s.
+		var elapsed := maxi(0,(tick-180)*72/120)/72.0
+		var ramp := minf(elapsed,1.5)
+		var x := start+18*minf(1.5,time)+ramp*(18+6*ramp)+36*(elapsed-ramp)
+		actor.drivers[0] = Vector3(x,0,Highway.lane(0))
+		convoy.advance(actor,time)
+		var gap := x-car.node.position.x-half
+		rolling = rolling and car.speed>16 and gap>.5
+		if tick==180:
+			check(absf(car.speed-18)<.25 and gap<3,"WILDI hält Anschluss nach knappem Einscheren")
+		if tick>480:
+			closest = minf(closest,gap)
+			farthest = maxf(farthest,gap)
+			rolling = rolling and absf(car.speed-36)<2
+		if car.flashing and not lit:
+			flashes += 1
+		lit = car.flashing
+	check(rolling and closest>1 and farthest<4,"WILDI folgt ohne Halt oder Pendeln")
+	check(flashes>=3 and flashes<=6,"WILDI warnt mit Doppelblitz ohne Flackern")
+	print("WILDI | Abstand %.2f bis %.2f m bei 36 m/s" % [closest,farthest])
+	for tick in range(601,781):
+		convoy.advance(actor,tick/120.0)
+	check(car.speed<.05 and actor.drivers[0].x-car.node.position.x>half,"WILDI hält vor stehendem Fahrer")
+	# Reserve a gap on the way to the service exit. A car just a metre
+	# ahead on the middle lane must not trigger an emergency stop.
+	actor.drivers.clear()
+	actor.move(0,0)
+	var other := convoy.vehicles[0]
+	car.distance = car.length-car.off_ramp-car.MERGE-55
+	car.speed = 27
+	other.distance = car.distance+1
+	other.speed = 26
+	for tick in range(1,241):
+		convoy.advance(actor,tick*.05)
+		rolling = rolling and car.speed>other.speed*.5
+		if car.lane_change(car.distance)>=1:
+			break
+	check(rolling and car.lane_change(car.distance)>=1,"WILDI fädelt ohne Halt ein")
+	check(other.distance-car.distance>car.size.z+1,"Abstand nach dem Einfädeln")
+	actor.prepare_view(drive)
+
 func _turbo() -> void:
 	# A boosted rival pulls into the passing lane on the straight.
 	var car := actor.convoy.vehicles[Traffic.CARS-1]
@@ -630,6 +692,7 @@ func _test(mirror: bool) -> void:
 	_wheels()
 	_bus()
 	_express()
+	_tailgate()
 	_turbo()
 	_green()
 	if not mirror:

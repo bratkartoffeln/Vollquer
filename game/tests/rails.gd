@@ -104,12 +104,13 @@ func repairs(drive: Drive) -> void:
 	probe.configure(drive.fleet.meshes[25].get_aabb(),level)
 	# Both sides of the divider at both ends of each German shortcut
 	# require a footprint check, even when all tyres are on the road.
-	check(rails.repairs.size()==2*[1,4,2,11,1,8,3,20][drive.index],"Ergänzte Randstücke "+str(drive.index))
+	var ends := 4*preload("../classic/germany/course.gd").FORKS.size()
+	check(rails.repairs.size()==2*[1,4,2,11,1,8,3,ends][drive.index],"Ergänzte Randstücke "+str(drive.index))
 	if OS.is_debug_build():
 		var active := rails._active_edges(level.surface_grid,level.reflected)
 		var points := active.size()+rails.repairs.size()
 		if drive.index==Drive.Level.GERMANY:
-			# The generated mesh already omits the gaps at all five forks.
+			# The generated mesh already omits the gaps at all forks.
 			check(not active.is_empty() and active==rails.debug_edges,"Alle erzeugten Banden wirksam")
 		else:
 			check(active.size()>rails.debug_edges.size()*0.9 and active.size()<rails.debug_edges.size(),

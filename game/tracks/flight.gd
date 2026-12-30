@@ -1010,6 +1010,11 @@ func sample_rail(road: Vector3, heading: float, kmh: float) -> bool:
 # changes of slope instead of accepting an unrelated crossing below.
 func hill_rail(level: Level, prior: Vector3, at: Vector3, velocity: Vector3,
 		elapsed: float, mass: float, dt: float) -> Impact:
+	# A bounce just before or after a numbered ramp counts as a crest.
+	if not level.guardrails.ramp_cells.is_empty():
+		var guide := rail(level,prior,at,velocity,elapsed,mass,dt,true)
+		if guide:
+			return guide
 	if not grid:
 		return null
 	var point := grid.probe(at+Vector3.UP*(5*UNIT),reflected)
@@ -1065,7 +1070,7 @@ func rail(level: Level, prior: Vector3, road: Vector3, velocity: Vector3,
 		elapsed: float, mass: float, dt: float, over_gap := false, on_upper := upper) -> Impact:
 	# Each 72 Hz movement checks its pre-travel obstacle flag,
 	# including flights over ordinary crests. Gap guides have no grid.
-	var interval := STEP if grid and not over_gap else RAIL_STEP
+	var interval := STEP if grid and (not over_gap or not level.guardrails.ramp_cells.is_empty()) else RAIL_STEP
 	var sample := STEP+floorf((elapsed-STEP+1e-8)/interval)*interval
 	if sample<=elapsed-dt+1e-8:
 		return null

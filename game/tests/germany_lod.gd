@@ -5,8 +5,14 @@ const M = preload("../classic/germany/model.gd")
 const Land = preload("../classic/germany/land.gd")
 const Scenery = preload("../classic/germany/classic_scenery.gd")
 const Village = preload("../classic/germany/village.gd")
+const Road = preload("../classic/germany/road.gd")
+const Farms = preload("../classic/germany/farms.gd")
 
 func _initialize() -> void:
+	if not check_delineators():
+		printerr("Leitpfosten nur in Eigen erwartet")
+		quit(1)
+		return
 	if not check_roadworks():
 		printerr("Baustellenschild in Classic unvollständig")
 		quit(1)
@@ -25,6 +31,23 @@ func _initialize() -> void:
 			quit(1)
 			return
 	quit()
+
+# In addition to the continuous verges, three crests have separate posts
+# in the farm scenery. Classic must replace those batches too.
+func check_delineators() -> bool:
+	var course := preload("../classic/germany/course.gd").new()
+	for classic in [false,true]:
+		var road := Road.new()
+		road.is_classic = classic
+		for side in [-1,1]:
+			road._post(Vector3.ZERO,Basis.IDENTITY,side)
+		var farms := Farms.new(null,{"course":course},classic)
+		farms._crest(2376)
+		if road.m.points.is_empty()!=classic or farms.m.points.is_empty()!=classic:
+			return false
+		if classic and not farms.traffic_signs:
+			return false
+	return true
 
 # Force the same removal of small fittings as on the motorway. Probe the
 # figure itself, since the black heap alone used to survive this pass.

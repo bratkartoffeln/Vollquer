@@ -124,7 +124,7 @@ func _surface_tint(d: float, base: Color) -> Color:
 		return base.lerp(before.lerp(after,.5),1-smoothstep(0,reach,absf(delta)))
 	return base
 
-# Join up to four intervals between reflector posts, never across a mesh
+# Join up to four consecutive intervals, never across a mesh
 # boundary. Keep the original seams at splits, aprons, jumps, structures
 # and the village pavement, which is built separately from the deck.
 func _classic_steps(stations: PackedFloat32Array,i: int) -> int:
@@ -854,6 +854,10 @@ func _marker(d: float,i: int,side: int) -> bool:
 # The black diagonal wraps around both faces. On the approaching side
 # the right marker has one tall strip, the left two round reflectors.
 func _post(p: Vector3,axes: Basis,side: int) -> void:
+	# All verges, including the opposing carriageway and the approach
+	# outside the playable loop, share this builder.
+	if is_classic:
+		return
 	var tilt := Basis(Vector3.UP,-side*.22)
 	m.transform = Transform3D(axes*tilt*Basis.from_scale(Vector3(1,M.Y,1)),p)
 	var lower := Vector3.DOWN*1.04
@@ -862,8 +866,6 @@ func _post(p: Vector3,axes: Basis,side: int) -> void:
 	var back := Vector3.BACK*.13
 	var slash := Vector3.UP*.096*side
 	for face: int in [-1,1]:
-		if is_classic and face<0:
-			continue
 		var a := back*face-across
 		var b := back*face+across
 		var l := a+Vector3.UP*.85+slash
@@ -872,9 +874,8 @@ func _post(p: Vector3,axes: Basis,side: int) -> void:
 		m.quad(a+lower,b+lower,r,l,WHITE)
 		m.quad(l,r,r+hi,l+hi,RUBBER)
 		m.quad(l+hi,r+hi,b+top,a+top,WHITE)
-		if not is_classic:
-			var c := across*face
-			m.quad(c-back+lower,c+back+lower,c+back+top,c-back+top,CHROME)
+		var c := across*face
+		m.quad(c-back+lower,c+back+lower,c+back+top,c-back+top,CHROME)
 		var pos := Vector3(0,1.17,.145*face)
 		if face==side:
 			var x := Vector3.RIGHT*.084
@@ -884,10 +885,6 @@ func _post(p: Vector3,axes: Basis,side: int) -> void:
 			for j: int in [-1,1]:
 				var center := pos+Vector3.UP*j*.14
 				var offset := Vector3.RIGHT*.095
-				if is_classic:
-					var up := Vector3.UP*.095
-					m.quad(center-offset,center+up,center+offset,center-up,M.glow(WHITE))
-					continue
 				for k in 6:
 					var next := offset.rotated(Vector3.BACK,PI/3)
 					m.tri(center,center+offset,center+next,M.glow(WHITE))

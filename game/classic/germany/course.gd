@@ -31,6 +31,11 @@ const DISTANCE := (LENGTH+EXTRA)*MAP_SCALE-START_X
 const RUN_UP := 20
 const RAMPS := [1340,2120,2376,2592,2808,4152,4940]
 const LANDINGS := [1356,2136,2392,2608,2824,4168,4968]
+# Cover the whole approach plus space for a rebound after a turbo jump.
+# The drop into the valley adds another 54 metres of flight.
+const GUIDE_APPROACH := 36
+const GUIDE_RUNOUT := 120
+const VALLEY_RUNOUT := 192
 # End station and outgoing compass heading (east = 0, south = +90).
 # Constant heading is a straight, otherwise integrate a circular arc.
 const EAST_PLAN := [
@@ -341,6 +346,13 @@ static func logging_access(d: float) -> bool:
 func gap(d: float, branch := 0) -> bool:
 	return branch==0 and d>=4940 and d<4968
 
+static func _jump_zone(d: float) -> bool:
+	for i in RAMPS.size():
+		var runout := VALLEY_RUNOUT if i==RAMPS.size()-1 else GUIDE_RUNOUT
+		if d>=RAMPS[i]-GUIDE_APPROACH and d<LANDINGS[i]+runout:
+			return true
+	return false
+
 # Widen only the outside of the motorway for the acceleration lane.
 # Keep the racing line, the median and all three through lanes fixed.
 static func entry_margin(d: float) -> float:
@@ -489,6 +501,7 @@ func build(level) -> void:
 	var sections := {}
 	var surfaces := {}
 	var bars := PackedVector3Array()
+	var guides := PackedVector3Array()
 	var splitters := PackedInt32Array()
 	var bridge := PackedInt32Array()
 	var slurry := PackedInt32Array()
@@ -500,6 +513,7 @@ func build(level) -> void:
 			var d := (s[j]+s[j+1])*0.5
 			if gap(d,branch):
 				continue
+			var guided := not branch and _jump_zone(d)
 			var k := g.bsearch(d)-1
 			var slot: int = (k+1)%level.route.size()
 			var sector := k
@@ -557,6 +571,10 @@ func build(level) -> void:
 				var edge := rail_span(j,side,branch)
 				if edge.is_empty():
 					continue
+				# Use the actual, clipped wall. Extending an uncut ribbon
+				# through the castle fork would block the shortcut.
+				if guided:
+					guides.append_array(edge)
 				var p := edge[0]
 				var q := edge[1]
 				# At the two open ends the car can overlap the edge with
@@ -566,7 +584,7 @@ func build(level) -> void:
 					p += a.basis.z*2.8
 				if not branch and s[j+1]==RAMPS[-1]:
 					q -= b.basis.z*2.8
-				var rise := Vector3.UP*1.4
+				var rise := Vector3.UP*(4.2 if guided else 1.4)
 				if deck:
 					rise.y += (4152-4136)*MAP_SCALE*Y*tan(bridge_angle(5))
 				# Signed one-based wall number. The sign selects the side
@@ -596,21 +614,13 @@ func build(level) -> void:
 			level.surfaces.append(code)
 	var wall := Circuit.collision(level,"Bande",bars,4)
 	wall.set_meta("splitter_edges",splitters)
-	# Airborne cars use the Classic bridge guides even when high above
-	# the contact raster. Follow the actual rail, including curved exits.
-	var guides := PackedVector3Array()
-	for jump in RAMPS.size():
-		for side: int in [-1,1]:
-			var p := _edge(_stations[0].bsearch(RAMPS[jump]-8),side,0)
-			for d in range(RAMPS[jump]-4,LANDINGS[jump]+(124 if jump==RAMPS.size()-1 else 76),STEP):
-				if gap(d) and d!=RAMPS[jump]:
-					continue
-				var q := _edge(_stations[0].bsearch(d),side,0)
-				guides.append(p)
-				guides.append(q)
-				p = q
+	# Only the valley jump spans a real gap. Join its sides without
+	# adding a floor, so a car still has to clear the chasm.
+	for side: int in [-1,1]:
+		guides.append(_edge(_stations[0].bsearch(RAMPS[-1]),side,0))
+		guides.append(_edge(_stations[0].bsearch(LANDINGS[-1]),side,0))
 	wall.set_meta("flight_edges",guides)
-	level.guardrails.guides = guides
+	level.guardrails.ramp_guides(guides)
 	level.guardrails.configure(bars)
 	register_splitters(level.guardrails,bars,splitters,false)
 

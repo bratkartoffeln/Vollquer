@@ -13,12 +13,22 @@ var outward := PackedVector3Array()
 var extended := {}
 var debug_edges := PackedVector3Array()
 var guides := PackedVector3Array()
+var ramp_cells := {}
+
+# Autobahnland has long approach and landing strips. Look up only the
+# adjacent pieces at each tyre tick, also on the mirrored circuit.
+func ramp_guides(edges: PackedVector3Array) -> void:
+	guides = edges
+	ramp_cells.clear()
+	for i in range(0,edges.size(),2):
+		_index(ramp_cells,edges[i],edges[i+1])
 
 # The crossing has no road in the gap. A strip of barrier triangles
 # borders the water instead. Only join points on the marked upper deck,
 # never a shoreline or the exposed edges of a cliff.
 func bridge_edges(groups: Dictionary) -> void:
 	guides.clear()
+	ramp_cells.clear()
 	_decks(groups)
 	if not (groups.has(10) and groups.has(80) and groups.has(131)):
 		return
@@ -42,6 +52,9 @@ func bridge_edges(groups: Dictionary) -> void:
 					guides.append(b)
 
 func add(a: Vector3, b: Vector3, repair := -1, existing := false) -> void:
+	_index(cells,a,b,repair,existing)
+
+func _index(table: Dictionary, a: Vector3, b: Vector3, repair := -1, existing := false) -> void:
 	var start := Vector2i(floori(minf(a.x,b.x)/CELL),floori(minf(a.z,b.z)/CELL))
 	var end := Vector2i(floori(maxf(a.x,b.x)/CELL),floori(maxf(a.z,b.z)/CELL))
 	# Record every segment once per nearby cell, so a car spanning a cell
@@ -49,15 +62,15 @@ func add(a: Vector3, b: Vector3, repair := -1, existing := false) -> void:
 	for x in range(start.x-1,end.x+2):
 		for z in range(start.y-1,end.y+2):
 			var key := Vector2i(x,z)
-			if not cells.has(key):
-				cells[key] = PackedVector3Array()
+			if not table.has(key):
+				table[key] = PackedVector3Array()
 			if repair>=0:
 				if not extended.has(key):
 					extended[key] = PackedInt32Array()
 				extended[key].append(repair)
 			if not existing:
-				cells[key].append(a)
-				cells[key].append(b)
+				table[key].append(a)
+				table[key].append(b)
 
 func configure(faces: PackedVector3Array) -> void:
 	# VQT and the native course scene both use A B C / B D C.
@@ -353,7 +366,12 @@ func strike(position: Vector3, heading: float, corners: PackedVector3Array, mass
 	if unmarked and repairs.is_empty():
 		return null
 	var at := position+(position-map_origin).slide(Vector3.UP)*(Impact.UNIT/Impact.TRAVEL-1)
-	return _strike(position,at,heading,corners,mass,velocity,spin,kmh,over_gap,unmarked,upper)
+	var hit := _strike(position,at,heading,corners,mass,velocity,spin,kmh,over_gap,unmarked,upper)
+	if hit or ramp_cells.is_empty():
+		return hit
+	# A fast car can span both rails with its expanded probes, or miss
+	# the tyre raster altogether on the first bounce. Check its real hull.
+	return _strike(position,position,heading,corners,mass,velocity,spin,0,true,false,upper)
 
 # When the converted probe is past the wall, use the actual footprint
 # on the selected deck without a speed-dependent lead.
@@ -367,6 +385,10 @@ func _strike(position: Vector3, at: Vector3, heading: float, corners: PackedVect
 	if not over_gap and (not cells.has(key) or (unmarked and not extended.has(key))):
 		return null
 	var edges: PackedVector3Array = guides if over_gap else cells[key]
+	if over_gap and not ramp_cells.is_empty():
+		if not ramp_cells.has(key):
+			return null
+		edges = ramp_cells[key]
 	var axes := Basis(Vector3.UP,heading)
 	var reach := 1+kmh/220
 	if not over_gap and extended.has(key):

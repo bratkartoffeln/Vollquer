@@ -90,7 +90,7 @@ func prepare(mirrored: bool) -> bool:
 					var guides: PackedVector3Array = node.get_meta("flight_edges")
 					if mirrored:
 						guides = Transform3D(Basis.FLIP_X,Vector3.ZERO)*guides
-					guardrails.guides = guides
+					guardrails.ramp_guides(guides)
 				if node.has_meta("splitter_edges"):
 					preload("germany/course.gd").register_splitters(guardrails,bars,node.get_meta("splitter_edges"),mirrored)
 	if mirrored:

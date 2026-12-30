@@ -1115,7 +1115,9 @@ func _advance_flight(dt: float) -> void:
 	if jump<0:
 		return
 	var bottom := car.position-Vector3.UP*car.height
-	if jump==Flight.CREST or (car.handling and upper_deck):
+	# Most Autobahnland jumps are ordinary road crests. They have
+	# their own side guides but no upper-deck landing penalties.
+	if jump==Flight.CREST or (car.handling and (upper_deck or index==Level.GERMANY)):
 		var hit := car.flight.hill_rail(level,previous,bottom,flight_velocity,elapsed_time,car.mass,dt) if jump==Flight.CREST \
 				else car.flight.landing_rail(level,jump,previous,bottom,flight_velocity,elapsed_time,car.mass,dt,vertical>0)
 		if hit:
@@ -1123,7 +1125,7 @@ func _advance_flight(dt: float) -> void:
 			yaw = car.flight.yaw+car.flight.spin*elapsed_time
 			flight_path -= hit.normal*hit.SEPARATION
 			car.position -= hit.normal*hit.SEPARATION
-			if jump==Flight.CREST:
+			if jump==Flight.CREST or index==Level.GERMANY:
 				bottom = car.position-Vector3.UP*car.height
 			rail_sound(car.position,hit.closing)
 			flight_hits += 1
@@ -2174,7 +2176,7 @@ func _process(dt: float) -> void:
 		if road_flashes:
 			road_flashes.project(camera,view,weather.frame,local_effects)
 		if OS.is_debug_build() and preferences:
-			level.show_rails(debug,view,jump>=0 and jump!=Flight.CREST and upper_deck)
+			level.show_rails(debug,view,jump>=0 and (index==Level.GERMANY or (jump!=Flight.CREST and upper_deck)))
 			_show_ideal_line(debug,view)
 			if debug and car.handling and car.visible and not returning and race.focus<=0:
 				var kmh := car.flight.landing_kmh if jump>=0 else car.flight.rail_kmh

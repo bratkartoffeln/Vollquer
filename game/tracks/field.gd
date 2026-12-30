@@ -997,6 +997,14 @@ static func _launch_ahead(driver: Driver) -> bool:
 		previous = next
 	return false
 
+# Let the driver use sight distance and throttle through ordinary bends.
+# Keep the tight 62 km/h entry loop, signed side-road limits and full-gas
+# markers. Traffic can still impose a lower target after this decision.
+static func autobahn_target(driver: Driver, zone: int, section: int) -> int:
+	if _launch_ahead(driver):
+		return 150
+	return 0 if section>0 and zone>=90 and zone<500 else zone
+
 func _decide(i: int, level: Level, car: Car, difficulty: int, grid_motion := Vector3.INF) -> void:
 	var effect := effects[i]
 	var driver := effect.driver
@@ -1018,10 +1026,7 @@ func _decide(i: int, level: Level, car: Car, difficulty: int, grid_motion := Vec
 	# 0x413ed6 gates braking on signed forward speed, even in reverse.
 	var zone := effect.zone
 	if level.course_index==Level.GERMANY:
-		if _launch_ahead(driver):
-			zone = 150
-		else:
-			zone = Driver.autobahn_target(zone,effect.section,driver.profile[4])
+		zone = autobahn_target(driver,zone,effect.section)
 	if effect.traffic_limit and (not zone or effect.traffic_limit<zone):
 		zone = effect.traffic_limit
 	driver.zone_command(zone,forward)

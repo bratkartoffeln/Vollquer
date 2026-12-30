@@ -149,11 +149,20 @@ func impact(point: Vector3, direction: Vector3, distance: float, speed: float) -
 func landing_edges() -> void:
 	for jump in Course.LANDINGS.size():
 		var landing: int = Course.LANDINGS[jump]
-		for d in [landing-6,landing+2,landing+22,landing+54]:
+		var approach: int = Course.RAMPS[jump]-26
+		var exit_zone := landing+(170 if jump==Course.LANDINGS.size()-1 else 98)
+		for d in [approach,landing-6,landing+2,landing+22,landing+54,exit_zone]:
 			var frame := layout.frame(d)
 			var forward := -frame.basis.z*axis
 			for side in [-1,1]:
 				var lateral: Vector3 = frame.basis.x*axis*side
+				if not layout.gap(d):
+					var from := frame.origin*axis+Vector3.UP*3
+					var ray := PhysicsRayQueryParameters3D.create(from,from+lateral*(layout.width(d)*.5+.4),4)
+					var wall := not space.intersect_ray(ray).is_empty()
+					check(wall==layout.rail(d,side),"Erhöhte Sprungbande "+str([jump,d,side]))
+					if not wall:
+						continue
 				var velocity := forward*35+lateral*22
 				var at := frame.origin*axis+Vector3.UP*5+lateral*layout.width(d)*.5
 				car.reset()
@@ -181,6 +190,16 @@ func scan(branch: int, start: float, end: float, clock := 0.0) -> void:
 		var d := minf(start+i*.5+.25,end)
 		var frame := layout.frame(d,branch)
 		var center := frame.origin*axis
+		if branch:
+			# Extended jump guides must leave both mouths of every
+			# shortcut open, including above the normal collision mesh.
+			var airborne := center+Vector3.UP*5
+			var velocity := -frame.basis.z*axis*20
+			car.reset()
+			car.yaw = Basis.looking_at(velocity).get_euler().y
+			var hit := car.rail(drive.level,airborne-velocity*Flight.STEP,airborne,
+					velocity,Flight.STEP,mass,Flight.STEP,true)
+			check(not hit,"Freie Abkürzung im Flug "+str([branch,d,drive.level.reflected]))
 		var deck := d>=4136 and d<4152
 		if deck:
 			center.y += (d-4136)*Course.MAP_SCALE*Course.Y*tan(Course.bridge_angle(clock))

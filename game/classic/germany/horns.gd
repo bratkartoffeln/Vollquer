@@ -32,7 +32,7 @@ func play(parent: Node3D, truck: bool, relative: Vector3) -> void:
 		parent.add_child(player)
 		players[i] = player
 	if not player.playing:
-		player.volume_linear = gain*(.34 if truck else .28)
+		player.volume_linear = gain*(.45 if truck else .37)
 		player.play()
 
 # Twin diaphragm buzz for cars. Air horns take longer to reach full pressure
