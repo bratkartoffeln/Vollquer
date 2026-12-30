@@ -66,9 +66,9 @@ uniform vec4 headlights[8];
 #ifdef GERMANY
 uniform int traffic_count = 0;
 uniform int traffic_near = 0;
-uniform vec4 traffic_front[85];
-uniform vec4 traffic_rear[85];
-uniform vec4 traffic_axis[85];
+uniform vec4 traffic_front[97];
+uniform vec4 traffic_rear[97];
+uniform vec4 traffic_axis[97];
 
 // Local amber light at the front and rear corners, accumulated inside
 // the existing traffic passes. A queue needs no extra loop over lamps.
@@ -799,6 +799,7 @@ void fragment() {
 				if (i>=beams-local_traffic) {
 					int index = i-(beams-local_traffic);
 					lamp = traffic_front[index];
+					if (lamp.w==0.0) { continue; }
 					high_beam = lamp.w<0.0;
 					lamp.w = abs(lamp.w);
 					vec4 direction = traffic_axis[index];
@@ -944,6 +945,7 @@ void fragment() {
 #ifdef GERMANY
 			if (i>=rear_count) {
 				lamp = traffic_rear[i-rear_count];
+				if (lamp.w==0.0) { continue; }
 				vec4 direction = traffic_axis[i-rear_count];
 				axis = vec4(direction.xy,lamp.w<0.0 ? 1.65 : 0.72,direction.w>1.5 ? 1.0 : 0.0);
 				if (direction.z!=0.0) {

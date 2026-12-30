@@ -2,7 +2,10 @@ extends "../../tracks/lamp_pairs.gd"
 ## Independent of the race grid, including in the wide replay camera.
 const Flashes = preload("road_flashes.gd")
 const Traffic = preload("traffic.gd")
-const TRAFFIC_LIMIT := Traffic.CARS+Traffic.TRUCKS+Traffic.ONCOMING+1 # Including the loader
+const Rail = preload("railway.gd")
+# Road traffic, loader and two independently visible cabs per train on both lines.
+const TRAFFIC_LIMIT := Traffic.CARS+Traffic.TRUCKS+Traffic.ONCOMING+1+4*Rail.FLEET
+var cabs: Array[Node3D] = []
 var traffic_front := PackedVector4Array()
 var traffic_rear := PackedVector4Array()
 var traffic_axis := PackedVector4Array()
@@ -32,6 +35,9 @@ func setup(level: Node3D) -> void:
 	loader = scene.get_node("Loader/Machine")
 	loader_lights = loader.get_node("Lights")
 	loader_beacon = loader.get_node("Beacon")
+	for train in scene.get_node("Railway").get_children():
+		cabs.append(train.get_node("Cab0"))
+		cabs.append(train.get_node("Cab%d"%Rail.CARS))
 	tractor = scene.get_node("Tanker/Tractor")
 	trailer = scene.get_node("Tanker/Trailer")
 	for rig in scene.get_children():
@@ -95,6 +101,38 @@ static func _in_view(planes: Array[Plane], front: Vector3, rear: Vector3, back: 
 			return false
 	return true
 
+# Cab meshes share the same +X travel axis. Only the rear mesh itself
+# is turned around. On curves each cab needs its own lighting direction.
+func _trains(camera: Camera3D, planes: Array[Plane], view: Transform3D, count: int) -> int:
+	for i in cabs.size():
+		var cab := cabs[i]
+		if not cab.is_visible_in_tree():
+			continue
+		var pose := view*cab.get_global_transform_interpolated()
+		var leading := i%2==0
+		var back := -pose.basis.x.slide(Vector3.UP).normalized()
+		var point := pose*Vector3(6.08 if leading else -6.08,1.47,0)
+		if camera.global_position.distance_squared_to(point)>160*160:
+			continue
+		if not _in_view(planes,point,point,back,leading):
+			continue
+		# A zero width disables the unused half of this traffic slot.
+		var off := Vector4(point.x,point.y,point.z,0)
+		traffic_front[count] = off
+		traffic_rear[count] = off
+		if leading:
+			var beam := _pair(point,back,1.04,white)
+			beam.w *= -1 # Long-range cone
+			traffic_front[count] = beam
+		else:
+			# Keep the halo at the lens, but project onto the rail under
+			# the nose rather than the centre of the inclined carriage.
+			var rail := pose*Vector3(-6.08,0,0)
+			traffic_rear[count] = _pair(point,back,1.04,red,rail.y)
+		traffic_axis[count] = Vector4(back.x,back.z,0,0)
+		count += 1
+	return count
+
 func _traffic(paint: ShaderMaterial, view: Transform3D) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var count := 0
@@ -140,6 +178,7 @@ func _traffic(paint: ShaderMaterial, view: Transform3D) -> void:
 					axis.w = float(blink==Traffic.HAZARDS)
 				traffic_axis[count] = axis
 				count += 1
+		count = _trains(camera,planes,view,count)
 		if loader_lights.is_visible_in_tree() and eye_near_loader(camera,view):
 			var pose := view*loader.get_global_transform_interpolated()
 			var back := pose.basis.x.slide(Vector3.UP).normalized()
