@@ -6,6 +6,7 @@ uniform float clock;
 uniform float mirror;
 uniform bool night;
 uniform bool december;
+uniform float regional_density = -1.0;
 varying float opacity;
 
 void vertex() {
@@ -23,7 +24,7 @@ void vertex() {
 
 	float radius = min(distance(point.xz, centres[0]), distance(point.xz, centres[1]));
 	radius = min(radius, distance(point.xz, centres[2]));
-	float density = 1.0 - smoothstep(25.0, 65.0, radius);
+	float density = regional_density >= 0.0 ? regional_density : 1.0 - smoothstep(25.0, 65.0, radius);
 	if (december) {
 		// Thin the background snow by instance, keeping individual flakes bright.
 		float seed = fract(float(INSTANCE_ID)*0.75487766);
