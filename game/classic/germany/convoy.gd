@@ -14,8 +14,10 @@ class Vehicle:
 	var truck: bool
 	var bus := false
 	var express := false
-	const MERGE := 510.0
+	const MERGE := 435.0
 	const CHANGE := 100.0
+	const SPRINT := 110.0 # World m/s, including headroom over boosted rivals.
+	const DECEL := 38.0
 
 	var stop: float
 	var bend: float
@@ -149,7 +151,7 @@ func setup(sites: Array) -> void:
 				v.stop = site.rig.get_meta("stop")
 				v.bend = site.rig.get_meta("bend")
 				v.entry = site.rig.get_meta("entry")
-				v.start = v.stop-28+i*v.length/count
+				v.start = v.stop-174+i*v.length/count
 			vehicles.append(v)
 
 func snapshot() -> PackedFloat64Array:
@@ -278,10 +280,13 @@ func _plan(actor, v: Vehicle, dt: float) -> void:
 		# the two successive lane changes towards the service exit.
 		if v.express:
 			gap = INF
-			target = lerpf(target,37.0+1.6*sin(clock*.37),smoothstep(Vehicle.MERGE,Vehicle.MERGE+96,v.to_exit()))
-			# Take the curved western approach before accelerating on the straight.
-			target = minf(target,33+6*smoothstep(205,265,v.distance))
-		if v.to_exit()<Vehicle.MERGE+120:
+			# Keep the approach clear during the grid. Reserve enough
+			# stopping distance to rejoin the ordinary traffic before merging.
+			var runway := maxf(0,v.to_exit()-Vehicle.MERGE)
+			var limit := sqrt(target*target+2*Vehicle.DECEL*runway)
+			var cap := 32.0 if v.distance<110 else (54.0 if v.distance<201 else Vehicle.SPRINT)
+			target = minf(limit,cap)
+		if v.to_exit()<Vehicle.MERGE+180:
 			for i in range(0 if v.express else Traffic.CARS-1,Traffic.CARS):
 				var other := vehicles[i]
 				if other==v:
@@ -302,8 +307,8 @@ func _plan(actor, v: Vehicle, dt: float) -> void:
 			target = 0
 		elif v.distance<v.entry:
 			target = clampf(7+(v.bend-v.distance)*.18,7,14)
-		elif v.length-v.distance<160:
-			target = 13
+		elif v.length-v.distance<120:
+			target = 15
 		# Ease off when catching an earlier service. Preserve the dwell,
 		# corner speed and hard stopping distances even after a long queue.
 		var headway := v.length/Traffic.BUSES
@@ -348,7 +353,7 @@ func _plan(actor, v: Vehicle, dt: float) -> void:
 	var across := v.node.basis.x
 	for i in speeds.size():
 		var delta: Vector3 = actor.drivers[i]-v.node.position
-		if delta.length_squared()>(120*120 if v.express else 75*75) or absf(delta.y)>4:
+		if delta.length_squared()>(190*190 if v.express else 75*75) or absf(delta.y)>4:
 			continue
 		var along := delta.dot(forward)
 		var extent: Vector2 = actor.driver_extent(i,across,forward)
@@ -375,12 +380,22 @@ func _plan(actor, v: Vehicle, dt: float) -> void:
 	var braking := 5.2 if truck else 7.5
 	var passing := v.express and v.to_exit()>Vehicle.MERGE
 	if passing:
-		braking = 9.0
-	if gap<(120 if passing else 80):
+		braking = Vehicle.DECEL
+	if gap<(190 if passing else 80):
 		var clear := maxf(0,gap-GAP)
-		target = minf(target,sqrt(pace*pace+2*braking*clear))
-		target = minf(target,clear/(1.15 if truck else (.43 if passing and racer else .9)))
-	v.next_speed = move_toward(v.speed,target,dt*(braking if target<v.speed else (1.7 if truck else 3.2)))
+		if passing and racer:
+			# Brake on relative speed. Leave a short rolling gap behind a
+			# fast racer, while retaining the standstill bumper clearance.
+			var room := maxf(0,clear-pace*.14)
+			target = minf(target,pace+sqrt(2*braking*room))
+			target = minf(target,clear/.14)
+		else:
+			target = minf(target,sqrt(pace*pace+2*braking*clear))
+			target = minf(target,clear/(1.15 if truck else .9))
+	var acceleration := 1.7 if truck else 3.2
+	if passing and v.distance>110:
+		acceleration = 26.0
+	v.next_speed = move_toward(v.speed,target,dt*(braking if target<v.speed else acceleration))
 	v.next_speed = minf(v.next_speed,maxf(0,gap-1.6)/dt)
 	v.braking = v.next_speed<v.speed-.001 or v.next_speed<.45
 	var obstructed := racer and gap<maxf(10,v.speed*1.1) and (pace<2 or pace<v.speed+1)
@@ -389,7 +404,7 @@ func _plan(actor, v: Vehicle, dt: float) -> void:
 	if passing:
 		# Short double flashes only for a slower driver directly ahead.
 		# Do not keep dazzling a stopped queue or flash after passing.
-		var pressing := racer and gap<54 and pace<36 and v.speed>3
+		var pressing := racer and gap<maxf(54,v.speed*.8) and pace<Vehicle.SPRINT and v.speed>3 and pace<=v.speed+2
 		if pressing and clock-v.warned>1.85:
 			v.warned = clock
 		var elapsed := clock-v.warned

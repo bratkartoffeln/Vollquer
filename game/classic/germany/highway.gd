@@ -2,7 +2,7 @@ extends RefCounted
 ## The motorway continues beyond both ends of the raceable section.
 ## Asphalt, the terrain cut and traffic share these cross sections.
 const Course = preload("course.gd")
-const FIRST := -24
+const FIRST := -24-Course.VILLAGE
 const JOIN := Course.LENGTH+FIRST
 const LAST := 492
 const WEST := Course.START_X+FIRST*Course.MAP_SCALE
@@ -17,7 +17,7 @@ const LANE_WIDTH := 4.9
 const LEFT := -HALF+.9
 const RIGHT := LEFT+LANE_WIDTH*3
 const STEP := Course.STEP*Course.MAP_SCALE
-const RAMP := 6744
+const RAMP := Course.RAMP
 # E1 entrance. Chainage starts at the tip of the hatched island and
 # continues across the finish line. Distances here are world metres,
 # not the variable station intervals of the extended start straight.

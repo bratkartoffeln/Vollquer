@@ -9,6 +9,10 @@ func build() -> void:
 	for d: int in [8,240,346,483]:
 		at(d,0,0,0,false)
 		_gantry(d)
+	# Shield the rear gardens along the new motorway approach.
+	for d in range(Highway.JOIN+72,course.LENGTH,4):
+		_sound_barrier(d,Highway.HALF+2.6+Highway.Course.entry_margin(d))
+	batch("DorfLaermschutz")
 	for d in range(0,548,4):
 		var w: float = course.width(d)*.5
 		if d in [76,228,328,500]:
@@ -44,7 +48,7 @@ func build() -> void:
 	batch("Construction")
 	# Curve markers on the final entry ramp. Mesh arrows also reverse
 	# correctly when the championship runs the mirrored layout.
-	for d in [6004,6016,6028,6705,6719,6735]:
+	for d in [6004,6016,6028,Highway.RAMP-39,Highway.RAMP-25,Highway.RAMP-9]:
 		at(d,-course.width(d)*.5-2.14,.77,0,false)
 		bend(Vector3.UP*2.46,1)
 	batch("Exit")
@@ -335,7 +339,7 @@ func _roller() -> void:
 
 # Sign 330.1 shows the two carriageways passing underneath a bridge.
 func _approach() -> void:
-	at(6640,course.width(6640)*.5+2.1,-.1,0,false)
+	at(Highway.Course.LOOP,course.width(Highway.Course.LOOP)*.5+2.1,-.1,0,false)
 	var foot := _footing(Vector3.ZERO,.57,.57)
 	m.box(foot+Vector3.UP*((3.79-foot.y)*.5),Vector3(.22,3.79-foot.y,.22),STEEL)
 	var center := Vector3.UP*4.44

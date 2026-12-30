@@ -137,7 +137,7 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		_merge_surface(la,ra,rb,lb,TARMAC.darkened(.10))
 		_line(_entry_edge(d),_entry_edge(end),a,b,.23,WHITE)
 	elif motorway or kind=="asphalt" and rural:
-		color = Color("737375") if rural and d<6698 else TARMAC
+		color = Color("737375") if rural and d<Highway.Course.LOOP+58 else TARMAC
 		_asphalt(la,ra,rb,lb,d,end,color,2)
 	else:
 		road.panel(la,ra,rb,lb,color,surface[0],Vector2(w+v,end-d)/scale,Vector2(0,fposmod(d/scale,1.0)))
@@ -166,7 +166,7 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		m.panel(ra,rb,rb+base,ra+base,Color("968475"),M.STONE,Vector2(1,4))
 	if not branch and (d>=Highway.LAST and d<584 or d>=668 and d<688):
 		_work_deck(la,lb,d,end)
-	if rural and kind=="asphalt" and d<6640 and not logging:
+	if rural and kind=="asphalt" and d<Highway.Course.LOOP and not logging:
 		var solid := d>=3480 and d<4100 or d>=4748 and d<4816
 		if solid or i%3==0:
 			_line(a.origin,b.origin,a,b,.17,WHITE)
@@ -191,7 +191,7 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 			for z in 2:
 				var p := a*Vector3((j-13.5)*0.69,0.02,z*0.68)
 				m.box(p,Vector3(0.69,0.015,0.68),WHITE if (j+z)%2 else Color("26272a"),a.basis)
-	if not branch and (d>0 and d<24 or d>=Highway.JOIN) and i%2==0:
+	if not branch and (d>0 and d<24 or d>=Highway.Course.LENGTH-24) and i%2==0:
 		for side: int in [-1,1]:
 			var p := a*Vector3(side*3.4,0.02,0)
 			m.box(p,Vector3(3.2,0.015,0.15),WHITE,a.basis)
@@ -213,6 +213,10 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 			continue
 		# The on-ramp and parking apron meet flush with the road.
 		if not branch and side<0 and d>=Highway.RAMP and d<Highway.JOIN:
+			continue
+		if not branch and d>=6664 and d<6812:
+			# The village pavement meets the carriageway directly.
+			_line(x-a.basis.x*side*.17,z-b.basis.x*side*.17,a,b,.15,WHITE)
 			continue
 		if not branch and side==1 and d>=6500 and d<6532:
 			# A raised platform instead of a guardrail across the bus doors.
@@ -246,7 +250,7 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		var timber := kind in ["wood","gravel","wet_wood","damp_deck","mud"] or d>=2950 and d<3376 or branch!=0 and not services
 		if timber:
 			rail = OAK
-		if not branch and side<0 and d>=6640 and d<Highway.RAMP:
+		if not branch and side<0 and d>=Highway.Course.LOOP and d<Highway.RAMP:
 			# One-way loop ramp. Carry the left edge in from the verge
 			# before the tight turn, leaving a paved inner margin.
 			_line(_loop_edge(d),_loop_edge(end),a,b,.23,WHITE)
@@ -554,7 +558,7 @@ func _entry_edge(d: int) -> Vector3:
 func _loop_edge(d: int) -> Vector3:
 	var pose: Transform3D = course.frame(d)
 	var w: float = course.width(d)*.5
-	return pose.origin+pose.basis.x*lerpf(.23-w,w-7.5,smoothstep(6640,6696,d))
+	return pose.origin+pose.basis.x*lerpf(.23-w,w-7.5,smoothstep(Highway.Course.LOOP,Highway.Course.LOOP+56,d))
 
 # Join the two solid edge lines at the start of the acceleration lane.
 # All hatched strokes lie inside the tapered island on the same plane.

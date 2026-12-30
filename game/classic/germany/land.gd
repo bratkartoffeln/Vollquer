@@ -5,9 +5,9 @@ const M = preload("model.gd")
 const Highway = preload("highway.gd")
 const SCALE := preload("course.gd").MAP_SCALE
 const STEP := 6*SCALE
-const W := 388
+const W := 420
 const H := 263
-const ORIGIN := Vector2(-906,-1248)*SCALE
+const ORIGIN := Vector2(-1098,-1248)*SCALE
 const LAKE := Vector2(490,-418)*SCALE
 const WATER := 7.5
 var terrain := PackedFloat32Array()
@@ -56,7 +56,7 @@ func _init(scene,layout) -> void:
 					var k := iz*W+ix
 					var point := Vector2(ix,iz)*STEP+ORIGIN
 					var r := point.distance_to(xz)-radius
-					if not branch and (step<561 or step>=6784):
+					if not branch and (step<561 or step>=Highway.JOIN):
 						var median := xz-Vector2(pose.basis.x.x,pose.basis.x.z)*(radius+Highway.MEDIAN)
 						r = minf(r,point.distance_to(median)-Highway.HALF)
 					if r<distance[k]:
@@ -106,6 +106,8 @@ func _init(scene,layout) -> void:
 			var rim := shore(p)
 			# Cut the old town and the promenade into a level terrace above the lake.
 			var station := region[k]
+			if station>=6656 and station<=6820:
+				y = lerpf(terrain[k]-.4,y,smoothstep(13,20,distance[k]))
 			# The keep and herb beds stand on the same stone terrace.
 			# Let the ridge climb only *outside* the northern curtain wall.
 			var court := (plan-Vector2(674,-959)).abs()-Vector2(126,90)

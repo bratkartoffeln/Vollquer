@@ -196,6 +196,8 @@ func _plant(p: Vector3,kind: int,factor: float,orientation := INF) -> void:
 	if kind<6 and p.x>430 and p.x<512 and p.z< -648 and p.z> -701:
 		return
 	var k: int = land.cell(p)
+	if land.region[k]>=6656 and land.region[k]<=6824 and land.distance[k]<15:
+		return
 	if land.region[k]>=3905 and land.region[k]<4048 and land.distance[k]<12:
 		return
 	if kind<8 and land.distance[k]<28 and land.region[k]>=6186 and land.region[k]<6275:
@@ -211,7 +213,7 @@ func _plant(p: Vector3,kind: int,factor: float,orientation := INF) -> void:
 			return
 	if plan.x>550 and plan.x<806 and plan.y< -890 and plan.y> -1045:
 		return
-	if kind<8 and (plan.x>=-620 and plan.x<557 and plan.y> -41 and plan.y<1 or plan.x>558 and plan.x<706 and plan.y>26 and plan.y<78):
+	if kind<8 and (plan.x>=-812 and plan.x<557 and plan.y> -41 and plan.y<1 or plan.x>558 and plan.x<706 and plan.y>26 and plan.y<78):
 		return
 	p.y = land.ground(p)
 	if p.y<Land.WATER*M.Y and Land.shore(Vector2(p.x,p.z))<1.24:

@@ -147,6 +147,7 @@ var spans := PackedVector3Array()
 var widths := PackedVector3Array()
 
 var elapsed := 0.0
+var traffic_time := -1.0
 var enabled := true
 var weather: Weather
 var guest := false
@@ -230,6 +231,11 @@ func prepare_view(drive) -> void:
 	enabled = weather.enabled
 	guest = weather.replicated
 	var race = drive.race
+	# The scenery clock holds its last grid sample until race time
+	# catches up. Keep road traffic moving from the instant of green.
+	traffic_time = -1.0
+	if race.state==race.RUNNING or race.state==race.RESULTS:
+		traffic_time = race.grid_motion+race.time+race.finish_age
 	var field = race.field
 	focus = _local(drive.car.position)
 	focus_kmh = absf(drive.car.classic_speed() if drive.car.handling else drive.car.linear_velocity.length())*3.6
@@ -297,7 +303,7 @@ func move(time: float, _dt: float, _contact_time := NAN) -> void:
 			site.rig.visible = enabled
 			if enabled and not moved:
 				moved = true
-				convoy.advance(self,time)
+				convoy.advance(self,traffic_time if traffic_time>=0 else time)
 				if not guest:
 					for v in convoy.vehicles:
 						_box(v.site,v.node.transform,Vector3.UP*v.size.y*.5,v.size,Vector3.ZERO,-1,v.node,v)
