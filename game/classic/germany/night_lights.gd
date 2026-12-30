@@ -14,6 +14,8 @@ var loader_beacon: Node3D
 var warning_pairs: Array[MeshInstance3D] = []
 var fleets: Array[Node3D] = []
 var amber := _material(Vector3(1,.38,.015),1.22)
+var green := _material(Vector3(.035,1,.32),1.25)
+var signal_lenses := PackedVector3Array()
 var signals := PackedVector4Array()
 
 func setup(level: Node3D) -> void:
@@ -21,6 +23,9 @@ func setup(level: Node3D) -> void:
 	traffic_front.resize(TRAFFIC_LIMIT)
 	traffic_rear.resize(TRAFFIC_LIMIT)
 	traffic_axis.resize(TRAFFIC_LIMIT)
+	var terrain := level.get_node("Terrain") as Node3D
+	var lenses: PackedVector3Array = terrain.get_node("Environment").get_meta("signal_lenses",PackedVector3Array())
+	signal_lenses = terrain.transform*lenses
 	actor = level.get_node("Attractions")
 	var scene := actor.root
 	loader = scene.get_node("Loader/Machine")
@@ -43,6 +48,10 @@ func project(paint: ShaderMaterial,view: Transform3D,eye: Vector3,
 		fronts: PackedVector4Array,lamps: PackedVector4Array,axes: PackedVector4Array) -> void:
 	used = 0
 	signals.clear()
+	for lens in signal_lenses:
+		var point := view*lens
+		if eye.distance_squared_to(point)<65*65:
+			_glow(point,green)
 	var cab := view*tractor.get_global_transform_interpolated()
 	if tractor.is_visible_in_tree() and eye.distance_squared_to(cab.origin)<100*100 and lamps.size()<8:
 		var tank := view*trailer.get_global_transform_interpolated()

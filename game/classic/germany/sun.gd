@@ -35,6 +35,8 @@ func bake(world: Node3D,trees: PackedVector3Array) -> ImageTexture:
 				var p := points[i]
 				var key := Vector2i(roundi(p.x*.5),roundi(p.z*.5))
 				var color := Color("ffb556") if tags[i].y==M.WINDOW else ink[i]
+				if color.is_equal_approx(M.glow(M.SIGNAL_GREEN)):
+					continue # Bake the smaller signal pools separately from the factory neon.
 				if p.x<56 and p.z> -263 and p.z< -67:
 					color = Color("82d9ff")
 				elif p.z< -311 and p.z> -562 and p.x<150:
@@ -77,6 +79,13 @@ func bake(world: Node3D,trees: PackedVector3Array) -> ImageTexture:
 				var tint := illumination.get_pixel(x+i,y+j)
 				tint = Color(maxf(tint.r,color.r*strength),maxf(tint.g,color.g*strength),maxf(tint.b,color.b*strength))
 				illumination.set_pixel(x+i,y+j,tint)
+	for lens: Vector3 in world.get_meta("signal_lenses"):
+		var center := ORIGIN+Vector2(lens.x,lens.z)
+		for y in range(int(center.y)-5,int(center.y)+7):
+			for x in range(int(center.x)-5,int(center.x)+7):
+				var fade := 1.0-smoothstep(.35,5.5,center.distance_to(Vector2(x,y)))
+				var light := illumination.get_pixel(x,y)
+				illumination.set_pixel(x,y,light.lerp(M.SIGNAL_GREEN,.90*fade))
 	return ImageTexture.create_from_image(Image.create_from_data(N,N,false,Image.FORMAT_R8,heights))
 
 func _window(a: Vector3,b: Vector3,c: Vector3) -> void:
