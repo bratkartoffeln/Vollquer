@@ -11,16 +11,31 @@ var course := Course.new()
 var drive: Drive
 var actor: Attraction
 
-func _place(d: float, x: float, time: float, branch := 0) -> void:
+func _place(d: float, x: float, time: float, branch := 0,speed := 0.0) -> void:
 	var pose := course.frame(d,branch).translated_local(Vector3.RIGHT*x)
 	var yaw := pose.basis.get_euler().y
 	if actor.mirror:
 		pose.origin.x *= -1
 		yaw *= -1
-	drive.place_on_road(pose.origin,Vector3.UP,yaw,0)
+	drive.place_on_road(pose.origin,Vector3.UP,yaw,speed)
 	drive.car.systems.shield_until = 0
 	drive.level.clock = time
 	drive._advance_course(0,false)
+
+func _town_radar(root_node: Node3D) -> void:
+	var lens := root_node.get_node("TownRadar/Flash") as Node3D
+	var motorway := root_node.get_node("Radar/Flash") as Node3D
+	var time := 16.0
+	for kmh in [0.0,54.9,55.0,55.1,120.0]:
+		var lane := 3.0 if kmh==120 else -3.0
+		_place(Course.TOWN_RADAR-10,lane,time)
+		_place(Course.TOWN_RADAR,lane,time+.2,0,kmh/3.6)
+		check(lens.visible==(kmh>55) and not motorway.visible,"Ortseingang bei %.1f km/h" % kmh)
+		_place(Course.TOWN_RADAR,lane,time+.45,0,kmh/3.6)
+		check(not lens.visible,"Kurzer Blitz am Ortseingang")
+		_place(Course.TOWN_RADAR,lane,time+3,0,kmh/3.6)
+		check(not lens.visible,"Nur ein Blitz je Durchfahrt")
+		time += 4
 
 func _test(mirror: bool) -> void:
 	drive.race.config.set_value("night","7",true)
@@ -47,6 +62,7 @@ func _test(mirror: bool) -> void:
 	check(not root_node.get_node("Radar/Flash").visible,"Kurzer Kamerablitz")
 	_place(Highway.RADAR-4,0,12.0)
 	check(not root_node.get_node("Radar/Flash").visible,"Kein wiederholter Blitz im Stand")
+	_town_radar(root_node)
 	_loader(root_node)
 	_place(3232,-4.32,1.51)
 	for site in actor.nearby:

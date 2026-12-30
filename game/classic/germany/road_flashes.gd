@@ -11,7 +11,6 @@ var indicators := PackedVector3Array()
 var white: ShaderMaterial
 var actor: Actor
 var markers: Array[Node3D] = []
-var lens: Node3D
 var loader_beacon: Node3D
 var batch := ImmediateMesh.new()
 var amber := ShaderMaterial.new()
@@ -29,7 +28,6 @@ func setup(source: Actor,masks: Texture2D) -> void:
 	for fleet in ["Motorists","Haulage"]:
 		for car in actor.root.get_node(fleet).get_children():
 			motors.append(car)
-	lens = actor.root.get_node("Radar/Flash")
 	loader_beacon = actor.root.get_node("Loader/Machine/Beacon")
 	amber.shader = preload("../../tracks/cone_glow.gdshader")
 	amber.set_shader_parameter("masks",masks)
@@ -112,7 +110,8 @@ func project(camera: Camera3D,view: Transform3D,tick: int,active: bool) -> void:
 	if actor.enabled:
 		_traffic(camera,view)
 	var left := actor.flash_until-actor.elapsed
-	if left>0 and lens.is_visible_in_tree():
+	var lens := actor.flash_lens
+	if left>0 and lens and lens.is_visible_in_tree():
 		var age := Actor.FLASH_TIME-left
 		var point := view*lens.global_position
 		batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,red)
