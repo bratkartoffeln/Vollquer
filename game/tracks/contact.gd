@@ -13,6 +13,7 @@ const SEPARATION := Impact.SEPARATION
 class Body:
 	var bounds: AABB
 	var hull: AABB
+	var reach: float
 	var mass: float
 	var pose: Transform3D
 	var velocity: Vector3
@@ -37,6 +38,9 @@ class Body:
 		var shell := fleet.meshes[model*5].get_aabb()
 		# Keep all five parts in bounds for traffic, recovery and effects.
 		hull = preload("flight.gd").contact_hull(shell)
+		# Enclose the off-centre hull for every yaw, even during a spin.
+		var corner := hull.position.abs().max(hull.end.abs())
+		reach = Vector2(corner.x,corner.z).length()+0.001
 
 	# 0x427ce0 averages the two axle displacements before the next
 	# contact pass. Keep the centre difference separate for precision.
@@ -130,6 +134,9 @@ static func penetration(a: Body, b: Body) -> Vector3:
 		return Vector3.ZERO
 	var delta := b.pose.origin-a.pose.origin
 	if absf(delta.y)>=70*0.021:
+		return Vector3.ZERO
+	var reach := a.reach+b.reach
+	if delta.x*delta.x+delta.z*delta.z>reach*reach:
 		return Vector3.ZERO
 	var axes := a.flat()
 	var other := b.flat()

@@ -49,6 +49,11 @@ func setup(level: Node3D) -> void:
 			warning_pairs.append(pair)
 	for fleet in ["Motorists","Haulage","LineBus","Traffic"]:
 		fleets.append(scene.get_node(fleet))
+	_batch(red,2*TRAFFIC_LIMIT+4)
+	_batch(white,2*TRAFFIC_LIMIT+4)
+	_batch(amber,12)
+	_batch(green,signal_lenses.size())
+	_batch(arc_glow,arcs.size())
 
 func _signal(p: Vector3, strength: float) -> void:
 	_glow(p,red if strength<0 else amber)
@@ -56,7 +61,6 @@ func _signal(p: Vector3, strength: float) -> void:
 
 func project(paint: ShaderMaterial,view: Transform3D,eye: Vector3,
 		fronts: PackedVector4Array,lamps: PackedVector4Array,axes: PackedVector4Array) -> void:
-	used = 0
 	signals.clear()
 	var count := 0
 	for i in actor.welders.size():
@@ -105,8 +109,7 @@ func project(paint: ShaderMaterial,view: Transform3D,eye: Vector3,
 	if not signals.is_empty():
 		signals.resize(12)
 		paint.set_shader_parameter("warnings",signals)
-	for i in range(used,get_child_count()):
-		get_child(i).hide()
+	_finish()
 
 # A conservative hull around the rear glow, lenses and far end of the
 # 19 m cone (26 m with high beams). An offscreen lorry can still illuminate the camera foreground.

@@ -38,6 +38,8 @@ func setup(level: Level) -> void:
 			bulbs.append(terrain.transform*points[i+1].lerp(top,0.78))
 		signals.append(bulbs)
 	houses.bind(level.paint)
+	_batch(red,signals.size()+4)
+	_batch(white,5)
 
 func _mount(node: Node3D, view: Transform3D) -> Transform3D:
 	var pose := node.get_global_transform_interpolated()
@@ -46,7 +48,6 @@ func _mount(node: Node3D, view: Transform3D) -> Transform3D:
 
 func project(level: Level, view: Transform3D, trails: Trails, tick: int,
 		fronts: PackedVector4Array, lamps: PackedVector4Array, axes: PackedVector4Array) -> void:
-	used = 0
 	var warnings := PackedVector4Array()
 	if level.layers and level.texture_frame>=0:
 		var side := int(level.layers.frames.get_pixel(SIGNAL,level.texture_frame).r8==6)
@@ -79,5 +80,4 @@ func project(level: Level, view: Transform3D, trails: Trails, tick: int,
 		_glow(engine*Vector3(-11.95,0.72,-0.045),white)
 		lamps.append(_pair(wagon*Vector3(11.02,0.58,-0.045),back,1.32,red,wagon.origin.y-0.96*view.basis.y.y))
 		axes.append(Vector4(back.x,back.z,1,0))
-	for i in range(used,get_child_count()):
-		get_child(i).hide()
+	_finish()

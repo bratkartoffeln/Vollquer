@@ -207,7 +207,7 @@ godot4.8 --path . --disable-vsync --audio-driver Dummy --resolution 1280x720 --s
 
 Die drei Argumente nach `--` wählen Strecke (0–7), Tageszeit (`tag` oder `nacht`) und Fahrdauer in Sekunden. Ohne diese Argumente fährt der Test alle acht Strecken bei Tag und Nacht. Er nutzt ein eigenes Profil und misst ab dem Startsignal. Auf der Schneestrecke fährt er 16 Sekunden bis in den Schneefall, auf den anderen Strecken jeweils sechs Sekunden. Der erste Ladevorgang kann etwas länger dauern, weil Godot die Grafikeffekte vorab zeichnet.
 
-P95 und P99 geben die Zeit an, die 95 bzw. 99 Prozent der Bilder höchstens benötigen. Die letzte Spalte zählt Bilder über 33,3 ms. Für einen Vergleich dieselbe Grafikhardware, Fenstergröße und Godot-Version verwenden und andere Tests vorher beenden.
+P95 und P99 geben die Zeit an, die 95 bzw. 99 Prozent der Bilder höchstens benötigen. Der Test meldet außerdem den Rennzeitpunkt des langsamsten Bildes und die höchste Anzahl an Zeichenaufrufen pro Bild. Die letzten beiden Spalten zählen Bilder über dem Zeitbudget von 60 und 30 FPS. Für einen Vergleich dieselbe Grafikhardware, Fenstergröße und Godot-Version verwenden und andere Tests vorher beenden.
 
 ## Spiel anpassen
 

@@ -22,6 +22,9 @@ class Layer:
 	var tile: int
 	var test_depth: float
 
+# Keep allocation order independent of the depth sort. The pool grows
+# only to the busiest frame in this view and is released with the course.
+var pool: Array[Layer] = []
 var layers: Array[Layer] = []
 var screen: Rect2i
 var camera: Camera3D
@@ -62,7 +65,9 @@ func add(point: Vector3, width: float, tile: int, occlude := false, clearance :=
 	var rect := Rect2i(low,Vector2i((center+extent).ceil())-low).intersection(screen)
 	if not rect.has_area():
 		return
-	var layer := Layer.new()
+	if layers.size()==pool.size():
+		pool.append(Layer.new())
+	var layer := pool[layers.size()]
 	layer.depth = depth
 	layer.rect = rect
 	layer.center = center
@@ -106,9 +111,10 @@ func draw(batch: ImmediateMesh, material: ShaderMaterial) -> void:
 	for key: Vector2i in cells:
 		var list: Array = cells[key]
 		var span := Vector2(data.size()>>2,list.size())
-		for index: int in list:
-			data.append(index)
-		data.resize((data.size()+3)&~3)
+		var start := data.size()
+		data.resize((start+list.size()+3)&~3)
+		for j in list.size():
+			data[start+j] = list[j]
 		var bounds := Rect2i(key*CELL,Vector2i.ONE*CELL).intersection(screen)
 		for uv: Vector2 in UV:
 			var pixel := Vector2(bounds.position)+Vector2(bounds.size)*uv

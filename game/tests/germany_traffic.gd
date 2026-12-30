@@ -248,6 +248,8 @@ func _lights(cars: Node3D, trucks: Node3D) -> void:
 	camera.global_transform = Transform3D(Basis(Vector3.RIGHT,-PI*.5),Vector3.UP*3000)
 	lamps.project(paint,Transform3D.IDENTITY,camera.global_position,fronts,rear,axes)
 	var count := cars.get_child_count()+trucks.get_child_count()+Traffic.ONCOMING+1
+	check(lamps.white.visible_instance_count==2*count and lamps.red.visible_instance_count==2*count,"Zwei Scheinwerfer und Rücklichter pro Fahrzeug")
+	check(lamps.get_child_count()==5,"Lichthöfe nach Farbe gebündelt")
 	check(paint.get_shader_parameter("traffic_count")==count,"Alle Fahrzeuge trotz vollem Starterfeld beleuchtet")
 	check(fronts.size()==8 and rear.size()==8 and axes.size()==8,"Separate Lichtpaare für den Verkehr")
 	var car := cars.get_child(0) as Node3D
@@ -260,6 +262,7 @@ func _lights(cars: Node3D, trucks: Node3D) -> void:
 	camera.global_transform = Transform3D(Basis.IDENTITY,Vector3.UP*3000)
 	lamps.project(paint,Transform3D.IDENTITY,camera.global_position,fronts,rear,axes)
 	check(paint.get_shader_parameter("traffic_count")==0,"Verkehr außerhalb des Bilds ausgeblendet")
+	check(lamps.white.visible_instance_count==0 and lamps.red.visible_instance_count==0,"Keine alten Lichthöfe nach Kameraschwenk")
 	# A car behind the camera shines into the frame for the last 9 m.
 	var planes := camera.get_frustum()
 	var front := camera.global_position+Vector3.BACK*10
