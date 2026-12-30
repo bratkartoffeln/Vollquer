@@ -63,7 +63,10 @@ func _farm() -> void:
 	lamp(bale,Vector3(course.width(2865)*0.5+0.9,1.9,3))
 
 func _loader() -> void:
-	var rig := station("Loader",3232,12,1)
+	var rig := station("Loader",course.LOADER,preload("log_loader.gd").PERIOD,1.42)
+	var lamps := Model.new()
+	var fork := Model.new()
+	var claw := Model.new()
 	var body := Model.new()
 	var ochre := Color("ce9332")
 	# The loader faces -X. Keep the two axle frames separate at the
@@ -77,17 +80,10 @@ func _loader() -> void:
 	body.box(Vector3(-.44,1.81,0),Vector3(2,.25,1.99),ochre)
 	glass(body,Vector3(-.37,2.72,0),Vector3(1.64,1.61,1.79))
 	body.box(Vector3(-.37,3.57,0),Vector3(1.94,.15,2.09),ochre)
-	body.cylinder(Vector3(.23,3.78,0),.138,.29,Model.glow(ORANGE),8)
+	body.cylinder(Vector3(.23,3.78,0),.138,.29,ORANGE.darkened(.42),8)
 	for s: int in [-1,1]:
 		for x: float in [-1.65,1.65]:
-			var p := Vector3(x,.89,1.08*s)
-			body.cylinder(p,.89,.58,INK,16,-1,FACE)
-			body.cylinder(p,.49,.63,ochre,12,-1,FACE)
-			body.cylinder(p,.23,.69,IRON,10,-1,FACE)
-			for k in 16:
-				var rot := Basis(Vector3.BACK,TAU*k/16)
-				body.box(p+rot.y*.886,Vector3(.19,.073,.57),Color("393836"),rot)
-			body.box(p+Vector3.UP*.989,Vector3(1.52,.1,.76),ochre)
+			body.box(Vector3(x,1.88,1.08*s),Vector3(1.52,.1,.76),ochre)
 		for j in 3:
 			body.box(Vector3(0,.51+j*.31,1.03*s),Vector3(.64,.06,.34),IRON)
 			body.box(Vector3(1.68+.21*j,1.99,.949*s),Vector3(.101,.32,.034),INK)
@@ -96,17 +92,69 @@ func _loader() -> void:
 		body.beam(Vector3(-1,1.77,.72*s),Vector3(-3.43,.88,.72*s),.27,ochre)
 		body.bar(Vector3(-1.36,1.09,.52*s),Vector3(-2.39,1.21,.52*s),.147,IRON)
 		body.bar(Vector3(-2.39,1.21,.52*s),Vector3(-3.37,1.37,.52*s),.078,STEEL)
-		body.beam(Vector3(-3.42,.84,s),Vector3(-4.91,.84,s),.13,IRON)
-		body.beam(Vector3(-3.43,.89,s),Vector3(-3.37,2.07,s),.186,IRON)
-		body.beam(Vector3(-3.37,2.07,s),Vector3(-4.19,2.35,s),.14,IRON)
-		body.beam(Vector3(-4.19,2.35,s),Vector3(-4.68,1.81,s),.109,IRON)
-	body.tile = Model.BARK
+		lamps.box(Vector3(2.68,1.62,.91*s),Vector3(.04,.18,.23),Model.glow(RED))
+		lamps.box(Vector3(-1.37,3.52,.82*s),Vector3(.04,.17,.29),Model.glow(BULB))
+		body.beam(Vector3(-3.42,.25,s),Vector3(-3.42,1.85,s),.16,STEEL)
+		fork.beam(Vector3(-3.42,.84,s),Vector3(-4.91,.84,s),.13,IRON)
+		fork.beam(Vector3(-3.43,.89,s),Vector3(-3.37,2.07,s),.186,IRON)
+		claw.beam(Vector3(0,0,s),Vector3(-.82,.28,s),.14,IRON)
+		claw.beam(Vector3(-.82,.28,s),Vector3(-1.31,-.26,s),.109,IRON)
+	var machine := body.node(rig,"Machine")
+	for x: float in [-1.65,1.65]:
+		var wheels := Model.new()
+		for s: int in [-1,1]:
+			var p := Vector3(0,0,1.08*s)
+			wheels.cylinder(p,.89,.58,INK,16,-1,FACE)
+			wheels.cylinder(p,.49,.63,ochre,12,-1,FACE)
+			wheels.cylinder(p,.23,.69,IRON,10,-1,FACE)
+			for k in 16:
+				var rot := Basis(Vector3.BACK,TAU*k/16)
+				wheels.box(p+rot.y*.886,Vector3(.19,.073,.57),Color("393836"),rot)
+		wheels.node(machine,"Front" if x<0 else "Rear").position = Vector3(x,.89,0)
+	lamps.node(machine,"Lights")
+	var beacon := Model.new()
+	beacon.cylinder(Vector3.ZERO,.15,.31,Model.glow(ORANGE),10)
+	beacon.node(machine,"Beacon").position = Vector3(.23,3.78,0)
+	var carriage := fork.node(machine,"Fork")
+	claw.node(carriage,"Claw").position = Vector3(-3.37,2.07,0)
+	var timber := Model.new()
+	timber.tile = Model.BARK
 	for j in 3:
-		var p := Vector3(-3.74-.73*(j%2)-.35*(j/2),1.25+.61*(j/2),0)
-		body.cylinder(p,.38,4.52,WOOD,9,-1,FACE)
-		body.cylinder(p,.31,4.55,OAK,9,-1,FACE)
-	body.node(rig,"Machine")
-	lamp(rig,Vector3(5.94,1.91,6))
+		var p := Vector3(-.38+.76*(j%2)+.38*(j/2),.66*(j/2),0)
+		timber.cylinder(p,.38,4.52,WOOD,12,-1,FACE)
+		timber.cylinder(p,.31,4.55,OAK,12,-1,FACE)
+	const Loader = preload("log_loader.gd")
+	var bundle := timber.node(carriage,"Timber")
+	bundle.position = Loader.LOAD
+	var rack := Model.new()
+	for side in [-1,1]:
+		rack.tile = Model.PAINT
+		var pile := MeshInstance3D.new()
+		pile.mesh = bundle.mesh
+		pile.name = "Delivered" if side<0 else "Supply"
+		pile.position.y = Loader.LOAD.y-Loader.LOWER
+		rig.add_child(pile)
+		for z in [-1.62,1.62]:
+			rack.box(Vector3(side*22.2,.09,z),Vector3(4.5,.28,.19),WOOD)
+			rack.box(Vector3(side*24.32,.56,z),Vector3(.19,1.32,.19),IRON)
+		# Sheltered feed rollers at the outer end of each timber rack.
+		rack.tile = Model.STEEL
+		for i in 8:
+			rack.cylinder(Vector3(side*(20.46+i*.52),.12,0),.108,3.06,STEEL,8,-1,FACE)
+		rack.tile = Model.BOARDS
+		for z in [-2.55,2.55]:
+			rack.box(Vector3(side*23.58,1.14,z),Vector3(2.94,2.28,.15),WOOD)
+		rack.box(Vector3(side*25.03,1.14,0),Vector3(.14,2.28,5.25),WOOD)
+		rack.tile = Model.ROOF
+		rack.box(Vector3(side*23.48,2.37,0),Vector3(3.48,.21,5.67),IRON)
+		rack.tile = Model.BARK
+		for row in 3:
+			for i in 3-row:
+				var p := Vector3(side*(21.7+i*.86+row*.43),.42+row*.74,5.5)
+				rack.cylinder(p,.43,4.76,WOOD,10,-1,FACE)
+				rack.cylinder(p,.36,4.78,OAK,10,-1,FACE)
+	rack.node(rig,"Cradles")
+	lamp(rig,Vector3(6.42,1.91,7.2))
 
 func _rockfall() -> void:
 	var rig := station("Rockfall",4718,9,1.5)

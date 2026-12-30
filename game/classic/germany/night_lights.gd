@@ -1,11 +1,16 @@
 extends "../../tracks/lamp_pairs.gd"
 ## Independent of the race grid, including in the wide replay camera.
-const TRAFFIC_LIMIT := 72 # 5 estates, 7 lorries and 60 oncoming vehicles
+const Flashes = preload("road_flashes.gd")
+const TRAFFIC_LIMIT := 73 # 5 estates, 7 lorries, 60 oncoming vehicles and one loader
 var traffic_front := PackedVector4Array()
 var traffic_rear := PackedVector4Array()
 var traffic_axis := PackedVector2Array()
 var tractor: Node3D
 var trailer: Node3D
+var actor: Flashes.Actor
+var loader: Node3D
+var loader_lights: Node3D
+var loader_beacon: Node3D
 var warning_pairs: Array[MeshInstance3D] = []
 var fleets: Array[Node3D] = []
 var amber := _material(Vector3(1,.38,.015),1.22)
@@ -16,7 +21,11 @@ func setup(level: Node3D) -> void:
 	traffic_front.resize(TRAFFIC_LIMIT)
 	traffic_rear.resize(TRAFFIC_LIMIT)
 	traffic_axis.resize(TRAFFIC_LIMIT)
-	var scene := level.get_node("Attractions/Diorama")
+	actor = level.get_node("Attractions")
+	var scene := actor.root
+	loader = scene.get_node("Loader/Machine")
+	loader_lights = loader.get_node("Lights")
+	loader_beacon = loader.get_node("Beacon")
 	tractor = scene.get_node("Tanker/Tractor")
 	trailer = scene.get_node("Tanker/Trailer")
 	for rig in scene.get_children():
@@ -47,6 +56,7 @@ func project(paint: ShaderMaterial,view: Transform3D,eye: Vector3,
 			_signal(cab*Vector3(-.57,1.52,3.95),.68)
 			_signal(cab*Vector3(-1.16,1.90,-.89),.95)
 			_signal(tank*Vector3(-1.18,.75,-2.97),.72)
+	_traffic(paint,view)
 	# Both bulbs share one symmetric mesh. Reuse its bounds and the
 	# animation visibility so the road flashes on exactly the same tick.
 	for pair in warning_pairs:
@@ -59,7 +69,6 @@ func project(paint: ShaderMaterial,view: Transform3D,eye: Vector3,
 			var offset := Vector3.RIGHT*(bounds.size.x*.5-.28)
 			_signal(mount*(center-offset),.72)
 			_signal(mount*(center+offset),.72)
-	_traffic(paint,view)
 	paint.set_shader_parameter("warning_count",signals.size())
 	if not signals.is_empty():
 		signals.resize(12)
@@ -99,8 +108,23 @@ func _traffic(paint: ShaderMaterial, view: Transform3D) -> void:
 				traffic_rear[count] = _pair(rear,back,.94 if truck else .63,red)
 				traffic_axis[count] = Vector2(back.x,back.z)
 				count += 1
+		if loader_lights.is_visible_in_tree() and eye_near_loader(camera,view):
+			var pose := view*loader.get_global_transform_interpolated()
+			var back := pose.basis.x.slide(Vector3.UP).normalized()
+			# Retain the high work lamps on the cab but aim their cones down
+			# at the clearing, including while the loader turns away from us.
+			traffic_front[count] = _pair(pose*Vector3(-1.30,3.52,0),back,.82,white,pose.origin.y)
+			traffic_rear[count] = _pair(pose*Vector3(2.62,1.62,0),back,.91,red,pose.origin.y)
+			traffic_axis[count] = Vector2(back.x,back.z)
+			count += 1
+			var pulse := Flashes.beacon_frame(actor.elapsed)
+			if pulse>=0 and loader_beacon.is_visible_in_tree():
+				_signal(pose*loader_beacon.position,1.55 if pulse==1 else 1.05)
 	paint.set_shader_parameter("traffic_count",count)
 	if count:
 		paint.set_shader_parameter("traffic_front",traffic_front)
 		paint.set_shader_parameter("traffic_rear",traffic_rear)
 		paint.set_shader_parameter("traffic_axis",traffic_axis)
+
+func eye_near_loader(camera: Camera3D,view: Transform3D) -> bool:
+	return camera.global_position.distance_squared_to(view*loader.global_position)<80*80

@@ -125,6 +125,7 @@ const FLASH_TIME := .19
 var flash_until := REST
 var radar_inside := false
 var driftwood := preload("driftwood.gd").new()
+var loader_night := false
 var farm_drive := preload("farm_drive.gd").new()
 
 func build(level, course) -> void:
@@ -167,6 +168,7 @@ func _local(p: Vector3) -> Vector3:
 	return Vector3(-p.x if mirror else p.x,p.y/Y,p.z)
 
 func prepare_view(drive) -> void:
+	loader_night = drive.german_lights!=null
 	weather = drive.weather
 	enabled = weather.enabled
 	guest = weather.replicated
@@ -344,9 +346,10 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 			_box(site,prop.transform,Vector3.ZERO,Vector3(2.78,2.35,2.78),Vector3(.81,-4.23,.67))
 		&"Loader":
 			var machine := rig.get_node("Machine") as Node3D
-			var reach := smoothstep(.3,1.54,t)*(1-smoothstep(2.2,3.9,t)) if enabled else 0.0
-			machine.position.x = hw+5.25-6.64*reach
-			_box(site,machine.transform,Vector3(-3.99,1.44,0),Vector3(1.99,1.51,4.54),Vector3.ZERO)
+			var loaded := preload("log_loader.gd").move(rig,t,enabled,loader_night)
+			var fork := machine.get_node("Fork") as Node3D
+			_box(site,machine.transform*fork.transform,Vector3(-4.1,1.44,0),
+					Vector3(1.99,1.51,4.54 if loaded else 2.2),Vector3.ZERO)
 			_box(site,machine.transform,Vector3(0,1.83,0),Vector3(5.3,3.66,2.65),Vector3.ZERO)
 		&"Bridge":
 			# Rotate around the hinge without shortening the contact plane.
@@ -568,10 +571,13 @@ func _hit(body: Node3D, at: Vector3, hull: AABB) -> Contact:
 			visit.origin = at
 		if elapsed<until:
 			continue
-		if site.obstacle in [17,27]:
+		if site.obstacle==27:
 			visit.until[site] = elapsed+10
-		elif site.obstacle in [10,13,19,24]:
+		elif site.obstacle in [10,13,17,19,24]:
 			visit.until[site] = elapsed+4
+		if site.obstacle==17:
+			# The loader hit consumes the muddy crossing's entry effect.
+			visit.surface = Course.MATERIALS.mud
 		if block.channel>=0:
 			if shared:
 				shared.events[block.channel] = elapsed

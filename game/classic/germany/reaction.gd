@@ -1,7 +1,7 @@
 extends RefCounted
 ## Autobahnland. Keep the same timing and road-edge test for local
 ## players and rivals. The host already replicates their resulting poses.
-enum { NONE, PUSH, FLAT, TURN, SLOW }
+enum { NONE, PUSH, FLAT, TURN, SLOW, EXPLODE }
 const SLOW_FACTOR := .78
 const TURN_TIME := .62
 const PUSH_TIME := .52
@@ -25,7 +25,9 @@ func start(id: int, pose: Transform3D, side: Vector3, width: float) -> void:
 			action = PUSH
 		21:
 			action = FLAT
-		17,27:
+		17:
+			action = EXPLODE
+		27:
 			action = TURN
 		1,2,3,4,7,8,9,11,12,16,26,29:
 			action = SLOW

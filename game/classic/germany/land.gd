@@ -21,10 +21,12 @@ var banks := PackedFloat32Array()
 var rims := PackedFloat32Array()
 var level
 var course
+var logging_frame: Transform3D
 
 func _init(scene,layout) -> void:
 	level = scene
 	course = layout
+	logging_frame = course.frame(course.LOADER).inverse()
 	noise.frequency = 0.016/SCALE
 	noise.fractal_octaves = 3
 	noise.seed = 1985
@@ -134,7 +136,15 @@ func _init(scene,layout) -> void:
 	for iz in H:
 		for ix in W:
 			var k := iz*W+ix
-			var q := farm*_point(k)
+			var point := _point(k)
+			# Cut level turning pads on both sides. Recess just the
+			# centre strip so the asphalt never fights the ground mesh.
+			var yard := (logging_frame*point).abs()
+			if yard.x<43 and yard.z<27:
+				var falloff := smoothstep(0,13,maxf(yard.x-30,yard.z-14))
+				var bed := -logging_frame.origin.y/M.Y-.18*(1-smoothstep(5,9,yard.x))
+				terrain[k] = lerpf(bed,terrain[k],falloff)
+			var q := farm*point
 			if q.x<2 or q.x>56 or absf(q.z)>43:
 				continue
 			var weight := smoothstep(2,7,q.x)*(1-smoothstep(38,56,q.x))*(1-smoothstep(27,43,absf(q.z)))
@@ -285,6 +295,13 @@ func build(parent: Node3D) -> void:
 				var dry := noise.get_noise_2d(p.x*.31+71,p.y*.31)
 				col = col.lerp(Color("b1a269"),smoothstep(-.4,.65,dry)*.38)
 				col = col.lerp(Color("98906b"),.78*(1-smoothstep(0,4.2,distance[k])))
+			var yard := (logging_frame*_point(k)).abs()
+			if yard.x<33 and yard.z<18:
+				var edge := maxf(yard.x-26,yard.z-lerpf(5.5,11,smoothstep(6,14,yard.x)))
+				var soil_mix := 1-smoothstep(-1,5,edge+tint*2)
+				col = col.lerp(Color("825938"),soil_mix)
+				if soil_mix>.5:
+					tag = M.GRAVEL
 			soil[k] = col.lightened(maxf(0,tint*.14)).darkened(maxf(0,-tint*.16))
 			materials[k] = tag
 	for iz in range(0,H-1,36):

@@ -16,7 +16,7 @@ var radii := PackedFloat32Array()
 
 func build() -> void:
 	space = Clearance.new(root.get_parent())
-	loader_frame = course.frame(3232).affine_inverse()
+	loader_frame = course.frame(course.LOADER).affine_inverse()
 	sign_frame = course.frame(3252).affine_inverse()
 	# A main-road verge can cross the side road well past a clipped
 	# rail end. Keep the full shrub and flower spread clear of both gates.
@@ -221,14 +221,14 @@ func _plant(p: Vector3,kind: int,factor: float,orientation := INF) -> void:
 	for outline in shortcuts:
 		if Geometry2D.is_point_in_polygon(Vector2(p.x,p.z),outline):
 			return
+	var yard := (loader_frame*p).abs()
+	if yard.x<30 and yard.z<14:
+		return
 	# Thin both random and roadside pines in the approach sightlines.
 	if kind<6:
 		if space.blocked(p,radii[kind]*factor+.25,meshes[kind].get_aabb().end.y*basis.y.y):
 			return
-		var loader := loader_frame*p
 		var signpost := sign_frame*p
-		if loader.x>0 and loader.x<28 and loader.z> -19 and loader.z<32:
-			return
 		if signpost.x<0 and signpost.x> -18 and signpost.z> -5 and signpost.z<13:
 			return
 	var group := Vector3i(floori(p.x/280),floori(p.z/280),kind)

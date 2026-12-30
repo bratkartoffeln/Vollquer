@@ -92,7 +92,8 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 	var v: float = course.width(end,branch)*0.5
 	var kind: String = course.material(d,branch)
 	# The splash zone at the waterfall retains its slippery grip code.
-	if not branch and (d>=3380 and d<3428 or d>=3320 and d<3332):
+	var logging := not branch and Highway.Course.logging_access(d)
+	if logging or not branch and (d>=3380 and d<3428 or d>=3320 and d<3332):
 		kind = "asphalt"
 	var surface: Array = SURFACES[kind]
 	var la := a.origin-a.basis.x*w
@@ -143,7 +144,12 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 	if not branch and d>=3000 and d<4940 and kind in ["cobbles","asphalt"]:
 		for j in range(first_vertex,road.tags.size()):
 			if road.tags[j].y==surface[0]:
-				road.tags[j].y = 25 if kind=="cobbles" else 24
+				if logging:
+					var local := landscape.logging_frame*road.points[j]
+					road.uv[j] = Vector2(local.x,local.z)
+					road.tags[j].y = 28
+				else:
+					road.tags[j].y = 25 if kind=="cobbles" else 24
 	if not branch and d>=Highway.LAST and d<Highway.RAMP and not motorway:
 		var start_tint := _surface_tint(d,color)
 		var end_tint := _surface_tint(end,color)
@@ -159,7 +165,7 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		m.panel(ra,rb,rb+base,ra+base,Color("968475"),M.STONE,Vector2(1,4))
 	if not branch and (d>=Highway.LAST and d<584 or d>=668 and d<688):
 		_work_deck(la,lb,d,end)
-	if rural and kind=="asphalt" and d<6640:
+	if rural and kind=="asphalt" and d<6640 and not logging:
 		var solid := d>=3480 and d<4100 or d>=4748 and d<4816
 		if solid or i%3==0:
 			_line(a.origin,b.origin,a,b,.17,WHITE)
@@ -198,6 +204,12 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		if branch:
 			x = course.merge_corner(x,d,branch)
 			z = course.merge_corner(z,end,branch)
+		# Like the farm access, retain the race boundary but leave the
+		# crossing free of kerbs, rails and upright markers.
+		if logging:
+			var apron := a.basis.x*side*1.6-Vector3.UP*.14*M.Y
+			m.panel(x,x+apron,z+apron,z,Color("805739"),M.GRAVEL,Vector2(.33,.6))
+			continue
 		# The on-ramp and parking apron meet flush with the road.
 		if not branch and side<0 and d>=Highway.RAMP and d<Highway.JOIN:
 			continue
