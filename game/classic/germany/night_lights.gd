@@ -17,7 +17,8 @@ var loader: Node3D
 var loader_lights: Node3D
 var loader_beacon: Node3D
 var warning_pairs: Array[MeshInstance3D] = []
-var fleets: Array[Node3D] = []
+
+var fleets: Array[Flashes.Actor.Site] = []
 var amber := _material(Vector3(1,.38,.015),1.22)
 var green := _material(Vector3(.035,1,.32),1.25)
 var signal_lenses := PackedVector3Array()
@@ -50,7 +51,10 @@ func setup(level: Node3D) -> void:
 		if pair:
 			warning_pairs.append(pair)
 	for fleet in ["Motorists","Haulage","LineBus","Traffic"]:
-		fleets.append(scene.get_node(fleet))
+		for site in actor.sites:
+			if site.rig.name==fleet:
+				fleets.append(site)
+				break
 	_batch(red,2*TRAFFIC_LIMIT+4)
 	_batch(white,2*TRAFFIC_LIMIT+4)
 	_batch(amber,12)
@@ -175,8 +179,15 @@ func _traffic(paint: ShaderMaterial, view: Transform3D, camera: Camera3D) -> voi
 	var count := 0
 	if camera:
 		var planes := frustum
-		for fleet in fleets:
+		var frame := view*actor.root.global_transform
+		for site in fleets:
+			var fleet := site.rig
 			if not fleet.is_visible_in_tree():
+				continue
+			# Test a complete route before asking for interpolated poses.
+			# The 46 m light hull plus lane changes and lateral contact
+			# offsets must fit even during an overtake in a mirrored race.
+			if not EffectView.intersects(planes,(frame*site.corridor).grow(64)):
 				continue
 			var heavy := fleet.name in [&"Haulage",&"LineBus"]
 			var opposing := fleet.name==&"Traffic"

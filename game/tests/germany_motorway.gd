@@ -162,7 +162,7 @@ func _probe(p: Vector3) -> void:
 # Test triangles at the wheel tracks as well as the centre of the driving lanes.
 # A lower road below the motorway bridge must never count as support.
 func _test_mesh(mesh: MeshInstance3D) -> void:
-	var road := mesh.name==&"Terrain" or mesh.name.begins_with("Roadside_")
+	var road := mesh.name==&"Terrain" or mesh.name.begins_with("Roadside_") or mesh.name.begins_with("Deck_")
 	var data := mesh.mesh.surface_get_arrays(0)
 	var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
 	var ids: PackedInt32Array = data[Mesh.ARRAY_INDEX]

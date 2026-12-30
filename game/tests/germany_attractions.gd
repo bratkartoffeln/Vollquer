@@ -133,6 +133,7 @@ func _markers() -> void:
 	actor.reaction.clear()
 	actor.move(2.26,.26)
 	check(panel.basis.y.dot(upright.basis.y)<.9,"Leitbake kippt")
+	var tipping := panel.transform
 	actor.move(3,.74)
 	var down := panel.transform
 	check(absf(panel.basis.y.dot(upright.basis.y))<.13,"Bake liegt flach")
@@ -141,6 +142,12 @@ func _markers() -> void:
 	actor.cooldown.clear()
 	check(panel.is_visible_in_tree() and panel.transform.is_equal_approx(down),"Bake bleibt liegen")
 	check(not actor.contact(drive.car,drive.footprint),"Keine zweite Kollision mit liegender Bake")
+	actor.move(2.26,0)
+	check(panel.transform.is_equal_approx(tipping),"Zurückspulen aus der Ruhelage")
+	actor.move(1.9,0)
+	check(panel.transform.is_equal_approx(upright),"Zurückspulen vor dem Treffer")
+	actor.move(63,0)
+	check(panel.transform.is_equal_approx(down),"Vorspulen in die Ruhelage")
 	actor.events.fill(Attraction.REST)
 	actor.move(0,0)
 	check(panel.transform.is_equal_approx(upright),"Aufrechte Bake beim Neustart")

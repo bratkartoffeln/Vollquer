@@ -411,9 +411,10 @@ func _plan(actor, v: Vehicle, dt: float, drivers: PackedVector3Array) -> void:
 	# Both paths end at the same point. Order the merging queues by
 	# remaining distance before the middle lane bends into the right one.
 	if to_gore<=405:
-		for other in vehicles:
-			if other.truck==truck:
-				continue
+		# Cars precede all heavy vehicles, including buses, in the
+		# snapshot. Check only the vehicles from the other lane.
+		for i in range(0 if truck else Traffic.CARS,Traffic.CARS if truck else vehicles.size()):
+			var other := vehicles[i]
 			var ahead := remaining-other.remaining_at_step
 			if ahead<0 or (ahead==0 and truck):
 				continue
@@ -435,7 +436,7 @@ func _plan(actor, v: Vehicle, dt: float, drivers: PackedVector3Array) -> void:
 		if delta.length_squared()>(190*190 if v.express else 75*75) or absf(delta.y)>4:
 			continue
 		var along := delta.dot(forward)
-		var extent: Vector2 = actor.driver_extent(i,across,forward)
+		var extent: Vector2
 		var side := delta.dot(across)
 		if along>15 and (v.distance>490 or v.bus or v.express):
 			# Check the path at the racer, not the tangent before a bend.
@@ -444,6 +445,8 @@ func _plan(actor, v: Vehicle, dt: float, drivers: PackedVector3Array) -> void:
 			side = local.x
 			along += local.z
 			extent = actor.driver_extent(i,ahead.basis.x,ahead.basis.z)
+		else:
+			extent = actor.driver_extent(i,across,forward)
 		var clearance := v.size.x*.5+extent.x+.12
 		if absf(along)<v.size.z*.5+extent.y and side*v.offset<0 and absf(side+v.offset)<clearance:
 			# Do not steer back through a racer still alongside us.

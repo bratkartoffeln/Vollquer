@@ -277,7 +277,15 @@ func _plant(p: Vector3,kind: int,factor: float,orientation := INF) -> void:
 		var signpost := sign_frame*p
 		if signpost.x<0 and signpost.x> -18 and signpost.z> -5 and signpost.z<13:
 			return
-	var group := Vector3i(floori(p.x/280),floori(p.z/280),kind)
+	# All plants in one MultiMesh use the detail level of the nearest
+	# plant. Split dense pine forests, grass and sunflower fields more
+	# finely, but keep the sparse orchard rows together in long views.
+	var span := 280.0
+	if kind<3:
+		span = 175.0
+	elif kind==7 or kind==8:
+		span = 140.0
+	var group := Vector3i(floori(p.x/span),floori(p.z/span),kind)
 	if not stands.has(group):
 		stands[group] = []
 	stands[group].append(Transform3D(basis,p))

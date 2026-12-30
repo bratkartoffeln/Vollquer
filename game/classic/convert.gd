@@ -237,6 +237,11 @@ func course(level: Level, title: String) -> void:
 		for model in level.find_children("*","GeometryInstance3D",true,false):
 			model.material_override = level.paint
 			var data: Resource = model.multimesh if model is MultiMeshInstance3D else model.mesh
+			# A tree species is shared across many independently culled
+			# stands. Store the geometry once, before the placements.
+			if data is MultiMesh and data.mesh.resource_path.is_empty():
+				save(data.mesh,base+"_mesh_%03d.res" % meshes.size())
+				meshes.append(data.mesh)
 			if data.resource_path.is_empty():
 				save(data,base+"_mesh_%03d.res" % meshes.size())
 				meshes.append(data)

@@ -20,7 +20,6 @@ func build() -> void:
 	_tunnel()
 	batch("Burgtunnel")
 	_banks()
-	batch("Reeds")
 	_fireflies()
 	batch("Fireflies")
 
@@ -242,6 +241,7 @@ func _hairpins() -> void:
 func _banks() -> void:
 	# Plant the wet bank contour, never the open water. The river follows
 	# the same cells as the terrain under the railway bridge.
+	var banks: Dictionary[Vector2i,M] = {}
 	for k in land.banks.size():
 		if land.banks[k]==INF or land.distance[k]<4.2:
 			continue
@@ -251,6 +251,10 @@ func _banks() -> void:
 		var slope: float = land.terrain[k]-land.terrain[k+Land.W]
 		if absf(slope)<.42 or absf(slope)>4:
 			continue
+		var cell := Vector2i(floori(point.x/96),floori(point.z/96))
+		if not banks.has(cell):
+			banks[cell] = M.new()
+		m = banks[cell]
 		m.transform = Transform3D(Basis.from_scale(Vector3(1,Y,1)),point)
 		if k%3==0:
 			_stone(Vector3.ZERO,rng.randf_range(.8,2.1),rng.randf_range(1.62,3.8))
@@ -260,6 +264,10 @@ func _banks() -> void:
 			m.tri(p+Vector3(.24,0,.24),p-Vector3(.24,0,.24),tip,MOSS if j%2 else GRASS)
 			if j%4==0:
 				m.cylinder(tip,.14,.53,WOOD,5)
+
+	for cell in banks:
+		m = banks[cell]
+		batch("Reeds_%d_%d"%[cell.x,cell.y])
 
 func _fireflies() -> void:
 	m.tile = M.FIREFLY

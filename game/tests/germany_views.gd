@@ -39,14 +39,7 @@ func run() -> void:
 		if arg.begins_with("wagen="):
 			vehicle = clampi(int(arg.get_slice("=",1)),0,10)
 			prefix += "_wagen%d"%vehicle
-	var cfg := ConfigFile.new()
-	cfg.set_value("start","variant","classic" if prefix.begins_with("classic") else "eigen")
-	cfg.save("user://blitz-views-start.cfg")
-	game = Drive.new()
-	game.race.save_path = "user://blitz-views.cfg"
-	root.add_child(game)
-	await process_frame
-	game.preferences.values.resolution = 3
+	await start_drive()
 	game.preferences.values.debug_rails = int("banden" in args)
 	var sample := []
 	for arg in args.slice(1):
@@ -73,6 +66,19 @@ func run() -> void:
 		game.camera.position = Vector3(-218 if mirror else 218,1100,-450)*Course.MAP_SCALE
 		game.camera.rotation = Vector3(-PI/2,0,0)
 		await shot("gesamt")
+	await close_drive()
+
+func start_drive() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("start","variant","classic" if prefix.begins_with("classic") else "eigen")
+	cfg.save("user://blitz-views-start.cfg")
+	game = Drive.new()
+	game.race.save_path = "user://blitz-views.cfg"
+	root.add_child(game)
+	await process_frame
+	game.preferences.values.resolution = 3
+
+func close_drive() -> void:
 	game._release_course()
 	game.queue_free()
 	# Audio drivers mix engine and tyre sounds on their own thread.

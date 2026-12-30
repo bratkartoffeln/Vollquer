@@ -57,6 +57,8 @@ const CROSSING := 32
 @export var sign_codes := PackedByteArray()
 @export var decisions := PackedInt32Array()
 @export var speed_zones := PackedInt32Array()
+var _indexed_zones := PackedInt32Array()
+var _zone_limits: Dictionary[int,int] = {}
 @export var preferences := PackedFloat32Array()
 @export_storage var forks := PackedInt32Array()
 @export var side_route := PackedVector3Array()
@@ -68,6 +70,18 @@ const CROSSING := 32
 @export_storage var gate_splits := PackedByteArray()
 
 static var source_folder := ""
+
+# Generated courses append pairs and the editor can change single entries
+# without invoking a setter. Compare packed data before using the index.
+func speed_limit(section: int) -> int:
+	if _indexed_zones!=speed_zones:
+		_indexed_zones = speed_zones.duplicate()
+		_zone_limits.clear()
+		for i in range(0,speed_zones.size()-1,2):
+			# Keep the first match, including signed slots on a side road.
+			if not _zone_limits.has(speed_zones[i]):
+				_zone_limits[speed_zones[i]] = speed_zones[i+1]
+	return _zone_limits.get(section & ~1,0)
 
 # Store just the last program for split screen and restarts. The renderer
 # keeps its own disk cache. Edited materials with custom shaders stay intact.

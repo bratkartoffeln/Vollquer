@@ -11,7 +11,7 @@ var parked := []
 func _init(terrain: Node3D) -> void:
 	_add(terrain)
 	for part in terrain.get_children():
-		if part is MeshInstance3D and part.name.begins_with("Roadside_"):
+		if part is MeshInstance3D and (part.name.begins_with("Roadside_") or part.name.begins_with("Deck_")):
 			_add(part)
 	for part in terrain.get_node("Environment").get_children():
 		if part is MeshInstance3D and part.name!=&"Fireflies":

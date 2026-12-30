@@ -124,6 +124,7 @@ class Contact:
 	var separation := Vector3.ZERO
 	var vehicle: Node3D
 	var inverse: Transform3D
+	var inverse_ready: bool
 	var half: Vector3
 	var response: Vector3 # speed factor, side thrust, yaw impulse
 	var channel: int
@@ -153,6 +154,7 @@ var nearby: Array[Site] = []
 var last_positions := PackedVector3Array()
 var events := PackedFloat64Array()
 var blocks: Array[Contact] = []
+var anchors := PackedVector3Array()
 var count := 0
 var cooldown := {}
 var reaction := Reaction.new()
@@ -219,6 +221,7 @@ func setup_model() -> void:
 	booths.clear()
 	projected = false
 	nearby.clear()
+	last_positions.clear()
 	var channels := 0
 	for rig: Node3D in root.get_children():
 		var site := Site.new(rig,channels)
@@ -392,7 +395,7 @@ func move(time: float, _dt: float, _contact_time := NAN) -> void:
 	wheel_phase = (wheel_phase+1)%6
 	var moved := false
 	for site in nearby:
-		if site.rig.name in [&"Motorists",&"Haulage",&"LineBus"]:
+		if site.speed>0 and site!=opposite:
 			site.rig.visible = enabled
 			if enabled and not moved:
 				moved = true
@@ -414,7 +417,8 @@ func update_wheels(slot: int, position: Vector3) -> bool:
 	return drivers.is_empty() or slot%6==wheel_phase or position.distance_squared_to(focus)<120*120
 
 func _changed() -> bool:
-	if nearby.is_empty() or drivers.size()!=last_positions.size():
+	# Empty stretches of the lakeshore are valid cached results too.
+	if drivers.size()!=last_positions.size() or (drivers.is_empty() and nearby.is_empty()):
 		return true
 	for i in drivers.size():
 		if drivers[i].distance_squared_to(last_positions[i])>36*36:
@@ -666,9 +670,16 @@ func _loose(site: Site) -> void:
 	rig.visible = true
 	if site.obstacle==1:
 		if stamp!=REST and age>=0:
-			_fallen_marker(prop,site,age)
+			# Stationary panels need no transform notification to their
+			# children. Seeking backwards still restores any earlier pose.
+			var phase := minf(age,.83)
+			if site.clock!=phase:
+				_fallen_marker(prop,site,phase)
+				site.clock = phase
 			return
-		prop.transform = Transform3D(Basis(Vector3.RIGHT,prop.get_meta("pitch",0.0)),Vector3.ZERO)
+		if site.clock!=REST:
+			prop.transform = Transform3D(Basis(Vector3.RIGHT,prop.get_meta("pitch",0.0)),Vector3.ZERO)
+			site.clock = REST
 	if rig.name==&"Door1":
 		var flour := rig.get_node("Flour") as Node3D
 		flour.visible = age>0 and age<0.92
@@ -705,11 +716,17 @@ func _box(site: Site, pose: Transform3D, at: Vector3, size: Vector3, impulse: Ve
 		return
 	if count==blocks.size():
 		blocks.append(Contact.new())
+		anchors.append(Vector3.ZERO)
+	# The broad phase runs once per racing car. Read the traffic
+	# centre once per simulation tick, before any contact responses.
+	anchors[count] = pose.origin if vehicle else site.station
 	var block := blocks[count]
 	block.site = site
 	block.vehicle = vehicle
 	block.motor = motor
-	block.inverse = (site.rig.transform*pose.translated_local(at)).affine_inverse()
+	block.inverse_ready = vehicle==null
+	if block.inverse_ready:
+		block.inverse = (site.rig.transform*pose.translated_local(at)).affine_inverse()
 	block.half = size*0.5
 	block.response = impulse
 	block.channel = channel
@@ -731,15 +748,26 @@ func _hit(body: Node3D, at: Vector3, hull: AABB) -> Contact:
 		visit.site = null
 	if at.distance_squared_to(visit.damp_deck)>25*25:
 		visit.damp_deck = Vector3.INF
-	var orientation := planar(body.transform)
-	if mirror:
-		orientation = orientation.scaled(Vector3(-1,1,1))
+	var orientation := Basis.IDENTITY
+	var oriented := false
 	for i in count:
+		if point.distance_squared_to(anchors[i])>38*38:
+			continue
 		var block := blocks[i]
 		var site := block.site
-		var anchor := block.vehicle.position if block.vehicle else site.station
-		if point.distance_squared_to(anchor)>38*38 or (block.channel>=0 and elapsed-_event(block.channel)<4):
+		if block.channel>=0 and elapsed-_event(block.channel)<4:
 			continue
+		if not oriented:
+			orientation = planar(body.transform)
+			if mirror:
+				orientation = orientation.scaled(Vector3(-1,1,1))
+			oriented = true
+		# The AI needs dimensions and speeds even for distant traffic.
+		# Only construct its collision transform near an actual racer.
+		if not block.inverse_ready:
+			var pose := block.vehicle.transform.translated_local(Vector3.UP*block.half.y)
+			block.inverse = (site.rig.transform*pose).affine_inverse()
+			block.inverse_ready = true
 		var local := block.inverse*Transform3D(orientation,point)
 		if site.obstacle==21:
 			if not _on_roof(local,hull):

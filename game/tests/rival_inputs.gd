@@ -264,7 +264,22 @@ func parade(drive: Drive) -> void:
 	drive._parade_input(frame,1.0/36)
 	check(drive.parade_plan.mask==7 and line.player_mask==0,"Ehrenrunde plant die nächste Abzweigung separat")
 
+func speed_limits() -> void:
+	var level := Drive.Level.new()
+	level.speed_zones = PackedInt32Array([2,130,2,70,-2,90])
+	check(Field.speed_zone(level,3)==130,"Erste Tempovorgabe eines Torpaars")
+	check(Field.speed_zone(level,-1)==90,"Getrennte Vorgabe für die Nebenstrecke")
+	check(Field.speed_zone(level,4)==0,"Freie Fahrt ohne Vorgabe")
+	level.speed_zones.append_array([4,80])
+	check(Field.speed_zone(level,5)==80,"Nachträglich angefügte Tempozone")
+	level.speed_zones[1] = 125
+	check(Field.speed_zone(level,2)==125,"Geänderte Tempozone")
+	level.speed_zones = PackedInt32Array([6,60])
+	check(Field.speed_zone(level,3)==0 and Field.speed_zone(level,7)==60,"Ausgetauschte Zonentabelle")
+	level.free()
+
 func run() -> void:
+	speed_limits()
 	var drive := Drive.new()
 	root.add_child(drive)
 	drive.race.track = 0
