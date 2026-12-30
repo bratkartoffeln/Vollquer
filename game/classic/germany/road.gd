@@ -41,7 +41,7 @@ func build(scene,layout,ground: Land) -> Node3D:
 			_span(branch,d,stations[i+1],i)
 			# Bound the kerbs and upright posts separately. The chase camera
 			# normally sees only one or two of the strips.
-			if (i+1)%32==0:
+			if (i+1)%32==0 and not m.points.is_empty():
 				verges.append(m)
 				m = M.new()
 		if not m.points.is_empty():
@@ -214,7 +214,7 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		# The on-ramp and parking apron meet flush with the road.
 		if not branch and side<0 and d>=Highway.RAMP and d<Highway.JOIN:
 			continue
-		if not branch and d>=6664 and d<6812:
+		if not branch and d>=Highway.Course.HAMLET_START and d<Highway.Course.HAMLET_END:
 			# The village pavement meets the carriageway directly.
 			_line(x-a.basis.x*side*.17,z-b.basis.x*side*.17,a,b,.15,WHITE)
 			continue
@@ -421,7 +421,7 @@ func _carriageway(a: Transform3D,b: Transform3D,phase: float,d: float,opposing :
 	var uv := Vector2(0,fposmod(phase/15,1))
 	road.panel(a.origin-a.basis.x*Highway.HALF,la,lb,b.origin-b.basis.x*Highway.HALF,
 			SHOULDER,M.ASPHALT,Vector2((Highway.HALF+left)/6,length/15),uv)
-	var entry := not opposing and (d>=Highway.JOIN or d>=0 and d<Highway.RADAR_APPROACH) and a.origin.x>=Highway.WEST and a.origin.x<Highway.ENTRY_END
+	var entry := not opposing and d>=Highway.JOIN and a.origin.x<Highway.ENTRY_END
 	if entry:
 		_acceleration(a,b,length,ra,rb,d)
 	else:
@@ -447,7 +447,8 @@ func _carriageway(a: Transform3D,b: Transform3D,phase: float,d: float,opposing :
 # Draw the opposing lanes in short culling batches. The western
 # continuation carries the motorway up to the entry ramp.
 func _through_road(verges: Array[M]) -> void:
-	var path := Highway.deck(course)
+	# Keep the six lanes visible beyond the traffic turnaround.
+	var path := Highway.deck(course,Highway.WEST_EDGE-108)
 	var primary := road
 	road = m
 	var phase := 0.0
@@ -536,7 +537,7 @@ func _acceleration(a: Transform3D,b: Transform3D,length: float,ra: Vector3,rb: V
 		_merge_surface(edge,outer,last,next,SHOULDER)
 		_line(edge,next,a,b,.23,WHITE)
 		x = y
-	# Broad intermittent marking. Keep the phase across the start line.
+	# Broad intermittent marking. Measure the phase from the island tip.
 	var mark := Highway.ENTRY_MARK
 	var solid := Highway.WEST+Highway.SOLID-start
 	var inset := Vector3.BACK*.15

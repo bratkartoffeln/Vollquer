@@ -15,6 +15,16 @@ const TRUCKS := 14
 const BUSES := 3
 const ONCOMING := 60 # Complete groups of three, one per lane.
 
+# Progress on the sampled lane at a fixed road cross-section. The
+# incoming curve has a different arc length on every lane.
+static func _crossing(path: Array[Transform3D], gate: Transform3D) -> float:
+	for i in path.size()-1:
+		var a := gate.basis.z.dot(path[i].origin-gate.origin)
+		var b := gate.basis.z.dot(path[i+1].origin-gate.origin)
+		if a>=0 and b<0:
+			return (i+a/(a-b))/(path.size()-1)
+	return 0.0
+
 static func build(course, opposite: Node3D, motorists: Node3D, haulage: Node3D) -> void:
 	var cars: Array[Mesh] = []
 	var trucks: Array[Mesh] = []
@@ -24,21 +34,16 @@ static func build(course, opposite: Node3D, motorists: Node3D, haulage: Node3D) 
 	trucks.append(_lorry(Color("832f26"),Color("b8b8b0")))
 	var path := Highway.poses(course)
 	# Vehicle0 passes the radar approach eight seconds into the clock.
-	var radar: Transform3D = course.frame(Highway.RADAR_APPROACH)
-	var lead := 0.0
-	for i in path.size()-1:
-		var a := radar.basis.z.dot(path[i].origin-radar.origin)
-		var b := radar.basis.z.dot(path[i+1].origin-radar.origin)
-		if a>=0 and b<0:
-			lead = i+a/(a-b)
-			break
+	var lead := _crossing(path,course.frame(Highway.RADAR_APPROACH))
 	var period := (path.size()-1)*Highway.STEP/22.0
-	_route(opposite,path,period,lead/(path.size()-1)+8.0/period)
+	_route(opposite,path,period,lead+8.0/period)
 	for i in ONCOMING:
 		var mesh := trucks[(i/3)%2] if i%3==0 else cars[i%cars.size()]
 		_add(opposite,mesh)
 	preload("horns.gd").bake(motorists)
-	_convoy(course,motorists,1,CARS-1,436.0,cars)
+	# Stagger the lead vehicles enough to separate the two columns
+	# already sharing the service road, keeping the start grid clear.
+	_convoy(course,motorists,1,CARS-1,40,cars)
 	# Keep the fast estate out of the opposing traffic mesh pool.
 	var estate := Model.new()
 	Vehicles.car(estate,Color("d92020"),Vehicles.ESTATE,true)
@@ -46,7 +51,7 @@ static func build(course, opposite: Node3D, motorists: Node3D, haulage: Node3D) 
 		estate.label(Vector3(side*.944,.636,-.17),"WILDI",1.24,.31,Color.WHITE,Basis(Vector3.UP,side*PI*.5))
 	estate.label(Vector3(0,1.522,-.68),"WILDI",1.16,.42,Color.WHITE,Basis(Vector3.RIGHT,PI*.5)*Basis(Vector3.UP,PI))
 	_add(motorists,_finish(estate,ESTATE))
-	_convoy(course,haulage,2,TRUCKS,418.0,trucks)
+	_convoy(course,haulage,2,TRUCKS,16,trucks)
 
 const FLASH := 1
 const BRAKE := 2
@@ -115,7 +120,7 @@ static func bus_route(course, rig: Node3D) -> void:
 	for i in BUSES:
 		_add(rig,coach)
 
-static func _convoy(course, rig: Node3D, lane: int, count: int, lead_metres: float, meshes: Array[Mesh]) -> void:
+static func _convoy(course, rig: Node3D, lane: int, count: int, station: int, meshes: Array[Mesh]) -> void:
 	var path := Highway.approach_poses(course)
 	for i in path.size():
 		path[i] = path[i].translated_local(Vector3.RIGHT*Highway.lane(lane))
@@ -126,7 +131,7 @@ static func _convoy(course, rig: Node3D, lane: int, count: int, lead_metres: flo
 	path.append_array(Highway.exit_poses(course))
 	path = Highway.sample(path)
 	_align(path)
-	_route(rig,path,HEADWAY*count,lead_metres/((path.size()-1)*Highway.STEP))
+	_route(rig,path,HEADWAY*count,_crossing(path,course.frame(station)))
 	for i in count:
 		_add(rig,meshes[i%meshes.size()])
 

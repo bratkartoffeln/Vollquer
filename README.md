@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.321 · Durch Breitungen zur A 38** – Die 6.254 Meter lange Runde führt durch zwei versetzte Kurvenfolgen zwischen Fachwerkhäusern und am Glockenturm vorbei. Die Auffahrt liegt 180 Meter weiter westlich. Die Linienbusse passen ihr Tempo an die Dorfkurven an.
+
 **0.0.320 · Flüssiger durch Autobahnland** – Der Sprühnebel der Waschstraße wird bereits in der Startaufstellung für die Grafikkarte vorbereitet. Der Verkehr prüft Abstände gezielter und verteilt die Radanimation weit entfernter Fahrzeuge über mehrere Schritte.
 
 **0.0.319 · Schleudern an den Roboterarmen** – Bei einem Treffer dreht sich der Wagen sofort um 180 Grad und rutscht dabei aus. Je höher das Tempo beim Kontakt, desto länger der Rutschweg.

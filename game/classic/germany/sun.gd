@@ -2,18 +2,21 @@ extends RefCounted
 ## Orthographic sunlight baked at conversion. Trees use a crown proxy,
 ## the roofs and arches cast the actual silhouette of their triangles.
 const M = preload("model.gd")
-const N := 3072
-const ORIGIN := Vector2(600,1260)
+# Fit the west loop and the eastern farms without growing the 3072²
+# pixel budget. Keep two shadow texels and one lamp texel per metre.
+const W := 3584
+const H := 2624
+const ORIGIN := Vector2(880,1052)
 const RAY := Vector2(.53,-.42)
 var heights := PackedByteArray()
 var lamps := {}
-var illumination := Image.create_empty(N/2,N/2,false,Image.FORMAT_RGBA8)
+var illumination := Image.create_empty(W/2,H/2,false,Image.FORMAT_RGBA8)
 
 static func _project(p: Vector3) -> Vector2:
 	return (ORIGIN+Vector2(p.x,p.z)+RAY*(p.y/M.Y))*2
 
 func bake(world: Node3D,trees: PackedVector3Array) -> ImageTexture:
-	heights.resize(N*N)
+	heights.resize(W*H)
 	for part in world.find_children("*","MeshInstance3D",true,false):
 		if part.name==&"Fireflies" or part.name.begins_with("Catenary"):
 			continue
@@ -73,7 +76,7 @@ func bake(world: Node3D,trees: PackedVector3Array) -> ImageTexture:
 		for j in range(-span,span+1):
 			for i in range(-span,span+1):
 				var r := i*i+j*j
-				if r>=span*span or x+i<0 or y+j<0 or x+i>=N/2 or y+j>=N/2:
+				if r>=span*span or x+i<0 or y+j<0 or x+i>=W/2 or y+j>=H/2:
 					continue
 				var strength := (.84 if flood else .60)*pow(1-r/float(span*span),2.4)
 				var tint := illumination.get_pixel(x+i,y+j)
@@ -86,7 +89,7 @@ func bake(world: Node3D,trees: PackedVector3Array) -> ImageTexture:
 				var fade := 1.0-smoothstep(.35,5.5,center.distance_to(Vector2(x,y)))
 				var light := illumination.get_pixel(x,y)
 				illumination.set_pixel(x,y,light.lerp(M.SIGNAL_GREEN,.90*fade))
-	return ImageTexture.create_from_image(Image.create_from_data(N,N,false,Image.FORMAT_R8,heights))
+	return ImageTexture.create_from_image(Image.create_from_data(W,H,false,Image.FORMAT_R8,heights))
 
 func _window(a: Vector3,b: Vector3,c: Vector3) -> void:
 	var along := Vector2(b.x-a.x,b.z-a.z)
@@ -96,8 +99,8 @@ func _window(a: Vector3,b: Vector3,c: Vector3) -> void:
 	var side := along.normalized()
 	var out := Vector2(-side.y,side.x)
 	var radius := along.length()*.5
-	for y in range(maxi(0,int(center.y)-9),mini(N/2,int(center.y)+10)):
-		for x in range(maxi(0,int(center.x)-9),mini(N/2,int(center.x)+10)):
+	for y in range(maxi(0,int(center.y)-9),mini(H/2,int(center.y)+10)):
+		for x in range(maxi(0,int(center.x)-9),mini(W/2,int(center.x)+10)):
 			var ray := Vector2(x,y)-center
 			var depth := ray.dot(out)
 			if depth<=0 or depth>=9:
@@ -110,8 +113,8 @@ func _window(a: Vector3,b: Vector3,c: Vector3) -> void:
 				illumination.set_pixel(x,y,Color(strength,strength*.62,strength*.26))
 
 func _stamp(x: int,z: int,y: float) -> void:
-	if x>=0 and x<N and z>=0 and z<N:
-		var j := z*N+x
+	if x>=0 and x<W and z>=0 and z<H:
+		var j := z*W+x
 		heights[j] = maxi(heights[j],clampi(roundi(y+8),1,255))
 
 func _raster(a: Vector3,b: Vector3,c: Vector3) -> void:

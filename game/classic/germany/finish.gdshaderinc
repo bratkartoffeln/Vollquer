@@ -2,6 +2,8 @@
 // terrain.gdshader. Its vertex colours tint repeating 64-pixel swatches.
 uniform sampler2D blitz_lamps : filter_linear, repeat_disable;
 uniform sampler2D blitz_sun : filter_nearest, repeat_disable;
+// Older converted scenes use the original extent.
+uniform vec2 blitz_origin = vec2(600.0,1260.0);
 uniform bool germany = false;
 uniform bool german_eigen = false;
 uniform bool german_mirror = false;
@@ -112,11 +114,12 @@ vec4 blitz_colour(vec4 ink, vec2 st, float tag, vec3 point, vec3 eye) {
 
 float blitz_shade(vec3 p) {
 	float h = p.y*(0.045/0.021);
-	vec2 pixel = (vec2(600.0,1260.0)+vec2(german_mirror ? -p.x : p.x,p.z)+vec2(0.53,-0.42)*h)*2.0;
-	vec2 uv = (floor(pixel)+0.5)/3072.0;
-	vec4 test = vec4(textureLod(blitz_sun,uv+vec2(0.0,1.0)/3072.0,0.0).r,
-		textureLod(blitz_sun,uv+vec2(1.0)/3072.0,0.0).r,
-		textureLod(blitz_sun,uv+vec2(1.0,0.0)/3072.0,0.0).r,
+	vec2 pixel = (blitz_origin+vec2(german_mirror ? -p.x : p.x,p.z)+vec2(0.53,-0.42)*h)*2.0;
+	vec2 texel = 1.0/vec2(textureSize(blitz_sun,0));
+	vec2 uv = (floor(pixel)+0.5)*texel;
+	vec4 test = vec4(textureLod(blitz_sun,uv+vec2(0.0,1.0)*texel,0.0).r,
+		textureLod(blitz_sun,uv+vec2(1.0)*texel,0.0).r,
+		textureLod(blitz_sun,uv+vec2(1.0,0.0)*texel,0.0).r,
 		textureLod(blitz_sun,uv,0.0).r)*255.0;
 	vec4 occluded = smoothstep(vec4(1.0),vec4(2.7),test-(h+8.0));
 	vec2 f = fract(pixel);

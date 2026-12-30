@@ -89,8 +89,8 @@ func codec() -> void:
 		DirAccess.remove_absolute(long_run.path+".invalid")
 
 func germany_codec() -> void:
-	check(Trial.filename("user://serie.cfg",7,3)=="user://Ghosts/HARZDORF.VQG"
-			and Trial.filename(PROFILE,7,9)=="user://test-trial-Ghosts/9/HARZDORF.VQG",
+	check(Trial.filename("user://serie.cfg",7,3)=="user://Ghosts/HARZBOGEN.VQG"
+			and Trial.filename(PROFILE,7,9)=="user://test-trial-Ghosts/9/HARZBOGEN.VQG",
 			"Eigene Geister für den neuen deutschen Streckenverlauf")
 	check(Trial.filename("user://serie.cfg",6,3)=="user://Ghosts/TOKYOBUL.GST",
 			"Dateiname der bisherigen Classic-Strecke unverändert")

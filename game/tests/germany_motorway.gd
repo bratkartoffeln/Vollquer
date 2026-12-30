@@ -67,6 +67,15 @@ func run() -> void:
 # stations. Sample the full usable lane, not just the old shoulder.
 func _entry(level: Level) -> void:
 	level.setup_surfaces(Level.GERMANY)
+	check(Highway.WEST>WEST and Highway.WEST-WEST<60,"Einfahrt am westlichen Kartenrand")
+	check(Highway.ENTRY_END<Highway.Course.START_X,"Einfädelungsstreifen endet vor dem Start")
+	for d in [0,Highway.Course.LENGTH]:
+		check(is_zero_approx(Highway.Course.entry_margin(d)),"Keine verbreiterte Bande am Ziel")
+	var lamps := level.paint.get_shader_parameter("blitz_lamps") as Texture2D
+	var origin: Vector2 = level.paint.get_shader_parameter("blitz_origin")
+	var coverage := Rect2(-origin,lamps.get_size()).grow(-12)
+	for point in level.route:
+		check(coverage.has_point(Vector2(point.x,point.z)),"Lichtkarte deckt Fahrbahn und Straßenrand ab")
 	for metre in 251:
 		var x := Highway.WEST+metre
 		var expected := Highway.LANE_WIDTH*minf(1.0,(250-metre)/60.0)
