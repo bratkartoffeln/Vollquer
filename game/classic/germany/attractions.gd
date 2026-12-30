@@ -18,10 +18,15 @@ const Workshop = preload("workshop.gd")
 const Y := Workshop.Model.Y
 const Paint = preload("spray.gd")
 const Mist = preload("mist.gd")
+const Rail = preload("railway.gd")
+const EffectView = preload("../../tracks/effect_view.gd")
 const Sound = preload("whistle.gd")
 const KIND := 400
 const CHANNELS := 55 # LAN timestamps, one per loose prop or startled cow
 const FAR := 190.0
+# The sample precedes the centre by up to 4.5 m. Include the outer
+# lane, the lorry nose, the full headlight cone and the halo at its tip.
+const ONCOMING_REACH := 48.0
 const REST := -20.0
 
 class Site:
@@ -42,6 +47,7 @@ class Site:
 	var poses: Array
 	var bends := PackedFloat32Array()
 	var traffic_area: AABB
+	var corridor: AABB
 	var oncoming: Array[Node3D] = []
 	var spacing := PackedFloat64Array()
 	var lanes := PackedVector3Array()
@@ -77,10 +83,10 @@ class Site:
 			speed = (poses.size()-1)*Traffic.Highway.STEP/period
 			# The motorway is a long, narrow corridor. A sphere around
 			# its midpoint would update all vehicles up at the castle.
-			traffic_area = AABB(poses[0].origin,Vector3.ZERO)
+			corridor = AABB(poses[0].origin,Vector3.ZERO)
 			for pose: Transform3D in poses:
-				traffic_area = traffic_area.expand(pose.origin)
-			traffic_area = traffic_area.grow(FAR)
+				corridor = corridor.expand(pose.origin)
+			traffic_area = corridor.grow(FAR)
 			if node.name==&"Traffic":
 				var cars := rig.get_child_count()
 				for i in cars:
@@ -151,6 +157,10 @@ var cooldown := {}
 var reaction := Reaction.new()
 var washing: Site
 var booths: Array[Mist] = []
+var opposite: Site
+var railway: Site
+var projected := false
+var previous_time := 0.0
 var convoy := Convoy.new()
 var drivers := PackedVector3Array()
 var spans := PackedVector3Array()
@@ -203,11 +213,16 @@ func setup_model() -> void:
 	sites.clear()
 	welders.clear()
 	booths.clear()
+	projected = false
 	nearby.clear()
 	var channels := 0
 	for rig: Node3D in root.get_children():
 		var site := Site.new(rig,channels)
 		sites.append(site)
+		if rig.name==&"Traffic":
+			opposite = site
+		elif rig.name==&"Railway":
+			railway = site
 		if rig.name in [&"Paint",&"Wash"]:
 			booths.append(rig.get_node("Mist"))
 		if site.obstacle==27:
@@ -286,17 +301,42 @@ func project_spray(camera: Camera3D, view: Transform3D, night: bool) -> void:
 	for booth in booths:
 		booth.project(camera,view,elapsed,night)
 
+# The opposite carriageway and the trains have no contacts or network
+# state. Once a race camera takes over, sample them at display time only.
+# A camera cut can then reveal the current pose even between two ticks.
+func project_scenery(camera: Camera3D, view: Transform3D, planes: Array[Plane], fraction: float) -> void:
+	if not projected:
+		projected = true
+		opposite.rig.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		railway.rig.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	if not camera:
+		opposite.rig.hide()
+		railway.rig.hide()
+		return
+	if planes.is_empty():
+		planes = camera.get_frustum()
+	var frame := view*root.global_transform
+	var clock := lerpf(previous_time,elapsed,fraction)
+	var corridor := frame*opposite.corridor
+	opposite.rig.visible = EffectView.intersects(planes,corridor.grow(ONCOMING_REACH))
+	if opposite.rig.visible:
+		_oncoming(opposite,clock,frame,planes)
+	railway.rig.show()
+	_trains(railway,clock,frame,planes)
+
 func move(time: float, _dt: float, _contact_time := NAN) -> void:
 	if time<elapsed:
 		cooldown.clear()
 		flash_until = REST
 		radar_inside = null
+	previous_time = elapsed if time>=elapsed and time-elapsed<.3 else time
 	elapsed = time
 	count = 0
 	var clock := time if enabled else 0.0
 	Course.update_bridge(get_parent(),clock)
 	var beat := floori(time*8)
-	# All scenery is visible, but only animate moving joints near racers.
+	# Only animate contact rigs near racers. The two purely visual
+	# fleets use the camera independently of this proximity check.
 	# The smallest range exceeds the maximum hit distance by 77 metres.
 	# Rebuild immediately on a reset, teleport or change of field.
 	if _changed():
@@ -354,22 +394,8 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 	var hw := site.width*0.5
 	match rig.name:
 		&"Traffic":
-			var progress := time/site.period
-			for i in site.oncoming.size():
-				# Bounded variation keeps every lane in order, even after
-				# many laps. Vehicle zero still reaches the radar at 8 s.
-				var drift := 6.0*sin((time-8)*.26+i*2.37)
-				var phase := site.lead-progress*(1.0+.29*(i%3))-site.spacing[i]+drift/(site.period*site.speed)
-				var p := fposmod(phase,1.0)*(site.poses.size()-1)
-				var tr := site.sample_pose(p)
-				var vehicle := site.oncoming[i]
-				var previous := vehicle.position
-				tr = tr.translated_local(site.lanes[i])
-				vehicle.transform = tr
-				if update_wheels(i,tr.origin):
-					site.wheels(vehicle,p,-p*Traffic.Highway.STEP,i%3==0)
-				if previous.distance_squared_to(tr.origin)>30*30 and vehicle.is_inside_tree():
-					vehicle.reset_physics_interpolation()
+			if not projected:
+				_oncoming(site,time)
 		&"Radar",&"TownRadar":
 			if focus.is_finite():
 				var p := rig.transform.inverse()*focus
@@ -511,11 +537,36 @@ func _rockfall(site: Site, t: float) -> void:
 	if fall<1.52:
 		_box(site,rock.transform,Vector3.ZERO,Vector3.ONE*2,Vector3.ZERO)
 
+func _oncoming(site: Site, time: float, frame := Transform3D.IDENTITY, planes: Array[Plane] = []) -> void:
+	var progress := time/site.period
+	for i in site.oncoming.size():
+		# Bounded variation keeps every lane in order, even after
+		# many laps. Vehicle zero still reaches the radar at 8 s.
+		var drift := 6.0*sin((time-8)*.26+i*2.37)
+		var phase := site.lead-progress*(1.0+.29*(i%3))-site.spacing[i]+drift/(site.period*site.speed)
+		var p := fposmod(phase,1.0)*(site.poses.size()-1)
+		var vehicle := site.oncoming[i]
+		if not planes.is_empty():
+			var sample: Transform3D = site.poses[floori(p)]
+			vehicle.visible = EffectView.sphere(planes,frame*sample.origin,ONCOMING_REACH)
+			if not vehicle.visible:
+				continue
+		var tr := site.sample_pose(p).translated_local(site.lanes[i])
+		var previous := vehicle.position
+		vehicle.transform = tr
+		if projected or update_wheels(i,tr.origin):
+			site.wheels(vehicle,p,-p*Traffic.Highway.STEP,i%3==0)
+		if not projected and previous.distance_squared_to(tr.origin)>30*30 and vehicle.is_inside_tree():
+			vehicle.reset_physics_interpolation()
+
+func _trains(site: Site, time: float, frame := Transform3D.IDENTITY, planes: Array[Plane] = []) -> void:
+	Rail.run(site.rig.get_meta("rail_path"),site.rig,time,site.period,false,frame,planes)
+	Rail.run(site.rig.get_meta("return_path"),site.rig,time,site.period,true,frame,planes)
+
 func _train(site: Site, time: float, f: float) -> void:
-	const Rail = preload("railway.gd")
+	if not projected:
+		_trains(site,time)
 	var path: Curve3D = site.rig.get_meta("rail_path")
-	Rail.run(path,site.rig,time,site.period)
-	Rail.run(site.rig.get_meta("return_path"),site.rig,time,site.period,true)
 	var gap := (path.get_baked_length()+Rail.TAIL)/Rail.FLEET
 	var whistle := fposmod(Rail.CROSSING-Rail.START,gap)*site.period/gap
 	if site.clock>=0 and site.clock<whistle and f*site.period>=whistle \

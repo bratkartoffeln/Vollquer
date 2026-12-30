@@ -54,6 +54,21 @@ class Mark:
 				return true
 		return false
 
+# Skids live for eight seconds. Most of the old line lies outside the
+# picture. Keep one conservative bound for each occupied patch of road.
+class Patch:
+	var lines: Array[Mark] = []
+	var bounds: AABB
+
+	static func key(at: Vector3) -> Vector2i:
+		return Vector2i(floori(at.x/12),floori(at.z/12))
+
+	func add(mark: Mark) -> void:
+		if lines.is_empty():
+			bounds = AABB(mark.a,Vector3.ZERO)
+		bounds = bounds.expand(mark.a).expand(mark.b).expand(mark.c).expand(mark.d)
+		lines.append(mark)
+
 class Star:
 	var at: Vector3
 	var drift: Vector3
@@ -164,6 +179,7 @@ var puffs: Array[Star] = []
 var dark := StandardMaterial3D.new()
 const SMOKE_LIFE := 50.0/72
 var marks: Array[Mark] = []
+var patches: Dictionary[Vector2i,Patch] = {}
 var stars: Array[Star] = []
 var last: Dictionary[int,Vector3] = {}
 var edges: Dictionary[int,Vector3] = {}
@@ -335,6 +351,7 @@ func clear() -> void:
 	last.clear()
 	edges.clear()
 	marks.clear()
+	patches.clear()
 	spray.clear()
 	if debris:
 		debris.chips.clear()
@@ -359,7 +376,7 @@ func advance_tracks(dt: float) -> void:
 	while spray and (now-spray[0].time)*36>=DROP_LIFE:
 		spray.pop_front()
 	while marks and now-marks[0].time>=LIFE:
-		marks.pop_front()
+		_expire_mark()
 	for i in range(stars.size()-1,-1,-1):
 		if stars[i].expired(now-stars[i].time):
 			stars.remove_at(i)
@@ -439,6 +456,14 @@ func contact(id: int, p: Vector3, normal: Vector3, wheel: Node3D, axis: Vector3,
 		wheel_cloud(id,center,tick,code,other_code)
 	track(id,center,across*tread.y)
 
+func _expire_mark() -> void:
+	var key := Patch.key(marks[0].a)
+	marks.pop_front()
+	var patch := patches[key]
+	patch.lines.pop_front()
+	if patch.lines.is_empty():
+		patches.erase(key)
+
 func track(id: int, p: Vector3, side: Vector3) -> void:
 	if last.has(id):
 		var length := last[id].distance_to(p)
@@ -453,8 +478,12 @@ func track(id: int, p: Vector3, side: Vector3) -> void:
 			mark.radius = maxf(mark.a.distance_to(mark.b),maxf(mark.a.distance_to(mark.c),mark.a.distance_to(mark.d)))
 			mark.time = now
 			marks.append(mark)
+			var key := Patch.key(mark.a)
+			if not patches.has(key):
+				patches[key] = Patch.new()
+			patches[key].add(mark)
 			if marks.size()>LIMIT:
-				marks.pop_front()
+				_expire_mark()
 	last[id] = p
 	edges[id] = side
 
@@ -638,7 +667,7 @@ func _process(_dt: float) -> void:
 		_eruptions(camera)
 
 func _draw_player(source, camera: Camera3D) -> void:
-	_draw_trails(source.marks,source.stars,source.now,camera)
+	_draw_trails(source.patches,source.stars,source.now,camera)
 	_draw_spray(source.spray,source.now,camera)
 	if source.debris and show_smoke:
 		source.debris.draw(batch,rubber,terrain,camera,source.now,frustum)
@@ -876,26 +905,31 @@ func _draw_spray(drops: Array[Drop], time: float, camera: Camera3D) -> void:
 	if drawing:
 		batch.surface_end()
 
-func _draw_trails(lines: Array[Mark], sparks: Array[Star], time: float, camera: Camera3D) -> void:
+func _draw_trails(areas: Dictionary[Vector2i,Patch], sparks: Array[Star], time: float, camera: Camera3D) -> void:
 	var drawing := false
 	var eye := camera.position
-	for m in lines:
-		if m.a.distance_squared_to(eye)>10000:
+	for key in areas:
+		var patch := areas[key]
+		var box := terrain*patch.bounds
+		if not EffectView.intersects(frustum,box):
 			continue
-		var a := terrain*m.a
-		if m.outside(a,terrain.basis.y.y,frustum):
-			continue
-		if not drawing:
-			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,rubber)
-			drawing = true
-		batch.surface_set_color(Color(0.075,0.046,0.03,0.49*(1-smoothstep(5,LIFE,time-m.time))))
-		var c := terrain*m.c
-		batch.surface_add_vertex(a)
-		batch.surface_add_vertex(terrain*m.b)
-		batch.surface_add_vertex(c)
-		batch.surface_add_vertex(a)
-		batch.surface_add_vertex(c)
-		batch.surface_add_vertex(terrain*m.d)
+		for m in patch.lines:
+			if m.a.distance_squared_to(eye)>10000:
+				continue
+			var a := terrain*m.a
+			if m.outside(a,terrain.basis.y.y,frustum):
+				continue
+			if not drawing:
+				batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,rubber)
+				drawing = true
+			batch.surface_set_color(Color(0.075,0.046,0.03,0.49*(1-smoothstep(5,LIFE,time-m.time))))
+			var c := terrain*m.c
+			batch.surface_add_vertex(a)
+			batch.surface_add_vertex(terrain*m.b)
+			batch.surface_add_vertex(c)
+			batch.surface_add_vertex(a)
+			batch.surface_add_vertex(c)
+			batch.surface_add_vertex(terrain*m.d)
 	if drawing:
 		batch.surface_end()
 	if composite:

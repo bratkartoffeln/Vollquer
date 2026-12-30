@@ -34,6 +34,21 @@ func smoke(trails: Trails) -> void:
 	check(trails.clouds.size()==4 and trails.clouds[0].life==40,"Vier Landewolken")
 	trails.clear()
 
+func skid_patches(trails: Trails) -> void:
+	for i in Trails.LIMIT+20:
+		trails.track(1,Vector3(i-15,0,-.1),Vector3.BACK*.2)
+	var count := 0
+	for patch in trails.patches.values():
+		count += patch.lines.size()
+		for m in patch.lines:
+			var box: AABB = patch.bounds.grow(.001)
+			check(box.has_point(m.a) and box.has_point(m.b) and box.has_point(m.c) and box.has_point(m.d),
+					"Spur über Zellengrenze vollständig erfasst")
+	check(trails.marks.size()==Trails.LIMIT and count==Trails.LIMIT,"Spurlimit je Kamera")
+	trails.advance_tracks(Trails.LIFE+.1)
+	check(trails.marks.is_empty() and trails.patches.is_empty(),"Abgelaufene Spuren freigegeben")
+	trails.clear()
+
 func widths(drive: Drive, model: int) -> void:
 	var rival := preload("../tracks/field.gd").vehicle(drive.fleet,model)
 	var trails := drive.trails
@@ -146,6 +161,7 @@ func run() -> void:
 	root.add_child(drive)
 	drive.weather.enabled = false
 	smoke(drive.trails)
+	skid_patches(drive.trails)
 	var fx := drive.fx
 	if not fx:
 		fx = Effects.new()

@@ -48,14 +48,14 @@ func project(point: Vector3) -> Vector2:
 
 func setup(level: Level, index: int, vehicle: String) -> void:
 	title = "%02d   /   %s     ·     %s" % [index+1,titles[index].to_upper(),vehicle]
-	var bounds := Rect2(Vector2(level.points[0].x,level.points[0].z),Vector2.ZERO)
-	for v in level.road:
-		bounds = bounds.expand(Vector2(v.x,v.z))
-	center = bounds.get_center()
-	zoom = 158/maxf(1,maxf(bounds.size.x,bounds.size.y))
 	minimap.setup(level,index)
 	roads.clear()
 	if minimap.track<0:
+		var bounds := Rect2(Vector2(level.points[0].x,level.points[0].z),Vector2.ZERO)
+		for v in level.road:
+			bounds = bounds.expand(Vector2(v.x,v.z))
+		center = bounds.get_center()
+		zoom = 158/maxf(1,maxf(bounds.size.x,bounds.size.y))
 		for v in level.road:
 			roads.append(project(v))
 	map.queue_redraw()

@@ -3,6 +3,7 @@ extends "../drive/chase.gd"
 const Handling = preload("handling.gd")
 const Level = preload("level.gd")
 const Wheels = preload("eigen_wheels.gd")
+const EffectView = preload("effect_view.gd")
 const UNIT := 0.045
 const MAP_Y := 0.021
 const LIFTOFF := preload("flight.gd").CLEARANCE
@@ -469,7 +470,8 @@ static func shell_pose(tyres: Basis, grade: Vector2, treads: PackedVector3Array,
 	return Transform3D(tilt,Vector3.UP*(rise/tilt.y.y))
 
 func vehicle(node: Node3D, center := Vector3.INF, level: Level = null,
-		motor: Handling = null, fraction := 1.0, lift := 0.0, dt := 0.0) -> void:
+		motor: Handling = null, fraction := 1.0, lift := 0.0, dt := 0.0,
+		planes: Array[Plane] = []) -> void:
 	if not is_instance_valid(node):
 		return
 	var roll := Wheels.Roll.of(node)
@@ -484,7 +486,16 @@ func vehicle(node: Node3D, center := Vector3.INF, level: Level = null,
 		center = pose.origin
 	if roll:
 		roll.sample(center,pose.basis,true)
-	var delta := pose.basis.inverse()*(terrain*center-pose.origin)
+	var projected := terrain*center
+	# Keep wheel travel continuous. Skip only the visual tyre probes and
+	# part transforms, with room for headlights and the last altitude
+	# correction (a camera cut can reveal either side of a stacked road).
+	if not planes.is_empty() and not EffectView.sphere(planes,projected,44) \
+			and not EffectView.sphere(planes,pose*node.get_child(0).position,44):
+		if node.has_meta("suspension"):
+			node.remove_meta("suspension")
+		return
+	var delta := pose.basis.inverse()*(projected-pose.origin)
 	var adjustment := Transform3D.IDENTITY
 	var treads: PackedVector3Array = node.get_meta("tread_points",PackedVector3Array())
 	if level and terrain.basis.y.y>1 and node.get_child(0).scale.y>0.5:

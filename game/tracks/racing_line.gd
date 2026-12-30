@@ -392,26 +392,56 @@ func run_out_steer(pose_now: Transform3D, progress: float, mask: int, speed: flo
 	var angle := nose.signed_angle_to(offset,Vector3.UP)
 	return clampf(-angle*2.7+spin*0.22,-1,1)
 
+const GAP_WEIGHT := .002
+
+# The segment under the previous reading provides one valid score.
+# Once the progress penalty alone exceeds it, even a point on the
+# centre line cannot win. A very long segment may have no valid hint.
+func _search_radius(point: Vector3, local: float, limit: float) -> float:
+	var road := road_at(local,player_mask)
+	var i := road.segment(local)
+	var a := road.points[i]
+	var p := Geometry3D.get_closest_point_to_segment(point,a,road.points[i+1])
+	var gap := road.lengths[i]+a.distance_to(p)*road.scale-local
+	if absf(gap)>limit:
+		return limit
+	return minf(limit,sqrt(gap*gap+point.distance_squared_to(p)/GAP_WEIGHT))
+
 func project(point: Vector3, previous: float) -> float:
+	if length<=0:
+		return previous
 	var best := INF
 	var progress := previous
 	var lap := floorf(previous/length)
+	# Only segments intersecting the allowed progress window can win.
+	# Each fork's lengths are already on the main road's lap scale. Scan
+	# both pieces in ascending order across the line to retain ties.
+	var limit := minf(length*.21,370)
+	var local := fposmod(previous,length)
+	# Allow for float32 endpoints before the exact gap test.
+	var radius := _search_radius(point,local,limit)+.01
+	var first := -1 if local+radius>=length else 0
+	var last := 1 if local-radius<=0 else 0
 	for road in roads:
-		for i in range(1,road.points.size()):
-			var p := Geometry3D.get_closest_point_to_segment(point,road.points[i-1],road.points[i])
-			var distance := point.distance_squared_to(p)
-			if distance >= best:
-				continue
-			var d := road.lengths[i-1]+road.points[i-1].distance_to(p)*road.scale+lap*length
-			d += roundf((previous-d)/length)*length
-			var gap := absf(d-previous)
-			if gap > minf(length*0.21,370):
-				continue
-			var score := distance+gap*gap*0.002
-			if score < best:
-				best = score
-				progress = d
-				player_mask = road.bit
+		for turn in range(first,last+1):
+			var centre := local+turn*length
+			var start := maxi(1,road.lengths.bsearch(centre-radius))
+			var end := mini(road.points.size()-1,road.lengths.bsearch(centre+radius,false))
+			for i in range(start,end+1):
+				var p := Geometry3D.get_closest_point_to_segment(point,road.points[i-1],road.points[i])
+				var distance := point.distance_squared_to(p)
+				if distance >= best:
+					continue
+				var d := road.lengths[i-1]+road.points[i-1].distance_to(p)*road.scale+lap*length
+				d += roundf((previous-d)/length)*length
+				var gap := absf(d-previous)
+				if gap > limit:
+					continue
+				var score := distance+gap*gap*GAP_WEIGHT
+				if score < best:
+					best = score
+					progress = d
+					player_mask = road.bit
 	return progress
 
 func sign_at(d: float, velocity: Vector3, lips: PackedVector3Array) -> int:

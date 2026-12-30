@@ -317,7 +317,8 @@ func start(first_frame_ms := -1) -> void:
 		field.impact.connect(host.fx.rival_impact)
 		field.landing_sound.connect(host.landing_sound)
 		field.restart_sound.connect(host.restart_sound)
-	field.setup(host.level,host.fleet,Fleet.ORDER[slot],mode==TRIAL or (duel and second_model<0),skill,second_model)
+	field.setup(host.level,host.fleet,Fleet.ORDER[slot],mode==TRIAL or (duel and second_model<0),
+			skill,second_model,host.free_line)
 	if duel and second_model<0 and host.car.handling:
 		# The second view has its own lap counter but uses the same engine table.
 		host.car.handling.prepare(2 if mode==TRIAL else 6,2)

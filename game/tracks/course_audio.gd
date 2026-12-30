@@ -67,15 +67,17 @@ class Accent:
 	var loop: bool
 
 	func mix(listeners: PackedVector3Array, muted: bool, clock: float) -> void:
-		var distance := radius
+		var distance_sq := radius*radius
 		for at in listeners:
+			var ear := Vector2(at.x,at.z)
 			for point in locations:
-				distance = minf(distance,point.distance_to(Vector2(at.x,at.z)))
-		var near := distance<radius
+				distance_sq = minf(distance_sq,point.distance_squared_to(ear))
+		var near := distance_sq<radius*radius
 		if muted or not near:
-			player.stop()
+			if inside:
+				player.stop()
 		else:
-			var gain := 1.0-distance/radius
+			var gain := 1.0-sqrt(distance_sq)/radius
 			player.volume_linear = level*smoothstep(0,1,gain)
 			if not player.playing and (loop or (not inside and clock>=next)):
 				player.play()
@@ -103,6 +105,7 @@ class Mixer:
 	var voices: Array[AudioStreamPlayer] = []
 	var scale := PackedFloat32Array()
 	var accents: Dictionary[String,Accent] = {}
+	var silent := false
 
 	func accent(parent: Node, name: String, point: Vector2, gain: float, radius: float, loop: bool) -> void:
 		if not accents.has(name):
@@ -179,6 +182,9 @@ class Mixer:
 					accent(parent,"snowjet",Vector2(at.x,at.z),0.26,36,true)
 
 	func mix(listeners: PackedVector3Array, muted: bool, obstacles: bool, clock: float) -> void:
+		if muted and silent:
+			return
+		silent = muted
 		for source in accents.values():
 			source.mix(listeners,muted,clock)
 		for i in voices.size():
@@ -189,7 +195,9 @@ class Mixer:
 				if actor:
 					point = Vector2(actor.position.x,actor.position.z)
 				for at in listeners:
-					volume = maxf(volume,gain(point-Vector2(at.x,at.z)))
+					# Keep room for truncation to whole map units at 67.5 m.
+					if absf(point.x-at.x)<68 and absf(point.y-at.z)<68:
+						volume = maxf(volume,gain(point-Vector2(at.x,at.z)))
 			var player := voices[i]
 			if volume<=0:
 				if player.playing:
