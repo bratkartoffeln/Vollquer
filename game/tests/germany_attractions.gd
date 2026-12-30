@@ -255,12 +255,20 @@ func _welding(line: Node3D) -> void:
 	var active := 0
 	for tick in 180:
 		actor.move(tick/30.0,1.0/30)
+		actor.reset_physics_interpolation()
+		var lamps := drive.german_lights
+		lamps.project(drive.level.paint,Transform3D.IDENTITY,drive.car.position,
+				PackedVector4Array(),PackedVector4Array(),PackedVector4Array())
+		var count := 0
 		for i in 6:
 			var elbow := line.get_node("Arm%d/Elbow"%i) as Node3D
 			if not elbow.get_node("Sparks").visible:
 				continue
 			active |= 1<<i
 			var tip := elbow.to_global(Vector3(0,-1.37,4.15))
+			var arc := lamps.arcs[count]
+			check(Vector3(arc.x,arc.y-.18,arc.z).distance_to(tip)<.01 and arc.w>0,"Licht am Schweißpunkt")
+			count += 1
 			var touching := false
 			for j in 12:
 				var body := line.get_node("Chassis%d"%j) as Node3D
@@ -269,6 +277,7 @@ func _welding(line: Node3D) -> void:
 					touching = true
 					break
 			check(touching,"Schweißfunken nur am Karosseriedach")
+		check(drive.level.paint.get_shader_parameter("weld_count")==count,"Licht nur an aktiven Brennern")
 	check(active==63,"Alle sechs Schweißroboter arbeiten")
 
 func _lights() -> void:

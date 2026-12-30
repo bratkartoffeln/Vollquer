@@ -64,6 +64,8 @@ uniform vec4 lightning = vec4(0.0);
 uniform bool tokyo = false;
 uniform vec4 headlights[8];
 #ifdef GERMANY
+uniform int weld_count = 0;
+uniform vec4 weld_arcs[6];
 uniform int traffic_count = 0;
 uniform int traffic_near = 0;
 uniform vec4 traffic_front[97];
@@ -912,6 +914,15 @@ void fragment() {
 						texel.rgb += vec3(0.61,0.033,0.01)*fade*fade*pad_lamps[i].w*incidence(face,offset);
 					}
 				}
+			}
+#endif
+#ifdef GERMANY
+			for (int i=0; i<weld_count; i++) {
+				vec3 ray = world-weld_arcs[i].xyz;
+				float d2 = dot(ray,ray);
+				float fade = max(0.0,1.0-d2/81.0);
+				float power = weld_arcs[i].w*fade*fade/(1.0+0.09*d2);
+				texel.rgb += vec3(0.55,0.82,1.25)*power*incidence(face,ray)*(0.58+texel.rgb);
 			}
 #endif
 			for (int i=0; i<warning_count; i++) {

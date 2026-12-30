@@ -20,10 +20,13 @@ var fleets: Array[Node3D] = []
 var amber := _material(Vector3(1,.38,.015),1.22)
 var green := _material(Vector3(.035,1,.32),1.25)
 var signal_lenses := PackedVector3Array()
+var arcs := PackedVector4Array()
+var arc_glow := _material(Vector3(.5,.76,1),2.7)
 var signals := PackedVector4Array()
 
 func setup(level: Node3D) -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	arcs.resize(6)
 	traffic_front.resize(TRAFFIC_LIMIT)
 	traffic_rear.resize(TRAFFIC_LIMIT)
 	traffic_axis.resize(TRAFFIC_LIMIT)
@@ -55,6 +58,19 @@ func project(paint: ShaderMaterial,view: Transform3D,eye: Vector3,
 		fronts: PackedVector4Array,lamps: PackedVector4Array,axes: PackedVector4Array) -> void:
 	used = 0
 	signals.clear()
+	var count := 0
+	for i in actor.welders.size():
+		var torch := actor.welders[i]
+		if not torch.is_visible_in_tree():
+			continue
+		var p := view*torch.get_global_transform_interpolated().origin
+		if eye.distance_squared_to(p)<65*65:
+			_glow(p,arc_glow)
+			arcs[count] = Vector4(p.x,p.y+.18,p.z,Flashes.arc_power(actor.elapsed,i))
+			count += 1
+	paint.set_shader_parameter("weld_count",count)
+	if count:
+		paint.set_shader_parameter("weld_arcs",arcs)
 	for lens in signal_lenses:
 		var point := view*lens
 		if eye.distance_squared_to(point)<65*65:

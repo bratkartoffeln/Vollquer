@@ -247,11 +247,7 @@ func _welder(arm: Node3D) -> void:
 	forearm.cylinder(Vector3(0,-.62,4.15),.31,.84,ORANGE,10)
 	forearm.cylinder(Vector3(0,-1.19,4.15),.12,.36,STEEL,10,.26)
 	forearm.node(arm,"Elbow",Transform3D(Basis.IDENTITY,joint))
-	var sparks := Model.new()
-	for j in 14:
-		var p := Vector3(0,-1.37,4.15)
-		sparks.bar(p,p+Vector3(cos(j*1.78),sin(j*1.79),sin(j*0.77))*(0.6+j*0.072),0.034,Model.glow(GOLD if j%2 else Color.WHITE),4)
-	sparks.node(arm.get_node("Elbow"),"Sparks")
+	pivot(arm.get_node("Elbow"),"Sparks",Vector3(0,-1.37,4.15)).hide()
 
 func _factory() -> void:
 	var rig := station("Production",5736,5.5,1)

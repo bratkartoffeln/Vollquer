@@ -132,6 +132,7 @@ const FLASH_TIME := .19
 var flash_until := REST
 var radar_inside: Site
 var flash_lens: Node3D
+var welders: Array[Node3D] = []
 var focus_kmh := 0.0
 var driftwood := preload("driftwood.gd").new()
 var loader := preload("log_loader.gd").new()
@@ -159,11 +160,15 @@ func setup_model() -> void:
 	cooldown.clear()
 	reaction.clear()
 	sites.clear()
+	welders.clear()
 	nearby.clear()
 	var channels := 0
 	for rig: Node3D in root.get_children():
 		var site := Site.new(rig,channels)
 		sites.append(site)
+		if site.obstacle==27:
+			for i in 6:
+				welders.append(rig.get_node("Arm%d/Elbow/Sparks"%i))
 		if site.obstacle==29:
 			washing = site
 		if site.size!=Vector3.ZERO:
@@ -474,9 +479,9 @@ func _factory(site: Site, time: float, t: float) -> void:
 		var elbow := arm.get_node("Elbow") as Node3D
 		var pitch := 0.31+sin(cycle*TAU/site.period)*0.19+0.32*out
 		elbow.rotation.x = lerpf(.17,pitch,sweep)
-		var tip := arm.transform*elbow.transform*Vector3(0,-1.37,4.15)
+		var tip := arm.transform*elbow.transform*welders[i].position
 		var roof := wrapf(tip.z-time*3.4+.27,-4.5,4.5)
-		elbow.get_node("Sparks").visible = out<=0 and absf(roof)<.76 and int(29*time+i*3)%9<=3
+		welders[i].visible = out<=0 and absf(roof)<.76 and int(29*time+i*3)%9<=3
 		_box(site,arm.transform*elbow.transform,Vector3(0,-0.8,4.15),Vector3(1.11,1.62,1.24),Vector3(0.84,side*-4.36,side*0.42))
 	for i in 12:
 		var row := site.rig.get_node("Chassis%d"%i) as Node3D
