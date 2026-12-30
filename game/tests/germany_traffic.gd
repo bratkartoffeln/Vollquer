@@ -16,6 +16,8 @@ func _motion(cars: Node3D, trucks: Node3D) -> void:
 	var wraps := {}
 	var free := true
 	var smooth := true
+	var wildi := actor.convoy.vehicles[Traffic.CARS-1]
+	var peak := 0.0
 	var grid := true
 	var speeds := {}
 	# Allow one additional slot for the fast estate on the shared exit.
@@ -31,7 +33,11 @@ func _motion(cars: Node3D, trucks: Node3D) -> void:
 				if previous.x>250 and a.position.x<Highway.WEST_EDGE+4:
 					wraps[a] = true
 				else:
-					smooth = smooth and delta.length()<4 and delta.normalized().dot(a.basis.z)>.95
+					var limit := 4.0
+					if a==wildi.node:
+						peak = maxf(peak,delta.length()*10)
+						limit = wildi.speed*.11+.05 # Outer lane covers a longer arc.
+					smooth = smooth and delta.length()<limit and delta.normalized().dot(a.basis.z)>.95
 				if step==1:
 					speeds[a] = delta.length()*10
 			last[a] = a.position
@@ -44,6 +50,7 @@ func _motion(cars: Node3D, trucks: Node3D) -> void:
 				free = free and (absf(offset.x)>2.7 or absf(offset.z)>reach+1)
 	check(free,"Auch beim Einfädeln auf die gemeinsame Ausfahrt bleiben die Fahrzeuge getrennt")
 	check(smooth and wraps.size()==all.size(),"Vorwärtsfahrt, Zurücksetzen nur hinter der Ausfahrt")
+	check(peak>96 and peak<112,"WILDI schneller als Turbo-Feld auf freier Spur")
 	check(grid,"Startfeld bei der Aufstellung frei")
 	var car := cars.get_child(0)
 	var truck := trucks.get_child(0)
@@ -334,6 +341,65 @@ func _express() -> void:
 	actor.drivers.clear()
 	actor.prepare_view(drive)
 
+func _green() -> void:
+	# The general scenery clock holds at the end of the countdown.
+	# Traffic must still close in on a racer leaving the starting grid.
+	var race := drive.race
+	var car := actor.convoy.vehicles[Traffic.CARS-1]
+	race.grid_motion = 5.5
+	race.state = race.GRID
+	actor.prepare_view(drive)
+	actor.drivers.clear()
+	for i in 111:
+		actor.move(i*.05,.05)
+	var behind := car.node.position.x
+	check(behind<Highway.Course.START_X-42,"WILDI wartet hinter der Startaufstellung")
+	race.state = race.RUNNING
+	var flashed := false
+	for i in range(1,81):
+		race.time = i*.05
+		actor.prepare_view(drive)
+		var x := Highway.Course.START_X+(8*race.time*race.time if race.time<3 else 48*race.time-72)
+		actor.drivers = PackedVector3Array([Vector3(x,0,Highway.lane(0))])
+		actor.move(race.motion_time(),.05)
+		flashed = flashed or car.flashing
+		check(car.node.position.x<x-4,"Kein Durchfahren nach Grün")
+	check(flashed and car.node.position.x>Highway.Course.START_X,"Lichthupe beim Aufschließen nach Grün")
+	race.state = race.FREE
+	race.grid_motion = 0
+	race.time = 0
+	actor.prepare_view(drive)
+
+func _turbo() -> void:
+	# A boosted rival pulls into the passing lane on the straight.
+	var car := actor.convoy.vehicles[Traffic.CARS-1]
+	actor.drivers.clear()
+	actor.move(0,0)
+	var flashes := 0
+	var lit := false
+	var minimum := INF
+	var start := 0.0
+	for tick in range(1,231):
+		if tick==165:
+			start = car.node.position.x+29
+		if tick>=165:
+			var lane := 0 if tick<204 else 1
+			var x := start+(tick-165)*.05*95
+			actor.drivers = PackedVector3Array([Vector3(x,0,Highway.lane(lane))])
+		actor.move(tick*.05,.05)
+		if tick>=166 and tick<204:
+			var gap := actor.drivers[0].x-car.node.position.x
+			minimum = minf(minimum,gap)
+			if car.flashing and not lit:
+				flashes += 1
+			lit = car.flashing
+		elif tick>=204:
+			check(not car.flashing,"Keine Lichthupe auf der Nachbarspur")
+	check(flashes>=2,"Doppelblitz auch bei Turbo")
+	check(minimum>5 and minimum<21,"Bei Turbo aufschließen und Abstand halten")
+	actor.drivers.clear()
+	actor.prepare_view(drive)
+
 func _wheels() -> void:
 	for path in ["Motorists","Haulage","LineBus","Traffic"]:
 		var car := actor.root.get_node(path).get_child(0) as MeshInstance3D
@@ -369,17 +435,17 @@ func _bus() -> void:
 	var served := {}
 	var parked := Vector2.ZERO
 	var lock := 0.0
-	for i in 1000:
+	for i in 1200:
 		actor.move(i*.1,.1)
 		for coach in buses:
 			if coach.distance==coach.stop and not served.has(coach):
 				served[coach] = true
 				arrivals.append(i*.1)
-		if i>=620:
+		if i>=720:
 			continue
 		var lights := int(bus.node.get_meta("warning_lights",0))
 		var blink := lights & Traffic.HAZARDS
-		if blink and (signals.is_empty() or signals.back()!=blink):
+		if bus.distance<bus.entry and blink and (signals.is_empty() or signals.back()!=blink):
 			signals.append(blink)
 		var wheels: Vector2 = bus.node.get_instance_shader_parameter(&"wheel_travel")
 		lock = maxf(lock,absf(wheels.y))
@@ -427,6 +493,8 @@ func _test(mirror: bool) -> void:
 	_wheels()
 	_bus()
 	_express()
+	_turbo()
+	_green()
 	if not mirror:
 		actor.drivers.clear()
 		_motion(cars,trucks)

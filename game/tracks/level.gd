@@ -9,7 +9,7 @@ const Circuit = preload("../drive/circuit.gd")
 const GERMANY := 7
 # Keep the menu index stable. HARZ ghosts store absolute heights from
 # the old castle profile. They would float above the new descent.
-const GERMANY_LAYOUT := "HARZTAL"
+const GERMANY_LAYOUT := "HARZDORF"
 const FILES := ["canada","usa","carib","brazil","austria","iceland","japan","germany"]
 const TITLES := ["Kanada","USA","Karibik","Brasilien","Österreich","Island","Japan","Deutschland"]
 const AI_MARKERS := [-21,79,90,97]

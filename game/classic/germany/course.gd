@@ -7,7 +7,12 @@ const Y := 0.021/0.045
 const STEP := 4
 const TOWN_RADAR := 884
 const LOADER := 3232
-const LENGTH := 6808
+# Extend the westbound village road and the motorway return equally.
+# The two new straights cancel out at the original start line.
+const VILLAGE := 192
+const LOOP := 6640+VILLAGE
+const RAMP := LOOP+104
+const LENGTH := 6808+2*VILLAGE
 const START_X := -432.0
 const SUMMIT := 116.0
 const MAP_SCALE := 0.75
@@ -37,7 +42,7 @@ const PLAN := [
 	[5230,58],[5280,58],[5370,172],[5440,127],[5550,127],
 	[5640,33],[5700,90],[5864,90],[5884,102],[5924,78],[5944,90],
 	[5994,90],[6029,180],[6181,147.542939],[6333,180],[6485,212.457061],
-	[6637,180],[6698,180],[6769,360],[6808,360]
+	[6637,180],[LOOP+58,180],[LOOP+129,360],[LENGTH,360]
 ]
 # Measured heights in the player's perspective. Extra points on either
 # side of the crests define the approach and the run-out.
@@ -56,7 +61,7 @@ const PROFILE := [
 	[4904,75],[4940,82.4],
 	[4968,35.5],[5040,33],[5150,30],[5300,23],[5480,15],[5550,15],
 	[5690,9],[5830,9],[5900,6],[5952,12],[6028,12],[6152,4],[6252,6],
-	[6400,16],[6512,13],[6636,4],[6744,0],[6808,0]
+	[6400,16],[6512,13],[6636,4],[LOOP-4,4],[RAMP,0],[LENGTH,0]
 ]
 # The imported car bodies average 1.784 m across, the bus is 2.115 m.
 const WIDTHS := [
@@ -68,7 +73,7 @@ const WIDTHS := [
 	[2856,18],[2930,10.6],[3600,10.6],[3640,12],[4072,12],
 	[4120,10],[4152,10],[4168,17],[4192,17],[4224,8.9],[4560,8.9],
 	[4650,12],[4840,13],[4932,17],[4968,22],[5080,24],[5160,12],
-	[5688,12],[5712,13],[5788,13],[5812,12],[5850,12],[5940,14],[6032,14],[6100,11],[6616,11],[6718,14],[6784,19.5],[6808,19.5]
+	[5688,12],[5712,13],[5788,13],[5812,12],[5850,12],[5940,14],[6032,14],[6100,11],[6616,11],[LOOP-24,11],[LOOP+78,14],[RAMP+40,19.5],[LENGTH,19.5]
 ]
 # [entrance, exit, side, tangent length at entrance, length at exit].
 # Branch zero is the main road. Other distances run from the junction
@@ -293,9 +298,9 @@ func gap(d: float, branch := 0) -> bool:
 # Widen only the outside of the motorway for the acceleration lane.
 # Keep the racing line, the median and all three through lanes fixed.
 static func entry_margin(d: float) -> float:
-	if d>=6744:
-		return 1.65*smoothstep(6744,6764,d)
-	return 1.65*(1-smoothstep(144,172,d))
+	if d>=RAMP:
+		return 1.65*smoothstep(RAMP,RAMP+20,d)
+	return 1.65*(1-smoothstep(68,96,d))
 
 func _edge(i: int, side: int, branch: int) -> Vector3:
 	var d := _stations[branch][i]
@@ -603,9 +608,11 @@ func _navigation(level) -> Array[PackedFloat32Array]:
 			if not main.has(d):
 				main.append(d)
 	# All bus axles must enter the final two timing sectors in sequence,
-	# even at full boost. Keep 12 metres of clearance on this straight.
-	main.erase(6784.0)
-	main.erase(6800.0)
+	# even at full boost. Keep the final 12 m clear, with the padded
+	# sight gate less than 24 m from the previous target after rounding.
+	main[main.find(float(LENGTH-64))] = LENGTH-62
+	main.erase(float(LENGTH-24))
+	main.erase(float(LENGTH-8))
 	main.sort()
 	var result: Array[PackedFloat32Array] = [main]
 	for i in range(1,main.size(),2):
@@ -667,7 +674,7 @@ static func _speed_limit(d: float) -> int:
 		[3592,3656,118],[3712,3776,118],[3840,3904,118],[3960,4024,118],
 		[4176,4256,120],[4272,4352,113],[4616,4760,128],[4816,4864,156],
 		[5080,5160,137],[5264,5312,135],[5504,5568,162],
-		[5944,6008,116],[6512,6752,62]
+		[5944,6008,116],[6512,LOOP-128,105],[LOOP-128,RAMP+8,62]
 	]:
 		if d>=zone[0] and d<zone[1]:
 			return zone[2]

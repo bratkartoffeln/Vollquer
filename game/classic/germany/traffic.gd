@@ -9,7 +9,7 @@ const BUS := Vector3(2.55,3.25,11.8)
 const LORRY := Vector3(2.55,3.83,11.8)
 
 # Nominal cruising speeds are the route length divided by fleet travel time.
-const HEADWAY := 4.5
+const HEADWAY := 5.1
 const CARS := 11
 const TRUCKS := 14
 const BUSES := 3
@@ -38,7 +38,7 @@ static func build(course, opposite: Node3D, motorists: Node3D, haulage: Node3D) 
 		var mesh := trucks[(i/3)%2] if i%3==0 else cars[i%cars.size()]
 		_add(opposite,mesh)
 	preload("horns.gd").bake(motorists)
-	_convoy(course,motorists,1,CARS-1,292.0,cars)
+	_convoy(course,motorists,1,CARS-1,436.0,cars)
 	# Keep the fast estate out of the opposing traffic mesh pool.
 	var estate := Model.new()
 	Vehicles.car(estate,Color("d92020"),Vehicles.ESTATE,true)
@@ -46,7 +46,7 @@ static func build(course, opposite: Node3D, motorists: Node3D, haulage: Node3D) 
 		estate.label(Vector3(side*.944,.636,-.17),"WILDI",1.24,.31,Color.WHITE,Basis(Vector3.UP,side*PI*.5))
 	estate.label(Vector3(0,1.522,-.68),"WILDI",1.16,.42,Color.WHITE,Basis(Vector3.RIGHT,PI*.5)*Basis(Vector3.UP,PI))
 	_add(motorists,_finish(estate,ESTATE))
-	_convoy(course,haulage,2,TRUCKS,274.0,trucks)
+	_convoy(course,haulage,2,TRUCKS,418.0,trucks)
 
 const FLASH := 1
 const BRAKE := 2
@@ -90,15 +90,15 @@ static func bus_route(course, rig: Node3D) -> void:
 	for d in range(6200,Highway.JOIN,course.STEP):
 		var curb := smoothstep(6460,6500,d)*(1-smoothstep(6524,6568,d))
 		var x := 2.65+1.23*curb
-		x += 1.65*smoothstep(6640,6744,d)
-		x += (Highway.RIGHT+Highway.ENTRY_WIDTH*.5-4.3)*smoothstep(6744,Highway.JOIN,d)
+		x += 1.65*smoothstep(Highway.Course.LOOP,Highway.RAMP,d)
+		x += (Highway.RIGHT+Highway.ENTRY_WIDTH*.5-4.3)*smoothstep(Highway.RAMP,Highway.JOIN,d)
 		var pose: Transform3D = course.frame(d).translated_local(Vector3.RIGHT*x)
 		if not raw.is_empty():
 			metres += raw.back().origin.distance_to(pose.origin)
 		raw.append(pose)
 		if d==6512:
 			rig.set_meta("stop",metres)
-		if d==6680:
+		if d==Highway.Course.LOOP+40:
 			rig.set_meta("bend",metres)
 	rig.set_meta("entry",metres+raw.back().origin.distance_to(course.frame(Highway.JOIN)*Vector3(Highway.RIGHT+Highway.ENTRY_WIDTH*.5,0,0)))
 	for d in range(Highway.FIRST,Highway.EXIT,course.STEP):

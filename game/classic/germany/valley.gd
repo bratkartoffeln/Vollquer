@@ -14,6 +14,78 @@ func build() -> void:
 	batch("Feldhof")
 	_shelter()
 	batch("BusStop")
+	_hamlet()
+
+func _hamlet() -> void:
+	residential = true
+	for side: int in SIDES:
+		# Follow the exact edges of the asphalt, including its vertical profile.
+		m.transform = Transform3D.IDENTITY
+		for d in range(6664,6812,course.STEP):
+			var end := mini(d+course.STEP,6812)
+			var a: Transform3D = course.frame(d)
+			var b: Transform3D = course.frame(end)
+			var start_edge := a.basis.x*side
+			var end_edge := b.basis.x*side
+			var p: Vector3 = a.origin+start_edge*course.width(d)*.5
+			var q: Vector3 = b.origin+end_edge*course.width(end)*.5
+			m.tile = M.STONE
+			m.quad(p,q,q+Vector3.UP*.08,p+Vector3.UP*.08,STONE)
+			p.y += .08
+			q.y += .08
+			var r := p+start_edge*2.35
+			var s := q+end_edge*2.35
+			m.tile = M.SETTS
+			m.quad(p,q,s,r,Color("c4b8a2"))
+			m.tile = M.STONE
+			m.quad(r,s,s-Vector3.UP,r-Vector3.UP,STONE)
+		for d in range(6670 if side>0 else 6687,6808,34):
+			at(d,side*(course.width(d)*.5+.72),0,0,false)
+			lantern(Vector3.UP*.15)
+		for i in 6:
+			_cottage(6674+i*24+(4 if side>0 else 0),side,i+(3 if side>0 else 0))
+		batch("Dorfstrasse%d"%side)
+
+func _cottage(d: int,side: int,style: int) -> void:
+	var wall: Color = [WHITE,Color("dabca1"),Color("c5cebb"),LIME,Color("e0d8c6")][style%5]
+	var timber: Color = [Color("36564c"),BEAM,Color("456078")][style%3]
+	var w := 9.0+style%3
+	var floors := 1+int(style%3!=1)
+	var h := 3.1*floors+.55
+	var setback := 3.1+.65*(style%4)
+	at(d,side*(course.width(d)*.5+setback+4),-side*PI/2,0,false)
+	# Stone plinths anchor the cottages on the bank behind the pavement.
+	m.tile = M.STONE
+	m.box(Vector3.DOWN*1.65,Vector3(w+.19,4.2,8.19),STONE)
+	m.tile = M.PLASTER
+	m.box(Vector3.UP*(h+.45)*.5,Vector3(w,h-.45,8),wall)
+	if style%2 and floors==2:
+		m.tile = M.BARK
+		m.box(Vector3.UP*3.47,Vector3(w+.15,.18,8.15),BEAM)
+		for s: int in SIDES:
+			m.box(Vector3(s*(w*.5-.09),5.08,4),Vector3(.18,3.2,.15),BEAM)
+			m.beam(Vector3(s*(w*.5-.14),3.53,4),Vector3(s*(w*.5-.94),6.65,4),.15,BEAM)
+	roof(w,8,h,3.65+style%3*.45,SLATE if style%3==0 else OXIDE,wall,1.8 if style%4==0 else 0.0)
+	m.tile = M.STONE
+	m.box(Vector3(1.8,h+2.94,-1.47),Vector3(.79,3.62,.92),OXIDE)
+	m.box(Vector3(1.8,h+4.8,-1.47),Vector3(.94,.16,1.06),SLATE)
+	m.tile = M.SETTS
+	m.box(Vector3(0,-.17,4+setback*.5-1.175),Vector3(1.92,.68,setback-2.35),STONE)
+	m.tile = M.BOARDS
+	m.box(Vector3(0,1.53,4.13),Vector3(1.45,2.77,.16),timber)
+	m.box(Vector3(0,2.99,4.45),Vector3(2.06,.14,1.06),SLATE)
+	m.box(Vector3(.5,1.28,4.23),Vector3(.21,.07,.07),STEEL)
+	var face := m.transform
+	for s: int in SIDES:
+		m.transform = face
+		for f in floors:
+			window(Vector3(s*w*.31,2.06+f*3.1,4.04),1.22,1.51,timber,f==0)
+		m.transform = face.rotated_local(Vector3.UP,s*PI/2)
+		for f in floors:
+			for j: int in SIDES:
+				window(Vector3(j*1.96,2.06+f*3.1,w*.5+.04),1.1,1.44)
+	m.transform = face
+	window(Vector3(0,h+1.15,4.04),.91,1.12)
 
 func _foot(d: float,x: float) -> Vector3:
 	var p: Vector3 = course.frame(d)*Vector3(x,0,0)

@@ -166,7 +166,7 @@ func accept(bytes: PackedByteArray) -> bool:
 			var bus := j>=8*TRAFFIC+Convoy.BUS_START*4
 			var along := word&0x3ffff if bus else word&0x1ffff
 			var side := ((word>>18)&0x1ff)-256 if bus else ((word>>17)&0xfff)-2048
-			if along>(160000 if bus else 110000) or absi(side)>1000:
+			if along>(160000 if bus else 125000) or absi(side)>1000:
 				return false
 			next.append(along*.01)
 			next.append(side*.01)
