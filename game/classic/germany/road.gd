@@ -24,9 +24,11 @@ const TREAD := [Vector2(.16,.91),Vector2(.30,.81),Vector2(.50,.96),Vector2(.70,.
 var road := M.new()
 var m := M.new()
 var course
+var landscape: Land
 var motorway_distance := 0.0
 
-func build(scene,layout) -> Node3D:
+func build(scene,layout,ground: Land) -> Node3D:
+	landscape = ground
 	course = layout
 	motorway_distance = 0.0
 	var verges: Array[M] = []
@@ -72,7 +74,7 @@ func _forecourt() -> void:
 # Grade the adjoining materials towards a common edge colour on the
 # shared cross section. Each triangle has one texture and one depth.
 func _surface_tint(d: float, base: Color) -> Color:
-	const JOINS := [656,840,1440,1968,2040,2052,2136,3380,3428,3480,3552,4100,
+	const JOINS := [656,840,1440,1968,2040,2052,2136,4100,
 			4136,4152,4656,5152,5312,5328,5464,5496,5520,5552,5944]
 	for gate: int in JOINS:
 		var reach := 6.0 if gate in [2040,2052,4136,4152,5312,5328] else 11.0
@@ -89,6 +91,9 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 	var w: float = course.width(d,branch)*0.5
 	var v: float = course.width(end,branch)*0.5
 	var kind: String = course.material(d,branch)
+	# The splash zone at the waterfall retains its slippery grip code.
+	if not branch and (d>=3380 and d<3428 or d>=3320 and d<3332):
+		kind = "asphalt"
 	var surface: Array = SURFACES[kind]
 	var la := a.origin-a.basis.x*w
 	var lb := b.origin-b.basis.x*v
@@ -123,18 +128,22 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		if d>30 and end<course.lengths[branch]-29 and i%3==0:
 			_line(a.origin,b.origin,a,b,.16,WHITE)
 	elif not branch and d>=Highway.RAMP:
-		# The air gap beside the entry ramp becomes a painted part of
-		# the carriageway. Both meshes share a flat asphalt projection.
-		var l := ra-a.basis.x*lerpf(.23,w*.4,smoothstep(6752,Highway.JOIN,d))
-		var r := rb-b.basis.x*lerpf(.23,v*.4,smoothstep(6752,Highway.JOIN,end))
-		_merge_surface(la,l,r,lb,TARMAC.darkened(.10))
-		_merge_surface(l,ra,rb,r,SHOULDER)
-		_line(l,r,a,b,.25,WHITE)
+		# The boundaries are independent of the racing line. Keep the
+		# carriageway continuous underneath the entire gore.
+		ra += a.basis.x*Highway.Course.entry_margin(d)
+		rb += b.basis.x*Highway.Course.entry_margin(end)
+		_merge_surface(la,ra,rb,lb,TARMAC.darkened(.10))
+		_line(_entry_edge(d),_entry_edge(end),a,b,.23,WHITE)
 	elif motorway or kind=="asphalt" and rural:
 		color = Color("737375") if rural and d<6698 else TARMAC
 		_asphalt(la,ra,rb,lb,d,end,color,2)
 	else:
 		road.panel(la,ra,rb,lb,color,surface[0],Vector2(w+v,end-d)/scale,Vector2(0,fposmod(d/scale,1.0)))
+	# Keep rain, run-off and compacted snow in the road triangles.
+	if not branch and d>=3000 and d<4940 and kind in ["cobbles","asphalt"]:
+		for j in range(first_vertex,road.tags.size()):
+			if road.tags[j].y==surface[0]:
+				road.tags[j].y = 25 if kind=="cobbles" else 24
 	if not branch and d>=Highway.LAST and d<Highway.RAMP and not motorway:
 		var start_tint := _surface_tint(d,color)
 		var end_tint := _surface_tint(end,color)
@@ -150,8 +159,8 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		m.panel(ra,rb,rb+base,ra+base,Color("968475"),M.STONE,Vector2(1,4))
 	if not branch and (d>=Highway.LAST and d<584 or d>=668 and d<688):
 		_work_deck(la,lb,d,end)
-	if rural and kind=="asphalt" and d<Highway.RAMP:
-		var solid := d>=3596 and d<4100 or d>=4748 and d<4816 or d>=6698
+	if rural and kind=="asphalt" and d<6640:
+		var solid := d>=3480 and d<4100 or d>=4748 and d<4816
 		if solid or i%3==0:
 			_line(a.origin,b.origin,a,b,.17,WHITE)
 	if not branch and d>=436 and d<836:
@@ -195,7 +204,7 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		if not branch and Parking.access(m,course,int(d),side,x,z):
 			_line(x-a.basis.x*side*.2,z-b.basis.x*side*.2,a,b,.16,WHITE)
 			continue
-		if not branch and side==1 and d>=2220 and d<2296:
+		if not branch and side==1 and d>=2220 and d<2308:
 			# The farm lane shares this seam with the road.
 			m.panel(x,a*Vector3(6.26,-.04,0),b*Vector3(6.26,-.04,0),z,Color("9b9079"),M.GRAVEL,Vector2(.09,1))
 			continue
@@ -211,10 +220,14 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		var curb := (i%2==0 and not urban and not motorway and (d>=540 and d<848 or d>=3580 and d<4100))
 		var edge := WHITE if not urban else Color("c4bca7")
 		var rail := Color("796357") if urban else CHROME
-		var timber := kind in ["wood","gravel","wet_wood","damp_deck","mud"] or d>=2950 and d<3600 or branch!=0 and not services
+		var timber := kind in ["wood","gravel","wet_wood","damp_deck","mud"] or d>=2950 and d<3376 or branch!=0 and not services
 		if timber:
 			rail = OAK
-		if not motorway and d<Highway.RAMP and kind not in ["grass","mud"]:
+		if not branch and side<0 and d>=6640 and d<Highway.RAMP:
+			# One-way loop ramp. Carry the left edge in from the verge
+			# before the tight turn, leaving a paved inner margin.
+			_line(_loop_edge(d),_loop_edge(end),a,b,.23,WHITE)
+		elif not motorway and d<Highway.RAMP and kind not in ["grass","mud"]:
 			_line(x-first*.23,z-last*.23,a,b,.31,RED if curb else edge)
 		var shoulder := rural and not bridge and kind=="asphalt"
 		var walk := (1.42 if urban else (.93 if shoulder else .5)) if not bridge else 0.23
@@ -224,8 +237,11 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		var lip := base if urban else 0.01*up
 		# Taper the kerb where the two roads meet, just like the
 		# collision strips. A full-width slab there crosses the other arm.
-		var p := x+first*minf(walk,course.rail_reach(span[0]))
-		var q := z+last*minf(walk,course.rail_reach(span[1]))
+		var approach := not branch and (d>=5888 and d<5928 or d>=6012 and d<6184)
+		var walk_a := .23 if approach and d==6012 else walk
+		var walk_b := .23 if approach and end==5928 else walk
+		var p := x+first*minf(walk_a,course.rail_reach(span[0]))
+		var q := z+last*minf(walk_b,course.rail_reach(span[1]))
 		if shoulder:
 			m.panel(x+lip,p+lip,q+lip,z+lip,Color("9d998b"),M.GRAVEL,Vector2(.36,1))
 			var bank := Color("958d6d")
@@ -235,12 +251,15 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 			m.panel(x+lip,p+lip,q+lip,z+lip,Color("bbb09c") if urban else Color("928267"),M.SETTS,Vector2(walk/4,1))
 		m.quad(x,x+lip,z+lip,z,Color("84634b"))
 		var drop := up*(1.55 if bridge else 4.7)
-		m.panel(p+lip,q+lip,q-drop,p-drop,Color("897464"),M.STONE,Vector2(1,1))
+		if approach:
+			_retaining_wall(p+lip,q+lip)
+		else:
+			m.panel(p+lip,q+lip,q-drop,p-drop,Color("897464"),M.STONE,Vector2(1,1))
 		if divided or services:
 			_guardrail(x,z,first,last,a.basis)
 			if _marker(d,i,side):
 				_post(x+first*.54,a.basis,side)
-		elif height>0.4 and not (branch==0 and d>=2480 and d<2500):
+		elif height>0.4 and not (branch==0 and (d>=2480 and d<2500 or d>=5348 and d<5364)):
 			var lo := up*(height-0.36)
 			var hi := up*height
 			m.quad(x+lo,z+lo,z+hi,x+hi,rail.darkened(.22))
@@ -252,10 +271,40 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 			elif not (motorway or shoulder) and i%3==0:
 				m.box(x+hi+first*.1,Vector3(.22,.075,.29),RED if side>0 else WHITE,a.basis)
 		if bridge and i%3==0 and not (d>609 and d<645 or d>=5928 or d>4920 and d<5016):
-			m.cylinder(x-up*11,0.79,22*M.Y,Color("968877"),8)
+			# Seat the pier below the lowest terrain sample around its foot.
+			var top := x-first*1.03-up*1.36
+			var foot := landscape.ground(top)
+			for k in 8:
+				foot = minf(foot,landscape.ground(top+Vector3.RIGHT.rotated(Vector3.UP,k*PI*.25)*1.24))
+			var depth := top.y-foot+1.3*M.Y
+			if depth>0:
+				m.cylinder(top-Vector3.UP*depth*.5,.83,depth,Color("99958d"),12)
+				m.box(top,Vector3(2.28,.6*M.Y,1.98),Color("aaa69e"),a.basis)
+				m.cylinder(top-Vector3.UP*(depth-.6*M.Y),1.24,1.4*M.Y,Color("777570"),12)
+	if not branch and (d==5928 or d==6012):
+		# A solid transverse abutment closes the void behind the slab.
+		for k in 6:
+			var start := (w+.23)*(k/3.0-1)
+			var stop := (w+.23)*((k+1)/3.0-1)
+			_retaining_wall(a*Vector3(start,-1.53*M.Y,0),a*Vector3(stop,-1.53*M.Y,0))
 	if bridge:
 		var fall := Vector3.DOWN*1.55*M.Y
 		m.quad(la+fall,ra+fall,rb+fall,lb+fall,Color("574643"))
+
+func _retaining_wall(p: Vector3,q: Vector3) -> void:
+	# Two neighbouring stations share the upper seam. Extend the lower
+	# course through the lowest point on the sloping bank between them.
+	var foot := minf(p.y,q.y)-1.5*M.Y
+	for i in 9:
+		foot = minf(foot,landscape.ground(p.lerp(q,i/8.0))-1.25*M.Y)
+	var left := Vector3(p.x,foot,p.z)
+	var right := Vector3(q.x,foot,q.z)
+	var span := p.distance_to(q)/3.2
+	var origin := floorf(foot/M.Y/3.2)
+	var bottom := foot/M.Y/3.2-origin
+	m._face(p,q,right,left,Color("938879"),M.STONE,
+			Vector2(0,p.y/M.Y/3.2-origin),Vector2(span,q.y/M.Y/3.2-origin),
+			Vector2(span,bottom),Vector2(0,bottom))
 
 # The two physical tyre strips overlap at a merge. The visible side
 # road stops at the main edge instead, including the corners on bends.
@@ -345,13 +394,17 @@ func _carriageway(a: Transform3D,b: Transform3D,phase: float,d: float,opposing :
 	var uv := Vector2(0,fposmod(phase/15,1))
 	road.panel(a.origin-a.basis.x*Highway.HALF,la,lb,b.origin-b.basis.x*Highway.HALF,
 			SHOULDER,M.ASPHALT,Vector2((Highway.HALF+left)/6,length/15),uv)
-	road.panel(ra,a.origin+a.basis.x*Highway.HALF,b.origin+b.basis.x*Highway.HALF,rb,
-			SHOULDER,M.ASPHALT,Vector2((Highway.HALF-right)/6,length/15),uv)
+	var entry := not opposing and (d>=Highway.JOIN or d>=0 and d<Highway.RADAR_APPROACH) and a.origin.x>=Highway.WEST and a.origin.x<Highway.ENTRY_END
+	if entry:
+		_acceleration(a,b,length,ra,rb,d)
+	else:
+		road.panel(ra,a.origin+a.basis.x*Highway.HALF,b.origin+b.basis.x*Highway.HALF,rb,
+				SHOULDER,M.ASPHALT,Vector2((Highway.HALF-right)/6,length/15),uv)
+		if opposing or d<Highway.EXIT or d>=380 and d<436 or d>=Highway.JOIN:
+			_line(ra,rb,a,b,.25,WHITE)
+		elif d<380 and int(d)%8==0:
+			_line(ra,ra.lerp(rb,.43),a,b,.36,WHITE)
 	_line(la,lb,a,b,.22,WHITE)
-	if opposing or d<Highway.EXIT or d>=380 and d<436 or d>=Highway.JOIN:
-		_line(ra,rb,a,b,.25,WHITE)
-	elif d<380 and int(d)%8==0:
-		_line(ra,ra.lerp(rb,.43),a,b,.36,WHITE)
 	var start := -fposmod(phase,3*LANE_DASH)
 	if start<=-LANE_DASH:
 		start += 3*LANE_DASH
@@ -401,11 +454,12 @@ func _through_road(verges: Array[M]) -> void:
 				q = _approach_edge(station+course.STEP)
 				_merge_surface(median,p,q,other,TARMAC.darkened(.10))
 				if station+course.STEP==Highway.RAMP:
-					_hatch(first,p,q)
+					_hatch(p,path,i)
+				_line(first.origin+a.basis.x*Highway.RIGHT,last.origin+b.basis.x*Highway.RIGHT,a,b,.25,WHITE)
 				_line(median+a.basis.x*.9,other+b.basis.x*.9,a,b,.22,WHITE)
 				# Carry the dashed lines across the merge. The ramp and
 				# the approach are coplanar beyond the end of the rail.
-				if station%24<8:
+				if posmod(station-Highway.Course.LENGTH,24)<8:
 					for j: int in [1,2]:
 						var x := Highway.LEFT+j*Highway.LANE_WIDTH
 						_line(first.origin+a.basis.x*x,last.origin+b.basis.x*x,a,b,.19,WHITE)
@@ -431,25 +485,82 @@ func _merge_surface(a: Vector3,b: Vector3,c: Vector3,d: Vector3,tint: Color) -> 
 		var p := road.points[i]
 		road.uv[i] = Vector2((p.z-Highway.LEFT)/5.83,(p.x-Highway.Course.START_X)/15)
 
-# The painted island follows the bend of the on-ramp. Its left edge
-# continues the shoulder marking, outside the right-hand lorry lane.
-func _hatch(pose: Transform3D,p: Vector3,q: Vector3) -> void:
-	var start := pose.origin+pose.basis.x*Highway.RIGHT
-	var outer := p-pose.basis.x*.55
-	var bend := q+Vector3(.74,0,.4)
-	var tip := bend+Vector3(5.35,0,-4.5)
-	var up := Vector3.UP*.021
-	for segment in [[start,tip],[outer,bend],[bend,tip]]:
-		var span: Vector3 = (segment[1]-segment[0]).cross(Vector3.UP).normalized()*.13
+# The acceleration lane occupies the shoulder, then gives it back
+# over the last 60 m. Each patch ends at the exact nose or taper
+# boundary even if one road span straddles the change in gradient.
+func _acceleration(a: Transform3D,b: Transform3D,length: float,ra: Vector3,rb: Vector3,d: float) -> void:
+	var start := a.origin.x
+	var end := b.origin.x
+	var x := start
+	var extra := Highway.Course.entry_margin(d)
+	var next_extra := Highway.Course.entry_margin(d+Highway.Course.STEP)
+	for gate: float in [Highway.ENTRY_END-Highway.TAPER,Highway.ENTRY_END,end]:
+		var y := minf(end,gate)
+		if y<=x:
+			continue
+		var p := ra.lerp(rb,(x-start)/(end-start))
+		var q := ra.lerp(rb,(y-start)/(end-start))
+		var edge := p+a.basis.x*Highway.entry_width(x)
+		var next := q+b.basis.x*Highway.entry_width(y)
+		var outer := p+a.basis.x*(Highway.HALF-Highway.RIGHT+lerpf(extra,next_extra,(x-start)/(end-start)))
+		var last := q+b.basis.x*(Highway.HALF-Highway.RIGHT+lerpf(extra,next_extra,(y-start)/(end-start)))
+		if x<Highway.ENTRY_END:
+			_merge_surface(p,edge,next,q,TARMAC.darkened(.07))
+		_merge_surface(edge,outer,last,next,SHOULDER)
+		_line(edge,next,a,b,.23,WHITE)
+		x = y
+	# Broad intermittent marking. Keep the phase across the start line.
+	var mark := Highway.ENTRY_MARK
+	var solid := Highway.WEST+Highway.SOLID-start
+	var inset := Vector3.BACK*.15
+	if solid>0:
+		_line(ra+inset,ra.lerp(rb,minf(solid/length,1))+inset,a,b,.30,WHITE)
+	var offset := -fposmod(start-Highway.WEST-Highway.SOLID-mark,2*mark)
+	while offset<length:
+		var low := maxf(offset,maxf(solid,0))
+		var high := minf(minf(offset+mark,length),Highway.ENTRY_END-start-4)
+		if high>low:
+			_line(ra.lerp(rb,low/length)+inset,ra.lerp(rb,high/length)+inset,a,b,.30,WHITE)
+		offset += 2*mark
+
+func _entry_edge(d: int) -> Vector3:
+	var pose: Transform3D = course.frame(d)
+	var margin := Highway.Course.entry_margin(d)
+	return pose.origin+pose.basis.x*(course.width(d)*.5+margin-lerpf(.23,.65,smoothstep(Highway.RAMP,Highway.JOIN,d)))
+
+func _loop_edge(d: int) -> Vector3:
+	var pose: Transform3D = course.frame(d)
+	var w: float = course.width(d)*.5
+	return pose.origin+pose.basis.x*lerpf(.23-w,w-7.5,smoothstep(6640,6696,d))
+
+# Join the two solid edge lines at the start of the acceleration lane.
+# All hatched strokes lie inside the tapered island on the same plane.
+func _hatch(outer: Vector3,path: Array[Transform3D],first: int) -> void:
+	var bend := _loop_edge(Highway.RAMP)
+	var tip := Vector3(Highway.WEST,0,Highway.RIGHT)
+	# Project onto the real lane boundary. On the curved approach the
+	# lateral normal also moves the end of each stroke in world X.
+	var radius := Highway.MEDIAN+Highway.HALF+Highway.RIGHT
+	var edge := first
+	var up := Vector3.UP*.016
+	for segment in [[outer,bend],[bend,tip]]:
+		var span: Vector3 = (segment[1]-segment[0]).cross(Vector3.UP).normalized()*.115
 		var a: Vector3 = segment[0]+up
 		var b: Vector3 = segment[1]+up
 		m.quad(a-span,a+span,b+span,b-span,WHITE)
-	for i in 7:
-		var t := i/7.0
-		var a := outer.lerp(bend,t/.6) if t<.6 else bend.lerp(tip,(t-.6)/.4)
-		var b := start.lerp(tip,t+.12)
-		var x := Vector3.RIGHT*.28
-		m.quad(a-x+up,a+x+up,b+x+up,b-x+up,WHITE)
+	for i in 9:
+		var t := float(i+1)/11
+		var x := lerpf(outer.x,tip.x,t)
+		var a := outer.lerp(bend,inverse_lerp(outer.x,bend.x,x)) if x<bend.x else bend.lerp(tip,inverse_lerp(bend.x,tip.x,x))
+		var end_x := x+minf(4,(tip.x-x)*.47)
+		while edge+2<path.size() and (path[edge+1]*Vector3(radius,0,0)).x<end_x:
+			edge += 1
+		var p := path[edge]*Vector3(radius,0,0)
+		var q := path[edge+1]*Vector3(radius,0,0)
+		var b := p.lerp(q,inverse_lerp(p.x,q.x,end_x))
+		var thick := (b-a).cross(Vector3.UP).normalized()*.22
+		var trim := (b-a).normalized()*.21
+		m.quad(a+trim-thick+up,a+trim+thick+up,b-trim+thick+up,b-trim-thick+up,WHITE)
 
 # Use every corner of the ramp so no thin wedges of grass show through.
 func _approach_edge(d: int) -> Vector3:

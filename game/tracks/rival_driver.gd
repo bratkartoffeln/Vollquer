@@ -70,7 +70,7 @@ func bearings(level: Level, line: Line, section: int, mask: int, lock_choice := 
 
 func aim(position: Vector3, forward: Vector3, level: Level, skill: int, speed: float,
 		motion: Vector3, gap := INF, axle_delta := Vector2.ZERO, other_side := 0.0,
-		lane_offset := 0.0, passing := false) -> void:
+		lane_offset := 0.0, passing := false, merge := 0.0) -> void:
 	motor.select_class(skill)
 	var eye := Vector2(position.x,position.z)
 	var first := eye.distance_to(origin.side_a)+eye.distance_to(gates[0].side_a)
@@ -141,6 +141,10 @@ func aim(position: Vector3, forward: Vector3, level: Level, skill: int, speed: f
 		var current := (eye-origin.mid).dot((origin.right-origin.left).normalized())
 		var gain := clampf(ray.length()/(17.5 if passing else 22.0),1.0,4.0)
 		ray += edge.normalized()*(shift+(shift-current)*(gain-1.0))
+	if merge>0:
+		const Highway = preload("../classic/germany/highway.gd")
+		ray = ray.lerp(Highway.entry_aim(eye,level.reflected),merge)
+		blocked = 0
 	steering = facing.angle_to(ray)*75*(1+0.25*(curve-1))
 	if track==Level.GERMANY:
 		# Anticipate the turn already under way at the last 72 Hz step.

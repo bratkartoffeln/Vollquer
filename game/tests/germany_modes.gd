@@ -123,7 +123,8 @@ func run() -> void:
 	for d in [0,1990,3230,3400,3654,4330,4772,5200]:
 		var height := layout.frame(d).origin.y
 		rain.update_weather(height,2.1,true)
-		check(rain.visible==(d in [3230,3400,3654,4772]),"Regenzone bei %d"%d)
+		check(rain.visible==(d in [3230,3400,3654,4330,4772]),"Niederschlag bei %d"%d)
+		check((rain.snow>.95)==(d==4330),"Schneefall bei der Burg")
 		rain.update_weather(height,2.1,false)
 		check(not rain.visible,"Freie Sicht in der Übersicht")
 	rain.free()

@@ -11,7 +11,7 @@ static func build(course, opposite: Node3D, motorists: Node3D, haulage: Node3D) 
 	var cars: Array[Mesh] = []
 	var trucks: Array[Mesh] = []
 	for paint: Color in [Color("c4c6bc"),Color("334768"),Color("803531"),Color("3f6057")]:
-		cars.append(_estate(paint))
+		cars.append(_passenger(paint,Vehicles.SALOON if cars.size()==3 else Vehicles.ESTATE))
 	trucks.append(_lorry(Color("ece9df"),Color("385373")))
 	trucks.append(_lorry(Color("832f26"),Color("b8b8b0")))
 	var path := Highway.poses(course)
@@ -92,9 +92,9 @@ static func _finish(m: Model, size: Vector3) -> Mesh:
 		outer = rim
 	return m.mesh()
 
-static func _estate(paint: Color) -> Mesh:
+static func _passenger(paint: Color,style: int) -> Mesh:
 	var m := Model.new()
-	Vehicles.car(m,paint,Vehicles.ESTATE,true)
+	Vehicles.car(m,paint,style,true)
 	return _finish(m,ESTATE)
 
 static func _lorry(cab: Color, canvas: Color) -> Mesh:

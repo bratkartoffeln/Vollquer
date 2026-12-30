@@ -6,7 +6,7 @@ const M = preload("model.gd")
 func build(level,course) -> void:
 	M.signs.clear()
 	var landscape := preload("land.gd").new(level,course)
-	var terrain := preload("road.gd").new().build(level,course)
+	var terrain := preload("road.gd").new().build(level,course,landscape)
 	landscape.build(terrain)
 	preload("sailboats.gd").new().build(terrain)
 	var world := Node3D.new()

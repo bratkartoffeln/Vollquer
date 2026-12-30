@@ -11,25 +11,23 @@ const CEDAR := Color("9c6e49")
 const TILES := Color("97543f")
 const COPPER := Color("596865")
 
+var house_count := 0
+
 func build() -> void:
 	_gate()
-	var lot := 0
-	# On the inside of a tight bend less ground is available behind the
-	# frontage. Leave those plots open rather than intersecting roofs.
-	for side: int in SIDES:
-		for d: int in [909,926,943,960,978,994,1010,1025,1074,1090,1106,1122,1138,1154,1171,
-				1189,1207,1227,1246,1265,1286,1302,1318,1378,1395,1413]:
-			if side<0 and (d==1010 or d>=1140 and d<=1318) or side>0 and (d<1010 or d in [1090,1413]):
-				continue
-			facing(d,side,9.3 if d<1140 or d>1318 else 12.35)
-			# Recess the shop front for the delivery bay beside the parcels.
-			if side<0 and d==1106:
-				m.transform = m.transform.translated_local(Vector3.FORWARD*3.5)
-			m.transform = m.transform.scaled_local(Vector3(.82,1,.92))
-			_house(lot)
-			lot += 1
-			if lot%8==0:
-				batch("Houses%d" % lot)
+	# Plot boundaries follow the road normals. Keep openings for the
+	# church, clock tower, delivery bay, alley and bridge approaches.
+	_row(-1,902,920,1)
+	_row(-1,920,994,8)
+	_row(-1,1066,1099,4)
+	_row(1,1005,1050,5)
+	_row(1,1050,1105,3)
+	_row(1,1105,1170,6)
+	_row(1,1170,1270,13)
+	_row(1,1270,1324,5)
+	for d: int in [-1025,-1107,-1123,-1138,-1378,-1395,-1413,1378,1395]:
+		facing(absi(d),signi(d),12.8 if d==-1107 else 9.3)
+		_plot(.82)
 	_centre()
 	batch("OldTown")
 	_promenade()
@@ -39,8 +37,34 @@ func build() -> void:
 	_detours()
 	batch("Backstreets")
 
+func _row(side: int,start: float,end: float,count: int) -> void:
+	var step := (end-start)/count
+	for i in count:
+		var d := start+(i+.5)*step
+		facing(d,side,9.85)
+		# Fit both eaves between the two parcel boundaries. On the outside
+		# of the square the street facade is narrower than the back lot.
+		var half := INF
+		for edge: int in SIDES:
+			var border: Transform3D = course.frame(d+edge*.5*step)
+			var local := border.inverse()*m.transform
+			var room := absf(local.origin.z)-absf(local.basis.z.z)*4.8
+			half = minf(half,room/absf(local.basis.x.z))
+		var width := 9.0+_style(house_count)%3
+		_plot((2*half-.1)/(width+.76))
+
+func _plot(scale_x: float) -> void:
+	m.transform = m.transform.scaled_local(Vector3(scale_x,1,.92))
+	_house(house_count)
+	house_count += 1
+	if house_count%8==0:
+		batch("Houses%d" % house_count)
+
+func _style(number: int) -> int:
+	return (number*5+number/8)%8
+
 func _house(number: int) -> void:
-	var kind := (number*5+number/8)%8
+	var kind := _style(number)
 	var w := 9.0+kind%3
 	var floors := 2+kind%2
 	var depth := 9.6

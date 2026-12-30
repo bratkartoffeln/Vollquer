@@ -81,6 +81,9 @@ func _body(m: Model,cab: bool) -> void:
 		m.box(Vector3(start+.9,2.15,side*1.555),Vector3(1.03,2.58,.04),PORCELAIN,rot)
 		m.box(Vector3(start+.9,1.605,side*1.585),Vector3(1.03,.29,.03),STRIPE)
 		m.box(Vector3(start+.9,2.61,side*1.585),Vector3(.58,.93,.04),WINDSCREEN)
+		m.box(Vector3(start+.9,.792,side*1.502),Vector3(1.13,.089,.29),STEEL)
+		m.box(Vector3(start+1.36,2,side*1.587),Vector3(.05,.46,.057),SKIRT)
+		m.cylinder(Vector3(start+1.35,2.37,side*1.586),.047,.048,GREEN,8,-1,FACE)
 		var pitch := (end-x-(2.56 if cab else .38))/windows
 		for i in windows:
 			_panels(m,_slice(x,side),_slice(x+.12,side),Color("353e45"))
@@ -134,10 +137,15 @@ func _roof(m: Model,power: bool) -> void:
 	m.tile = Model.STEEL
 	m.box(Vector3(-2.32,4.05,0),Vector3(4.13,.19,1.74),STEEL)
 	for x in [-3.35,-1.34]:
-		m.cylinder(Vector3(x,4.16,0),.68,.09,SKIRT,10)
+		m.cylinder(Vector3(x,4.16,0),.68,.09,SKIRT,12)
+		for j in range(-3,4):
+			var length := 2*sqrt(.68*.68-pow(j*.169,2))
+			m.box(Vector3(x+j*.169,4.211,0),Vector3(.049,.022,length),STEEL)
+		m.cylinder(Vector3(x,4.23,0),.17,.063,IRON,8)
 	if power:
 		for side: int in [-1,1]:
-			m.bar(Vector3(3.3,4,side*.48),Vector3(1.95,5,side*.48),.075,IRON)
+			m.cylinder(Vector3(3.3,4.21,.48*side),.116,.41,STRIPE,8)
+			m.bar(Vector3(3.3,4.41,side*.48),Vector3(1.95,5,side*.48),.075,IRON)
 			m.bar(Vector3(1.95,5,side*.48),Vector3(3.35,Rail.WIRE-.12,side*.48),.065,IRON)
 		m.box(Vector3(3.35,Rail.WIRE-.1,0),Vector3(.32,.09,1.75),IRON)
 
@@ -199,14 +207,9 @@ func _mill() -> void:
 	cable.node(crane,"Cable")
 	shadow(crane,2.14,2.68)
 	lamp(crane,Vector3(course.width(5270)*0.5+1.24,3.54,6.18))
-	var crossing := station("Logs",5356,7.5,1.2)
-	var log_model := Model.new()
-	log_model.tile = Model.BARK
-	log_model.cylinder(Vector3.ZERO,0.83,6.82,WOOD,10)
-	log_model.cylinder(Vector3.ZERO,0.71,6.87,OAK,10)
-	log_model.cylinder(Vector3.ZERO,0.51,6.89,WOOD,10)
-	log_model.cylinder(Vector3.ZERO,0.47,6.91,OAK,10)
-	log_model.node(crossing,"Log")
+	const Driftwood = preload("driftwood.gd")
+	var crossing := station("Logs",5356,Driftwood.PERIOD,1.2)
+	Driftwood.build(crossing)
 	lamp(crossing,Vector3(course.width(5356)*0.5+1,2.63,6))
 
 func _factory() -> void:
@@ -263,17 +266,13 @@ func _factory() -> void:
 					var rot := Basis(Vector3.UP,k*PI/3)
 					brush.box(rot*Vector3(1.73,2.37,0),Vector3(.45,4.38,.35),Color("53748c"),rot)
 				brush.node(booth,"Brush%d"%side,Transform3D(Basis.IDENTITY,Vector3(side*4.76,0,2)))
-			else:
-				for z in [-4,0,4]:
-					frame.cylinder(Vector3(side*6.12,2.76,z),.24,1.0,IRON,8,-1,AXLE)
+			for z in ([-4,0] if i else [-4,0,4]):
+				var nozzle := Vector3(side*6.12,2.76,z)
+				frame.cylinder(nozzle,.166,1.0,IRON,9,-1,AXLE)
+				frame.cylinder(nozzle-Vector3.RIGHT*side*.48,.139,.17,STEEL,9,.096,AXLE)
+				frame.bar(nozzle+Vector3.RIGHT*side*.31,Vector3(side*6.46,2.16,z),.082,IRON)
 		frame.node(booth,"SidePosts")
-		for j in (1 if i else 5):
-			var spray := Model.new()
-			for k in 36:
-				var part := Vector3((5.61-k%9*0.45)*(-1 if k%2 else 1),2.71-k%9*0.22,-4+8*fposmod(k*7.216,1))
-				var color: Color = Color("a6c4cd") if i else preload("spray.gd").COLOURS[j]
-				spray.bar(part,part+Vector3.UP*.27,.074,color,4)
-			spray.node(booth,"Spray%d"%j)
+		preload("mist.gd").new().build(booth,i==1)
 	var inspection := station("Inspection",5860,2.6)
 	var sign := Model.new()
 	for side: int in [-1,1]:
@@ -310,4 +309,11 @@ static func _shell(m: Model,hue: Color) -> void:
 		m.beam(Vector3(side*.95,.85,-.19),Vector3(side*.724,1.54,-.19),.082,hue)
 		m.beam(Vector3(side*.91,.84,1.27),Vector3(side*.724,1.54,.48),.094,hue)
 		m.box(Vector3(side*.896,.21,0),Vector3(.077,.16,3.76),hue.darkened(.17))
+		for z: float in [-1.36,1.39]:
+			var center := Vector3(side*.978,.21,z)
+			for j in 8:
+				var a := Vector3.UP.rotated(Vector3.RIGHT,PI*(j/8.-.5))
+				var b := Vector3.UP.rotated(Vector3.RIGHT,PI*((j+1)/8.-.5))
+				m.tri(center,center+a*.439,center+b*.439,INK)
+				m.quad(center+a*.439,center+a*.475,center+b*.475,center+b*.439,hue.lightened(.084))
 	m.box(Vector3(0,1.54,-.27),Vector3(1.53,.1,1.58),hue)

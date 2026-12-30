@@ -261,8 +261,8 @@ func material(d: float, branch := 0) -> String:
 	if d<1440: return "cobbles"
 	if d<1968: return "asphalt"
 	if d<2136: return "damp_deck" if d>=2040 and d<2052 else "wood"
-	if d<3480: return "wet_wood" if d>=3380 and d<3428 else "asphalt"
-	if d<3552: return "wood"
+	if d>=3320 and d<3332: return "mud"
+	if d>=3380 and d<3428: return "wet_wood"
 	if d<4100: return "asphalt"
 	if d<4656: return "wood" if d>=4136 and d<4152 else "cobbles"
 	if d<5152: return "asphalt"
@@ -274,10 +274,18 @@ func material(d: float, branch := 0) -> String:
 func gap(d: float, branch := 0) -> bool:
 	return branch==0 and d>=4940 and d<4968
 
+# Widen only the outside of the motorway for the acceleration lane.
+# Keep the racing line, the median and all three through lanes fixed.
+static func entry_margin(d: float) -> float:
+	if d>=6744:
+		return 1.65*smoothstep(6744,6764,d)
+	return 1.65*(1-smoothstep(144,172,d))
+
 func _edge(i: int, side: int, branch: int) -> Vector3:
 	var d := _stations[branch][i]
 	var pose := frame(d,branch)
-	return pose.origin+pose.basis.x*(side*width(d,branch)*.5)
+	var extra := entry_margin(d) if not branch and side>0 else 0.0
+	return pose.origin+pose.basis.x*(side*width(d,branch)*.5+extra)
 
 # The visible kerb, the Jolt wall and the Classic contact strip must
 # all end on exactly the same point, even halfway through a segment.
@@ -427,8 +435,13 @@ func build(level) -> void:
 			var b := frame(s[j+1],branch)
 			var x := a.basis.x*width(s[j],branch)*0.5
 			var z := b.basis.x*width(s[j+1],branch)*0.5
-			var face := PackedVector3Array([a.origin-x,a.origin+x,b.origin+z,
-					a.origin-x,b.origin+z,b.origin-z])
+			var right := a.origin+x
+			var next_right := b.origin+z
+			if not branch:
+				right += a.basis.x*entry_margin(s[j])
+				next_right += b.basis.x*entry_margin(s[j+1])
+			var face := PackedVector3Array([a.origin-x,right,next_right,
+					a.origin-x,next_right,b.origin-z])
 			var code: int = MATERIALS[material(s[j],branch)]
 			var deck := not branch and d>=4136 and d<4152
 			if not branch:
@@ -623,7 +636,7 @@ static func _speed_limit(d: float) -> int:
 		[3592,3656,118],[3712,3776,118],[3840,3904,118],[3960,4024,118],
 		[4176,4256,120],[4272,4352,113],[4616,4760,128],[4816,4864,156],
 		[5080,5160,137],[5264,5312,135],[5504,5568,162],
-		[5944,6008,116],[6656,6712,116]
+		[5944,6008,116],[6512,6752,62]
 	]:
 		if d>=zone[0] and d<zone[1]:
 			return zone[2]
@@ -652,8 +665,7 @@ func _gate(level, branch: int, start: float, end: float, next: int) -> void:
 static func update_bridge(level, clock: float) -> void:
 	if not level.surface_grid or not level.has_meta("bridge_strips"):
 		return
-	var phase := fposmod(clock,14.0)
-	var wet := phase>=5 and phase<10.8
+	var wet := preload("farm_drive.gd").wet(clock)
 	if level.get_meta("last_slurry",false)!=wet:
 		level.set_meta("last_slurry",wet)
 		for index: int in level.get_meta("slurry_strips"):

@@ -9,9 +9,10 @@ func build() -> void:
 
 func _road() -> void:
 	preload("traffic.gd").build(course,station("Traffic",0,1),station("Motorists",0,1),station("Haulage",0,1))
-	var speed_camera := station("Radar",200,1)
+	const Highway = preload("highway.gd")
+	var speed_camera := station("Radar",Highway.RADAR,1)
 	var camera_box := Model.new()
-	var at := Vector3(course.width(200)*0.5+0.9,0,0)
+	var at := Vector3(course.width(Highway.RADAR)*0.5+0.9,0,0)
 	camera_box.cylinder(at+Vector3.UP*1.1,0.22,4.7,IRON,8)
 	camera_box.box(at+Vector3.UP*3.2,Vector3(1.63,2.14,1.31),ORANGE)
 	for i in 2:
@@ -25,21 +26,53 @@ func _road() -> void:
 	rig.position += rig.basis.x*(course.width(680)*0.5+7)
 	var digger := Model.new()
 	for side: int in [-1,1]:
-		digger.box(Vector3(side*1.51,0.68,0),Vector3(1,2.28,7.5),IRON)
+		# Tapered crawler tracks with return shoes, idlers and lower rollers.
+		digger.box(Vector3(side*1.51,.91,0),Vector3(.92,1.42,6.18),IRON)
+		for end: int in [-1,1]:
+			digger.cylinder(Vector3(side*1.51,.91,3.09*end),.713,.95,INK,12,-1,AXLE)
+			for j in 14:
+				var p := Vector3(1.51*side,.91+.77*end,-3.01+.46*j)
+				digger.box(p,Vector3(1.03,.15,.41),INK)
+				digger.box(p+Vector3.UP*end*.085,Vector3(.99,.059,.096),IRON)
 		for j in 6:
 			wheel(digger,Vector3(side*1.87,0.81,-3+j*1.2),0.63)
-	digger.cylinder(Vector3.UP*1.99,2.03,1.18,INK,12)
+	digger.cylinder(Vector3.UP*1.97,1.52,.54,INK,12)
 	digger.box(Vector3.UP*2.83,Vector3(4.35,1.38,6.42),GOLD)
 	glass(digger,Vector3(0.93,4.72,1.05),Vector3(2.42,2.41,3))
+	digger.cylinder(Vector3(0,2.93,-2.66),2.13,1.34,GOLD,16,-1,Basis.from_scale(Vector3(1,1,.43)))
+	digger.cylinder(Vector3(-1.48,4.14,-1.69),.147,1.39,IRON,9)
+	digger.cylinder(Vector3(.71,6.18,.27),.184,.33,Model.glow(ORANGE),9)
+	for i in 7:
+		digger.box(Vector3(0,3.54,-2.64+.196*i),Vector3(1.58,.06,.09),IRON)
+	for s: int in [-1,1]:
+		digger.box(Vector3(1.46*s,2.82,-3.349),Vector3(.51,.25,.13),RED)
+		digger.box(Vector3(.93+s*.93,5.79,2.61),Vector3(.36,.23,.18),CREAM)
+		digger.bar(Vector3(s*1.87,3.54,-2.39),Vector3(s*1.87,4.25,-2.39),.057,IRON)
+		digger.bar(Vector3(s*1.87,4.25,-2.39),Vector3(s*1.87,4.25,-.63),.057,IRON)
+		digger.bar(Vector3(s*1.87,4.25,-.63),Vector3(s*1.87,3.54,-.63),.057,IRON)
 	digger.node(rig,"Excavator")
 	var arm := Model.new()
-	arm.bar(Vector3.ZERO,Vector3(0,5.62,4.2),0.73,GOLD)
+	arm.beam(Vector3.ZERO,Vector3(0,4.29,1.85),1.02,GOLD)
+	arm.beam(Vector3(0,4.12,1.61),Vector3(0,5.62,4.2),.93,GOLD)
+	for side: int in [-1,1]:
+		arm.bar(Vector3(side*.53,.43,.04),Vector3(side*.53,4.21,1.61),.065,INK)
+		arm.bar(Vector3(side*.53,4.21,1.61),Vector3(side*.53,5.62,4.14),.065,INK)
 	arm.bar(Vector3(0,-0.87,0),Vector3(0,3.62,3.87),0.29,STEEL)
 	arm.cylinder(Vector3(0,5.62,4.2),0.84,1.48,IRON,8,-1,AXLE)
 	var main := arm.node(rig,"Boom",Transform3D(Basis.IDENTITY,Vector3(-1,3.14,2.47)))
 	var bucket := Model.new()
 	bucket.bar(Vector3.ZERO,Vector3(0,-5,2.66),0.55,GOLD)
-	bucket.box(Vector3(0,-5.64,2.31),Vector3(2.77,1.28,2.42),IRON,Basis(Vector3.RIGHT,-0.42))
+	bucket.beam(Vector3(0,-5.38,3.29),Vector3(0,-6.14,1.34),.22,IRON)
+	var edge := [Vector3(0,-6.14,1.34),Vector3(0,-5.6,1.49),Vector3(0,-4.89,2.52),
+			Vector3(0,-4.73,3.34),Vector3(0,-5.38,3.51),Vector3(0,-6.03,2.78)]
+	var rim := Vector3.RIGHT*1.38
+	for j in range(1,edge.size()):
+		var a: Vector3 = edge[j-1]
+		var b: Vector3 = edge[j]
+		bucket.quad(a-rim,b-rim,b+rim,a+rim,IRON)
+		if j>1:
+			for side: int in [-1,1]:
+				bucket.tri(edge[0]+rim*side,a+rim*side,b+rim*side,STEEL)
 	for i in 5:
 		bucket.bar(Vector3(i*0.56-1.11,-6.11,1.42),Vector3(i*0.56-1.11,-6.52,0.77),0.15,STEEL)
 	bucket.node(main,"Bucket",Transform3D(Basis.IDENTITY,Vector3(0,5.62,4.2)))
@@ -93,8 +126,13 @@ func _street() -> void:
 			cart.bar(Vector3(side,1.48,end*2),Vector3(side,3,end*2),0.074,CREAM)
 	for i in 9:
 		cart.box(Vector3(0,3.22,i*0.54-2.16),Vector3(2.83,0.46,0.54),GREEN if i%2 else CREAM)
-	cart.box(Vector3(0,3.6,2.44),Vector3(4.86,1.16,0.3),GOLD)
-	cart.label(Vector3(0,3.6,2.62),"OBSTHOF",4.48,0.77,WOOD)
+	cart.beam(Vector3(-.83,.64,-2.09),Vector3(0,.49,-3.07),.106,STEEL)
+	cart.beam(Vector3(.83,.64,-2.09),Vector3(0,.49,-3.07),.106,STEEL)
+	for side: int in [-1,1]:
+		cart.box(Vector3(side*.837,.79,2.19),Vector3(.31,.14,.1),RED)
+		cart.box(Vector3(side*1.062,.61,0),Vector3(.081,.1,4.28),STEEL)
+	cart.box(Vector3(0,3.6,2.44),Vector3(2.69,.55,.08),CREAM)
+	cart.label(Vector3(0,3.6,2.5),"Obsthof",2.18,.41,WOOD)
 	cart.node(rig,"Stall")
 	for i in 6:
 		var crate := Model.new()

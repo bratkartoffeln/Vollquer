@@ -198,19 +198,6 @@ func _falls() -> void:
 			_stone(Vector3.ZERO,2.12,rng.randf_range(2.8,5.4),BASALT,true)
 
 func _ravine() -> void:
-	for d in range(3480,3552,4):
-		at(d,0,0,0,false)
-		var next: Transform3D = course.frame(d+course.STEP)
-		for s: int in SIDES:
-			var p := Vector3(s*5.62,0,0)
-			var q: Vector3 = m.transform.affine_inverse()*(next*p)
-			m.box(p+Vector3.UP*.63,Vector3(.34,2.41,.31),BEAM)
-			m.beam(p+Vector3.UP*1.62,q+Vector3.UP*1.62,.19,OAK)
-			m.beam(p+Vector3.DOWN*.58,q+Vector3.DOWN*2.62,.29,OAK)
-			m.beam(p+Vector3.DOWN*2.62,q+Vector3.DOWN*2.62,.28,BEAM)
-			m.beam(q+Vector3.DOWN*.58,q+Vector3.DOWN*2.62,.23,BEAM)
-			if d%16==0:
-				m.box(p-Vector3.UP*11,Vector3(.62,24,.66),BEAM)
 	for d in range(3526,3568,6):
 		at(d,-10)
 		_stone(Vector3.ZERO,3.6,8)

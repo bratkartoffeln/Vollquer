@@ -140,6 +140,12 @@ func _railway() -> void:
 		if i%3==0:
 			m.cylinder(Vector3.UP*3.39,1.47,14,ENAMEL,12,-1,FACE)
 			m.cylinder(Vector3.UP*4.96,.5,.31,RUST,8)
+			for s: int in SIDES:
+				m.box(Vector3(.57*s,5.25,0),Vector3(.043,.061,4.08),ZINC)
+				for k in [-1,0,1]:
+					m.box(Vector3(.57*s,4.88,1.96*k),Vector3(.05,.8,.059),ZINC)
+				m.cylinder(Vector3(0,3.39,4.97*s),1.497,.107,SLATE,16,-1,FACE)
+				m.box(Vector3(1.485*s,3.27,-1.23),Vector3(.079,.456,.704),ORANGE)
 		else:
 			m.transform = m.transform.scaled_local(Vector3(.67,.78,1))
 			_container(Vector3.UP*2.5,RUST if i%2 else GREEN)
@@ -561,7 +567,14 @@ func _forklift() -> void:
 	m.box(Vector3(0,1.08,-.29),Vector3(.57,.1,.56),INK)
 	m.bar(Vector3(0,.71,.67),Vector3(0,1.37,.35),.051,IRON)
 	m.cylinder(Vector3(0,1.38,.33),.2,.049,INK,10,-1,Basis(Vector3.RIGHT,-.57))
-	m.box(Vector3(0,2.16,-.08),Vector3(1.27,.096,1.52),SLATE)
+	for side: int in SIDES:
+		m.box(Vector3(.591*side,2.16,-.08),Vector3(.091,.096,1.52),SLATE)
+		m.box(Vector3(.5*side,1.59,1.112),Vector3(.159,.91,.047),IRON)
+	for i in 7:
+		m.box(Vector3(0,2.16,-.781+i*.232),Vector3(1.12,.093,.092),SLATE)
+	for i in 3:
+		m.bar(Vector3(.41,.78,.054+i*.089),Vector3(.38,1.29,.17+i*.089),.018,IRON)
+		m.cylinder(Vector3(.38,1.31,.17+i*.089),.042,.059,INK,7)
 	m.cylinder(Vector3(.49,2.31,-.64),.104,.19,OCHRE,8)
 	m.box(Vector3(0,.56,1.39),Vector3(1.04,.24,.1),ZINC)
 	m.box(Vector3(0,2.34,1.18),Vector3(1.13,.14,.15),IRON)

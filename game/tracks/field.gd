@@ -908,8 +908,15 @@ func aim_driver(i: int, driver: Driver, car: Car, difficulty: int, speed_mps: fl
 	var facing := _heading(i,node)
 	if i>=first_cpu and course.course_index==Level.GERMANY:
 		var offset := _passing_lane(i,car,driver,speed_mps)
+		# The grid and the last straight share gates. Only a car coming
+		# around the loop ramp has already covered the previous lap.
+		var merge := 0.0
+		if progress[i]>.5*line.length:
+			var d := wrapf(progress[i],-.5*line.length,.5*line.length)
+			if d> -100 and d<145:
+				merge = smoothstep(-100,-80,d)*(1.0-smoothstep(29,145,d))
 		driver.aim(node.position,facing,course,difficulty,speed_mps,motion,INF,Vector2.ZERO,0.0,
-				offset,effects[i].passing>=0)
+				offset,effects[i].passing>=0,merge)
 		return
 	var front := node.position+facing*axles[models[i]].x
 	var nearest := INF
@@ -1093,6 +1100,12 @@ func _move_ground(i: int, dt: float, level: Level) -> void:
 	if chute!=Vector3.ZERO:
 		velocity = Germany.slide(velocity,chute,dt)
 		driver.motor.lock_angle *= Germany.CHUTE_STEER
+	elif level.course_index==Level.GERMANY and driver.motor.slot in [5,8] and progress[i]>.5*line.length:
+		# The two long-wheelbase CPU vehicles need more steering
+		# through the 180-degree loop. Restore the normal lock on exit.
+		var approach := wrapf(progress[i],-.5*line.length,.5*line.length)
+		if approach> -110 and approach< -20:
+			driver.motor.lock_angle *= 1.0+.48*smoothstep(-110,-90,approach)*(1.0-smoothstep(-40,-20,approach))
 	var result := driver.integrate(dt,velocity,facing,body.spin,pace)
 	driver.motor.lock_angle = lock
 	body.spin = result.y

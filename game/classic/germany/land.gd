@@ -129,6 +129,17 @@ func _init(scene,layout) -> void:
 				var k := iz*W+ix
 				var mean := (old[k-1]+old[k+1]+old[k+W]+old[k-W])*0.25
 				terrain[k] = minf(minf(near[k]-0.38,banks[k]),maxf(rims[k],lerpf(old[k],mean,0.68)))
+	# Match the farmyard and field access, including the tractor headland.
+	var farm: Transform3D = course.frame(2270).inverse()
+	for iz in H:
+		for ix in W:
+			var k := iz*W+ix
+			var q := farm*_point(k)
+			if q.x<2 or q.x>56 or absf(q.z)>43:
+				continue
+			var weight := smoothstep(2,7,q.x)*(1-smoothstep(38,56,q.x))*(1-smoothstep(27,43,absf(q.z)))
+			var target := -farm.origin.y/M.Y+preload("farm_drive.gd").height(q.z)-.38
+			terrain[k] = minf(near[k]-.4,lerpf(terrain[k],target,weight))
 	_motorway_cut()
 	preload("railway.gd").grade(self)
 
@@ -153,7 +164,7 @@ func _motorway_cut() -> void:
 			terrain[k] = lerpf(minf(terrain[k],cut),terrain[k],smoothstep(10,52,edge))
 
 static func bridge(d: float) -> bool:
-	return (d>=590 and d<663) or (d>=1312 and d<1360) or (d>=2248 and d<2288) or (d>=3490 and d<3550) or (d>=4116 and d<4164) \
+	return (d>=590 and d<663) or (d>=1312 and d<1360) or (d>=3480 and d<3552) or (d>=4116 and d<4164) \
 		or (d>=4916 and d<5036) or (d>=5492 and d<5528) or (d>=5928 and d<6012)
 
 static func _hill(p: Vector2,center: Vector2,radii: Vector2) -> float:

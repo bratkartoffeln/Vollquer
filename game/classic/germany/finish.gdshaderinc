@@ -15,6 +15,8 @@ vec4 blitz_colour(vec4 ink, vec2 st, float tag, vec3 point, vec3 eye) {
 		vec2 pos = address+0.5+letter*vec2(255.0,23.0);
 		return vec4(ink.rgb,textureLod(atlas,pos/vec2(1024.0,1024.0),0.0).a);
 	}
+	bool hill_road = tile==24 || tile==25;
+	if (hill_road) { tile -= 23; }
 	if (tile==22 && !german_eigen) { discard; }
 	if (tile==23 && (!german_eigen || !night)) { discard; }
 	vec2 pattern = st;
@@ -38,20 +40,37 @@ vec4 blitz_colour(vec4 ink, vec2 st, float tag, vec3 point, vec3 eye) {
 	vec3 colour = ink.rgb*grain*1.14*light;
 	// Wetness modifies the existing surface. Pattern.x spans 1.68
 	// repeats on a two-lane road, so runoff gathers near either edge.
-	if (tile==1 && point.y>24.7) {
-		float storm_height = point.y*(.045/.021);
-		float wet = smoothstep(53.0,76.0,storm_height)*(1.0-smoothstep(102.0,115.0,storm_height));
+	// Use the original world height before the chase camera compresses relief.
+	float storm_height = map_y*(.045/.021);
+	if (hill_road && tile==1 && storm_height>53.0) {
+		float wet = smoothstep(53.0,76.0,storm_height)*(1.0-smoothstep(98.0,111.0,storm_height));
 		vec2 storm_pos = point.xz*vec2(german_mirror ? -1.0 : 1.0,1.0);
 		float edge = abs(st.x/0.84-1.0);
 		float wash = sin(storm_pos.x*.39+storm_pos.y*.27);
 		float flow = sin(storm_pos.x*1.38+sin(storm_pos.y*1.7))+cos(storm_pos.y*.91-storm_pos.x*.48+wash)+wash*.46;
-		float mud = smoothstep(.62,1.02,edge+flow*.14);
+		float runoff = smoothstep(71.5,75.0,storm_height)*(1.0-smoothstep(77.0,80.5,storm_height));
+		float mud = smoothstep(.63,1.02,edge+flow*.16+runoff*.66);
 		float pool = smoothstep(1.48,1.88,flow+.26*edge+3.0*(grain.r-.84));
 		float ripple = sin(storm_pos.x*11.0+storm_pos.y*16.0+wind_time*7.0);
 		float storm_sky = pow(1.0-abs(dot(normal,normalize(eye))),2.0);
 		vec3 asphalt = mix(colour*.65,vec3(.41,.282,.157)*grain,mud);
 		vec3 reflection = vec3(.34,.44,.53)*(.87+storm_sky*.7+ripple*.05);
-		colour = mix(colour,mix(asphalt,reflection,pool*.66),wet);
+		colour = mix(colour,mix(asphalt,reflection,pool*(.66-.32*mud)),wet);
+	}
+	// Snow settles on the upper faces of roofs, crenellations and boughs.
+	if (storm_height>94.0 && tile!=11 && tile!=17 && tile!=19 && tile!=16 && tile!=21) {
+		float frost = smoothstep(96.0,112.0,storm_height);
+		float facing_up = smoothstep(.23,.74,normal.y);
+		float speck = clamp(grain.r-.72,-.3,.24);
+		float cover = clamp(facing_up+speck*.56,0.0,1.0);
+		if (tile==5 || tile==8) { cover = smoothstep(.12,.48,normal.y+speck*.36); }
+		if (hill_road) {
+			float across = tile==1 ? st.x/.84-1.0 : st.x*3.2;
+			float rut = tile==1 ? abs(abs(across)-.48)*3.2 : abs(mod(across+.18,2.1)-1.05);
+			cover = .36+.53*smoothstep(.15,.43,rut+speck*.72);
+		}
+		vec3 powder = vec3(.83,.895,.955)*(.9+.12*normal.y+speck*.24)*light;
+		colour = mix(colour,powder,cover*frost);
 	}
 	if (tile==16 || tile==21) {
 		colour += vec3(0.17,0.24,0.35)*smoothstep(0.04,0.86,reflect(-normalize(eye),normal).y);

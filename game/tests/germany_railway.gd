@@ -5,6 +5,40 @@ const Rail = preload("../classic/germany/railway.gd")
 const Course = preload("../classic/germany/course.gd")
 const Level = preload("../classic/level_scene.gd")
 const Attractions = preload("../classic/germany/attractions.gd")
+const Driftwood = preload("../classic/germany/driftwood.gd")
+
+func _drift(level: Level) -> void:
+	var pose := Course.new().frame(5356)
+	var surface := Driftwood.SURFACE-pose.origin.y/Course.Y
+	var wood := Driftwood.new()
+	var river := PackedVector3Array()
+	var bed := PackedVector3Array()
+	for mesh in level.get_node("Terrain").get_children():
+		if not (mesh.name.begins_with("Contour") or mesh.name=="Bergsee"):
+			continue
+		var faces: PackedVector3Array = pose.inverse()*mesh.transform*mesh.mesh.get_faces()
+		var target := river if mesh.name=="Bergsee" else bed
+		for i in range(0,faces.size(),3):
+			if faces[i].length()<155:
+				for j in 3:
+					target.append(faces[i+j]*Vector3(1,1/Course.Y,1))
+	for i in 61:
+		var age := lerpf(Driftwood.IMPACT,Driftwood.COUNT*Driftwood.PERIOD,i/60.0)
+		var frame := wood.drift(age,surface)
+		for side: int in [-1,0,1]:
+			var p := frame*(Vector3.UP*(side*Driftwood.LENGTH*.5))
+			check(absf(_height(river,p)-surface)<.1 and _height(bed,p)<p.y-.83,
+					"Stamm im Wasser bei %.2f s, Ende %d"%[age,side])
+
+func _height(faces: PackedVector3Array,p: Vector3) -> float:
+	var top := -INF
+	for i in range(0,faces.size(),3):
+		var hit = Geometry3D.segment_intersects_triangle(p+Vector3.UP*100,p-Vector3.UP*100,
+				faces[i],faces[i+1],faces[i+2])
+		if hit!=null:
+			top = maxf(top,hit.y)
+	return top
+
 
 func _alignment(line: Curve3D) -> void:
 	var layout := Course.new()
@@ -115,6 +149,7 @@ func run() -> void:
 		if line:
 			if not mirror:
 				_alignment(line)
+				_drift(level)
 				_river(line,level.get_node("Terrain/Bergsee"))
 			_motion(actor,rig,line)
 		level.free()

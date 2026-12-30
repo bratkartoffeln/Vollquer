@@ -1,6 +1,6 @@
 # Autobahnland – Aktionen für die Fahrzeuge
 
-Stand 0.0.292. Die Einträge gelten für Spieler und Computergegner. Die Nummern bleiben für die weitere Abstimmung gleich. Die früheren Fahrgeschäfte und Ritter entfallen. Die freigewordenen Nummern 05, 06, 22, 35–41 und 44 bleiben unbesetzt.
+Stand 0.0.294. Die Einträge gelten für Spieler und Computergegner. Die Nummern bleiben für die weitere Abstimmung gleich. Die früheren Fahrgeschäfte und Ritter entfallen. Die freigewordenen Nummern 05, 06, 22, 35–41 und 44 bleiben unbesetzt.
 
 ## Hindernisse und Fahrbahneffekte
 
@@ -24,7 +24,7 @@ Die Prozentwerte auf Belägen beziehen sich auf die Reifenhaftung auf Asphalt. L
 | 14 | Rollender Heuballen | 81 % Tempo, Seitenstoß und Drehung |
 | 15 | Weidezaun am Kuhstall | 97 % Tempo, Zaun zerbricht |
 | 16a | Schlamm auf der Strecke | 55 % Haftung, kurz verlangsamen |
-| 16b | Nasses Holz und feuchte Weide | 68 % Haftung, kurz verlangsamen |
+| 16b | Nasse Bergstraße, nasses Holz und feuchte Weide | 68 % Haftung, kurz verlangsamen |
 | 17 | Holzlader mit Stammstapel | Um 180° drehen |
 | 18 | Zugbrücke | Winkel bis 10°, die Brücke verändert den Absprung |
 | 19 | Fallgitter | Über den Fahrbahnrand schieben, dann Explosion und Rücksetzung |
@@ -32,11 +32,11 @@ Die Prozentwerte auf Belägen beziehen sich auf die Reifenhaftung auf Asphalt. L
 | 21 | Steinschlag an der Talabfahrt | Nur der erste Treffer von oben drückt den Wagen platt. Nach dem Aufprall rollt der Stein ohne weitere Wirkung aus. |
 | 23 | Holzrutsche | 76 % Lenkwirkung, zusätzlicher Schub bergab bis 162 km/h |
 | 24 | Last am Holzgreifer | Über den Fahrbahnrand schieben, dann Explosion und Rücksetzung |
-| 25 | Rollender Baumstamm | 81 % Tempo, Seitenstoß und Drehung |
+| 25 | Rollender Baumstamm, treibt anschließend flussabwärts | 81 % Tempo, Seitenstoß und Drehung |
 | 26 | Sägemehl | 60 % Haftung, kurz verlangsamen |
 | 27 | Roboterarme | Um 180° drehen |
-| 28 | Lackierkabine | Vorübergehend weinrot, dunkelgrün, kupferfarben, blau oder silbern lackieren. |
-| 29 | Waschanlage | Kurz verlangsamen und Lack sowie Schmutz abwaschen |
+| 28 | Lackierstation mit Sprühnebel | Vorübergehend weinrot, dunkelgrün, kupferfarben, blau oder silbern lackieren. |
+| 29 | Waschanlage mit Wassernebel | Kurz verlangsamen und Lack sowie Schmutz abwaschen |
 | 49 | Kombis auf der Mittelspur und der Raststättenzufahrt (3) | Bei Auffahrunfällen auf das Tempo des Vordermanns abbremsen, bei Streifkontakt seitlich abdrängen |
 | 50 | Lkw rechts und auf der Raststättenzufahrt (4) | Wie bei 49. Die KI prüft beim Überholen auch den Platz neben den Lkw. |
 

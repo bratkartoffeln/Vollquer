@@ -8,6 +8,7 @@ const LAST := 492
 const WEST := Course.START_X+FIRST*Course.MAP_SCALE
 const EAST := 364.4966
 const RADAR_APPROACH := 185
+const RADAR := 212
 const WEST_EDGE := WEST-246.0
 const EAST_EDGE := 1080.0
 const HALF := 9.75
@@ -17,6 +18,15 @@ const LEFT := -HALF+.9
 const RIGHT := LEFT+LANE_WIDTH*3
 const STEP := Course.STEP*Course.MAP_SCALE
 const RAMP := 6744
+# E1 entrance. Chainage starts at the tip of the hatched island and
+# continues across the finish line. Distances here are world metres,
+# not the variable station intervals of the extended start straight.
+const ENTRY_LENGTH := 250.0
+const TAPER := 60.0
+const ENTRY_WIDTH := LANE_WIDTH
+const SOLID := ENTRY_LENGTH*.20
+const ENTRY_END := WEST+ENTRY_LENGTH
+const ENTRY_MARK := 6.0
 const EXIT: int = Course.FORKS[Course.SERVICES-1][0]
 const FORECOURT := Vector3(245,0,72)
 const ACCESS_X := 267.0
@@ -26,6 +36,43 @@ const ACCESS_END := 158.0
 # face the direction of the race, including those for opposing traffic.
 static func lane(index: int, opposing := false) -> float:
 	return (LEFT+(index+.5)*LANE_WIDTH)*(-1 if opposing else 1)
+
+static func entry_width(x: float) -> float:
+	return ENTRY_WIDTH*clampf((ENTRY_END-x)/TAPER,0,1)
+
+# Work back from the exit along the built centreline. Stations have a
+# non-uniform spacing on the extended motorway.
+static func before_exit(course: Course, metres: float) -> float:
+	var d := EXIT
+	var p := course.frame(d).origin
+	while d>=Course.STEP:
+		var q := course.frame(d-Course.STEP).origin
+		var length := p.distance_to(q)
+		if metres<=length:
+			return d-Course.STEP*metres/length
+		metres -= length
+		p = q
+		d -= Course.STEP
+	return 0.0
+
+# The loop returns east into the lane beside the start grid. Project
+# a sight point around the inner arc, then continue along its tangent
+# so the driver does not cut across the hatched island.
+static func entry_aim(eye: Vector2,mirrored: bool) -> Vector2:
+	const RADIUS := 12.8
+	const LANE := RIGHT+ENTRY_WIDTH*.5
+	var side := -1.0 if mirrored else 1.0
+	var x := eye.x*side
+	var center := Vector2(WEST-11,LANE+RADIUS)
+	var aim := Vector2(18*side,LANE-eye.y)
+	if x<center.x or eye.y>center.y:
+		var delta := Vector2(x,eye.y)-center
+		var turn := fposmod(delta.angle(),TAU)+1.42
+		if turn<TAU:
+			aim = (Vector2.from_angle(turn)*RADIUS-delta)*Vector2(side,1)
+		else:
+			aim.x = (center.x-x+RADIUS*(turn-TAU))*side
+	return aim
 
 # Z and full-scale altitude of the opposing carriageway in metres.
 static func extension(x: float) -> Vector2:
