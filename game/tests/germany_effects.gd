@@ -66,8 +66,22 @@ func player() -> void:
 	check(is_equal_approx(car.classic_speed(),approach*Effect.SLOW_FACTOR) and not car.freeze
 			and facing.is_equal_approx(car.basis.z) and not drive.reaction.active(),"Nasses Holz bremst ohne Drehung")
 	place(3232)
-	facing = car.basis.z
+	var origin := car.position
+	var count := car.systems.explosions
 	drive.reaction.start(17,car.transform,car.basis.x,layout.width(3232))
+	drive._update_drive(DT)
+	check(drive.returning!=null and drive.returning.blast!=null and not car.visible
+			and car.systems.explosions==count+1 and car.systems.crash_position.is_equal_approx(origin),
+			"Holzlader löst sofort einen Feuerball am Trefferort aus")
+	for i in 400:
+		if not drive.returning:
+			break
+		drive._update_drive(DT)
+	check(not drive.returning and car.visible and not car.freeze and car.systems.explosions==count+1,
+			"Genau eine Explosion mit Rücksetzung am Holzlader")
+	place(5736)
+	facing = car.basis.z
+	drive.reaction.start(27,car.transform,car.basis.x,layout.width(5736))
 	for i in 90:
 		drive._update_drive(DT)
 		if i==36:
@@ -88,7 +102,7 @@ func player() -> void:
 	drive._release()
 	drive._flat_model()
 	check(not car.flattened() and car.shell.scale.is_equal_approx(drive.shell_scale),"Karosserie erholt sich")
-	drive.reaction.start(17,car.transform,car.basis.x,10)
+	drive.reaction.start(27,car.transform,car.basis.x,10)
 	drive._update_drive(DT)
 	drive.restore()
 	check(not drive.reaction.active() and not car.freeze,"Manueller Reset während der Drehung")
@@ -126,6 +140,15 @@ func rivals() -> void:
 		if i==12:
 			check(blasts==before and node.visible,"KI bleibt beim Herausschieben sichtbar")
 	check(blasts==before+1 and state.returning!=null and not node.visible,"KI explodiert nach dem Schub")
+	place(3232)
+	var other := field.cars[2]
+	other.transform = drive.car.transform.translated(Vector3.DOWN*drive.car.height)
+	field.effects[2].flight.steering_slot = drive.car.flight.steering_slot
+	before = blasts
+	field.effects[2].reaction.start(17,other.transform,other.basis.x,layout.width(3232))
+	field._attraction(2)
+	check(blasts==before+1 and field.effects[2].returning!=null and not other.visible
+			and not field.bodies[2].active,"KI explodiert sofort beim Kontakt mit dem Holzlader")
 	for i in range(1,field.cars.size()):
 		field.cars[i].free()
 

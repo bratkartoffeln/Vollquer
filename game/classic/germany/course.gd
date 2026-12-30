@@ -5,6 +5,7 @@ extends RefCounted
 ## world heights retain the 21:45 compression of the Classic chase camera.
 const Y := 0.021/0.045
 const STEP := 4
+const LOADER := 3232
 const LENGTH := 6808
 const START_X := -432.0
 const SUMMIT := 116.0
@@ -47,7 +48,7 @@ const PROFILE := [
 	[2340,21],[2376,27.5],[2404,20],[2440,21],[2500,26],
 	[2556,27],[2592,33.6],[2632,24.5],[2680,24],[2752,30],
 	[2780,31],[2808,37],[2832,28],[2892,30],[2950,35],
-	[3020,43],[3130,58],[3260,70],[3380,81],[3470,89],[3600,98],
+	[3020,43],[3130,58],[LOADER-12,67.5],[LOADER+12,67.5],[3280,72],[3380,81],[3470,89],[3600,98],
 	[3710,102],[3820,106],[3970,111],[4100,SUMMIT],[4152,SUMMIT],
 	[4160,SUMMIT-2.4],[4200,SUMMIT-1],[4524,SUMMIT],
 	# One eased vertical curve between the courtyard junction and the valley run-up.
@@ -261,7 +262,7 @@ func material(d: float, branch := 0) -> String:
 	if d<1440: return "cobbles"
 	if d<1968: return "asphalt"
 	if d<2136: return "damp_deck" if d>=2040 and d<2052 else "wood"
-	if d>=3320 and d<3332: return "mud"
+	if logging_access(d) or d>=3320 and d<3332: return "mud"
 	if d>=3380 and d<3428: return "wet_wood"
 	if d<4100: return "asphalt"
 	if d<4656: return "wood" if d>=4136 and d<4152 else "cobbles"
@@ -270,6 +271,9 @@ func material(d: float, branch := 0) -> String:
 	if d<5552: return "wet_wood" if d>=5496 and d<5520 else "wood"
 	if d<5944: return "concrete"
 	return "asphalt"
+
+static func logging_access(d: float) -> bool:
+	return d>=LOADER-8 and d<LOADER+8
 
 func gap(d: float, branch := 0) -> bool:
 	return branch==0 and d>=4940 and d<4968

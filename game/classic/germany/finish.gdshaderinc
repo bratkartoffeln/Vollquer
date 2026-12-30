@@ -29,11 +29,13 @@ vec4 blitz_colour(vec4 ink, vec2 st, float tag, vec3 point, vec3 eye) {
 		if (st.x<0.0 && fract(st.y-TIME*2.9+st.x)>.51) { discard; }
 		return vec4(mix(ink.rgb*.83,vec3(.95,.99,1.0),smoothstep(-.75,.95,shine)),1.0);
 	}
+	bool timber_crossing = tile==28;
+	if (timber_crossing) { tile = 24; }
 	bool hill_road = tile==24 || tile==25;
 	if (hill_road) { tile -= 23; }
 	if (tile==22 && !german_eigen) { discard; }
 	if (tile==23 && (!german_eigen || !night)) { discard; }
-	vec2 pattern = st;
+	vec2 pattern = timber_crossing ? st/5.0 : st;
 	if (tile==17) {
 		pattern.y -= 1.24*TIME;
 	}
@@ -59,7 +61,7 @@ vec4 blitz_colour(vec4 ink, vec2 st, float tag, vec3 point, vec3 eye) {
 	if (hill_road && tile==1 && storm_height>53.0) {
 		float wet = smoothstep(53.0,76.0,storm_height)*(1.0-smoothstep(98.0,111.0,storm_height));
 		vec2 storm_pos = point.xz*vec2(german_mirror ? -1.0 : 1.0,1.0);
-		float edge = abs(st.x/0.84-1.0);
+		float edge = timber_crossing ? abs(st.x)/5.3 : abs(st.x/0.84-1.0);
 		float wash = sin(storm_pos.x*.39+storm_pos.y*.27);
 		float flow = sin(storm_pos.x*1.38+sin(storm_pos.y*1.7))+cos(storm_pos.y*.91-storm_pos.x*.48+wash)+wash*.46;
 		float runoff = smoothstep(71.5,75.0,storm_height)*(1.0-smoothstep(77.0,80.5,storm_height));
@@ -70,6 +72,16 @@ vec4 blitz_colour(vec4 ink, vec2 st, float tag, vec3 point, vec3 eye) {
 		vec3 asphalt = mix(colour*.65,vec3(.41,.282,.157)*grain,mud);
 		vec3 reflection = vec3(.34,.44,.53)*(.87+storm_sky*.7+ripple*.05);
 		colour = mix(colour,mix(asphalt,reflection,pool*(.66-.32*mud)),wet);
+		if (timber_crossing) {
+			// Both axles churn the same two tracks across the road.
+			float rut = abs(abs(st.y+.06*wash)-1.08);
+			float tread = smoothstep(.1,.6,sin(st.x*14.0+rut*9.0));
+			float dirt = 1.0-smoothstep(2.4,5.9,abs(st.y)+.65*flow-edge*.65);
+			vec3 soil = vec3(.43,.285,.161)*grain*(.95+.08*flow);
+			soil *= 1.0-(.20+.22*tread)*(1.0-smoothstep(.22,.42,rut));
+			soil = mix(soil,reflection,.33*pool);
+			colour = mix(colour,soil,dirt);
+		}
 	}
 	// Snow settles on the upper faces of roofs, crenellations and boughs.
 	if (storm_height>94.0 && tile!=11 && tile!=17 && tile!=19 && tile!=16 && tile!=21) {

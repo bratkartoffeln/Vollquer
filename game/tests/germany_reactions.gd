@@ -102,7 +102,9 @@ func _test(mirror: bool) -> void:
 	_sample(16,Reaction.SLOW,course.lengths[3]*.87,0,4,3)
 	_sample(16,Reaction.SLOW,3404,0,4)
 	_sample(16,Reaction.SLOW,5504,0,4)
-	_sample(17,Reaction.TURN,3232,0,1.51)
+	_sample(16,Reaction.SLOW,3232,0,.2)
+	_sample(17,Reaction.EXPLODE,3232,0,4,0,true)
+	_sample(17,Reaction.EXPLODE,3232,0,17)
 	_sample(19,Reaction.PUSH,4180,0,2.52)
 	_sample(0,Reaction.NONE,course.lengths[4]*.69,0,5,4) # Dungeon gate.
 	# The rock overlaps the roof on descent and again on the rebound.
@@ -118,7 +120,7 @@ func _test(mirror: bool) -> void:
 	_sample(29,Reaction.SLOW,5837,0,2.34)
 	drive.weather.enabled = false
 	_sample(0,Reaction.NONE,2047,0,1)
-	_sample(0,Reaction.NONE,3232,0,1.51)
+	_sample(0,Reaction.NONE,3232,0,4)
 	_sample(0,Reaction.NONE,5837,0,2.34)
 	drive.race.field = null
 	field = null

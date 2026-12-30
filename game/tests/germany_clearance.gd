@@ -34,6 +34,18 @@ func _initialize() -> void:
 	var index := Clearance.new(terrain)
 	if index.parked.size()<50:
 		issues["Fehlende geparkte Fahrzeuge"] = 50-index.parked.size()
+	# Check the baked surface and actual guardrail meshes at both
+	# logging gates. A post left on the shoulder can snag the load.
+	scene.setup_surfaces(Level.GERMANY)
+	var crossing := layout.frame(Course.LOADER)
+	for z in range(-5,6):
+		var road := crossing*Vector3(0,0,z)
+		if int(scene.surface_grid.contact(road,false,true).x)!=Course.MATERIALS.mud:
+			issues["Schlammbelag am Holzplatz bei %d"%z] = 1
+		for side in [-1,1]:
+			var gate := crossing*Vector3(side*5.7,.3,z)
+			if index.blocked(gate,.8,2):
+				issues["Holzplatz versperrt bei %s"%gate] = 1
 	_check_parking(index)
 	_check_access(index)
 	_check_railway(index)

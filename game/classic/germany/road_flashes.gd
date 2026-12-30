@@ -6,6 +6,7 @@ const Actor = preload("attractions.gd")
 var actor: Actor
 var markers: Array[Node3D] = []
 var lens: Node3D
+var loader_beacon: Node3D
 var batch := ImmediateMesh.new()
 var amber := ShaderMaterial.new()
 var red: ShaderMaterial
@@ -20,6 +21,7 @@ func setup(source: Actor,masks: Texture2D) -> void:
 		if site.obstacle==1:
 			markers.append(site.rig.get_node("Pieces/Beacon"))
 	lens = actor.root.get_node("Radar/Flash")
+	loader_beacon = actor.root.get_node("Loader/Machine/Beacon")
 	amber.shader = preload("../../tracks/cone_glow.gdshader")
 	amber.set_shader_parameter("masks",masks)
 	amber.render_priority = -1
@@ -32,6 +34,10 @@ func setup(source: Actor,masks: Texture2D) -> void:
 	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	screen.hide()
 	layer.add_child(screen)
+
+static func beacon_frame(time: float) -> int:
+	# Follow the machinery clock even during a countdown or LAN correction.
+	return Trails.warning_frame(posmod(floori(time*36),30),0)
 
 func _star(camera: Camera3D,p: Vector3,size: Vector2,frame: int) -> void:
 	for uv: Vector2 in Trails.SpriteBatch.UV:
@@ -54,6 +60,13 @@ func project(camera: Camera3D,view: Transform3D,tick: int,active: bool) -> void:
 		screen.color = Color(1,0,0,1.0-smoothstep(.025,.12,age))
 		screen.visible = age<.12
 	var drawing := false
+	if loader_beacon.is_visible_in_tree():
+		var point := view*loader_beacon.get_global_transform_interpolated().origin
+		var pulse := beacon_frame(actor.elapsed)
+		if pulse>=0 and point.distance_squared_to(camera.global_position)<6400 and not camera.is_position_behind(point):
+			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,amber)
+			drawing = true
+			_star(camera,point,Trails.SpriteBatch.effect_size(camera,440),pulse)
 	for i in markers.size():
 		var frame := Trails.warning_frame(tick,i)
 		if frame<0 or not markers[i].is_visible_in_tree():

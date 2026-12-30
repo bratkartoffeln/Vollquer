@@ -1,6 +1,6 @@
 # Autobahnland – Aktionen für die Fahrzeuge
 
-Stand 0.0.296. Die Einträge gelten für Spieler und Computergegner. Die Nummern bleiben für die weitere Abstimmung gleich. Die früheren Fahrgeschäfte und Ritter entfallen. Die freigewordenen Nummern 05, 06, 22, 35–41 und 44 bleiben unbesetzt.
+Stand 0.0.299. Die Einträge gelten für Spieler und Computergegner. Die Nummern bleiben für die weitere Abstimmung gleich. Die früheren Fahrgeschäfte und Ritter entfallen. Die freigewordenen Nummern 05, 06, 22, 35–41 und 44 bleiben unbesetzt.
 
 ## Hindernisse und Fahrbahneffekte
 
@@ -8,7 +8,7 @@ Ein kurzer Treffer nimmt dem Fahrzeug einmalig 22 % seines horizontalen Tempos. 
 
 Die Prozentwerte auf Belägen beziehen sich auf die Reifenhaftung auf Asphalt. Die 40 Leitbaken bleiben nach einem Treffer bis zum nächsten Rennstart liegen und blinken weiter. Die übrigen losen Hindernisse stehen nach fünf Sekunden wieder an ihrem Platz.
 
-| Nr. | Hindernis | Aktion in 0.0.292 |
+| Nr. | Hindernis | Aktion |
 |---|---|---|
 | 01 | Baustellenbaken (40) | Kurz verlangsamen |
 | 02 | Mülltonnen (3) | Kurz verlangsamen |
@@ -25,7 +25,7 @@ Die Prozentwerte auf Belägen beziehen sich auf die Reifenhaftung auf Asphalt. D
 | 15 | Weidezaun am Kuhstall | 97 % Tempo, Zaun zerbricht |
 | 16a | Schlamm auf der Strecke | 55 % Haftung, kurz verlangsamen |
 | 16b | Nasse Bergstraße, nasses Holz und feuchte Weide | 68 % Haftung, kurz verlangsamen |
-| 17 | Holzlader mit Stammstapel | Um 180° drehen |
+| 17 | Holzlader auf der Forstquerung | Sofortige Explosion am Trefferort und Rücksetzung, auch bei leerer Rückfahrt |
 | 18 | Zugbrücke | Winkel bis 10°, die Brücke verändert den Absprung |
 | 19 | Fallgitter | Über den Fahrbahnrand schieben, dann Explosion und Rücksetzung |
 | 20 | Burgtor am Nebenweg | 97 % Tempo, Tor zerbricht |

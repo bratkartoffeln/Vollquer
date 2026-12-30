@@ -1602,6 +1602,10 @@ func _attraction(i: int) -> void:
 	var effect := effects[i]
 	var reaction := effect.reaction
 	match reaction.action:
+		Hazard.EXPLODE:
+			bodies[i].active = false
+			_crash(i)
+			return
 		Hazard.FLAT:
 			_flatten(i)
 		Hazard.SLOW:
@@ -1735,7 +1739,7 @@ func hazards(level: Level, weather: Weather, trails: Trails, tick: int) -> void:
 					attractions.rival(self,i,box)
 					if effect.reaction.action!=Hazard.NONE:
 						_attraction(i)
-						if effect.reacting():
+						if effect.returning or effect.reacting():
 							trails.interrupt(i)
 							continue
 				for prop in props:

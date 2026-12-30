@@ -1188,6 +1188,8 @@ func _obstacle_step(dt: float) -> bool:
 		car.linear_velocity *= Vector3(GermanyReaction.SLOW_FACTOR,1,GermanyReaction.SLOW_FACTOR)
 	elif reaction.action==GermanyReaction.FLAT:
 		car.squash()
+	elif reaction.action==GermanyReaction.EXPLODE:
+		car.systems.wreck("Vom Holzlader erfasst")
 	elif reaction.active():
 		if reaction.elapsed==0:
 			trails.interrupt()

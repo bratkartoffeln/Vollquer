@@ -47,14 +47,16 @@ func _test(mirror: bool) -> void:
 	check(not root_node.get_node("Radar/Flash").visible,"Kurzer Kamerablitz")
 	_place(Highway.RADAR-4,0,12.0)
 	check(not root_node.get_node("Radar/Flash").visible,"Kein wiederholter Blitz im Stand")
+	_loader(root_node)
 	_place(3232,-4.32,1.51)
 	for site in actor.nearby:
 		check(site.speed==0,"Kein Verkehrstakt abseits der Autobahn")
-	check(not actor.contact(drive.car,drive.footprint),"Ausweichspur Holzlader")
-	_place(3232,0,1.51)
+	check(actor.contact(drive.car,drive.footprint) and actor.reaction.obstacle==16,"Nur Matsch auf freier Spur")
+	actor.reaction.clear()
+	_place(3232,0,4.0)
 	check(actor.contact(drive.car,drive.footprint),"Holzlader trifft")
-	check(actor.reaction.obstacle==17 and actor.reaction.action==Attraction.Reaction.TURN,
-			"Holzlader dreht den Wagen ohne zusätzlichen Seitenstoß")
+	check(actor.reaction.obstacle==17 and actor.reaction.action==Attraction.Reaction.EXPLODE,
+			"Holzlader löst Explosion ohne zusätzlichen Seitenstoß aus")
 	check(drive.car.linear_velocity.is_zero_approx(),"Keine doppelte Trefferwirkung")
 	actor.reaction.clear()
 	check(not actor.contact(drive.car,drive.footprint),"Kein Mehrfachtreffer")
@@ -192,6 +194,30 @@ func _hazards() -> void:
 				break
 		check(hit and clear,"Treffer und freie Passage bei %d"%d)
 	actor.events.fill(Attraction.REST)
+
+func _loader(root_node: Node3D) -> void:
+	_place(3232,0,0)
+	var rig := root_node.get_node("Loader")
+	var machine := rig.get_node("Machine") as Node3D
+	var lights := machine.get_node("Lights") as Node3D
+	var beacon := machine.get_node("Beacon") as Node3D
+	var load := machine.get_node("Fork/Timber") as Node3D
+	var start := machine.transform
+	check(not lights.visible and not beacon.visible,"Lader ruht vor dem Start")
+	actor.move(.9,.01)
+	check(start.is_equal_approx(machine.transform) and lights.visible and beacon.visible,"Licht vor dem Anfahren")
+	var prior := machine.position
+	var step := 0.0
+	for i in range(1,int(rig.get_meta("period")*60)+1):
+		actor.move(i/60.0,1.0/60)
+		step = maxf(step,machine.position.distance_to(prior))
+		prior = machine.position
+		match i:
+			240: check(load.visible and machine.basis.x.x>.99 and absf(prior.x)<.2,"Beladen nach links")
+			510: check(not load.visible and rig.get_node("Delivered").visible and prior.x< -16,"Links abgeladen")
+			1020: check(not load.visible and machine.basis.x.x<-.99 and absf(prior.x)<.2,"Leer nach rechts")
+			1290: check(load.visible and prior.x>16,"Rechts aufgenommen")
+	check(step<.13 and machine.transform.is_equal_approx(start),"Durchgehender Wendezyklus")
 
 func _lights() -> void:
 	var lamps := drive.german_lights

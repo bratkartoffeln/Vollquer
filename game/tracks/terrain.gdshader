@@ -65,9 +65,9 @@ uniform bool tokyo = false;
 uniform vec4 headlights[8];
 #ifdef GERMANY
 uniform int traffic_count = 0;
-uniform vec4 traffic_front[72];
-uniform vec4 traffic_rear[72];
-uniform vec2 traffic_axis[72];
+uniform vec4 traffic_front[73];
+uniform vec4 traffic_rear[73];
+uniform vec2 traffic_axis[73];
 #endif
 #ifdef CARIB
 uniform int craft_count = 0;
@@ -882,9 +882,10 @@ void fragment() {
 				vec4 lamp = warnings[i];
 				vec3 delta = world-lamp.xyz;
 				bool signal_red = lamp.w < 0.0;
-				// The crossing signals are high above the road.
-				delta.y *= signal_red ? 0.36 : 1.0;
-				float fade = max(0.0,1.0-dot(delta,delta)/(signal_red ? 25.0 : 12.25));
+				// Elevated signals and the loader roof beacon reach the ground.
+				bool elevated = signal_red || lamp.w>1.0;
+				delta.y *= elevated ? 0.36 : 1.0;
+				float fade = max(0.0,1.0-dot(delta,delta)/(elevated ? 25.0 : 12.25));
 				vec3 tint = signal_red ? vec3(1.0,0.023,0.01) : vec3(1.0,0.48,0.035);
 				texel.rgb += tint*incidence(face,delta)*abs(lamp.w)*fade*fade*(0.5+0.5*texel.rgb);
 			}
