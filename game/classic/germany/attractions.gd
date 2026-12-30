@@ -412,6 +412,7 @@ func _train(site: Site, time: float, f: float) -> void:
 	const Rail = preload("railway.gd")
 	var path: Curve3D = site.rig.get_meta("rail_path")
 	Rail.run(path,site.rig,time,site.period)
+	Rail.run(site.rig.get_meta("return_path"),site.rig,time,site.period,true)
 	var gap := (path.get_baked_length()+Rail.TAIL)/Rail.FLEET
 	var whistle := fposmod(Rail.CROSSING-Rail.START,gap)*site.period/gap
 	if site.clock>=0 and site.clock<whistle and f*site.period>=whistle \

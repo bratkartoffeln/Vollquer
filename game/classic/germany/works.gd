@@ -104,30 +104,32 @@ func _railway() -> void:
 		var d := line.get_baked_length()*i/steps
 		var point := Rail.pose(line,d)
 		var trestle := d>34 and d<135 or d>184 and d<246 or d>451 and d<502
-		_track(previous,point,trestle,i)
+		_track(previous,point,trestle,i,Rail.OFFSET)
 		previous = point
 		if i%64==0:
 			batch("Tracks%d"%i)
 	batch("TracksEnd")
-	_catenary(line)
+	for side: int in SIDES:
+		_catenary(line,side)
 	_portal(Rail.pose(line,Rail.PORTAL),false)
 	_portal(Rail.pose(line,line.get_baked_length()-36),true)
 	for d in [29,146,253,455,522,691]:
 		var pose := Rail.pose(line,d)
-		m.transform = SQUEEZE*Transform3D(Basis(-pose.basis.z,pose.basis.y,pose.basis.x),pose.origin)
-		m.tile = M.STEEL
-		m.box(Vector3(4.27,1.8,0),Vector3(.34,6,.31),IRON)
-		m.box(Vector3(4.27,5,0),Vector3(1.28,2.7,.51),INK)
-		for j in 2:
-			m.cylinder(Vector3(4.27,5.46-.97*j,.32),.39,.24,M.glow(GREEN) if j else RUST,8,-1,FACE)
+		for side: int in SIDES:
+			m.transform = SQUEEZE*Transform3D(Basis(-pose.basis.z*side,pose.basis.y,pose.basis.x*side),pose.origin)
+			m.tile = M.STEEL
+			m.box(Vector3(Rail.OFFSET+4.27,1.8,0),Vector3(.34,6,.31),IRON)
+			m.box(Vector3(Rail.OFFSET+4.27,5,0),Vector3(1.28,2.7,.51),INK)
+			for j in 2:
+				m.cylinder(Vector3(Rail.OFFSET+4.27,5.46-.97*j,.32),.39,.24,M.glow(GREEN) if j else RUST,8,-1,FACE)
 	# Park the freight cars on a separate siding, clear of the main line.
-	var last := Transform3D(Basis(Vector3.UP,-PI/2),Vector3(-10,9,-188))
+	var last := Transform3D(Basis(Vector3.UP,-PI/2),Vector3(-13,9,-188))
 	for i in range(1,66):
 		var next := last.translated_local(Vector3.RIGHT*1.42)
 		_track(last,next,false,i)
 		last = next
 	for i in 5:
-		m.transform = SQUEEZE*Transform3D(Basis.IDENTITY,Vector3(-10,9,-178+17*i))
+		m.transform = SQUEEZE*Transform3D(Basis.IDENTITY,Vector3(-13,9,-178+17*i))
 		var first := m.points.size()
 		m.tile = M.STEEL
 		m.box(Vector3.UP*1.67,Vector3(3.35,.55,15.77),IRON)
@@ -154,26 +156,32 @@ func _railway() -> void:
 
 # The train's reference height is the top of the rail. Use continuous
 # strips so the steel and ballast meet even on the tight valley bend.
-func _track(a: Transform3D,b: Transform3D,bridge: bool,i: int) -> void:
+func _track(a: Transform3D,b: Transform3D,bridge: bool,i: int,offset := 0.0) -> void:
 	m.transform = SQUEEZE
-	m.tile = M.BARK
 	var depth := .42
-	m.quad(b*Vector3(-.16,-.21,-1.47),b*Vector3(.16,-.21,-1.47),
-			b*Vector3(.16,-.21,1.47),b*Vector3(-.16,-.21,1.47),BEAM)
-	m.tile = M.GRAVEL
 	var qa := a.origin-a.basis.y*depth
 	var qb := b.origin-b.basis.y*depth
-	m.quad(qa-a.basis.z*2.7,qa+a.basis.z*2.7,qb+b.basis.z*2.7,qb-b.basis.z*2.7,Color("7e7973"))
+	var width := offset+2.7
+	m.tile = M.GRAVEL
+	m.quad(qa-a.basis.z*width,qa+a.basis.z*width,qb+b.basis.z*width,qb-b.basis.z*width,Color("7e7973"))
+	for lane in (2 if offset>0 else 1):
+		var z := offset*(2*lane-1)
+		m.tile = M.BARK
+		m.quad(b*Vector3(-.16,-.21,z-1.47),b*Vector3(.16,-.21,z-1.47),
+				b*Vector3(.16,-.21,z+1.47),b*Vector3(-.16,-.21,z+1.47),BEAM)
+		m.tile = M.STEEL
+		for side: int in SIDES:
+			var r := a.basis.z*side
+			var s := b.basis.z*side
+			var p := a.origin+a.basis.z*z+r*Rail.GAUGE
+			var q := b.origin+b.basis.z*z+s*Rail.GAUGE
+			m.quad(p-r*.062,p+r*.062,q+s*.062,q-s*.062,ENAMEL)
+			m.quad(p,p-a.basis.y*depth,q-b.basis.y*depth,q,IRON)
 	for side: int in SIDES:
 		var r := a.basis.z*side
 		var s := b.basis.z*side
-		var p := a.origin+r*Rail.GAUGE
-		var q := b.origin+s*Rail.GAUGE
-		m.tile = M.STEEL
-		m.quad(p-r*.062,p+r*.062,q+s*.062,q-s*.062,ENAMEL)
-		m.quad(p,p-a.basis.y*depth,q-b.basis.y*depth,q,IRON)
-		var u := qa+r*2.63
-		var v := qb+s*2.63
+		var u := qa+r*(offset+2.63)
+		var v := qb+s*(offset+2.63)
 		if bridge:
 			m.quad(u,v,v-Vector3.UP*.47,u-Vector3.UP*.47,ZINC)
 			m.quad(u-Vector3.UP*2.36,v-Vector3.UP*2.36,v-Vector3.UP*2.74,u-Vector3.UP*2.74,IRON)
@@ -181,27 +189,28 @@ func _track(a: Transform3D,b: Transform3D,bridge: bool,i: int) -> void:
 			m.beam(v,u-Vector3.UP*2.54,.18,ZINC)
 		else:
 			m.tile = M.STONE
-			var h := minf(qa.y-1,land.ground(qa+r*3.2)/Y-1)
-			var k := minf(qb.y-1,land.ground(qb+s*3.2)/Y-1)
-			m.quad(u,v,Vector3(qb.x,k,qb.z)+s*3.2,Vector3(qa.x,h,qa.z)+r*3.2,STONE)
+			var h := minf(qa.y-1,land.ground(qa+r*(offset+3.2))/Y-1)
+			var k := minf(qb.y-1,land.ground(qb+s*(offset+3.2))/Y-1)
+			m.quad(u,v,Vector3(qb.x,k,qb.z)+s*(offset+3.2),Vector3(qa.x,h,qa.z)+r*(offset+3.2),STONE)
 	if bridge and i%10==0:
 		m.transform = SQUEEZE*Transform3D(Basis.looking_at(b.basis.z.slide(Vector3.UP)),b.origin)
 		m.tile = M.STONE
-		m.box(Vector3.DOWN*2.93,Vector3(2.11,.81,6.1),STONE)
+		m.box(Vector3.DOWN*2.93,Vector3(2.11,.81,6.1+2*offset),STONE)
 		var h := maxf(1,b.origin.y-land.ground(b.origin)/Y)
-		m.box(Vector3.DOWN*(2.9+h*.5),Vector3(1.67,h,4.4),ZINC)
+		m.box(Vector3.DOWN*(2.9+h*.5),Vector3(1.67,h,4.4+2*offset),ZINC)
 
 # The contact wire follows the curve in short chords. The supports are
 # vertical even on the sloping viaduct, and stay on the outer side of the
 # line while train and road run next to each other.
-func _catenary(line: Curve3D) -> void:
+func _catenary(line: Curve3D,side: int) -> void:
 	var spans := ceili((line.get_baked_length()-36-Rail.PORTAL)/25)
 	var step := (line.get_baked_length()-36-Rail.PORTAL)/spans
 	for i in spans+1:
 		var frame := Rail.pose(line,Rail.PORTAL+step*i)
+		frame.origin += frame.basis.z*(side*Rail.OFFSET)
 		var up := Vector3.UP*Rail.WIRE
 		var point := frame.origin+up
-		var cross := -frame.basis.z
+		var cross := -frame.basis.z*side
 		m.transform = SQUEEZE
 		m.tile = M.STEEL
 		if i:
@@ -209,7 +218,8 @@ func _catenary(line: Curve3D) -> void:
 			var upper := start+Vector3.UP*1.03
 			for j in range(1,7):
 				var t := j/6.0
-				var next := line.sample_baked(Rail.PORTAL+step*(i-t),true)+up
+				var next_frame := Rail.pose(line,Rail.PORTAL+step*(i-t))
+				var next := next_frame.origin+next_frame.basis.z*(side*Rail.OFFSET)+up
 				var suspension := next+Vector3.UP*(1.03-.69*4*t*(1-t))
 				m.beam(start,next,.058,IRON)
 				m.beam(upper,suspension,.043,ZINC)
@@ -218,7 +228,7 @@ func _catenary(line: Curve3D) -> void:
 				start = next
 				upper = suspension
 		if i and i<spans:
-			var base := frame.origin-cross*3.1
+			var base := frame.origin-cross*3.35
 			var pole := base+Vector3.UP*7.9
 			m.beam(base-Vector3.UP*1.26,pole,.2,ZINC)
 			m.beam(base-Vector3.UP*.83,frame.origin-cross*2.15-Vector3.UP*.83,.45,ZINC)
@@ -227,31 +237,31 @@ func _catenary(line: Curve3D) -> void:
 			m.beam(point-cross*1.54+Vector3.UP*.06,point,.08,IRON)
 			m.cylinder(base-Vector3.UP*1.42,.39,1.67,STONE,6)
 		if i%6==0:
-			batch("Catenary%d"%i)
-	batch("CatenaryEnd")
+			batch("Catenary%d_%d"%[side,i])
+	batch("CatenaryEnd%d"%side)
 
 func _portal(pose: Transform3D,depot: bool) -> void:
 	var face := pose.basis.x*(-1 if depot else 1)
 	var cross := face.cross(Vector3.UP).normalized()
 	m.transform = SQUEEZE*Transform3D(Basis(-cross,cross.cross(face),face),pose.origin)
-	arch(8.4,8.8,4.1,BRICK if depot else STONE)
-	m.box(Vector3(0,3,-4.8),Vector3(9.2,12,.32),INK)
+	arch(8.4+2*Rail.OFFSET,8.8,4.1,BRICK if depot else STONE)
+	m.box(Vector3(0,3,-4.8),Vector3(9.2+2*Rail.OFFSET,12,.32),INK)
 	if depot:
 		m.tile = M.STONE
 		for s: int in SIDES:
-			m.box(Vector3(s*5.7,4.1,-21),Vector3(2.9,14,38),BRICK)
+			m.box(Vector3(s*(5.7+Rail.OFFSET),4.1,-21),Vector3(2.9,14,38),BRICK)
 			for i in 7:
-				m.box(Vector3(s*7.19,7.63,-3-i*5.5),Vector3(.23,3.8,4.6),GLASS)
-		m.box(Vector3(0,4.1,-40),Vector3(14,14,1),BRICK)
+				m.box(Vector3(s*(7.19+Rail.OFFSET),7.63,-3-i*5.5),Vector3(.23,3.8,4.6),GLASS)
+		m.box(Vector3(0,4.1,-40),Vector3(14+2*Rail.OFFSET,14,1),BRICK)
 		m.tile = M.ROOF
-		m.box(Vector3(0,11.31,-20),Vector3(15,.87,41),SLATE)
+		m.box(Vector3(0,11.31,-20),Vector3(15+2*Rail.OFFSET,.87,41),SLATE)
 		enamel(Vector3(0,10.43,2.08),"HALLE 1",.64,NAVY)
 	else:
 		m.tile = M.ROCK
 		for i in 7:
 			m.cylinder(Vector3((i-3)*6,2,-14),8.6,28-absf(i-3)*2.1,STONE,8,4.1)
 		for s: int in SIDES:
-			m.cylinder(Vector3(s*11,2,-4),6.2,19,STONE,9,4)
+			m.cylinder(Vector3(s*(11+Rail.OFFSET),2,-4),6.2,19,STONE,9,4)
 
 func _beacon(side: int) -> void:
 	m.tile = M.STEEL

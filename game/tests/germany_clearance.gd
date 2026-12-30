@@ -132,7 +132,9 @@ func _check_railway(index: Clearance) -> void:
 	var flat := Transform3D(Vector3.RIGHT,Vector3(0,Rail.Y,0),Vector3.BACK,Vector3.ZERO)
 	var box := AABB(Vector3(-.6,.15,-2.62),Vector3(1.2,5.7,5.24))
 	for d in range(ceili(Rail.PORTAL),floori(line.get_baked_length())-35):
-		_check_box(index,flat*Rail.pose(line,d),box,"Trasse %d" % d)
+		for side in [-1,1]:
+			var pose := Rail.pose(line,d).translated_local(Vector3.BACK*Rail.OFFSET*side)
+			_check_box(index,flat*pose,box,"Trasse %d/%d" % [side,d])
 
 func _check_box(index: Clearance,pose: Transform3D,box: AABB,label: String,first := -1,last := -1) -> void:
 	var inverse := pose.affine_inverse()
