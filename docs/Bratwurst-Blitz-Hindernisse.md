@@ -34,7 +34,7 @@ Die Prozentwerte auf Belägen beziehen sich auf die Reifenhaftung auf Asphalt. D
 | 24 | Last am Holzgreifer | Über den Fahrbahnrand schieben, dann Explosion und Rücksetzung |
 | 25 | Rollender Baumstamm, treibt anschließend flussabwärts | 81 % Tempo, Seitenstoß und Drehung |
 | 26 | Sägemehl | 60 % Haftung, kurz verlangsamen |
-| 27 | Roboterarme | Um 180° drehen |
+| 27 | Roboterarme | Sofort um 180° drehen und abhängig vom Tempo beim Treffer weiterrutschen |
 | 28 | Lackierstation mit Sprühnebel | Vorübergehend weinrot, dunkelgrün, kupferfarben, blau oder silbern lackieren. |
 | 29 | Waschanlage mit Wassernebel | Kurz verlangsamen und Lack sowie Schmutz abwaschen |
 | 49 | Kombis auf der Mittelspur und der Raststättenzufahrt (3) | Bei Auffahrunfällen auf das Tempo des Vordermanns abbremsen, bei Streifkontakt seitlich abdrängen |

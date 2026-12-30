@@ -1673,7 +1673,15 @@ func _reaction_step(i: int, dt: float) -> void:
 	var effect := effects[i]
 	var reaction := effect.reaction
 	var node := cars[i]
+	var prior := node.position
 	node.transform = reaction.advance(dt,course)
+	if reaction.action==Hazard.TURN:
+		# The body slides down the road while its heading reverses.
+		var delta := node.position-prior
+		_move_progress(i,-delta.dot(_road_pose(i).basis.z))
+		var road := _road_pose(i)
+		lane[i] = (node.position-road.origin).dot(road.basis.x)
+		bodies[i].pose = node.transform
 	if not reaction.finished():
 		return
 	if reaction.action==Hazard.PUSH:
@@ -1684,6 +1692,7 @@ func _reaction_step(i: int, dt: float) -> void:
 	var ahead := -_road_pose(i).basis.z.slide(Vector3.UP).normalized()
 	effect.yaw_offset = ahead.signed_angle_to(_heading(i,node),Vector3.UP)
 	effect.flight.clear(true)
+	effect.flight.steering_slot = roundi(course.surface_grid.contact(node.position,course.reflected,true).z)
 	reaction.clear()
 
 func react(i: int, kind: int, actor: Moving = null) -> void:

@@ -1225,6 +1225,8 @@ func _obstacle_step(dt: float) -> bool:
 			# Resume facing backwards. Discard tyre samples from before
 			# the turn so they don't inject the old steering impulse.
 			car.flight.reset(true)
+			var ground := car.position-Vector3.UP*car.height
+			car.flight.steering_slot = roundi(level.surface_grid.contact(ground,level.reflected,true).z)
 			car.handling.reset()
 			car.reset_wheels(0)
 			car.before_position = car.position

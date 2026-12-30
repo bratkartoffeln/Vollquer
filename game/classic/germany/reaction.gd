@@ -5,7 +5,7 @@ enum { NONE, PUSH, FLAT, TURN, SLOW, EXPLODE }
 const SLOW_FACTOR := .78
 const TURN_TIME := .62
 const PUSH_TIME := .52
-var pending_turn := false
+var _slide := Vector3.ZERO
 var action := NONE
 var obstacle := 0
 var elapsed := 0.0
@@ -36,13 +36,19 @@ func start(id: int, pose: Transform3D, side: Vector3, width: float) -> void:
 	_side = side.slide(Vector3.UP).normalized()
 	_width = width
 
-# Shift towards the middle during the first quarter turn so the long
-# chassis can swing around without sweeping through the guardrail.
-func turn_clearance(lane: float) -> void:
-	_offset = _side*(clampf(lane,-1.5,1.5)-lane)
+# Lose speed linearly while the chassis rotates independently of the
+# direction of travel. Stay on the flat factory straight even in reverse.
+func skid(velocity: Vector3, forward: Vector3, local: Vector3) -> void:
+	var coast := TURN_TIME*.5
+	var distance := clampf(velocity.dot(forward)*coast,local.z-24,local.z+40)
+	_slide = forward*distance
+	# Allow some lateral drift, but bring even the longest bus inside
+	# the rails before its broadside sweeps across the lane.
+	var lane := clampf(local.x+velocity.dot(_side)*coast,-1.5,1.5)
+	_offset = _side*(lane-local.x)
 
 func clear() -> void:
-	pending_turn = false
+	_slide = Vector3.ZERO
 	action = NONE
 	obstacle = 0
 	elapsed = 0.0
@@ -81,7 +87,9 @@ func advance(dt: float, level) -> Transform3D:
 	elapsed += dt
 	var pose := _start
 	if action==TURN:
-		var phase := smoothstep(0,TURN_TIME,elapsed)
+		var t := minf(1,elapsed/TURN_TIME)
+		var phase := smoothstep(0,1,t)
+		pose.origin += _slide*t*(2-t)
 		pose.origin += _offset*smoothstep(0,.5,phase)
 		pose.basis = _start.basis.rotated(Vector3.UP,PI*phase*(-1 if level.reflected else 1))
 		_done = elapsed>=TURN_TIME-1e-8
