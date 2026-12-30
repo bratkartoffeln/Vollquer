@@ -86,7 +86,7 @@ func _lap(model: int,skill: int) -> void:
 	field.rail_sound.connect(func(_at,closing):
 		if closing>15:
 			impacts+=1)
-	for tick in 72*255:
+	for tick in 72*330:
 		field.advance(Field.STEP,level,drive.car,skill,false)
 		if effect.driver.brake:
 			brakes += 1

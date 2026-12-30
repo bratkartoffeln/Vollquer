@@ -19,8 +19,8 @@ const BLITZ_LENGTH := TRAFFIC+Convoy.FRAME_SIZE
 const BLITZ_BYTES := TRAFFIC*8+Convoy.FRAME_SIZE/3*4
 # Centimetres. Buses traverse both the winding village and the motorway.
 # Cars and lorries still start at the same western edge of the map.
-const BUS_LIMIT_CM := 200000
-const TRAFFIC_LIMIT_CM := 125000
+const BUS_LIMIT_CM := 260000
+const TRAFFIC_LIMIT_CM := 180000
 var previous := PackedFloat64Array()
 var frame := PackedFloat64Array()
 var blend := 1.0
@@ -147,14 +147,15 @@ static func _append_traffic(packet: PackedByteArray, values: PackedFloat64Array)
 	packet.resize(start+Convoy.FRAME_SIZE/3*4)
 	for i in range(0,Convoy.FRAME_SIZE,3):
 		var along := roundi(values[i]*100)
-		var side := roundi(values[i+1]*100)+2048
+		var side := roundi(values[i+1]*100)
 		var lights := int(values[i+2])
-		# Buses share the final slots. Their longer route needs 18 bits.
-		# Their smaller side travel leaves room for both indicator bits.
+		# The extended motorway needs 18 distance bits for every lane.
+		# Eleven bits cover ±10 m of lateral travel. Buses need only
+		# nine, leaving two extra bits for their indicators.
 		if i>=Convoy.BUS_START*3:
-			packet.encode_u32(start+i/3*4,along | ((side-2048+256)<<18) | (lights<<27))
+			packet.encode_u32(start+i/3*4,along | ((side+256)<<18) | (lights<<27))
 		else:
-			packet.encode_u32(start+i/3*4,along | (side<<17) | (lights<<29))
+			packet.encode_u32(start+i/3*4,along | ((side+1024)<<18) | (lights<<29))
 
 func accept(bytes: PackedByteArray) -> bool:
 	if bytes.size()!=8*LENGTH and bytes.size()!=BLITZ_BYTES:
@@ -168,8 +169,8 @@ func accept(bytes: PackedByteArray) -> bool:
 		for j in range(8*TRAFFIC,BLITZ_BYTES,4):
 			var word := bytes.decode_u32(j)
 			var bus := j>=8*TRAFFIC+Convoy.BUS_START*4
-			var along := word&0x3ffff if bus else word&0x1ffff
-			var side := ((word>>18)&0x1ff)-256 if bus else ((word>>17)&0xfff)-2048
+			var along := word&0x3ffff
+			var side := ((word>>18)&0x1ff)-256 if bus else ((word>>18)&0x7ff)-1024
 			if along>(BUS_LIMIT_CM if bus else TRAFFIC_LIMIT_CM) or absi(side)>1000:
 				return false
 			next.append(along*.01)

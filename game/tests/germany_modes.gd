@@ -7,9 +7,9 @@ const Course = preload("../classic/germany/course.gd")
 func crossings(mirror: bool) -> void:
 	var layout := Course.new()
 	var sign_x := -1 if mirror else 1
-	for d: int in [296,300,824,844,864,616,636,5970]:
+	for d: float in [Course.station(296),Course.station(300),824,844,864,616,636,5970,884]:
 		var f := layout.frame(d)
-		var upper: bool = d in [616,636,5970]
+		var upper: bool = d in [616.0,636.0,5970.0,884.0]
 		for rear in [false,true]:
 			var arm := f.basis.z*(12.6 if not rear else -12.6)
 			var reflect := Vector3(sign_x,1,1)

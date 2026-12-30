@@ -1,7 +1,7 @@
 extends RefCounted
 ## The original plan stations are common anchors for scenery, tyre
-## contacts and elevation. Stations are 75 cm apart except on the motorway,
-## the five side roads are measured in actual metres. Godot
+## contacts and elevation. Plan steps are 75 cm apart except on the
+## motorway, the six side roads are measured in actual metres. Godot
 ## world heights retain the 21:45 compression of the Classic chase camera.
 const Y := 0.021/0.045
 const STEP := 4
@@ -23,16 +23,27 @@ const SUMMIT := 116.0
 const MAP_SCALE := 0.75
 const STRETCH_FROM := 80
 const STRETCH_TO := 464
-const DISTANCE := LENGTH*MAP_SCALE-START_X
+const EAST_SHIFT := 480.0
+const EAST_STEPS := 640
+const LAKE_STEPS := 1480
+const EXTRA := EAST_STEPS+LAKE_STEPS
+const DISTANCE := (LENGTH+EXTRA)*MAP_SCALE-START_X
 const RUN_UP := 20
 const RAMPS := [1340,2120,2376,2592,2808,4152,4940]
 const LANDINGS := [1356,2136,2392,2608,2824,4168,4968]
 # End station and outgoing compass heading (east = 0, south = +90).
 # Constant heading is a straight, otherwise integrate a circular arc.
+const EAST_PLAN := [
+	[186,0],[344,21],[456,0],[1176,0],
+	[1212,22],[1248,-22],[1280,0],[1298,0],[1439,270],[1490,270],
+	# Round the reservoir from the east and curve back towards town.
+	# The final two turns restore the old position and tangent at 994.
+	[1602,270],[1714,244],[1810,248],[1951,205],[2026,183],[2178,185],
+	[2310,180],[2410,90],[2490,89.999032104],[2590,61],[2662,-15.599395196],
+	[2754,95],[2884,180],[3004,180],[3114,320]
+]
 const PLAN := [
-	[186,0],[344,21],[456,0],[536,0],
-	[572,22],[608,-22],[640,0],[658,0],[799,270],[850,270],
-	[918,220],[994,320],[1050,246],[1104,299],[1172,299],
+	[1050,246],[1104,299],[1172,299],
 	[1268,119],[1392,119],[1450,228],
 	[1550,138],[1620,218],[1670,168],[1770,336],[1840,290],[1920,290],
 	[1980,304],[2040,289],[2100,297],[2160,297],[2250,387],
@@ -58,7 +69,8 @@ const PLAN := [
 # side of the crests define the approach and the run-out.
 const PROFILE := [
 	[0,0],[190,0],[238,2],[305,0],[450,0],[600,14],[656,14],
-	[776,3.54],[808,3],[838,3],[910,9],[1160,11],[1300,11],[1320,11.8],
+	[776,3.54],[808,3],[864,3],[865,8],[866,12],[868,11],[870,14],
+	[872,17],[874,13],[876,11],[878,9],[910,9],[1160,11],[1300,11],[1320,11.8],
 	[1340,14.8],[1360,10.5],[1412,10.8],[1450,12],
 	[1700,14],[1850,15],[2096,15],[2120,18.9],[2140,13],[2250,15],
 	[2340,21],[2376,26.6],[2404,20],[2440,21],[2500,26],
@@ -75,7 +87,7 @@ const PROFILE := [
 ]
 # The imported car bodies average 1.784 m across, the bus is 2.115 m.
 const WIDTHS := [
-	[0,19.5],[492,19.5],[570,11],[800,11],[870,10],[1120,10],
+	[0,19.5],[492,19.5],[570,11],[864,11],[865,12],[878,12],[880,10],[1120,10],
 	[1180,10.6],[1290,10.6],[1328,13],[1356,18],[1384,18],[1432,12],
 	[1700,13],[1900,12],[1980,8.9],[2096,8.9],[2136,18],[2176,18],
 	[2220,12],[2336,12],[2392,18],[2432,18],[2480,12],
@@ -109,6 +121,26 @@ var _normals: Array[PackedVector3Array] = []
 var _trimmed := {}
 var _reach := {}
 
+# Preserve the stations used by scenery, traffic and obstacles. The
+# new stretches have many physical samples between two such landmarks.
+static func station(plan: float) -> float:
+	if plan<=240: return plan
+	if plan<464: return remap(plan,240,464,240,288)
+	if plan<848: return remap(plan,464,848,288,360)
+	if plan<1104: return remap(plan,848,1104,360,464)
+	if plan<=1504: return plan-EAST_STEPS
+	if plan<3000: return remap(plan,1504,3000,864,880)
+	return plan-EXTRA
+
+static func plan_station(d: float) -> float:
+	if d<=240: return d
+	if d<288: return remap(d,240,288,240,464)
+	if d<360: return remap(d,288,360,464,848)
+	if d<464: return remap(d,360,464,848,1104)
+	if d<=864: return d+EAST_STEPS
+	if d<880: return remap(d,864,880,1504,3000)
+	return d+EXTRA
+
 func _init() -> void:
 	var road := PackedVector3Array([Vector3(START_X,0,0)])
 	var s := PackedFloat32Array([0])
@@ -116,16 +148,17 @@ func _init() -> void:
 	var heading := 0.0
 	var x := 0.0
 	var z := 0.0
-	for leg: Array in PLAN:
-		var end: int = leg[0]
+	for leg: Array in EAST_PLAN+PLAN:
+		var end: int = leg[0] if start<EAST_PLAN[-1][0] else leg[0]+EXTRA
 		var turn := (deg_to_rad(leg[1])-heading)/(end-start)
-		for d in range(start+1,end+1):
+		for plan in range(start+1,end+1):
 			x += cos(heading+turn*0.5)
 			z += sin(heading+turn*0.5)
 			heading += turn
-			if d%STEP==0:
+			if plan%STEP==0:
+				var d := station(plan)
 				s.append(d)
-				var offset := START_X*(1.0-clampf(inverse_lerp(STRETCH_FROM,STRETCH_TO,d),0.0,1.0))
+				var offset := START_X*(1.0-clampf(inverse_lerp(STRETCH_FROM,STRETCH_TO,plan),0.0,1.0))
 				road.append(Vector3(x*MAP_SCALE+offset,Y*_profile(d),z*MAP_SCALE))
 		start = end
 	# Distribute closure error away from the straight bridge and factory.
@@ -158,10 +191,10 @@ func _shortcut(branch: int) -> void:
 		# A level forecourt between the pumps and the restaurant. The
 		# exit wraps around the lorry park and joins from the opposite
 		# shoulder before the road passes under the motorway.
-		curve.add_point(a.origin,Vector3.ZERO,(-a.basis.z).rotated(Vector3.UP,-deg_to_rad(20))*junction[3])
-		curve.add_point(Vector3(245,0,72),Vector3.LEFT*30,Vector3.RIGHT*32)
-		curve.add_point(Vector3(342,0,72),Vector3.LEFT*32,Vector3.RIGHT*31)
-		curve.add_point(Vector3(412,1.3,112),Vector3.LEFT*27,Vector3.RIGHT*31)
+		curve.add_point(a.origin,Vector3.ZERO,(-a.basis.z).rotated(Vector3.UP,-deg_to_rad(24))*junction[3])
+		curve.add_point(Vector3(245+EAST_SHIFT,0,72),Vector3.LEFT*30,Vector3.RIGHT*32)
+		curve.add_point(Vector3(342+EAST_SHIFT,0,72),Vector3.LEFT*32,Vector3.RIGHT*31)
+		curve.add_point(Vector3(412+EAST_SHIFT,1.3,112),Vector3.LEFT*27,Vector3.RIGHT*31)
 		curve.add_point(b.origin,b.basis.z.rotated(Vector3.UP,-deg_to_rad(26))*junction[4])
 	else:
 		var bend := deg_to_rad(junction[2]*(14.0 if branch==SAWMILL else 24.0))
@@ -234,10 +267,11 @@ func stations(branch := 0) -> PackedFloat32Array:
 
 func frame(d: float, branch := 0) -> Transform3D:
 	d = clampf(d,0,lengths[branch]) if branch else fposmod(d,LENGTH)
-	var u := d*(_routes[branch].size()-1)/lengths[branch]
-	var i := mini(floori(u),_routes[branch].size()-2)
-	var side := _normals[branch][i].lerp(_normals[branch][i+1],u-i).normalized()
-	var at := _routes[branch][i].lerp(_routes[branch][i+1],u-i)
+	var samples := _stations[branch]
+	var i := clampi(samples.bsearch(d,false)-1,0,samples.size()-2)
+	var t := inverse_lerp(samples[i],samples[i+1],d)
+	var side := _normals[branch][i].lerp(_normals[branch][i+1],t).normalized()
+	var at := _routes[branch][i].lerp(_routes[branch][i+1],t)
 	return Transform3D(Basis(side,Vector3.UP,side.cross(Vector3.UP)),at)
 
 func width(d: float, branch := 0) -> float:
@@ -259,9 +293,10 @@ func merge_corner(p: Vector3, d: float, branch: int) -> Vector3:
 	var gate: int = FORKS[branch-1][1 if at_exit else 0]
 	var gap := INF
 	var y := p.y
-	for station in range(gate-48,gate+52,STEP):
-		var a := _routes[0][station/STEP]
-		var b := _routes[0][station/STEP+1]
+	var index := _stations[0].bsearch(gate)
+	for j in range(index-12,index+13):
+		var a := _routes[0][j]
+		var b := _routes[0][j+1]
 		var span := (b-a).slide(Vector3.UP)
 		var t := clampf((p-a).dot(span)/span.length_squared(),0,1)
 		var closest := a.lerp(b,t)
@@ -285,7 +320,8 @@ func material(d: float, branch := 0) -> String:
 			return "mud" if fraction>=0.66 and fraction<0.82 else "grass"
 		4: return "cobbles"
 	if d<540: return "asphalt"
-	if d<840: return "concrete"
+	if d<864: return "concrete"
+	if d<880: return "asphalt"
 	if d<1440: return "cobbles"
 	if d<1968: return "asphalt"
 	if d<2136: return "damp_deck" if d>=2040 and d<2052 else "wood"
@@ -312,10 +348,18 @@ static func entry_margin(d: float) -> float:
 	var metres := (d-JOIN)*MAP_SCALE
 	return 1.65*smoothstep(RAMP,RAMP+20,d)*(1-smoothstep(ENTRY_LENGTH-TAPER,ENTRY_LENGTH,metres))
 
+# The right lane takes over the hard shoulder beside the rest area.
+# Use the straight's actual plan metres for both ends of the taper.
+static func exit_margin(d: float) -> float:
+	if d<288 or d>400:
+		return 0
+	var metres := (plan_station(d)-plan_station(FORKS[SERVICES-1][0]))*MAP_SCALE
+	return 1.65*smoothstep(-ENTRY_LENGTH,-ENTRY_LENGTH+TAPER,metres)*(1-smoothstep(0,30,metres))
+
 func _edge(i: int, side: int, branch: int) -> Vector3:
 	var d := _stations[branch][i]
 	var pose := frame(d,branch)
-	var extra := entry_margin(d) if not branch and side>0 else 0.0
+	var extra := entry_margin(d)+exit_margin(d) if not branch and side>0 else 0.0
 	return pose.origin+pose.basis.x*(side*width(d,branch)*.5+extra)
 
 # The visible kerb, the Jolt wall and the Classic contact strip must
@@ -330,7 +374,7 @@ func rail_span(i: int, side: int, branch := 0) -> PackedVector3Array:
 
 func rail(d: float, side: int, branch := 0) -> bool:
 	var last := _stations[branch].size()-1
-	var i := clampi(floori(d*last/lengths[branch]),0,last-1)
+	var i := clampi(_stations[branch].bsearch(d,false)-1,0,last-1)
 	return not rail_span(i,side,branch).is_empty()
 
 func rail_reach(point: Vector3) -> float:
@@ -367,13 +411,13 @@ func _taper(points: PackedVector3Array, opposite: PackedVector3Array) -> void:
 func _junction(branch: int, exit: bool) -> void:
 	var fork: Array = FORKS[branch-1]
 	var side: int = -fork[2] if branch==SERVICES and exit else fork[2]
-	var gate: int = fork[int(exit)]/STEP
+	var gate := _stations[0].bsearch(fork[int(exit)])
 	var step := -1 if exit else 1
 	var count := _stations[branch].size()-1
 	var start := count if exit else 0
 	var openings := PackedInt32Array()
 	for wall: int in [side,-side]:
-		for back in ceili((fork[1]-fork[0])*.5/STEP):
+		for back in ceili((plan_station(fork[1])-plan_station(fork[0]))*.5/STEP):
 			var i := gate+back*step-int(exit)
 			var a := _edge(i,side,0)
 			var b := _edge(i+1,side,0)
@@ -469,8 +513,8 @@ func build(level) -> void:
 			var right := a.origin+x
 			var next_right := b.origin+z
 			if not branch:
-				right += a.basis.x*entry_margin(s[j])
-				next_right += b.basis.x*entry_margin(s[j+1])
+				right += a.basis.x*(entry_margin(s[j])+exit_margin(s[j]))
+				next_right += b.basis.x*(entry_margin(s[j+1])+exit_margin(s[j+1]))
 			var face := PackedVector3Array([a.origin-x,right,next_right,
 					a.origin-x,next_right,b.origin-z])
 			var code: int = MATERIALS[material(s[j],branch)]
@@ -557,11 +601,11 @@ func build(level) -> void:
 	var guides := PackedVector3Array()
 	for jump in RAMPS.size():
 		for side: int in [-1,1]:
-			var p := _edge((RAMPS[jump]-8)/STEP,side,0)
+			var p := _edge(_stations[0].bsearch(RAMPS[jump]-8),side,0)
 			for d in range(RAMPS[jump]-4,LANDINGS[jump]+(124 if jump==RAMPS.size()-1 else 76),STEP):
 				if gap(d) and d!=RAMPS[jump]:
 					continue
-				var q := _edge(d/STEP,side,0)
+				var q := _edge(_stations[0].bsearch(d),side,0)
 				guides.append(p)
 				guides.append(q)
 				p = q
@@ -599,15 +643,16 @@ func _navigation(level) -> Array[PackedFloat32Array]:
 	# The Classic driver identifies a launch by a long gate pair ending
 	# at Landing. Keep each pair at least 24 m apart in physical space.
 	var main := PackedFloat32Array()
-	for d in range(0,LENGTH,8):
+	for plan in range(0,LENGTH+EXTRA,8):
+		var d := station(plan)
 		var supported := true
 		for i in RAMPS.size():
 			if d>RAMPS[i]-RUN_UP and d<LANDINGS[i]:
 				supported = false
 		if supported:
 			main.append(d)
-			if d>=STRETCH_FROM and d<STRETCH_TO:
-				main.append(d+4)
+			if plan>=STRETCH_FROM and plan<STRETCH_TO:
+				main.append(station(plan+4))
 	for i in RAMPS.size():
 		var lip := frame(RAMPS[i])
 		var landing := frame(LANDINGS[i])
@@ -677,6 +722,11 @@ func _navigation(level) -> Array[PackedFloat32Array]:
 # Only lift off before a tight turn or a landing with a short exit.
 # Other sections use the driver's view through the road gates.
 static func _speed_limit(d: float) -> int:
+	if d>=864 and d<880:
+		var plan := plan_station(d)
+		if plan>=2230 and plan<2420 or plan>=2510 and plan<2820:
+			return 146
+		return 0
 	for zone: Array in [
 		[490,565,141],[854,910,144],[1120,1192,117],[1356,1416,140],
 		[1610,1688,128],[1904,1952,160],[2144,2208,140],[2512,2576,164],

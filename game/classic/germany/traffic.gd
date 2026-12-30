@@ -9,11 +9,11 @@ const BUS := Vector3(2.55,3.25,11.8)
 const LORRY := Vector3(2.55,3.83,11.8)
 
 # Nominal cruising speeds are the route length divided by fleet travel time.
-const HEADWAY := 5.1
+const HEADWAY := 7.1 # Same cruising speeds on the longer motorway.
 const CARS := 11
 const TRUCKS := 14
 const BUSES := 3
-const ONCOMING := 60 # Complete groups of three, one per lane.
+const ONCOMING := 30 # Ten per lane. No contacts or LAN state on this side.
 
 # Progress on the sampled lane at a fixed road cross-section. The
 # incoming curve has a different arc length on every lane.
@@ -106,11 +106,11 @@ static func bus_route(course, rig: Node3D) -> void:
 		if d==Highway.Course.LOOP+40:
 			rig.set_meta("bend",metres)
 	rig.set_meta("entry",metres+raw.back().origin.distance_to(course.frame(Highway.JOIN)*Vector3(Highway.RIGHT+Highway.ENTRY_WIDTH*.5,0,0)))
-	for d in range(Highway.FIRST,Highway.EXIT,course.STEP):
+	for d in range(Highway.FIRST,0,course.STEP):
 		var pose: Transform3D = course.frame(d)
 		var x := lerpf(Highway.RIGHT+Highway.ENTRY_WIDTH*.5,Highway.lane(2),smoothstep(78,157,pose.origin.x-Highway.WEST))
 		raw.append(pose.translated_local(Vector3.RIGHT*x))
-	raw.append_array(Highway.exit_poses(course))
+	_append_highway(course,rig,raw,2)
 	var path := Highway.sample(raw)
 	_align(path)
 	_route(rig,path,(path.size()-1)*Highway.STEP/21.0,0)
@@ -120,15 +120,27 @@ static func bus_route(course, rig: Node3D) -> void:
 	for i in BUSES:
 		_add(rig,coach)
 
+static func _append_highway(course, rig: Node3D, path: Array[Transform3D], lane: int) -> void:
+	for d in course.stations():
+		if d>=Highway.EXIT:
+			break
+		var road: Transform3D = course.frame(d)
+		path.append(road.translated_local(Vector3.RIGHT*Highway.exit_lane(course,d,lane)))
+	var ramp := Highway.exit_poses(course)
+	var length := 0.0
+	for i in range(1,ramp.size()):
+		length += ramp[i].origin.distance_to(ramp[i-1].origin)
+	rig.set_meta("off_ramp",length)
+	path.append_array(ramp)
+
 static func _convoy(course, rig: Node3D, lane: int, count: int, station: int, meshes: Array[Mesh]) -> void:
 	var path := Highway.approach_poses(course)
 	for i in path.size():
 		path[i] = path[i].translated_local(Vector3.RIGHT*Highway.lane(lane))
-	for d in range(Highway.FIRST+course.STEP,Highway.EXIT,course.STEP):
+	for d in range(Highway.FIRST+course.STEP,0,course.STEP):
 		var road: Transform3D = course.frame(d)
-		var x := lerpf(Highway.lane(lane),Highway.lane(2),smoothstep(300,356,d))
-		path.append(road.translated_local(Vector3.RIGHT*x))
-	path.append_array(Highway.exit_poses(course))
+		path.append(road.translated_local(Vector3.RIGHT*Highway.lane(lane)))
+	_append_highway(course,rig,path,lane)
 	path = Highway.sample(path)
 	_align(path)
 	_route(rig,path,HEADWAY*count,_crossing(path,course.frame(station)))

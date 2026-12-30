@@ -224,7 +224,7 @@ func lap() -> void:
 	var d := 0.0
 	var elapsed := 0.0
 	var crashes := car.systems.explosions
-	for tick in 260*120:
+	for tick in 330*120:
 		var v := car.classic_speed()
 		var steer := line.run_out_steer(car.transform,d,0,v,car.angular_velocity.y)
 		var look := d+12
@@ -233,7 +233,7 @@ func lap() -> void:
 		var station := (look+Course.START_X)/Course.MAP_SCALE
 		if look<end:
 			station = remap(look,start,end,Course.STRETCH_FROM,Course.STRETCH_TO)
-		var limit := _test_speed(station)
+		var limit := _test_speed(Course.station(station))
 		var target := limit/3.6 if limit else 49.0
 		pedals(clampf((target-v)*0.45,0,1),clampf((v-target)*0.22,0,1),steer if drive.jump<0 else 0.0)
 		await physics_frame
@@ -334,7 +334,7 @@ func race(laps: int, first := -1) -> void:
 	drive.weather.enabled = true
 	var last := field.progress.duplicate()
 	var idle := PackedInt32Array([0,0,0,0,0,0])
-	for tick in 72*260*laps:
+	for tick in 72*330*laps:
 		var time := tick*Field.STEP
 		for actor in level.actors:
 			if actor is Drive.Attractions:

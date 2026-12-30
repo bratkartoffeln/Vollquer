@@ -205,7 +205,7 @@ func race(skill: int) -> void:
 	var moving: Array[bool] = [false,false,false,false,false,false]
 	var touched: Array[bool] = [false,false,false,false,false,false]
 	var returning: Array[bool] = [false,false,false,false,false,false]
-	for tick in 260*72:
+	for tick in 330*72:
 		impacts.clear()
 		field.advance(Field.STEP,drive.level,drive.car,skill,false)
 		for i in range(1,6):

@@ -34,6 +34,7 @@ var azimuth := 0.0
 var angle := 42.0
 var behind := 200.0
 const Tunnel = preload("../classic/germany/tunnel.gd")
+const Germany = preload("../classic/germany/course.gd")
 var tunnel: Curve3D
 var bridge_clearance := 0.0
 var crossing_side := 1.0
@@ -790,8 +791,17 @@ func present(center: Vector3, rear: bool, lift_units := 0.0, fraction := 1.0) ->
 	# Lower the boom for the two motorway crossings. Work in the
 	# unreflected carriageway footprint and keep the vehicle at the
 	# same screen height as the arm passes below each deck.
+	var lakeside := 0.0
 	if bridge_clearance>0:
 		var low := _underpass(center,direction*values.y*UNIT)
+		# Ease the boom down through the open lakeside bends. The road
+		# remains centred even when mirrored or looking behind.
+		var x := center.x*crossing_side
+		lakeside = smoothstep(478,561,x)*smoothstep(70,167,-center.z)*(1-smoothstep(316,386,-center.z))
+		if lakeside>0:
+			var pitch := atan2(height-.8,values.y*UNIT)
+			height = lerpf(height,minf(height,13.3),lakeside)
+			values.z += rad_to_deg(atan2(height-.8,values.y*UNIT)-pitch)
 		if low>0:
 			var pitch := atan2(height-.8,values.y*UNIT)
 			height = lerpf(height,minf(height,5.25),low)
@@ -827,13 +837,15 @@ func present(center: Vector3, rear: bool, lift_units := 0.0, fraction := 1.0) ->
 			Vector3(-deg_to_rad(values.z),yaw,0))
 	if panorama>0:
 		fov += 18*panorama
+	elif lakeside>0:
+		fov += 4*lakeside
 
 func _underpass(center: Vector3, arm_offset: Vector3) -> float:
 	var p := center+arm_offset*.5
 	var x := p.x*crossing_side
 	# On the west crossing the road above runs north to south.
 	var west := maxf(absf(x-33)-15,absf(p.z-10)-13)
-	var east := maxf(absf(x-465)-18,absf(p.z-27)-29)
+	var east := maxf(absf(x-(465+Germany.EAST_SHIFT))-18,absf(p.z-27)-29)
 	var ramp := 1.0-smoothstep(0,39,minf(west,east))
 	if west<east:
 		return ramp*(1.0-smoothstep(1.0,4.7,center.y))

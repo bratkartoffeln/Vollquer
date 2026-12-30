@@ -2,7 +2,7 @@ extends RefCounted
 ## One private IPv4 race. Only the host simulates vehicles and accepts commands.
 ## A length-prefixed byte stream avoids deserializing remote objects or resources.
 const PORT := 34142
-const VERSION := 5 # The longer village and earlier motorway merge change bus positions.
+const VERSION := 6 # Longer motorway, 18-bit distances for cars and lorries.
 const MAX_PACKET := 2064 # Includes the message type and 28 traffic records.
 const TIMEOUT := 10000
 enum {HELLO, GRID, START, READY, CONTROL, SNAPSHOT, LEAVE, PROP}

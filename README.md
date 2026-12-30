@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.324 · Am Birkensee entlang** – Die Ausfahrt liegt 480 Meter weiter östlich. Auf der A 38 gibt es jetzt eigene Streifen zum Beschleunigen und Verzögern. Hinter der Baustelle führt die 7.844 Meter lange Runde am Bootshaus und an den Segelbooten vorbei in die Stadt. Auf der Gegenfahrbahn fahren noch 30 statt 60 Fahrzeuge.
+
 **0.0.323 · Weniger Arbeit pro Bild** – Die Rennleitung und die KI nutzen dieselben Streckendaten. Die Kamera überspringt ganze Abschnitte mit unsichtbaren Bremsspuren sowie die Animationen entfernter Züge und Autos. Unhörbare Motoren geben ihre Audiokanäle frei. Der Verkehr fährt im Hintergrund weiter.
 
 **0.0.322 · Effekte im Blickfeld** – Jede Rennkamera prüft, welche Nebel, Partikel und Lichtkegel ihr Bild erreichen. Fährt ein Gegner in Autobahnland außer Sicht durch die Lackierkabine oder die Waschstraße, ändert sich sein Lack auch ohne gezeichneten Sprühnebel.

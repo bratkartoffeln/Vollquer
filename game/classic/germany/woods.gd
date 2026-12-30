@@ -5,6 +5,7 @@ const Land = preload("land.gd")
 const Clearance = preload("clearance.gd")
 const NEEDLES := [Color("354f3e"),Color("2a443a"),Color("4b6141")]
 const LEAVES := [Color("687f43"),Color("818c45"),Color("476839")]
+const BIRCH := 9
 var meshes: Array[Mesh] = []
 var stands := {}
 var points := PackedVector3Array()
@@ -39,6 +40,7 @@ func build() -> void:
 	meshes.append(_bush())
 	meshes.append(_grass())
 	meshes.append(_sunflower())
+	meshes.append(_fruit(1,true))
 	for mesh in meshes:
 		radii.append(Clearance.radius(mesh))
 	# Avoid regular rows even along the planted windbreaks.
@@ -49,6 +51,8 @@ func build() -> void:
 		var side: float = land.distance[k]
 		var crown := 1.0
 		if d<0 and d!=-course.SERVICES or Land.shore(Vector2(p.x,p.z))<1.09 or side<9.5:
+			continue
+		if land.birch_shore(Vector2(p.x,p.z))<16:
 			continue
 		if d>=0 and d<560 and side<22 or d>4100 and d<4650 and side<51:
 			continue
@@ -166,6 +170,7 @@ func build() -> void:
 			_plant(tree,(d/5)%6,rng.randf_range(.66,1.08))
 		var shrub := pose*Vector3(-edge-rng.randf_range(3.2,5.6),0,1.5)
 		_plant(shrub,6,rng.randf_range(.56,1.16))
+	_birch_groves()
 	for key: Vector3i in stands:
 		var data: Array = stands[key]
 		var forest := MultiMesh.new()
@@ -186,6 +191,31 @@ func build() -> void:
 		patch.extra_cull_margin = 13
 		root.add_child(patch)
 
+# Frame the water instead of closing off views from the bends. Most
+# high crowns belong on the slope behind the road or on the island.
+func _birch_groves() -> void:
+	for i in 7:
+		var p := Land.ISLAND+Vector2((i-3)*4,sin(i*2.7)*3)
+		_plant(Vector3(p.x,0,p.y),BIRCH if i%3 else 3,.64+.15*(i%3))
+	for i in range(1508,2830,7):
+		var d: float = course.station(i)
+		var pose: Transform3D = course.frame(d)
+		var x := rng.randf_range(16,32)
+		if i%91<56:
+			_plant(pose*Vector3(x,0,0),BIRCH if i%3 else i%6,rng.randf_range(.66,1.31))
+		# Loose pairs and trios of alder and birch close to the high bank.
+		# Keep the inside of the bends open except on wider spits of land.
+		if i%47<33:
+			var high := pose*Vector3(rng.randf_range(10.7,14.7),0,0)
+			_plant(high,BIRCH if i%2 else 3+i%3,rng.randf_range(.66,.93))
+		if i%107<19:
+			var spit := pose*Vector3(-11.2,0,0)
+			if land.birch_shore(Vector2(spit.x,spit.z))>3:
+				_plant(spit,BIRCH,rng.randf_range(.57,.74))
+		var verge := pose*Vector3(-rng.randf_range(8.7,11.3),0,0)
+		if land.distance[land.cell(verge)]>2.5:
+			_plant(verge,6 if i%3 else 7,rng.randf_range(.44,.9))
+
 func _field(field: Vector3i) -> void:
 	var side := signi(field.x)
 	for d in range(absi(field.x),field.y):
@@ -202,6 +232,7 @@ func _field(field: Vector3i) -> void:
 			_plant(p,8,rng.randf_range(.85,1.08),heading+rng.randf_range(-.25,.25))
 
 func _plant(p: Vector3,kind: int,factor: float,orientation := INF) -> void:
+	var tree := kind<6 or kind==BIRCH
 	# Clear the sightline between the last hairpin and the keep.
 	if kind<6 and p.x>430 and p.x<512 and p.z< -648 and p.z> -701:
 		return
@@ -214,7 +245,7 @@ func _plant(p: Vector3,kind: int,factor: float,orientation := INF) -> void:
 		return
 	if kind in [6,7] and space.blocked(Vector3(p.x,land.ground(p),p.z),factor*.5,factor*Y):
 		return
-	if land.banks[k]<INF or land.distance[k]<4 and kind<6:
+	if land.banks[k]<INF or land.distance[k]<4 and tree:
 		return
 	var plan := Vector2(p.x,p.z)/Land.SCALE
 	if p.x<Land.Highway.WEST or p.x>=Land.Highway.EAST:
@@ -223,9 +254,12 @@ func _plant(p: Vector3,kind: int,factor: float,orientation := INF) -> void:
 			return
 	if plan.x>550 and plan.x<806 and plan.y< -890 and plan.y> -1045:
 		return
-	if kind<8 and (p.x>=Land.Highway.WEST-4 and plan.x<557 and plan.y> -41 and plan.y<1 or plan.x>558 and plan.x<706 and plan.y>26 and plan.y<78):
+	var east: float = plan.x-course.EAST_SHIFT/Land.SCALE
+	if kind!=8 and (p.x>=Land.Highway.WEST-4 and east<557 and plan.y> -41 and plan.y<1 or east>558 and east<706 and plan.y>26 and plan.y<78):
 		return
 	p.y = land.ground(p)
+	if p.y<(Land.BIRCH_LEVEL+.35)*M.Y and land.birch_shore(Vector2(p.x,p.z))<16:
+		return
 	if p.y<Land.WATER*M.Y and Land.shore(Vector2(p.x,p.z))<1.24:
 		return
 	var angle := rng.randf()*TAU if orientation==INF else orientation
@@ -237,7 +271,7 @@ func _plant(p: Vector3,kind: int,factor: float,orientation := INF) -> void:
 	if yard.x<30 and yard.z<14:
 		return
 	# Thin both random and roadside pines in the approach sightlines.
-	if kind<6:
+	if tree:
 		if space.blocked(p,radii[kind]*factor+.25,meshes[kind].get_aabb().end.y*basis.y.y):
 			return
 		var signpost := sign_frame*p
@@ -247,7 +281,7 @@ func _plant(p: Vector3,kind: int,factor: float,orientation := INF) -> void:
 	if not stands.has(group):
 		stands[group] = []
 	stands[group].append(Transform3D(basis,p))
-	if kind<6:
+	if tree:
 		points.append(Vector3(p.x,p.y/Y,p.z))
 
 func _pine(i: int) -> Mesh:
@@ -279,15 +313,20 @@ func _pine(i: int) -> Mesh:
 	tree.silhouette(pine,.15)
 	return tree.mesh()
 
-func _fruit(i: int) -> Mesh:
+func _fruit(i: int,birch := false) -> Mesh:
 	var tree := M.new()
+	var bark := Color("dedbc9") if birch else BEAM
 	tree.tile = M.BARK
-	tree.cylinder(Vector3.UP*2.15,.38,5.8,BEAM,7,.21)
+	tree.cylinder(Vector3.UP*2.15,.25 if birch else .38,5.8,bark,7,.16 if birch else .21)
+	if birch:
+		for i_band in 7:
+			var p := Vector3(.13,.41+i_band*.48,0).rotated(Vector3.UP,i_band*2.3)
+			tree.cylinder(p,.145,.16,Color("514f43"),5,.1)
 	for j in 4:
 		var angle := j*2.36+i
 		var bough := Vector3(1.7-j*.24,4.48+j*.87,0).rotated(Vector3.UP,angle)
 		tree.tile = M.BARK
-		tree.bar(Vector3.UP*(2.33+j*.5),bough,.134,BEAM,5)
+		tree.bar(Vector3.UP*(2.33+j*.5),bough,.134,bark,5)
 		tree.tile = M.FOLIAGE
 		var ring := PackedVector3Array()
 		for k in 3:
@@ -307,6 +346,9 @@ func _fruit(i: int) -> Mesh:
 				if k==2:
 					tree.tri(ring[n-1],ring[n],bough+Vector3.UP*3.86,col.lightened(.048))
 	tree.silhouette(_crown(LEAVES[i],3.2,3.8,10.4),.15)
+	if birch:
+		for j in tree.points.size():
+			tree.points[j] *= Vector3(.74,1.29,.74)
 	return tree.mesh()
 
 func _crown(color: Color,radius: float,base: float,top: float) -> M:

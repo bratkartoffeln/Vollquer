@@ -19,7 +19,9 @@ func _initialize() -> void:
 		return
 	var count := 0
 	for branch in layout.lengths.size():
-		for d in range(0,floori(layout.lengths[branch]),2):
+		var span := floori(layout.lengths[branch]) if branch else Course.LENGTH+Course.EXTRA
+		for plan in range(0,span,2):
+			var d := float(plan) if branch else Course.station(plan)
 			if layout.gap(d,branch):
 				continue
 			var pose := layout.frame(d,branch)
@@ -28,7 +30,7 @@ func _initialize() -> void:
 				var key := Vector2i(floori(p.x*.25),floori(p.z*.25))
 				if not samples.has(key):
 					samples[key] = []
-				samples[key].append(Vector4(p.x,p.y,p.z,branch*10000+d))
+				samples[key].append(Vector4(p.x,p.y,p.z,branch*10000+plan))
 				count += 1
 	var terrain := scene.get_node("Terrain")
 	var index := Clearance.new(terrain)
@@ -81,11 +83,11 @@ func _initialize() -> void:
 		if mesh is MeshInstance3D:
 			_check_ground(mesh,true)
 	# Require continuous cover inside the vault, and nowhere else.
-	for d in range(ceili(Tunnel.station(0)/2)*2,int(Tunnel.EXIT),2):
+	for d in range(ceili(Tunnel.station(0)/2)*2+Course.EXTRA,int(Tunnel.EXIT)+Course.EXTRA,2):
 		if covered.get(d)!=&"Burgtunnel":
 			issues["Fehlendes Gewölbe@%d"%d] = 1
 	for slot: int in covered:
-		if covered[slot]==&"Burgtunnel" and slot>=Tunnel.station(0) and slot<=Tunnel.EXIT:
+		if covered[slot]==&"Burgtunnel" and slot-Course.EXTRA>=Tunnel.station(0) and slot-Course.EXTRA<=Tunnel.EXIT:
 			continue
 		if covered.has(slot+2) and covered.has(slot+4) and covered.has(slot+6):
 			issues["Überdachung %s@%d" % [covered[slot],slot]] = 1
@@ -121,7 +123,7 @@ func _check_access(index: Clearance) -> void:
 		_check_box(index,frame,AABB(Vector3(-.62,.21,-1.7),Vector3(1.24,2.1,3.4)),
 				"Zufahrt %d" % station)
 	# Forecourt aisles behind the cars and in front of the fuel pumps.
-	var apron := Transform3D(Basis.from_scale(Vector3(1,Course.Y,1)),Vector3.ZERO)
+	var apron := Transform3D(Basis.from_scale(Vector3(1,Course.Y,1)),Vector3.RIGHT*Course.EAST_SHIFT)
 	for x in [272,313]:
 		_check_box(index,apron,AABB(Vector3(x,.16,65.6),Vector3(4,2.4,11.8)),"Raststätte")
 
@@ -199,7 +201,7 @@ func _check_ground(mesh: MeshInstance3D, architecture:=false) -> void:
 					if architecture and above>1.6 and above<12 and not mesh.name.begins_with("Roadside_"):
 						var branch := int(point.w)/10000
 						var d := int(point.w)%10000
-						var center := layout.frame(d,branch).origin
+						var center := layout.frame(d if branch else Course.station(d),branch).origin
 						if absf(point.x-center.x)+absf(point.z-center.z)<.1:
 							covered[int(point.w)] = mesh.name
 					if (architecture and above>.065 and above<1.6) or (not architecture and above>-.012):
