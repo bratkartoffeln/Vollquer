@@ -69,7 +69,7 @@ func _welding(camera: Camera3D,view: Transform3D) -> void:
 		if not EffectView.sphere(planes,origin,BURST_RADIUS):
 			continue
 		var seed := burst.w*2.37+burst.x
-		for j in 14:
+		for j in (3 if actor.classic_art else 14):
 			var angle := seed+j*2.4
 			var life := LIFE*(.72+.28*sin(angle*7.1))
 			if age>=life:

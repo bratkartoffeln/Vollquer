@@ -195,6 +195,13 @@ var driftwood := preload("driftwood.gd").new()
 var loader := preload("log_loader.gd").new()
 var loader_night := false
 var farm_drive := preload("farm_drive.gd").new()
+var classic_art := false
+
+func use_classic_art() -> void:
+	classic_art = true
+	preload("classic_traffic.gd").apply($Diorama)
+	for rig in [$Diorama/Paint/Mist,$Diorama/Wash/Mist]:
+		rig.use_classic_art()
 
 func build(level, course) -> void:
 	name = "Attractions"

@@ -3,6 +3,34 @@ extends "res://tests/native.gd"
 ## Shorten the countdown and call the results handler after the start.
 const TRACK := Main.Level.GERMANY
 const Course = preload("../classic/germany/course.gd")
+const Scenery = preload("../classic/germany/classic_scenery.gd")
+var classic_counts := {}
+
+func scenery(eigen: bool, title: String) -> void:
+	var level := game.level
+	check(level.paint.get_shader_parameter("german_classic")==(not eigen),"Classic-Material "+title)
+	for building in ["Schlossberg","Houses8"]:
+		var model := level.get_node_or_null("Terrain/Environment/"+building) as MeshInstance3D
+		check(model and model.visible and (model.lod_bias==1.0 if eigen else model.lod_bias<.1),"Detailstufe "+building+" "+title)
+	for path in ["Terrain/Environment/Fireflies","Terrain/Vegetation/Grove_0_0_7"]:
+		var detail := level.get_node_or_null(path) as GeometryInstance3D
+		check(detail and detail.visible==eigen,"Umgebungsdetails "+path+" "+title)
+	var rig := level.get_node("Attractions/Diorama")
+	check(game.attractions.classic_art!=eigen,"Hindernisse "+title)
+	var models := [rig.get_node("Motorists").get_child(0),rig.get_node("Railway/ICE/Cab0"),
+			rig.get_node("Tanker/Tractor"),rig.get_node("Loader/Machine"),rig.get_node("Herd/Cow0"),
+			rig.get_node("Birds/Hen0/Body"),rig.get_node("Wash/Mist")]
+	if ResourceLoader.exists(Scenery.PACK):
+		check(level.get_node("Terrain").has_meta("classic_scenery")!=eigen,"Separate Gebäudemodelle "+title)
+		for building in ["Schlossberg","Houses8"]:
+			models.append(level.get_node("Terrain/Environment/"+building))
+	for node: MeshInstance3D in models:
+		var key := level.get_path_to(node)
+		var count: int = node.mesh.surface_get_array_index_len(0)
+		if not classic_counts.has(key) and not eigen:
+			classic_counts[key] = count
+		check(count>0 and (count>classic_counts[key] if eigen else count==classic_counts[key]),
+				"Geometrie "+str(key)+" "+title)
 
 func crossings(mirror: bool) -> void:
 	var layout := Course.new()
@@ -108,10 +136,20 @@ func solo(variant: String) -> void:
 		check(race.state==Race.FREE and game.index==TRACK and game.level.reflected==mirror,"Freie Fahrt "+title)
 		check(not game.weather.enabled and game.night_course(TRACK)==(hd and mirror),"Hindernisse und Tageszeit "+title)
 		check(game.horizon==(Color("172438") if hd and mirror else Color("add1df")),"Himmel "+title)
+		scenery(hd,title)
 		mountain_weather(hd)
 		castle_view(mirror)
 		crossings(mirror)
 		await shot(title+"-frei")
+		if not mirror:
+			# Switch without unloading the game. Low resolution in Eigen must
+			# retain its own scenery even when the HD texture pack is off.
+			check(game.choose(0),"Wechsel nach Kanada "+title)
+			check(game.level.paint.get_shader_parameter("german_classic")!=true,"Kanada ohne Classic-Sondermaterial "+title)
+			game.preferences.values.resolution = 0
+			check(game.choose(TRACK),"Rückkehr nach Autobahnland "+title)
+			scenery(hd,title+"-320")
+			game.preferences.values.resolution = 3
 		keypress(KEY_ESCAPE)
 		race.obstacles = true
 		for mode in [Race.SINGLE,Race.TRIAL,Race.PURSUIT,Race.CUP]:

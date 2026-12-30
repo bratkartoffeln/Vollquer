@@ -1,5 +1,6 @@
 extends "../tracks/level.gd"
 ## Rebuild runtime state from the edited scene. All paths are in level space.
+const Attractions = preload("germany/attractions.gd")
 @export_storage var reset_angles: PackedFloat32Array
 @export_storage var surface_ids: PackedByteArray
 
@@ -53,7 +54,10 @@ func prepare(mirrored: bool) -> bool:
 			# Earlier conversions stored automatic @Node3D@ names. A change to
 			# the startup UI can shift the runtime name counter onto a marker,
 			# displacing it from the level when the starting grid is added.
-			if node.kind>=400 and String(node.name).begins_with("@"):
+			if node is Attractions and node.name!=&"Attractions":
+				# Restore the path used by debris and warning lights in 0.0.326 conversions.
+				node.name = "Attractions"
+			elif node.kind>=400 and String(node.name).begins_with("@"):
 				node.name = "Marker_%03d" % (node.get_index()+1)
 			actors.append(node)
 			node.rest = node.position

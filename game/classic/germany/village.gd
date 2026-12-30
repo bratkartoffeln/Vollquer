@@ -21,9 +21,10 @@ var parked := []
 var residential := false
 const Parking = preload("parking.gd")
 
-func _init(parent: Node3D,landscape) -> void:
+func _init(parent: Node3D,landscape,classic := false) -> void:
 	super(parent,landscape.course)
 	land = landscape
+	m.classic = classic
 	rng.seed = 1988
 
 func batch(title: String) -> void:
@@ -34,7 +35,9 @@ func batch(title: String) -> void:
 			model.set_meta("parked",parked)
 			parked = []
 		model.custom_aabb = M.projected_bounds(model.get_aabb(),18)
+	var classic := m.classic
 	m = M.new()
+	m.classic = classic
 
 # Keep the cars in their existing mesh batch. The clearance test needs
 # their vertex ranges to separate the bodywork from the surrounding lot.
@@ -69,6 +72,14 @@ func facing(d: float,side: int,depth: float,branch := 0) -> void:
 # Flush casement windows. Glazing sits behind the muntins and a thin
 # limestone sill. Only selected houses have open shutters.
 func window(p: Vector3,w: float,h: float,shutter := GREEN,flowers := false) -> void:
+	if m.classic:
+		# One textured pane replaces the four casements, shutters and sill.
+		var x := Vector3.RIGHT*w*.53
+		var y := Vector3.UP*h*.53
+		var c := p+Vector3.BACK*.075
+		m.panel(c-x-y,c+x-y,c+x+y,c-x+y,Color("465257"),M.WINDOW,Vector2.ONE)
+		m.tile = M.PAINT
+		return
 	m.tile = M.PAINT
 	var frame := Color("ded9c8")
 	# An open frame, with four non-overlapping panes and flush muntins.
@@ -132,10 +143,11 @@ func roof(w: float,depth: float,h: float,rise: float,shade: Color,wall: Color,hi
 		var c := Vector3(0,peak,-z+hip if hip else -z-verge)
 		var q := Vector3(0,peak,z-hip if hip else z+verge)
 		m.quad(a,b,c,q,shade)
-		m.tile = M.STEEL
-		m.beam(a,b,.15,Color("4e504f"))
-		m.beam(a,q,.145,shade.darkened(.17))
-		m.beam(b,c,.145,shade.darkened(.17))
+		if not m.classic:
+			m.tile = M.STEEL
+			m.beam(a,b,.15,Color("4e504f"))
+			m.beam(a,q,.145,shade.darkened(.17))
+			m.beam(b,c,.145,shade.darkened(.17))
 		if hip:
 			m.tile = M.ROOF
 			m.tri(Vector3(-x-.38,eave,(z+verge)*s),Vector3(x+.38,eave,(z+verge)*s),

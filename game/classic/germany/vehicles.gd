@@ -37,6 +37,9 @@ static func park(m: Model, p: Vector3, style: int, colour: Color) -> void:
 static func _wheel(m: Model, x: float, z: float, radius: float, wheelbase := 0.0) -> void:
 	var start := m.points.size()
 	var hub := Vector3(x,radius,z)
+	if m.classic:
+		m.cylinder(hub,radius,radius*.64,TARMAC,5,-1,AXLE)
+		return
 	var out := Vector3.RIGHT*signf(x)*radius
 	var v := Vector3.UP*radius
 	for i in range(1,13):
