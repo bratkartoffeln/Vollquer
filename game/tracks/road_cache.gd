@@ -116,7 +116,12 @@ func apply(level: Level) -> bool:
 	if not harbour.is_empty():
 		level.harbour = Curves.Harbour.new()
 		for key in PORT_KEYS:
-			level.harbour.set(key,harbour[key])
+			if key=="hulls":
+				# Dictionary values lose the outer Array type on disk. Keep
+				# the spray and its visibility bounds at the actual waterline.
+				level.harbour.hulls.assign(harbour[key])
+			else:
+				level.harbour.set(key,harbour[key])
 	level.rounded_roads = true
 	return true
 

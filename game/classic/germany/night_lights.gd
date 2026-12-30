@@ -1,6 +1,7 @@
 extends "../../tracks/lamp_pairs.gd"
 ## Independent of the race grid, including in the wide replay camera.
 const Flashes = preload("road_flashes.gd")
+const EffectView = preload("../../tracks/effect_view.gd")
 const Traffic = preload("traffic.gd")
 const Rail = preload("railway.gd")
 # Road traffic, bus, loader and two independently visible cabs per train on both lines.
@@ -23,6 +24,7 @@ var signal_lenses := PackedVector3Array()
 var arcs := PackedVector4Array()
 var arc_glow := _material(Vector3(.5,.76,1),2.7)
 var signals := PackedVector4Array()
+var frustum: Array[Plane]
 
 func setup(level: Node3D) -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -56,19 +58,33 @@ func setup(level: Node3D) -> void:
 	_batch(arc_glow,arcs.size())
 
 func _signal(p: Vector3, strength: float) -> void:
+	# Match the taller warning pools under the trailer and loader beacon.
+	if strength<0 or strength>1:
+		if not EffectView.intersects(frustum,AABB(p-Vector3(5,14,5),Vector3(10,28,10))):
+			return
+	elif not EffectView.sphere(frustum,p,3.5):
+		return
 	_glow(p,red if strength<0 else amber)
 	signals.append(Vector4(p.x,p.y,p.z,strength))
 
 func project(paint: ShaderMaterial,view: Transform3D,eye: Vector3,
 		fronts: PackedVector4Array,lamps: PackedVector4Array,axes: PackedVector4Array) -> void:
 	signals.clear()
+	var camera := get_viewport().get_camera_3d()
+	if not camera or paint.get_shader_parameter("overview"):
+		paint.set_shader_parameter("weld_count",0)
+		paint.set_shader_parameter("warning_count",0)
+		_traffic(paint,view,null)
+		_finish()
+		return
+	frustum = camera.get_frustum()
 	var count := 0
 	for i in actor.welders.size():
 		var torch := actor.welders[i]
 		if not torch.is_visible_in_tree():
 			continue
 		var p := view*torch.get_global_transform_interpolated().origin
-		if eye.distance_squared_to(p)<65*65:
+		if eye.distance_squared_to(p)<65*65 and EffectView.sphere(frustum,p+Vector3.UP*.18,9):
 			_glow(p,arc_glow)
 			arcs[count] = Vector4(p.x,p.y+.18,p.z,Flashes.arc_power(actor.elapsed,i))
 			count += 1
@@ -77,22 +93,25 @@ func project(paint: ShaderMaterial,view: Transform3D,eye: Vector3,
 		paint.set_shader_parameter("weld_arcs",arcs)
 	for lens in signal_lenses:
 		var point := view*lens
-		if eye.distance_squared_to(point)<65*65:
+		if eye.distance_squared_to(point)<65*65 and EffectView.sphere(frustum,point,1):
 			_glow(point,green)
 	var cab := view*tractor.get_global_transform_interpolated()
 	if tractor.is_visible_in_tree() and eye.distance_squared_to(cab.origin)<100*100 and lamps.size()<8:
 		var tank := view*trailer.get_global_transform_interpolated()
 		var back := -cab.basis.z.slide(Vector3.UP).normalized()
-		fronts.append(_pair(cab*Vector3(0,1.52,3.94),back,.44,white))
-		lamps.append(_pair(cab*Vector3(0,1.90,-.88),back,.95,red,cab.origin.y))
-		axes.append(Vector4(back.x,back.z,.78,0))
+		var front := cab*Vector3(0,1.52,3.94)
+		var rear := cab*Vector3(0,1.90,-.88)
+		if _in_view(frustum,front,rear,back):
+			fronts.append(_pair(front,back,.44,white))
+			lamps.append(_pair(rear,back,.95,red,cab.origin.y))
+			axes.append(Vector4(back.x,back.z,.78,0))
 		for s in [-1,1]:
 			_signal(tank*Vector3(s*.90,.77,-2.98),-.32)
 		if tractor.get_node("Signal").visible:
 			_signal(cab*Vector3(-.57,1.52,3.95),.68)
 			_signal(cab*Vector3(-1.16,1.90,-.89),.95)
 			_signal(tank*Vector3(-1.18,.75,-2.97),.72)
-	_traffic(paint,view)
+	_traffic(paint,view,camera)
 	# Both bulbs share one symmetric mesh. Reuse its bounds and the
 	# animation visibility so the road flashes on exactly the same tick.
 	for pair in warning_pairs:
@@ -116,7 +135,7 @@ func project(paint: ShaderMaterial,view: Transform3D,eye: Vector3,
 static func _in_view(planes: Array[Plane], front: Vector3, rear: Vector3, back: Vector3, flash := false) -> bool:
 	var tip := front-back*(26.0 if flash else 19.0)
 	for plane in planes:
-		if plane.distance_to(rear)>4 and plane.distance_to(tip)>11:
+		if plane.distance_to(rear)>5 and plane.distance_to(tip)>(14 if flash else 11):
 			return false
 	return true
 
@@ -133,7 +152,7 @@ func _trains(camera: Camera3D, planes: Array[Plane], view: Transform3D, count: i
 		var point := pose*Vector3(6.08 if leading else -6.08,1.47,0)
 		if camera.global_position.distance_squared_to(point)>160*160:
 			continue
-		if not _in_view(planes,point,point,back,leading):
+		if not (_in_view(planes,point,point,back,true) if leading else EffectView.sphere(planes,point,5)):
 			continue
 		# A zero width disables the unused half of this traffic slot.
 		var off := Vector4(point.x,point.y,point.z,0)
@@ -152,17 +171,10 @@ func _trains(camera: Camera3D, planes: Array[Plane], view: Transform3D, count: i
 		count += 1
 	return count
 
-static func _outside(planes: Array[Plane], point: Vector3) -> bool:
-	for plane in planes:
-		if plane.distance_to(point)>46:
-			return true
-	return false
-
-func _traffic(paint: ShaderMaterial, view: Transform3D) -> void:
-	var camera := get_viewport().get_camera_3d()
+func _traffic(paint: ShaderMaterial, view: Transform3D, camera: Camera3D) -> void:
 	var count := 0
 	if camera:
-		var planes := camera.get_frustum()
+		var planes := frustum
 		for fleet in fleets:
 			if not fleet.is_visible_in_tree():
 				continue
@@ -174,8 +186,8 @@ func _traffic(paint: ShaderMaterial, view: Transform3D) -> void:
 					continue
 				var pose := view*car.get_global_transform_interpolated()
 				# Reject distant rows before constructing lamps. Include the
-				# lorry nose, full high beam and cone width (6 + 26 + 11 m).
-				if _outside(planes,pose.origin):
+				# lorry nose, full high beam and cone width (6 + 26 + 14 m).
+				if not EffectView.sphere(planes,pose.origin,46):
 					continue
 				var back := -pose.basis.z.slide(Vector3.UP).normalized()
 				var truck := heavy or (opposing and i%3==0)
@@ -213,20 +225,23 @@ func _traffic(paint: ShaderMaterial, view: Transform3D) -> void:
 		if loader_lights.is_visible_in_tree() and eye_near_loader(camera,view):
 			var pose := view*loader.get_global_transform_interpolated()
 			var back := pose.basis.x.slide(Vector3.UP).normalized()
-			# Retain the high work lamps on the cab but aim their cones down
-			# at the clearing, including while the loader turns away from us.
-			traffic_front[count] = _pair(pose*Vector3(-1.30,3.52,0),back,.82,white,pose.origin.y)
-			traffic_rear[count] = _pair(pose*Vector3(2.62,1.62,0),back,.91,red,pose.origin.y)
-			var blink: bool = loader.get_node("Hazards").visible
-			var reverse: bool = loader.get_node("Reverse").visible
-			if reverse:
-				_pair(pose*Vector3(2.71,1.77,0),back,.68,white)
-			# w carries the paired indicator flag and the reverse-light bit.
-			traffic_axis[count] = Vector4(back.x,back.z,.93 if blink else 0,float(blink)+2*float(reverse))
-			count += 1
+			var front := pose*Vector3(-1.30,3.52,0)
+			var rear := pose*Vector3(2.62,1.62,0)
 			var pulse := Flashes.beacon_frame(actor.elapsed)
 			if pulse>=0 and loader_beacon.is_visible_in_tree():
 				_signal(pose*loader_beacon.position,1.55 if pulse==1 else 1.05)
+			# Retain the high work lamps on the cab but aim their cones down
+			# at the clearing, including while the loader turns away from us.
+			if _in_view(planes,front,rear,back) or EffectView.sphere(planes,rear,6):
+				traffic_front[count] = _pair(front,back,.82,white,pose.origin.y)
+				traffic_rear[count] = _pair(rear,back,.91,red,pose.origin.y)
+				var blink: bool = loader.get_node("Hazards").visible
+				var reverse: bool = loader.get_node("Reverse").visible
+				if reverse:
+					_pair(pose*Vector3(2.71,1.77,0),back,.68,white)
+				# w carries the paired indicator flag and the reverse-light bit.
+				traffic_axis[count] = Vector4(back.x,back.z,.93 if blink else 0,float(blink)+2*float(reverse))
+				count += 1
 	# Keep lights within 120 m first. Even a 26 m high beam with its
 	# full width cannot cross the 40 m guard band into the near pixels.
 	var nearby := 0

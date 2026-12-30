@@ -1,6 +1,7 @@
 extends Node3D
 ## Fire beds use the original terrain. The braziers stand on the two
 ## terraces beside the stairs and on the ends of the two stone lintels.
+const EffectView = preload("effect_view.gd")
 const BOWLS := [
 	Vector3(-251,-2.69,-13), Vector3(-221,-2.69,-8),
 	Vector3(-243,-2.69,-64), Vector3(-214,-2.69,-60),
@@ -10,6 +11,7 @@ const BOWLS := [
 	Vector3(139,21.59,-232), Vector3(154,20.52,-232)
 ]
 var anchors := PackedVector3Array()
+var bounds: Array[AABB] = []
 var flame := ShaderMaterial.new()
 
 func _part(parent: Node3D, mesh: Mesh, height: float) -> MeshInstance3D:
@@ -47,6 +49,7 @@ func setup(beds: PackedVector3Array, mirrored: bool) -> void:
 	var coals := _stone(0.91,0.91,0.05,Color("a83312"))
 	for i in anchors.size():
 		var mount := Node3D.new()
+		mount.hide()
 		add_child(mount)
 		var raised := i>=beds.size()
 		if raised:
@@ -58,8 +61,23 @@ func setup(beds: PackedVector3Array, mirrored: bool) -> void:
 		var fire := _part(mount,box,1.5*size+(1.17 if raised else -0.08))
 		fire.scale = Vector3.ONE*size
 		fire.set_instance_shader_parameter("phase",i*2.37)
+		# Include the pedestal as well as the flame at the frame edge.
+		bounds.append((fire.transform*box.get_aabb()).expand(Vector3.DOWN*.05))
 
 func project(view: Transform3D, time: float) -> void:
-	flame.set_shader_parameter("clock",time)
+	var camera := get_viewport().get_camera_3d()
+	var planes: Array[Plane] = []
+	if camera:
+		planes = camera.get_frustum()
+	var drawing := false
 	for i in anchors.size():
-		get_child(i).position = view*anchors[i]
+		var mount := get_child(i) as Node3D
+		var at := view*anchors[i]
+		var box := bounds[i]
+		box.position += at
+		mount.visible = EffectView.intersects(planes,box)
+		if mount.visible:
+			mount.position = at
+			drawing = true
+	if drawing:
+		flame.set_shader_parameter("clock",time)

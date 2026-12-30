@@ -3,6 +3,7 @@ extends MeshInstance3D
 ## from each displayed skirt, never across the jump to the next POS run.
 const Level = preload("level.gd")
 const Volume = preload("volume_smoke.gd")
+const EffectView = preload("effect_view.gd")
 const CELL := 12.0
 const WATERLINE := -39.459
 # The submerged crossing uses regular atlas tiles, including its banks.
@@ -159,7 +160,8 @@ func tyres(points: PackedVector2Array, travel: Vector2, time: float, dt: float) 
 	if rings.size()>LIMIT:
 		rings = rings.slice(-LIMIT)
 
-func project(time: float, view: Transform3D, hidden: bool, other = null, marks := true) -> void:
+func project(time: float, view: Transform3D, hidden: bool, other = null, marks := true,
+		planes: Array[Plane] = []) -> void:
 	transform = view
 	if time<clock or not marks:
 		rings.clear()
@@ -172,7 +174,10 @@ func project(time: float, view: Transform3D, hidden: bool, other = null, marks :
 	else:
 		ripples.remote = []
 	var wet := not hidden and marks and (not rings.is_empty() or not ripples.remote.is_empty())
-	shade.set_shader_parameter("tyre_waves",wet)
+	if wet and not planes.is_empty():
+		var area := ripples.area
+		var ford := AABB(Vector3(area.position.x,WATERLINE-.2,area.position.y),Vector3(area.size.x,.4,area.size.y))
+		wet = EffectView.intersects(planes,view*ford)
 	if wet:
 		ripples.time = time
 		ripples.queue_redraw()
@@ -188,18 +193,25 @@ func project(time: float, view: Transform3D, hidden: bool, other = null, marks :
 		base.y = actor.bounds.position.y
 		var centre := pose*base
 		var back := (pose.basis*BACK).slide(Vector3.UP).normalized()
+		# The foam extends 24 m aft even when the craft has left the
+		# frame. Include the drifting spray above and behind the skirt.
+		var stern := view*(centre+back*9)
+		if not planes.is_empty() and not EffectView.sphere(planes,stern,20):
+			continue
 		var right := back.cross(Vector3.DOWN)
 		if actor.mirror:
 			right = -right
 		hulls.append(Transform3D(Basis(right,Vector3.UP,back),centre))
 		poses.append(Vector4(centre.x,centre.z,back.x,back.z))
 	visible = wet or not poses.is_empty()
+	if not visible:
+		return
+	shade.set_shader_parameter("tyre_waves",wet)
 	shade.set_shader_parameter("wake_count",poses.size())
 	if poses.size():
 		poses.resize(4)
 		shade.set_shader_parameter("wake_hulls",poses)
-	if visible:
-		shade.set_shader_parameter("wake_time",clock)
+	shade.set_shader_parameter("wake_time",clock)
 
 func mist(volume: Volume, view: Transform3D) -> void:
 	for hull in hulls:

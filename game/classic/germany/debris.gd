@@ -1,6 +1,7 @@
 extends RefCounted
 ## Small, short-lived flecks behind tyres. These follow the same wheel probes,
 ## split-screen views and time base as Classic's tyre spray.
+const EffectView = preload("../../tracks/effect_view.gd")
 const LIMIT := 144
 const LIFE := 0.89
 const PETALS := 10
@@ -83,7 +84,8 @@ func advance(time: float) -> void:
 	while chips and time-chips[0].time>=LIFE:
 		spare.append(chips.pop_front())
 
-func draw(batch: ImmediateMesh, material: Material, terrain: Transform3D, camera: Camera3D, time: float) -> void:
+func draw(batch: ImmediateMesh, material: Material, terrain: Transform3D, camera: Camera3D,
+		time: float, planes: Array[Plane]) -> void:
 	var drawing := false
 	for chip in chips:
 		var age := time-chip.time
@@ -91,7 +93,7 @@ func draw(batch: ImmediateMesh, material: Material, terrain: Transform3D, camera
 		if point.y<chip.at.y-0.04:
 			continue
 		var p := terrain*point
-		if p.distance_squared_to(camera.position)>55*55 or camera.is_position_behind(p):
+		if p.distance_squared_to(camera.position)>55*55 or not EffectView.sphere(planes,p,.34):
 			continue
 		if not drawing:
 			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,material)

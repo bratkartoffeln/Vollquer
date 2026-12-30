@@ -1,5 +1,6 @@
 extends Node3D
 const Fleet = preload("fleet.gd")
+const EffectView = preload("effect_view.gd")
 const Weather = preload("weather.gd")
 var weather: Weather
 const SnowCoat = preload("snow_coat.gd")
@@ -120,6 +121,7 @@ const Moving = preload("moving.gd")
 const Attractions = preload("../classic/germany/attractions.gd")
 const Germany = preload("../classic/germany/course.gd")
 const GermanyReaction = preload("../classic/germany/reaction.gd")
+var attractions: Attractions
 var reaction: GermanyReaction
 var snow: Moving:
 	set(value):
@@ -228,8 +230,6 @@ func _setup_driver() -> bool:
 			previous_msaa = get_viewport().msaa_3d
 			if previous_msaa<Viewport.MSAA_4X and DisplayServer.get_name()!="headless":
 				get_viewport().msaa_3d = Viewport.MSAA_4X
-			if seat!=2:
-				preload("effect_warmup.gd").prepare(camera,trails.rubber)
 			start_glow = ColorRect.new()
 			start_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			start_glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -313,6 +313,7 @@ func _release_course() -> void:
 	fleet.lighting = null
 	free_line = null
 	debug_line = null
+	attractions = null
 	reaction = null
 	snow_coat = null
 	mud_coat = null
@@ -476,8 +477,10 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 					level.shade.set_shader_parameter("indices",indices)
 	trails.cones.clear()
 	reaction = null
+	attractions = null
 	for actor in level.actors:
 		if actor is Attractions:
+			attractions = actor
 			reaction = actor.reaction
 		if actor.kind==154:
 			trails.cones.append(actor)
@@ -566,6 +569,7 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 	if fx and seat!=2:
 		ambience.bind(fx,level)
 	trails.weather = weather
+	preload("effect_warmup.gd").prepare(self)
 	trails.set_process(true)
 	safe = 0
 	spawn(model if vehicle<0 else vehicle)
@@ -1483,10 +1487,8 @@ func _advance_coats(dt: float) -> void:
 			_coat(rival.get_child(0),rival.position,grounded,effect.turbo,dt)
 
 func mirror_coats(source: MeshInstance3D, copy: MeshInstance3D) -> void:
-	if level.course_index==Level.GERMANY:
-		var actor := level.get_node_or_null("Attractions") as Attractions
-		if actor:
-			actor.wash.copy(source,copy)
+	if attractions:
+		attractions.wash.copy(source,copy)
 	if mud_coat:
 		mud_coat.mirror(source,copy)
 		ash_coat.mirror(source,copy)
@@ -2065,6 +2067,7 @@ func _process(dt: float) -> void:
 				rival_lights.show_rival(field.cars[i],field,i,race.state==Competition.GRID)
 	var render_fraction := Engine.get_physics_interpolation_fraction()
 	var fraction := render_fraction if race.state==Competition.RUNNING or race.focus>0 else 1.0
+	var weather_position := car.position-Vector3.UP*car.height
 	if inspect_car:
 		orbit += dt*0.42
 		var distance := 9.0 if model >= 3 and (car.shell as MeshInstance3D).mesh.get_aabb().size.z > 5 else 6.7
@@ -2083,7 +2086,8 @@ func _process(dt: float) -> void:
 		var reference := car.get_global_transform_interpolated().origin.y-car.height
 		camera.ground_y = reference
 		camera.scenery(true)
-		camera.present(camera.terrain*race.field.display_position(race.focus,fraction),true,0,render_fraction)
+		weather_position = race.field.display_position(race.focus,fraction)
+		camera.present(camera.terrain*weather_position,true,0,render_fraction)
 		camera.ground_y = reference
 	elif race.retry_menu():
 		camera.retry(race.finish_grid)
@@ -2105,16 +2109,21 @@ func _process(dt: float) -> void:
 		camera.follow(dt,car.get_global_transform_interpolated().origin-Vector3.UP*car.height,
 			velocity,car.reversing,null,car.contacts >= 2 and not flipping and not snow,not seat and Input.is_action_pressed("look_back"))
 	splashes.sync(returning,other_return,race.field.duel_field if race.field and race.field.duel_field else race.field)
-	if level.harbour:
-		level.harbour.ripples(level.paint,splashes)
 	hud.racing = race.state != Competition.FREE
 	hud.has_races = race.available()
-	var metre := camera.Tunnel.distance_along(camera.tunnel,car.position,camera.crossing_side)
+	var metre := camera.Tunnel.distance_along(camera.tunnel,weather_position,camera.crossing_side)
+	var rendering := EffectView.active(get_viewport())
+	var local_effects := rendering and not overview and not inspect_car and race.state!=Competition.MENU
+	var planes: Array[Plane] = []
+	if rendering and (rear_lights or trails.wake or level.harbour or gold_sun):
+		planes = camera.get_frustum()
+	camera.scenery(model>=3 and not overview and not inspect_car)
+	if level.harbour and rendering:
+		level.harbour.ripples(level.paint,splashes,camera.terrain,planes)
 	if shower:
-		shower.update_weather(car.position.y-car.height,weather.frame,
-			not overview and not inspect_car and race.state!=Competition.MENU,camera,camera.Tunnel.exposure(metre))
+		shower.update_weather(weather_position.y,weather.frame,local_effects,camera,camera.Tunnel.exposure(metre))
 	if canada_lights:
-		var strength := weather.sky_light() if not overview and not inspect_car and race.state!=Competition.MENU else 0.0
+		var strength := weather.sky_light() if local_effects else 0.0
 		var strike := weather.target
 		level.paint.set_shader_parameter("lightning",Vector4(strike.x,strike.y,strike.z,strength))
 	if rear_lights and level.course_index in [0,1,4,5,6,Level.GERMANY]:
@@ -2129,10 +2138,11 @@ func _process(dt: float) -> void:
 		var pose := car.get_global_transform_interpolated()
 		if not day_shadows:
 			_ground_effects(pose,fraction)
-		camera.scenery(model>=3 and not overview and not inspect_car)
 		var view := camera.terrain
+		if attractions:
+			attractions.project_spray(camera if local_effects else null,view,german_lights!=null)
 		if road_flashes:
-			road_flashes.project(camera,view,weather.frame,not overview and not inspect_car and race.state!=Competition.MENU)
+			road_flashes.project(camera,view,weather.frame,local_effects)
 		if OS.is_debug_build() and preferences:
 			level.show_rails(debug,view,jump>=0 and jump!=Flight.CREST and upper_deck)
 			_show_ideal_line(debug,view)
@@ -2144,9 +2154,9 @@ func _process(dt: float) -> void:
 		if rear_lights and Level.FILES[level.course_index]=="carib":
 			level.paint.set_shader_parameter("wind_time",level.clock+preload("island_wind.gd").phase)
 		if alpine_fog:
-			alpine_fog.project(camera,view,level.clock,overview)
+			alpine_fog.project(camera,view,level.clock,not local_effects)
 		if avalanche:
-			avalanche.project(camera,view,race.motion_time(),overview or inspect_car,weather.enabled and trails.show_smoke)
+			avalanche.project(camera,view,race.motion_time(),not local_effects,weather.enabled and trails.show_smoke)
 		weather.transform = view
 		trails.terrain = view
 		for i in splashes.active:
@@ -2166,29 +2176,30 @@ func _process(dt: float) -> void:
 			_ground_effects(car.get_global_transform_interpolated(),fraction)
 		level.paint.set_shader_parameter("cutaway",(model<3 or classic_cutaway) and not snow and not returning)
 		level.paint.set_shader_parameter("driver",pose.origin)
-		if gold_sun:
-			gold_sun.project_stones(level.paint,pose.origin)
+		if gold_sun and rendering:
+			gold_sun.project_stones(level.paint,pose.origin,view,planes)
 		level.paint.set_shader_parameter("overview",overview)
 		level.update_layers()
-		if rear_lights:
-			rear_lights.project(level.paint,level,view,canada_lights,trails,weather.frame,town_lights,german_lights)
+		if rear_lights and rendering:
+			rear_lights.project(level.paint,level,view,canada_lights,trails,weather.frame,town_lights,
+					german_lights,planes)
 			if german_lights:
 				german_lights.visible = not overview and not inspect_car
 		if snow_coat:
 			if alpine_snow:
-				alpine_snow.project(snow_coat.plume,view,not overview and not inspect_car and trails.show_smoke)
+				alpine_snow.project(snow_coat.plume,view,local_effects and trails.show_smoke)
 			snow_coat.plume.advance(dt)
 		if town_lights:
 			town_lights.visible = not overview
-		if austria_lights:
-			austria_lights.project(view,overview)
+		if austria_lights and rendering:
+			austria_lights.project(view,overview,planes)
 		var shared_audio := seat==1 and not race.duel_overview
 		# RESULTS starts on the line, while the camera still follows our car.
 		var watching := race.focus>0
 		var live_finish := (race.show_finish() and race.mode!=Competition.PURSUIT) or watching or shared_audio or race.celebration()
 		fx.muted = overview or inspect_car or race.state==Competition.MENU \
 				or (race.state==Competition.RESULTS and not live_finish)
-		weather.precipitation.draw_weather(camera,not overview and not inspect_car
+		weather.precipitation.draw_weather(camera,local_effects
 				and (metre<0 or metre>camera.Tunnel.LENGTH))
 		# 0x434961 and 0x43056e change the palette only for one view.
 		weather_tint.color = course_tint()
@@ -2209,9 +2220,9 @@ func _process(dt: float) -> void:
 		fx.update(car,dt,returning!=null and returning.water,not returning and jump<0 and not flipping and not snow)
 	if trails.wake:
 		var other_wake = trails.other.wake if is_instance_valid(trails.other) else null
-		trails.wake.project(level.clock,camera.terrain,overview or inspect_car,other_wake,trails.show_marks)
+		trails.wake.project(level.clock,camera.terrain,not local_effects,other_wake,trails.show_marks,planes)
 	if trails.falls:
-		trails.falls.project(camera,camera.terrain,level.clock,overview or inspect_car)
+		trails.falls.project(camera,camera.terrain,level.clock,not local_effects)
 	hud.hazard = ""
 	if weather.mist.obscured(car.position):
 		hud.hazard = "Nebel   ·   Sicht eingeschränkt"

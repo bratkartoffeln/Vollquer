@@ -33,6 +33,18 @@ func inspect(game: Drive, mirror: bool, dark: bool) -> void:
 	check(shifted.is_equal_approx(wind-Vector3.UP*5),"Höhenversatz ausgeglichen")
 	fog.project(game.camera,view,6,false)
 	check(fog.paint.get_shader_parameter("wind")!=shifted,"Wind folgt Spieluhr")
+	var last: Vector3 = fog.paint.get_shader_parameter("wind")
+	# Isolate one patch to keep other banks out of the reversed view.
+	fog.panels = [original.back()]
+	var heading := game.camera.basis
+	game.camera.look_at(game.camera.position+Vector3(0,20,10))
+	fog.project(game.camera,view,9,false)
+	check(not fog.visible and fog.multimesh.visible_instance_count==0,"Kein Nebel hinter der Kamera")
+	check(fog.paint.get_shader_parameter("wind")==last,"Wind ruht außerhalb des Bilds")
+	game.camera.basis = heading
+	fog.project(game.camera,view,12,false)
+	check(fog.visible and fog.paint.get_shader_parameter("wind")!=last,"Nebel folgt nach dem Schwenk wieder der Spieluhr")
+	fog.panels = original
 	fog.project(game.camera,view,6,true)
 	check(not fog.visible,"Übersicht frei")
 

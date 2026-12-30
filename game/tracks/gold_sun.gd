@@ -2,6 +2,7 @@ extends SubViewport
 ## Daylight. One height map along the vehicle shadow direction.
 ## Keep it in map coordinates so changing camera elevation costs no redraw.
 const Shadows = preload("vehicle_shadows.gd")
+const EffectView = preload("effect_view.gd")
 const SPAN := 480.0
 const CAST := Shadows.SUN*(0.045/0.021)
 var stones: Array[MeshInstance3D] = []
@@ -70,7 +71,7 @@ static func bake(level, hooks: PackedVector4Array):
 
 # These stones can move. Project soft contact shadows onto the road near
 # the driver without having to rebake the static canyon shadow map.
-func project_stones(paint: ShaderMaterial, driver: Vector3) -> void:
+func project_stones(paint: ShaderMaterial, driver: Vector3, view: Transform3D, planes: Array[Plane]) -> void:
 	var count := 0
 	for model in stones:
 		if not model.is_visible_in_tree() or model.global_position.distance_squared_to(driver)>55*55:
@@ -78,7 +79,12 @@ func project_stones(paint: ShaderMaterial, driver: Vector3) -> void:
 		var pose := model.get_global_transform_interpolated()
 		var box := model.mesh.get_aabb()
 		var p := pose.origin+pose.basis*box.get_center()*Vector3(1,0.021/0.045,1)
-		footprints[count] = Vector4(p.x,p.y,p.z,0.25*(box.size.x+box.size.z))
+		var radius := 0.25*(box.size.x+box.size.z)
+		# stone_shade casts up to 1.65 radii below the rock along CAST.
+		var end := p+Vector3(CAST.x,-1,CAST.y)*1.65*radius
+		if not EffectView.intersects(planes,view*AABB(p,Vector3.ZERO).expand(end).grow(radius*1.2+.3)):
+			continue
+		footprints[count] = Vector4(p.x,p.y,p.z,radius)
 		count += 1
 		if count==footprints.size():
 			break

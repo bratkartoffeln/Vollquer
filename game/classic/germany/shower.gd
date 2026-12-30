@@ -37,9 +37,12 @@ func update_weather(y: float,frame: int,enabled: bool,camera: Camera3D,exposure 
 	_draw_volume(flakes,snow,frame,camera)
 
 func _draw_volume(volume: Precipitation,density: float,frame: int,camera: Camera3D) -> void:
-	volume.visible = density>0.001
-	if not volume.visible:
+	if density<=0.001:
+		if volume.visible:
+			volume.hide()
+			volume.draw_weather(camera,false)
 		return
+	volume.show()
 	volume.advance(frame,Precipitation.Grid.NO_SLOT)
 	volume.amount = ceili(density*Precipitation.MAX_PAIRS)
 	if volume.showers:

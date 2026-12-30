@@ -1,6 +1,7 @@
 extends Node3D
 ## Caribbean rooftop beacons and rotating two-sided lighthouse optic.
 const Level = preload("level.gd")
+const EffectView = preload("effect_view.gd")
 const ROTATION_SECONDS := 8.0
 const MARKS := [Vector2(32,5.5),Vector2(49,13),Vector2(57.5,32),Vector2(50,49),
 		Vector2(32,57.5),Vector2(13.5,49),Vector2(5.5,32),Vector2(13.5,14)]
@@ -8,6 +9,7 @@ var streets := PackedVector3Array()
 var fixtures: Array[Node3D] = []
 var pad := PackedVector3Array()
 var lamps: Array[MeshInstance3D] = []
+var pad_active := true
 var tower := Vector3.ZERO
 var rotor := Node3D.new()
 var lenses: Array[MeshInstance3D] = []
@@ -137,6 +139,15 @@ func street_lamps(globes: PackedVector3Array, posts: PackedVector3Array) -> void
 			streets.append(tip)
 	fixtures = street_fixtures(self,streets.size())
 
+static func project_street(nodes: Array[Node3D], points: PackedVector3Array, view: Transform3D, planes: Array[Plane]) -> void:
+	# Include the 14 m shaft below the bulb and the halo above it.
+	for i in nodes.size():
+		var p := view*points[i]
+		var bounds := AABB(p-Vector3(7,14,7),Vector3(14,16,14))
+		nodes[i].visible = planes.is_empty() or EffectView.intersects(planes,bounds)
+		if nodes[i].visible:
+			nodes[i].position = p
+
 static func street_fixtures(parent: Node3D, count: int) -> Array[Node3D]:
 	var nodes: Array[Node3D] = []
 	var bounds := BoxMesh.new()
@@ -174,34 +185,75 @@ func _add_craft(actor: Level.Moving) -> void:
 	for x in [-1.04,1.04]:
 		_halo(pair,Vector3(x,0,0),Vector3(1,0.94,0.78),1.68)
 
-func _headlights(view: Transform3D) -> void:
+func _headlights(view: Transform3D, planes: Array[Plane]) -> void:
 	var fronts := PackedVector4Array()
 	var axes := PackedVector2Array()
 	for i in craft.size():
 		var actor := craft[i]
 		var pair := pairs[i]
-		pair.visible = actor.is_visible_in_tree()
-		if not pair.visible:
+		if not actor.is_visible_in_tree():
+			pair.hide()
 			continue
 		var pose := actor.get_global_transform_interpolated()
 		pose.origin = view*pose.origin
 		var model := pose*(actor.get_child(0) as Node3D).transform
 		var front := model*bows[i]
 		var direction := (pose.basis*Vector3(-0.1,0,-1)).slide(Vector3.UP).normalized()
+		pair.visible = planes.is_empty() or EffectView.sphere(planes,front+direction*9.5,16)
+		if not pair.visible:
+			continue
 		pair.position = front
 		pair.rotation.y = atan2(-direction.x,-direction.z)
 		fronts.append(Vector4(front.x,front.y,front.z,1.04))
 		axes.append(Vector2(direction.x,direction.z))
 	paint.set_shader_parameter("craft_count",fronts.size())
+	if fronts.is_empty():
+		return
 	fronts.resize(4)
 	axes.resize(4)
 	paint.set_shader_parameter("craft_fronts",fronts)
 	paint.set_shader_parameter("craft_axes",axes)
 
-func project(view: Transform3D, clock: float) -> void:
-	_headlights(view)
-	for i in fixtures.size():
-		fixtures[i].position = view*streets[i]
+# Clip a widening shaft against all six planes at once. A single axis-
+# aligned box around the rotating 1,700 m mesh covers most of the island.
+static func _shaft(planes: Array[Plane], a: Vector3, b: Vector3, start: float, end: float) -> bool:
+	var first := 0.0
+	var last := 1.0
+	for plane in planes:
+		var d0 := plane.distance_to(a)-start
+		var d1 := plane.distance_to(b)-end
+		if d0>0 and d1>0:
+			return false
+		if d0>0:
+			first = maxf(first,d0/(d0-d1))
+		elif d1>0:
+			last = minf(last,d0/(d0-d1))
+		if first>last:
+			return false
+	return true
+
+func _beam_visible(planes: Array[Plane], axis: Vector3) -> bool:
+	# lighthouse.gdshader changes aperture after the first 65 metres.
+	for side: int in [-1,1]:
+		var middle := rotor.position+axis*(side*65)
+		var tip := rotor.position+axis*(side*850)
+		if _shaft(planes,rotor.position,middle,.9,12.275) or _shaft(planes,middle,tip,12.275,39.75):
+			return true
+	return false
+
+func _pad(view: Transform3D, clock: float, planes: Array[Plane]) -> void:
+	var centre := view*((pad[0]+pad[4])*.5)
+	var active := planes.is_empty() or EffectView.sphere(planes,centre,8)
+	if active!=pad_active:
+		for lamp in lamps:
+			lamp.visible = active
+		pad_active = active
+		if not active:
+			var dark := PackedVector4Array()
+			dark.resize(8)
+			paint.set_shader_parameter("pad_lamps",dark)
+	if not active:
+		return
 	var bulbs := PackedVector4Array()
 	for i in pad.size():
 		var at := view*pad[i]+Vector3.UP*0.13
@@ -211,10 +263,20 @@ func project(view: Transform3D, clock: float) -> void:
 		lamps[i].position = at
 		lamps[i].mesh.material.set_shader_parameter("intensity",1.65*energy)
 		bulbs.append(Vector4(at.x,at.y,at.z,energy))
+	paint.set_shader_parameter("pad_lamps",bulbs)
+
+func project(view: Transform3D, clock: float, planes: Array[Plane] = []) -> void:
+	_headlights(view,planes)
+	project_street(fixtures,streets,view,planes)
+	_pad(view,clock,planes)
 	rotor.position = view*tower
 	var angle := TAU*fposmod(clock,ROTATION_SECONDS)/ROTATION_SECONDS
 	rotor.rotation.y = PI-angle if reflected else angle
 	var axis := rotor.basis.x
-	paint.set_shader_parameter("pad_lamps",bulbs)
-	paint.set_shader_parameter("island_tower",rotor.position)
-	paint.set_shader_parameter("island_axis",Vector2(axis.x,axis.z))
+	shaft_box.visible = planes.is_empty() or _beam_visible(planes,axis)
+	# The terrain shader groups the pad and the beam in one branch.
+	if shaft_box.visible or pad_active:
+		paint.set_shader_parameter("island_tower",rotor.position)
+		paint.set_shader_parameter("island_axis",Vector2(axis.x,axis.z))
+	else:
+		paint.set_shader_parameter("island_axis",Vector2.ZERO)

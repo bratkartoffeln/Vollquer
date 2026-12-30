@@ -3,6 +3,7 @@ extends RefCounted
 ## 168–174. The black tile is also used on dry land at the opposite end
 ## of the city. The raised ring behind the ships closes the horizon.
 const Grid = preload("surface_grid.gd")
+const EffectView = preload("effect_view.gd")
 const SEA := -681
 const LINE := SEA*Grid.Y
 const BANK := -225.0
@@ -156,13 +157,20 @@ func impact(point: Vector3) -> Vector3:
 	return point
 
 # Positions are in course space, before the per-view height projection.
-func ripples(paint: ShaderMaterial, splashes) -> void:
-	var count := mini(splashes.active,rings.size())
+func ripples(paint: ShaderMaterial, splashes, view: Transform3D, planes: Array[Plane]) -> void:
+	var count := 0
+	for i in splashes.active:
+		if count==rings.size():
+			break
+		var p: Vector3 = splashes.get_child(i).position
+		var age: float = splashes.ages[i]
+		# Include the outer foam band and the wave offset in tokyo_finish.
+		if not EffectView.sphere(planes,view*Vector3(p.x,LINE,p.z),1.2+7.5*age):
+			continue
+		rings[count] = Vector3(p.x,p.z,age)
+		count += 1
 	if count!=active:
 		active = count
 		paint.set_shader_parameter("port_impacts",active)
-	for i in active:
-		var spray := splashes.get_child(i) as MeshInstance3D
-		rings[i] = Vector3(spray.position.x,spray.position.z,splashes.ages[i])
 	if active:
 		paint.set_shader_parameter("port_rings",rings)

@@ -2,23 +2,48 @@ extends Node3D
 ## Compile in the race viewport. A separate world can select different
 ## OpenGL variants, leaving a stall on the first tyre smoke or skid.
 
-static var ready_for_race := false
+static var compiled := {}
+var pending: Array[Shader] = []
 
-static func prepare(camera: Camera3D, rubber: Material) -> void:
-	if ready_for_race or DisplayServer.get_name()=="headless":
+static func prepare(drive) -> void:
+	if drive.seat==2 or DisplayServer.get_name()=="headless":
 		return
 	var view := new()
 	view.position = Vector3.FORWARD*10
 	view.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	view._sample(rubber,false)
-	for shader: Shader in [preload("rear_lights.gdshader"),preload("rear_glow.gdshader"),
-			preload("fire.gdshader"),preload("cone_glow.gdshader"),preload("precipitation.gdshader"),
-			preload("lighthouse.gdshader"),preload("snow_shower.gdshader"),preload("volume_smoke.gdshader")]:
-		var paint := ShaderMaterial.new()
-		paint.shader = shader
-		view._sample(paint,shader==preload("snow_shower.gdshader") or shader==preload("volume_smoke.gdshader"))
-	camera.add_child(view)
+	# Compile only programs used by this course. Never submit the real
+	# particle meshes to prime OpenGL, even for the first frame.
+	if drive.attractions:
+		view._program(preload("../classic/germany/mist.gdshader"))
+	if drive.rear_lights:
+		# Tyre marks and rear lights are shared by all Eigen courses.
+		if not compiled.has(preload("rear_lights.gdshader")):
+			view._sample(drive.trails.rubber,false)
+		view._program(preload("rear_lights.gdshader"))
+		view._program(preload("rear_glow.gdshader"))
+		view._program(preload("fire.gdshader"))
+		view._program(preload("volume_smoke.gdshader"),true)
+		if drive.rear_lights.night:
+			view._program(preload("lighthouse.gdshader"))
+		if drive.trails.cone_glow or drive.road_flashes:
+			view._program(preload("cone_glow.gdshader"))
+		if drive.shower or not drive.weather.precipitation.pairs.is_empty():
+			view._program(preload("precipitation.gdshader"))
+		if drive.weather.precipitation.showers or (drive.shower and drive.shower.flakes.showers):
+			view._program(preload("snow_shower.gdshader"),true)
+	if view.get_child_count()==0:
+		view.free()
+		return
+	drive.camera.add_child(view)
 	RenderingServer.frame_post_draw.connect(view._done,CONNECT_ONE_SHOT)
+
+func _program(shader: Shader, instanced := false) -> void:
+	if compiled.has(shader):
+		return
+	pending.append(shader)
+	var paint := ShaderMaterial.new()
+	paint.shader = shader
+	_sample(paint,instanced)
 
 func _sample(paint: Material, instanced: bool) -> void:
 	# Identical vertices submit a draw with no covered pixels. The explicit
@@ -52,5 +77,6 @@ func _sample(paint: Material, instanced: bool) -> void:
 	add_child(sample)
 
 func _done() -> void:
-	ready_for_race = true
+	for shader in pending:
+		compiled[shader] = true
 	queue_free()

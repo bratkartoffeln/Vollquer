@@ -509,6 +509,54 @@ func _bus() -> void:
 	check(signals==[Traffic.RIGHT,Traffic.HAZARDS,Traffic.LEFT],"Rechts blinken, Warnblinker, links blinken")
 	actor.prepare_view(drive)
 
+# A rival in the factory still changes colour while this viewport faces
+# away. On a spectator cut the first frame uses the current race clock.
+func _spray() -> void:
+	var split := SubViewport.new()
+	split.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	check(not Drive.EffectView.active(split),"Abgeschaltete zweite Kamera")
+	split.render_target_update_mode = SubViewport.UPDATE_ONCE
+	check(Drive.EffectView.active(split),"Einzelbild bei Pausenbeginn")
+	split.free()
+	var paint := actor.root.get_node("Paint/Mist") as Drive.Attractions.Mist
+	var wash := actor.root.get_node("Wash/Mist") as Drive.Attractions.Mist
+	var rival := field.cars[field.first_cpu]
+	var shell := rival.get_child(0) as MeshInstance3D
+	var camera := drive.camera
+	var view := Transform3D(Basis.from_scale(Vector3(1,2,1)),Vector3.UP*18)
+	var centre := view*paint.global_position
+	var eye := centre+Vector3.UP*30
+	camera.position = eye
+	camera.look_at(eye+Vector3.UP,Vector3.BACK)
+	drive.race.state = drive.race.FREE
+	rival.position = paint.global_position
+	actor.prepare_view(drive)
+	actor.move(7,.1)
+	actor.project_spray(camera,view,true)
+	check(shell.has_meta(actor.Paint.TAG),"KI wird außerhalb des Bilds lackiert")
+	check(not paint.visible and not wash.visible and not paint.material and not wash.material,
+			"Keine Nebelmaterialien für einen verdeckten Gegner")
+	rival.position = wash.global_position
+	actor.prepare_view(drive)
+	actor.move(9,.1)
+	check(not shell.has_meta(actor.Paint.TAG),"KI wird außerhalb des Bilds gewaschen")
+	camera.look_at(centre,Vector3.BACK)
+	actor.project_spray(camera,view,true)
+	check(paint.visible and not wash.visible and not wash.material,"Nur die sichtbare Kabine zeichnet")
+	check(paint.material.get_shader_parameter("clock")==9.0 and paint.previous==actor.Paint.index_at(9),
+			"Aktuelle Zeit und Farbe beim Einschalten")
+	actor.move(13,.1)
+	camera.position = view*wash.global_position+Vector3.UP*30
+	actor.project_spray(camera,view,true)
+	check(wash.visible and not paint.visible and paint.material.get_shader_parameter("clock")==9.0,
+			"Inaktive Kabine ohne Shader-Updates")
+	actor.project_spray(null,view,true)
+	check(not wash.visible,"Kein Nebel bei deaktivierter Kamera")
+	camera.position = eye
+	actor.project_spray(camera,view,false)
+	check(paint.visible and paint.previous==actor.Paint.index_at(13) and not paint.material.get_shader_parameter("night"),
+			"Rückkehr ohne veralteten Sprühnebel")
+
 func _test(mirror: bool) -> void:
 	drive.race.config.set_value("night","7",true)
 	check(drive.choose(Drive.Level.GERMANY,mirror,3),"Deutschland laden")
@@ -543,6 +591,7 @@ func _test(mirror: bool) -> void:
 	actor.move(1,.1)
 	check(not cars.visible and not trucks.visible and actor.count==0,"Verkehr ohne Hindernisse")
 	check(actor.root.get_node("Traffic").visible,"Gegenverkehr bleibt sichtbar")
+	_spray()
 	drive.race.field = null
 	field = null
 

@@ -248,10 +248,32 @@ func snow_showers() -> void:
 			for slot in [35,60,83]:
 				var at := drive.level.route[slot]
 				check(centres.has(Vector2(at.x,at.z)),"Schauer über der Fahrbahn")
+			var edge := centres[0]
+			for centre in centres:
+				if centre.y<edge.y:
+					edge = centre
+			drive.camera.position = Vector3(edge.x,18,edge.y)
+			drive.camera.rotation = Vector3(-PI/2,0,0)
+			drive.camera.reset_physics_interpolation()
 			snow.advance(144,35)
 			snow.draw_weather(drive.camera,true)
 			check(snow.amount==50 and snow.showers.visible and shader.get_shader_parameter("clock")==4.0,
 				"Zusätzliche Flocken zur Wetterzeit")
+			snow.advance(180,35)
+			drive.camera.position.z = edge.y-100
+			snow.draw_weather(drive.camera,true)
+			check(not snow.showers.visible and shader.get_shader_parameter("clock")==4.0,
+				"Kein Shader-Update außerhalb der Schauer")
+			drive.camera.position.z = edge.y-74
+			drive.camera.rotation = Vector3.ZERO
+			drive.camera.reset_physics_interpolation()
+			snow.draw_weather(drive.camera,true)
+			check(not snow.showers.visible,"Schauer hinter der Kamera")
+			drive.camera.rotation.y = PI
+			drive.camera.reset_physics_interpolation()
+			snow.draw_weather(drive.camera,true)
+			check(snow.showers.visible and shader.get_shader_parameter("clock")==5.0,
+				"Sichtbarer Rand des Schauers mit aktueller Wetterzeit")
 			check(state==snow.rng.state,"Schauer ohne Einfluss auf den Wetterzufall")
 			if not folder.is_empty():
 				await compare_showers(snow,night,mirror)
@@ -265,6 +287,18 @@ func snow_showers() -> void:
 		check(drive.choose(4),"Wetterwechsel")
 		check((drive.weather.precipitation.showers!=null)==(preset=="snow"),"Wettervorgabe "+preset)
 	check(drive.choose(2) and not drive.weather.precipitation.showers,"Keine Schauer auf der Insel mit Schneevorgabe")
+	drive.variants.extras.weather = "original"
+	check(drive.choose(Drive.Level.GERMANY),"Autobahnland mit Höhenwetter")
+	var mountain := drive.shower
+	var flakes := mountain.flakes.showers
+	mountain.update_weather(116*mountain.Y,144,true,drive.camera)
+	check(flakes.visible,"Schneeschauer bei der Burg")
+	mountain.update_weather(0,180,true,drive.camera)
+	check(not flakes.visible and flakes.material_override.get_shader_parameter("clock")==4.0,
+		"Schneeschauer im Tal ausgeschaltet")
+	mountain.update_weather(116*mountain.Y,216,true,drive.camera)
+	check(flakes.visible and flakes.material_override.get_shader_parameter("clock")==6.0,
+		"Schneeschauer wieder zur aktuellen Wetterzeit")
 	drive.queue_free()
 	await process_frame
 

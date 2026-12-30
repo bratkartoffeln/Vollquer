@@ -3,6 +3,7 @@ extends RefCounted
 ## advancing the simulation or consuming any of the collision RNG.
 const Level = preload("level.gd")
 const Trails = preload("trails.gd")
+const EffectView = preload("effect_view.gd")
 const MAX_FLASHES := 8
 const MAX_STARS := 32
 var flashes := PackedVector4Array()
@@ -42,12 +43,16 @@ func _spark(p: Vector3, weight: float) -> void:
 	if stars.size()<MAX_STARS:
 		stars.append(Vector4(p.x,p.y,p.z,weight))
 
-func _collect(source: Trails, view: Transform3D, eye: Vector3) -> void:
+func _collect(source: Trails, view: Transform3D, eye: Vector3, planes: Array[Plane]) -> void:
 	var pool := source.explosions
 	for blast in pool.sources:
 		var age := (pool.clock-blast.born)*pool.STEP+pool.fraction
 		var centre := view*blast.center
-		if age<1.6 and flashes.size()<MAX_FLASHES and centre.distance_squared_to(eye)<10000:
+		if age>=1.6 or flashes.size()>=MAX_FLASHES or centre.distance_squared_to(eye)>=10000:
+			continue
+		# The road flash grows from 8 to 17 m. Smoke receives light to 12 m.
+		var radius := maxf(12,8+9*smoothstep(0,.24,age))
+		if planes.is_empty() or EffectView.sphere(planes,centre,radius):
 			flashes.append(Vector4(centre.x,centre.y,centre.z,age))
 	for i in range(source.stars.size()-1,-1,-1):
 		var star := source.stars[i]
@@ -57,17 +62,23 @@ func _collect(source: Trails, view: Transform3D, eye: Vector3) -> void:
 		var p := view*star.point(age)
 		if p.distance_squared_to(eye)>6400:
 			continue
+		# Recovery stars illuminate a tall column below the vehicle.
+		if not planes.is_empty():
+			var extent := Vector3(4,17,4) if star.recovery else Vector3(3,4,3)
+			if not EffectView.intersects(planes,AABB(p-extent,2*extent)):
+				continue
 		var life := Trails.RECOVERY_LIFE if star.recovery else Trails.SPARK
 		var strength := 1.0-smoothstep(0.35,1.0,age/life)
 		if strength>0.001:
 			_spark(p,-strength if star.recovery else strength)
 
-func project(paint: ShaderMaterial, trails: Trails, view: Transform3D, eye: Vector3) -> void:
+func project(paint: ShaderMaterial, trails: Trails, view: Transform3D, eye: Vector3,
+		planes: Array[Plane] = []) -> void:
 	flashes.clear()
 	stars.clear()
-	_collect(trails,view,eye)
+	_collect(trails,view,eye,planes)
 	if is_instance_valid(trails.other):
-		_collect(trails.other,view,eye)
+		_collect(trails.other,view,eye,planes)
 	paint.set_shader_parameter("flash_count",flashes.size())
 	paint.set_shader_parameter("spark_count",stars.size())
 	if flashes.size():

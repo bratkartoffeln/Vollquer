@@ -1,6 +1,7 @@
 extends Node3D
 ## Eigen at night. The Austrian atlas uses several different glass palettes.
 const Level = preload("level.gd")
+const EffectView = preload("effect_view.gd")
 const LANTERN := 147
 const CABIN := 122
 var houses := AlpineWindows.new()
@@ -122,18 +123,25 @@ func setup(level: Level) -> void:
 		add_child(glow)
 	houses.bind(paint)
 
-func project(view: Transform3D, overview: bool) -> void:
+func project(view: Transform3D, overview: bool, planes: Array[Plane] = []) -> void:
 	visible = not overview
 	if overview:
 		return
 	for i in lanterns.size():
-		get_child(i).position = view*lanterns[i]
+		var point := view*lanterns[i]
+		var glow := get_child(i) as MeshInstance3D
+		glow.visible = planes.is_empty() or EffectView.sphere(planes,point,2.2)
+		if glow.visible:
+			glow.position = point
 	var lights := PackedVector4Array()
 	for cabin in cabins:
 		# The window band sits 0.6 map units below the cable pivot.
 		# Local height is restored only once, as in Moving.setup_model.
 		var pose := cabin.get_global_transform_interpolated()
 		var centre := view*pose.origin-pose.basis.y*0.6*Level.SurfaceGrid.XZ/Level.SurfaceGrid.Y
-		lights.append(Vector4(centre.x,centre.y,centre.z,float(cabin.is_visible_in_tree())))
+		# The cabin light in windows.gdshaderinc also reaches the snow below.
+		var pool := AABB(centre-Vector3(7,16,7),Vector3(14,19,14))
+		var lit := cabin.is_visible_in_tree() and (planes.is_empty() or EffectView.intersects(planes,pool))
+		lights.append(Vector4(centre.x,centre.y,centre.z,float(lit)))
 	if lights.size()==2:
 		paint.set_shader_parameter("cabins",lights)

@@ -96,6 +96,14 @@ func tyre_waves(view: Transform3D) -> void:
 		check(wake.ripples.area.has_point(Vector2(ring.x,ring.y)) and ring.w>0,"Welle in der Furt")
 	wake.project(3.0,view,false)
 	check(wake.visible and wake.shade.get_shader_parameter("tyre_waves"),"Wellen ohne Hovercraft")
+	var camera := drive.camera
+	camera.position = view*ford+Vector3.UP*30
+	camera.look_at(camera.position+Vector3.UP,Vector3.BACK)
+	wake.project(3.0,view,false,null,true,camera.get_frustum())
+	check(not wake.visible and wake.rings.size()==6,"Wellen unter der Kamera nur simulieren")
+	camera.look_at(view*ford,Vector3.BACK)
+	wake.project(3.0,view,false,null,true,camera.get_frustum())
+	check(wake.visible,"Wellen wieder im Bild")
 	wake.project(3.1,view,true)
 	check(not wake.visible,"Keine Reifenwellen in der Übersicht")
 	drive._coat(shell,level.route[0],true,false,dt)
@@ -154,6 +162,9 @@ func inspect_wake(night: bool) -> void:
 		var spray := ImmediateMesh.new()
 		wake.spray(spray,trails.rubber,camera,view)
 		check(spray.get_surface_count()==1,"Wassertropfen")
+		camera.look_at(camera.position+(camera.position-at))
+		wake.project(2.5,view,false,null,true,camera.get_frustum())
+		check(not wake.visible and wake.hulls.is_empty(),"Abgewandte Kamera ohne Schaum und Gischt")
 		actor.hide()
 	var sign_x := -1.0 if drive.level.reflected else 1.0
 	check(wake._wet(Vector3(-204*sign_x,0,184)),"Wasser in der Furt")

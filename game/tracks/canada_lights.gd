@@ -3,6 +3,7 @@ extends "lamp_pairs.gd"
 ## pivot of a POS actor follows the camera's vertical terrain scale.
 const Level = preload("level.gd")
 const Trails = preload("trails.gd")
+const EffectView = preload("effect_view.gd")
 const SIGNAL := 101
 const MAX_WARNINGS := 12 # Four signs and up to eight of the 22 cones.
 var houses := preload("house_lights.gd").new()
@@ -46,13 +47,24 @@ func _mount(node: Node3D, view: Transform3D) -> Transform3D:
 	pose.origin = view*pose.origin
 	return pose
 
+# Check each end separately: the camera may be between the locomotive
+# and the last wagon. The road profile samples six steps of up to 2.2 m.
+static func _lit(planes: Array[Plane],front: Vector3,rear: Vector3,back: Vector3,height_scale: float) -> bool:
+	if planes.is_empty() or EffectView.sphere(planes,rear,6):
+		return true
+	var tip := front-back.slide(Vector3.UP).normalized()*19
+	var extent := Vector3(10,6*2.2*height_scale+4,10)
+	return EffectView.intersects(planes,AABB(front.min(tip)-extent,(tip-front).abs()+2*extent))
+
 func project(level: Level, view: Transform3D, trails: Trails, tick: int,
-		fronts: PackedVector4Array, lamps: PackedVector4Array, axes: PackedVector4Array) -> void:
+		fronts: PackedVector4Array, lamps: PackedVector4Array, axes: PackedVector4Array, planes: Array[Plane] = []) -> void:
 	var warnings := PackedVector4Array()
 	if level.layers and level.texture_frame>=0:
 		var side := int(level.layers.frames.get_pixel(SIGNAL,level.texture_frame).r8==6)
 		for bulbs in signals:
 			var point := view*bulbs[side]
+			if not planes.is_empty() and not EffectView.intersects(planes,AABB(point-Vector3(5,14,5),Vector3(10,28,10))):
+				continue
 			_glow(point,red)
 			warnings.append(Vector4(point.x,point.y,point.z,-1))
 	for i in trails.cones.size():
@@ -60,24 +72,33 @@ func project(level: Level, view: Transform3D, trails: Trails, tick: int,
 		var cone := trails.cones[i]
 		if frame>=0 and cone.is_visible_in_tree() and warnings.size()<MAX_WARNINGS:
 			var point := view*Trails.warning_point(cone)
+			if not planes.is_empty() and not EffectView.sphere(planes,point,3.5):
+				continue
 			warnings.append(Vector4(point.x,point.y,point.z,1.0 if frame==1 else 0.6))
 	level.paint.set_shader_parameter("warning_count",warnings.size())
-	warnings.resize(MAX_WARNINGS)
-	level.paint.set_shader_parameter("warnings",warnings)
+	if not warnings.is_empty():
+		warnings.resize(MAX_WARNINGS)
+		level.paint.set_shader_parameter("warnings",warnings)
 	if tractor and tractor.is_visible_in_tree():
 		var pose := _mount(tractor,view)
 		var back := pose.basis*Vector3(-0.35,0,0.937).normalized()
-		# Keep rear pools just above the road below the POS pivots.
-		var road := pose.origin.y-0.62*view.basis.y.y
-		fronts.append(_pair(pose*Vector3(0.93,0.75,-2.39),back,0.48,white))
-		lamps.append(_pair(pose*Vector3(-0.86,0.54,2.4),back,0.86,red,road))
-		axes.append(Vector4(back.x,back.z,0.8,0))
+		var front := pose*Vector3(0.93,0.75,-2.39)
+		var rear := pose*Vector3(-0.86,0.54,2.4)
+		if _lit(planes,front,rear,back,view.basis.y.y):
+			# Keep rear pools just above the road below the POS pivots.
+			var road := pose.origin.y-0.62*view.basis.y.y
+			fronts.append(_pair(front,back,0.48,white))
+			lamps.append(_pair(rear,back,0.86,red,road))
+			axes.append(Vector4(back.x,back.z,0.8,0))
 	if not train.is_empty() and train.front().is_visible_in_tree() and train.back().is_visible_in_tree():
 		var engine := _mount(train.front(),view)
 		var wagon := _mount(train.back(),view)
 		var back := engine.basis.x.normalized()
-		fronts.append(_pair(engine*Vector3(-12,-0.5,-0.045),back,1.1,white))
-		_glow(engine*Vector3(-11.95,0.72,-0.045),white)
-		lamps.append(_pair(wagon*Vector3(11.02,0.58,-0.045),back,1.32,red,wagon.origin.y-0.96*view.basis.y.y))
-		axes.append(Vector4(back.x,back.z,1,0))
+		var front := engine*Vector3(-12,-0.5,-0.045)
+		var rear := wagon*Vector3(11.02,0.58,-0.045)
+		if _lit(planes,front,rear,back,view.basis.y.y):
+			fronts.append(_pair(front,back,1.1,white))
+			_glow(engine*Vector3(-11.95,0.72,-0.045),white)
+			lamps.append(_pair(rear,back,1.32,red,wagon.origin.y-0.96*view.basis.y.y))
+			axes.append(Vector4(back.x,back.z,1,0))
 	_finish()

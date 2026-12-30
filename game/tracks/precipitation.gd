@@ -2,6 +2,7 @@ extends MeshInstance3D
 ## The weather volume repeats in 1000 x 800 x 1000 map units.
 const Level = preload("level.gd")
 const Grid = preload("surface_grid.gd")
+const EffectView = preload("effect_view.gd")
 const UNIT := 0.045
 const PERIOD := 1000*UNIT
 const HEIGHT := 800*UNIT
@@ -9,6 +10,7 @@ const MAX_PAIRS := 50
 const RAIN_FIRST := 46
 const RAIN_LAST := 119
 const SHOWER_SLOTS := [35,60,83]
+const SHOWER_RADIUS := 65.0 # Outer density cutoff in snow_shower.gdshader.
 const UV := [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]
 var course := -1
 var continuous := false
@@ -25,11 +27,12 @@ var offset := Vector3.ZERO
 var rng := RandomNumberGenerator.new()
 var mirror := 1
 var showers: MultiMeshInstance3D
+var centres := PackedVector2Array()
 
 func add_showers(level: Level, night: bool, festive := false, regional := false) -> void:
 	if level.route.is_empty() or (not regional and level.route.size()<=SHOWER_SLOTS[-1]):
 		return
-	var centres := PackedVector2Array()
+	centres.clear()
 	var bounds := AABB(level.route[0 if regional else SHOWER_SLOTS[0]],Vector3.ZERO)
 	if not regional:
 		# Open slopes and the hairpin on the Alpine course.
@@ -167,10 +170,28 @@ func particle_position(i: int, eye: Vector3) -> Vector3:
 	point.y = eye.y+wrapf(point.y-eye.y,-HEIGHT,0)
 	return point
 
+# Flakes wrap around the eye. Only the part of this volume overlapping
+# a local shower can be visible, even when the road slot still says snow.
+func _shower_visible(camera: Camera3D) -> bool:
+	if december or centres.is_empty():
+		return true # Background snow or the altitude-controlled castle weather.
+	var eye := camera.global_position
+	var here := Vector2(eye.x,eye.z)
+	const REACH := SHOWER_RADIUS+PERIOD*.5
+	for centre in centres:
+		if here.distance_squared_to(centre)>=REACH*REACH:
+			continue
+		var column := AABB(Vector3(centre.x-SHOWER_RADIUS,eye.y-HEIGHT,centre.y-SHOWER_RADIUS),
+				Vector3(SHOWER_RADIUS*2,HEIGHT,SHOWER_RADIUS*2))
+		var box := AABB(eye-Vector3(PERIOD*.5,HEIGHT,PERIOD*.5),Vector3(PERIOD,HEIGHT,PERIOD))
+		if EffectView.sees(camera,column.intersection(box).grow(.2)):
+			return true
+	return false
+
 func draw_weather(camera: Camera3D, enabled: bool) -> void:
 	batch.clear_surfaces()
 	if showers:
-		showers.visible = enabled and amount>0
+		showers.visible = enabled and amount>0 and _shower_visible(camera)
 		if showers.visible:
 			showers.material_override.set_shader_parameter("clock",frame/Level.Moving.FPS)
 	if not enabled or amount==0 or pairs.is_empty():
