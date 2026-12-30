@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.308 · Holzlader in Autobahnland** – Auch seitliche Treffer an Rädern, Hubarmen, Greifer und Ladung lösen eine Explosion aus. Stehende Rennwagen können bei der nächsten Überquerung erneut getroffen werden.
+
 **0.0.307 · Holzlader in Autobahnland** – Beim Zurücksetzen leuchten die weißen Rückfahrlichter und der Lader piept. Nach dem Abladen blinken alle vier Warnblinker bis zur Rückkehr auf die andere Straßenseite.
 
 **0.0.306 · Blinker in Autobahnland** – Pkw und Lkw blinken vor dem Spurwechsel und beim Abfahren. Im Stau schalten sie die Warnblinker ein. Nachts fällt das orange Licht auf die Fahrbahn.
