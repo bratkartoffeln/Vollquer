@@ -427,10 +427,16 @@ func _factory(site: Site, time: float, t: float) -> void:
 		var out := smoothstep(site.warning,site.warning+0.88,cycle)*(1-smoothstep(2.52,3.54,cycle))
 		if not enabled or i%3!=1:
 			out = 0.0
-		arm.rotation.y = side*(1.42-2.87*out)
+		# Aim at the roof on the roller bed. Blend back to the original
+		# sweep before the welding head reaches the edge of the road.
+		var sweep := smoothstep(0,.45,out)
+		arm.rotation.y = side*lerpf(.475,1.42-2.87*out,sweep)
 		var elbow := arm.get_node("Elbow") as Node3D
-		elbow.rotation.x = 0.31+sin(cycle*TAU/site.period)*0.19+0.32*out
-		elbow.get_node("Sparks").visible = out<=0 and int(29*time+i*3)%9<=3
+		var pitch := 0.31+sin(cycle*TAU/site.period)*0.19+0.32*out
+		elbow.rotation.x = lerpf(.17,pitch,sweep)
+		var tip := arm.transform*elbow.transform*Vector3(0,-1.37,4.15)
+		var roof := wrapf(tip.z-time*3.4+.27,-4.5,4.5)
+		elbow.get_node("Sparks").visible = out<=0 and absf(roof)<.76 and int(29*time+i*3)%9<=3
 		_box(site,arm.transform*elbow.transform,Vector3(0,-0.8,4.15),Vector3(1.11,1.62,1.24),Vector3(0.84,side*-4.36,side*0.42))
 	for i in 12:
 		var row := site.rig.get_node("Chassis%d"%i) as Node3D
