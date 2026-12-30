@@ -333,8 +333,22 @@ func _december() -> bool:
 func choose(i: int, mirror := false, vehicle := -1) -> bool:
 	var next: Level
 	var loaded := false
+	var start_textures: Array[Texture2D]
+	var use_hd := preferences!=null and HD.enabled(variants.active,preferences.pixels())
 	if Level.native():
-		var scene := load(Level.path(i)) as PackedScene
+		var path := Level.path(i)
+		var scene: PackedScene
+		# Waiting for a threaded scene can dispatch draw callbacks. A duel
+		# constructs the two seats in sequence and needs both before drawing.
+		var parallel := i==Level.GERMANY and seat==0 and not ResourceLoader.has_cached(path)
+		if parallel and ResourceLoader.load_threaded_request(path,"PackedScene")==OK:
+			if use_hd:
+				start_textures = HD.prepare_race()
+			if not fx and DisplayServer.get_name()!="headless":
+				_setup_race_audio()
+			scene = ResourceLoader.load_threaded_get(path) as PackedScene
+		else:
+			scene = load(path) as PackedScene
 		if scene:
 			next = scene.instantiate() as Level
 			loaded = next and next.call("prepare",mirror)
@@ -353,7 +367,6 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 	shower = null
 	road_flashes = null
 	level.select_terrain(i)
-	var use_hd := preferences!=null and HD.enabled(variants.active,preferences.pixels())
 	if use_hd:
 		hd.request_course(Level.FILES[i])
 	if not fx and DisplayServer.get_name()!="headless":
@@ -491,6 +504,7 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 	hud.panel.bind(i,level.shade)
 	if rear_lights:
 		hd.instruments(hud,trails,use_hd)
+	start_textures.clear()
 	camera.bind_course(level)
 	free_line = Line.new(level.route,level)
 	free_distance = 0
