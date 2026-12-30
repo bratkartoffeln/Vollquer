@@ -938,9 +938,11 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		if state.get_contact_count()>0 and _road_contacts_only(state,before_velocity):
 			state.linear_velocity = Vector3(ramp_velocity.x,state.linear_velocity.y,ramp_velocity.z)
 		ramp_velocity = Vector3.INF
+	# Both the centre ray and the grid can end a flight. Only the
+	# subsequent suspension corrections depend on the sampled grid.
 	var landing := landing_velocity.is_finite()
-	var road_only := flight.landed_on_grid and state.get_contact_count()>0 \
-			and (landing or flight.landing_samples>0) \
+	var settling := flight.landed_on_grid and flight.landing_samples>0
+	var road_only := (landing or settling) and state.get_contact_count()>0 \
 			and _road_contacts_only(state,landing_velocity if landing else before_velocity)
 	if landing:
 		if state.get_contact_count()==0:
@@ -950,7 +952,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			# zero). Preserve vertical support and resume horizontal travel.
 			state.linear_velocity = Vector3(landing_velocity.x,state.linear_velocity.y,landing_velocity.z)
 		landing_velocity = Vector3.INF
-	if road_only and handling and flight.landing_samples>0:
+	if road_only and settling and handling:
 		_settle_step(state)
 	# A suspension correction must not become a launch impulse at an edge.
 	if is_finite(ride_rate):
