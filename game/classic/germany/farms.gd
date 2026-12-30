@@ -9,7 +9,7 @@ const Cattle = preload("cattle.gd")
 func build() -> void:
 	# Shore, dairy and a fruit grower on the first ascent.
 	_fence(2236,2252,-1)
-	_sign(2250,-1,"MILCH AB HOF",CLOVER)
+	_sign(2250,-1,"Milch ab Hof",CLOVER)
 	_service_lane()
 	_hay(2292,-1,2)
 	_barn(2302,-1,DAIRY)
@@ -18,13 +18,13 @@ func build() -> void:
 	_cart(2319,1,true)
 	_fence(2321,2364,-1)
 	_fence(2338,2370,1)
-	_patch(2338,-1)
 	_hay(2354,1,2)
 	_crest(2376)
 	batch("Dairy")
 	# The live herd and chickens use gaps in the fence.
 	_fence(2386,2454,-1)
-	_fence(2388,2476,1)
+	_fence(2388,2415,1)
+	_fence(2437,2476,1)
 	_hay(2406,-1,4)
 	_cart(2426,1,false)
 	_coop()
@@ -40,12 +40,11 @@ func build() -> void:
 	_manure(2550,-1)
 	_fence(2556,2588,-1)
 	_fence(2554,2586,1)
-	_patch(2565,1)
 	_crest(2592)
 	batch("PoultryYard")
 	# Long meadow along the tedder, then the split into the cattle shed.
 	_fence(2602,2658,-1)
-	_fence(2604,2676,1)
+	_fence(2604,2655,1)
 	_grazing()
 	_hay(2625,1,4)
 	_hay(2644,-1,3)
@@ -68,7 +67,7 @@ func build() -> void:
 	_house(2908,1,LIME,CLOVER)
 	_barn(2918,-1,DAIRY)
 	_cart(2926,1,false)
-	_fence(2930,2950,1)
+	_fence(2937,2950,1)
 	batch("UpperFarm")
 	for spot: Vector3 in [Vector3(2460,67,0.2),Vector3(2545,56,1.3),Vector3(2850,62,2.4)]:
 		at(spot.x,spot.y,-.68)
@@ -172,7 +171,7 @@ func _fence(start: int,end: int,side: int) -> void:
 func _sign(d: int,side: int,text: String,tint: Color) -> void:
 	at(d,side*(course.width(d)*.5+3.46),-.38*side)
 	m.box(Vector3.UP*1.6,Vector3(.24,4.4,.24),BEAM)
-	plaque(Vector3(0,3.54,.19),text,5.75,1.43,tint)
+	enamel(Vector3(0,3.54,.19),text,.68,tint)
 
 # Red-edged cattle warning sign at the approach to the pasture.
 func _cattle_sign(d: int) -> void:
@@ -226,14 +225,14 @@ func _house(d: int,side: int,wall: Color,shutters: Color) -> void:
 			m.box(Vector3(x,2.4,z),Vector3(.2,.12,1.59),WHITE)
 			m.box(Vector3(x,7.56,z),Vector3(1,.34,.33),BEAM)
 	m.tile = M.BOARDS
-	m.box(Vector3(0,4.31,6.72),Vector3(15.68,.37,1.91),BEAM)
-	m.box(Vector3(0,5.49,7.56),Vector3(15.68,.21,.23),OAK)
+	m.box(Vector3(0,4.31,6.72),Vector3(15.38,.19,1.91),BEAM)
+	m.box(Vector3(0,5.49,7.56),Vector3(15.38,.11,.14),OAK)
 	for i in 27:
-		m.box(Vector3((i-13)*.58,4.91,7.56),Vector3(.28,1.17,.23),OAK)
-	roof(15,12,8,4.2,BRICK,WOOD,1.9)
+		m.box(Vector3((i-13)*.58,4.91,7.56),Vector3(.11,1.17,.1),OAK)
+	roof(15,12,7.92,4.2,Color("864237"),WOOD,1.9)
 	m.tile = M.STONE
-	m.box(Vector3(3.2,11.44,-1.62),Vector3(1.35,3.52,1.1),STONE)
-	m.box(Vector3(3.2,13.2,-1.62),Vector3(1.57,.48,1.26),BRICK)
+	m.box(Vector3(3.2,11.44,-1.62),Vector3(.82,3.52,.78),STONE)
+	m.box(Vector3(3.2,13.2,-1.62),Vector3(.95,.18,.91),BRICK)
 	for s: int in SIDES:
 		flower_box(Vector3(s*4.86,5.5,7.77),3.7)
 		m.tile = M.BARK
@@ -251,17 +250,16 @@ func _barn(d: int,side: int,hue: Color) -> void:
 	m.box(Vector3(0,2.45,6.59),Vector3(8.7,5.8,.22),BEAM)
 	for s: int in SIDES:
 		m.box(Vector3(s*2.06,2.4,6.75),Vector3(4,5.26,.24),hue.lightened(.13))
-		for y: int in SIDES:
-			m.beam(Vector3(s*.23,2.6+y*2.37,6.92),Vector3(s*3.94,2.6-y*2.37,6.92),.27,CREAM)
+		m.beam(Vector3(s*.23,4.97,6.92),Vector3(s*3.94,.23,6.92),.18,BEAM)
 		for j in 4:
 			var x := (7.5-j*5)*s
-			m.box(Vector3(x,3.6,s*6.53),Vector3(.34,7.7,.34),CREAM)
+			m.box(Vector3(x,3.6,s*6.53),Vector3(.18,7.45,.16),BEAM)
 			var p := Vector3(s*7.55,3.83,j*3.3-5)
 			m.box(p,Vector3(.21,2.22,2.46),BEAM)
 			m.box(p,Vector3(.25,1.94,2.12),GLASS)
 			m.box(p,Vector3(.32,.13,2.14),WHITE)
-		m.box(Vector3(0,7.13,6.61*s),Vector3(15.34,.4,.32),CREAM)
-		m.box(Vector3(7.5*s,7.13,0),Vector3(.4,.4,13.34),CREAM)
+		m.box(Vector3(0,7.13,6.61*s),Vector3(15.24,.19,.19),BEAM)
+		m.box(Vector3(7.5*s,7.13,0),Vector3(.19,.19,13.24),BEAM)
 	roof(15,13,7.4,5.2,SLATE,hue)
 	m.tile = M.BARK
 	m.box(Vector3(0,9.24,6.55),Vector3(3.8,2.94,.27),INK)
@@ -296,7 +294,8 @@ func _hay(d: int,side: int,count: int) -> void:
 	m.tile = M.PAINT
 
 func _cart(d: int,side: int,apples: bool) -> void:
-	facing(d,side,4.72)
+	pull_off(d*side,course.width(d)*.5+4.72,-side*PI/2)
+	m.transform = m.transform.translated_local(Vector3.UP*.17)
 	var first := m.points.size()
 	m.tile = M.BOARDS
 	m.box(Vector3.UP*1.26,Vector3(4.5,.38,2.83),WOOD)
@@ -355,17 +354,6 @@ func _manure(d: int,side: int) -> void:
 	m.beam(Vector3(1,1,1),Vector3(2.67,4.2,1.21),.14,OAK)
 	for i in 4:
 		m.beam(Vector3(2.67,4.2,1.21),Vector3(2.8+.21*i,5.1-.08*i,1.28),.075,IRON)
-
-func _patch(d: int,side: int) -> void:
-	for j in 28:
-		facing(d+j%7*2,side,4.3+j/7*1.87)
-		var high := rng.randf_range(1.4,2.3)
-		var p := Vector3.UP*high
-		m.beam(Vector3.DOWN*.23,p,.11,CLOVER)
-		for s: int in SIDES:
-			m.tri(p*.21,p*.7,Vector3(.66*s,high*.71,0),GREEN)
-		m.cylinder(p,.52,.21,GOLD,8,-1,FACE)
-		m.cylinder(p+Vector3.BACK*.14,.33,.15,BEAM,7,-1,FACE)
 
 func _apiary(d: int,side: int) -> void:
 	facing(d,side,5.47)

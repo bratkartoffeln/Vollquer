@@ -18,7 +18,7 @@ var m := M.new()
 var land
 var rng := RandomNumberGenerator.new()
 var parked := []
-var verge_width := 0.0
+const Parking = preload("parking.gd")
 
 func _init(parent: Node3D,landscape) -> void:
 	super(parent,landscape.course)
@@ -43,72 +43,18 @@ func vehicle(first: int) -> void:
 
 func park(p: Vector3, style: int, color: Color) -> void:
 	var pose := m.transform
-	if verge_width>0 and p==Vector3.ZERO:
-		_parking_bay(style)
 	var first := m.points.size()
 	Vehicles.park(m,p,style,color)
 	vehicle(first)
 	m.transform = pose
 
-# Roadside pull-offs follow the grade, with a grass or gravel bank joining
-# the adjacent slope. The forecourt and factory lots have their own slabs.
-func _parking_bay(style: int) -> void:
-	var half := Vector3(1.46,0,2.77)
-	var center := Vector3.ZERO
-	match style:
-		Vehicles.TRUCK: half = Vector3(1.87,0,5.63)
-		Vehicles.MOTORHOME: half = Vector3(1.62,0,3.54)
-		Vehicles.ROLLER: half = Vector3(2.07,0,4.4)
-		Vehicles.MIXER:
-			half = Vector3(1.86,0,4.7)
-			center.z = -2
-	var origin := m.transform
-	var a := origin*center
-	var dx := origin.basis.x*half.x
-	var dz := origin.basis.z*half.z
-	var roll := clampf((land.ground(a+dx)-land.ground(a-dx))/(2*Y*half.x),-.055,.055)
-	var pitch := clampf((land.ground(a-dz)-land.ground(a+dz))/(2*Y*half.z),-.115,.115)
-	m.transform = origin.rotated_local(Vector3.RIGHT,atan(pitch)).rotated_local(Vector3.BACK,atan(roll))
-	var height := -INF
-	var low := INF
-	for x in [-1,0,1]:
-		for z in range(-4,5):
-			var q := m.transform*(center+Vector3(x*half.x,0,z*half.z*.25))
-			var gap: float = (land.ground(q)-q.y)/Y
-			height = maxf(height,gap)
-			low = minf(low,gap)
-	if height-low<.09:
-		return
-	m.transform.origin.y += Y*(height+.04)
-	var grass := Color("637b46") if a.y>90*Y else Color("7b974e")
-	var soil := Color("a6977e") if style==Vehicles.TRUCK else grass
-	var pavement := Color("978d7b")
-	var shoulder := clampf(verge_width-half.x-1,.27,1.87)
-	var outer := half+Vector3(shoulder,0,2.25)
-	var inverse := m.transform.affine_inverse()
-	var corner := Vector3(half.x,0,-half.z)
-	m.panel(center-half,center+corner,center+half,center-corner,pavement,M.GRAVEL,Vector2(half.x,half.z)*.42)
-	var previous := Vector3.ZERO
-	var verge := Vector3.ZERO
-	for i in 17:
-		var angle := TAU*(i%16)/16
-		var radial := Vector3(cos(angle),0,sin(angle))
-		radial /= maxf(absf(radial.x),absf(radial.z))
-		var p := center+radial*half
-		var q := center+radial*outer
-		var point := m.transform*q
-		point.y = land.ground(point)-.12*Y
-		q = inverse*point
-		if i:
-			m.panel(previous,p,q,verge,pavement,M.GRAVEL,Vector2(.37,.54))
-			m.ink[-2] = soil
-			m.ink[-1] = soil
-		previous = p
-		verge = q
+func pull_off(station: int, offset: float, angle := 0.0) -> void:
+	m.transform = Parking.pose(course,station).translated_local(Vector3.RIGHT*signi(station)*offset)
+	m.transform = m.transform.rotated_local(Vector3.UP,angle)
 	m.tile = M.PAINT
+	m.size = 3.2
 
 func at(d: float,x := 0.0,angle := 0.0,branch := 0,grounded := true) -> void:
-	verge_width = absf(x)-course.width(d,branch)*.5 if grounded else 0
 	var pose: Transform3D = course.frame(d,branch)
 	pose = pose.translated_local(Vector3.RIGHT*x)
 	if grounded:
@@ -120,54 +66,72 @@ func at(d: float,x := 0.0,angle := 0.0,branch := 0,grounded := true) -> void:
 func facing(d: float,side: int,depth: float,branch := 0) -> void:
 	at(d,side*(course.width(d,branch)*0.5+depth),-side*PI/2,branch)
 
+# Flush casement windows. Glazing sits behind the muntins and a thin
+# limestone sill. Only selected houses have open shutters.
 func window(p: Vector3,w: float,h: float,shutter := GREEN,flowers := false) -> void:
 	m.tile = M.PAINT
-	m.box(p,Vector3(w+0.33,h+0.35,0.22),BEAM)
-	m.tile = M.WINDOW
-	m.box(p+Vector3.BACK*0.124,Vector3(w,h,0.05),Color("507884"))
-	m.tile = M.PAINT
-	m.box(p+Vector3.BACK*.18,Vector3(0.10,h,0.09),CREAM)
-	m.box(p+Vector3.BACK*.18,Vector3(w,0.11,0.09),CREAM)
-	for s: int in SIDES:
-		m.box(p+Vector3(w*.81*s,0,0.12),Vector3(w*.43,h+0.2,0.16),shutter)
-		for y: int in SIDES:
-			m.box(p+Vector3(w*.81*s,y*h*.31,0.22),Vector3(w*.44,0.08,0.08),BEAM)
+	var frame := Color("ded9c8")
+	m.box(p,Vector3(w+.17,h+.17,.115),frame)
+	var dx := Vector3.RIGHT*w*.5
+	var dy := Vector3.UP*h*.5
+	var pane := p+Vector3.BACK*.064
+	m.panel(pane-dx-dy,pane+dx-dy,pane+dx+dy,pane-dx+dy,Color("465257"),M.WINDOW,Vector2.ONE)
+	m.box(p+Vector3.BACK*.081,Vector3(.055,h,.028),frame)
+	m.box(p+Vector3(0,h*.18,.086),Vector3(w,.065,.037),frame)
+	m.box(p-dy+Vector3(0,-.085,.019),Vector3(w+.29,.096,.32),Color("b8b2a1"))
 	if flowers:
-		flower_box(p+Vector3(0,-h*.5,.42),w+.7)
+		for s: int in SIDES:
+			m.tile = M.BOARDS
+			m.box(p+Vector3((w*.73+.12)*s,0,-.016),Vector3(w*.44,h+.12,.091),shutter)
+		flower_box(p-dy+Vector3(0,-.02,.244),w+.18)
+	m.tile = M.PAINT
 
 func flower_box(base: Vector3,w: float) -> void:
 	m.tile = M.BOARDS
-	m.box(base,Vector3(w,.4,.46),WOOD)
+	m.box(base,Vector3(w,.23,.32),Color("925844"))
 	m.tile = M.FOLIAGE
-	m.box(base+Vector3.UP*.24,Vector3(w-.1,.28,.44),GREEN)
-	var count := ceili(w/.36)
-	for k in count:
-		var x := w*((k+.5)/count-.5)
-		m.cylinder(base+Vector3(x,.33+.09*(k%2),.18),.17,.23,RED if k%3 else WHITE,5,.23)
+	for k in ceili(w/.31):
+		var x := .15+.31*k-w*.5
+		m.cylinder(base+Vector3(x,.14,.02),.17,.22,GREEN,5,.11)
+		if k%3!=1:
+			m.cylinder(base+Vector3(x,.24,.13),.082,.09,Color("a83b40") if k%2 else WHITE,5,.1)
 	m.tile = M.PAINT
 
 func roof(w: float,depth: float,h: float,rise: float,shade: Color,wall: Color,hip := 0.0) -> void:
 	var x := w*.5
 	var z := depth*.5
+	# Extend both roof planes at the pitch of the gable. The end walls
+	# meet the roof along the entire verge, even on steep narrow lots.
+	var eave := h-.38*rise/x+.024
+	var peak := h+rise+.024
+	var verge := .38*hip/x if hip>0 else .35
 	for s: int in SIDES:
-		m.tile = M.PLASTER
-		m.tri(Vector3(-x,h,z*s),Vector3(x,h,z*s),Vector3(0,h+rise,(z-hip)*s),wall)
+		if not hip:
+			m.tile = M.PLASTER
+			m.tri(Vector3(-x,h,z*s),Vector3(x,h,z*s),Vector3(0,h+rise,z*s),wall)
 		m.tile = M.ROOF
-		var a := Vector3((x+.7)*s,h-.16,z+.66)
-		var b := Vector3((x+.7)*s,h-.16,-z-.66)
-		var c := Vector3(0,h+rise+.34,-z-.66+hip)
-		var q := Vector3(0,h+rise+.34,z+.66-hip)
+		var a := Vector3((x+.38)*s,eave,z+verge)
+		var b := Vector3((x+.38)*s,eave,-z-verge)
+		var c := Vector3(0,peak,-z+hip if hip else -z-verge)
+		var q := Vector3(0,peak,z-hip if hip else z+verge)
 		m.quad(a,b,c,q,shade)
-		m.tile = M.BARK
-		m.beam(a,b,.31,BEAM)
-		m.beam(a,q,.32,BEAM)
-		m.beam(b,c,.32,BEAM)
+		m.tile = M.STEEL
+		m.beam(a,b,.15,Color("4e504f"))
+		m.beam(a,q,.145,shade.darkened(.17))
+		m.beam(b,c,.145,shade.darkened(.17))
 		if hip:
 			m.tile = M.ROOF
-			m.tri(Vector3(-x-.7,h-.16,(z+.66)*s),Vector3(x+.7,h-.16,(z+.66)*s),
-				Vector3(0,h+rise+.34,(z+.66-hip)*s),shade)
+			m.tri(Vector3(-x-.38,eave,(z+verge)*s),Vector3(x+.38,eave,(z+verge)*s),
+				Vector3(0,peak,(z-hip)*s),shade)
 	m.tile = M.PAINT
-	m.box(Vector3(0,h+rise+.3,0),Vector3(.32,.33,depth+1.4-hip*2),shade.darkened(.22))
+	m.box(Vector3(0,peak,0),Vector3(.19,.16,depth-hip*2+(0 if hip else verge*2)),shade.darkened(.13))
+
+# Thin enamel plates mounted on the wall, without a luminous border.
+func enamel(p: Vector3,text: String,height: float,base: Color,letters := WHITE) -> void:
+	var width := height*(.59*text.length()+.55)
+	m.tile = M.PAINT
+	m.box(p,Vector3(width,height,.077),base)
+	m.label(p+Vector3.BACK*.048,text,width-height*.55,height*.65,letters)
 
 func plaque(p: Vector3,text: String,w: float,h: float,paint := BLUE,letters := WHITE) -> void:
 	m.tile = M.PAINT
@@ -239,7 +203,7 @@ func stall(hue: Color,text: String) -> void:
 		var x := (j-3.5)*.72
 		m.box(Vector3(x,3.35,0),Vector3(.72,.19,3.74),c,Basis(Vector3.RIGHT,.29))
 		m.box(Vector3(x,2.53,1.75),Vector3(.72,.54,.19),c)
-	plaque(Vector3(0,3.64,1.7),text,5.45,1.1,hue)
+	enamel(Vector3(0,.82,1.27),text,.53,Color("36392e"))
 	for i in 9:
 		var x := (i-4)*.51
 		m.cylinder(Vector3(x,1.41,.84),.21,.42,GOLD if i%3 else RED,7,.17)
@@ -270,3 +234,48 @@ func fountain(r: float) -> void:
 		m.bar(v*1.72+Vector3.UP*4.75,v*2.55+Vector3.UP*3.33,.092,SKY)
 		m.bar(v*2.55+Vector3.UP*3.33,v*2.86+Vector3.UP*1.22,.094,SKY)
 	m.tile = M.PAINT
+
+# Local destinations use a white inset and a physical arrow. Mirroring
+# reverses its direction while the atlas keeps the lettering readable.
+func direction(p: Vector3,title: String,side: int,tourism:=false) -> void:
+	var w := clampf(1.7+.369*title.length(),3.4,5.25)
+	var face := Color("75412f") if tourism else Color("f5f4ed")
+	var ink := Color.WHITE if tourism else Color("181b1e")
+	m.tile = M.PAINT
+	m.box(p,Vector3(w,1.21,.085),ink)
+	m.box(p+Vector3.BACK*.052,Vector3(w-.13,1.08,.026),face)
+	m.label(p+Vector3(-.44*side,0,.084),title,w-1.42,.59,ink)
+	var tip := p+Vector3((w*.5-.24)*side,0,.085)
+	m.box(tip-Vector3.RIGHT*side*.44,Vector3(.66,.116,.026),ink)
+	m.tri(tip,tip+Vector3(-side*.38,.29,0),tip+Vector3(-side*.38,-.29,0),ink)
+
+# Zeichen 625. Use real arrowheads rather than angle brackets in a label.
+func bend(p: Vector3,side: int,count:=3) -> void:
+	m.tile = M.PAINT
+	m.cylinder(Vector3.UP*(p.y*.5-.42),.074,p.y+.42,STEEL,6)
+	m.box(p,Vector3(1.02*count+.14,1.36,.083),Color("f7f6f2"))
+	for j in count:
+		var tip := p+Vector3((j-.5*(count-1))*1.02+.4*side,0,.05)
+		for s: int in SIDES:
+			var end := tip+Vector3(-.45*side,.66*s,0)
+			var thick := Vector3.RIGHT*.38*side
+			m.quad(tip,end,end-thick,tip-thick,Color("be2026"))
+
+# Zeichen 123, roadworks. Draw the shovel and spoil as a single silhouette.
+func roadworks() -> void:
+	m.tile = M.PAINT
+	m.cylinder(Vector3.UP*1.41,.084,4.14,STEEL,7)
+	var p := Vector3(0,3.54,.12)
+	for i in 2:
+		var w := 1.53 if i==0 else 1.14
+		var q := p+Vector3.BACK*(.044*i)
+		m.tri(q+Vector3(-w,-.58*w,0),q+Vector3(w,-.58*w,0),q+Vector3.UP*1.15*w,Color("c62129") if not i else Color.WHITE)
+	p.z += .11
+	m.cylinder(p+Vector3(-.04,.46,0),.122,.05,INK,12,-1,FACE)
+	var hip := p+Vector3(.33,-.03,0)
+	m.beam(hip,p+Vector3(.08,.27,0),.18,INK)
+	m.beam(hip,p+Vector3(.57,-.49,0),.11,INK)
+	m.beam(hip,p+Vector3(.05,-.49,0),.11,INK)
+	m.beam(p+Vector3(.07,.24,0),p+Vector3(-.19,.02,0),.085,INK)
+	m.beam(p+Vector3(-.6,-.4,0),p+Vector3(.29,.29,0),.057,INK)
+	m.tri(p+Vector3(-.85,-.54,0),p+Vector3(-.59,-.3,0),p+Vector3(-.26,-.54,0),INK)

@@ -2,7 +2,7 @@ extends "village.gd"
 ## On its way to the motor works, the railway crosses the gorge beneath
 ## the jump and follows the road past the sawmill.
 const ZINC := Color("637883")
-const RUST := Color("a13f2b")
+const RUST := Color("914f40")
 const ENAMEL := Color("dad9c4")
 const NEON := Color("c2faff")
 const OCHRE := Color("d79834")
@@ -50,9 +50,7 @@ func _viaduct() -> void:
 		for i in 3:
 			_arrow(4920+i*7,s*3.1)
 	at(4898,12.9,-.21)
-	plaque(Vector3.UP*4.8,"BRÜCKENBAU",10.4,2.6,ORANGE,INK)
-	for s: int in SIDES:
-		m.box(Vector3(s*3,1.9,0),Vector3(.33,4.7,.31),IRON)
+	roadworks()
 	# A lattice crane holds the missing bridge girder over the bank.
 	at(4916,-18,0,0,false)
 	var height: float = maxf(13,(m.transform.origin.y-land.ground(m.transform.origin))/Y+2)
@@ -241,7 +239,7 @@ func _portal(pose: Transform3D,depot: bool) -> void:
 		m.box(Vector3(0,4.1,-40),Vector3(14,14,1),BRICK)
 		m.tile = M.ROOF
 		m.box(Vector3(0,11.31,-20),Vector3(15,.87,41),SLATE)
-		plaque(Vector3(0,10.43,2.2),"ICE-WERK",12.3,1.91,NAVY)
+		enamel(Vector3(0,10.43,2.08),"HALLE 1",.64,NAVY)
 	else:
 		m.tile = M.ROCK
 		for i in 7:
@@ -289,18 +287,18 @@ func _shed(width: float,depth: float,h: float,tint: Color) -> void:
 	for s: int in SIDES:
 		for i in 5:
 			var p := Vector3(s*width*.5,h*.5,(i*.25-.5)*depth)
-			m.box(p,Vector3(.47,h+.28,.5),BEAM)
+			m.box(p,Vector3(.22,h+.12,.24),BEAM)
 			if i:
 				m.beam(p-Vector3.UP*h*.48,p+Vector3.UP*h*.39-Vector3.BACK*depth*.25,.26,BEAM)
-		m.box(Vector3(width*.37*s,h*.5,z+.16),Vector3(.36,h,.31),BEAM)
+		m.box(Vector3(width*.37*s,h*.5,z+.16),Vector3(.2,h,.16),BEAM)
 		m.box(Vector3(width*.23*s,h*.31,z+.1),Vector3(width*.45,h*.6,.37),BEAM)
 		m.box(Vector3(width*.23*s,h*.31,z+.35),Vector3(width*.42,h*.58,.22),tint.darkened(.25))
-		m.beam(Vector3(0,.53,z+.56),Vector3(width*.41*s,h*.58,z+.56),.44,BEAM)
+		m.beam(Vector3(0,.53,z+.5),Vector3(width*.41*s,h*.58,z+.5),.19,BEAM)
 	m.tile = M.WINDOW
 	m.box(Vector3(0,h*.79,z+.06),Vector3(width*.86,h*.205,.28),GLASS)
 	m.tile = M.PAINT
 	for i in 9:
-		m.box(Vector3((i-4)*width*.107,h*.79,z+.24),Vector3(.23,h*.22,.16),WHITE)
+		m.box(Vector3((i-4)*width*.107,h*.79,z+.24),Vector3(.1,h*.22,.09),WHITE)
 
 func _sawmill() -> void:
 	# Leave the mouth of the chute open between the mill and the yard.
@@ -324,7 +322,7 @@ func _sawmill() -> void:
 		m.beam(Vector3(-16,-9,13+s),Vector3(-16,1.63,13+s),.48,BEAM)
 	m.tile = M.WATER
 	m.box(Vector3(-10,1.56,13),Vector3(17.4,.29,2.38),SKY)
-	plaque(Vector3(0,11.1,10.19),"SÄGEWERK HARZ",22,2.6,GREEN)
+	enamel(Vector3(0,11.86,9.03),"SÄGEWERK HARZ",.93,Color("3c4b40"))
 	for s: int in SIDES:
 		m.beam(Vector3(s*15,11.4,9.23),Vector3(0,15.2,9.23),.46,BEAM)
 	m.tile = M.BARK
@@ -396,14 +394,12 @@ func _wood_yard() -> void:
 		facing(d,side,13)
 		_shed(17,14,9,WOOD if d%2 else OAK)
 		if d==5329:
-			plaque(Vector3(0,9.19,7.95),"SCHNITTHOLZ",14,1.85,RUST)
-	at(5305,-14)
-	park(Vector3.ZERO,1,GREEN)
+			enamel(Vector3(0,9.64,7.03),"HOLZLAGER",.65,WHITE,IRON)
 	at(5351,-9.7)
 	_beacon(-1)
 	at(5438,10.1)
 	_boards()
-	at(5453,11)
+	pull_off(5453,11)
 	park(Vector3.ZERO,1,ORANGE)
 	for i in 16:
 		at(rng.randf_range(5312,5328),rng.randf_range(-5.71,5.71),rng.randf_range(-PI,PI),0,false)
@@ -459,22 +455,23 @@ func _shop(span: int,tone: Color) -> void:
 	for i in span:
 		var x := 9*(i-(span-1)*.5)
 		m.tile = M.STEEL
-		m.box(Vector3(x,11.86,0),Vector3(9.49,.51,19.5),ZINC,Basis(Vector3.BACK,.29))
-		m.box(Vector3(x,3.47,9.13),Vector3(7,6.41,.4),NAVY)
+		m.box(Vector3(x,11.86,0),Vector3(9.47,.26,18.9),ZINC,Basis(Vector3.BACK,.29))
+		m.box(Vector3(x,3.47,9.13),Vector3(7,6.41,.29),IRON)
 		for j in 7:
 			m.box(Vector3(x,.66+j*.86,9.34),Vector3(6.7,.74,.12),ZINC)
 		m.tile = M.WINDOW
-		m.box(Vector3(x,8.48,9.12),Vector3(7.87,2.64,.52),GLASS)
-		m.box(Vector3(x+4.16,12.21,0),Vector3(.34,2,18),GLASS)
+		m.box(Vector3(x,8.48,9.096),Vector3(7.87,2.64,.28),Color("54666e"))
+		m.box(Vector3(x+4.16,12.21,0),Vector3(.34,2,18),Color("54666e"))
 		m.tile = M.STEEL
-		m.box(Vector3(x-4.3,5.6,9.16),Vector3(.45,11.4,.51),ENAMEL)
-		m.box(Vector3(x,6.68,9.91),Vector3(7.71,.26,2),ZINC)
-		m.box(Vector3(x,6.43,10.48),Vector3(5.83,.24,.31),M.glow(NEON))
+		m.box(Vector3(x-4.3,5.6,9.16),Vector3(.21,11.1,.22),ENAMEL)
+		m.box(Vector3(x,6.68,9.91),Vector3(7.71,.18,2),ZINC)
+		m.box(Vector3(x,6.51,10.48),Vector3(5.83,.11,.14),M.glow(NEON))
 		for s: int in SIDES:
 			m.tri(Vector3(x-4.5,10.68,9*s),Vector3(x+4.5,10.68,9*s),Vector3(x+4.5,13.13,9*s),tone)
-			m.box(Vector3(x+s*1.48,8.56,9.52),Vector3(.28,2.8,.24),ENAMEL)
-		m.cylinder(Vector3(x,12.65,4),1.25,2.9,STEEL,8)
-		m.cylinder(Vector3(x,14.18,4),1.77,.68,IRON,8,1.04)
+			m.box(Vector3(x+s*1.48,8.56,9.29),Vector3(.12,2.72,.1),ENAMEL)
+		if i%2==0:
+			m.cylinder(Vector3(x,12.65,4),.67,2.9,STEEL,8)
+			m.cylinder(Vector3(x,14.18,4),.89,.32,IRON,8,.64)
 
 func _signal() -> void:
 	m.tile = M.STEEL
@@ -497,14 +494,14 @@ func _motor_works() -> void:
 	m.box(Vector3.UP*.58,Vector3(6.26,3.53,7.37),RUST)
 	glass(m,Vector3.UP*3.48,Vector3(6.3,2.4,7.38))
 	m.box(Vector3.UP*4.86,Vector3(7.43,.67,8.4),ZINC)
-	plaque(Vector3(0,1.61,3.83),"TOR 8",5,1.4,NAVY)
+	enamel(Vector3(0,1.61,3.717),"TOR 8",.72,WHITE,NAVY)
 	facing(5586,1,16.3)
 	_shop(4,RUST)
 	at(5581,-13)
 	for s: int in SIDES:
 		_container(Vector3(s*2.41,0,0),BLUE if s>0 else RED)
 	_container(Vector3(2.41,3.84,0),OCHRE)
-	at(5624,-9.6)
+	pull_off(-5624,9.6)
 	park(Vector3.ZERO,1,BLUE)
 	facing(5628,-1,18.3)
 	_shop(3,ENAMEL)
@@ -518,16 +515,18 @@ func _motor_works() -> void:
 	m.box(Vector3.UP*3.79,Vector3(12.22,10.13,7.63),Color("956355"))
 	m.tile = M.WINDOW
 	for j in 2:
-		m.box(Vector3(0,2.53+j*3.83,3.86),Vector3(10.49,2.16,.19),GLASS)
+		m.tile = M.WINDOW
+		m.box(Vector3(0,2.53+j*3.83,3.86),Vector3(10.49,2.16,.19),Color("485863"))
+		m.tile = M.PAINT
 		for i in 4:
 			m.box(Vector3((i-1.5)*2.32,2.53+j*3.83,3.99),Vector3(.14,2.27,.16),ENAMEL)
 	m.tile = M.STEEL
 	m.box(Vector3.UP*9,Vector3(12.88,.5,8.15),ZINC)
-	plaque(Vector3(0,8.13,4.18),"HARZER MOTORENWERKE",12.15,1.09,NAVY)
+	enamel(Vector3(0,8.13,3.847),"HARZER MOTORENWERKE",.68,NAVY)
 	at(5675,9.3,.06)
 	for side: int in SIDES:
 		m.box(Vector3(side*1.7,1.19,0),Vector3(.15,3.91,.16),IRON)
-	plaque(Vector3(0,2.54,.18),"WERK II",5.2,1.72,NAVY)
+	enamel(Vector3(0,2.54,.106),"WERK II",.88,WHITE,NAVY)
 	for s: int in SIDES:
 		at(5658,s*7.58)
 		_signal()
@@ -601,7 +600,7 @@ func _assembly() -> void:
 	at(5852,-11.9)
 	m.box(Vector3.UP*1.23,Vector3(5.6,3.4,7),NAVY)
 	glass(m,Vector3.UP*3.81,Vector3(5.7,2.15,7))
-	plaque(Vector3(0,1.81,3.62),"PRÜFUNG",4.9,1.1,NAVY)
+	enamel(Vector3(0,1.81,3.532),"PRÜFSTAND",.61,WHITE,NAVY)
 	at(5799,-10.4,.36,0,false)
 	m.transform = m.transform.translated_local(Vector3.UP*.021)
 	var stacker := m.points.size()
@@ -628,12 +627,11 @@ func _dispatch() -> void:
 		_signal()
 		facing(5893,s,28.6)
 		_shop(5,ENAMEL if s>0 else RUST)
-		at(5878,s*11.3,.17*s)
+		pull_off(s*5878,11.3,.17*s)
 		park(Vector3.ZERO,1,GREEN if s<0 else ORANGE)
 		# Four marked bays on a shared apron. Separate tangent-aligned
 		# slabs would overlap on the inside of this bend.
-		at(5899,s*13.45,-s*PI/2,0,false)
-		_slab(14.8,8.9)
+		pull_off(s*5899,13.45,-s*PI/2)
 		var lot := m.transform
 		for i in 5:
 			m.box(Vector3((i-2)*3.58,.017,0),Vector3(.105,.032,8.4),WHITE)
@@ -645,4 +643,4 @@ func _dispatch() -> void:
 			park(Vector3.ZERO,style,[NAVY,STEEL,WHITE,IRON,Color("8b3632")][index%5])
 	at(5921,10.8)
 	m.box(Vector3.UP*1.12,Vector3(.21,3.75,.21),IRON)
-	plaque(Vector3.UP*2.93,"AUSFAHRT",5.2,1.24,NAVY)
+	direction(Vector3(0,2.93,.16),"Ausfahrt",1)

@@ -1,5 +1,6 @@
 extends "res://tests/course.gd"
 ## Inspect the saved scene, including the actual triangulated river surface.
+const Sailing = preload("../classic/germany/sailboats.gd")
 const Rail = preload("../classic/germany/railway.gd")
 const Course = preload("../classic/germany/course.gd")
 const Level = preload("../classic/level_scene.gd")
@@ -84,10 +85,27 @@ func _motion(actor: Attractions,rig: Node3D,line: Curve3D) -> void:
 		prev = points
 	check(hidden and bend,"Vollständiger Umlauf mit einzeln drehenden Wagen")
 
+func _boats(level: Level) -> void:
+	var fleet := level.get_node("Terrain/Sailing") as Sailing
+	check(fleet.get_child_count()==3,"Drei Segelboote auf dem Bergsee")
+	for i in fleet.get_child_count():
+		var boat := fleet.get_child(i) as MeshInstance3D
+		var initial := boat.transform
+		level.clock = 8.0
+		fleet._process(0)
+		check(boat.position.distance_to(initial.origin)>5,"Segelboot fährt mit der Streckenuhr")
+		level.clock = Sailing.PERIOD[i]
+		fleet._process(0)
+		check(boat.position.distance_to(initial.origin)<.15,"Geschlossener Kurs auf dem Bergsee")
+		level.clock = 0
+		fleet._process(0)
+		check(initial.is_equal_approx(boat.transform),"Segelboot nach Neustart")
+
 func run() -> void:
 	for mirror in [false,true]:
 		var level := load(Level.path(Level.GERMANY)).instantiate() as Level
 		check(level.prepare(mirror),"Deutschland laden")
+		_boats(level)
 		var actor := level.get_node("Attractions") as Attractions
 		var rig := actor.get_node("Diorama/Railway") as Node3D
 		var line: Curve3D = rig.get_meta("rail_path",null)

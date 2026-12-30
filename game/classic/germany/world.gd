@@ -8,6 +8,7 @@ func build(level,course) -> void:
 	var landscape := preload("land.gd").new(level,course)
 	var terrain := preload("road.gd").new().build(level,course)
 	landscape.build(terrain)
+	preload("sailboats.gd").new().build(terrain)
 	var world := Node3D.new()
 	world.name = "Environment"
 	terrain.add_child(world)

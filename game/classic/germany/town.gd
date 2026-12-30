@@ -2,13 +2,13 @@ extends "village.gd"
 ## A walled market town, a lakeside road and an open timber bridge.
 ## The churchyard, market island and inn have their own building lots.
 const FRONTS := [Color("f4e7ca"),Color("e9cf9d"),Color("d4d7c0"),Color("d7aa8b"),
-	Color("fff0d4"),Color("e4bf80"),Color("cad3c3"),Color("e9c6af")]
+	Color("fff0d4"),Color("e3cb9c"),Color("cad3c3"),Color("e9c6af")]
 const PITCH := [4.1,3.8,5.2,6.6,4.0,5.1,3.4,6.2]
 const FIR := Color("365b48")
 const LAKE := Color("3c6476")
 const OXBLOOD := Color("863c33")
 const CEDAR := Color("9c6e49")
-const TILES := Color("aa563a")
+const TILES := Color("97543f")
 const COPPER := Color("596865")
 
 func build() -> void:
@@ -44,73 +44,80 @@ func _house(number: int) -> void:
 	var w := 9.0+kind%3
 	var floors := 2+kind%2
 	var depth := 9.6
-	var h := floors*3.4+.68
+	var h := floors*3.07+.45
 	var front := depth*.5
 	var stucco: Color = FRONTS[kind]
-	var roof_tint: Color = [TILES,Color("883e2b"),Color("b76945"),SLATE][kind%4]
+	var roof_tint: Color = [TILES,Color("824535"),Color("95543e"),SLATE][kind%4]
 	var shutters: Color = [FIR,LAKE,OXBLOOD,COPPER][(number/2)%4]
 	var timber := kind in [0,3,7]
-	var trim := BEAM if timber else stucco.darkened(.17)
+	var shop := number%3==0
+	var trim := Color("584036") if timber else stucco.darkened(.16)
 	m.tile = M.PLASTER
 	m.box(Vector3.UP*(h*.5-1),Vector3(w,h+2,depth),stucco)
 	m.tile = M.STONE
-	m.box(Vector3.DOWN*.49,Vector3(w+.24,2.1,depth+.22),STONE)
+	m.box(Vector3.DOWN*.49,Vector3(w+.13,1.81,depth+.13),STONE)
 	m.tile = M.BARK if timber else M.PLASTER
-	for f in floors+1:
-		m.box(Vector3.UP*(f*3.4+.45),Vector3(w+.38,.34 if timber else .2,depth+.47),trim)
-	for s: int in SIDES:
-		for edge: int in SIDES:
-			m.box(Vector3(s*w*.5,h*.5,edge*front),Vector3(.32,h,.4),trim)
-		for f in range(1,floors):
-			var base := Vector3(s*(w*.5+.09),f*3.4+.43,-front)
-			for k in 3:
-				var p := base+Vector3.BACK*k*3.2
-				if timber:
-					m.beam(p,p+Vector3(0,3.4,3.18),.24,BEAM)
-					if kind%3:
-						m.beam(p+Vector3.UP*3.4,p+Vector3.BACK*3.18,.24,BEAM)
-				else:
-					m.tile = M.WINDOW
-					m.box(p+Vector3(0,1.73,1.6),Vector3(.12,1.74,1.1),LAKE)
-					m.tile = M.PLASTER
-					m.box(p+Vector3(0,.82,1.6),Vector3(.29,.2,1.51),WHITE)
+	for f in range(1,floors+1):
+		m.box(Vector3.UP*(f*3.07+.33),Vector3(w+.17,.16,depth+.17),trim)
+	# Four posts and paired diagonal braces frame the upper-storey infill.
 	if timber:
 		for s: int in SIDES:
-			m.box(Vector3(w*s/6,h*.5,front+.09),Vector3(.27,h,.3),BEAM)
+			for x: float in [w*.5-.09,w/6]:
+				m.box(Vector3(s*x,(h+3.4)*.5,front),Vector3(.17,h-3.4,.13),trim)
+			for f in range(1,floors):
+				var corner := Vector3(s*(w*.5-.17),f*3.07+.41,front+.01)
+				m.beam(corner,corner+Vector3(-s*.79,2.9,0),.13,trim)
+	# Put full casements on the returns visible when approaching a bend.
+	var pose := m.transform
+	for side: int in SIDES:
+		m.transform = pose.rotated_local(Vector3.UP,side*PI/2)
+		for f in floors:
+			for k in [-1,0,1]:
+				window(Vector3(k*3.04,f*3.07+1.93,w*.5+.036),1.02,1.39)
+	m.transform = pose
 	for col in 3:
 		var x := (col-1)*w/3
-		for floor_index in floors:
-			var p := Vector3(x,floor_index*3.4+2.18,front+.16)
-			if col==1 and floor_index==0:
+		for f in floors:
+			var p := Vector3(x,f*3.07+1.93,front+.045)
+			if col==1 and f==0:
 				m.tile = M.BOARDS
-				m.box(p-Vector3.UP*.62,Vector3(2.12,3,.34),BEAM)
-				m.box(p-Vector3.UP*.62+Vector3.BACK*.2,Vector3(1.76,2.78,.23),shutters)
-				m.box(p+Vector3(0,.06,.33),Vector3(1.23,.8,.07),LAKE)
-				m.cylinder(p+Vector3(.49,-.76,.36),.13,.14,GOLD)
+				m.box(Vector3(0,1.34,front+.066),Vector3(1.63,2.73,.14),trim)
+				m.box(Vector3(0,1.29,front+.14),Vector3(1.4,2.6,.062),shutters)
+				m.tile = M.WINDOW
+				m.box(Vector3(0,1.87,front+.171),Vector3(1.07,1.07,.03),LAKE)
+				m.tile = M.STEEL
+				m.box(Vector3(.52,1.13,front+.206),Vector3(.19,.035,.067),GOLD)
+			elif shop and not f:
+				window(p-Vector3.UP*.15,2.21,2.13)
 			else:
-				window(p,1.21,1.54,shutters,floor_index>0 and number%3==0)
-	if number%3==0:
+				window(p,1.16,1.57,shutters,f==1 and number%4==1)
+	if shop:
 		var title: String = SIGNS_SHOPS[number/3%SIGNS_SHOPS.size()]
-		plaque(Vector3(0,3.63,front+.48),title,minf(w-.6,1+title.length()*.72),1.04,shutters)
+		enamel(Vector3(0,3.37,front+.114),title,.62,shutters)
 		if number%2==0:
 			m.tile = M.FABRIC
-			for i in 12:
-				m.box(Vector3((i-5.5)*w/12,2.85,front+1.11),Vector3(w/12,.15,1.74),
-					shutters if i%2 else WHITE,Basis(Vector3.RIGHT,.32))
-	var rise: float = PITCH[kind]
-	var hip := 2.3 if kind in [2,5,7] else 0.0
-	roof(w,depth,h,rise,roof_tint,stucco,hip)
-	if not hip:
-		window(Vector3(0,h+rise*.37,front+.08),1.1,1.38,shutters)
-		if timber:
-			for s: int in SIDES:
-				m.beam(Vector3(w*s*.5,h,front+.18),Vector3(0,h+rise,front+.18),.26,BEAM)
-				m.beam(Vector3(w*s*.25,h,front+.16),Vector3(w*s*.25,h+rise*.53,front+.16),.24,BEAM)
+			for side: int in SIDES:
+				m.box(Vector3(side*w/3,2.72,front+.66),Vector3(2.59,.066,1.36),shutters,Basis(Vector3.RIGHT,.29))
+	var rise: float = PITCH[kind]*.89
+	var hip := 2.3 if kind in [2,5] else 0.0
+	var parallel := kind in [1,4,6]
+	if parallel:
+		m.transform = pose.rotated_local(Vector3.UP,PI/2)
+		roof(depth,w,h,rise,roof_tint,stucco)
+		m.transform = pose
+	else:
+		roof(w,depth,h,rise,roof_tint,stucco,hip)
+		if not hip:
+			window(Vector3(0,h+rise*.37,front+.042),.99,1.24,shutters)
+			if timber:
+				m.tile = M.BARK
+				for s: int in SIDES:
+					m.beam(Vector3(w*s*.47,h,front+.04),Vector3(0,h+rise-.23,front+.04),.13,trim)
 	m.tile = M.STEEL
-	m.bar(Vector3(w*.5+.2,-.33,front-.3),Vector3(w*.5+.2,h-.31,front-.3),.12,COPPER)
+	m.bar(Vector3(w*.5+.064,-.33,front-.3),Vector3(w*.5+.064,h-.12,front-.3),.065,COPPER)
 	m.tile = M.STONE
-	m.box(Vector3(2,h+rise*.66,-1.63),Vector3(1.29,rise+1.4,1.48),BRICK)
-	m.box(Vector3(2,h+rise*1.16+.75,-1.63),Vector3(1.54,.48,1.8),BEAM)
+	m.box(Vector3(1.6,h+rise*.68,-1.6),Vector3(.74,rise*.71+.38,.79),Color("925441"))
+	m.box(Vector3(1.6,h+rise*1.035+.23,-1.6),Vector3(.88,.14,.93),SLATE)
 
 func _dial(p: Vector3,r: float,fixed_hands := true) -> void:
 	m.cylinder(p,r,.43,INK,20,-1,FACE)
@@ -133,7 +140,7 @@ func _gate() -> void:
 		m.cylinder(Vector3.UP*7.05,1.59,1.28,SLATE,4,.13)
 		lantern(Vector3(side*1.38,0,1.48),3.7)
 		if side>0:
-			plaque(Vector3(0,4.52,1.86),"STOLBERG",3.8,1.04,FIR)
+			enamel(Vector3(0,3.25,1.226),"STOLBERG",.344,NAVY)
 	facing(950,1,16.3)
 	m.tile = M.PLASTER
 	m.box(Vector3.UP*6,Vector3(24,16,14),LIME)
@@ -188,14 +195,14 @@ func _gate() -> void:
 	m.tile = M.BARK
 	m.box(Vector3(0,1.95,4.58),Vector3(2.84,4.51,.18),BEAM)
 	for h in [4.85,10.48,17.36]:
-		m.box(Vector3.UP*h,Vector3(10.24,.39,9.37),OXBLOOD)
+		m.box(Vector3.UP*h,Vector3(10.1,.19,9.18),OXBLOOD)
 	for side: int in SIDES:
 		window(Vector3(side*3.23,7.61,4.6),1.46,2.63,OXBLOOD,true)
 		window(Vector3(side*3.32,2.65,4.6),1.37,2.15,OXBLOOD)
 		lantern(Vector3(side*4.68,0,5.13))
 	window(Vector3(0,7.61,4.6),1.46,2.63,OXBLOOD)
 	_dial(Vector3(0,14.61,4.6),2.4,false)
-	plaque(Vector3(0,10.96,4.84),"RATHAUS",6.1,1.38,OXBLOOD)
+	enamel(Vector3(2.23,1.74,4.527),"RATHAUS",.31,NAVY)
 
 func _centre() -> void:
 	at(1220,-15)
@@ -207,9 +214,9 @@ func _centre() -> void:
 		at(1186+i*17,7.1)
 		lantern(Vector3.ZERO)
 		flower_box(Vector3(1.2,.19,0),1.58)
-	at(1106,-8.5)
+	pull_off(-1106,8.5)
 	park(Vector3.ZERO,2,LAKE)
-	at(900,9)
+	pull_off(900,9)
 	park(Vector3.ZERO,Vehicles.POLICE,Color("edece1"))
 	for i in 5:
 		at(1114+i*2,-7.6,.18*i)
@@ -268,7 +275,7 @@ func _promenade() -> void:
 	# Retain a clear loading area for barrel deliveries at station 1880.
 	for lot: Vector3i in [Vector3i(1542,-17,4),Vector3i(1597,-17,7),Vector3i(1695,-17,13),
 			Vector3i(1794,-17,5),Vector3i(1848,-12,13),Vector3i(1896,-12,7),Vector3i(1924,-12,2),
-			Vector3i(1866,17,1),Vector3i(1476,17,3),Vector3i(1981,17,8)]:
+			Vector3i(1866,17,1),Vector3i(1476,17,3)]:
 		facing(lot.x,signi(lot.y),absi(lot.y))
 		_house(lot.z)
 	facing(1918,1,12)
@@ -280,7 +287,7 @@ func _promenade() -> void:
 			Vector2i(-1714,1),Vector2i(-1800,0),Vector2i(1901,2),Vector2i(1934,1)]:
 		var side := signi(bay.x)
 		var d := absi(bay.x)
-		at(d,side*(course.width(d)*.5+3.8),PI if side>0 else 0)
+		pull_off(bay.x,course.width(d)*.5+3.8,PI if side>0 else 0)
 		park(Vector3.ZERO,[Vehicles.SALOON,Vehicles.ESTATE,Vehicles.HATCH][bay.y],[OXBLOOD,STEEL,FIR][bay.y])
 	for d in [-1568,1556,1742,1878,1950]:
 		facing(absi(d),signi(d),4)
@@ -335,12 +342,12 @@ func _inn() -> void:
 				window(Vector3(x,2.21+j*3.62,6.59),1.3,1.8,FIR,j==2)
 	# Top-floor timber gallery with a carved railing.
 	m.tile = M.BOARDS
-	m.box(Vector3(0,7.67,7.54),Vector3(22,.31,1.93),BEAM)
+	m.box(Vector3(0,7.67,7.54),Vector3(22,.18,1.93),BEAM)
 	m.box(Vector3(0,8.82,8.41),Vector3(22,.17,.22),CEDAR)
 	for i in 39:
-		m.box(Vector3((i-19)*.57,8.23,8.41),Vector3(.24,1.12,.17),CEDAR)
+		m.box(Vector3((i-19)*.57,8.23,8.41),Vector3(.11,1.12,.11),CEDAR)
 	roof(22,13,11.54,6.65,SLATE,FRONTS[0],4.6)
-	plaque(Vector3(0,4.12,7.03),"GASTHOF AM SEE",11,1.24,FIR)
+	enamel(Vector3(0,4.12,6.733),"GASTHOF AM SEE",.72,FIR)
 	for s: int in SIDES:
 		for i in 2:
 			var p := Vector3(s*(4.32+4.4*i),0,10.32)
@@ -396,7 +403,7 @@ func _boathouse(double_bay: bool) -> void:
 	roof(w,10,5.76,3.34,TILES,FRONTS[1])
 	window(Vector3(0,6.97,5.1),1.11,1.53,LAKE)
 	if not double_bay:
-		plaque(Vector3(0,5.52,5.44),"FISCHEREI",6.72,1.11,FIR)
+		enamel(Vector3(0,5.51,5.4),"FISCHEREI",.58,FIR)
 
 # A clinker-built dinghy on two low trestles in front of the sheds.
 func _rowboat() -> void:
@@ -454,7 +461,7 @@ func _salt_bridge() -> void:
 	for x in [-2.15,2.15]:
 		m.box(Vector3(x,2.52,5.08),Vector3(3.84,4.68,.22),FIR)
 		m.beam(Vector3(x-1.8,.47,5.25),Vector3(x+1.8,4.65,5.25),.19,WOOD)
-	plaque(Vector3(0,6.57,5.4),"SALZSTADEL",7.72,1.22,OXBLOOD)
+	enamel(Vector3(0,6.57,5.30),"SALZSTADEL",.61,OXBLOOD)
 	for x in [-8.6,-6.55,7.2]:
 		_crate(Vector3(x,.24,6.28),1.66)
 
@@ -469,11 +476,9 @@ func _detours() -> void:
 		var side: int = course.FORKS[branch-1][2]
 		var approach: int = course.FORKS[branch-1][0]-5
 		at(approach,side*(course.width(approach)*.5+3.4),0,0,false)
-		var title: String = ["BACKHAUS","LAGERHOF","VIEHHOF","BURGTOR","SÄGEWERK"][branch-1]
-		plaque(Vector3(0,3.1,0),title,5.8,1.36,FIR)
-		m.box(Vector3.UP*1.1,Vector3(.18,3.2,.18),OAK)
-		for s: int in SIDES:
-			m.beam(Vector3(0,1.5+s*.46,.15),Vector3(side*.79,1.5,.15),.2,GOLD)
+		var title: String = ["Backhaus","Lagerhof","Viehhof","Burgtor","Sägewerk"][branch-1]
+		m.cylinder(Vector3.UP*1.16,.077,3.74,STEEL,6)
+		direction(Vector3(0,3.1,.13),title,side,branch==4)
 		if branch==5:
 			continue
 		# Open alleys, yards and garden walls. End each bay on the next

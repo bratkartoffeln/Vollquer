@@ -113,6 +113,10 @@ func _init(scene,layout) -> void:
 			if station>=1440 and station<=2136 or station==-2:
 				y = lerpf(terrain[k]-.34,y,smoothstep(30,53,distance[k]))
 				rim += 0.62*(1.0-smoothstep(36,61,distance[k]))
+			var inlet := _inlet(p)
+			rim = minf(rim,inlet)
+			if inlet<1.1:
+				rims[k] = minf(rims[k],WATER-4+6*smoothstep(.88,1.1,inlet))
 			if rim<1.17:
 				y = lerpf(WATER-4+clampf((rim-0.8)*20,0,6),y,smoothstep(0.98,1.17,rim))
 			y = minf(near[k]-0.4,y)
@@ -155,11 +159,16 @@ static func bridge(d: float) -> bool:
 static func _hill(p: Vector2,center: Vector2,radii: Vector2) -> float:
 	return 1.0-smoothstep(0.26,1.0,((p-center)/radii).length())
 
+# Keep the west inlet open through the raised promenade terrace.
+static func _inlet(p: Vector2) -> float:
+	var delta := p-Vector2(336,-308)
+	return (Vector2(delta.x,delta.y-.43*delta.x)/Vector2(53,25)).length()
+
 static func shore(p: Vector2) -> float:
 	var st := (p-LAKE)/(Vector2(108,150)*SCALE)
 	var angle := st.angle()
-	return st.length()+0.12*sin(3*angle)+0.085*sin(7*angle+0.9)+0.18*cos(angle*2.0) \
-		+0.36*_hill(p/SCALE,Vector2(546,-338),Vector2(74,54))
+	return minf(_inlet(p),st.length()+0.12*sin(3*angle)+0.085*sin(7*angle+0.9)+0.18*cos(angle*2.0) \
+		+0.36*_hill(p/SCALE,Vector2(546,-338),Vector2(74,54)))
 
 func _river(p: Vector2,y: float) -> float:
 	for i in roads.size():
@@ -175,7 +184,7 @@ func _river(p: Vector2,y: float) -> float:
 				continue
 		if i==1 and local.x> -7:
 			continue
-		var bed: float = [4,35,34,147,12,10,9][i]
+		var bed: float = [4,35,34,course.SUMMIT-19,12,10,9][i]
 		y = lerpf(y,minf(y,bed),(1-smoothstep(width*0.39,width,dist))*(1-smoothstep(reach*.74,reach,absf(local.x))))
 	return y
 
@@ -221,14 +230,14 @@ func build(parent: Node3D) -> void:
 			var down := x+mini(z+1,H-1)*W
 			var slope := maxf(absf(terrain[k]-terrain[down+right-k]),absf(terrain[right]-terrain[down]))
 			var tag := M.PASTURE
-			var col := Color("7b974e")
+			var col := Color("819555")
 			var meter := region[k]
 			var p := ORIGIN+Vector2(x,z)*STEP
 			var band := shore(p)
 			var tint := noise.get_noise_2d(p.x,p.y)
 			var forest := smoothstep(2710,3160,meter)*(1-smoothstep(3990,4150,meter))
 			forest += smoothstep(4610,4740,meter)*(1-smoothstep(4900,5110,meter))
-			col = col.lerp(Color("576f44"),forest)
+			col = col.lerp(Color("526943"),forest)
 			if slope>3 or terrain[k]>179:
 				var bare := maxf(smoothstep(3,8,slope),smoothstep(179,210,terrain[k]))
 				if bare>.35:
@@ -242,7 +251,7 @@ func build(parent: Node3D) -> void:
 				# and soften the headlands near the forest and farmsteads.
 				var parcel := Vector2(p.x,p.y).rotated(.36)
 				var field := floori(parcel.x/68)+floori(parcel.y/91)*3
-				var crop: Color = [Color("b8a064"),Color("8b9956"),Color("aaa362"),Color("977650")][posmod(field,4)]
+				var crop: Color = [Color("baab76"),Color("859354"),Color("aba56c"),Color("967b58")][posmod(field,4)]
 				var amount := smoothstep(9,24,distance[k]+tint*4)
 				amount *= smoothstep(2160,2280,meter)*(1-smoothstep(2860,3040,meter)) if meter<4000 else smoothstep(6040,6136,meter)*(1-smoothstep(6560,6690,meter))
 				col = col.lerp(crop,amount)
@@ -260,6 +269,11 @@ func build(parent: Node3D) -> void:
 				if amount>.35:
 					tag = M.SETTS
 				col = col.lerp(Color("bcaf98"),amount)
+			# Worn grass at the road edge and broad changes in soil moisture.
+			if tag==M.PASTURE:
+				var dry := noise.get_noise_2d(p.x*.31+71,p.y*.31)
+				col = col.lerp(Color("b1a269"),smoothstep(-.4,.65,dry)*.38)
+				col = col.lerp(Color("98906b"),.78*(1-smoothstep(0,4.2,distance[k])))
 			soil[k] = col.lightened(maxf(0,tint*.14)).darkened(maxf(0,-tint*.16))
 			materials[k] = tag
 	for iz in range(0,H-1,36):
@@ -303,7 +317,7 @@ func _lake(parent: Node3D) -> void:
 		if i in [1,2,4,5,6]:
 			continue
 		var pose := roads[i].affine_inverse()
-		var height := 6.0 if i==0 else 152.0
+		var height := 6.0 if i==0 else float(course.SUMMIT)-14.0
 		pose.origin.y = height*M.Y
 		var width := 32.0 if i==0 else 24.0
 		var depth := 12.0 if i==0 else 14.0

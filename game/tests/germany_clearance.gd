@@ -1,6 +1,7 @@
 extends SceneTree
 ## Inspect the saved, triangulated terrain. The closest vertex alone misses
 ## water which intersects the road obliquely on an uphill or at a fork.
+const Parking = preload("../classic/germany/parking.gd")
 const Course = preload("../classic/germany/course.gd")
 const Clearance = preload("../classic/germany/clearance.gd")
 const Rail = preload("../classic/germany/railway.gd")
@@ -33,6 +34,7 @@ func _initialize() -> void:
 	if index.parked.size()<50:
 		issues["Fehlende geparkte Fahrzeuge"] = 50-index.parked.size()
 	_check_parking(index)
+	_check_access(index)
 	_check_railway(index)
 	var plants := 0
 	var trees := 0
@@ -91,6 +93,20 @@ func _check_parking(index: Clearance) -> void:
 		box.position.y += .22
 		box.size.y -= .22
 		_check_box(index,pose,box,vehicle[3],first,last)
+
+# Sweep a car-width entrance across each roadside kerb. A continuous
+# guardrail or a fenced-off field would leave the parked vehicle stranded.
+func _check_access(index: Clearance) -> void:
+	for station: int in Parking.BAYS:
+		var frame := Parking.pose(layout,station)
+		var offset := layout.width(absi(station))*.5
+		frame = frame.translated_local(Vector3.RIGHT*signi(station)*(offset+.43))
+		_check_box(index,frame,AABB(Vector3(-.62,.21,-1.7),Vector3(1.24,2.1,3.4)),
+				"Zufahrt %d" % station)
+	# Forecourt aisles behind the cars and in front of the fuel pumps.
+	var apron := Transform3D(Basis.from_scale(Vector3(1,Course.Y,1)),Vector3.ZERO)
+	for x in [272,313]:
+		_check_box(index,apron,AABB(Vector3(x,.16,65.6),Vector3(4,2.4,11.8)),"Raststätte")
 
 # Sweep the full ICE envelope including corner swing
 # along the visible line. Allow for overhang in the tight valley bends.

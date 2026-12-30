@@ -118,6 +118,15 @@ func split(mode: int) -> void:
 	await process_frame
 
 func run() -> void:
+	var rain := preload("../classic/germany/shower.gd").new()
+	var layout := Course.new()
+	for d in [0,1990,3230,3400,3654,4330,4772,5200]:
+		var height := layout.frame(d).origin.y
+		rain.update_weather(height,2.1,true)
+		check(rain.visible==(d in [3230,3400,3654,4772]),"Regenzone bei %d"%d)
+		rain.update_weather(height,2.1,false)
+		check(not rain.visible,"Freie Sicht in der Übersicht")
+	rain.free()
 	var args := OS.get_cmdline_user_args()
 	if args.size():
 		folder = args[0]

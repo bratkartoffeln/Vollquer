@@ -11,6 +11,8 @@ var ash_coat: AshCoat
 const Preferences = preload("../classic/preferences.gd")
 var preferences: Preferences
 const TRACK_BACKGROUND := Color("243f50")
+const Shower = preload("../classic/germany/shower.gd")
+var shower: Shower
 var horizon := TRACK_BACKGROUND
 const GAP_BACKGROUND := Color("ff1493")
 var track_environment: Environment
@@ -319,6 +321,7 @@ func _release_course() -> void:
 	car = null
 	level.free()
 	level = null
+	shower = null
 
 func _december() -> bool:
 	return Time.get_date_dict_from_system().month==12
@@ -343,6 +346,7 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 	if level:
 		level.free()
 	level = next
+	shower = null
 	level.select_terrain(i)
 	var use_hd := preferences!=null and HD.enabled(variants.active,preferences.pixels())
 	if use_hd:
@@ -372,6 +376,9 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 	level.setup_surfaces(i,eigen)
 	if i==Level.GERMANY:
 		Germany.set_grip(fleet)
+		if DisplayServer.get_name()!="headless":
+			shower = Shower.new()
+			level.add_child(shower)
 		level.paint.set_shader_parameter("german_eigen",eigen)
 		trails.debris = trails.Debris.new(level)
 	elif index==Level.GERMANY:
@@ -2064,6 +2071,8 @@ func _process(dt: float) -> void:
 		level.harbour.ripples(level.paint,splashes)
 	hud.racing = race.state != Competition.FREE
 	hud.has_races = race.available()
+	if shower:
+		shower.update_weather(car.position.y-car.height,level.clock,not overview and not inspect_car and race.state!=Competition.MENU)
 	if canada_lights:
 		var strength := weather.sky_light() if not overview and not inspect_car and race.state!=Competition.MENU else 0.0
 		var strike := weather.target

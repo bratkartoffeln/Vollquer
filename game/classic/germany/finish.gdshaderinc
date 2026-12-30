@@ -10,10 +10,10 @@ vec4 blitz_colour(vec4 ink, vec2 st, float tag, vec3 point, vec3 eye) {
 	int tile = int(round(tag));
 	if (tile >= 32) {
 		int i = tile-32;
-		vec2 address = vec2(float(i%4)*256.0,float(i/4)*8.0+256.0);
+		vec2 address = vec2(float(i%4)*256.0,float(i/4)*24.0+256.0);
 		vec2 letter = vec2(german_mirror ? 1.0-st.x : st.x,st.y);
-		vec2 pos = address+0.5+letter*vec2(255.0,6.0);
-		return vec4(ink.rgb,textureLod(atlas,pos/vec2(1024.0,512.0),0.0).a);
+		vec2 pos = address+0.5+letter*vec2(255.0,23.0);
+		return vec4(ink.rgb,textureLod(atlas,pos/vec2(1024.0,1024.0),0.0).a);
 	}
 	if (tile==22 && !german_eigen) { discard; }
 	if (tile==23 && (!german_eigen || !night)) { discard; }
@@ -31,17 +31,35 @@ vec4 blitz_colour(vec4 ink, vec2 st, float tag, vec3 point, vec3 eye) {
 	// Keep the full mip footprint in the same swatch at tile seams.
 	float border = exp2(lod)*0.5;
 	vec2 uv = base+clamp(fract(pattern)*64.0,vec2(border),vec2(64.0-border));
-	vec3 grain = textureLod(atlas,uv/vec2(1024.0,512.0),lod).rgb;
+	vec3 grain = textureLod(atlas,uv/vec2(1024.0,1024.0),lod).rgb;
 	vec3 normal = normalize(cross(dFdx(point),dFdy(point)));
 	if (dot(normal,eye)<0.0) { normal *= -1.0; }
 	float light = 0.77+0.18*normal.y+0.23*dot(normal,vec3(-0.67,0.51,0.54));
 	vec3 colour = ink.rgb*grain*1.14*light;
+	// Wetness modifies the existing surface. Pattern.x spans 1.68
+	// repeats on a two-lane road, so runoff gathers near either edge.
+	if (tile==1 && point.y>24.7) {
+		float storm_height = point.y*(.045/.021);
+		float wet = smoothstep(53.0,76.0,storm_height)*(1.0-smoothstep(102.0,115.0,storm_height));
+		vec2 storm_pos = point.xz*vec2(german_mirror ? -1.0 : 1.0,1.0);
+		float edge = abs(st.x/0.84-1.0);
+		float wash = sin(storm_pos.x*.39+storm_pos.y*.27);
+		float flow = sin(storm_pos.x*1.38+sin(storm_pos.y*1.7))+cos(storm_pos.y*.91-storm_pos.x*.48+wash)+wash*.46;
+		float mud = smoothstep(.62,1.02,edge+flow*.14);
+		float pool = smoothstep(1.48,1.88,flow+.26*edge+3.0*(grain.r-.84));
+		float ripple = sin(storm_pos.x*11.0+storm_pos.y*16.0+wind_time*7.0);
+		float storm_sky = pow(1.0-abs(dot(normal,normalize(eye))),2.0);
+		vec3 asphalt = mix(colour*.65,vec3(.41,.282,.157)*grain,mud);
+		vec3 reflection = vec3(.34,.44,.53)*(.87+storm_sky*.7+ripple*.05);
+		colour = mix(colour,mix(asphalt,reflection,pool*.66),wet);
+	}
 	if (tile==16 || tile==21) {
 		colour += vec3(0.17,0.24,0.35)*smoothstep(0.04,0.86,reflect(-normalize(eye),normal).y);
 	}
 	if (tile==11) {
-		float sun = sin(point.z*2.7+sin(point.x*2.4+point.z*1.6)+point.x*0.42);
-		colour += vec3(0.12,0.17,0.16)*smoothstep(0.84,1.0,sun)*grain;
+		float sun = sin(point.z*3.1+sin(point.x*2.4+point.z*1.6)+point.x*.42+wind_time*.61);
+		sun *= sin(point.x*1.72-point.z*.83+wind_time*.92);
+		colour += vec3(.08,.11,.12)*smoothstep(.72,1.0,sun)*grain;
 	}
 	if (tile==20 && (!german_eigen || night)) { discard; }
 	return vec4(colour,1.0);

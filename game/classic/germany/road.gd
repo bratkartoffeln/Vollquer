@@ -2,6 +2,7 @@ extends RefCounted
 ## The paved deck reuses every physical gate, including fork tangents.
 const M = preload("model.gd")
 const Land = preload("land.gd")
+const Parking = preload("parking.gd")
 const Highway = preload("highway.gd")
 const SURFACES := {
 	"asphalt":[M.ASPHALT,"68676b"], "concrete":[M.ASPHALT,"a5a29b"],
@@ -130,7 +131,7 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		_merge_surface(l,ra,rb,r,SHOULDER)
 		_line(l,r,a,b,.25,WHITE)
 	elif motorway or kind=="asphalt" and rural:
-		color = Color("797472") if rural and d<6698 else TARMAC
+		color = Color("737375") if rural and d<6698 else TARMAC
 		_asphalt(la,ra,rb,lb,d,end,color,2)
 	else:
 		road.panel(la,ra,rb,lb,color,surface[0],Vector2(w+v,end-d)/scale,Vector2(0,fposmod(d/scale,1.0)))
@@ -147,7 +148,7 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		var base := Vector3.DOWN*18*M.Y
 		m.panel(la,lb,lb+base,la+base,Color("968475"),M.STONE,Vector2(1,4))
 		m.panel(ra,rb,rb+base,ra+base,Color("968475"),M.STONE,Vector2(1,4))
-	if not branch and (d>=Highway.LAST and d<584 or d>=668 and d<692):
+	if not branch and (d>=Highway.LAST and d<584 or d>=668 and d<688):
 		_work_deck(la,lb,d,end)
 	if rural and kind=="asphalt" and d<Highway.RAMP:
 		var solid := d>=3596 and d<4100 or d>=4748 and d<4816 or d>=6698
@@ -191,14 +192,24 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		# The on-ramp and parking apron meet flush with the road.
 		if not branch and side<0 and d>=Highway.RAMP and d<Highway.JOIN:
 			continue
-		if services and side>0 and x.x>=Highway.FORECOURT.x and x.x<Highway.ACCESS_X+6:
-			_line(x-a.basis.x*.28,x.lerp(z,.52)-b.basis.x*.28,a,b,.26,WHITE)
+		if not branch and Parking.access(m,course,int(d),side,x,z):
+			_line(x-a.basis.x*side*.2,z-b.basis.x*side*.2,a,b,.16,WHITE)
+			continue
+		if not branch and side==1 and d>=2220 and d<2296:
+			# The farm lane shares this seam with the road.
+			m.panel(x,a*Vector3(6.26,-.04,0),b*Vector3(6.26,-.04,0),z,Color("9b9079"),M.GRAVEL,Vector2(.09,1))
+			continue
+		if not branch and d>=5792 and d<5816:
+			m.panel(x,a*Vector3(side*6.5,.04*M.Y,0),b*Vector3(side*6.5,.04*M.Y,0),z,Color("858481"),M.ASPHALT,Vector2(.17,1))
+			continue
+		if services and x.x>=Highway.FORECOURT.x and x.x<339:
+			_line(x-a.basis.x*side*.28,x.lerp(z,.52)-b.basis.x*side*.28,a,b,.26,WHITE)
 			continue
 		var first := a.basis.x*side
 		var last := b.basis.x*side
 		var urban := kind=="cobbles"
 		var curb := (i%2==0 and not urban and not motorway and (d>=540 and d<848 or d>=3580 and d<4100))
-		var edge := WHITE if not urban else Color("e1c08c")
+		var edge := WHITE if not urban else Color("c4bca7")
 		var rail := Color("796357") if urban else CHROME
 		var timber := kind in ["wood","gravel","wet_wood","damp_deck","mud"] or d>=2950 and d<3600 or branch!=0 and not services
 		if timber:
@@ -216,9 +227,12 @@ func _span(branch: int,d: float,end: float,i: int) -> void:
 		var p := x+first*minf(walk,course.rail_reach(span[0]))
 		var q := z+last*minf(walk,course.rail_reach(span[1]))
 		if shoulder:
-			m.panel(x+lip,p+lip,q+lip,z+lip,Color("ac9b68"),M.GRAVEL,Vector2(.36,1))
+			m.panel(x+lip,p+lip,q+lip,z+lip,Color("9d998b"),M.GRAVEL,Vector2(.36,1))
+			var bank := Color("958d6d")
+			m.ink[-3] = bank
+			m.ink[-2] = bank
 		else:
-			m.panel(x+lip,p+lip,q+lip,z+lip,Color("dbbe97") if urban else Color("928267"),M.SETTS,Vector2(walk/4,1))
+			m.panel(x+lip,p+lip,q+lip,z+lip,Color("bbb09c") if urban else Color("928267"),M.SETTS,Vector2(walk/4,1))
 		m.quad(x,x+lip,z+lip,z,Color("84634b"))
 		var drop := up*(1.55 if bridge else 4.7)
 		m.panel(p+lip,q+lip,q-drop,p-drop,Color("897464"),M.STONE,Vector2(1,1))

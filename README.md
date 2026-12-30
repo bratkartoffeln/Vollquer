@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.293 · [Autobahnland im Bergregen](reports/0.0.293/README.md)** – Vorbei an Sonnenblumenfeldern geht es nach Stolberg. An der Salzbrücke kreuzen Segelboote auf dem See. In den Waldkehren regnet es, die Abfahrt hinter der Burg verläuft flacher.
+
 **0.0.292 · [Autobahnland](reports/0.0.292/README.md)** – Die Deutschlandstrecke hat einen neuen Namen und eine sechste Abkürzung. Biege vor der Baustelle rechts zur Raststätte ab. Durch die Altstadt, über die offene Salzbrücke und an der Burg vorbei geht es hinunter ins Tal zum ICE.
 
 **0.0.291 · [Bratwurst Blitz im Südharz](reports/0.0.291/README.md)** – Die längere Deutschlandrunde startet auf der dreispurigen A 38 mit Standstreifen. Überhole Kombis und Lkw vor der Baustelle. Hinter der Altstadt führt die Strecke zur höher gelegenen Burg und durch das Hügelland zurück auf die Autobahn.
