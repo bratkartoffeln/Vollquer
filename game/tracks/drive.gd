@@ -24,6 +24,7 @@ var rear_lights: RearLights
 var rival_lights: RearLights
 const CanadaLights = preload("canada_lights.gd")
 var canada_lights: CanadaLights
+var german_lights: RearLights.GermanLights
 const AustriaLights = preload("austria_lights.gd")
 var austria_lights: AustriaLights
 const TownLights = preload("town_lights.gd")
@@ -507,9 +508,10 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 	if eigen and Level.FILES[i]=="austria" and weather.precipitation.course==4:
 		weather.precipitation.add_showers(level,rear_lights.night,december)
 	snow_coat = null
-	if eigen and (Level.FILES[i] in ["austria","iceland"] or weather.precipitation.course==4):
+	if eigen and (i==Level.GERMANY or Level.FILES[i] in ["austria","iceland"] or weather.precipitation.course==4):
 		snow_coat = SnowCoat.new(level,weather.precipitation,rear_lights.night)
 	canada_lights = null
+	german_lights = null
 	austria_lights = null
 	town_lights = null
 	gold_lift = GoldLift.new(level) if eigen and Level.FILES[i]=="usa" else null
@@ -524,7 +526,11 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 		austria_lights = AustriaLights.new()
 		level.add_child(austria_lights)
 		austria_lights.setup(level)
-	elif rear_lights and rear_lights.night and i!=Level.GERMANY:
+	elif rear_lights and rear_lights.night and i==Level.GERMANY:
+		german_lights = RearLights.GermanLights.new()
+		level.add_child(german_lights)
+		german_lights.setup(level)
+	elif rear_lights and rear_lights.night:
 		town_lights = TownLights.new()
 		level.add_child(town_lights)
 		town_lights.setup(level,i,gold_lift)
@@ -1427,7 +1433,7 @@ func _coat(shell: MeshInstance3D, point: Vector3, grounded: bool, boost: bool, d
 		snow_coat.advance(shell,point,boost,dt)
 	var blades := shell.get_node_or_null("Wipers") as Fleet.Wipers
 	if blades:
-		var snow_load := snow_coat.layer_for(shell).amount if snow_coat else -1.0
+		var snow_load := snow_coat.cover(snow_coat.layer_for(shell).amount) if snow_coat else -1.0
 		var ash := ash_coat.layer_for(shell)
 		blades.advance(ash.road,snow_load,ash.amount,dt)
 
@@ -2129,7 +2135,9 @@ func _process(dt: float) -> void:
 		level.paint.set_shader_parameter("overview",overview)
 		level.update_layers()
 		if rear_lights:
-			rear_lights.project(level.paint,level,view,canada_lights,trails,weather.frame,town_lights)
+			rear_lights.project(level.paint,level,view,canada_lights,trails,weather.frame,town_lights,german_lights)
+			if german_lights:
+				german_lights.visible = not overview and not inspect_car
 		if snow_coat:
 			if alpine_snow:
 				alpine_snow.project(snow_coat.plume,view,not overview and not inspect_car and trails.show_smoke)

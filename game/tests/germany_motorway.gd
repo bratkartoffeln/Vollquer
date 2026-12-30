@@ -82,12 +82,20 @@ func _entry(level: Level) -> void:
 
 func _motion(actor: Actor,traffic: Node3D) -> void:
 	var site := Actor.Site.new(traffic,0)
+	var fleet := traffic.get_children()
+	check(fleet.size()==60,"20 Fahrzeuge je Spur im Gegenverkehr")
+	var minimum := INF
 	var wraps := {}
 	var previous := {}
 	for step in range(ceili(site.period*8)+1):
 		var time := step*.125
 		actor._animate(site,time,fposmod(time,site.period),time)
-		for car: Node3D in traffic.get_children():
+		# Each third vehicle is the next one on the same lane, including
+		# the wrap between the last and first groups.
+		for i in fleet.size():
+			var car := fleet[i] as Node3D
+			var neighbour := fleet[(i+3)%fleet.size()] as Node3D
+			minimum = minf(minimum,car.position.distance_to(neighbour.position))
 			if step:
 				var last: Vector3 = previous[car]
 				if last.x<WEST and car.position.x>EAST:
@@ -98,6 +106,8 @@ func _motion(actor: Actor,traffic: Node3D) -> void:
 					# Workshop.truck puts the headlights on local +Z.
 					check(delta.normalized().dot(car.basis.z)>.94,"Gegenverkehr fährt rückwärts bei %s/%s" % [car.name,time])
 			previous[car] = car.position
+	print("Gegenverkehr | kleinster Abstand %.1f m"%minimum)
+	check(minimum>30,"Abstand auf allen drei Gegenfahrspuren")
 	check(wraps.size()==traffic.get_child_count() and wraps.size()>0,"Alle Fahrzeuge durchfahren die gesamte Autobahn")
 
 func _cross_section(path: Array,opposing: bool) -> void:

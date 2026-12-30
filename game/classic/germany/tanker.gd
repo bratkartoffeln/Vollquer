@@ -131,7 +131,7 @@ static func _body() -> M:
 		m.tile = M.PAINT
 		m.box(Vector3(s*.98,2.08,-.04),Vector3(.72,.12,1.36),GREEN)
 		m.box(Vector3(s*.98,1.9,-.73),Vector3(.64,.31,.14),DARK)
-		m.box(Vector3(s*.95,1.9,-.81),Vector3(.22,.15,.04),LENS)
+		m.box(Vector3(s*.95,1.9,-.81),Vector3(.22,.15,.04),M.glow(LENS))
 		m.box(Vector3(s*.44,1.52,3.86),Vector3(.19,.13,.07),M.glow(IVORY))
 		m.box(Vector3(s*.56,3.12,1.39),Vector3(.34,.1,.07),IVORY)
 		for j in 3:
@@ -179,7 +179,7 @@ static func _barrel() -> M:
 		for end: int in SIDES:
 			m.box(Vector3(1.09*s,1.33,1.47*end),Vector3(.64,.09,.55),TRIM,Basis(Vector3.RIGHT,end*.67))
 		m.box(Vector3(.99*s,.77,-2.83),Vector3(.52,.25,.13),DARK)
-		m.box(Vector3(.90*s,.77,-2.914),Vector3(.25,.16,.046),LENS)
+		m.box(Vector3(.90*s,.77,-2.914),Vector3(.25,.16,.046),M.glow(LENS))
 		m.box(Vector3(.95*s,1.94,-2.62),Vector3(.39,.82,.057),IVORY)
 		for row in 3:
 			var c := Vector3(.95*s,1.69+.25*row,-2.66)

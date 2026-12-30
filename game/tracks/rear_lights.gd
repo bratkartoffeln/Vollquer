@@ -1,4 +1,5 @@
 extends RefCounted
+const GermanLights = preload("../classic/germany/night_lights.gd")
 const TownLights = preload("town_lights.gd")
 const Level = preload("level.gd")
 const Flight = preload("flight.gd")
@@ -196,7 +197,8 @@ func _shafts(pair: Node3D) -> void:
 # The road is unshaded. Supply each viewport with its own visible
 # light sources in the same height space as the rendered scenery.
 func project(paint: ShaderMaterial, level: Level = null, view := Transform3D.IDENTITY,
-		canada: CanadaLights = null, trails: Trails = null, tick := 0, town: TownLights = null) -> void:
+		canada: CanadaLights = null, trails: Trails = null, tick := 0, town: TownLights = null,
+		german: GermanLights = null) -> void:
 	var fronts := PackedVector4Array()
 	var backs := PackedVector4Array()
 	var rights := PackedVector4Array()
@@ -283,6 +285,10 @@ func project(paint: ShaderMaterial, level: Level = null, view := Transform3D.IDE
 		profiles.resize(16)
 		paint.set_shader_parameter("beam_profiles",profiles)
 		paint.set_shader_parameter("follow_road",true)
+	if german and night:
+		var camera := level.get_viewport().get_camera_3d()
+		if camera:
+			german.project(paint,view,camera.global_position,fronts,lamps,axes)
 	if town and night:
 		town.project(level,view,fronts,lamps,axes)
 	paint.set_shader_parameter("night",night)

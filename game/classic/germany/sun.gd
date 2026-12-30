@@ -22,6 +22,12 @@ func bake(world: Node3D,trees: PackedVector3Array) -> ImageTexture:
 		var ids: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 		var ink: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
 		var tags: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+		# Project each vertical pane onto the pavement, in front of the
+		# facade only. Triangle pairs share the same four vertices.
+		for i in range(0,ids.size(),3):
+			var first := ids[i]
+			if tags[first].y==M.WINDOW and ids[i+1]==first+1:
+				_window(points[first],points[first+1],points[first+2])
 		for i in points.size():
 			# One emitter per group of two metres. The buildings get a
 			# warm reflected light, the paint shop uses cold neon.
@@ -61,17 +67,38 @@ func bake(world: Node3D,trees: PackedVector3Array) -> ImageTexture:
 		var x := p.x*2+int(ORIGIN.x)
 		var y := p.y*2+int(ORIGIN.y)
 		var flood := p.x<75 and p.y< -155 and p.y> -281
-		var span := 19 if flood else 12
+		var span := 19 if flood else 10
 		for j in range(-span,span+1):
 			for i in range(-span,span+1):
 				var r := i*i+j*j
 				if r>=span*span or x+i<0 or y+j<0 or x+i>=N/2 or y+j>=N/2:
 					continue
-				var strength := (.72 if flood else .49)*pow(1-r/float(span*span),2.4)
+				var strength := (.84 if flood else .60)*pow(1-r/float(span*span),2.4)
 				var tint := illumination.get_pixel(x+i,y+j)
 				tint = Color(maxf(tint.r,color.r*strength),maxf(tint.g,color.g*strength),maxf(tint.b,color.b*strength))
 				illumination.set_pixel(x+i,y+j,tint)
 	return ImageTexture.create_from_image(Image.create_from_data(N,N,false,Image.FORMAT_R8,heights))
+
+func _window(a: Vector3,b: Vector3,c: Vector3) -> void:
+	var along := Vector2(b.x-a.x,b.z-a.z)
+	if along.length_squared()<.001 or absf(c.y-b.y)<.01:
+		return
+	var center := ORIGIN+Vector2(a.x+c.x,a.z+c.z)*.5
+	var side := along.normalized()
+	var out := Vector2(-side.y,side.x)
+	var radius := along.length()*.5
+	for y in range(maxi(0,int(center.y)-9),mini(N/2,int(center.y)+10)):
+		for x in range(maxi(0,int(center.x)-9),mini(N/2,int(center.x)+10)):
+			var ray := Vector2(x,y)-center
+			var depth := ray.dot(out)
+			if depth<=0 or depth>=9:
+				continue
+			var width := radius+.28*depth
+			var fade := 1.0-smoothstep(width*.5,width+.8,absf(ray.dot(side)))
+			var strength := fade*(1.0-smoothstep(1.0,9.0,depth))
+			var light := illumination.get_pixel(x,y)
+			if strength>light.r:
+				illumination.set_pixel(x,y,Color(strength,strength*.62,strength*.26))
 
 func _stamp(x: int,z: int,y: float) -> void:
 	if x>=0 and x<N and z>=0 and z<N:

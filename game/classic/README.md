@@ -107,7 +107,7 @@ Auf der A 38 gibt es drei Fahrspuren und einen Standstreifen je Richtung. Mit ei
 
 Nach der Altstadt von Stolberg fährst du über die offene Salzbrücke am Salzstadel vorbei. Am Wasserfall geht es über die Waldkehren zum Schlossberg. Hinter dem Burghof führt die Talabfahrt am Felshang hinunter zum Sprung. Ein ICE fährt ein Stück neben der Strecke. Durch das offene Werksgelände und über die Landstraße erreichst du die Zielauffahrt. Computergegner weichen dem Verkehr aus und können über die Raststätte, den Backhof, die Viehtrift und die Holzrutsche abkürzen.
 
-An der Salzbrücke siehst du die Segelboote auf dem See. In den Bergen setzt Regen ein. Auf dem Anstieg kosten Schlamm und nasser Asphalt Haftung. Der Regen geht zum verschneiten Burghof hin in Schneefall über. Die Zufahrten der Parkplätze gehören zur Kulisse.
+An der Salzbrücke siehst du die Segelboote auf dem See. In den Bergen setzt Regen ein. Auf dem Anstieg kosten Schlamm und nasser Asphalt Haftung. Der Regen geht zum verschneiten Burghof hin in Schneefall über. In der Eigen-Variante sammelt sich Schnee auf jedem Wagen einzeln. Nitro bläst ihn vom Dach, auf der Talabfahrt taut er ab. Die Zufahrten der Parkplätze gehören zur Kulisse.
 
 Ab 0.0.293 hat die Burgabfahrt ein flacheres Höhenprofil. Zeitfahrgeister speichern die absolute Höhe des Wagens. Deshalb gibt es für diese Fassung eigene Rekordtafeln und Zeitfahrgeister. Alte Aufzeichnungen und Zeiten bleiben getrennt im Profil erhalten.
 

@@ -23,6 +23,7 @@ func _place(d: float, x: float, time: float, branch := 0) -> void:
 	drive._advance_course(0,false)
 
 func _test(mirror: bool) -> void:
+	drive.race.config.set_value("night","7",true)
 	check(drive.choose(Drive.Level.GERMANY,mirror,3),"Deutschland laden")
 	actor = drive.level.get_node("Attractions")
 	check(actor.mirror==mirror and actor.events.size()==Attraction.CHANNELS,"Spiegelung und Ereigniskanäle")
@@ -65,6 +66,7 @@ func _test(mirror: bool) -> void:
 			and actor.reaction.action==Attraction.Reaction.PUSH,"Fallgitter schiebt")
 	actor.reaction.clear()
 	_farm_circuit(root_node)
+	_lights()
 	_place(2272,0,7.31)
 	check(root_node.get_node("Tanker/Slurry").visible,"Gülle auf der Straße")
 	_surfaces(mirror)
@@ -162,6 +164,21 @@ func _hazards() -> void:
 				break
 		check(hit and clear,"Treffer und freie Passage bei %d"%d)
 	actor.events.fill(Attraction.REST)
+
+func _lights() -> void:
+	var lamps := drive.german_lights
+	check(lamps!=null,"Fahrzeuglicht bei Nacht")
+	if not lamps:
+		return
+	for time in [4.8,5.1]:
+		_place(2270,0,time)
+		var fronts := PackedVector4Array()
+		var rear := PackedVector4Array()
+		var axes := PackedVector4Array()
+		lamps.project(drive.level.paint,Transform3D.IDENTITY,drive.car.position,fronts,rear,axes)
+		check(fronts.size()==1 and rear.size()==1 and axes.size()==1,"Scheinwerfer und Rücklicht am Traktor")
+		check(drive.level.paint.get_shader_parameter("warning_count")== (5 if time==4.8 else 2),
+				"Zwei Rücklichter am Fass und drei synchronisierte Blinker")
 
 func _farm_circuit(root_node: Node3D) -> void:
 	const Route = preload("../classic/germany/farm_drive.gd")
@@ -262,6 +279,9 @@ func _network() -> void:
 	pair.free()
 
 func run() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("start","variant","eigen")
+	cfg.save("user://blitz-attraktionen-start.cfg")
 	drive = Drive.new()
 	drive.race.save_path = "user://blitz-attraktionen.cfg"
 	root.add_child(drive)
