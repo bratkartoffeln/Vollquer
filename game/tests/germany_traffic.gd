@@ -10,6 +10,7 @@ var field: Field
 var actor: Drive.Attractions
 
 func _motion(cars: Node3D, trucks: Node3D) -> void:
+	check(cars.get_child_count()==5 and trucks.get_child_count()==7,"Fünf Pkw und sieben Lkw in Rennrichtung")
 	var all := cars.get_children()+trucks.get_children()
 	var last := {}
 	var wraps := {}

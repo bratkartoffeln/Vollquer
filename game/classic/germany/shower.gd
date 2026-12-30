@@ -21,9 +21,12 @@ func _init() -> void:
 static func intensity(height: float) -> float:
 	return smoothstep(53,76,height)*(1.0-smoothstep(98,111,height))
 
+static func snowfall(y: float) -> float:
+	return smoothstep(97,111,y/Y)
+
 func update_weather(y: float,time: float,enabled: bool) -> void:
 	var last := strength+snow
-	snow = smoothstep(97,111,y/Y) if enabled else 0.0
+	snow = snowfall(y) if enabled else 0.0
 	strength = intensity(y/Y) if enabled else 0.0
 	visible = strength+snow>.001
 	if visible and (clock!=time or last!=strength+snow):

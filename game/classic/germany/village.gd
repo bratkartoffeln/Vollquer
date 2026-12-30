@@ -71,13 +71,23 @@ func facing(d: float,side: int,depth: float,branch := 0) -> void:
 func window(p: Vector3,w: float,h: float,shutter := GREEN,flowers := false) -> void:
 	m.tile = M.PAINT
 	var frame := Color("ded9c8")
-	m.box(p,Vector3(w+.17,h+.17,.115),frame)
-	var dx := Vector3.RIGHT*w*.5
+	# An open frame, with four non-overlapping panes and flush muntins.
+	# Nothing behind the glazing competes for the same depth samples.
 	var dy := Vector3.UP*h*.5
-	var pane := p+Vector3.BACK*.064
-	m.panel(pane-dx-dy,pane+dx-dy,pane+dx+dy,pane-dx+dy,Color("465257"),M.WINDOW,Vector2.ONE)
-	m.box(p+Vector3.BACK*.081,Vector3(.055,h,.028),frame)
-	m.box(p+Vector3(0,h*.18,.086),Vector3(w,.065,.037),frame)
+	var pane := p+Vector3.BACK*.075
+	var cross := h*.18
+	for side: int in SIDES:
+		m.box(p+Vector3.RIGHT*side*(w*.5+.0425),Vector3(.085,h+.17,.16),frame)
+		m.box(p+Vector3.UP*side*(h*.5+.0425),Vector3(w,.085,.16),frame)
+		var left := -.5*w if side<0 else .03
+		var right := -.03 if side<0 else .5*w
+		for row: int in SIDES:
+			var bottom := -.5*h if row<0 else cross+.035
+			var top := cross-.035 if row<0 else .5*h
+			m.panel(pane+Vector3(left,bottom,0),pane+Vector3(right,bottom,0),
+					pane+Vector3(right,top,0),pane+Vector3(left,top,0),Color("465257"),M.WINDOW,Vector2.ONE)
+		m.box(p+Vector3((left+right)*.5,cross,.076),Vector3(right-left,.07,.032),frame)
+	m.box(p+Vector3.BACK*.076,Vector3(.06,h,.032),frame)
 	m.box(p-dy+Vector3(0,-.085,.019),Vector3(w+.29,.096,.32),Color("b8b2a1"))
 	if flowers:
 		for s: int in SIDES:

@@ -1,5 +1,6 @@
 extends RefCounted
 ## Per-shell snow in Eigen. Sample the unprojected road, never the spectator camera.
+const Shower = preload("../classic/germany/shower.gd")
 const Level = preload("level.gd")
 const Precipitation = preload("precipitation.gd")
 const PackedSnow = preload("packed_snow.gd")
@@ -48,6 +49,11 @@ func _deposit(point: Vector3, distance: float, dt: float) -> float:
 	if not level.surface_grid:
 		return 0.0
 	var road := level.surface_grid.contact(point,level.reflected,true)
+	if level.course_index==Level.GERMANY and weather.course!=4:
+		var flakes := Shower.snowfall(point.y)
+		var powder := distance*.0058 if absf(road.y-point.y)<.85 else 0.0
+		var rain := Shower.intensity(point.y/Shower.Y)
+		return flakes*(powder+.021*dt+.0023*distance)-(1.0-flakes)*dt*(.08+.22*rain)
 	# Iceland's branch uses 4/14. Austria also has the snow ramp (9/19).
 	var alpine: bool = Level.FILES[level.course_index]=="austria"
 	var snowy: bool = (alpine and int(road.x) in [4,14,24,9,19]) or (
@@ -77,9 +83,13 @@ func _show(shell: MeshInstance3D, layer: Layer, amount: float, boost: bool) -> v
 	if layer.amount!=amount:
 		_apply(shell,layer,amount)
 
+# A dry valley has no residual frost, even at the start of the race.
+func cover(amount: float) -> float:
+	return -1.0 if level.course_index==Level.GERMANY and amount<=0 else amount
+
 func _apply(shell: MeshInstance3D, layer: Layer, amount: float) -> void:
 	layer.amount = amount
-	shell.set_instance_shader_parameter(&"snow_cover",amount)
+	shell.set_instance_shader_parameter(&"snow_cover",cover(amount))
 	if layer.cap:
 		layer.cap.visible = amount>0.20
 		layer.cap.set_instance_shader_parameter(&"snow_cover",amount)
@@ -93,12 +103,12 @@ func advance(shell: MeshInstance3D, point: Vector3, boost: bool, dt: float) -> v
 	var amount := layer.amount
 	if boost:
 		amount = maxf(0.0,amount-3.6*dt)
-	elif amount<1.0 and previous.is_finite():
+	elif previous.is_finite() and (amount<1.0 or level.course_index==Level.GERMANY):
 		var delta := point-previous
 		var travel := Vector2(delta.x,delta.z).length()
 		# Teleports, course resets and large network corrections are not driving.
 		if travel<=100.0*dt+0.5:
-			amount = minf(1.0,amount+_deposit(point,travel,dt))
+			amount = clampf(amount+_deposit(point,travel,dt),0,1)
 	_show(shell,layer,amount,boost)
 
 func mirror(source: MeshInstance3D, copy: MeshInstance3D) -> void:

@@ -7,6 +7,11 @@ const Model = Vehicles.Model
 const ESTATE := Vector3(1.86,1.52,4.64)
 const LORRY := Vector3(2.55,3.83,11.8)
 
+# Both convoys repeat at the same interval. Keep the leading vehicles
+# beyond the grid until the start and stagger their arrival at the exit.
+const HEADWAY := 9.0
+const ONCOMING := 60 # Complete groups of three, one per lane.
+
 static func build(course, opposite: Node3D, motorists: Node3D, haulage: Node3D) -> void:
 	var cars: Array[Mesh] = []
 	var trucks: Array[Mesh] = []
@@ -26,13 +31,13 @@ static func build(course, opposite: Node3D, motorists: Node3D, haulage: Node3D) 
 			break
 	var period := (path.size()-1)*Highway.STEP/22.0
 	_route(opposite,path,period,lead/(path.size()-1)+8.0/period)
-	for i in 30:
+	for i in ONCOMING:
 		var mesh := trucks[(i/3)%2] if i%3==0 else cars[i%cars.size()]
 		_add(opposite,mesh)
 	# A common headway but different fleet sizes keep the slower lorries
 	# and the estates staggered at the one-lane exit, on every lap.
-	_convoy(course,motorists,1,3,.285,cars)
-	_convoy(course,haulage,2,4,.28,trucks)
+	_convoy(course,motorists,1,5,292.0,cars)
+	_convoy(course,haulage,2,7,274.0,trucks)
 
 static func _add(rig: Node3D, mesh: Mesh) -> void:
 	var car := MeshInstance3D.new()
@@ -41,7 +46,7 @@ static func _add(rig: Node3D, mesh: Mesh) -> void:
 	car.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rig.add_child(car)
 
-static func _convoy(course, rig: Node3D, lane: int, count: int, phase: float, meshes: Array[Mesh]) -> void:
+static func _convoy(course, rig: Node3D, lane: int, count: int, lead_metres: float, meshes: Array[Mesh]) -> void:
 	var path := Highway.approach_poses(course)
 	for i in path.size():
 		path[i] = path[i].translated_local(Vector3.RIGHT*Highway.lane(lane))
@@ -54,7 +59,7 @@ static func _convoy(course, rig: Node3D, lane: int, count: int, phase: float, me
 	for i in path.size():
 		var delta := path[mini(i+1,path.size()-1)].origin-path[maxi(i-1,0)].origin
 		path[i].basis = Basis.looking_at(-delta.slide(Vector3.UP))
-	_route(rig,path,14.0*count,phase)
+	_route(rig,path,HEADWAY*count,lead_metres/((path.size()-1)*Highway.STEP))
 	for i in count:
 		_add(rig,meshes[i%meshes.size()])
 

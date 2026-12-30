@@ -63,7 +63,7 @@ class Site:
 			lead = rig.get_meta("lead")
 			speed = (poses.size()-1)*Traffic.Highway.STEP/period
 			# The motorway is a long, narrow corridor. A sphere around
-			# its midpoint would update all 37 vehicles up at the castle.
+			# its midpoint would update all vehicles up at the castle.
 			traffic_area = AABB(poses[0].origin,Vector3.ZERO)
 			for pose: Transform3D in poses:
 				traffic_area = traffic_area.expand(pose.origin)

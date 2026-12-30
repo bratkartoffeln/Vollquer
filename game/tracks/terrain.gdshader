@@ -919,21 +919,25 @@ void fragment() {
 	if (germany && night && !overview) {
 		vec2 rest = vec2(german_mirror ? -world.x : world.x,world.z);
 		vec3 light = textureLod(blitz_lamps,(rest+vec2(600.5,1260.5))/1536.0,0.0).rgb;
-		texel.rgb += light*(0.14+unlit*0.86);
+		// Keep projected pools below the eaves.
+		if (blitz && round(UV2.y)==5.0) { light *= 0.12; }
+		texel.rgb += light*(0.34+0.78*unlit);
 	}
 	if (blitz && !overview) {
-		if (night && UV2.y==21.0) {
+		// A varying can differ by one ULP even for a constant mesh tag.
+		int material_id = int(round(UV2.y));
+		if (night && material_id==21) {
 			texel.rgb += vec3(0.99,0.63,0.23)*(0.80+0.15*sin(world.x*3.0+world.z));
 		}
-		if (night && UV2.y==11.0) {
+		if (night && material_id==11) {
 			vec2 lake = (vec2(abs(world.x),world.z)-vec2(367.5,-313.5))/vec2(82.5,114.0);
 			float moon = 1.0-smoothstep(0.0,1.0,length(lake));
 			texel.rgb += unlit*(0.35+moon*vec3(0.31,0.44,0.72));
 		}
-		if (UV2.y==23.0) {
+		if (material_id==23) {
 			texel.rgb = vec3(0.86,1.0,0.26)*(0.65+0.35*sin(wind_time*3.1+COLOR.b*37.0));
 		}
-		if (COLOR.a<0.4 || (night && UV2.y>=32.0)) {
+		if (COLOR.a<0.4 || (night && material_id>=32)) {
 			texel.rgb = max(texel.rgb,COLOR.rgb*(night ? 1.16 : 1.0));
 		}
 		if (german_eigen && world.z< -450.0 && abs(world.x)>412.5 && map_y<80.0) {

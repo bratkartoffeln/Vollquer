@@ -88,6 +88,25 @@ func compare() -> void:
 	check(await picture(0)==frost,"Pulverschnee entfernt, Scheibenfrost bleibt")
 	game.level.show()
 
+func mountain(mirror: bool) -> void:
+	var layout := preload("../classic/germany/course.gd").new()
+	check(game.choose(7,mirror),"Autobahnland laden")
+	var coat := game.snow_coat
+	var layer := coat.layer_for(game.car.shell)
+	check(layer.amount==0 and coat.cover(layer.amount)<0,"Kein Frost beim Autobahnstart")
+	for d in range(4270,4420):
+		sample(layout.frame(d).origin)
+	check(layer.amount>.7 and layer.cap.visible,"Schnee sammelt sich im Burghof")
+	sample(layout.frame(4420).origin,true)
+	check(coat.plume.active.size()==1,"Nitro wirbelt Burgschnee auf")
+	var before := layer.amount
+	for d in range(4421,4870):
+		sample(layout.frame(d).origin)
+	check(layer.amount<before,"Bergregen taut die Schicht ab")
+	for d in range(4870,5260):
+		sample(layout.frame(d).origin)
+	check(layer.amount==0 and not layer.cap.visible,"Im Tal wieder schneefrei")
+
 func run() -> void:
 	for mode in ["classic","eigen"]:
 		var cfg := ConfigFile.new()
@@ -123,6 +142,8 @@ func run() -> void:
 					game.spawn(10 if index==4 else 3)
 					await compare()
 		if mode=="eigen":
+			for mirror in [false,true]:
+				mountain(mirror)
 			game.variants.extras.weather = "snow"
 			check(game.choose(2) and game.snow_coat!=null,"Schneevorgabe auf der Insel")
 			var fresh := game.snow_coat.layer_for(game.car.shell)
