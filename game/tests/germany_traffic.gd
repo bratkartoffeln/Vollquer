@@ -138,15 +138,15 @@ func _indicators() -> void:
 	for v in [convoy.vehicles[0],convoy.vehicles[Traffic.CARS]]:
 		var on: float = 1.62-v.phase
 		v.braking = false
-		v.distance = v.length-340
+		v.distance = v.length-v.off_ramp-315
 		v.signal_lights(.05,on)
 		check(v.indicators==(0 if v.truck else Traffic.RIGHT),"Nur die Mittelspur kündigt den Wechsel an")
-		v.distance = v.length-226
+		v.distance = v.length-v.off_ramp-204
 		v.signal_lights(.05,on)
 		check(v.indicators==Traffic.RIGHT,"Blinker vor der Ausfahrt")
 		v.signal_lights(.05,on+.38)
 		check(v.indicators==0,"Dunkelphase an der Ausfahrt")
-		v.distance = v.length-145
+		v.distance = v.length-v.off_ramp+55
 		v.signal_lights(.05,on+.76)
 		check(v.indicators==0,"Blinker nach der Ausfahrt aus")
 		for side in [-1,1]:
@@ -447,8 +447,8 @@ func _bus() -> void:
 	var bus := actor.convoy.vehicles[Traffic.CARS+Traffic.TRUCKS]
 	for coach in buses:
 		var ahead := actor.convoy.vehicles[coach.leader]
-		var gap := fposmod(ahead.distance-coach.distance,coach.length)
-		check(ahead.bus and absf(gap-coach.length/3)<.01,"Gleichmäßiger Startabstand")
+		var gap := fposmod(ahead.service_time()-coach.service_time(),coach.cycle)
+		check(ahead.bus and absf(gap-coach.cycle/3)<.01,"Gleichmäßiger Fahrplantakt beim Start")
 		check(coach.distance<coach.stop or coach.dwell==coach.WAIT,"Kein Phantomhalt auf der Autobahn")
 		if coach.distance>coach.entry:
 			for truck in actor.convoy.vehicles.slice(Traffic.CARS,Traffic.CARS+Traffic.TRUCKS):
@@ -460,18 +460,27 @@ func _bus() -> void:
 	var joined := false
 	var stop := Highway.Course.new().frame(6512)
 	var arrivals: Array[float] = []
-	var served := {}
 	var parked := Vector2.ZERO
 	var lock := 0.0
 	var lateral := 0.0
-	for i in 1500:
+	var clear := true
+	for i in 2100:
 		actor.move(i*.1,.1)
 		for coach in buses:
-			if coach.distance==coach.stop and not served.has(coach):
-				served[coach] = true
+			if coach.distance==coach.stop and coach.dwell==0:
+				check(coach.slot==buses[posmod(-arrivals.size(),3)].slot,"Reihenfolge der Linienbusse")
 				arrivals.append(i*.1)
-		if arrivals.size()==buses.size() and bus.distance>bus.entry+300:
+			if coach.distance<coach.entry-50:
+				continue
+			for other in actor.convoy.vehicles:
+				if other==coach or coach.node.position.distance_squared_to(other.node.position)>225:
+					continue
+				var offset: Vector3 = coach.node.transform.inverse()*other.node.position
+				clear = clear and (absf(offset.x)>2.6 or absf(offset.z)>(other.size.z+coach.size.z)*.5)
+		if arrivals.size()>buses.size():
 			break
+		if arrivals.size()==buses.size():
+			continue
 		if bus.distance>bus.stop+90 and bus.distance<bus.entry-75:
 			var curve := absf(bus.site.bends[floori(bus.distance/Highway.STEP)])
 			lateral = maxf(lateral,bus.speed*bus.speed*curve)
@@ -492,19 +501,13 @@ func _bus() -> void:
 		if bus.distance>bus.entry+170 and bus.distance<bus.entry+220:
 			joined = true
 			check(absf(bus.node.position.z-Highway.lane(2))<.05,"Bus auf der rechten Autobahnspur")
-		if bus.distance>bus.entry+120 and bus.distance<bus.entry+300:
-			for other in actor.convoy.vehicles:
-				if other==bus:
-					continue
-				var offset := bus.node.transform.inverse()*other.node.position
-				check(absf(offset.x)>2.6 or absf(offset.z)>(other.size.z+bus.size.z)*.5,"Lücke beim Einfädeln")
 	check(lock>.1,"Bus lenkt in der Kurve ein")
 	check(lateral>2 and lateral<4.2,"Bus passt das Tempo den Dorfkurven an")
-	check(arrivals.size()==3,"Alle drei Linienbusse bedienen die Haltestelle")
+	check(clear,"Lücken für alle drei Busse ab der Auffahrtskurve bis zur Raststätte")
+	check(arrivals.size()==4,"Drei Halte und die nächste Fahrt des ersten Busses")
 	for i in range(1,arrivals.size()):
 		var interval := arrivals[i]-arrivals[i-1]
-		# Three coaches now cover nearly two kilometres per circuit.
-		check(interval>=40 and interval<=60,"Regelmäßiger Takt ohne Buskolonnen")
+		check(absf(interval-bus.cycle/3)<5,"Regelmäßiger Bustakt, Abstand %.1f s" % interval)
 	check(joined and absf(halt-5)<.2,"Fünf Sekunden Halt, anschließend Auffahrt")
 	check(signals==[Traffic.RIGHT,Traffic.HAZARDS,Traffic.LEFT],"Rechts blinken, Warnblinker, links blinken")
 	actor.prepare_view(drive)
@@ -595,6 +598,17 @@ func _scenery() -> void:
 		check(camera.is_position_behind(pose.origin) and node.is_visible_in_tree(),
 				"Lichtkegel bleibt vom Bildrand aus aktiv bei "+node.name)
 	check(car.get_instance_shader_parameter(&"wheel_travel")==wheel,"Räder nach Kamerasprung aktuell")
+	check(actor.gantries.size()==4,"Vier Schilderbrücken auf der A 38")
+	for span: MeshInstance3D in actor.gantries:
+		var centre := span.get_aabb().get_center()
+		actor.focus = Vector3(centre.x+4,0,centre.z)
+		var side := -1 if actor.mirror else 1
+		camera.position = Vector3((centre.x-8)*side,18,centre.z)
+		actor.project_scenery(camera,view,camera.get_frustum(),1)
+		check(not span.visible,"Sicht aufs Fahrzeug unter "+span.name)
+		camera.position.x = (centre.x+12)*side
+		actor.project_scenery(camera,view,camera.get_frustum(),1)
+		check(span.visible,"Schilderbrücke beim Blick zurück sichtbar")
 	actor.project_scenery(null,view,[],1)
 	check(not car.is_visible_in_tree() and not cab.is_visible_in_tree(),"Kein Gegenverkehr im inaktiven Teilbild")
 

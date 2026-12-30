@@ -2,9 +2,9 @@ extends RefCounted
 ## Orthographic sunlight baked at conversion. Trees use a crown proxy,
 ## the roofs and arches cast the actual silhouette of their triangles.
 const M = preload("model.gd")
-# Fit the west loop and the eastern farms without growing the 3072²
-# pixel budget. Keep two shadow texels and one lamp texel per metre.
-const W := 3584
+# Cover the eastern motorway loop and keep two shadow texels and
+# one lamp texel per metre up to x = 1040.
+const W := 3840
 const H := 2624
 const ORIGIN := Vector2(880,1052)
 const RAY := Vector2(.53,-.42)

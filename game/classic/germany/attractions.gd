@@ -19,6 +19,7 @@ const Y := Workshop.Model.Y
 const Paint = preload("spray.gd")
 const Mist = preload("mist.gd")
 const Rail = preload("railway.gd")
+const Sailing = preload("sailboats.gd")
 const EffectView = preload("../../tracks/effect_view.gd")
 const Sound = preload("whistle.gd")
 const KIND := 400
@@ -159,6 +160,9 @@ var washing: Site
 var booths: Array[Mist] = []
 var opposite: Site
 var railway: Site
+var sailing: Sailing
+var gantries: Array[Node] = []
+var hidden_gantry: Node3D
 var projected := false
 var previous_time := 0.0
 var convoy := Convoy.new()
@@ -307,8 +311,13 @@ func project_spray(camera: Camera3D, view: Transform3D, night: bool) -> void:
 func project_scenery(camera: Camera3D, view: Transform3D, planes: Array[Plane], fraction: float) -> void:
 	if not projected:
 		projected = true
+		sailing = get_node_or_null("../Terrain/Sailing") as Sailing
+		gantries = get_node("../Terrain/Environment").find_children("Schilderbruecke_*","MeshInstance3D",false,false)
+		if sailing:
+			sailing.set_process(false)
 		opposite.rig.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		railway.rig.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_clear_view(camera)
 	if not camera:
 		opposite.rig.hide()
 		railway.rig.hide()
@@ -317,12 +326,32 @@ func project_scenery(camera: Camera3D, view: Transform3D, planes: Array[Plane], 
 		planes = camera.get_frustum()
 	var frame := view*root.global_transform
 	var clock := lerpf(previous_time,elapsed,fraction)
+	if sailing:
+		sailing.project(frame,planes,clock)
 	var corridor := frame*opposite.corridor
 	opposite.rig.visible = EffectView.intersects(planes,corridor.grow(ONCOMING_REACH))
 	if opposite.rig.visible:
 		_oncoming(opposite,clock,frame,planes)
 	railway.rig.show()
 	_trains(railway,clock,frame,planes)
+
+# Hide only the overhead span between the chase camera and the car.
+# All gantries cross the eastbound carriageway at right angles.
+func _clear_view(camera: Camera3D) -> void:
+	var blocked: Node3D
+	if camera and absf(focus.z-18)<34 and camera.position.y-focus.y*Y>6:
+		var eye := camera.position.x*(-1 if mirror else 1)
+		for span: MeshInstance3D in gantries:
+			var x := span.get_aabb().get_center().x
+			if (x-eye)*(x-focus.x)<=0:
+				blocked = span
+				break
+	if blocked!=hidden_gantry:
+		if hidden_gantry:
+			hidden_gantry.show()
+		if blocked:
+			blocked.hide()
+		hidden_gantry = blocked
 
 func move(time: float, _dt: float, _contact_time := NAN) -> void:
 	if time<elapsed:
@@ -355,6 +384,10 @@ func move(time: float, _dt: float, _contact_time := NAN) -> void:
 			site.probe = distance<75*75
 			if distance<site.reach:
 				nearby.append(site)
+		# A reset or a spectator cut can skip the frame on which a car
+		# leaves the speed trap. Re-arm it when it leaves the active set.
+		if radar_inside and not nearby.has(radar_inside):
+			radar_inside = null
 		last_positions = drivers.duplicate()
 	wheel_phase = (wheel_phase+1)%6
 	var moved := false

@@ -4,20 +4,26 @@ extends Node3D
 const M = preload("model.gd")
 const Land = preload("land.gd")
 const Level = preload("../../tracks/level.gd")
-const CENTRES := [Vector2(315,-320),Vector2(358,-266),Vector2(395,-365)]
-const RADII := [Vector2(19,7),Vector2(16,21),Vector2(23,14)]
-const PERIOD := [48.0,66.0,73.0]
-const TRIM := [Color("315272"),Color("934737"),Color("395c52")]
+const EffectView = preload("../../tracks/effect_view.gd")
+const CENTRES := [Vector2(315,-320),Vector2(358,-266),Vector2(395,-365),Vector2(675,-250),Vector2(852,-148)]
+const RADII := [Vector2(19,7),Vector2(16,21),Vector2(23,14),Vector2(42,19),Vector2(25,27)]
+const PERIOD := [48.0,66.0,73.0,85.0,98.0]
+const TRIM := [Color("315272"),Color("934737"),Color("395c52"),Color("a75230"),Color("306378")]
 const CANVAS := Color("f5f2e7")
+const BERGSEE_COUNT := 3
+var fleet: Array[Node3D] = []
 
 func build(parent: Node3D) -> void:
 	name = "Sailing"
 	parent.add_child(self)
+	var lake := parent.get_node_or_null("Birkensee") as Node3D
 	for i in CENTRES.size():
+		if i>=BERGSEE_COUNT and not lake:
+			break
 		var m := M.new()
 		_hull(m,TRIM[i])
 		_rig(m,TRIM[i])
-		var boat := m.node(self,"Sailboat%d"%i,pose(i,0))
+		var boat := m.node(self if i<BERGSEE_COUNT else lake,"Sailboat%d"%i,pose(i,0))
 		boat.extra_cull_margin = 8
 
 func _process(_delta: float) -> void:
@@ -27,6 +33,34 @@ func _process(_delta: float) -> void:
 	for i in get_child_count():
 		(get_child(i) as Node3D).transform = pose(i,level.clock)
 
+# Reuse the mirrored diorama's frustum and interpolation clock. The
+# broad phase uses the whole sailing circuit so a hidden boat can return
+# to the camera even if its last rendered position is far behind us.
+func project(frame: Transform3D,planes: Array[Plane],clock: float) -> void:
+	if fleet.is_empty():
+		var lake := get_node_or_null("../Birkensee")
+		for i in CENTRES.size():
+			var parent := self if i<BERGSEE_COUNT else lake
+			if not parent:
+				break
+			var boat := parent.get_node_or_null("Sailboat%d"%i) as Node3D
+			if not boat:
+				break
+			boat.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+			fleet.append(boat)
+	for i in fleet.size():
+		var water := Land.WATER if i<BERGSEE_COUNT else Land.BIRCH_LEVEL
+		var centre := frame*Vector3(CENTRES[i].x,water+4.5,CENTRES[i].y)
+		var boat := fleet[i]
+		if not EffectView.sphere(planes,centre,maxf(RADII[i].x,RADII[i].y)+8):
+			boat.hide()
+			continue
+		var location := pose(i,clock)
+		var p := location.origin
+		boat.visible = EffectView.sphere(planes,frame*Vector3(p.x,water+4.5,p.z),8)
+		if boat.visible:
+			boat.transform = location
+
 static func pose(i: int,t: float) -> Transform3D:
 	var angle: float = PI+i*1.6+t*TAU/PERIOD[i]
 	var course := .31 if i==0 else .0
@@ -35,7 +69,7 @@ static func pose(i: int,t: float) -> Transform3D:
 	var hull := Basis(Vector3.UP,atan2(-bow.x,-bow.y))
 	var roll := .09*cos(angle)+.035*sin(2.4*t+i)
 	hull = hull.rotated(hull.z,roll).rotated(hull.x,.018*cos(t*1.9+i))
-	var water := Land.WATER+.048*sin(t*2.7+i)
+	var water := (Land.WATER if i<BERGSEE_COUNT else Land.BIRCH_LEVEL)+.048*sin(t*2.7+i)
 	return Transform3D(Basis.from_scale(Vector3(1,M.Y,1))*hull,Vector3(p.x,water*M.Y,p.y))
 
 func _hull(m: M,tint: Color) -> void:

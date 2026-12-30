@@ -54,7 +54,7 @@ func _sample(id: int,action: int,d: float,x: float,time: float,branch := 0,keep_
 		if id==27:
 			var body: Node3D = field.cars[cpu] if ai else drive.car
 			var start := body.transform
-			var station := field.line.project(pose.origin,d*Course.MAP_SCALE-Course.START_X)
+			var station := field.line.project(pose.origin,Course.plan_station(d)*Course.MAP_SCALE-Course.START_X)
 			if ai:
 				field.progress[cpu] = station
 				field._attraction(cpu)

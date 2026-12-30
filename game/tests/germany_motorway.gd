@@ -23,22 +23,29 @@ func run() -> void:
 	# Check all six lanes, including the left lane reserved for racing.
 	# In addition, follow both fleets through the lane change and exit.
 	var course := Highway.Course.new()
+	var stations := course.stations()
+	check(course.frame(Highway.EXIT).origin.x>600 and Highway.EAST>EAST-230,"Ausfahrt und Bauende am östlichen Kartenrand")
 	for metres: int in [300,200,100]:
-		var station := Highway.before_exit(course,metres)
+		var station := Highway.before_exit(course,metres+Highway.EXIT_BOARD)
 		var point := course.frame(station).origin
 		var distance := 0.0
-		for i in range(floori(station)+1,Highway.EXIT+1):
-			var next := course.frame(i).origin
+		for i in range(stations.bsearch(station,false),stations.bsearch(Highway.EXIT)+1):
+			var next := course.frame(stations[i]).origin
 			distance += point.distance_to(next)
 			point = next
-		print("Bake bei %.2f | %.2f m vor der Ausfahrt"%[station,distance])
-		check(absf(distance-metres)<.01,"Entfernung zur Raststättenausfahrt")
+		print("Bake bei %.2f | %.2f m vor der Ausfahrttafel"%[station,distance-Highway.EXIT_BOARD])
+		check(absf(distance-metres-190)<.01,"Entfernung zur Raststättenausfahrt")
 	_cross_section(path,true)
 	var main := Highway.approach_poses(course)
-	for d in range(Highway.FIRST+course.STEP,Highway.LAST+1,course.STEP):
+	for d in range(Highway.FIRST+course.STEP,0,course.STEP):
+		main.append(course.frame(d))
+	for d in stations:
+		if d>Highway.LAST:
+			break
 		main.append(course.frame(d))
 	_cross_section(Highway.sample(main),false)
 	_entry(level)
+	_exit_lane(course,level)
 	# Follow both lanes of the service area, including both merges.
 	var branch := Highway.Course.SERVICES
 	for d in range(floori(course.lengths[branch])):
@@ -89,10 +96,23 @@ func _entry(level: Level) -> void:
 						"Fahrbahn auf Einfädelungsstreifen bei %s"%p)
 	check(Highway.SOLID==50.0,"Fahrstreifenbegrenzung ab der Sperrflächenspitze")
 
+func _exit_lane(course: Highway.Course,level: Level) -> void:
+	for metres in 251:
+		var d := Highway.before_exit(course,metres)
+		var tr := course.frame(d)
+		var extra := Highway.Course.exit_margin(d)
+		check(is_equal_approx(extra,1.65) if metres<=190 else extra<1.65,"A1-Verziehung bei %d m"%metres)
+		for fraction: float in [.1,.5,.9]:
+			var p := tr*Vector3(lerpf(Highway.RIGHT,Highway.HALF+extra,fraction),0,0)
+			_probe(p)
+			for mirrored in [false,true]:
+				var road := level.surface_grid.contact(Vector3(-p.x if mirrored else p.x,p.y,p.z),mirrored,true)
+				check(road.x>=0 and road.x<30 and absf(road.y-p.y)<.06,"Durchgehender Ausfädelungsstreifen "+str(p))
+
 func _motion(actor: Actor,traffic: Node3D) -> void:
 	var site := Actor.Site.new(traffic,0)
 	var fleet := traffic.get_children()
-	check(fleet.size()==60,"20 Fahrzeuge je Spur im Gegenverkehr")
+	check(fleet.size()==30,"Zehn Fahrzeuge je Spur im Gegenverkehr")
 	var minimum := INF
 	var wraps := {}
 	var previous := {}

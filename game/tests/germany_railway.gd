@@ -141,18 +141,28 @@ func _motion(actor: Attractions,rig: Node3D,line: Curve3D,reverse: bool) -> void
 func _boats(level: Level) -> void:
 	var fleet := level.get_node("Terrain/Sailing") as Sailing
 	check(fleet.get_child_count()==3,"Drei Segelboote auf dem Bergsee")
-	for i in fleet.get_child_count():
-		var boat := fleet.get_child(i) as MeshInstance3D
+	var lake := level.get_node("Terrain/Birkensee") as MeshInstance3D
+	var water := lake.mesh.get_faces()
+	var visible: Array[Plane] = [Plane(Vector3.UP,1000)]
+	fleet.project(Transform3D.IDENTITY,visible,0)
+	check(fleet.fleet.size()==5 and lake.get_child_count()==2,"Zwei weitere Segelboote auf dem Birkensee")
+	for i in fleet.fleet.size():
+		var boat := fleet.fleet[i]
 		var initial := boat.transform
-		level.clock = 8.0
-		fleet._process(0)
+		fleet.project(Transform3D.IDENTITY,visible,8)
 		check(boat.position.distance_to(initial.origin)>5,"Segelboot fährt mit der Streckenuhr")
-		level.clock = Sailing.PERIOD[i]
-		fleet._process(0)
-		check(boat.position.distance_to(initial.origin)<.15,"Geschlossener Kurs auf dem Bergsee")
-		level.clock = 0
-		fleet._process(0)
+		fleet.project(Transform3D.IDENTITY,visible,Sailing.PERIOD[i])
+		check(boat.position.distance_to(initial.origin)<.15,"Geschlossener Segelkurs")
+		if i>=Sailing.BERGSEE_COUNT:
+			for step in 40:
+				var p := Sailing.pose(i,Sailing.PERIOD[i]*step/40.0).origin
+				check(absf(_height(water,p)-p.y)<.1,"Segelboot %d auf der Wasserfläche bei %d"%[i,step])
+		fleet.project(Transform3D.IDENTITY,visible,0)
 		check(initial.is_equal_approx(boat.transform),"Segelboot nach Neustart")
+	var hidden: Array[Plane] = [Plane(Vector3.UP,-1000)]
+	fleet.project(Transform3D.IDENTITY,hidden,4)
+	for boat in fleet.fleet:
+		check(not boat.visible,"Segelboot außerhalb des Sichtfelds ausgeblendet")
 
 func run() -> void:
 	for mirror in [false,true]:

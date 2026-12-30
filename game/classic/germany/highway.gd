@@ -6,7 +6,7 @@ const JOIN := Course.JOIN
 const FIRST := JOIN-Course.LENGTH
 const LAST := 492
 const WEST := Course.START_X+FIRST*Course.MAP_SCALE
-const EAST := 364.4966
+const EAST := 364.4966+Course.EAST_SHIFT
 const RADAR_APPROACH := 185
 const RADAR := 212
 const WEST_EDGE := -840.0
@@ -28,8 +28,13 @@ const SOLID := ENTRY_LENGTH*.20
 const ENTRY_END := WEST+ENTRY_LENGTH
 const ENTRY_MARK := 6.0
 const EXIT: int = Course.FORKS[Course.SERVICES-1][0]
-const FORECOURT := Vector3(245,0,72)
-const ACCESS_X := 267.0
+# A1 exit. The exit board stands at full lane width, 190 m before
+# the fork. The three countdown boards refer to that point.
+const EXIT_LENGTH := 250.0
+const EXIT_BOARD := EXIT_LENGTH-TAPER
+const EXIT_CENTRE := RIGHT+LANE_WIDTH*.5
+const FORECOURT := Vector3(245+Course.EAST_SHIFT,0,72)
+const ACCESS_X := FORECOURT.x+22
 const ACCESS_END := 158.0
 
 # Lane zero is the overtaking lane on either carriageway. All transforms
@@ -43,17 +48,30 @@ static func entry_width(x: float) -> float:
 # Work back from the exit along the built centreline. Stations have a
 # non-uniform spacing on the extended motorway.
 static func before_exit(course: Course, metres: float) -> float:
-	var d := EXIT
+	var stations := course.stations()
+	var i := stations.bsearch(EXIT)
+	var d := stations[i]
 	var p := course.frame(d).origin
-	while d>=Course.STEP:
-		var q := course.frame(d-Course.STEP).origin
+	while i>0:
+		i -= 1
+		var previous := stations[i]
+		var q := course.frame(previous).origin
 		var length := p.distance_to(q)
 		if metres<=length:
-			return d-Course.STEP*metres/length
+			return lerpf(d,previous,metres/length)
 		metres -= length
 		p = q
-		d -= Course.STEP
+		d = previous
 	return 0.0
+
+# Complete the first lane change before the exit opens. Buses and
+# lorries approach on lane 2 and only make the second change.
+static func exit_lane(course: Course,d: float,index: int) -> float:
+	if d<240:
+		return lane(index)
+	var remaining := course.frame(EXIT).origin.x-course.frame(d).origin.x
+	var offset := lerpf(lane(index),lane(2),1-smoothstep(210,300,remaining))
+	return lerpf(offset,EXIT_CENTRE,1-smoothstep(95,185,remaining))
 
 # The loop returns east into the lane beside the start grid. Project
 # a sight point around the inner arc, then continue along its tangent
@@ -79,7 +97,7 @@ static func extension(x: float) -> Vector2:
 	if x<=WEST:
 		return Vector2(-MEDIAN-HALF-20*(1-smoothstep(WEST-84,WEST,x)),0)
 	var d := LAST+(x-EAST)/Course.MAP_SCALE
-	var y := Course._profile(minf(600,d))-8*smoothstep(520,730,x)
+	var y := Course._profile(minf(600,d))-8*smoothstep(520,730,x-Course.EAST_SHIFT)
 	return Vector2(36.6965-HALF-MEDIAN,y)
 
 static func _outer(x: float) -> Transform3D:
@@ -93,9 +111,11 @@ static func deck(course, approach := WEST_EDGE) -> Array[Transform3D]:
 	var path: Array[Transform3D] = []
 	for i in roundi((WEST-approach)/STEP):
 		path.append(_outer(approach+i*STEP))
-	for d in range(FIRST,LAST+1,Course.STEP):
-		var tr: Transform3D = course.frame(d)
-		path.append(tr.translated_local(Vector3.LEFT*(HALF+MEDIAN)))
+	var stations := course.stations() as PackedFloat32Array
+	for i in range(stations.bsearch(JOIN),stations.size()-1):
+		path.append(course.frame(stations[i]).translated_local(Vector3.LEFT*(HALF+MEDIAN)))
+	for i in range(stations.bsearch(LAST)+1):
+		path.append(course.frame(stations[i]).translated_local(Vector3.LEFT*(HALF+MEDIAN)))
 	for i in range(1,ceili((EAST_EDGE-EAST)/STEP)+1):
 		path.append(_outer(EAST+i*STEP))
 	return path
@@ -131,14 +151,28 @@ static func approach_poses(course) -> Array[Transform3D]:
 static func exit_poses(course) -> Array[Transform3D]:
 	var raw: Array[Transform3D] = []
 	var first: Transform3D = course.frame(EXIT)
-	first = first.translated_local(Vector3.RIGHT*lane(2))
+	first = first.translated_local(Vector3.RIGHT*EXIT_CENTRE)
+	# The shortcut centreline starts at the main road centre. A single
+	# tangent curve keeps the long lorries clear of both guardrail tips.
+	const TURN := 8.0
+	const JOIN_ARM := 68.0
+	var start := first.origin-first.basis.z*TURN
+	var target: Transform3D = course.frame(JOIN_ARM,Course.SERVICES).translated_local(Vector3.RIGHT*1.6)
+	var reach := start.distance_to(target.origin)/3.0
+	raw.append(first)
+	for i in 20:
+		var pose := first.interpolate_with(target,i/20.0)
+		pose.origin = start.bezier_interpolate(start-first.basis.z*reach,
+				target.origin+target.basis.z*reach,target.origin,i/20.0)
+		raw.append(pose)
+	raw.append(target)
 	for d: float in course.stations(Course.SERVICES):
+		if d<=JOIN_ARM:
+			continue
 		var pose: Transform3D = course.frame(d,Course.SERVICES)
 		if pose.origin.x>=FORECOURT.x:
 			break
-		pose = pose.translated_local(Vector3.RIGHT*1.6)
-		var approach := first.translated_local(Vector3.FORWARD*d)
-		raw.append(approach.interpolate_with(pose,smoothstep(0,29,d)))
+		raw.append(pose.translated_local(Vector3.RIGHT*1.6))
 	var radius := ACCESS_X-FORECOURT.x
 	var center := FORECOURT+Vector3.BACK*(radius+1.6)
 	for i in 12:

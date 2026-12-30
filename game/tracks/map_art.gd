@@ -73,13 +73,16 @@ static func germany() -> String:
 	var svg := """
 	<path d="M2 32L19 12L33 23L46 5L67 25L81 8L112 28V0H0Z" fill="#728482"/>
 	<path d="M33 21L46 5L57 16L48 13L44 16L42 13ZM74 16L81 8L93 17L81 13Z" fill="#f3f5e6"/>
-	<path d="M46 48Q50 36 57 42Q61 45 60 53L54 57Q45 57 46 48Z" fill="#3996b8" stroke="#9cd7ca" stroke-width="1.3"/>
-	<path d="M49 46Q25 37 19 54T8 70M48 44Q46 40 51 35L56 30" fill="none" stroke="#3996b8" stroke-width="2.7"/>
-	<path d="M51 46h5M48 49h6M54 52h4" stroke="#bce6f6" stroke-width=".6"/>
-	<path d="M85 50L103 47L102 64L79 65Z" fill="#b9a146"/>
-	<path d="M85 52L101 49M84 55L101 52M83 58L101 55M82 61L101 58M81 64L101 61" stroke="#f3d16e" stroke-width="1.4"/>
-	<path d="M16 72L35 72L56 75H106" stroke="#6b6d6a" stroke-width="6"/>
-	<path d="M16 72L35 72L56 75H106" stroke="#f8eaca" stroke-width=".65"/>
+	<path d="M63 48Q65 39 70 42Q74 45 73 53L68 57Q61 57 63 48Z" fill="#3996b8" stroke="#9cd7ca" stroke-width="1.3"/>
+	<path d="M65 47Q55 50 51 59M65 44Q65 38 68 35L70 30" fill="none" stroke="#3996b8" stroke-width="2.7"/>
+	<path d="M66 46h4M64 49h5M68 52h3" stroke="#bce6f6" stroke-width=".6"/>
+	<path d="M91 62Q88 50 84 50L76 50Q74 54 75 60L79 62L80 67L87 65Z" fill="#318ca9" stroke="#9cd7ca" stroke-width="1"/>
+	<ellipse cx="83.5" cy="59.5" rx="1.9" ry="1" fill="#85b842" stroke="#edd593" stroke-width=".4"/>
+	<path d="M77 57L80 52V57ZM81 53L83 57H81Z" fill="#fff5ce"/>
+	<path d="M76.5 57.4H84L82 58.8H78Z" fill="#9c4725"/>
+	<path d="M84 55h2M79 60h2M82 63h4" stroke="#bce6f6" stroke-width=".6"/>
+	<path d="M16 69.5H48L66 72H106" fill="none" stroke="#6b6d6a" stroke-width="6"/>
+	<path d="M16 69.5H48L66 72H106" fill="none" stroke="#f8eaca" stroke-width=".65"/>
 	"""
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 427
@@ -99,7 +102,7 @@ static func germany() -> String:
 	<path d="M-3 7L0 0L3 7" stroke="#762518" stroke-width="1.6"/>
 	<circle r="5" stroke="#e8e5cb"/>
 	</g>
-	<g transform="translate(71 63)" stroke="#61261f" stroke-width=".6">
+	<g transform="translate(59 62) scale(.7)" stroke="#61261f" stroke-width=".6">
 	<path d="M0 5V-2L3-6L6-2V5Z" fill="#fbdd9a"/>
 	<path d="M6 5H15V-2H6Z" fill="#a75230"/>
 	<path d="M3-6H12L16-2H6Z" fill="#cb4321"/>

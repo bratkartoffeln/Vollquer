@@ -6,35 +6,42 @@ const SIGN_BLUE := Color("00549f")
 func build() -> void:
 	for count in range(3,0,-1):
 		_beacon(count)
-	for d: int in [8,240,346,483]:
+	batch("Ausfahrtbaken")
+	_exit_arrow()
+	batch("Trenninsel")
+	var board := Highway.before_exit(course,Highway.EXIT_BOARD)
+	for d: float in [8,Highway.before_exit(course,Highway.EXIT_BOARD+500),board,483]:
 		at(d,0,0,0,false)
-		_gantry(d)
-	batch("Startbruecken")
+		_gantry(d,d==board)
+		batch("Schilderbruecke_%d"%d)
 	_green_bridge()
 	batch("Wildbruecke")
 	# Shield the rear gardens along the new motorway approach.
-	for d in range(Highway.JOIN+72,course.LENGTH,4):
-		_sound_barrier(d,Highway.HALF+2.6+Highway.Course.entry_margin(d))
+	var stations: PackedFloat32Array = course.stations()
+	for i in range(stations.bsearch(Highway.JOIN+72),stations.size()-1):
+		_sound_barrier(stations[i],stations[i+1],Highway.HALF+2.6)
 	batch("DorfLaermschutz")
-	for d in range(0,548,4):
+	for i in stations.bsearch(548):
+		var d := stations[i]
 		var w: float = course.width(d)*.5
-		if d in [76,228,328,500]:
-			at(d,w+1.25+Highway.Course.entry_margin(d),0,0,false)
+		if d in [76,228,328.5,500]:
+			at(d,w+1.25+Highway.Course.exit_margin(d),0,0,false)
 			m.box(Vector3.UP*1.1,Vector3(.66,2.4,.62),ORANGE)
 			plaque(Vector3(0,2.32,.37),"SOS",1.24,.68,ORANGE,INK)
 			m.box(Vector3(0,1.23,.33),Vector3(.38,.57,.11),INK)
 		if d<116 or d>=400 and d<452:
-			_sound_barrier(d,-w-Highway.MEDIAN-Highway.HALF-1.6)
+			_sound_barrier(d,stations[i+1],-w-Highway.MEDIAN-Highway.HALF-1.6)
 			if d<116:
-				_sound_barrier(d,w+2.6+Highway.Course.entry_margin(d))
-		if d%48==0 and d>65 and d<492 and d!=288:
+				_sound_barrier(d,stations[i+1],w+2.6)
+		if i%12==0 and d>65 and d<492 and absf(d-board)>2:
 			at(d,-w-.73,0,0,false)
 			m.cylinder(Vector3.UP*4,.14,9,SLATE,6,.1)
 			for s: int in SIDES:
 				m.beam(Vector3.UP*8.21,Vector3(s*2.15,9.3,0),.18,IRON)
 				m.box(Vector3(s*2.2,9.3,0),Vector3(1.43,.25,.49),M.glow(BULB))
-		if d in [116,280,396]:
-			batch("Motorway_%d" % d)
+		if d==116 or i%48==0 and d>116:
+			batch("Motorway_%d" % i)
+	batch("MotorwayWorks")
 	# Support the overpass at both abutments, outside the hard shoulders.
 	for side: int in SIDES:
 		var crossing: Transform3D = course.frame(6005 if side>0 else 5937)
@@ -48,7 +55,7 @@ func build() -> void:
 	_rest()
 	batch("Autobahn")
 	_site()
-	batch("Construction")
+	batch("Stolberg")
 	# Curve markers on the final entry ramp. Mesh arrows also reverse
 	# correctly when the championship runs the mirrored layout.
 	for d in [6004,6016,6028,Highway.RAMP-39,Highway.RAMP-25,Highway.RAMP-9]:
@@ -89,11 +96,11 @@ func _green_bridge() -> void:
 		m.cylinder(p,2.3,1.94+sin(i*1.3),Color("59743d") if i%2 else Color("476339"),7,1.38)
 
 # Earth-coloured concrete plinth, ribbed sound absorbers and steel cap.
-func _sound_barrier(d: int,offset: float) -> void:
+func _sound_barrier(d: float,end: float,offset: float) -> void:
 	var a: Transform3D = course.frame(d)
-	var b: Transform3D = course.frame(d+4)
-	var p := a.origin+a.basis.x*offset
-	var q := b.origin+b.basis.x*offset
+	var b: Transform3D = course.frame(end)
+	var p := a.origin+a.basis.x*(offset+Highway.Course.entry_margin(d))
+	var q := b.origin+b.basis.x*(offset+Highway.Course.entry_margin(end))
 	m.transform = Transform3D.IDENTITY
 	var y := Vector3.UP*Y
 	m.panel(p-y*1.7,q-y*1.7,q+y*.74,p+y*.74,Color("9c9991"),M.STONE,Vector2(2,1))
@@ -108,7 +115,7 @@ func _sound_barrier(d: int,offset: float) -> void:
 
 # Zeichen 450. Each white diagonal stands for another hundred metres.
 func _beacon(count: int) -> void:
-	var d := Highway.before_exit(course,100.0*count)
+	var d := Highway.before_exit(course,Highway.EXIT_BOARD+100.0*count)
 	at(d,course.width(d)*.5+1.86,-.12,0,false)
 	var foot := _footing(Vector3.ZERO,.64,.64)
 	m.box(foot+Vector3.UP*((4.2-foot.y)*.5),Vector3(.19,4.2-foot.y,.19),STEEL)
@@ -122,32 +129,68 @@ func _beacon(count: int) -> void:
 		var bar := Vector3(1.13,.53,0)
 		m.quad(p-bar,p+bar,p+bar+Vector3.UP*.43,p-bar+Vector3.UP*.43,WHITE)
 
-func _gantry(d: int) -> void:
-	var w: float = course.width(d)*.5+.72+Highway.Course.entry_margin(d)
+# Zeichen 333 on the island, beyond the point where both guardrails
+# separate. Both supports stand clear of the main and service roads.
+func _exit_arrow() -> void:
+	var d := Highway.Course.station(Highway.Course.plan_station(Highway.EXIT)+72)
+	at(d,14.2,-.12,0,false)
+	for side: int in SIDES:
+		var foot := _footing(Vector3(side*1.37,0,0),.46,.46)
+		m.cylinder(foot+Vector3.UP*((3.14-foot.y)*.5),.09,3.14-foot.y,STEEL,8)
+	var center := Vector3(-.44,3.24,.18)
+	for i in 2:
+		var colour := SIGN_BLUE if i else WHITE
+		var p := center+Vector3.BACK*(.065*i)
+		var half := 1.01-.10*i
+		var right := p+Vector3.RIGHT*2.52
+		m.quad(p+Vector3(-2.52+i*.1,-half,0),right-Vector3.UP*half,
+				right+Vector3.UP*half,p+Vector3(-2.52+i*.1,half,0),colour)
+		m.tri(right-Vector3.UP*half,right+Vector3.RIGHT*(1.12-.13*i),right+Vector3.UP*half,colour)
+	m.label(center+Vector3.BACK*.104,"Ausfahrt",4.35,.95,WHITE)
+
+func _gantry(d: float,exit_board: bool) -> void:
+	var w: float = course.width(d)*.5+.72
+	var extra := Highway.Course.exit_margin(d)
 	m.tile = M.STEEL
 	for s: int in SIDES:
-		var foot := _footing(Vector3(s*w,0,0),.75,.97)
+		var x := s*w+(extra if s>0 else 0.0)
+		var foot := _footing(Vector3(x,0,0),.75,.97)
 		m.box(foot+Vector3.UP*((7.84-foot.y)*.5),Vector3(.41,7.84-foot.y,.51),STEEL)
-		m.beam(Vector3(s*w,5.2,0),Vector3(s*(w-3),7.4,0),.34,SLATE)
+		m.beam(Vector3(x,5.2,0),Vector3(x-s*3,7.4,0),.34,SLATE)
+	# The posts remain at the roadside when the camera passes the deck.
+	batch("Schilderpfosten_%d"%d)
+	at(d,0,0,0,false)
+	m.tile = M.STEEL
 	for j in 9:
-		var step := w*2/9
+		var step := (w*2+extra)/9
 		m.beam(Vector3(-w+j*step,7,0),Vector3(-w+(j+1)*step,8.17,0),.19,STEEL)
 	for y in [7,8.17]:
-		m.box(Vector3(0,y,0),Vector3(w*2+.38,.22,.48),IRON)
+		m.box(Vector3(extra*.5,y,0),Vector3(w*2+extra+.38,.22,.48),IRON)
 	m.tile = M.PAINT
 	if d==483:
 		_panel(Vector3(0,7.88,.38),"Stolberg",10.8,2.83)
 		for side: int in SIDES:
 			_arrow(Vector3(6.75*side,7.85,.44),.49)
 		return
-	var left := Vector3(-4.65,8.37,.38)
-	_panel(left,"Halle (Saale)",10.47,3.09)
-	var right := Vector3(5.41,8.37,.38)
-	_panel(right,"Raststätte",8.6,3.09)
+	# Flush arrows in the lower row leave the driver's view clear
+	# while the camera passes beneath the sign bridge.
+	var left := Vector3(-2.06,8.44,.38)
+	var right := Vector3(Highway.EXIT_CENTRE,8.44,.38)
+	_board(left,13.95,3.93)
+	_board(right,6.13,3.93)
+	m.label(left+Vector3(0,.82,.16),"Halle (Saale)",10.24,1.32,WHITE)
+	m.label(right+Vector3(0,.82,.16),"Raststätte",5.39,1.04,WHITE)
 	for lane in 3:
-		_arrow(Vector3(Highway.lane(lane),5.97,.41),.65 if lane==2 and d==346 else 0.0)
+		_symbol(Vector3(Highway.lane(lane),7.51,.54),0.0)
+	# Z 332 belongs over the added lane. It never redirects the third
+	# through lane, which remains open until the works begin.
+	if exit_board:
+		_symbol(Vector3(Highway.EXIT_CENTRE,7.51,.54),PI*.75)
+		_panel(right+Vector3(0,2.95,0),"Ausfahrt",5.9,1.64)
+	else:
+		m.label(right+Vector3(0,-.93,.16),"900 m" if d==8 else "500 m",3.06,.92,WHITE)
 	# German motorway number shield with the two characteristic tips.
-	var shield := left+Vector3(0,2.57,.14)
+	var shield := left+Vector3(0,3.05,.14)
 	for i in 2:
 		var w2 := 2.12-.19*i
 		var c := shield+Vector3.BACK*.06*i
@@ -157,33 +200,38 @@ func _gantry(d: int) -> void:
 			var u := c+Vector3(0,w2*.38*side,.035)
 			m.tri(u-Vector3.RIGHT*w2,u+Vector3.RIGHT*w2,u+Vector3.UP*(w2*.22*side),fill)
 	m.label(shield+Vector3.BACK*.12,"38",1.94,1.27,WHITE)
-	if d!=240:
-		_panel(right+Vector3(0,2.59,0),"600 m" if d==8 else "Ausfahrt",7.51,1.63)
 	if d==8:
 		for s: int in SIDES:
 			for row in 2:
 				for i in 4:
-					m.box(Vector3(s*(9.42+i*.52),10.02+row*.53,.12),Vector3(.53,.54,.28),WHITE if (i+row)%2 else INK)
+					m.box(Vector3(s*(8.07+i*.52),10.74+row*.53,.38),Vector3(.53,.54,.28),WHITE if (i+row)%2 else INK)
 
-func _panel(p: Vector3,text: String,w: float,h: float) -> void:
+func _board(p: Vector3,w: float,h: float) -> void:
 	m.box(p,Vector3(w+.13,h+.13,.16),WHITE)
 	m.box(p+Vector3.BACK*.103,Vector3(w,h,.05),SIGN_BLUE)
+
+func _panel(p: Vector3,text: String,w: float,h: float) -> void:
+	_board(p,w,h)
 	var width := minf(w*.83,text.length()*h*.38)
 	m.label(p+Vector3.BACK*.15,text,width,h*.51,Color.WHITE)
 
 func _arrow(p: Vector3,angle: float) -> void:
-	var rot := Basis(Vector3.BACK,angle)
 	m.box(p,Vector3(1.95,1.95,.16),SIGN_BLUE)
-	p += Vector3.BACK*.13
-	m.box(p+rot.y*.23,Vector3(.24,1.07,.06),WHITE,rot)
-	for s: int in SIDES:
-		m.beam(p+rot.x*.54*s-rot.y*.16,p-rot.y*.73,.24,WHITE)
+	_symbol(p+Vector3.BACK*.13,angle)
+
+func _symbol(p: Vector3,angle: float) -> void:
+	var rot := Basis(Vector3.BACK,angle)
+	var x := rot.x*.12
+	var top := p+rot.y*.68
+	m.quad(p-x,p+x,top+x,top-x,WHITE)
+	m.tri(p-rot.x*.56,p-rot.y*.65,p+rot.x*.56,WHITE)
 
 func _rest() -> void:
 	# Two paved strips meet the through road at its kerbs. Keep the
 	# filling station roof and posts clear of the player's sight line.
 	var base := Basis.from_scale(Vector3(1,Y,1))
-	m.transform = Transform3D(base,Vector3.ZERO)
+	var shift := Vector3.RIGHT*Highway.Course.EAST_SHIFT
+	m.transform = Transform3D(base,shift)
 	m.tile = M.PAINT
 	var paints := [Color("c7cccf"),NAVY,Color("683636"),SLATE,Color("547565"),WHITE]
 	for i in 12:
@@ -234,14 +282,14 @@ func _rest() -> void:
 			if minf(a.z,b.z)>=76.7:
 				m.beam(a,b,.12,WHITE)
 		m.box(corner+Vector3(r,0,31),Vector3(.16,.045,62),WHITE)
-	at(134,8.5,0,Highway.Course.SERVICES,false)
+	at(126,8.5,0,Highway.Course.SERVICES,false)
 	m.box(Vector3.UP*.15,Vector3(3.21,.56,.81),IRON)
 	m.box(Vector3.UP*3.73,Vector3(2.95,6.6,.42),teal)
 	for i in 3:
 		var p := Vector3(0,6.17-1.42*i,.24)
 		m.label(p,["SUPER","DIESEL","SHOP"][i],2.42,.77,WHITE)
 		m.box(p+Vector3.DOWN*.64,Vector3(2.62,.06,.02),GOLD)
-	m.transform = Transform3D(base,Vector3.ZERO)
+	m.transform = Transform3D(base,shift)
 	for z: int in [82,91]:
 		m.box(Vector3(292,.11,z),Vector3(15,.22,1.51),concrete)
 		for s: int in SIDES:
@@ -255,7 +303,7 @@ func _rest() -> void:
 	m.box(Vector3(292,5.73,86.5),Vector3(19,.58,16),teal)
 	m.box(Vector3(292,6.12,86.5),Vector3(19.2,.22,16.2),concrete)
 	m.box(Vector3(292,5.41,86.5),Vector3(19,.09,16),M.glow(CREAM))
-	m.transform = Transform3D(Basis(Vector3.UP,PI)*base,Vector3(320,0,87))
+	m.transform = Transform3D(Basis(Vector3.UP,PI)*base,shift+Vector3(320,0,87))
 	m.tile = M.PLASTER
 	m.box(Vector3.UP*2.19,Vector3(29,4.38,12),Color("dad5c6"))
 	m.tile = M.STONE
@@ -275,17 +323,21 @@ func _rest() -> void:
 		var p := Vector3(-12+j*4,0,8.34)
 		m.cylinder(p+Vector3.UP*1.99,.105,3.98,IRON,6)
 	# Keep the racing direction clear where trucks turn into the yard.
-	at(98,-7.8,0,Highway.Course.SERVICES,false)
+	at(90,-7.8,0,Highway.Course.SERVICES,false)
 	m.cylinder(Vector3.UP*1.52,.11,3.08,IRON,7)
 	_panel(Vector3.UP*3.66,"Stolberg",6.04,1.43)
 	_arrow(Vector3.UP*2.19,PI)
-	at(101,6.17,0,Highway.Course.SERVICES,false)
+	at(93,6.17,0,Highway.Course.SERVICES,false)
 	m.cylinder(Vector3.UP*1.67,.11,3.37,IRON,7)
 	_panel(Vector3.UP*3.77,"P",2.4,2.4)
 	_arrow(Vector3.UP*1.51,PI/2)
 
 func _site() -> void:
 	_approach()
+	batch("Autobahnauffahrt")
+	# General advance warning before the works.
+	at(422,course.width(422)*.5+2.55,-.39,0,false)
+	roadworks()
 	_works_sign()
 	for i in 4:
 		_smiley(i)
@@ -317,10 +369,12 @@ func _site() -> void:
 		for j in 3:
 			var p := Vector3((j-1)*.86,2.81,.1)
 			m.beam(p+Vector3(-.25,-.53,0),p+Vector3(.25,.53,0),.32,RED)
+	batch("Construction")
 	# Ortstafel at the start of the residential street, followed by 30.
-	_town_sign(819,9.1,"Stolberg")
-	at(837,8.29,0,0,false)
-	m.cylinder(Vector3.UP*1.24,.081,4.24,STEEL,8)
+	_town_sign(879.4,9.1,"Stolberg")
+	at(879.74,8.29,0,0,false)
+	var base := _footing(Vector3.ZERO,.45,.45)
+	m.cylinder(base+Vector3.UP*((3.63-base.y)*.5),.081,3.63-base.y,STEEL,8)
 	m.cylinder(Vector3.UP*3.63+Vector3.BACK*.16,1.14,.11,RED,24,-1,FACE)
 	m.cylinder(Vector3.UP*3.63+Vector3.BACK*.22,.9,.15,WHITE,24,-1,FACE)
 	m.label(Vector3(0,3.63,.313),"30",1.23,.86,INK)
@@ -363,7 +417,7 @@ func _roller() -> void:
 		m.bar(Vector3(.66*s,1.42,1.13),Vector3(.66*s,1.67,1.69),.078,STEEL)
 	vehicle(first)
 
-func _town_sign(d: int, offset: float, title: String, leaving := false) -> void:
+func _town_sign(d: float, offset: float, title: String, leaving := false) -> void:
 	at(d,offset,0,0,false)
 	var yellow := Color("f6c835")
 	for side: int in SIDES:
@@ -400,9 +454,6 @@ func _approach() -> void:
 				p+Vector3(1.25*s,-1.61,0),p+Vector3(.24*s,-1.61,0),WHITE)
 		m.box(center+Vector3(1.41*s,-.46,.23),Vector3(.26,1.14,.11),WHITE)
 	m.box(center+Vector3(0,.18,.23),Vector3(3.43,.44,.11),WHITE)
-	# General advance warning before the works.
-	at(422,course.width(422)*.5+2.55,-.39,0,false)
-	roadworks()
 
 # Foundations follow the actual terrain triangles even when the road
 # is on an embankment. Keep the signs level with the driver's eye.
@@ -470,7 +521,8 @@ func _smiley(i: int) -> void:
 func _closure() -> void:
 	# Continue only the opposing deck beyond the corner. A broken slab
 	# and a row of flashing barricades terminate the road under repair.
-	m.transform = Transform3D(Basis(Vector3.UP,-PI/2)*Basis.from_scale(Vector3(1,Y,1)),Vector3(510,14*Y,33.21))
+	var closure := Vector3(510+Highway.Course.EAST_SHIFT,14*Y,33.21)
+	m.transform = Transform3D(Basis(Vector3.UP,-PI/2)*Basis.from_scale(Vector3(1,Y,1)),closure)
 	m.tile = M.STONE
 	m.box(Vector3(0,-1.23,1),Vector3(12.3,1.68,5.56),STONE)
 	m.tile = M.STEEL

@@ -435,21 +435,21 @@ func _network() -> void:
 	for v in main.convoy.vehicles:
 		check(ceili(v.length*100)<=(State.BUS_LIMIT_CM if v.bus else State.TRAFFIC_LIMIT_CM),
 				"Gesamte Route von %s im LAN übertragbar" % v.site.rig.name)
-	traffic[0] = 1001.56
+	traffic[0] = 1601.56
 	traffic[1] = -1.73
 	traffic[2] = 3
-	traffic[-3] = 1940.35
+	traffic[-3] = 2390.35
 	traffic[-2] = -.72
 	traffic[-1] = 26 # Hazard lights and brakes on the bus.
 	State._append_traffic(sample,traffic)
 	var decoded := State.new()
-	check(decoded.accept(sample) and is_equal_approx(decoded.frame[State.TRAFFIC],1001.56)
+	check(decoded.accept(sample) and is_equal_approx(decoded.frame[State.TRAFFIC],1601.56)
 			and is_equal_approx(decoded.frame[State.TRAFFIC+1],-1.73) and decoded.frame[State.TRAFFIC+2]==3,
 			"LAN überträgt seitliche Verschiebung, Lichthupe und Bremslicht")
-	check(is_equal_approx(decoded.frame[-3],1940.35) and is_equal_approx(decoded.frame[-2],-.72)
+	check(is_equal_approx(decoded.frame[-3],2390.35) and is_equal_approx(decoded.frame[-2],-.72)
 			and decoded.frame[-1]==26,"Busposition und Warnblinker im LAN")
 	var invalid := packet.duplicate()
-	invalid.encode_u32(State.TRAFFIC*8,0x1ffff)
+	invalid.encode_u32(State.TRAFFIC*8,(1024<<18) | (State.TRAFFIC_LIMIT_CM+1))
 	check(not State.new().accept(invalid),"Ungültige Fahrzeugposition abweisen")
 	invalid = packet.duplicate()
 	invalid.encode_u32(invalid.size()-4,State.BUS_LIMIT_CM+1)

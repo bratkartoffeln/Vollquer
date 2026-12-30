@@ -19,6 +19,7 @@ func build(level,course) -> void:
 	preload("motorway.gd").new(world,landscape).build()
 	preload("town.gd").new(world,landscape).build()
 	preload("forest.gd").new(world,landscape).build()
+	preload("lakeside.gd").new(world,landscape).build()
 	preload("farms.gd").new(world,landscape).build()
 	preload("castle.gd").new(world,landscape).build()
 	preload("works.gd").new(world,landscape).build()

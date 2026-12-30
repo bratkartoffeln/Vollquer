@@ -10,6 +10,11 @@ const H := 263
 const ORIGIN := Vector2(-1098,-1248)*SCALE
 const LAKE := Vector2(490,-418)*SCALE
 const WATER := 7.5
+const BIRKENSEE := Vector2(725,-186)
+const ISLAND := Vector2(737,-157)
+const BIRCH_LEVEL := 5.5
+var birch_bank := Curve2D.new()
+var outline := PackedVector2Array()
 var terrain := PackedFloat32Array()
 var near := PackedFloat32Array()
 var distance := PackedFloat32Array()
@@ -39,11 +44,18 @@ func _init(scene,layout) -> void:
 	for d in [1340,3400,3520,4144,4957,5200,5510]:
 		roads.append(layout.frame(d).affine_inverse())
 	for branch in course.lengths.size():
-		var length: float = course.lengths[branch]
-		for step in range(0,ceili(length),3):
+		# The lakeside bends cover hundreds of metres in a few original
+		# stations. Sample every physical cross section of the new road.
+		for step: float in course.stations(branch):
 			var pose: Transform3D = course.frame(step,branch)
 			var radius: float = course.width(step,branch)*0.5
 			var xz := Vector2(pose.origin.x,pose.origin.z)
+			var right := Vector2(pose.basis.x.x,pose.basis.x.z)
+			var median := xz-right*(radius+Highway.MEDIAN)
+			if not branch:
+				var shoulder: float = (course.entry_margin(step)+course.exit_margin(step))*.5
+				xz += right*shoulder
+				radius += shoulder
 			var cell := Vector2i(((xz-ORIGIN)/STEP).round())
 			var deck: bool = not branch and bridge(step)
 			var y := pose.origin.y/M.Y
@@ -57,7 +69,6 @@ func _init(scene,layout) -> void:
 					var point := Vector2(ix,iz)*STEP+ORIGIN
 					var r := point.distance_to(xz)-radius
 					if not branch and (step<561 or step>=Highway.JOIN):
-						var median := xz-Vector2(pose.basis.x.x,pose.basis.x.z)*(radius+Highway.MEDIAN)
 						r = minf(r,point.distance_to(median)-Highway.HALF)
 					if r<distance[k]:
 						distance[k] = r
@@ -68,6 +79,7 @@ func _init(scene,layout) -> void:
 	# Trace channels before sampling the relief, then cut their beds
 	# again after smoothing so the tributaries cannot dry up.
 	_streams()
+	_trace_bays()
 	for iz in H:
 		for ix in W:
 			var k := iz*W+ix
@@ -103,7 +115,7 @@ func _init(scene,layout) -> void:
 			var bank := smoothstep(3,19,distance[k])*(1-smoothstep(20,54,distance[k]))
 			y += bank*((ridge+valley)*(2+6*n)+fields*(1+4*n))
 			# The service area shares the elevation of the hard shoulder.
-			var pad := (p-Vector2(316,108)).abs()-Vector2(96,61)
+			var pad := (p-Vector2(316+course.EAST_SHIFT,108)).abs()-Vector2(96,61)
 			y = lerpf(-.37,y,smoothstep(0,14,maxf(pad.x,pad.y)))
 			var rim := shore(p)
 			# Cut the old town and the promenade into a level terrace above the lake.
@@ -125,6 +137,15 @@ func _init(scene,layout) -> void:
 				rims[k] = minf(rims[k],WATER-4+6*smoothstep(.88,1.1,inlet))
 			if rim<1.17:
 				y = lerpf(WATER-4+clampf((rim-0.8)*20,0,6),y,smoothstep(0.98,1.17,rim))
+			var beach := birch_shore(p)
+			if beach<30:
+				# Ease the hillside into shallow water, with a dry margin
+				# under the road and a small wooded island off the south bank.
+				var bed := BIRCH_LEVEL+clampf(beach*.56,-5,3.8)
+				var weight := smoothstep(1.9,5.8,distance[k])*(1-smoothstep(7,30,beach))
+				y = lerpf(y,bed,weight)
+				var isle := ((p-ISLAND)/Vector2(24,12)).length()
+				y = maxf(y,BIRCH_LEVEL+4.5-6*isle*isle+n)
 			y = minf(near[k]-0.4,y)
 			terrain[k] = minf(near[k]-.4,minf(maxf(rims[k],_river(p,y)),banks[k]))
 	# Relax the joins between adjacent banks. Preserve a clear road prism.
@@ -195,6 +216,31 @@ static func shore(p: Vector2) -> float:
 	return minf(_inlet(p),st.length()+0.12*sin(3*angle)+0.085*sin(7*angle+0.9)+0.18*cos(angle*2.0) \
 		+0.36*_hill(p/SCALE,Vector2(546,-338),Vector2(74,54)))
 
+# Trace the inner verge from the eastern descent round to the last
+# western bend. Vary the width of the grass and shingle between bays.
+func _trace_bays() -> void:
+	var points := PackedVector2Array()
+	for i in range(1656,2785,24):
+		var pose: Transform3D = course.frame(course.station(i))
+		var setback := 14.5+2.35*sin(.046*i)+1.4*cos(.084*i)
+		var p := pose*Vector3(-setback,0,0)
+		points.append(Vector2(p.x,p.z))
+	# The far side opens into a broader meadow below the autobahn.
+	points.append_array(PackedVector2Array([Vector2(661,-45),Vector2(716,-66),
+			Vector2(782,-62),Vector2(825,-88),Vector2(873,-80),Vector2(909,-91)]))
+	birch_bank.bake_interval = 4
+	for i in points.size()+1:
+		var tangent := (points[(i+1)%points.size()]-points[i-1])*.16
+		birch_bank.add_point(points[i%points.size()],-tangent,tangent)
+	outline = birch_bank.get_baked_points()
+
+# Signed metres from the bank, shared by soil, planting and the water.
+func birch_shore(p: Vector2) -> float:
+	if p.x<490 or p.x>965 or p.y< -337 or p.y> -8:
+		return INF
+	var span := p.distance_to(birch_bank.get_closest_point(p))
+	return -span if Geometry2D.is_point_in_polygon(p,outline) else span
+
 func _river(p: Vector2,y: float) -> float:
 	for i in roads.size():
 		var local := roads[i]*Vector3(p.x,0,p.y)
@@ -234,7 +280,7 @@ func _paving(k: int) -> float:
 	var d := region[k]
 	if d==-1 or d==-2:
 		return 1.0-smoothstep(4,12,distance[k])
-	var plaza := smoothstep(849,894,d)*(1.0-smoothstep(2110,2160,d))
+	var plaza := smoothstep(880,894,d)*(1.0-smoothstep(2110,2160,d))
 	# Broaden the apron around the town hall, waterfront and timber bridge.
 	var width := 10.0+6.0*smoothstep(1100,1150,d)*(1.0-smoothstep(1270,1330,d))
 	width += 3.0*smoothstep(1410,1460,d)*(1.0-smoothstep(1760,1830,d))
@@ -268,7 +314,7 @@ func build(parent: Node3D) -> void:
 				if bare>.35:
 					tag = M.ROCK
 				col = col.lerp(Color("928d83"),bare)
-			elif band<1.06:
+			elif band<1.06 or birch_shore(p)<5 and terrain[k]<BIRCH_LEVEL+2.6:
 				col = Color("baa87b")
 				tag = M.GRAVEL
 			elif (meter>=2160 and meter<3040 or meter>=6040 and meter<=6690) and distance[k]>9:
@@ -334,6 +380,7 @@ func build(parent: Node3D) -> void:
 			bounds.size.y += maxf(0,bounds.end.y)*(1.0/M.Y-1.0)
 			patch.custom_aabb = bounds
 	_lake(parent)
+	_birkensee(parent)
 	_horizon(parent)
 	_west_bank(parent,soil)
 
@@ -437,6 +484,21 @@ func _horizon(parent: Node3D) -> void:
 		foot = base
 		previous = peak
 	ridge.node(parent,"HarzPanorama")
+
+func _birkensee(parent: Node3D) -> void:
+	# One continuous, independently culled sheet. Hide each edge below
+	# the bank. Triangulate concave bays and keep UVs in world metres.
+	var lake := M.new()
+	var edge: PackedVector2Array = Geometry2D.offset_polygon(outline,4.7,Geometry2D.JOIN_MITER)[0]
+	var ids := Geometry2D.triangulate_polygon(edge)
+	for i in range(0,ids.size(),3):
+		var a := edge[ids[i]]
+		var b := edge[ids[i+1]]
+		var c := edge[ids[i+2]]
+		lake._face(Vector3(a.x,BIRCH_LEVEL*M.Y,a.y),Vector3(b.x,BIRCH_LEVEL*M.Y,b.y),
+				Vector3(c.x,BIRCH_LEVEL*M.Y,c.y),Vector3.ZERO,Color("3b8285"),
+				M.WATER,a/9,b/9,c/9,Vector2.ZERO,true)
+	lake.node(parent,"Birkensee")
 
 func _lake(parent: Node3D) -> void:
 	var center := Vector3(LAKE.x,WATER*M.Y,LAKE.y)
