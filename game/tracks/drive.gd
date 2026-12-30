@@ -13,6 +13,8 @@ var preferences: Preferences
 const TRACK_BACKGROUND := Color("243f50")
 const Shower = preload("../classic/germany/shower.gd")
 var shower: Shower
+const RoadFlashes = preload("../classic/germany/road_flashes.gd")
+var road_flashes: RoadFlashes
 var horizon := TRACK_BACKGROUND
 const GAP_BACKGROUND := Color("ff1493")
 var track_environment: Environment
@@ -323,6 +325,7 @@ func _release_course() -> void:
 	level.free()
 	level = null
 	shower = null
+	road_flashes = null
 
 func _december() -> bool:
 	return Time.get_date_dict_from_system().month==12
@@ -348,6 +351,7 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 		level.free()
 	level = next
 	shower = null
+	road_flashes = null
 	level.select_terrain(i)
 	var use_hd := preferences!=null and HD.enabled(variants.active,preferences.pixels())
 	if use_hd:
@@ -477,6 +481,10 @@ func choose(i: int, mirror := false, vehicle := -1) -> bool:
 			if i==1 and actor.kind in [152,303]:
 				preload("gold_rocks.gd").moving(actor)
 			preload("traffic_detail.gd").actor(actor,i,level.paint)
+	if i==Level.GERMANY and trails.cone_map and DisplayServer.get_name()!="headless":
+		road_flashes = RoadFlashes.new()
+		level.add_child(road_flashes)
+		road_flashes.setup(level.get_node("Attractions"),trails.cone_map)
 	alpine_snow = AlpineSnow.add_to(level) if eigen and i==4 else null
 	avalanche = AlpineAvalanche.add_to(level) if eigen and i==4 else null
 	if rear_lights:
@@ -2097,6 +2105,8 @@ func _process(dt: float) -> void:
 			_ground_effects(pose,fraction)
 		camera.scenery(model>=3 and not overview and not inspect_car)
 		var view := camera.terrain
+		if road_flashes:
+			road_flashes.project(camera,view,weather.frame,not overview and not inspect_car and race.state!=Competition.MENU)
 		if OS.is_debug_build() and preferences:
 			level.show_rails(debug,view,jump>=0 and jump!=Flight.CREST and upper_deck)
 			_show_ideal_line(debug,view)

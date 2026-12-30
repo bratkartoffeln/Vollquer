@@ -15,6 +15,20 @@ vec4 blitz_colour(vec4 ink, vec2 st, float tag, vec3 point, vec3 eye) {
 		vec2 pos = address+0.5+letter*vec2(255.0,23.0);
 		return vec4(ink.rgb,textureLod(atlas,pos/vec2(1024.0,1024.0),0.0).a);
 	}
+	// The fountain's concentric waves belong to the basin surface itself.
+	if (tile==26) {
+		float d = length(st);
+		float phase = d*19.0-TIME*6.2;
+		float ring = smoothstep(.5,.98,sin(phase))*(1.0-smoothstep(.22,1.13,d));
+		float foam = 1.0-smoothstep(.08,.38+.07*sin(phase),d);
+		float wave = sin(point.x*3.1+TIME)*sin(point.z*5.4-TIME*1.7);
+		return vec4(mix(ink.rgb*(.9+.08*wave),vec3(.85,.96,.96),.78*foam+.32*ring),1.0);
+	}
+	if (tile==27) {
+		float shine = sin(st.y*33.0-TIME*14.0+st.x*8.0);
+		if (st.x<0.0 && fract(st.y-TIME*2.9+st.x)>.51) { discard; }
+		return vec4(mix(ink.rgb*.83,vec3(.95,.99,1.0),smoothstep(-.75,.95,shine)),1.0);
+	}
 	bool hill_road = tile==24 || tile==25;
 	if (hill_road) { tile -= 23; }
 	if (tile==22 && !german_eigen) { discard; }

@@ -108,7 +108,43 @@ func _lookahead() -> void:
 				break
 		check(Field._launch_ahead(driver)==expected,"Sprungvorschau an Tor %d" % section)
 
+func _lights(cars: Node3D, trucks: Node3D) -> void:
+	var lamps := drive.german_lights
+	check(lamps!=null,"Fahrzeuglicht bei Nacht")
+	if not lamps:
+		return
+	var paint := drive.level.paint
+	var camera := drive.level.get_viewport().get_camera_3d()
+	var old := camera.global_transform
+	var far_plane := camera.far
+	var fronts := PackedVector4Array()
+	var rear := PackedVector4Array()
+	var axes := PackedVector4Array()
+	fronts.resize(8)
+	rear.resize(8)
+	axes.resize(8)
+	camera.far = 6000
+	camera.global_transform = Transform3D(Basis(Vector3.RIGHT,-PI*.5),Vector3.UP*3000)
+	lamps.project(paint,Transform3D.IDENTITY,camera.global_position,fronts,rear,axes)
+	var count := cars.get_child_count()+trucks.get_child_count()+Traffic.ONCOMING
+	check(paint.get_shader_parameter("traffic_count")==count,"Alle Fahrzeuge trotz vollem Starterfeld beleuchtet")
+	check(fronts.size()==8 and rear.size()==8 and axes.size()==8,"Separate Lichtpaare für den Verkehr")
+	var car := cars.get_child(0) as Node3D
+	var forward := car.global_basis.z.normalized()
+	check(lamps.traffic_axis[0].is_equal_approx(-Vector2(forward.x,forward.z)),"Licht folgt der Fahrtrichtung")
+	camera.global_transform = Transform3D(Basis.IDENTITY,Vector3.UP*3000)
+	lamps.project(paint,Transform3D.IDENTITY,camera.global_position,fronts,rear,axes)
+	check(paint.get_shader_parameter("traffic_count")==0,"Verkehr außerhalb des Bilds ausgeblendet")
+	# A car behind the camera shines into the frame for the last 9 m.
+	var planes := camera.get_frustum()
+	var front := camera.global_position+Vector3.BACK*10
+	check(lamps._in_view(planes,front,front+Vector3.BACK*5,Vector3.BACK),"Lichtkegel im Bild trotz verdecktem Fahrzeug")
+	check(not lamps._in_view(planes,front,front+Vector3.FORWARD*5,Vector3.FORWARD),"Abgewandter Lichtkegel ausgeblendet")
+	camera.global_transform = old
+	camera.far = far_plane
+
 func _test(mirror: bool) -> void:
+	drive.race.config.set_value("night","7",true)
 	check(drive.choose(Drive.Level.GERMANY,mirror,3),"Deutschland laden")
 	actor = drive.level.get_node("Attractions")
 	field = Field.new()
@@ -119,6 +155,8 @@ func _test(mirror: bool) -> void:
 	_lookahead()
 	var cars := actor.root.get_node("Motorists") as Node3D
 	var trucks := actor.root.get_node("Haulage") as Node3D
+	actor.move(1,.1)
+	_lights(cars,trucks)
 	if not mirror:
 		_motion(cars,trucks)
 	_contact(cars.get_child(0),Traffic.ESTATE,1)
@@ -132,6 +170,9 @@ func _test(mirror: bool) -> void:
 	field = null
 
 func run() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("start","variant","eigen")
+	cfg.save("user://blitz-verkehr-start.cfg")
 	drive = Drive.new()
 	drive.race.save_path = "user://blitz-verkehr.cfg"
 	root.add_child(drive)

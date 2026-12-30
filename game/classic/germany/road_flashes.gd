@@ -1,0 +1,70 @@
+extends MeshInstance3D
+## Reuse the Canadian warning mask and clock. Batch the work lights
+## separately from the short, red exposure in this player's viewport.
+const Trails = preload("../../tracks/trails.gd")
+const Actor = preload("attractions.gd")
+var actor: Actor
+var markers: Array[Node3D] = []
+var lens: Node3D
+var batch := ImmediateMesh.new()
+var amber := ShaderMaterial.new()
+var red: ShaderMaterial
+var screen := ColorRect.new()
+
+func setup(source: Actor,masks: Texture2D) -> void:
+	actor = source
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	mesh = batch
+	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for site in actor.sites:
+		if site.obstacle==1:
+			markers.append(site.rig.get_node("Pieces/Beacon"))
+	lens = actor.root.get_node("Radar/Flash")
+	amber.shader = preload("../../tracks/cone_glow.gdshader")
+	amber.set_shader_parameter("masks",masks)
+	amber.render_priority = -1
+	red = amber.duplicate()
+	red.set_shader_parameter("radar",true)
+	var layer := CanvasLayer.new()
+	layer.layer = 20
+	add_child(layer)
+	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	screen.hide()
+	layer.add_child(screen)
+
+func _star(camera: Camera3D,p: Vector3,size: Vector2,frame: int) -> void:
+	for uv: Vector2 in Trails.SpriteBatch.UV:
+		var offset := (uv-Vector2.ONE*.5)*size
+		batch.surface_set_uv(Vector2((frame+uv.x)/3.0,uv.y))
+		batch.surface_add_vertex(p+camera.global_basis*Vector3(offset.x,-offset.y,.36))
+
+func project(camera: Camera3D,view: Transform3D,tick: int,active: bool) -> void:
+	batch.clear_surfaces()
+	screen.hide()
+	if not active:
+		return
+	var left := actor.flash_until-actor.elapsed
+	if left>0 and lens.is_visible_in_tree():
+		var age := Actor.FLASH_TIME-left
+		var point := view*lens.global_position
+		batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,red)
+		_star(camera,point,Trails.SpriteBatch.effect_size(camera,650),1 if left>.045 else 2)
+		batch.surface_end()
+		screen.color = Color(1,0,0,1.0-smoothstep(.025,.12,age))
+		screen.visible = age<.12
+	var drawing := false
+	for i in markers.size():
+		var frame := Trails.warning_frame(tick,i)
+		if frame<0 or not markers[i].is_visible_in_tree():
+			continue
+		var pose := view*markers[i].get_global_transform_interpolated()
+		var p := pose*(Vector3.UP*2.71)
+		if p.distance_squared_to(camera.global_position)>6400 or camera.is_position_behind(p):
+			continue
+		if not drawing:
+			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,amber)
+			drawing = true
+		_star(camera,p,Trails.SpriteBatch.effect_size(camera,400),frame)
+	if drawing:
+		batch.surface_end()

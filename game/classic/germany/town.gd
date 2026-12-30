@@ -14,6 +14,7 @@ const COPPER := Color("596865")
 var house_count := 0
 
 func build() -> void:
+	residential = true
 	_gate()
 	# Plot boundaries follow the road normals. Keep openings for the
 	# church, clock tower, delivery bay, alley and bridge approaches.

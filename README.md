@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.296 · Autobahnland am Markt** – Acht Wasserstrahlen erzeugen Wellenringe im neuen Steinbrunnen. Bei Nacht bleiben manche Fenster dunkel und alle Autobahnfahrzeuge fahren mit Licht. Umgefahrene Leitbaken blinken am Boden weiter. Der Blitzer färbt kurz den ganzen Bildschirm rot.
+
 **0.0.295 · Autobahnland bei Nacht** – Auf der Autobahn fahren mehr Pkw und Lkw. Fenster, Laternen und das Hofgespann beleuchten ihre Umgebung. In der Eigen-Variante sammelt sich auf dem Weg zur Burg Schnee auf den Wagen. Nitro wirft ihn ab, Regen lässt ihn schmelzen.
 
 **0.0.294 · [Autobahnland vom Marktplatz zur Schneeburg](reports/0.0.294/README.md)** – In Stolberg säumen dichte Häuserzeilen den Markt. Auf der Landstraße biegt ein Traktor mit Güllefass zum Hof ab. Über den nassen Bergviadukt geht es hinauf zur verschneiten Burg.

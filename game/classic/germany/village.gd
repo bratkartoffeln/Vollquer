@@ -18,6 +18,7 @@ var m := M.new()
 var land
 var rng := RandomNumberGenerator.new()
 var parked := []
+var residential := false
 const Parking = preload("parking.gd")
 
 func _init(parent: Node3D,landscape) -> void:
@@ -76,6 +77,13 @@ func window(p: Vector3,w: float,h: float,shutter := GREEN,flowers := false) -> v
 	var dy := Vector3.UP*h*.5
 	var pane := p+Vector3.BACK*.075
 	var cross := h*.18
+	# Pick once per window at import. Ordinary glass has the same daytime
+	# swatch but emits neither window light nor a pool in the baked map.
+	var glazing := M.WINDOW
+	if residential:
+		var room := Vector3i(((m.transform*p)*2).round())
+		if posmod(hash(room),100)<(22 if w>2 else 44):
+			glazing = M.GLASS
 	for side: int in SIDES:
 		m.box(p+Vector3.RIGHT*side*(w*.5+.0425),Vector3(.085,h+.17,.16),frame)
 		m.box(p+Vector3.UP*side*(h*.5+.0425),Vector3(w,.085,.16),frame)
@@ -85,7 +93,7 @@ func window(p: Vector3,w: float,h: float,shutter := GREEN,flowers := false) -> v
 			var bottom := -.5*h if row<0 else cross+.035
 			var top := cross-.035 if row<0 else .5*h
 			m.panel(pane+Vector3(left,bottom,0),pane+Vector3(right,bottom,0),
-					pane+Vector3(right,top,0),pane+Vector3(left,top,0),Color("465257"),M.WINDOW,Vector2.ONE)
+					pane+Vector3(right,top,0),pane+Vector3(left,top,0),Color("465257"),glazing,Vector2.ONE)
 		m.box(p+Vector3((left+right)*.5,cross,.076),Vector3(right-left,.07,.032),frame)
 	m.box(p+Vector3.BACK*.076,Vector3(.06,h,.032),frame)
 	m.box(p-dy+Vector3(0,-.085,.019),Vector3(w+.29,.096,.32),Color("b8b2a1"))
@@ -230,20 +238,7 @@ func bench(p: Vector3) -> void:
 	m.tile = M.PAINT
 
 func fountain(r: float) -> void:
-	m.tile = M.STONE
-	m.cylinder(Vector3.UP*.38,r,1.32,STONE,16)
-	m.cylinder(Vector3.UP*1.1,r+.18,.32,CREAM,16)
-	m.tile = M.WATER
-	m.cylinder(Vector3.UP*1.24,r-.23,.11,SKY,16)
-	m.tile = M.STONE
-	m.cylinder(Vector3.UP*2.25,.84,3.8,STONE,10,.56)
-	m.cylinder(Vector3.UP*3.71,1.3,.64,STONE,10,2.25)
-	for i in 8:
-		var v := Vector3.RIGHT.rotated(Vector3.UP,i*TAU/8)
-		m.bar(v*.8+Vector3.UP*3.9,v*1.72+Vector3.UP*4.75,.074,SKY)
-		m.bar(v*1.72+Vector3.UP*4.75,v*2.55+Vector3.UP*3.33,.092,SKY)
-		m.bar(v*2.55+Vector3.UP*3.33,v*2.86+Vector3.UP*1.22,.094,SKY)
-	m.tile = M.PAINT
+	preload("fountain.gd").build(m,r)
 
 # Local destinations use a white inset and a physical arrow. Mirroring
 # reverses its direction while the atlas keeps the lettering readable.
