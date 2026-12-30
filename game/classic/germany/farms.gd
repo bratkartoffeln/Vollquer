@@ -212,19 +212,19 @@ func _cattle_sign(d: int) -> void:
 		var q := p+Vector3.BACK*(.044*i)
 		m.tri(q+Vector3(-w,-.58*w,0),q+Vector3(w,-.58*w,0),q+Vector3.UP*1.15*w,RED if not i else WHITE)
 	var cow := p+Vector3(0,.01,.09)
-	m.box(cow,Vector3(.78,.34,.06),INK)
-	m.beam(cow+Vector3(-.29,.17,0),cow+Vector3(-.59,-.06,0),.2,INK)
-	m.beam(cow+Vector3(.37,.13,0),cow+Vector3(.54,-.27,0),.05,INK)
+	sign_rect(cow,Vector3(.78,.34,.06),INK)
+	sign_bar(cow+Vector3(-.29,.17,0),cow+Vector3(-.59,-.06,0),.2,INK)
+	sign_bar(cow+Vector3(.37,.13,0),cow+Vector3(.54,-.27,0),.05,INK)
 	for s: int in SIDES:
-		m.box(cow+Vector3(s*.27,-.28,0),Vector3(.12,.38,.07),INK)
+		sign_rect(cow+Vector3(s*.27,-.28,0),Vector3(.12,.38,.07),INK)
 
 func _crest(d: int) -> void:
 	# Short reflective delineators mark the ridge without a billboard.
 	for s: int in SIDES:
 		at(d,s*(course.width(d)*.5+.45),0,0,false)
 		m.box(Vector3.UP*.47,Vector3(.16,1.42,.12),WHITE)
-		m.box(Vector3.UP*.94,Vector3(.17,.33,.13),INK)
-		m.box(Vector3(0,.94,.073),Vector3(.09,.19,.02),WHITE)
+		sign_rect(Vector3.UP*.94,Vector3(.17,.33,.13),INK)
+		sign_rect(Vector3(0,.94,.073),Vector3(.09,.19,.02),WHITE)
 
 func _house(d: int,side: int,wall: Color,shutters: Color) -> void:
 	at(d,side*(course.width(d)*.5+9.7),-side*1.35)

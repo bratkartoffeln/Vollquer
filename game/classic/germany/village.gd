@@ -19,6 +19,7 @@ var land
 var rng := RandomNumberGenerator.new()
 var parked := []
 var residential := false
+var traffic_signs := false
 const Parking = preload("parking.gd")
 
 func _init(parent: Node3D,landscape,classic := false) -> void:
@@ -31,6 +32,9 @@ func batch(title: String) -> void:
 	if not m.points.is_empty():
 		m.simplify(.24)
 		var model := m.node(root,title)
+		if traffic_signs:
+			model.set_meta("traffic_signs",true)
+			traffic_signs = false
 		if not parked.is_empty():
 			model.set_meta("parked",parked)
 			parked = []
@@ -165,7 +169,7 @@ func enamel(p: Vector3,text: String,height: float,base: Color,letters := WHITE) 
 func plaque(p: Vector3,text: String,w: float,h: float,paint := BLUE,letters := WHITE) -> void:
 	m.tile = M.PAINT
 	m.box(p,Vector3(w+.26,h+.25,.22),CREAM)
-	m.box(p+Vector3.BACK*.14,Vector3(w,h,.10),paint)
+	sign_rect(p+Vector3.BACK*.14,Vector3(w,h,.10),paint)
 	m.label(p+Vector3.BACK*.211,text,w*.93,h*.67,M.glow(letters))
 
 func lantern(p: Vector3,high:=4.6) -> void:
@@ -251,6 +255,50 @@ func bench(p: Vector3) -> void:
 func fountain(r: float) -> void:
 	preload("fountain.gd").build(m,r)
 
+# The small concrete feet disappear with distance. Sink Classic poles
+# directly into the bank so their support survives every detail level.
+func sign_base(p := Vector3.ZERO) -> Vector3:
+	traffic_signs = true
+	var ground: float = land.ground(m.transform*p)
+	return p+Vector3.UP*((ground-m.transform.origin.y)/Y-.28)
+
+# A thin stroke of a pictogram is essential even on the coarsest mesh.
+# In Classic paint the front faces directly, outside the LOD list for
+# small 3D fittings. Keep the existing solids and vertex order in Eigen.
+func sign_rect(p: Vector3,size: Vector3,tint: Color,axes := Basis.IDENTITY) -> void:
+	if not m.classic:
+		m.box(p,size,tint,axes)
+		return
+	traffic_signs = true
+	var face := p+axes.z*size.z*.5
+	var x := axes.x*size.x*.5
+	var y := axes.y*size.y*.5
+	m.quad(face-x-y,face+x-y,face+x+y,face-x+y,tint)
+
+func sign_bar(a: Vector3,b: Vector3,width: float,tint: Color) -> void:
+	if not m.classic:
+		m.beam(a,b,width,tint)
+		return
+	traffic_signs = true
+	var across := (b-a).cross(Vector3.BACK).normalized()*maxf(width,.10)*.5
+	m.quad(a-across,b-across,b+across,a+across,tint)
+
+func sign_disc(p: Vector3,radius: float,depth: float,tint: Color,sides: int,top := -1.0,axes := FACE) -> void:
+	if not m.classic:
+		m.cylinder(p,radius,depth,tint,sides,top,axes)
+		return
+	traffic_signs = true
+	# The bus stop has a disc on either side of the mast.
+	var center := p+axes.y*depth*.5 if axes==FACE else p
+	var r := radius if top<0 else top
+	var outer := axes.x*r
+	var count := mini(sides,16)
+	for i in range(1,count+1):
+		var angle := TAU*i/count
+		var edge := (axes.x*cos(angle)+axes.z*sin(angle))*r
+		m.tri(center,center+outer,center+edge,tint)
+		outer = edge
+
 # Local destinations use a white inset and a physical arrow. Mirroring
 # reverses its direction while the atlas keeps the lettering readable.
 func direction(p: Vector3,title: String,side: int,tourism:=false) -> void:
@@ -262,14 +310,27 @@ func direction(p: Vector3,title: String,side: int,tourism:=false) -> void:
 	m.box(p+Vector3.BACK*.052,Vector3(w-.13,1.08,.026),face)
 	m.label(p+Vector3(-.44*side,0,.084),title,w-1.42,.59,ink)
 	var tip := p+Vector3((w*.5-.24)*side,0,.085)
-	m.box(tip-Vector3.RIGHT*side*.44,Vector3(.66,.116,.026),ink)
+	sign_rect(tip-Vector3.RIGHT*side*.44,Vector3(.66,.116,.026),ink)
 	m.tri(tip,tip+Vector3(-side*.38,.29,0),tip+Vector3(-side*.38,-.29,0),ink)
 
 # Zeichen 625. Use real arrowheads rather than angle brackets in a label.
-func bend(p: Vector3,side: int,count:=3) -> void:
+func bend(d: float,p: Vector3,side: int,count:=3) -> void:
 	m.tile = M.PAINT
-	m.cylinder(Vector3.UP*(p.y*.5-.42),.074,p.y+.42,STEEL,6)
-	m.box(p,Vector3(1.02*count+.14,1.36,.083),Color("f7f6f2"))
+	if m.classic:
+		var foot := sign_base()
+		if foot.y < -3:
+			# A bracket ties the sign to the slab above the lower road.
+			var edge := Vector3(-side*(course.width(d)*.5+.08),-.12*Y,0)
+			var end: Vector3 = m.transform.affine_inverse()*(course.frame(d)*edge)
+			foot.y = -.12
+			var lip := Vector3.UP*.19
+			m.quad(foot,end,end+lip,foot+lip,STEEL)
+		var height := p.y-.21-foot.y
+		m.cylinder(foot+Vector3.UP*height*.5,.074,height,STEEL,6)
+		p.z += .06
+	else:
+		m.cylinder(Vector3.UP*(p.y*.5-.42),.074,p.y+.42,STEEL,6)
+	sign_rect(p,Vector3(1.02*count+.14,1.36,.083),Color("f7f6f2"))
 	for j in count:
 		var tip := p+Vector3((j-.5*(count-1))*1.02+.4*side,0,.05)
 		for s: int in SIDES:
@@ -287,11 +348,11 @@ func roadworks() -> void:
 		var q := p+Vector3.BACK*(.044*i)
 		m.tri(q+Vector3(-w,-.58*w,0),q+Vector3(w,-.58*w,0),q+Vector3.UP*1.15*w,Color("c62129") if not i else Color.WHITE)
 	p.z += .11
-	m.cylinder(p+Vector3(-.04,.46,0),.122,.05,INK,12,-1,FACE)
+	sign_disc(p+Vector3(-.04,.46,0),.122,.05,INK,12)
 	var hip := p+Vector3(.33,-.03,0)
-	m.beam(hip,p+Vector3(.08,.27,0),.18,INK)
-	m.beam(hip,p+Vector3(.57,-.49,0),.11,INK)
-	m.beam(hip,p+Vector3(.05,-.49,0),.11,INK)
-	m.beam(p+Vector3(.07,.24,0),p+Vector3(-.19,.02,0),.085,INK)
-	m.beam(p+Vector3(-.6,-.4,0),p+Vector3(.29,.29,0),.057,INK)
+	sign_bar(hip,p+Vector3(.08,.27,0),.18,INK)
+	sign_bar(hip,p+Vector3(.57,-.49,0),.11,INK)
+	sign_bar(hip,p+Vector3(.05,-.49,0),.11,INK)
+	sign_bar(p+Vector3(.07,.24,0),p+Vector3(-.19,.02,0),.085,INK)
+	sign_bar(p+Vector3(-.6,-.4,0),p+Vector3(.29,.29,0),.057,INK)
 	m.tri(p+Vector3(-.85,-.54,0),p+Vector3(-.59,-.3,0),p+Vector3(-.26,-.54,0),INK)

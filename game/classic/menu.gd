@@ -12,7 +12,6 @@ var custom_courses := false
 var course_view := -1
 var course_page: ImageTexture
 var course_top := 51
-var germany_map: ImageTexture
 var night_button := Rect2()
 var button_captions := {}
 var version_stamp: ImageTexture
@@ -516,23 +515,6 @@ func draw_night_button(zoom: float) -> void:
 		draw_colored_polygon(PackedVector2Array([edge+Vector2(side*6,0)*zoom,
 				edge+Vector2(0,-5)*zoom,edge+Vector2(0,5)*zoom]),GOLD)
 
-# The imported strip has only seven courses. Keep its chrome rim and shadow
-# and fit the generated route into the same pixel grid once on first use.
-func classic_germany_map() -> ImageTexture:
-	if germany_map:
-		return germany_map
-	var face := Minimap.artwork(Race.Level.GERMANY).get_image().duplicate() as Image
-	face.resize(int(Minimap.SIZE.x),int(Minimap.SIZE.y),Image.INTERPOLATE_TRILINEAR)
-	var border: Image = images.course_maps.get_image().get_region(Rect2i(Minimap.region(0)))
-	# The original opening is centred at (56,47), one pixel above and
-	# left of the vector artwork. Copy just the inner ellipse, row by row.
-	for dy in range(-41,42):
-		var half := roundi(50.5*sqrt(1.0-pow(dy/41.5,2)))
-		var target := Vector2i(56-half,47+dy)
-		border.blit_rect(face,Rect2i(target+Vector2i.ONE,Vector2i(2*half+1,1)),target)
-	germany_map = ImageTexture.create_from_image(border)
-	return germany_map
-
 func draw_selection() -> void:
 	if page==COURSES and course_top<51:
 		plate(images.front,Vector2(0,-11),Rect2(0,0,320,60),0.60)
@@ -542,7 +524,7 @@ func draw_selection() -> void:
 	if page==COURSES:
 		var map_rect := Rect2(SCREEN.position+Vector2(193,78)*zoom,Minimap.SIZE*zoom)
 		if hd or row==Race.Level.GERMANY:
-			draw_texture_rect(Minimap.artwork(row) if hd else classic_germany_map(),map_rect,false)
+			draw_texture_rect(Minimap.artwork(row) if hd else Minimap.classic_germany_map(images.course_maps),map_rect,false)
 		else:
 			draw_texture_rect_region(images.course_maps,map_rect,Minimap.region(row))
 		if separate_buttons():

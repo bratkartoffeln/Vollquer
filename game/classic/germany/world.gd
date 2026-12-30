@@ -35,9 +35,9 @@ func _environment(root: Node3D,landscape,classic: bool) -> void:
 			preload("farms.gd"),preload("castle.gd"),preload("works.gd"),preload("valley.gd")]:
 		region.new(root,landscape,classic).build()
 
-# Reuse the finished terrain, plot layout and sign atlas. Only store
-# replacements that save geometry. The normal scene has no dependency
-# on this pack, so Eigen never loads a second set of buildings.
+# Bake Classic against exactly the same heights, gates and sign atlas.
+# Only Classic loads this pack. Neither scene needs a second set of
+# collision bodies, racing lines or moving obstacles.
 func classic_scenery(landscape) -> Resource:
 	var simple := Node3D.new()
 	_environment(simple,landscape,true)
@@ -45,9 +45,18 @@ func classic_scenery(landscape) -> Resource:
 	var original: Node = landscape.level.get_node("Terrain/Environment")
 	for part: MeshInstance3D in simple.get_children():
 		var source := original.get_node_or_null(NodePath(part.name)) as MeshInstance3D
-		if source and part.mesh.surface_get_array_index_len(0)<source.mesh.surface_get_array_index_len(0)*.8:
+		if source and (part.has_meta("traffic_signs")
+				or part.mesh.surface_get_array_index_len(0)<source.mesh.surface_get_array_index_len(0)*.8):
 			meshes[part.name] = part.mesh
+	var ground := preload("road.gd").new().build(simple,landscape.course,landscape,true)
+	landscape.classic_geometry(ground)
+	var terrain := {}
+	# Store adjoining strips together even when one short patch happens
+	# to have the original triangle count. They must share all endpoints.
+	for part: MeshInstance3D in ground.get_children():
+		terrain[part.name] = part.mesh
 	simple.free()
 	var pack := Resource.new()
 	pack.set_meta("meshes",meshes)
+	pack.set_meta("terrain",terrain)
 	return pack

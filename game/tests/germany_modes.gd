@@ -21,7 +21,20 @@ func scenery(eigen: bool, title: String) -> void:
 			rig.get_node("Tanker/Tractor"),rig.get_node("Loader/Machine"),rig.get_node("Herd/Cow0"),
 			rig.get_node("Birds/Hen0/Body"),rig.get_node("Wash/Mist")]
 	if ResourceLoader.exists(Scenery.PACK):
-		check(level.get_node("Terrain").has_meta("classic_scenery")!=eigen,"Separate Gebäudemodelle "+title)
+		var terrain := level.get_node("Terrain")
+		check(terrain.has_meta("classic_scenery")!=eigen,"Separate Gebäudemodelle "+title)
+		# Older conversions only have buildings. Compare the road and hills
+		# in both profiles after switching the resolution and the direction.
+		var pack := terrain.get_meta("classic_scenery",null) as Resource if not eigen else null
+		if pack and pack.has_meta("terrain") or classic_counts.has("Deck_*"):
+			for pattern in ["Deck_*","Roadside_*","Contour_*"]:
+				var total := 0
+				for strip: MeshInstance3D in terrain.find_children(pattern,"MeshInstance3D",false,false):
+					total += strip.mesh.surface_get_array_index_len(0)
+				if not classic_counts.has(pattern):
+					classic_counts[pattern] = total
+				check(total>0 and (total>2*classic_counts[pattern] if eigen else total==classic_counts[pattern]),
+						"Vereinfachte Geometrie "+pattern+" "+title)
 		for building in ["Schlossberg","Houses8"]:
 			models.append(level.get_node("Terrain/Environment/"+building))
 	for node: MeshInstance3D in models:

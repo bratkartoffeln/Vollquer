@@ -37,8 +37,11 @@ func _viaduct() -> void:
 			var edge: float = course.width(d)*.5
 			at(d,s*(edge+.52),0,0,false)
 			m.box(Vector3(0,1.1,-.17),Vector3(.32,2.4,.28),IRON)
+			if m.classic:
+				# Bolt the narrow marker to the bridge kerb.
+				sign_rect(Vector3(-.25*s,.07,-.17),Vector3(.62,.27,.12),IRON)
 			for j in 6:
-				m.box(Vector3.UP*(.33+j*.40),Vector3(.93,.405,.24),RED if j%2 else WHITE,Basis(Vector3.BACK,s*.08))
+				sign_rect(Vector3.UP*(.33+j*.40),Vector3(.93,.405,.24),RED if j%2 else WHITE,Basis(Vector3.BACK,s*.08))
 			m.cylinder(Vector3.UP*2.7,.32,.53,M.glow(ORANGE),8,.23)
 		for d in [4936,4984,5000]:
 			var x: float = course.width(d)*.5-2.0
@@ -529,8 +532,8 @@ func _signal() -> void:
 	for j in 3:
 		var center := Vector3(0,3.33+j*.62,.17)
 		var tint: Color = [M.glow(M.SIGNAL_GREEN),Color("63391c"),Color("631717")][j]
-		m.cylinder(center,.247,.10,IRON,16,-1,FACE)
-		m.cylinder(center+Vector3.BACK*.064,.21,.048,tint,16,.195,FACE)
+		sign_disc(center,.247,.10,IRON,16)
+		sign_disc(center+Vector3.BACK*.064,.21,.048,tint,16,.195)
 		if j==0:
 			signal_lenses.append(m.transform*(center+Vector3.BACK*.09))
 		# Short, curved hoods keep the lenses visible from the chase camera.

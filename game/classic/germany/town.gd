@@ -508,7 +508,8 @@ func _detours() -> void:
 		var approach: int = course.FORKS[branch-1][0]-5
 		at(approach,side*(course.width(approach)*.5+3.4),0,0,false)
 		var title: String = ["Backhaus","Lagerhof","Viehhof","Burgtor","Sägewerk"][branch-1]
-		m.cylinder(Vector3.UP*1.16,.077,3.74,STEEL,6)
+		var foot := sign_base().y if m.classic else -.71
+		m.cylinder(Vector3.UP*((3.03+foot)*.5),.077,3.03-foot,STEEL,6)
 		direction(Vector3(0,3.1,.13),title,side,branch==4)
 		if branch==5:
 			continue

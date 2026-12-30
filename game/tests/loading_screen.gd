@@ -90,6 +90,12 @@ func exercise(host: Node, index: int, title: String, start: Callable) -> void:
 			var pixel := Vector2(screenshot.get_size())*Vector2(96,144)/Loading.SCREEN.size
 			var ink := screenshot.get_pixelv(Vector2i(pixel))
 			check(ink.r>.85 and ink.g>.6 and ink.b<.3,"Balken in Fenstergröße "+title)
+			if title.begins_with("classic-"):
+				var scale_by := Vector2(screenshot.get_size())/Loading.SCREEN.size
+				var background := screenshot.get_pixelv(Vector2i(Vector2(15,50)*scale_by))
+				var flag := screenshot.get_pixelv(Vector2i(Vector2(15,60)*scale_by))
+				check(background==screenshot.get_pixelv(Vector2i(Vector2(305,170)*scale_by))
+						and flag.b>background.b,"Schachbrettband auf ruhigem Grund "+title)
 
 func sample(host: Node, index: int, title: String) -> void:
 	# Read the frame already drawn by the game. capture() would trigger another draw.
