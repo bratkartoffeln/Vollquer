@@ -92,6 +92,15 @@ class Site:
 			reach = 115*115
 		key = channel
 
+	func sample_pose(p: float) -> Transform3D:
+		var j := mini(floori(p),poses.size()-2)
+		var a: Transform3D = poses[j]
+		var b: Transform3D = poses[j+1]
+		# Straight motorway segments need no rotation decomposition.
+		if a.basis==b.basis:
+			return Transform3D(a.basis,a.origin.lerp(b.origin,p-j))
+		return a.interpolate_with(b,p-j)
+
 	# Use absolute route distance, including for network snapshots,
 	# so a stopped vehicle holds its angle and seeking is repeatable.
 	func wheels(node: GeometryInstance3D, p: float, distance: float, truck: bool, bus := false, change := 0.0) -> void:
@@ -150,6 +159,9 @@ var traffic_time := -1.0
 var enabled := true
 var weather: Weather
 var guest := false
+# Stagger distant wheel uploads across physics steps. Wheel angles are
+# absolute, so the first close-up is exact even after a camera switch.
+var wheel_phase := 0
 var focus := Vector3.INF
 var wash := Paint.new()
 var whistle_sound := Sound.new()
@@ -295,6 +307,7 @@ func move(time: float, _dt: float, _contact_time := NAN) -> void:
 			if distance<site.reach:
 				nearby.append(site)
 		last_positions = drivers.duplicate()
+	wheel_phase = (wheel_phase+1)%6
 	var moved := false
 	for site in nearby:
 		if site.rig.name in [&"Motorists",&"Haulage",&"LineBus"]:
@@ -314,6 +327,9 @@ func move(time: float, _dt: float, _contact_time := NAN) -> void:
 			site.flash.visible = enabled and t<site.warning and beat%2==0
 		_animate(site,time,t,clock)
 		site.clock = t
+
+func update_wheels(slot: int, position: Vector3) -> bool:
+	return drivers.is_empty() or slot%6==wheel_phase or position.distance_squared_to(focus)<120*120
 
 func _changed() -> bool:
 	if nearby.is_empty() or drivers.size()!=last_positions.size():
@@ -336,13 +352,14 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 				var drift := 6.0*sin((time-8)*.26+i*2.37)
 				var phase := site.lead-progress*(1.0+.29*(i%3))-site.spacing[i]+drift/(site.period*site.speed)
 				var p := fposmod(phase,1.0)*(site.poses.size()-1)
-				var j := floori(p)
-				var tr: Transform3D = site.poses[j].interpolate_with(site.poses[j+1],p-j)
+				var tr := site.sample_pose(p)
 				var vehicle := site.oncoming[i]
 				var previous := vehicle.position
-				vehicle.transform = tr.translated_local(site.lanes[i])
-				site.wheels(vehicle,p,-p*Traffic.Highway.STEP,i%3==0)
-				if previous.distance_squared_to(vehicle.position)>30*30 and vehicle.is_inside_tree():
+				tr = tr.translated_local(site.lanes[i])
+				vehicle.transform = tr
+				if update_wheels(i,tr.origin):
+					site.wheels(vehicle,p,-p*Traffic.Highway.STEP,i%3==0)
+				if previous.distance_squared_to(tr.origin)>30*30 and vehicle.is_inside_tree():
 					vehicle.reset_physics_interpolation()
 		&"Radar",&"TownRadar":
 			if focus.is_finite():

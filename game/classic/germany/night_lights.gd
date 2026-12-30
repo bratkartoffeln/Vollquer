@@ -152,6 +152,12 @@ func _trains(camera: Camera3D, planes: Array[Plane], view: Transform3D, count: i
 		count += 1
 	return count
 
+static func _outside(planes: Array[Plane], point: Vector3) -> bool:
+	for plane in planes:
+		if plane.distance_to(point)>46:
+			return true
+	return false
+
 func _traffic(paint: ShaderMaterial, view: Transform3D) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var count := 0
@@ -160,13 +166,19 @@ func _traffic(paint: ShaderMaterial, view: Transform3D) -> void:
 		for fleet in fleets:
 			if not fleet.is_visible_in_tree():
 				continue
+			var heavy := fleet.name in [&"Haulage",&"LineBus"]
+			var opposing := fleet.name==&"Traffic"
 			for i in fleet.get_child_count():
 				var car := fleet.get_child(i) as Node3D
 				if not car.visible:
 					continue
 				var pose := view*car.get_global_transform_interpolated()
+				# Reject distant rows before constructing lamps. Include the
+				# lorry nose, full high beam and cone width (6 + 26 + 11 m).
+				if _outside(planes,pose.origin):
+					continue
 				var back := -pose.basis.z.slide(Vector3.UP).normalized()
-				var truck := fleet.name in [&"Haulage",&"LineBus"] or (fleet.name==&"Traffic" and i%3==0)
+				var truck := heavy or (opposing and i%3==0)
 				var head := Traffic.bulb(truck,true)
 				var tail := Traffic.bulb(truck,false)
 				var front := pose*Vector3(0,head.y,head.z)
