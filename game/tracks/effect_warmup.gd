@@ -1,17 +1,15 @@
-extends SubViewport
-## OpenGL compiles a shader on its first draw. Exercise the race effects
-## once in a tiny separate world before the first boost or weather change.
+extends Node3D
+## Compile in the race viewport. A separate world can select different
+## OpenGL variants, leaving a stall on the first tyre smoke or skid.
+
 static var ready_for_race := false
 
-static func prepare(host: Node, rubber: Material) -> void:
+static func prepare(camera: Camera3D, rubber: Material) -> void:
 	if ready_for_race or DisplayServer.get_name()=="headless":
 		return
 	var view := new()
-	view.size = Vector2i(4,4)
-	view.world_3d = World3D.new()
-	view.msaa_3d = host.get_viewport().msaa_3d
-	view.render_target_update_mode = UPDATE_ONCE
-	view.add_child(Camera3D.new())
+	view.position = Vector3.FORWARD*10
+	view.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	view._sample(rubber,false)
 	for shader: Shader in [preload("rear_lights.gdshader"),preload("rear_glow.gdshader"),
 			preload("fire.gdshader"),preload("precipitation.gdshader"),preload("lighthouse.gdshader"),
@@ -19,26 +17,39 @@ static func prepare(host: Node, rubber: Material) -> void:
 		var paint := ShaderMaterial.new()
 		paint.shader = shader
 		view._sample(paint,shader==preload("snow_shower.gdshader") or shader==preload("volume_smoke.gdshader"))
-	host.add_child(view)
+	camera.add_child(view)
 	RenderingServer.frame_post_draw.connect(view._done,CONNECT_ONE_SHOT)
 
 func _sample(paint: Material, instanced: bool) -> void:
-	var quad := QuadMesh.new()
-	quad.material = paint
+	# Identical vertices submit a draw with no covered pixels. The explicit
+	# bounds keep the renderer from culling the zero-area triangle.
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,paint)
+	mesh.surface_set_color(Color.TRANSPARENT)
+	mesh.surface_set_uv(Vector2.ZERO)
+	mesh.surface_set_uv2(Vector2.ZERO)
+	for i in 3:
+		mesh.surface_add_vertex(Vector3.ZERO)
+	mesh.surface_end()
+	var sample: GeometryInstance3D
 	if instanced:
 		var batch := MultiMeshInstance3D.new()
 		var copies := MultiMesh.new()
 		copies.transform_format = MultiMesh.TRANSFORM_3D
-		copies.mesh = quad
+		copies.use_colors = true
+		copies.use_custom_data = true
+		copies.mesh = mesh
 		copies.instance_count = 1
-		copies.set_instance_transform(0,Transform3D(Basis.IDENTITY,Vector3.FORWARD))
+		copies.set_instance_transform(0,Transform3D.IDENTITY)
 		batch.multimesh = copies
-		add_child(batch)
+		sample = batch
 	else:
-		var sample := MeshInstance3D.new()
-		sample.mesh = quad
-		sample.position = Vector3.FORWARD
-		add_child(sample)
+		var part := MeshInstance3D.new()
+		part.mesh = mesh
+		sample = part
+	sample.custom_aabb = AABB(-Vector3.ONE,Vector3.ONE*2)
+	sample.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(sample)
 
 func _done() -> void:
 	ready_for_race = true

@@ -229,7 +229,7 @@ func _setup_driver() -> bool:
 			if previous_msaa<Viewport.MSAA_4X and DisplayServer.get_name()!="headless":
 				get_viewport().msaa_3d = Viewport.MSAA_4X
 			if seat!=2:
-				preload("effect_warmup.gd").prepare(self,trails.rubber)
+				preload("effect_warmup.gd").prepare(camera,trails.rubber)
 			start_glow = ColorRect.new()
 			start_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			start_glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

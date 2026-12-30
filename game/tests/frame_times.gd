@@ -85,6 +85,10 @@ func measure(course: int, mode: String, seconds: float) -> bool:
 		return false
 	game.parade_distance = race.field.progress[0]
 	var times := PackedFloat64Array()
+	var peak_calls := 0
+	var worst_at := 0.0
+	var worst := 0.0
+	var over_budget := 0
 	var slow := 0
 	var total := 0.0
 	var last := Time.get_ticks_usec()
@@ -97,12 +101,17 @@ func measure(course: int, mode: String, seconds: float) -> bool:
 			continue
 		if race.state!=race.RUNNING:
 			return false
+		if ms>worst:
+			worst = ms
+			worst_at = race.time
+		peak_calls = maxi(peak_calls,int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
 		times.append(ms)
 		total += ms
+		over_budget += int(ms>1000.0/60)
 		slow += int(ms>1000.0/30)
 	times.sort()
 	var n := times.size()
-	print("%s %s %.1f s | %d Bilder | %.1f FPS | P95 %.2f ms | P99 %.2f ms | Max %.2f ms | >33.3 ms %d" %
+	print("%s %s %.1f s | %d Bilder | %.1f FPS | P95 %.2f ms | P99 %.2f ms | Max %.2f ms bei %.2f s | Draw Calls max %d | >16.7 ms %d | >33.3 ms %d" %
 			[Drive.Level.FILES[course],mode,race.time,n,1000*n/total,times[ceili(n*0.95)-1],
-			times[ceili(n*0.99)-1],times[-1],slow])
+			times[ceili(n*0.99)-1],worst,worst_at,peak_calls,over_budget,slow])
 	return true

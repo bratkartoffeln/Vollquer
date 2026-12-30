@@ -33,6 +33,7 @@ const Wheels = preload("eigen_wheels.gd")
 const Body = preload("eigen_body.gd")
 const Wipers = preload("wipers.gd")
 var detailed := {}
+var tyre_bounds: Array[AABB] = []
 var arch_hubs := {}
 var rear_pairs := {}
 var sounds: Array[AudioStreamWAV] = []
@@ -531,9 +532,15 @@ func tandem(i: int) -> Node3D:
 # Pair only the visible tyres on the same axle. Use the larger radius
 # and the wider of the two steering-safe treads, leaving physics intact.
 func _tyre_bounds(i: int) -> AABB:
-	var bounds := meshes[i].get_aabb()
 	if not detailed_models or not physical or i%5==0:
-		return bounds
+		return meshes[i].get_aabb()
+	# The same immutable wheel dimensions drive the arches, tread and
+	# suspension at every physics tick. Compute them once per fleet.
+	if tyre_bounds.is_empty():
+		tyre_bounds.resize(meshes.size())
+	if tyre_bounds[i].size.x>0:
+		return tyre_bounds[i]
+	var bounds := meshes[i].get_aabb()
 	var left := i if i%5 in [1,3] else i-1
 	var centre := bounds.get_center().x
 	var front := left%5==1
@@ -556,7 +563,8 @@ func _tyre_bounds(i: int) -> AABB:
 			# Move an off-centre tread only as far as necessary for full lock.
 			var margin := radius*.60-half
 			centre = clampf(centre,-margin,margin)
-	return AABB(Vector3(centre-half,-radius,-radius),Vector3(half,radius,radius)*2)
+	tyre_bounds[i] = AABB(Vector3(centre-half,-radius,-radius),Vector3(half,radius,radius)*2)
+	return tyre_bounds[i]
 
 # X centre relative to the hub and half of the tread width.
 func tread(i: int) -> Vector2:

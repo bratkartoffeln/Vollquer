@@ -40,6 +40,9 @@ class Site:
 	var clock := -1.0
 	var poses: Array
 	var traffic_area: AABB
+	var oncoming: Array[Node3D] = []
+	var spacing := PackedFloat64Array()
+	var lanes := PackedVector3Array()
 	var lead := 0.0
 	var speed := 0.0
 
@@ -69,6 +72,12 @@ class Site:
 			for pose: Transform3D in poses:
 				traffic_area = traffic_area.expand(pose.origin)
 			traffic_area = traffic_area.grow(FAR)
+			if node.name==&"Traffic":
+				var cars := rig.get_child_count()
+				for i in cars:
+					oncoming.append(rig.get_child(i))
+					spacing.append((i+.29*sin(i*1.72))/cars)
+					lanes.append(Vector3.RIGHT*Traffic.Highway.lane(2-i%3,true))
 		elif node.name==&"Railway":
 			reach = 650*650
 		elif size!=Vector3.ZERO:
@@ -297,15 +306,15 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 	var hw := site.width*0.5
 	match rig.name:
 		&"Traffic":
-			var cars := rig.get_child_count()
-			for i in cars:
-				var phase := site.lead-time/site.period*(1.0+.29*(i%3))-(i+.29*sin(i*1.72))/cars
+			var progress := time/site.period
+			for i in site.oncoming.size():
+				var phase := site.lead-progress*(1.0+.29*(i%3))-site.spacing[i]
 				var p := fposmod(phase,1.0)*(site.poses.size()-1)
 				var j := floori(p)
 				var tr: Transform3D = site.poses[j].interpolate_with(site.poses[j+1],p-j)
-				var vehicle := rig.get_child(i) as Node3D
+				var vehicle := site.oncoming[i]
 				var previous := vehicle.position
-				vehicle.transform = tr.translated_local(Vector3.RIGHT*Traffic.Highway.lane(2-i%3,true))
+				vehicle.transform = tr.translated_local(site.lanes[i])
 				if previous.distance_squared_to(vehicle.position)>30*30 and vehicle.is_inside_tree():
 					vehicle.reset_physics_interpolation()
 		&"Radar",&"TownRadar":
