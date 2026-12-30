@@ -70,6 +70,74 @@ func _deck() -> void:
 	_sample(0,Reaction.NONE,2060,0,31,0,true)
 	_sample(0,Reaction.NONE,2047,0,32,0,true) # Only crossed the edge.
 
+# Align each stationary car's actual hull with the moving loader. Probe
+# both sides just inside the tyres, the fork and the ends of the logs.
+func _loader_edges() -> void:
+	var rig := actor.root.get_node("Loader") as Node3D
+	var machine := rig.get_node("Machine") as Node3D
+	for t in [4.0,17.0]:
+		actor.move(t,0)
+		var frame := rig.transform*machine.transform
+		frame.origin.y *= Course.Y
+		if actor.mirror:
+			frame = frame.scaled(Vector3(-1,1,1))
+		for ai in [false,true]:
+			var box: AABB = field.bodies[cpu].bounds if ai else drive.footprint
+			var action: Reaction = field.effects[cpu].reaction if ai else actor.reaction
+			for side in [-1,1]:
+				for edge in [Vector3(1.65,0,1.46),Vector3(-1.65,0,1.46),
+						Vector3(-4.1,0,2.26 if t==4 else 1.08)]:
+					for gap in [-.05,.08]:
+						var p: Vector3 = edge
+						p.z = side*(p.z+box.size.z*.5+gap)
+						var axes := Basis.looking_at(-frame.basis.z)
+						var pose := Transform3D(axes,frame*p-axes*box.get_center().slide(Vector3.UP))
+						if ai:
+							field.cars[cpu].transform = pose
+							field.speed[cpu] = 0
+						else:
+							drive.place_on_road(pose.origin,Vector3.UP,axes.get_euler().y,0)
+							drive.car.systems.shield_until = 0
+						actor.cooldown.clear()
+						action.clear()
+						_contact(ai)
+						check((action.action==Reaction.EXPLODE)==(gap<0),
+								"Laderflanke %s Seite %d Abstand %.2f KI %s t %.1f" % [edge,side,gap,ai,t])
+						samples += 1
+	actor.cooldown.clear()
+
+# Leave the car in the crossing and drive the loader into each of its
+# four faces. The first contact must be the fork, before the cab arrives.
+func _loader_ram() -> void:
+	var pose := course.frame(Course.LOADER)
+	if actor.mirror:
+		pose.origin.x *= -1
+		pose.basis = Basis(Vector3.UP,-pose.basis.get_euler().y)
+	var machine := actor.root.get_node("Loader/Machine") as Node3D
+	for ai in [false,true]:
+		var action: Reaction = field.effects[cpu].reaction if ai else actor.reaction
+		for turn in 4:
+			var heading := pose.basis.get_euler().y+turn*PI*.5
+			if ai:
+				field.cars[cpu].transform = Transform3D(Basis(Vector3.UP,heading),pose.origin)
+				field.speed[cpu] = 0
+			else:
+				drive.place_on_road(pose.origin,Vector3.UP,heading,0)
+				drive.car.systems.shield_until = 0
+			actor.cooldown.clear()
+			for start in [0.0,13.0]:
+				var hits := 0
+				for tick in range(90,241):
+					actor.move(start+tick/60.0,1.0/60)
+					action.clear()
+					_contact(ai)
+					if action.action==Reaction.EXPLODE:
+						check(absf(machine.position.x)>5,"Treffer durch Greifer vor dem Fahrgestell")
+						hits += 1
+				check(hits==1,"Eine Explosion je Querung, Richtung %d KI %s Start %.1f" % [turn,ai,start])
+				samples += 1
+	actor.cooldown.clear()
+
 func _test(mirror: bool) -> void:
 	check(drive.choose(Drive.Level.GERMANY,mirror,3),"Deutschland laden")
 	actor = drive.level.get_node("Attractions")
@@ -104,7 +172,9 @@ func _test(mirror: bool) -> void:
 	_sample(16,Reaction.SLOW,5504,0,4)
 	_sample(16,Reaction.SLOW,3232,0,.2)
 	_sample(17,Reaction.EXPLODE,3232,0,4,0,true)
-	_sample(17,Reaction.EXPLODE,3232,0,17)
+	_sample(17,Reaction.EXPLODE,3232,0,17,0,true)
+	_loader_edges()
+	_loader_ram()
 	_sample(19,Reaction.PUSH,4180,0,2.52)
 	_sample(0,Reaction.NONE,course.lengths[4]*.69,0,5,4) # Dungeon gate.
 	# The rock overlaps the roof on descent and again on the rebound.

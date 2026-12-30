@@ -372,9 +372,14 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 			var machine := rig.get_node("Machine") as Node3D
 			var loaded := loader.move(rig,t,enabled,loader_night,focus)
 			var fork := machine.get_node("Fork") as Node3D
-			_box(site,machine.transform*fork.transform,Vector3(-4.1,1.44,0),
-					Vector3(1.99,1.51,4.54 if loaded else 2.2),Vector3.ZERO)
-			_box(site,machine.transform,Vector3(0,1.83,0),Vector3(5.3,3.66,2.65),Vector3.ZERO)
+			# Include the outer tyre treads and the linkage between the
+			# chassis and fork. Only the timber projects beyond the tines.
+			_box(site,machine.transform,Vector3(0,1.83,0),Vector3(5.3,3.66,2.92),Vector3.ZERO)
+			_box(site,machine.transform,Vector3(-3,1.24,0),Vector3(.88,1.1,1.72),Vector3.ZERO)
+			var carriage := machine.transform*fork.transform
+			_box(site,carriage,Vector3(-4.1,1.2,0),Vector3(1.74,1.94,2.16),Vector3.ZERO)
+			if loaded:
+				_box(site,carriage,loader.LOAD+Vector3.UP*.33,Vector3(1.52,1.42,4.55),Vector3.ZERO)
 		&"Bridge":
 			# Rotate around the hinge without shortening the contact plane.
 			var angle := Course.bridge_angle(clock)
@@ -583,6 +588,18 @@ func _hit(body: Node3D, at: Vector3, hull: AABB) -> Contact:
 				continue
 		elif not (local*hull).intersects(AABB(-block.half,block.half*2)):
 			continue
+		if site.obstacle==17:
+			# Test the car axes too, so a diagonal near miss is not a hit.
+			if not (local.affine_inverse()*AABB(-block.half,block.half*2)).intersects(hull):
+				continue
+			# The loader can return to a stationary car. Its timed guard
+			# covers all parts of one crossing without requiring a drive-away.
+			if elapsed<visit.until.get(site,REST):
+				continue
+			visit.until[site] = elapsed+4
+			visit.surface = Course.MATERIALS.mud
+			hits += 1
+			return block
 		if block.vehicle:
 			if not traffic_active():
 				continue
@@ -619,11 +636,8 @@ func _hit(body: Node3D, at: Vector3, hull: AABB) -> Contact:
 			continue
 		if site.obstacle==27:
 			visit.until[site] = elapsed+10
-		elif site.obstacle in [10,13,17,19,24]:
+		elif site.obstacle in [10,13,19,24]:
 			visit.until[site] = elapsed+4
-		if site.obstacle==17:
-			# The loader hit consumes the muddy crossing's entry effect.
-			visit.surface = Course.MATERIALS.mud
 		if block.channel>=0:
 			if shared:
 				shared.events[block.channel] = elapsed
