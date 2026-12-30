@@ -247,7 +247,7 @@ func _lights(cars: Node3D, trucks: Node3D) -> void:
 	camera.far = 6000
 	camera.global_transform = Transform3D(Basis(Vector3.RIGHT,-PI*.5),Vector3.UP*3000)
 	lamps.project(paint,Transform3D.IDENTITY,camera.global_position,fronts,rear,axes)
-	var count := cars.get_child_count()+trucks.get_child_count()+Traffic.ONCOMING
+	var count := cars.get_child_count()+trucks.get_child_count()+Traffic.ONCOMING+1
 	check(paint.get_shader_parameter("traffic_count")==count,"Alle Fahrzeuge trotz vollem Starterfeld beleuchtet")
 	check(fronts.size()==8 and rear.size()==8 and axes.size()==8,"Separate Lichtpaare für den Verkehr")
 	var car := cars.get_child(0) as Node3D
@@ -270,6 +270,38 @@ func _lights(cars: Node3D, trucks: Node3D) -> void:
 	camera.global_transform = old
 	camera.far = far_plane
 
+func _bus() -> void:
+	actor.drivers.clear()
+	var bus := actor.convoy.vehicles[-1]
+	check(bus.bus and bus.size==Traffic.BUS,"Linienbus im Verkehrsverbund")
+	var signals: Array[int] = []
+	var halt := 0.0
+	var joined := false
+	var stop := Highway.Course.new().frame(6512)
+	for i in 620:
+		actor.move(i*.1,.1)
+		var lights := int(bus.node.get_meta("warning_lights",0))
+		var blink := lights & Traffic.HAZARDS
+		if blink and (signals.is_empty() or signals.back()!=blink):
+			signals.append(blink)
+		if bus.distance==bus.stop:
+			halt += .1
+			var at := stop.inverse()*(bus.node.position*Vector3(1,Highway.Course.Y,1))
+			check(absf(at.x-3.88)<.08 and absf(at.z)<.1,"Bus am Bordstein")
+			check(is_zero_approx(bus.speed) and lights & Traffic.BRAKE,"Bremslicht beim Halt")
+		if bus.distance>bus.entry+170 and bus.distance<bus.entry+220:
+			joined = true
+			check(absf(bus.node.position.z-Highway.lane(2))<.05,"Bus auf der rechten Autobahnspur")
+		if bus.distance>bus.entry+120 and bus.distance<bus.entry+300:
+			for other in actor.convoy.vehicles:
+				if other==bus:
+					continue
+				var offset := bus.node.transform.inverse()*other.node.position
+				check(absf(offset.x)>2.6 or absf(offset.z)>(other.size.z+bus.size.z)*.5,"Lücke beim Einfädeln")
+	check(joined and absf(halt-5)<.2,"Fünf Sekunden Halt, anschließend Auffahrt")
+	check(signals==[Traffic.RIGHT,Traffic.HAZARDS,Traffic.LEFT],"Rechts blinken, Warnblinker, links blinken")
+	actor.prepare_view(drive)
+
 func _test(mirror: bool) -> void:
 	drive.race.config.set_value("night","7",true)
 	check(drive.choose(Drive.Level.GERMANY,mirror,3),"Deutschland laden")
@@ -285,6 +317,7 @@ func _test(mirror: bool) -> void:
 	var trucks := actor.root.get_node("Haulage") as Node3D
 	actor.move(1,.1)
 	_lights(cars,trucks)
+	_bus()
 	if not mirror:
 		actor.drivers.clear()
 		_motion(cars,trucks)

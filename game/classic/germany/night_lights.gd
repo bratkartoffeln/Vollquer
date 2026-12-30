@@ -3,8 +3,8 @@ extends "../../tracks/lamp_pairs.gd"
 const Flashes = preload("road_flashes.gd")
 const Traffic = preload("traffic.gd")
 const Rail = preload("railway.gd")
-# Road traffic, loader and two independently visible cabs per train on both lines.
-const TRAFFIC_LIMIT := Traffic.CARS+Traffic.TRUCKS+Traffic.ONCOMING+1+4*Rail.FLEET
+# Road traffic, bus, loader and two independently visible cabs per train on both lines.
+const TRAFFIC_LIMIT := Traffic.CARS+Traffic.TRUCKS+Traffic.ONCOMING+2+4*Rail.FLEET
 var cabs: Array[Node3D] = []
 var traffic_front := PackedVector4Array()
 var traffic_rear := PackedVector4Array()
@@ -47,7 +47,7 @@ func setup(level: Node3D) -> void:
 		var pair := rig.get_node_or_null("Warning") as MeshInstance3D
 		if pair:
 			warning_pairs.append(pair)
-	for fleet in ["Motorists","Haulage","Traffic"]:
+	for fleet in ["Motorists","Haulage","LineBus","Traffic"]:
 		fleets.append(scene.get_node(fleet))
 
 func _signal(p: Vector3, strength: float) -> void:
@@ -163,7 +163,7 @@ func _traffic(paint: ShaderMaterial, view: Transform3D) -> void:
 					continue
 				var pose := view*car.get_global_transform_interpolated()
 				var back := -pose.basis.z.slide(Vector3.UP).normalized()
-				var truck := fleet.name==&"Haulage" or (fleet.name==&"Traffic" and i%3==0)
+				var truck := fleet.name in [&"Haulage",&"LineBus"] or (fleet.name==&"Traffic" and i%3==0)
 				var head := Traffic.bulb(truck,true)
 				var tail := Traffic.bulb(truck,false)
 				var front := pose*Vector3(0,head.y,head.z)

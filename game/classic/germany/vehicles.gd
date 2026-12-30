@@ -190,6 +190,86 @@ static func car(m: Model, paint: Color, style := ESTATE, lit := false) -> void:
 
 	m.transform = pose
 
+# Low-floor regional bus. The two pairs of glazed leaves face the kerb
+# on local -X. Lens positions share the heavy-vehicle lighting rig.
+static func coach(m: Model) -> void:
+	const BLUE := Color("20628a")
+	const AQUA := Color("43b2ad")
+	const ROUTE := "38  Raststätte"
+	m.tile = Model.PAINT
+	m.box(Vector3(0,.72,0),Vector3(1.82,.81,11.44),TRIM)
+	m.box(Vector3(0,1.31,0),Vector3(2.54,.32,11.4),ENAMEL)
+	m.box(Vector3(0,1.32,0),Vector3(2.55,.105,11.41),AQUA)
+	for s: int in [-1,1]:
+		var arch := PackedVector2Array([Vector2(-5.7,.32)])
+		for axle: float in [-3.14,2.95]:
+			_wheel(m,1.09*s,axle,.51)
+			for j in 11:
+				var a := PI*j/10
+				arch.append(Vector2(axle-.61*cos(a),.32+.79*sin(a)))
+		arch.append(Vector2(5.7,.32))
+		for j in range(1,arch.size()):
+			var a := Vector3(1.266*s,arch[j-1].y,arch[j-1].x)
+			var b := Vector3(1.266*s,arch[j].y,arch[j].x)
+			var inset := Vector3.LEFT*.36*s
+			m.quad(a,b,Vector3(b.x,1.15,b.z),Vector3(a.x,1.15,a.z),BLUE)
+			m.quad(a,b,b+inset,a+inset,TARMAC)
+		# Continuous dark pillars and radiused roof shoulders.
+		var sill := Vector3(1.27*s,1.47,0)
+		var eave := Vector3(1.24*s,2.84,0)
+		var crown := Vector3(1.08*s,3.04,0)
+		var run := Vector3.BACK*5.7
+		m.quad(sill-run,sill+run,eave+run,eave-run,TARMAC)
+		m.quad(eave-run,eave+run,crown+run,crown-run,ENAMEL)
+		var posts := [-5.62,-3.84,-2.14,-.62,.76,2.53,4.14,5.62]
+		for j in posts.size()-1:
+			var z: float = posts[j]+.05
+			var end: float = posts[j+1]-.05
+			if s<0 and j in [3,6]:
+				for k in 2:
+					var leaf := lerpf(z,end,.25+.5*k)
+					m.box(Vector3(-1.28,1.48,leaf),Vector3(.044,2.35,.67),TARMAC)
+					m.panel(Vector3(-1.309,.53,leaf-.27),Vector3(-1.309,.53,leaf+.27),
+							Vector3(-1.309,2.53,leaf+.27),Vector3(-1.309,2.53,leaf-.27),WINDOW,Model.GLASS,Vector2.ONE)
+				continue
+			m.panel(Vector3(1.277*s,1.55,z),Vector3(1.277*s,1.55,end),
+					Vector3(1.25*s,2.68,end),Vector3(1.25*s,2.68,z),WINDOW,Model.GLASS,Vector2.ONE)
+		for end in [-1,1]:
+			var foot := Vector3(s*1.266,.32,end*5.7)
+			var cheek := Vector3(s*1.08,.32,end*5.86)
+			var top := Vector3(s*1.08,2.84,end*5.86)
+			m.quad(foot,cheek,top,eave+run*end,ENAMEL)
+			m.tri(top,eave+run*end,crown+run*end,ENAMEL)
+		m.beam(Vector3(1.18*s,2.72,5.71),Vector3(1.48*s,2.62,5.94),.064,TRIM)
+		m.box(Vector3(1.48*s,2.39,5.94),Vector3(.23,.48,.12),TARMAC)
+		m.box(Vector3(1.48*s,2.39,5.867),Vector3(.18,.4,.024),SILVER)
+		m.beam(Vector3(.93*s,1.21,5.887),Vector3(.23*s,1.36,5.887),.038,TARMAC)
+		m.box(Vector3(.95*s,.66,5.935),Vector3(.41,.19,.07),Model.glow(HEAD))
+		m.box(Vector3(1.05*s,.99,5.93),Vector3(.17,.11,.08),AMBER)
+		m.box(Vector3(.94*s,.89,-5.885),Vector3(.22,.37,.05),Model.glow(TAIL))
+		m.box(Vector3(1.15*s,.92,-5.87),Vector3(.16,.14,.08),AMBER)
+	m.quad(Vector3(-1.08,3.04,-5.7),Vector3(1.08,3.04,-5.7),
+			Vector3(1.08,3.04,5.7),Vector3(-1.08,3.04,5.7),ENAMEL)
+	for end in [-1,1]:
+		m.quad(Vector3(-1.08,2.84,5.86*end),Vector3(1.08,2.84,5.86*end),
+				Vector3(1.08,3.04,5.7*end),Vector3(-1.08,3.04,5.7*end),ENAMEL)
+		m.box(Vector3(0,.72,5.78*end),Vector3(2.16,.8,.16),BLUE)
+		m.panel(Vector3(-1.08,1.12,5.86*end),Vector3(1.08,1.12,5.86*end),
+				Vector3(1.08,2.84,5.86*end),Vector3(-1.08,2.84,5.86*end),WINDOW,Model.GLASS,Vector2.ONE)
+		m.box(Vector3(0,2.63,5.88*end),Vector3(2.16,.42,.04),TARMAC)
+		m.label(Vector3(0,2.63,5.92*end),ROUTE,1.94,.24,Model.glow(AMBER),Basis(Vector3.UP,0 if end>0 else PI))
+		_plate(m,Vector3(0,.55,5.89*end))
+	for j in 4:
+		m.box(Vector3(0,.76+j*.085,-5.88),Vector3(1.46,.048,.04),TARMAC)
+	m.box(Vector3(0,3.14,-.74),Vector3(1.83,.22,4.11),SILVER)
+	for z: float in [-1.76,.28]:
+		m.cylinder(Vector3(0,3.26,z),.58,.04,TRIM,12)
+		for j in range(-2,3):
+			m.box(Vector3(.18*j,3.29,z),Vector3(.056,.026,1.11),SILVER)
+	for z: float in [-4.18,3.55]:
+		m.box(Vector3(0,3.09,z),Vector3(1.23,.11,.87),TRIM)
+		m.box(Vector3(0,3.16,z),Vector3(1.1,.05,.74),ENAMEL)
+
 # A rigid three-axle curtainsider. Model the straps, door hinges and
 # underride bar on the back, the part seen when catching up to a lorry.
 static func lorry(m: Model, cab: Color, canvas: Color, lit := false) -> void:

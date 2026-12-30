@@ -5,6 +5,7 @@ const Highway = preload("highway.gd")
 const Vehicles = preload("vehicles.gd")
 const Model = Vehicles.Model
 const ESTATE := Vector3(1.86,1.52,4.64)
+const BUS := Vector3(2.55,3.25,11.8)
 const LORRY := Vector3(2.55,3.83,11.8)
 
 # Nominal cruising speeds are the route length divided by fleet travel time.
@@ -73,6 +74,37 @@ static func _add(rig: Node3D, mesh: Mesh) -> void:
 	car.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rig.add_child(car)
 
+# The right doors meet the stop before the road curls under the motorway.
+# Sample in metres so braking and the merge use the same units as traffic.
+static func bus_route(course, rig: Node3D) -> void:
+	var raw: Array[Transform3D] = []
+	var metres := 0.0
+	for d in range(6200,Highway.JOIN,course.STEP):
+		var curb := smoothstep(6460,6500,d)*(1-smoothstep(6524,6568,d))
+		var x := 2.65+1.23*curb
+		x += 1.65*smoothstep(6640,6744,d)
+		x += (Highway.RIGHT+Highway.ENTRY_WIDTH*.5-4.3)*smoothstep(6744,Highway.JOIN,d)
+		var pose: Transform3D = course.frame(d).translated_local(Vector3.RIGHT*x)
+		if not raw.is_empty():
+			metres += raw.back().origin.distance_to(pose.origin)
+		raw.append(pose)
+		if d==6512:
+			rig.set_meta("stop",metres)
+		if d==6680:
+			rig.set_meta("bend",metres)
+	rig.set_meta("entry",metres+raw.back().origin.distance_to(course.frame(Highway.JOIN)*Vector3(Highway.RIGHT+Highway.ENTRY_WIDTH*.5,0,0)))
+	for d in range(Highway.FIRST,Highway.EXIT,course.STEP):
+		var pose: Transform3D = course.frame(d)
+		var x := lerpf(Highway.RIGHT+Highway.ENTRY_WIDTH*.5,Highway.lane(2),smoothstep(78,157,pose.origin.x-Highway.WEST))
+		raw.append(pose.translated_local(Vector3.RIGHT*x))
+	raw.append_array(Highway.exit_poses(course))
+	var path := Highway.sample(raw)
+	_align(path)
+	_route(rig,path,(path.size()-1)*Highway.STEP/21.0,0)
+	var body := Model.new()
+	Vehicles.coach(body)
+	_add(rig,_finish(body,BUS))
+
 static func _convoy(course, rig: Node3D, lane: int, count: int, lead_metres: float, meshes: Array[Mesh]) -> void:
 	var path := Highway.approach_poses(course)
 	for i in path.size():
@@ -83,12 +115,15 @@ static func _convoy(course, rig: Node3D, lane: int, count: int, lead_metres: flo
 		path.append(road.translated_local(Vector3.RIGHT*x))
 	path.append_array(Highway.exit_poses(course))
 	path = Highway.sample(path)
-	for i in path.size():
-		var delta := path[mini(i+1,path.size()-1)].origin-path[maxi(i-1,0)].origin
-		path[i].basis = Basis.looking_at(-delta.slide(Vector3.UP))
+	_align(path)
 	_route(rig,path,HEADWAY*count,lead_metres/((path.size()-1)*Highway.STEP))
 	for i in count:
 		_add(rig,meshes[i%meshes.size()])
+
+static func _align(path: Array[Transform3D]) -> void:
+	for i in path.size():
+		var delta := path[mini(i+1,path.size()-1)].origin-path[maxi(i-1,0)].origin
+		path[i].basis = Basis.looking_at(-delta.slide(Vector3.UP))
 
 static func _route(rig: Node3D, path: Array[Transform3D], period: float, lead: float) -> void:
 	rig.transform = Transform3D.IDENTITY
@@ -97,7 +132,7 @@ static func _route(rig: Node3D, path: Array[Transform3D], period: float, lead: f
 	for i in path.size():
 		var delta := path[mini(i+1,path.size()-1)].origin-path[maxi(i-1,0)].origin
 		var slope := atan2(delta.y,delta.slide(Vector3.UP).length())
-		path[i].basis = path[i].basis.rotated(path[i].basis.x,slope)
+		path[i].basis = path[i].basis.rotated(path[i].basis.x,-slope if rig.name==&"LineBus" else slope)
 	rig.set_meta("poses",path)
 	rig.set_meta("period",period)
 	rig.set_meta("lead",lead)
@@ -105,7 +140,7 @@ static func _route(rig: Node3D, path: Array[Transform3D], period: float, lead: f
 static func _finish(m: Model, size: Vector3) -> Mesh:
 	# One rounded shadow in chassis space follows the slope. Fade the
 	# short penumbra towards the asphalt without a transparent pass.
-	var center := Vector3.UP*(.11 if size==LORRY else .072)
+	var center := Vector3.UP*(.11 if size==LORRY or size==BUS else .072)
 	var core := size*.5-Vector3(.26,0,.26)
 	var previous := Vector3.ZERO
 	var outer := Vector3.ZERO
