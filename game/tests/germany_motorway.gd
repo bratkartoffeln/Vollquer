@@ -23,11 +23,22 @@ func run() -> void:
 	# Check all six lanes, including the left lane reserved for racing.
 	# In addition, follow both fleets through the lane change and exit.
 	var course := Highway.Course.new()
+	for metres: int in [300,200,100]:
+		var station := Highway.before_exit(course,metres)
+		var point := course.frame(station).origin
+		var distance := 0.0
+		for i in range(floori(station)+1,Highway.EXIT+1):
+			var next := course.frame(i).origin
+			distance += point.distance_to(next)
+			point = next
+		print("Bake bei %.2f | %.2f m vor der Ausfahrt"%[station,distance])
+		check(absf(distance-metres)<.01,"Entfernung zur Raststättenausfahrt")
 	_cross_section(path,true)
 	var main := Highway.approach_poses(course)
 	for d in range(Highway.FIRST+course.STEP,Highway.LAST+1,course.STEP):
 		main.append(course.frame(d))
 	_cross_section(Highway.sample(main),false)
+	_entry(level)
 	# Follow both lanes of the service area, including both merges.
 	var branch := Highway.Course.SERVICES
 	for d in range(floori(course.lengths[branch])):
@@ -51,6 +62,23 @@ func run() -> void:
 	check(blocked.is_empty(),"Hindernisse auf der Autobahn %s" % [blocked])
 	level.free()
 	quit(0 if failures==0 else 1)
+
+# Measure from the island tip, independently of the circular race
+# stations. Sample the full usable lane, not just the old shoulder.
+func _entry(level: Level) -> void:
+	level.setup_surfaces(Level.GERMANY)
+	for metre in 251:
+		var x := Highway.WEST+metre
+		var expected := Highway.LANE_WIDTH*minf(1.0,(250-metre)/60.0)
+		check(is_equal_approx(Highway.entry_width(x),expected),"Einfahrt E1 bei %d m"%metre)
+		for position: float in [.1,.5,.9]:
+			var p := Vector3(x,0,Highway.RIGHT+expected*position)
+			_probe(p)
+			for mirrored in [false,true]:
+				var contact := level.surface_grid.contact(Vector3(-x if mirrored else x,0,p.z),mirrored)
+				check(contact.x>=0 and contact.x<30 and absf(contact.y)<.06,
+						"Fahrbahn auf Einfädelungsstreifen bei %s"%p)
+	check(Highway.SOLID==50.0,"Fahrstreifenbegrenzung ab der Sperrflächenspitze")
 
 func _motion(actor: Actor,traffic: Node3D) -> void:
 	var site := Actor.Site.new(traffic,0)

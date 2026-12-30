@@ -123,6 +123,8 @@ var shared
 var root: Node3D
 var last_beat := -1
 var flash_until := REST
+var driftwood := preload("driftwood.gd").new()
+var farm_drive := preload("farm_drive.gd").new()
 
 func build(level, course) -> void:
 	name = "Attractions"
@@ -133,6 +135,9 @@ func build(level, course) -> void:
 	preload("street.gd").new(frame,course).build()
 	preload("country.gd").new(frame,course).build()
 	preload("industry.gd").new(frame,course).build()
+	# The shader projects elevation relative to the car on steep slopes.
+	for model: MeshInstance3D in frame.find_children("*","MeshInstance3D",true,false):
+		model.extra_cull_margin = maxf(model.extra_cull_margin,18)
 	# Also pose the joints in the saved editor scene.
 	setup_model()
 	move(0.0,0.0)
@@ -288,29 +293,27 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 					keg.basis = Basis(Vector3.BACK,-keg.position.x)*Workshop.FACE
 					_box(site,keg.transform,Vector3.ZERO,Vector3(1.82,1.98,1.82),Vector3(0.86,5.1,-0.45))
 		&"Tanker":
+			var poses := farm_drive.pose(t if enabled else 11.0)
 			var tractor := rig.get_node("Tractor") as Node3D
-			var x := 2.5
-			var z := ((t-5)*4+5)*Course.MAP_SCALE
-			x += 9*(1-smoothstep(1,3,t)+smoothstep(8.8,11.8,t)) if enabled else 10.0
-			tractor.position = Vector3(x,-0.108*z,z)
-			tractor.rotation.x = 0.108
-			_box(site,tractor.transform,Vector3(0,1.71,-2.62),Vector3(3.43,3.54,12.95),Vector3(0.58,-4.5,0.43))
+			var trailer := rig.get_node("Trailer") as Node3D
+			tractor.transform = poses[0]
+			trailer.transform = poses[1]
+			var blink := enabled and (t<1.6 or t>24 or t>3.7 and t<7.7) and fposmod(t,.76)<.38
+			preload("tanker.gd").animate(rig,poses[2],poses[3],blink)
+			var push := Vector3(.58,-4.5,.43)
+			_box(site,tractor.transform,Vector3(0,1.72,1.58),Vector3(2.64,3.45,5.35),push)
+			_box(site,trailer.transform,Vector3(0,1.56,-.4),Vector3(2.8,3.12,6.1),push)
+			_box(site,trailer.transform,Vector3(0,.8,3.72),Vector3(.55,.45,2.16),push)
 			var pool := rig.get_node("Slurry") as Node3D
-			pool.visible = enabled and t>=5 and t<10.8
-			pool.position = Vector3(2.5,0.21,-1.5)
-			pool.rotation.x = 0.108
+			pool.visible = enabled and farm_drive.wet(t)
+			pool.position = Vector3(2.5,.153,-1.5)
+			pool.rotation.x = .068
 			pool.scale.z = Course.MAP_SCALE
 		&"Birds":
 			var distance := 32.0
 			for driver in drivers:
 				distance = minf(distance,driver.distance_to(site.station))
-			for i in rig.get_child_count():
-				var bird := rig.get_child(i) as Node3D
-				var lift := 1-smoothstep(7,25-i,distance)
-				bird.position.y = -0.07*bird.position.z+(2.2+0.4*sin(time*11+i))*lift
-				var wing := lerpf(-1.2,0.6*sin(time*20+i)-0.25,lift)
-				bird.get_child(0).rotation.z = -wing
-				bird.get_child(1).rotation.z = wing
+			preload("hens.gd").move(rig,time,distance)
 		&"Herd":
 			for i in 4:
 				var cow := rig.get_node("Cow%d"%i) as Node3D
@@ -325,14 +328,16 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 			for i in 4:
 				var tine := rotor.transform*Transform3D(Basis(Vector3.UP,PI*i/2),Vector3.ZERO)
 				_box(site,tine,Vector3(4.21,-0.45,0),Vector3(3.12,1.21,0.48),Vector3(0.88,-1.2,2.4))
-		&"Hay",&"Logs":
-			var hay := rig.name==&"Hay"
+		&"Logs":
+			var trunk := driftwood.move(rig,time,enabled,hw)
+			if trunk:
+				_box(site,trunk.transform,Vector3.ZERO,Vector3(1.61,6.82,1.61),Vector3(.81,-4.23,.67))
+		&"Hay":
 			var prop := rig.get_child(0) as Node3D
 			var a := clampf((t-site.warning)/4.3,0,1) if enabled else 0.0
-			prop.position = Vector3(lerpf(hw+3,-hw-3,a),1.39 if hay else 0.83,0)
+			prop.position = Vector3(lerpf(hw+3,-hw-3,a),1.39,0)
 			prop.basis = Basis(Vector3.BACK,-prop.position.x/prop.position.y)*Workshop.FACE
-			var size := Vector3(2.78,2.35,2.78) if hay else Vector3(1.61,6.82,1.61)
-			_box(site,prop.transform,Vector3.ZERO,size,Vector3(0.81,-4.23,0.67))
+			_box(site,prop.transform,Vector3.ZERO,Vector3(2.78,2.35,2.78),Vector3(.81,-4.23,.67))
 		&"Loader":
 			var machine := rig.get_node("Machine") as Node3D
 			var reach := smoothstep(.3,1.54,t)*(1-smoothstep(2.2,3.9,t)) if enabled else 0.0
@@ -371,12 +376,9 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 			for side: int in [-1,1]:
 				rig.get_node("Brush%d"%side).rotation.y = side*time*8.1
 			if rig.name==&"Wash":
-				rig.get_node("Spray0").position.y = 0.32*sin(time*23)
+				rig.get_node("Mist").advance(time)
 		&"Paint":
-			for i in 5:
-				var jet := rig.get_node("Spray%d"%i) as Node3D
-				jet.visible = i==Paint.index_at(time)
-				jet.position.y = 0.43*sin(time*22)
+			rig.get_node("Mist").advance(time)
 		&"Inspection":
 			for i in Workshop.SIGNS.size():
 				rig.get_node("Message%d"%i).visible = i==floori(time/site.period)%Workshop.SIGNS.size()

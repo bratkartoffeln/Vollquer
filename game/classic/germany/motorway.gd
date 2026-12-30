@@ -4,20 +4,22 @@ const Highway = preload("highway.gd")
 const SIGN_BLUE := Color("00549f")
 
 func build() -> void:
-	for d: int in [8,256,346,483]:
+	for count in range(3,0,-1):
+		_beacon(count)
+	for d: int in [8,240,346,483]:
 		at(d,0,0,0,false)
 		_gantry(d)
 	for d in range(0,548,4):
 		var w: float = course.width(d)*.5
 		if d in [76,228,328,500]:
-			at(d,w+1.25,0,0,false)
+			at(d,w+1.25+Highway.Course.entry_margin(d),0,0,false)
 			m.box(Vector3.UP*1.1,Vector3(.66,2.4,.62),ORANGE)
 			plaque(Vector3(0,2.32,.37),"SOS",1.24,.68,ORANGE,INK)
 			m.box(Vector3(0,1.23,.33),Vector3(.38,.57,.11),INK)
 		if d<116 or d>=400 and d<452:
 			_sound_barrier(d,-w-Highway.MEDIAN-Highway.HALF-1.6)
 			if d<116:
-				_sound_barrier(d,w+2.6)
+				_sound_barrier(d,w+2.6+Highway.Course.entry_margin(d))
 		if d%48==0 and d>65 and d<492 and d!=288:
 			at(d,-w-.73,0,0,false)
 			m.cylinder(Vector3.UP*4,.14,9,SLATE,6,.1)
@@ -65,12 +67,28 @@ func _sound_barrier(d: int,offset: float) -> void:
 	m.box(p+y*1.71,Vector3(.34,5.92*Y,.27),STEEL,a.basis)
 	m.beam(p+y*4.58,q+y*4.58,.22,STEEL)
 
+# Zeichen 450. Each white diagonal stands for another hundred metres.
+func _beacon(count: int) -> void:
+	var d := Highway.before_exit(course,100.0*count)
+	at(d,course.width(d)*.5+1.86,-.12,0,false)
+	var foot := _footing(Vector3.ZERO,.64,.64)
+	m.box(foot+Vector3.UP*((4.2-foot.y)*.5),Vector3(.19,4.2-foot.y,.19),STEEL)
+	var center := Vector3(0,3.55,.19)
+	m.box(center,Vector3(2.42,5.46,.16),WHITE)
+	m.box(center+Vector3.BACK*.104,Vector3(2.26,5.3,.06),SIGN_BLUE)
+	m.label(center+Vector3(0,2.01,.15),str(count*100),1.81,.7,WHITE)
+	m.label(center+Vector3(0,1.34,.15),"m",.57,.44,WHITE)
+	for i in count:
+		var p := center+Vector3(0,-1.82+i*1.12,.145)
+		var bar := Vector3(1.13,.53,0)
+		m.quad(p-bar,p+bar,p+bar+Vector3.UP*.43,p-bar+Vector3.UP*.43,WHITE)
+
 func _gantry(d: int) -> void:
-	var w: float = course.width(d)*.5+.72
+	var w: float = course.width(d)*.5+.72+Highway.Course.entry_margin(d)
 	m.tile = M.STEEL
 	for s: int in SIDES:
-		m.box(Vector3(s*w,3.72,0),Vector3(.41,8.24,.51),STEEL)
-		m.box(Vector3(s*w,.27,0),Vector3(.75,1.36,.97),STONE)
+		var foot := _footing(Vector3(s*w,0,0),.75,.97)
+		m.box(foot+Vector3.UP*((7.84-foot.y)*.5),Vector3(.41,7.84-foot.y,.51),STEEL)
 		m.beam(Vector3(s*w,5.2,0),Vector3(s*(w-3),7.4,0),.34,SLATE)
 	for j in 9:
 		var step := w*2/9
@@ -100,7 +118,8 @@ func _gantry(d: int) -> void:
 			var u := c+Vector3(0,w2*.38*side,.035)
 			m.tri(u-Vector3.RIGHT*w2,u+Vector3.RIGHT*w2,u+Vector3.UP*(w2*.22*side),fill)
 	m.label(shield+Vector3.BACK*.12,"38",1.94,1.27,WHITE)
-	_panel(right+Vector3(0,2.59,0),"600 m" if d==8 else ("200 m" if d==256 else "Ausfahrt"),7.51,1.63)
+	if d!=240:
+		_panel(right+Vector3(0,2.59,0),"600 m" if d==8 else "Ausfahrt",7.51,1.63)
 	if d==8:
 		for s: int in SIDES:
 			for row in 2:
@@ -253,7 +272,8 @@ func _site() -> void:
 	_roller()
 	for i in range(2,7):
 		at(690+i*13,-7.33,0,0,false)
-		m.box(Vector3.UP*1.26,Vector3(.21,3.17,.23),IRON)
+		var foot := _footing(Vector3.ZERO,.51,.51)
+		m.box(foot+Vector3.UP*((2.84-foot.y)*.5),Vector3(.21,2.84-foot.y,.23),IRON)
 		m.box(Vector3.UP*2.81,Vector3(2.84,1.4,.15),WHITE)
 		for j in 3:
 			var p := Vector3((j-1)*.86,2.81,.1)
@@ -302,12 +322,22 @@ func _roller() -> void:
 		m.box(Vector3(s*1.37,3.33,.85),Vector3(.24,.43,.13),SLATE)
 	glass(m,Vector3(0,2.62,0),Vector3(1.81,2.16,1.83))
 	m.cylinder(Vector3(.71,3.92,-.62),.135,.24,ORANGE,8,.112)
+	m.box(Vector3(0,3.776,.019),Vector3(2.093,.138,2.072),yellow)
+	m.box(Vector3(0,3.872,0),Vector3(1.3,.092,.843),IRON)
+	for s: int in SIDES:
+		m.box(Vector3(.92*s,2.59,.138),Vector3(.067,2.09,.096),IRON)
+		m.box(Vector3(.94*s,2.37,-.29),Vector3(.057,.061,.257),STEEL)
+		m.box(Vector3(.78*s,3.58,.963),Vector3(.33,.21,.169),IRON)
+		m.box(Vector3(.78*s,3.58,1.057),Vector3(.27,.151,.049),CREAM)
+		m.bar(Vector3(.71*s,1.959,.975),Vector3(.36*s,3.19,.975),.027,INK)
+		m.bar(Vector3(.66*s,1.42,1.13),Vector3(.66*s,1.67,1.69),.078,STEEL)
 	vehicle(first)
 
 # Sign 330.1 shows the two carriageways passing underneath a bridge.
 func _approach() -> void:
-	at(6745,course.width(6745)*.5+3.1,-.1,0,false)
-	m.box(Vector3.UP*1.35,Vector3(.22,4.87,.22),STEEL)
+	at(6640,course.width(6640)*.5+2.1,-.1,0,false)
+	var foot := _footing(Vector3.ZERO,.57,.57)
+	m.box(foot+Vector3.UP*((3.79-foot.y)*.5),Vector3(.22,3.79-foot.y,.22),STEEL)
 	var center := Vector3.UP*4.44
 	m.box(center,Vector3(4.13,4.13,.22),WHITE)
 	m.box(center+Vector3.BACK*.14,Vector3(3.96,3.96,.08),BLUE)
@@ -323,13 +353,30 @@ func _approach() -> void:
 	at(422,course.width(422)*.5+2.55,-.39,0,false)
 	roadworks()
 
+# Foundations follow the actual terrain triangles even when the road
+# is on an embankment. Keep the signs level with the driver's eye.
+func _footing(p: Vector3, width: float, depth: float) -> Vector3:
+	var low := INF
+	var high := -INF
+	for x: int in [-1,0,1]:
+		for z: int in [-1,0,1]:
+			var sample := m.transform*(p+Vector3(x*width*.5,0,z*depth*.5))
+			var h: float = (land.ground(sample)-m.transform.origin.y)/Y
+			low = minf(low,h)
+			high = maxf(high,h)
+	var top := high+.18
+	var bottom := low-.28
+	m.box(p+Vector3.UP*((top+bottom)*.5),Vector3(width,top-bottom,depth),SLATE)
+	return p+Vector3.UP*top
+
 # Freestanding blue and white works information board.
 func _works_sign() -> void:
 	at(548,course.width(548)*.5+5.25,-.53,0,false)
 	m.tile = M.STEEL
 	for s: int in SIDES:
-		m.box(Vector3(2.91*s,1.88,0),Vector3(.32,10.43,.34),IRON)
-		m.beam(Vector3(2.91*s,5.73,-.22),Vector3(2.91*s,-1.57,-3.15),.19,STEEL)
+		var foot := _footing(Vector3(2.91*s,0,0),.84,.85)
+		m.box(foot+Vector3.UP*((7.1-foot.y)*.5),Vector3(.32,7.1-foot.y,.34),IRON)
+		m.beam(Vector3(2.91*s,5.73,-.22),_footing(Vector3(2.91*s,0,-3.15),.62,.65),.19,STEEL)
 	m.tile = M.PAINT
 	var middle := Vector3(0,4.8,.26)
 	m.box(middle,Vector3(9.68,5.5,.28),Color("18538c"))
@@ -345,8 +392,8 @@ func _smiley(i: int) -> void:
 	var d: int = [456,524,588,656][i]
 	at(d,course.width(d)*.5+2.38,-.46,0,false)
 	var disk: Color = [Color("c82e27"),Color("fc4d2c"),Color("ffdc19"),Color("25b862")][i]
-	m.box(Vector3.UP*.18,Vector3(1.82,.64,1.63),SLATE)
-	m.box(Vector3.UP*1.98,Vector3(.28,6.78,.24),STEEL)
+	var foot := _footing(Vector3.ZERO,1.28,1.12)
+	m.box(foot+Vector3.UP*((5.37-foot.y)*.5),Vector3(.28,5.37-foot.y,.24),STEEL)
 	var board := Vector3(0,4.38,.22)
 	m.box(board,Vector3(3.53,5.55,.23),INK)
 	m.box(board+Vector3.BACK*.13,Vector3(3.32,5.34,.09),WHITE)

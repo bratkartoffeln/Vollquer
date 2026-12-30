@@ -58,7 +58,7 @@ func build() -> void:
 		var density: float = land.noise.get_noise_2d(p.x-265,p.z+171)
 		if not deep and (density<.08 or rng.randf()<.58):
 			continue
-		if d>=2250 and d<2930 and side<28:
+		if d>=2250 and d<2930 and side<(45 if d<2318 else 28):
 			continue
 		if deep and density<-.31 and side>26:
 			continue

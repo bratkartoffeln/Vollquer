@@ -75,27 +75,54 @@ func build() -> void:
 	batch("WindFarm")
 
 func _service_lane() -> void:
-	# The slurry tanker pulls off onto a farm bridge. Continue the
-	# access lane past both abutments so the parked vehicle is supported.
-	m.transform = Transform3D.IDENTITY
-	var up := Vector3.UP*Y
-	for d in range(2220,2296,4):
-		var a: Transform3D = course.frame(d)
-		var b: Transform3D = course.frame(d+4)
-		var near := a*Vector3(6.26,-.04,0)
-		var end := b*Vector3(6.26,-.04,0)
-		var p := a*Vector3(15.7,-.04,0)
-		var q := b*Vector3(15.7,-.04,0)
-		var span := d>=2248 and d<2288
-		m.panel(near,p,q,end,OAK if span else STONE,M.BOARDS if span else M.GRAVEL,Vector2(2,1))
-		m.panel(p,q,q-up*2.7,p-up*2.7,BEAM,M.BOARDS,Vector2(1,1))
-		m.tile = M.BARK
-		m.beam(p+up*1.12,q+up*1.12,.24,OAK)
-		m.box(p+up*.51,Vector3(.32,1.88*Y,.32),WOOD)
-		m.box(p+up*1.4,Vector3(.34,.21*Y,.34),WHITE)
-		if d%12==0:
-			m.tile = M.STONE
-			m.cylinder(p-up*6,.72,12*Y,STONE,7)
+	const Route = preload("farm_drive.gd")
+	at(2270,0,0,0,false)
+	var yard := m.transform
+	var local := yard.affine_inverse()
+	# Shared edges at the road and between the cultivated headland,
+	# the access track and the paved courtyard.
+	for d in range(2220,2308,4):
+		var a: Vector3 = local*(course.frame(d)*Vector3(6.26,-.04,0))
+		var b: Vector3 = local*(course.frame(d+4)*Vector3(6.26,-.04,0))
+		var field := d<2256
+		var courtyard := d>=2284
+		for x: int in [12,22,32]:
+			var p := Vector3(x,Route.height(a.z),a.z)
+			var q := Vector3(x,Route.height(b.z),b.z)
+			var crop := field and x==22 and (p.z>21 or p.z<15)
+			var tile := M.FIELD if crop else (M.SETTS if courtyard else M.GRAVEL)
+			var hue := Color("958356") if crop else (Color("a7a29a") if courtyard else Color("96825e"))
+			if d>=2256 and d<2284 and x<32:
+				tile = M.PASTURE
+				hue = Color("849457")
+			m.panel(a,p,q,b,hue,tile,Vector2((p.x-a.x)/4,(a.z-b.z)/4),Vector2(a.x,-a.z)/4)
+			a = p
+			b = q
+		m.panel(a,b,b-Vector3.UP*1.7,a-Vector3.UP*1.7,STONE,M.STONE,Vector2.ONE)
+	# Two wings frame the courtyard, leaving a clear turning circle.
+	for lot: Vector3 in [Vector3(19,0,-28),Vector3(37,0,-14),Vector3(17,0,-5)]:
+		var outer := lot.x>30
+		lot.y = Route.height(lot.z)
+		m.transform = yard.translated_local(lot).rotated_local(Vector3.UP,-PI/2 if outer else (PI if lot.z> -10 else 0))
+		var w := 10.0 if lot.z> -10 else 16.0
+		m.tile = M.PLASTER
+		m.box(Vector3.UP*1.69,Vector3(w,6.62,7),Color("d9cdb5"))
+		roof(w,7,5,2.38,Color("914f39"),CREAM)
+		m.tile = M.BOARDS
+		for side in SIDES:
+			m.box(Vector3(side*1.62,2.03,3.54),Vector3(3.21,4.05,.08),Color("49665a"))
+			m.beam(Vector3(side*.1,.28,3.62),Vector3(side*3.13,3.85,3.62),.13,BEAM)
+			if w>11:
+				window(Vector3(side*5.58,2.69,3.53),1.42,1.45,GREEN)
+	m.transform = yard
+	m.tile = M.BARK
+	for z in [-10.0,10.0]:
+		for i in 4:
+			var post := Vector3(7+i*1.55,Route.height(z),z)
+			m.box(post+Vector3.UP*.56,Vector3(.16,1.46,.16),BEAM)
+			if i:
+				for h in [.49,1.03]:
+					m.beam(post+Vector3.UP*h,post+Vector3(-1.55,h,0),.09,OAK)
 
 # Two stock paths meet the gravel shoulders. Ease their outer ends down
 # into the pasture so the herd has a continuous surface off the asphalt.
@@ -320,7 +347,18 @@ func _cart(d: int,side: int,apples: bool) -> void:
 	vehicle(first)
 
 func _coop() -> void:
-	facing(2461,-1,6.7)
+	const Hens = preload("hens.gd")
+	at(2462,0,0,0,false)
+	# Compacted earth above the slope, with a low retaining wall on the lane.
+	var a := Vector3(-10.79,Hens.ground(-4.99),-4.99)
+	var b := Vector3(-6.73,a.y,a.z)
+	var c := Vector3(b.x,Hens.ground(4.99),4.99)
+	var e := Vector3(a.x,c.y,c.z)
+	m.panel(a,b,c,e,Color("a18d63"),M.GRAVEL,Vector2(1,2.4))
+	for edge: Array in [[a,b],[b,c],[c,e],[e,a]]:
+		var drop := Vector3.DOWN*2.15
+		m.panel(edge[0],edge[1],edge[1]+drop,edge[0]+drop,STONE,M.STONE,Vector2(2,.65))
+	m.transform = m.transform.translated_local(Vector3(-12.72,Hens.ground(0),0)).rotated_local(Vector3.UP,PI/2)
 	m.tile = M.BOARDS
 	m.box(Vector3.UP*1.49,Vector3(7,3.78,4.2),OAK)
 	m.box(Vector3(0,.84,2.21),Vector3(1.24,1.66,.25),BEAM)

@@ -10,27 +10,8 @@ func build() -> void:
 
 func _farm() -> void:
 	preload("hens.gd").build(station("Birds",2462,3))
-	var rig := station("Tanker",2270,14,2)
-	var model := Model.new()
-	# Nose points towards the arriving drivers. Drawbar and tanker extend
-	# back along -Z. The discharge pipe passes over the centre of the trail.
-	model.box(Vector3(0,1.25,1),Vector3(2.5,1.28,5),GREEN)
-	model.box(Vector3(0,1.87,2.4),Vector3(2.27,0.83,2.35),GREEN)
-	model.box(Vector3(0,1.67,3.63),Vector3(1.7,1,0.13),IRON)
-	glass(model,Vector3(0,2.85,0),Vector3(2.51,2,2.22))
-	model.cylinder(Vector3(0.86,3.19,1.65),0.17,2.11,IRON,8)
-	model.cylinder(Vector3(-0.74,4.16,0),0.24,0.42,Model.glow(ORANGE),8)
-	for side: int in [-1,1]:
-		wheel(model,Vector3(side*1.52,1.37,-0.73),1.37,INK,RED)
-		wheel(model,Vector3(side*1.12,0.71,2.7),0.71,INK,RED)
-		wheel(model,Vector3(side*1.44,0.87,-6.7),0.87,INK,RED)
-		model.box(Vector3(side*0.76,1.86,3.77),Vector3(0.43,0.3,0.14),Model.glow(BULB))
-	model.bar(Vector3(0,1,-1.5),Vector3(0,1,-5),0.26,IRON)
-	model.cylinder(Vector3(0,2,-6.35),1.49,5.8,STEEL,14,-1,FACE)
-	for z in [-4,-8]:
-		model.cylinder(Vector3(0,2,z),1.55,0.22,GREEN,14,-1,FACE)
-	model.bar(Vector3(0,1.5,-9),Vector3(0,0.44,-10.3),0.25,IRON)
-	model.node(rig,"Tractor")
+	var rig := station("Tanker",2270,preload("farm_drive.gd").PERIOD,2)
+	preload("tanker.gd").build(rig)
 	lamp(rig,Vector3(course.width(2270)*0.5+0.9,2,4.2))
 	var pool := Model.new()
 	pool.cylinder(Vector3.ZERO,2.1,0.04,Color("5f5023"),11,-1,Basis.from_scale(Vector3(1,1,1.68)))
@@ -45,17 +26,31 @@ func _farm() -> void:
 	# Keep both wheels outside the guardrail while the tines sweep the lane.
 	var x: float = course.width(2690)*0.5+2.7
 	var hub := Model.new()
-	hub.cylinder(Vector3.UP*0.83,1.6,2.1,GREEN,10)
+	# Twin chassis legs beneath a bevel drive, drawbar and transport wheels.
+	hub.box(Vector3.UP*.81,Vector3(2.62,.21,.36),IRON)
+	hub.cylinder(Vector3.UP, .54,.42,GREEN,12,.37)
+	hub.cylinder(Vector3.UP*.94,.135,.52,STEEL,9)
+	hub.beam(Vector3(0,.84,0),Vector3(0,.53,-1.31),.16,GREEN)
+	hub.cylinder(Vector3(0,.55,-1.37),.16,.11,IRON,9)
 	for side: int in [-1,1]:
-		wheel(hub,Vector3(side*1.34,0.81,0),0.81,INK,RED)
+		wheel(hub,Vector3(side*1.34,.66,0),.66,INK,RED)
+		hub.beam(Vector3(side*1.12,.78,0),Vector3(0,.59,-1.07),.135,GREEN)
+		hub.box(Vector3(1.34*side,1.37,0),Vector3(.51,.084,1.26),GREEN)
+		hub.box(Vector3(1.34*side,1.35,.67),Vector3(.38,.14,.08),RED)
 	hub.node(reaper,"Hub",Transform3D(Basis.IDENTITY,Vector3(x,0,0)))
 	var tine := Model.new()
+	tine.cylinder(Vector3.ZERO,.71,.31,RED,12,.44)
+	tine.cylinder(Vector3.UP*.21,.19,.12,STEEL,10)
 	for i in 4:
 		var rot := Basis(Vector3.UP,PI*i/2)
-		tine.bar(Vector3.ZERO,rot*Vector3.RIGHT*5.7,0.16,RED)
+		tine.bar(rot*Vector3.RIGHT*.46,rot*Vector3.RIGHT*5.7,.11,RED)
+		tine.bar(rot*Vector3.RIGHT*.58,rot*Vector3(2.54,.02,.49),.079,STEEL)
+		tine.bar(rot*Vector3(2.54,.02,.49),rot*Vector3.RIGHT*2.7,.071,STEEL)
 		for j in 7:
 			var p := rot*Vector3.RIGHT*(2.82+0.46*j)
-			tine.bar(p,p+Vector3.DOWN*0.94,0.084,GOLD,4)
+			var knee := p+rot*Vector3(0,-.71,.19)
+			tine.bar(p,knee,.052,GOLD,5)
+			tine.bar(knee,knee+rot*Vector3(.039,-.23,-.14),.043,STEEL,5)
 	tine.node(reaper,"Rotor",Transform3D(Basis.IDENTITY,Vector3(x,1.31,0)))
 	var bale := station("Hay",2865,9,1.2)
 	var hay := Model.new()
@@ -71,18 +66,40 @@ func _loader() -> void:
 	var rig := station("Loader",3232,12,1)
 	var body := Model.new()
 	var ochre := Color("ce9332")
-	body.box(Vector3(0,1.21,0),Vector3(5.3,1.02,2.52),ochre)
-	body.box(Vector3(1.37,2,0),Vector3(2.62,.92,2.36),ochre)
-	glass(body,Vector3(-.44,2.7,0),Vector3(1.9,1.95,2.18))
-	body.box(Vector3(-.44,3.7,0),Vector3(2.17,.17,2.36),IRON)
-	body.cylinder(Vector3(-.44,3.92,0),.18,.27,Model.glow(ORANGE),8)
-	for s in [-1,1]:
-		for x in [-1.65,1.65]:
-			var p := Vector3(x,.89,1.18*s)
-			body.cylinder(p,.96,.58,INK,12,-1,FACE)
-			body.cylinder(p,.54,.64,ochre,9,-1,FACE)
-		body.beam(Vector3(-1,1.49,s),Vector3(-3.43,.88,s),.22,ochre)
+	# The loader faces -X. Keep the two axle frames separate at the
+	# steering joint and carry the timber on a pair of curved grapples.
+	body.box(Vector3(0,1.1,0),Vector3(3.9,.51,1.23),IRON)
+	body.cylinder(Vector3(0,1.22,0),.43,.78,STEEL,10)
+	body.box(Vector3(1.33,1.42,0),Vector3(2.58,.72,1.94),ochre)
+	body.box(Vector3(1.73,1.96,0),Vector3(1.68,.64,1.87),ochre,Basis(Vector3.BACK,-.13))
+	body.box(Vector3(2.57,1.76,0),Vector3(.12,.58,1.6),INK)
+	body.cylinder(Vector3(1.18,2.71,-.6),.11,1.29,IRON,9)
+	body.box(Vector3(-.44,1.81,0),Vector3(2,.25,1.99),ochre)
+	glass(body,Vector3(-.37,2.72,0),Vector3(1.64,1.61,1.79))
+	body.box(Vector3(-.37,3.57,0),Vector3(1.94,.15,2.09),ochre)
+	body.cylinder(Vector3(.23,3.78,0),.138,.29,Model.glow(ORANGE),8)
+	for s: int in [-1,1]:
+		for x: float in [-1.65,1.65]:
+			var p := Vector3(x,.89,1.08*s)
+			body.cylinder(p,.89,.58,INK,16,-1,FACE)
+			body.cylinder(p,.49,.63,ochre,12,-1,FACE)
+			body.cylinder(p,.23,.69,IRON,10,-1,FACE)
+			for k in 16:
+				var rot := Basis(Vector3.BACK,TAU*k/16)
+				body.box(p+rot.y*.886,Vector3(.19,.073,.57),Color("393836"),rot)
+			body.box(p+Vector3.UP*.989,Vector3(1.52,.1,.76),ochre)
+		for j in 3:
+			body.box(Vector3(0,.51+j*.31,1.03*s),Vector3(.64,.06,.34),IRON)
+			body.box(Vector3(1.68+.21*j,1.99,.949*s),Vector3(.101,.32,.034),INK)
+		body.box(Vector3(2.62,1.62,.91*s),Vector3(.09,.17,.22),RED)
+		body.box(Vector3(-1.3,3.52,.82*s),Vector3(.12,.16,.28),CREAM)
+		body.beam(Vector3(-1,1.77,.72*s),Vector3(-3.43,.88,.72*s),.27,ochre)
+		body.bar(Vector3(-1.36,1.09,.52*s),Vector3(-2.39,1.21,.52*s),.147,IRON)
+		body.bar(Vector3(-2.39,1.21,.52*s),Vector3(-3.37,1.37,.52*s),.078,STEEL)
 		body.beam(Vector3(-3.42,.84,s),Vector3(-4.91,.84,s),.13,IRON)
+		body.beam(Vector3(-3.43,.89,s),Vector3(-3.37,2.07,s),.186,IRON)
+		body.beam(Vector3(-3.37,2.07,s),Vector3(-4.19,2.35,s),.14,IRON)
+		body.beam(Vector3(-4.19,2.35,s),Vector3(-4.68,1.81,s),.109,IRON)
 	body.tile = Model.BARK
 	for j in 3:
 		var p := Vector3(-3.74-.73*(j%2)-.35*(j/2),1.25+.61*(j/2),0)

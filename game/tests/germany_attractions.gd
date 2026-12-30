@@ -40,9 +40,9 @@ func _test(mirror: bool) -> void:
 	check(cab.transform.is_equal_approx(pose),"Gleiche Verkehrsposition bei gleicher Zeit")
 	for name in ["FerrisWheel","Ship","ChairSwing","Clock","Catapult","Armour","Knights"]:
 		check(not root_node.has_node(name),"Keine veraltete Attraktion "+name)
-	_place(196,0,9.0)
+	_place(Highway.RADAR-4,0,9.0)
 	check(root_node.get_node("Radar/Flash").visible,"Blitzer an der Autobahn")
-	_place(196,0,9.25)
+	_place(Highway.RADAR-4,0,9.25)
 	check(not root_node.get_node("Radar/Flash").visible,"Kurzer Kamerablitz")
 	_place(3232,-4.32,1.51)
 	for site in actor.nearby:
@@ -64,6 +64,7 @@ func _test(mirror: bool) -> void:
 	check(actor.contact(drive.car,drive.footprint) and actor.reaction.obstacle==19
 			and actor.reaction.action==Attraction.Reaction.PUSH,"Fallgitter schiebt")
 	actor.reaction.clear()
+	_farm_circuit(root_node)
 	_place(2272,0,7.31)
 	check(root_node.get_node("Tanker/Slurry").visible,"Gülle auf der Straße")
 	_surfaces(mirror)
@@ -161,6 +162,33 @@ func _hazards() -> void:
 				break
 		check(hit and clear,"Treffer und freie Passage bei %d"%d)
 	actor.events.fill(Attraction.REST)
+
+func _farm_circuit(root_node: Node3D) -> void:
+	const Route = preload("../classic/germany/farm_drive.gd")
+	_place(2270,0,0)
+	var tractor := root_node.get_node("Tanker/Tractor") as Node3D
+	var tank := root_node.get_node("Tanker/Trailer") as Node3D
+	var start := tank.transform
+	var last := start.origin
+	var slip := 0.0
+	var gap := 0.0
+	var bend := 0.0
+	for i in range(1,int(Route.PERIOD*60)+1):
+		actor.move(i/60.0,1.0/60)
+		var pin := tractor.transform*Route.PIN
+		gap = maxf(gap,pin.distance_to(tank.transform*Route.EYE))
+		bend = maxf(bend,tractor.basis.z.angle_to(tank.basis.z))
+		slip = maxf(slip,absf((tank.position-last).dot(tank.basis.x)))
+		last = tank.position
+		if i>=2*60 and i<=5*60:
+			check(absf(tractor.position.x-3)<.03 and tractor.basis.z.z<-.98,"Rechte Fahrspur")
+		if i==8*60:
+			check(tractor.position.x>12 and tractor.basis.z.x>.95 and tank.position.x<9,"Rechts in den Hof")
+		if i==23*60:
+			check(tractor.position.z>16 and tractor.basis.z.x<-.98,"Rückweg durch das Feld")
+	check(tank.transform.is_equal_approx(start),"Umlauf ohne Sprung")
+	check(gap<.001 and slip<.003 and bend>.45 and bend<.8,"Deichsel und Achsführung")
+	print("Gespann | Spiel ",gap," m | seitlicher Versatz ",slip," m | Knickwinkel ",rad_to_deg(bend))
 
 func _surfaces(mirror: bool) -> void:
 	var effects := drive.trails.debris
