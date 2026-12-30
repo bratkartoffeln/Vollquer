@@ -5,6 +5,7 @@ const M = preload("model.gd")
 
 func build(level,course) -> void:
 	M.signs.clear()
+	level.set_meta("castle_tunnel",preload("tunnel.gd").guide(course))
 	var landscape := preload("land.gd").new(level,course)
 	var terrain := preload("road.gd").new().build(level,course,landscape)
 	landscape.build(terrain)

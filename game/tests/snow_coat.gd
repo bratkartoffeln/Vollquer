@@ -94,6 +94,10 @@ func mountain(mirror: bool) -> void:
 	var coat := game.snow_coat
 	var layer := coat.layer_for(game.car.shell)
 	check(layer.amount==0 and coat.cover(layer.amount)<0,"Kein Frost beim Autobahnstart")
+	var sheltered := layout.frame(3980).origin
+	if mirror:
+		sheltered.x *= -1
+	check(coat._deposit(sheltered,.5,DT)==0,"Kein Neuschnee im Burgtunnel")
 	for d in range(4270,4420):
 		sample(layout.frame(d).origin)
 	check(layer.amount>.7 and layer.cap.visible,"Schnee sammelt sich im Burghof")

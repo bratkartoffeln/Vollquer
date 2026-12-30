@@ -2086,9 +2086,10 @@ func _process(dt: float) -> void:
 		level.harbour.ripples(level.paint,splashes)
 	hud.racing = race.state != Competition.FREE
 	hud.has_races = race.available()
+	var metre := camera.Tunnel.distance_along(camera.tunnel,car.position,camera.crossing_side)
 	if shower:
 		shower.update_weather(car.position.y-car.height,weather.frame,
-			not overview and not inspect_car and race.state!=Competition.MENU,camera)
+			not overview and not inspect_car and race.state!=Competition.MENU,camera,camera.Tunnel.exposure(metre))
 	if canada_lights:
 		var strength := weather.sky_light() if not overview and not inspect_car and race.state!=Competition.MENU else 0.0
 		var strike := weather.target
@@ -2164,7 +2165,8 @@ func _process(dt: float) -> void:
 		var live_finish := (race.show_finish() and race.mode!=Competition.PURSUIT) or watching or shared_audio or race.celebration()
 		fx.muted = overview or inspect_car or race.state==Competition.MENU \
 				or (race.state==Competition.RESULTS and not live_finish)
-		weather.precipitation.draw_weather(camera,not overview and not inspect_car)
+		weather.precipitation.draw_weather(camera,not overview and not inspect_car
+				and (metre<0 or metre>camera.Tunnel.LENGTH))
 		# 0x434961 and 0x43056e change the palette only for one view.
 		weather_tint.color = course_tint()
 		weather_tint.visible = (not seat or race.network or race.duel_overview) and weather_tint.color.a>0 \

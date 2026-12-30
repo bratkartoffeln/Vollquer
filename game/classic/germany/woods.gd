@@ -192,7 +192,12 @@ func _field(field: Vector3i) -> void:
 			_plant(p,8,rng.randf_range(.85,1.08),heading+rng.randf_range(-.25,.25))
 
 func _plant(p: Vector3,kind: int,factor: float,orientation := INF) -> void:
+	# Clear the sightline between the last hairpin and the keep.
+	if kind<6 and p.x>430 and p.x<512 and p.z< -648 and p.z> -701:
+		return
 	var k: int = land.cell(p)
+	if land.region[k]>=3905 and land.region[k]<4048 and land.distance[k]<12:
+		return
 	if kind<8 and land.distance[k]<28 and land.region[k]>=6186 and land.region[k]<6275:
 		return
 	if kind in [6,7] and space.blocked(Vector3(p.x,land.ground(p),p.z),factor*.5,factor*Y):

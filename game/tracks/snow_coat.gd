@@ -1,5 +1,7 @@
 extends RefCounted
 ## Per-shell snow in Eigen. Sample the unprojected road, never the spectator camera.
+const Tunnel = preload("../classic/germany/tunnel.gd")
+var tunnel: Curve3D
 const Shower = preload("../classic/germany/shower.gd")
 const Level = preload("level.gd")
 const Precipitation = preload("precipitation.gd")
@@ -19,6 +21,8 @@ var plume := Plume.new()
 
 func _init(course: Level, flakes: Precipitation, night: bool) -> void:
 	level = course
+	if level.has_meta("castle_tunnel"):
+		tunnel = level.get_meta("castle_tunnel")
 	weather = flakes
 	level.add_child(plume)
 	plume.setup(level.course_index,night,level.paint)
@@ -49,8 +53,11 @@ func _deposit(point: Vector3, distance: float, dt: float) -> float:
 	if not level.surface_grid:
 		return 0.0
 	var road := level.surface_grid.contact(point,level.reflected,true)
+	var metre := Tunnel.distance_along(tunnel,point,-1 if level.reflected else 1)
+	if metre>=0 and metre<=Tunnel.LENGTH:
+		return 0.0
 	if level.course_index==Level.GERMANY and weather.course!=4:
-		var flakes := Shower.snowfall(point.y)
+		var flakes := Shower.snowfall(point.y)*Tunnel.exposure(metre)
 		var powder := distance*.0058 if absf(road.y-point.y)<.85 else 0.0
 		var rain := Shower.intensity(point.y/Shower.Y)
 		return flakes*(powder+.021*dt+.0023*distance)-(1.0-flakes)*dt*(.08+.22*rain)

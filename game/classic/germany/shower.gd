@@ -25,9 +25,9 @@ static func intensity(height: float) -> float:
 static func snowfall(y: float) -> float:
 	return smoothstep(97,111,y/Y)
 
-func update_weather(y: float,frame: int,enabled: bool,camera: Camera3D) -> void:
-	var rain := intensity(y/Y) if enabled else 0.0
-	var frost := snowfall(y) if enabled else 0.0
+func update_weather(y: float,frame: int,enabled: bool,camera: Camera3D,exposure := 1.0) -> void:
+	var rain := intensity(y/Y)*exposure if enabled else 0.0
+	var frost := snowfall(y)*exposure if enabled else 0.0
 	if strength!=rain or snow!=frost:
 		strength = rain
 		snow = frost
