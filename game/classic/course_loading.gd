@@ -7,6 +7,8 @@ const Letters = preload("lettering.gd")
 const Art = preload("option_art.gd")
 const SCREEN := Rect2(0,0,320,180)
 const BAR := Rect2(93,138,142,12)
+const GRAPHICS := 75
+const EFFECTS := 92
 const MENU := "res://assets/menu/"
 static var _classic: ImageTexture
 var active := false
@@ -60,28 +62,45 @@ func collect(path: String) -> PackedScene:
 func step(value: int) -> void:
 	if not active:
 		return
-	var next := value if seat==0 else ((seat-1)*100+value)/2
+	var completed := value if seat==0 else ((seat-1)*100+value)/2
+	var next := completed*GRAPHICS/100
 	if next<=percent:
 		return
 	# Driving the render server also swaps buffers. Limit that cost, but
 	# show a real intermediate step even when everything was preloaded.
 	var now := Time.get_ticks_msec()
-	if percent>=0 and next<96 and now-_last_draw<45 and not (percent<40 and next>=40):
+	if percent>=0 and now-_last_draw<45 and not (percent<30 and next>=30):
 		return
+	_present(next,"LADEN")
+
+func _present(next: int, caption: String) -> void:
 	percent = next
 	RenderingServer.canvas_item_clear(_meter)
+	_text(_meter,caption,Rect2(38,136,49,15))
 	_fill()
 	RenderingServer.force_draw()
 	_last_draw = Time.get_ticks_msec()
 
+func graphics() -> void:
+	if not active:
+		return
+	# Submit the label before entering the synchronous OpenGL driver.
+	# There is no percentage callback while a program is being linked.
+	_present(GRAPHICS,"GRAFIK")
+	get_viewport().disable_3d = _was_disabled
+
+func effects() -> void:
+	# Draw the track first, then attach the pending effect meshes. Cached
+	# effects skip this extra swap entirely.
+	if active:
+		_present(EFFECTS,"EFFEKTE")
+
 func finish(success := true) -> void:
 	if not active:
 		return
-	# Compile the first 3D frame behind the plate. With a cold graphics
-	# cache the swap can take longer than the entire scene load.
 	get_viewport().disable_3d = _was_disabled
 	if success:
-		step(100)
+		_present(100,"FERTIG")
 	active = false
 	hide()
 	RenderingServer.free_rid(_meter)
@@ -124,7 +143,6 @@ func _classic_background(label: String) -> void:
 	var button := ImageTexture.create_from_image(_art.picture(_art.column(0,96,[caption],0,false)))
 	_textures.append(button)
 	button.draw(_picture,Vector2.ZERO)
-	_text(_picture,"LADEN",Rect2(38,136,49,15))
 	RenderingServer.canvas_item_add_rect(_picture,BAR.grow(1),Color("babac3"))
 	RenderingServer.canvas_item_add_rect(_picture,BAR,Color("251e25"))
 
@@ -161,7 +179,6 @@ func _background(title: String, classic: bool) -> void:
 	Letters.bar_on(_picture,Vector2(146-width*.5,98),1,width,false,false)
 	_text(_picture,label,Rect2(160-width*.5,101,width,17))
 	Letters.bar_on(_picture,Vector2(27,131),1,238,true,false,26)
-	_text(_picture,"LADEN",Rect2(38,136,49,15))
 	RenderingServer.canvas_item_add_rect(_picture,BAR.grow(1),Color("85b6df"))
 	RenderingServer.canvas_item_add_rect(_picture,BAR.grow(.5),Color("100e1a"))
 

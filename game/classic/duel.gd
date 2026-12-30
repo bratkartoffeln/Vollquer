@@ -93,6 +93,7 @@ func _start_round() -> void:
 			push_error("Duell benötigt das konvertierte Projekt")
 			return
 		if i==1:
+			game.fleet.share_details(players[0].fleet)
 			# Both finishes can arrive in one physics step.
 			game.race.config = players[0].race.config
 		players.append(game)
@@ -172,6 +173,7 @@ func _start_round() -> void:
 	results.material = panel.paint
 	pause_layer.material = panel.paint
 	_sync()
+	loading.graphics()
 	for view in views:
 		view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	players[0].finish_loading()

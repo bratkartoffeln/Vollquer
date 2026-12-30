@@ -87,9 +87,8 @@ float glass_distance(vec2 uv) {
 	return d;
 }
 
-vec2 glass_mask(vec2 uv) {
+vec2 glass_mask(vec2 uv, float d) {
 	// Glass and the slightly wider rubber seal, in atlas pixels.
-	float d = glass_distance(uv);
 	float aa = clamp(0.45*length(fwidth(uv*vec2(1024.0,512.0))),0.13,0.75);
 	return vec2(1.0)-smoothstep(vec2(-aa),vec2(aa),vec2(d,d-0.60));
 }
@@ -124,8 +123,7 @@ vec3 headlamp_coords(vec2 st) {
 }
 
 // Replace blurry lamp prints with a chrome rim, fluted glass and a reflector.
-vec3 headlamp(vec3 paint, vec2 st, vec3 env, bool dark) {
-	vec3 lens = headlamp_coords(st);
+vec3 headlamp(vec3 paint, vec3 lens, vec3 env, bool dark) {
 	vec2 q = lens.xy;
 	float d = lens.z;
 	float aa = clamp(0.45*fwidth(d),0.025,0.38);

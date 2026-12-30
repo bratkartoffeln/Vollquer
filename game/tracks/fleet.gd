@@ -453,6 +453,21 @@ func prepare_details() -> void:
 	var stock := (material if paints.is_empty() else paints[0]) as StandardMaterial3D
 	car_atlas = stock.albedo_texture if stock else null
 
+# Split views can share immutable geometry, never lighting or handling.
+# Compare the actual parts too: edited transforms can bake new meshes
+# even when the two fleets reference the same packed vehicle scenes.
+func share_details(source) -> void:
+	if not detailed_models or not source.detailed_models or not physical or not source.physical:
+		return
+	if not rules or not source.rules or rules.car_scenes!=source.rules.car_scenes:
+		return
+	if meshes!=source.meshes or offsets!=source.offsets:
+		return
+	detailed = source.detailed
+	arch_hubs = source.arch_hubs
+	rear_pairs = source.rear_pairs
+	tyre_bounds = source.tyre_bounds
+
 func bind_lighting(paint: ShaderMaterial) -> void:
 	lighting = paint
 	prepare_details()

@@ -73,6 +73,23 @@ func at(d: float,x := 0.0,angle := 0.0,branch := 0,grounded := true) -> void:
 func facing(d: float,side: int,depth: float,branch := 0) -> void:
 	at(d,side*(course.width(d,branch)*0.5+depth),-side*PI/2,branch)
 
+# Shared cross sections for the village pavements, switchback walls
+# and castle parapet. Keep the original survey intervals in Eigen.
+func road_gates(start: int,stop: int) -> PackedInt32Array:
+	if not m.classic:
+		var gates := PackedInt32Array(range(start,stop,course.STEP))
+		gates.append(gates[-1]+course.STEP)
+		return gates
+	var street := preload("road.gd").new()
+	street.course = course
+	var stations: PackedFloat32Array = course.stations()
+	var index := stations.bsearch(start)
+	var gates := PackedInt32Array([stations[index]])
+	while stations[index]<stop:
+		index += street._classic_steps(stations,index)
+		gates.append(stations[index])
+	return gates
+
 # Flush casement windows. Glazing sits behind the muntins and a thin
 # limestone sill. Only selected houses have open shutters.
 func window(p: Vector3,w: float,h: float,shutter := GREEN,flowers := false) -> void:

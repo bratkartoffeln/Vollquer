@@ -2,21 +2,25 @@ extends "res://tests/native.gd"
 ## Compare menu -> grid with menu -> first rendered race image. For cold runs
 ## use fresh user and graphics cache directories, never clear a player's cache.
 ## -- day 7 7 night 7 day 7 checks restarts and lighting changes.
+## -- --classic 0 7 0 checks the shared atlas and the German program.
 ## -- pending 7 starts while the menu still owns a request for the scene.
 const Roads = preload("../tracks/road_cache.gd")
 var baseline := false
 
 func run() -> void:
 	root.unfocusable = true
+	var args := OS.get_cmdline_user_args()
+	var classic := "--classic" in args
+	if classic:
+		args.remove_at(args.find("--classic"))
 	var cfg := ConfigFile.new()
-	cfg.set_value("start","variant","eigen")
+	cfg.set_value("start","variant","classic" if classic else "eigen")
 	cfg.save("user://load-times-start.cfg")
 	game = load("res://classic/main.tscn").instantiate()
 	game.race.save_path = "user://load-times.cfg"
 	root.add_child(game)
 	game.preferences.values.resolution = 3
 	game.front.update_resolution()
-	var args := OS.get_cmdline_user_args()
 	baseline = "--baseline" in args
 	print(ProjectSettings.get_setting("application/config/version")," ",RenderingServer.get_video_adapter_name())
 	if "--cup" in args or "--cup-all" in args:
@@ -71,16 +75,25 @@ func measure(index: int, start: int) -> void:
 		print("%s | Startfeld %.1f ms" % [Main.Level.FILES[index],grid])
 	# Check the actual program bound in the race, including tracks whose
 	# data has already been in the background queue.
-	if index==Main.Level.GERMANY:
+	if game.variants.active=="eigen" and index==Main.Level.GERMANY:
 		var night := game.night_course(index)
 		check(game.level.paint.get_shader_parameter("night")==night,"Tageszeit im Material")
 	var uniforms := {}
 	for item in game.level.paint.shader.get_shader_uniform_list():
 		uniforms[item.name] = true
-	var specific := {1:"ore_hooks",2:"island_tower",3:"rock_mouths",4:"cabins",5:"lava_balls",7:"blitz_lamps"}
-	for course in specific:
-		check(uniforms.has(specific[course])==(course==index),"Kurseffekt "+specific[course])
-	check(uniforms.has("headlights") and uniforms.has("rear_lamps"),"Fahrzeuglicht")
+	for node in game.level.find_children("*","MeshInstance3D",true,false):
+		var paint := node.material_override as ShaderMaterial
+		if paint:
+			check(paint.shader!=Main.Level.TERRAIN,"Kein Editor-Shader im Rennen "+str(node.get_path()))
+	if game.variants.active=="classic":
+		check(not uniforms.has("headlights") and not uniforms.has("hd_cars"),"Classic ohne Eigen-Effekte")
+		check(uniforms.has("german_mirror")==(index==Main.Level.GERMANY),"Classic-Streckenmaterial")
+		check(index==Main.Level.GERMANY or game.level.paint.shader==Main.Level.CLASSIC_TERRAIN,"Gemeinsamer Classic-Atlas")
+	else:
+		var specific := {1:"ore_hooks",2:"island_tower",3:"rock_mouths",4:"cabins",5:"lava_balls",7:"blitz_lamps"}
+		for course in specific:
+			check(uniforms.has(specific[course])==(course==index),"Kurseffekt "+specific[course])
+		check(uniforms.has("headlights") and uniforms.has("rear_lamps"),"Fahrzeuglicht")
 	await process_frame
 	await process_frame
 
@@ -171,6 +184,7 @@ func budget(next: int) -> void:
 		check(queue._held.has(ResourceLoader.load(Main.Level.path(next))),"Streckenszene bereit")
 	for res in queue._held:
 		check(res.resource_path==Main.Level.path(next) or res.resource_path==Roads.path(next,false)
+				or (next==Main.Level.GERMANY and game.variants.active=="classic" and res.resource_path==preload("../classic/germany/classic_scenery.gd").PACK)
 				or res.resource_path.begins_with("res://geometry/germany_batch_")
 				or res.resource_path in ["res://geometry/germany_sun.res","res://geometry/germany_lamps.res"]
 				or res.resource_path.ends_with("_surface.res") or res.resource_path.ends_with("_layers.res"),"Nur Streckendaten")

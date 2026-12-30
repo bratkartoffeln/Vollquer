@@ -1,7 +1,7 @@
 // Dry grey ash settles on upward-facing panels and dulls the reflections.
 instance uniform float ash_cover = 0.0;
 
-vec3 ashen_finish(vec3 paint, vec2 st, vec2 surface, vec3 axis, bool wheel, float pane, inout float gloss) {
+vec3 ashen_finish(vec3 paint, float lens, vec2 surface, vec3 axis, bool wheel, float pane, inout float gloss) {
 	if (!wheel && surface.x>4.5) { return paint; }
 	vec3 p = coat_position*vec3(0.35,0.42,0.27)+vec3(0.23,0.7,0.14);
 	float cloud = textureLod(coat_grain,p,0.0).r;
@@ -18,7 +18,7 @@ vec3 ashen_finish(vec3 paint, vec2 st, vec2 surface, vec3 axis, bool wheel, floa
 	} else if (pane<0.0) {
 		cover *= 0.78;
 	} else if (surface.x<1.5 && surface.y>1.5) {
-		cover *= smoothstep(0.95,1.16,headlamp_coords(st).z);
+		cover *= smoothstep(0.95,1.16,lens);
 	}
 	vec3 ash = mix(vec3(0.22,0.205,0.20),vec3(0.61,0.59,0.56),dust+0.33*cinder);
 	ash *= (0.73+0.25*up)*(0.86+0.26*cloud);

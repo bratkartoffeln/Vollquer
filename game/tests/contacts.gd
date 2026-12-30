@@ -154,10 +154,18 @@ func duel() -> void:
 	check(a.systems.explosions+b.systems.explosions==0,"Kein Explodieren beim Auffahren")
 	var first := pair.players[0]
 	var second := pair.players[1]
+	if first.fleet.detailed_models:
+		var copy := pair.others[1]
+		check(a.shell.mesh==copy.get_child(0).mesh and a.rims[0].mesh==copy.get_child(1).mesh,"Gemeinsame Fahrzeuggeometrie im Duell")
+		check(a.shell.material_override!=copy.get_child(0).material_override,"Getrennte Beleuchtung im Duell")
 	check(first.trails.other==second.trails and second.trails.other==first.trails,"Spuren im Duell")
+	# Keep both cars clear of each other and their axles inside a single
+	# weather section, including the subdivided road used in Eigen.
 	for player in pair.players:
 		player.weather.random.seed = 35
-		player.car.reset_at(player.weather.road[66]+Vector3.UP*player.car.height,0)
+		var section := 66 if player==first else 68
+		var point := player.weather.road[section].lerp(player.weather.road[section+1],0.5)
+		player.car.reset_at(point+Vector3.UP*player.car.height,0)
 		player.car.systems.shield_until = 9999
 	for i in 2000:
 		await physics_frame

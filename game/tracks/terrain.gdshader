@@ -40,11 +40,6 @@ uniform bool mipmaps = false;
 // Both deposits use the same local coordinates and seamless noise volume.
 uniform sampler3D coat_grain : filter_linear, repeat_enable;
 varying vec3 coat_position;
-float coat_pane(vec2 st, vec2 surface) {
-	if (surface.x>3.5 && surface.x<4.5) { return bug_window(st,surface.y); }
-	if (surface.x<1.5 && surface.y>0.5 && surface.y<1.5) { return glass_distance(st); }
-	return 100.0;
-}
 #include "res://tracks/snow_coat.gdshaderinc"
 #include "res://tracks/mud_coat.gdshaderinc"
 #include "res://tracks/ash_coat.gdshaderinc"
@@ -606,7 +601,8 @@ void fragment() {
 		int finish = int(round(mod(UV2.y,16.0)));
 		float gloss = hardware ? (COLOR.a<0.375 ? 0.045 : 1.65) : (finish==4 ? 0.045 : 0.95);
 		specular_ray = vec4(reflect(-eye,face),gloss);
-		texel.rgb = hardware ? vehicle_finish(texel.rgb,uv,vec2(2.0,0.0),COLOR,face,eye,false,night,false)
+		vec2 edges;
+		texel.rgb = hardware ? vehicle_finish(texel.rgb,uv,vec2(2.0,0.0),COLOR,face,eye,false,night,false,edges)
 				: traffic_finish(texel.rgb,uv,finish,face,eye);
 	} else
 #endif
@@ -629,19 +625,20 @@ void fragment() {
 			if (coated && ((surface.x>3.5 && surface.x<4.5) || ink.a>0.875)) {
 				ink.rgb = paint_colour.rgb;
 			}
-			texel.rgb = vehicle_finish(texel.rgb,UV,surface,ink,face,eye,tyre,night,coated);
+			vec2 edges;
+			texel.rgb = vehicle_finish(texel.rgb,UV,surface,ink,face,eye,tyre,night,coated,edges);
 			if (snow_cover>=0.0 || mud_cover.x+mud_cover.y+ash_cover>0.0) {
 				vec3 clean = texel.rgb;
-				float pane = tyre ? 100.0 : coat_pane(UV,surface);
+				float pane = edges.x;
 				vec3 axis = normalize(transpose(mat3(MODEL_MATRIX))*face);
 				if (snow_cover>=0.0 && !tyre) {
 					texel.rgb = winter_finish(texel.rgb,surface,ink,axis,pane,specular_ray.w);
 				}
 				if (mud_cover.x+mud_cover.y>0.0) {
-					texel.rgb = muddy_finish(texel.rgb,UV,surface,face,tyre,pane,gold_rush,specular_ray.w);
+					texel.rgb = muddy_finish(texel.rgb,edges.y,surface,face,tyre,pane,gold_rush,specular_ray.w);
 				}
 				if (ash_cover>0.0) {
-					texel.rgb = ashen_finish(texel.rgb,UV,surface,axis,tyre,pane,specular_ray.w);
+					texel.rgb = ashen_finish(texel.rgb,edges.y,surface,axis,tyre,pane,specular_ray.w);
 				}
 				if (pane<0.0 && wiper_trace.x>0.0) {
 					float swept = wiped_glass(UV,surface);
