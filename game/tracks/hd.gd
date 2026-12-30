@@ -19,6 +19,16 @@ static func fetch(key: String, fallback: Texture2D = null) -> Texture2D:
 			return texture
 	return fallback
 
+# Retain the dashboard, car and particle sheets while the scene loads.
+# The usual bind calls reuse the cached resources, including old imports
+# where some HD sheets are missing and the low-resolution fallback applies.
+static func prepare_race() -> Array[Texture2D]:
+	preload("dashboard.gd").prepare()
+	var sheets: Array[Texture2D] = []
+	for key in ["cars","particles","cones","sparks","soot","splash","panel","masks","laurels","pursuit","notices"]:
+		sheets.append(fetch(key))
+	return sheets
+
 # Drawing coordinates stay in the original artwork's pixel units.
 static func draw(canvas: CanvasItem, texture: Texture2D, dest: Rect2, src: Rect2) -> void:
 	if texture.resource_path.begins_with(PATH):

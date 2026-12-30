@@ -1,6 +1,8 @@
 extends "res://tests/native.gd"
 ## Compare menu -> grid with menu -> first rendered race image. For cold runs
 ## use fresh user and graphics cache directories, never clear a player's cache.
+## -- day 7 7 night 7 day 7 checks restarts and lighting changes.
+## -- pending 7 starts while the menu still owns a request for the scene.
 const Roads = preload("../tracks/road_cache.gd")
 var baseline := false
 
@@ -20,7 +22,14 @@ func run() -> void:
 	if "--cup" in args or "--cup-all" in args:
 		await cup("--cup-all" in args)
 	else:
+		var pending := false
 		for id in (args if args.size() else ["7","0","4","7"]):
+			if id=="pending":
+				pending = true
+				continue
+			if id in ["day","night"]:
+				game.race.config.set_value("night",str(Main.Level.GERMANY),id=="night")
+				continue
 			if not id.is_valid_int() or int(id)<0 or int(id)>=Main.Level.course_count():
 				check(false,"Streckenindex ungültig")
 				break
@@ -33,9 +42,16 @@ func run() -> void:
 			game.front.row = index
 			await process_frame
 			await process_frame
+			var path := Main.Level.path(index)
+			if pending:
+				pending = ResourceLoader.load_threaded_request(path)==OK
+				check(pending,"Paralleler Ladeauftrag")
 			var start := Time.get_ticks_usec()
 			game.go(false)
 			await measure(index,start)
+			if pending:
+				check(ResourceLoader.load_threaded_get(path) is PackedScene,"Ladeauftrag im Menü bleibt gültig")
+				pending = false
 			game.enter_menu()
 	game.queue_free()
 	await create_timer(.35).timeout
@@ -53,6 +69,9 @@ func measure(index: int, start: int) -> void:
 		print("%s | Startfeld %.1f ms" % [Main.Level.FILES[index],grid])
 	# Check the actual program bound in the race, including tracks whose
 	# data has already been in the background queue.
+	if index==Main.Level.GERMANY:
+		var night := game.night_course(index)
+		check(game.level.paint.get_shader_parameter("night")==night,"Tageszeit im Material")
 	var uniforms := {}
 	for item in game.level.paint.shader.get_shader_uniform_list():
 		uniforms[item.name] = true
