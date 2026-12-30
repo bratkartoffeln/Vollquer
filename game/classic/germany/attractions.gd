@@ -132,6 +132,7 @@ const FLASH_TIME := .19
 var flash_until := REST
 var radar_inside := false
 var driftwood := preload("driftwood.gd").new()
+var loader := preload("log_loader.gd").new()
 var loader_night := false
 var farm_drive := preload("farm_drive.gd").new()
 
@@ -369,7 +370,7 @@ func _animate(site: Site, time: float, t: float, clock: float) -> void:
 			_box(site,prop.transform,Vector3.ZERO,Vector3(2.78,2.35,2.78),Vector3(.81,-4.23,.67))
 		&"Loader":
 			var machine := rig.get_node("Machine") as Node3D
-			var loaded := preload("log_loader.gd").move(rig,t,enabled,loader_night)
+			var loaded := loader.move(rig,t,enabled,loader_night,focus)
 			var fork := machine.get_node("Fork") as Node3D
 			_box(site,machine.transform*fork.transform,Vector3(-4.1,1.44,0),
 					Vector3(1.99,1.51,4.54 if loaded else 2.2),Vector3.ZERO)

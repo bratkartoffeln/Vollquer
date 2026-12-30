@@ -945,7 +945,7 @@ void fragment() {
 			if (i>=rear_count) {
 				lamp = traffic_rear[i-rear_count];
 				vec4 direction = traffic_axis[i-rear_count];
-				axis = vec4(direction.xy,lamp.w<0.0 ? 1.65 : 0.72,0.0);
+				axis = vec4(direction.xy,lamp.w<0.0 ? 1.65 : 0.72,direction.w>1.5 ? 1.0 : 0.0);
 				if (direction.z!=0.0) {
 					texel.rgb += AMBER_LIGHT*indicator_light(world-lamp.xyz,direction)*(0.48+0.52*texel.rgb);
 				}

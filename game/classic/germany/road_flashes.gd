@@ -65,6 +65,13 @@ func _traffic(camera: Camera3D,view: Transform3D) -> void:
 	beams.clear()
 	brakes.clear()
 	indicators.clear()
+	var loader := loader_beacon.get_parent_node_3d()
+	if loader.get_node("Hazards").is_visible_in_tree():
+		var machine := view*loader.get_global_transform_interpolated()
+		if machine.origin.distance_squared_to(camera.global_position)<6400:
+			for p in preload("log_loader.gd").INDICATORS:
+				indicators.append(machine*p)
+				indicators.append(machine*Vector3(p.x,p.y,-p.z))
 	for car in motors:
 		var state: int = car.get_meta(&"warning_lights",0)
 		if not state or not car.is_visible_in_tree():

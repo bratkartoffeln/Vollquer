@@ -147,7 +147,12 @@ func _traffic(paint: ShaderMaterial, view: Transform3D) -> void:
 			# at the clearing, including while the loader turns away from us.
 			traffic_front[count] = _pair(pose*Vector3(-1.30,3.52,0),back,.82,white,pose.origin.y)
 			traffic_rear[count] = _pair(pose*Vector3(2.62,1.62,0),back,.91,red,pose.origin.y)
-			traffic_axis[count] = Vector4(back.x,back.z,0,0)
+			var blink: bool = loader.get_node("Hazards").visible
+			var reverse: bool = loader.get_node("Reverse").visible
+			if reverse:
+				_pair(pose*Vector3(2.71,1.77,0),back,.68,white)
+			# w carries the paired indicator flag and the reverse-light bit.
+			traffic_axis[count] = Vector4(back.x,back.z,.93 if blink else 0,float(blink)+2*float(reverse))
 			count += 1
 			var pulse := Flashes.beacon_frame(actor.elapsed)
 			if pulse>=0 and loader_beacon.is_visible_in_tree():
