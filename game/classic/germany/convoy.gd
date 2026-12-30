@@ -25,6 +25,34 @@ class Vehicle:
 	var braking := false
 	var flashing := false
 	var honking := false
+	var stopped := 0.0
+	var last_distance := -INF
+	var indicators := 0
+	var phase := 0.0
+
+	# Use the replicated position and brake state on both LAN peers.
+	# Short braking pulses on the approach do not count as a queue.
+	func signal_lights(dt: float, time: float) -> void:
+		if dt<0 or dt>.3 or not braking or distance<last_distance:
+			stopped = 0.0
+		elif dt>0:
+			stopped = stopped+dt if distance-last_distance<dt*1.1 else 0.0
+		last_distance = distance
+		indicators = 0
+		if fposmod(time+phase,.76)>=.38:
+			return
+		var remaining := length-distance
+		if stopped>=.55:
+			indicators = Traffic.HAZARDS
+		elif absf(offset)>.45:
+			# Signal the return to the original lane after a lateral shove.
+			indicators = Traffic.RIGHT if offset>0 else Traffic.LEFT
+		elif remaining>=155 and remaining<=(205 if truck else 316)+site.speed*1.8:
+			# Distances to the end of the service road. Cars merge at 316 m,
+			# lorries are already in the exit lane at the 205 m fork.
+			indicators = Traffic.RIGHT
+		elif remaining>=62 and remaining<=98+site.speed*1.3:
+			indicators = Traffic.RIGHT
 
 	func pose(ahead := 0.0) -> Transform3D:
 		var p := minf(distance+ahead,length)/STEP
@@ -59,6 +87,7 @@ func setup(sites: Array) -> void:
 			v.site = site
 			v.truck = truck
 			v.leader = base+(i+1)%count
+			v.phase = fposmod((base+i)*.293,.76)
 			v.node = site.rig.get_child(i)
 			v.size = Traffic.LORRY if truck else Traffic.ESTATE
 			v.length = (site.poses.size()-1)*STEP
@@ -87,6 +116,7 @@ func _reset(time: float) -> void:
 		v.offset = 0
 		v.push = 0
 		v.blocked = 0
+		v.stopped = 0
 		v.honking = false
 		v.warned = -20
 		v.flashing = false
@@ -97,7 +127,7 @@ func _show(v: Vehicle) -> void:
 	v.node.transform = v.pose()
 	if old.distance_squared_to(v.node.position)>900 and v.node.is_inside_tree():
 		v.node.reset_physics_interpolation()
-	Traffic.warn(v.node,v.truck,v.flashing,v.braking)
+	Traffic.warn(v.node,v.truck,v.flashing,v.braking,v.indicators)
 
 func advance(actor, time: float) -> void:
 	var dt := time-clock
@@ -113,6 +143,7 @@ func advance(actor, time: float) -> void:
 			copy.flashing = source.flashing
 			copy.braking = source.braking
 			copy.honking = source.honking
+			copy.indicators = source.indicators
 			_show(copy)
 		return
 	if actor.guest and remote.size()==vehicles.size()*3:
@@ -123,6 +154,7 @@ func advance(actor, time: float) -> void:
 			v.flashing = (int(remote[3*i+2])&1)!=0
 			v.braking = (int(remote[3*i+2])&2)!=0
 			var horn := (int(remote[3*i+2])&4)!=0
+			v.signal_lights(dt,time)
 			_show(v)
 			if horn and not v.honking:
 				horns.play(actor,v.truck,v.node.position-actor.focus)
@@ -147,6 +179,7 @@ func advance(actor, time: float) -> void:
 			v.push = move_toward(v.push,0,dt*.63)
 	previous = actor.drivers.duplicate()
 	for v in vehicles:
+		v.signal_lights(dt,time)
 		_show(v)
 
 func _plan(actor, v: Vehicle, dt: float) -> void:

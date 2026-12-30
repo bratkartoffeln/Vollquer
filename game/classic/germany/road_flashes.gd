@@ -7,6 +7,7 @@ const Traffic = preload("traffic.gd")
 var motors: Array[Node3D] = []
 var beams := PackedVector3Array()
 var brakes := PackedVector3Array()
+var indicators := PackedVector3Array()
 var white: ShaderMaterial
 var actor: Actor
 var markers: Array[Node3D] = []
@@ -59,10 +60,11 @@ func _bulbs(points: PackedVector3Array,pose: Transform3D,bulb: Vector3) -> void:
 	points.append(pose*bulb)
 	points.append(pose*Vector3(-bulb.x,bulb.y,bulb.z))
 
-# Two draw calls at most, even with a long queue of braking vehicles.
+# Indicators share the amber batch with the roadworks and loader.
 func _traffic(camera: Camera3D,view: Transform3D) -> void:
 	beams.clear()
 	brakes.clear()
+	indicators.clear()
 	for car in motors:
 		var state: int = car.get_meta(&"warning_lights",0)
 		if not state or not car.is_visible_in_tree():
@@ -75,6 +77,13 @@ func _traffic(camera: Camera3D,view: Transform3D) -> void:
 			_bulbs(beams,pose,Traffic.bulb(truck,true))
 		if state & Traffic.BRAKE:
 			_bulbs(brakes,pose,Traffic.bulb(truck,false))
+		if state & Traffic.HAZARDS:
+			for front in [true,false]:
+				var bulb := Traffic.indicator(truck,front)
+				if state & Traffic.LEFT:
+					indicators.append(pose*bulb)
+				if state & Traffic.RIGHT:
+					indicators.append(pose*Vector3(-bulb.x,bulb.y,bulb.z))
 	if not beams.is_empty():
 		batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,white)
 		var size := Trails.SpriteBatch.effect_size(camera,212)
@@ -104,13 +113,19 @@ func project(camera: Camera3D,view: Transform3D,tick: int,active: bool) -> void:
 		batch.surface_end()
 		screen.color = Color(1,0,0,1.0-smoothstep(.025,.12,age))
 		screen.visible = age<.12
-	var drawing := false
+	var drawing := actor.enabled and not indicators.is_empty()
+	if drawing:
+		batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,amber)
+		var size := Trails.SpriteBatch.effect_size(camera,96)
+		for point in indicators:
+			_star(camera,point,size,1)
 	if loader_beacon.is_visible_in_tree():
 		var point := view*loader_beacon.get_global_transform_interpolated().origin
 		var pulse := beacon_frame(actor.elapsed)
 		if pulse>=0 and point.distance_squared_to(camera.global_position)<6400 and not camera.is_position_behind(point):
-			batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,amber)
-			drawing = true
+			if not drawing:
+				batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,amber)
+				drawing = true
 			_star(camera,point,Trails.SpriteBatch.effect_size(camera,440),pulse)
 	for i in markers.size():
 		var frame := Trails.warning_frame(tick,i)
