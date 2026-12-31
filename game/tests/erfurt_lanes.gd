@@ -98,12 +98,19 @@ func taper(data: Dictionary, id: int, pocket: int, backward := false) -> void:
 	var entry: Array = profile[-1] if backward else profile[0]
 	var connected := false
 	for approach: Dictionary in data.roads:
-		if approach.id==id or approach.name!=way.name or not approach.profile.is_empty():
+		if approach.id==id or approach.name!=way.name:
 			continue
 		if approach.points[0]==origin or approach.points[-1]==origin:
-			var half := roundi(approach.width*50)
-			connected = entry[0]==-half and entry[-1]==half and entry[pocket]==entry[pocket+1]
-			break
+			var start: bool = approach.points[0]==origin
+			var left := roundi(approach.width*50)
+			var right := -left
+			if not approach.profile.is_empty():
+				var edges: Array = approach.profile[0 if start else -1]
+				right = edges[0] if start==backward else -edges[-1]
+				left = edges[-1] if start==backward else -edges[0]
+			if entry[0]==right and entry[-1]==left and entry[pocket]==entry[pocket+1]:
+				connected = true
+				break
 	check(connected,"Anschluss an die Hauptfahrbahn "+way.name)
 	var paint := Markings.paint(data.roads,City.TILE)
 	var previous := 0
@@ -167,6 +174,33 @@ func greifswalder(city: City) -> void:
 		check(row[0]==-640 and row[1]==-320 and row[2]==0 and row[3]==320,
 				"Rechtsabbieger behält seine Lage bis zur Leipziger Straße")
 
+func widths(city: City) -> void:
+	var found := {}
+	for cell in [Vector2i(39,32),Vector2i(2,0),Vector2i(-7,24),Vector2i(13,5)]:
+		for way: Dictionary in city.read_cell(cell).roads:
+			found[way.id] = way
+	for id in [84132191,463108849,463108850]:
+		check(found.has(id) and is_equal_approx(found[id].width,4.0),
+				"Straße der Einheit durchgehend vier Meter breit")
+	for id in [300208885,301896155]:
+		check(found.has(id) and is_equal_approx(found[id].width,3.2),
+				"Nordhäuser Straße ohne zwanzig Meter breite Einzelspur")
+	if found.has(255488075) and found.has(298559564):
+		var before: Array = found[255488075].profile
+		var after: Array = found[298559564].profile
+		check(before.size()>3 and after.size()>3 and before[-1]==after[0],
+				"Gemeinsame Breite am Übergang auf der Geratalstraße")
+		var half := 225
+		for row: Array in before+after:
+			check(row[1]==0 and row[0]==-row[-1] and row[-1]>=half and row[-1]-half<=6,
+					"Geratalstraße ohne Sprung oder seitliche Verschiebung")
+			half = row[-1]
+		check(half>250,"Geratalstraße verbreitert sich")
+	else:
+		check(false,"Geratalstraße fehlt")
+	check(found.has(173463576) and not found[173463576].profile.is_empty()
+			and found[173463576].profile[0]==[-300.0,0.0,300.0,750.0],"Einzelbreiten auf der Jenaer Straße")
+
 func run() -> void:
 	examples()
 	var city := City.new()
@@ -181,6 +215,7 @@ func run() -> void:
 	taper(city.read_cell(Vector2i(8,-24)),241764544,1)
 	taper(city.read_cell(Vector2i(36,27)),39248107,1,true)
 	greifswalder(city)
+	widths(city)
 	var motorway := {}
 	var asymmetric := 0
 	var one_way := 0
@@ -192,6 +227,8 @@ func run() -> void:
 					check(way.profile.size()==way.points.size(),"Profil an jedem Stützpunkt")
 					for row: Array in way.profile:
 						check(row.size()==way.forward+way.backward+way.both+1,"Anzahl Spurgrenzen")
+						for i in row.size()-1:
+							check(row[i]<=row[i+1],"Spurgrenzen bleiben in ihrer Reihenfolge")
 				if way.oneway:
 					check(way.both==0 and (way.backward==0 if way.oneway>0 else way.forward==0),
 							"Keine Gegenspur auf Einbahnstraße")

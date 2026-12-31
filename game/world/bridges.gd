@@ -77,7 +77,7 @@ static func _clear(p: Vector2, road: Dictionary, roads: Array) -> bool:
 		if is_same(other,road) or (not other.bridge and other.kind in ["footway","cycleway","path","steps"]):
 			continue
 		var line: PackedVector2Array = other.points
-		var margin: float = other.width*0.5+0.6
+		var margin: float = other.get("clearance",other.width*0.5)+0.6
 		for i in line.size()-1:
 			if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,line[i],line[i+1]))<margin*margin:
 				return false
@@ -257,7 +257,7 @@ static func _joint(at: Vector2, roads: Array, height: Callable) -> Joint:
 func add(road: Dictionary, roads: Array, height: Callable, size: float, surface: Color, pavement: Color) -> void:
 	var line: PackedVector2Array = road.points
 	var path: bool = road.kind in ["footway","cycleway","path","steps","bridleway"]
-	var half := maxf(0.65 if path else 1.8,road.width*0.5)
+	var half := maxf(0.65,road.width*0.5)
 	var outer := half+(0.16 if path else 1.15)
 	var bounds := Rect2(0,0,size,size)
 	var offsets := [-outer,-half,0.0,half,outer]
@@ -272,6 +272,9 @@ func add(road: Dictionary, roads: Array, height: Callable, size: float, surface:
 	var end := maxf(exit.height,height.call(line[-1]))
 	var shared := entry if entry.fork else exit
 	var layout := Markings.layout(road)
+	# Individual lanes on a deck need not be equally wide.
+	for stripe in layout:
+		stripe.side = stripe.lateral(road.get("profile",[]),0)
 	var source_distance := float(road.get("offset",0.0))
 	if shared.fork:
 		layout.clear()
