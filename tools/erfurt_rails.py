@@ -13,9 +13,9 @@ from erfurt_roads import PATHS
 from erfurt_turns import ribbon, samples
 
 
-def profiles(rails, roads, land, heights, origin, counts, lanes):
+def profiles(rails, roads, land, heights, origin, counts, lanes, deck_ways, medians):
     streets = geo.STRtree([line for _, line, _ in roads])
-    paved = geo.STRtree([p for kind, p in land if kind == "square"])
+    paved = geo.STRtree([p for kind, p in land if kind == "square"] + medians)
 
     @lru_cache(maxsize=4096)
     def corridor(i):
@@ -68,7 +68,10 @@ def profiles(rails, roads, land, heights, origin, counts, lanes):
         if not bridge and not tunnel:
             for i in paved.query(line, predicate="intersects"):
                 embed |= geo.intersects(paved.geometries[i], centres)
-        shared = bool((bridge and overlap.mean() > 0.65) or (tunnel and kind == "tram" and embed.mean() > 0.65))
+        # A tram in its own reservation need not overlap the carriageway.
+        # Resolve the shared deck before any clearance propagates to the banks.
+        shared = bool(way in deck_ways or (bridge and overlap.mean() > 0.65)
+                      or (tunnel and kind == "tram" and embed.mean() > 0.65))
         if shared:
             embed[:] = True
             above[:] = False
@@ -135,8 +138,9 @@ def profiles(rails, roads, land, heights, origin, counts, lanes):
         yield (way, kind, gauge, bridge, tunnel, layer, shared), points, embed, rise, ids, normal
 
 
-def distribute_rails(rails, roads, land, heights, origin, counts, tiles, size, cells, lanes):
-    for attrs, points, embed, rise, ids, normal in profiles(rails, roads, land, heights, origin, counts, lanes):
+def distribute_rails(rails, roads, land, heights, origin, counts, tiles, size, cells, lanes, deck_ways, medians):
+    tracks = profiles(rails, roads, land, heights, origin, counts, lanes, deck_ways, medians)
+    for attrs, points, embed, rise, ids, normal in tracks:
         low = np.minimum(points[:-1], points[1:])-4
         high = np.maximum(points[:-1], points[1:])+4
         along = np.cumsum(np.hypot(*np.diff(points, axis=0).T))

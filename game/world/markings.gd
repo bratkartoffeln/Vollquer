@@ -87,11 +87,15 @@ static func paint(roads: Array, size: float) -> Array[PackedVector2Array]:
 	for road: Dictionary in roads:
 		if road.bridge or road.points.size()<2:
 			continue
-		for stripe in layout(road):
-			_stripe(result,road,nodes,bounds,stripe)
-		if _paintable(road):
-			_arrows(result,road,nodes,bounds.grow(2))
+		paint_road(result,road,nodes,bounds)
 	return result
+
+static func paint_road(result: Array[PackedVector2Array], road: Dictionary, nodes: Dictionary,
+		bounds: Rect2) -> void:
+	for stripe in layout(road):
+		_stripe(result,road,nodes,bounds,stripe)
+	if _paintable(road):
+		_arrows(result,road,nodes,bounds.grow(2))
 
 # Each OSM turn:lanes column is counted from the driver's left, including
 # on backward ways. Unknown turns stay blank near junctions.

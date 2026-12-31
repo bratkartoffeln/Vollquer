@@ -19,7 +19,9 @@ import shapely as geo
 from shapely.ops import substring
 
 from erfurt_lanes import lanes, one_way, turns
+from erfurt_decks import distribute_decks, tram_medians
 from erfurt_rails import distribute_rails
+from erfurt_structures import group_bridges
 from erfurt_stops import distribute_stops, symbols
 from erfurt_turns import lane_profiles, samples
 from erfurt_roads import rings, surfaces
@@ -116,9 +118,10 @@ def read_features(path):
     cells = [[[], [], [], []] for _ in range(COLS*ROWS)]
     counts = Counter()
     roads, land, rails, markers = [], [], [], []
+    bridge_tags, outlines = {}, []
     factory = osmium.geom.WKBFactory()
     src = osmium.FileProcessor(path).with_locations().with_areas().with_filter(
-        osmium.filter.KeyFilter("public_transport", "railway", "highway", "building", "landuse", "natural", "leisure",
+        osmium.filter.KeyFilter("man_made", "public_transport", "railway", "highway", "building", "landuse", "natural", "leisure",
                                 "waterway", "amenity", "place", "area:highway"))
     for entry in src:
         tags = entry.tags
@@ -149,6 +152,8 @@ def read_features(path):
             shape = geo.remove_repeated_points(geo.LineString(coords))
             if shape.length < 0.1 or not BOUNDS.intersects(shape):
                 continue
+            if tags.get("bridge", "no") != "no":
+                bridge_tags[entry.id] = dict(tags)
             for kind in signs:
                 point = geo.Polygon(shape).representative_point() if shape.is_ring else shape.centroid
                 markers.append((1, kind, "w"+str(entry.id), tags.get("name", ""), "", point.x, point.y))
@@ -163,6 +168,12 @@ def read_features(path):
                 width = metres(tags.get("width")) or (1.4 if tags.get("waterway") == "stream" else 3.5)
                 land.append(("water", shape.buffer(min(width/2, 4), quad_segs=2)))
         elif entry.is_area():
+            if tags.get("man_made") == "bridge":
+                shape = geo.transform(geo.from_wkb(factory.create_multipolygon(entry)), project)
+                for poly in parts(geo.make_valid(shape)):
+                    if BOUNDS.intersects(poly):
+                        outlines.append((entry.orig_id(), dict(tags), poly))
+                # The Krämerbrücke also has a mapped building on it.
             building = tags.get("building")
             area = area_kind(tags)
             if building:
@@ -189,7 +200,7 @@ def read_features(path):
                 else:
                     land.append((area, poly if poly.is_valid else geo.make_valid(poly)))
     counts.update(roads=len(roads), land=len(land))
-    return cells, counts, land, roads, rails, markers
+    return cells, counts, land, roads, rails, markers, bridge_tags, outlines
 
 
 def owner(x, z):
@@ -353,16 +364,27 @@ def encode(value):
 
 def build(cache, output):
     path, date = extract(cache)
-    cells, counts, land, roads, rails, markers = read_features(path)
+    cells, counts, land, roads, rails, markers, tags, outlines = read_features(path)
     print(date, counts, flush=True)
     if not roads or not counts["buildings"]:
         raise ValueError("Keine befahrbare Karte")
     profiles = lane_profiles(roads)
+    structures = group_bridges(roads, rails, tags, outlines, land)
+    shared = {way for deck in structures for way in deck.ways}
+    counts.update(decks=len(structures), shared_ways=len(shared),
+                  inferred_decks=sum(deck.id < 0 for deck in structures))
     distribute(cells, counts, land, roads, profiles)
     heights = build_heights(cache, output)
     tracks = [[] for _ in cells]
     signs = [[] for _ in cells]
-    distribute_rails(rails, roads, land, heights, ORIGIN, counts, tiles, TILE, tracks, profiles)
+    decks = [[] for _ in cells]
+    distribute_decks(structures, roads, rails, heights, tiles, decks)
+    medians = list(tram_medians(structures, roads, rails))
+    paved = defaultdict(list)
+    for area in medians:
+        for i, x, z in tiles(area, 2):
+            paved[i].append(area)
+    distribute_rails(rails, roads, land, heights, ORIGIN, counts, tiles, TILE, tracks, profiles, shared, medians)
     distribute_stops(markers, roads, rails, signs, counts, owner, profiles)
     # Each gzip member is independently readable JSON. Lengths let Godot
     # seek straight to the requested 250 m cell, even inside a PCK.
@@ -370,8 +392,8 @@ def build(cache, output):
     buffer = bytearray()
     for i, cell in enumerate(cells):
         origin = np.array([i % COLS, i // COLS])*TILE + ORIGIN
-        cell.extend(surfaces(cell[0], TILE, origin, tracks[i]))
-        cell.extend((tracks[i], signs[i]))
+        cell.extend(surfaces(cell[0], TILE, origin, tracks[i], paved.get(i)))
+        cell.extend((tracks[i], signs[i], decks[i]))
         data = encode(cell)
         if not blocks or len(buffer)+len(data) > 1800000:
             if buffer:
@@ -381,7 +403,7 @@ def build(cache, output):
         blocks[-1].append(len(data))
         buffer.extend(data)
     (output / f"erfurt-{len(blocks):02}.osm.gz").write_bytes(buffer)
-    index = dict(format=4, origin=ORIGIN, size=SIZE, tile=TILE, date=date, counts=counts, blocks=blocks,
+    index = dict(format=5, origin=ORIGIN, size=SIZE, tile=TILE, date=date, counts=counts, blocks=blocks,
                  source="© OpenStreetMap contributors, ODbL 1.0", overview=overview(land, roads, rails))
     (output / "erfurt.osm.gz").write_bytes(encode(index))
     from erfurt_buses import build_buses
