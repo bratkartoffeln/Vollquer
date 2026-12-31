@@ -1,6 +1,6 @@
 extends "../tracks/flight.gd"
 ## Supply the regular 72 Hz Classic tyre and suspension probes from loaded
-## World tiles. There are no course slots or overlapping decks in this map.
+## World tiles. The sampled elevation selects the bridge deck or the ground.
 const Car = preload("../drive/kiesel.gd")
 const Germany = preload("../classic/germany/course.gd")
 const Ground = preload("ground.gd")
@@ -20,21 +20,8 @@ class TileGrid:
 		if not tile:
 			return Vector3(EMPTY,point.y,NO_SLOT)
 		var local := pos-Vector2(id)*TILE
-		var code: int = CODES[Ground.material_at(tile,local)]
-		# Interpolate on the very triangle used by the Jolt wheel ray.
-		# A second bilinear sample of the DEM would round the diagonals.
-		var vertices: PackedVector3Array = tile.get_meta("ground_vertices")
-		var cell := local*(Ground.STEPS/TILE)
-		var corner := Vector2i(cell).clampi(0,Ground.STEPS-1)
-		var f := cell-Vector2(corner)
-		var stride := Ground.STEPS+1
-		var k := corner.y*stride+corner.x
-		var y: float
-		if f.x+f.y<=1:
-			y = vertices[k].y*(1-f.x-f.y)+vertices[k+1].y*f.x+vertices[k+stride].y*f.y
-		else:
-			y = vertices[k+stride+1].y*(f.x+f.y-1)+vertices[k+stride].y*(1-f.x)+vertices[k+1].y*(1-f.y)
-		return Vector3(code,y,NO_SLOT)
+		var road := Ground.surface_at(tile,local,point.y)
+		return Vector3(CODES[int(road.x)],road.y,NO_SLOT)
 
 static func bind_car(car: Car, loaded: Dictionary) -> void:
 	var surface := TileGrid.new()

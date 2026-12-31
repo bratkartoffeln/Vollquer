@@ -1,6 +1,8 @@
 extends RefCounted
-## One continuous height field. Roads and junctions are painted onto it, so
-## crossing two ways never creates a second surface under the wheel rays.
+## Road junctions share one terrain surface. Bridge decks carry their own
+## triangles so the river or another road can continue beneath them.
+const Roads = preload("roads.gd")
+const Bridges = preload("bridges.gd")
 const Circuit = preload("../drive/circuit.gd")
 const Car = preload("../drive/kiesel.gd")
 const ShaderSource = preload("ground.gdshader")
@@ -22,9 +24,7 @@ const ASPHALT := Color("5b5f6901")
 const STONE := Color("87796e02")
 const PAVING := Color("c2b49a03")
 const TRACK := Color("be9d7005")
-const EDGE := Color("5b574f00")
-const KERB := Color("d6cdb600")
-const STRIPE := Color("fff3d300")
+const SURFACE := [Color.BLACK,ASPHALT,STONE,PAVING,LAND.grass,TRACK,LAND.water,PAVING]
 
 # Worker-local rasterizer. Half-open scanlines handle holes around islands
 # in closed roads and clip even very large polygons to the current tile.
@@ -80,31 +80,7 @@ static func _surface(road: Dictionary) -> Color:
 				return TRACK
 	return ASPHALT
 
-func _stroke(road: Dictionary, extra: float, ink: Color) -> void:
-	_fill(Geometry2D.offset_polyline(road.points,0.5*road.width+extra,Geometry2D.JOIN_ROUND,Geometry2D.END_ROUND),ink)
-
-# Retain the phase across short segments and tile boundaries. The same
-# complete way is available to each tile, including the off-screen parts.
-func _dashes(points: PackedVector2Array, size: float) -> void:
-	var bounds := Rect2(0,0,size,size).grow(0.25)
-	var offset := 0.0
-	for i in points.size()-1:
-		var a := points[i]
-		var b := points[i+1]
-		var length := a.distance_to(b)
-		if length>0.01 and bounds.intersects(Rect2(a,b-a).abs(),true):
-			var dir := (b-a)/length
-			var side := dir.orthogonal()*0.13
-			var pos := 4.0-fmod(offset,8.0)
-			while pos<length:
-				if pos+3.0>0:
-					var p := a+dir*maxf(0,pos)
-					var q := a+dir*minf(length,pos+3.0)
-					_fill([PackedVector2Array([p-side,p+side,q+side,q-side])],STRIPE)
-				pos += 8.0
-		offset += length
-
-func _raster(data: Dictionary, size: float) -> void:
+func _raster(data: Dictionary, size: float, bridges: Bridges, height: Callable) -> void:
 	scale = PIXELS/size
 	rows.resize(PIXELS)
 	image.fill(Color("9faa6a04"))
@@ -112,44 +88,22 @@ func _raster(data: Dictionary, size: float) -> void:
 		for area: Dictionary in data.land:
 			if area.kind==kind:
 				_fill([area.points],LAND[kind])
-	# Paths first, then kerbs around the union of the roads. A crossing
-	# never retains a kerb or pavement across the middle of the junction.
-	var roads: Array[Dictionary] = []
 	for road: Dictionary in data.roads:
 		if road.points.size()<2:
 			continue
-		if road.kind in ["path","steps","footway","cycleway","bridleway"]:
-			_stroke(road,0,_surface(road))
-		else:
-			roads.append(road)
-	# All tiles use the same paint order, including at a shared junction.
-	roads.sort_custom(func(a,b):
-		if a.bridge!=b.bridge:
-			return b.bridge
-		if a.tunnel!=b.tunnel:
-			return a.tunnel
-		if a.width!=b.width:
-			return a.width<b.width
-		if a.kind!=b.kind:
-			return a.kind<b.kind
-		return a.surface<b.surface)
-	for road in roads:
-		if road.width>=4:
-			_stroke(road,1.3,PAVING)
-	for road in roads:
-		_stroke(road,0.48,EDGE)
-	for road in roads:
-		_stroke(road,0.28,KERB)
-	for road in roads:
-		var ink := _surface(road)
-		_stroke(road,0,ink)
-		if ink==ASPHALT and road.width>=5.7 and not road.oneway and road.kind in [
-				"motorway","trunk","primary","secondary","tertiary","unclassified","residential"]:
-			_dashes(road.points,size)
+		if road.bridge:
+			bridges.add(road,data.roads,height,size,_surface(road),PAVING)
+		elif road.kind in ["path","steps","footway","cycleway","bridleway"]:
+			_fill(Geometry2D.offset_polyline(road.points,0.5*road.width,
+				Geometry2D.JOIN_ROUND,Geometry2D.END_ROUND),_surface(road))
+	# Tyre probes and the road mesh are derived from the same outlines.
+	for face: Dictionary in data.faces:
+		_fill([face.points],SURFACE[face.code])
 
 static func prepare(data: Dictionary, height: Callable, size: float) -> Dictionary:
 	var painter := new()
-	painter._raster(data,size)
+	var bridges := Bridges.new()
+	painter._raster(data,size,bridges,height)
 	var image: Image = painter.image
 	var step := size/STEPS
 	var stride := STEPS+1
@@ -203,7 +157,9 @@ static func prepare(data: Dictionary, height: Callable, size: float) -> Dictiona
 	mask.resize(PIXELS/2,PIXELS/2,Image.INTERPOLATE_NEAREST)
 	mask.convert(Image.FORMAT_LA8)
 	image.generate_mipmaps()
-	return {"mesh":arrays,"image":image,"solid":solid,"loose":loose,"mask":mask,"size_m":size}
+	var roads := Roads.new()
+	roads.build(data,vertices,STEPS,size)
+	return {"mesh":arrays,"image":image,"solid":solid,"loose":loose,"mask":mask,"size_m":size,"bridges":bridges,"roads":roads}
 
 static func attach(root: Node3D, prepared: Dictionary) -> void:
 	root.set_meta("ground_mask",prepared.mask)
@@ -224,11 +180,36 @@ static func attach(root: Node3D, prepared: Dictionary) -> void:
 		Circuit.collision(root,"Tarmac",prepared.solid,1)
 	if not prepared.loose.is_empty():
 		Circuit.collision(root,"Gravel",prepared.loose,1)
+	prepared.roads.attach(root)
+	prepared.bridges.attach(root)
 
-static func material_at(tile: Node3D, local: Vector2) -> int:
+static func _material(tile: Node3D, local: Vector2) -> int:
 	var mask: Image = tile.get_meta("ground_mask")
 	var texel := Vector2i(local*float(tile.get_meta("ground_scale")))
 	return maxi(1,mask.get_pixelv(texel.clampi(0,mask.get_width()-1)).a8)
+
+# (material, elevation) from the uppermost accessible triangle.
+static func surface_at(tile: Node3D, local: Vector2, height := INF) -> Vector2:
+	var upper := Vector2(0,-INF)
+	if tile.has_meta("bridge_grid"):
+		upper = Bridges.sample(tile.get_meta("bridge_grid"),local,height)
+		# A wheel can hit a deck owned by the neighbouring tile.
+		if upper.x>0 and not Rect2(Vector2.ZERO,Vector2.ONE*PIXELS*0.5/tile.get_meta("ground_scale")).has_point(local):
+			return upper
+	# Interpolate on the very triangle used by the Jolt wheel ray.
+	# A second bilinear sample of the DEM would round the diagonals.
+	var vertices: PackedVector3Array = tile.get_meta("ground_vertices")
+	var cell := local*(STEPS*float(tile.get_meta("ground_scale"))/(PIXELS*0.5))
+	var y := Roads.elevation(vertices,cell,STEPS)
+	return upper if upper.y>=y else Vector2(_material(tile,local),y)
+
+static func road_height(tile: Node3D, local: Vector2, height := INF) -> float:
+	return surface_at(tile,local,height).y
+
+static func material_at(tile: Node3D, local: Vector2, height := INF) -> int:
+	if not tile.has_meta("bridge_grid"):
+		return _material(tile,local)
+	return int(surface_at(tile,local,height).x)
 
 # The regular Tarmac/Gravel meshes govern rolling resistance for the
 # fallback car. Classic uses these same texels through its 72 Hz probes.
@@ -242,7 +223,7 @@ static func contact(car: Car) -> int:
 		if not tile or not tile.has_meta("ground_mask"):
 			continue
 		var p := tile.to_local(wheel.get_collision_point())
-		var code := material_at(tile,Vector2(p.x,p.z))
+		var code := material_at(tile,Vector2(p.x,p.z),p.y)
 		if not car.handling and wheel is Car.Easy:
 			wheel.current_cof = GRIP[code]
 		votes[code] += 1

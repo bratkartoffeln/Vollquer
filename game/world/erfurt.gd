@@ -14,9 +14,12 @@ const Frame = preload("../race/input_frame.gd")
 const Driving = preload("driving.gd")
 const Audio = preload("../race/arcade_fx.gd")
 const STARTS := {"Domplatz":Vector2(1087,934),"Krämerbrücke":Vector2(1540,783.05),
-	"Bahnhofstraße":Vector2(1901.5,1321.5),"Juri-Gagarin-Ring":Vector2(1530,1504)}
-const YAW := [-1.23,-1.525,0.375,-1.072]
-const BOUNDS := Rect2(Vector2.ZERO,MapData.SIZE)
+	"Bahnhofstraße":Vector2(1901.5,1321.5),"Juri-Gagarin-Ring":Vector2(1530,1504),
+	"Gera · Riethstraße":Vector2(180.9,-1679.4),"Bindersleben":Vector2(-4371.6,1423.7),
+	"Vieselbach":Vector2(9191.5,-1370.5),"Stotternheim":Vector2(2724.8,-7502.6),
+	"Molsdorf":Vector2(-3349.9,9364.6)}
+const YAW := [-1.23,-1.525,0.375,-1.072,-1.381,-1.004,-1.149,-0.064,1.976]
+const BOUNDS := Rect2(MapData.ORIGIN,MapData.SIZE)
 const LOAD_DISTANCE := 275.0
 const DROP_DISTANCE := 380.0
 
@@ -25,10 +28,16 @@ class TileJob:
 	var task: int
 	var ground: Dictionary
 	var scenery: Dictionary
+	var roads: Array
+	var minimap: Image
 
 	func build(city: MapData) -> void:
 		var elevation := city.sample.bind(Vector2(id)*MapData.TILE)
-		var data: Dictionary = city.cells[id]
+		var data := city.read_cell(id)
+		if data.is_empty():
+			return
+		roads = data.roads
+		minimap = CityMap.bake_tile(data)
 		ground = Ground.prepare(data,elevation,MapData.TILE)
 		scenery = Scenery.prepare(data,elevation,MapData.TILE)
 
@@ -47,6 +56,8 @@ var fx: Audio
 var driving := Driving.new()
 var loading := Label.new()
 var start := 0
+var spawning := false
+var failed := false
 var street := ""
 var surface := ""
 var scan_time := 0.0
@@ -71,7 +82,7 @@ func _init_drive() -> void:
 	var hd: bool = tree.get_meta("world_hd",false)
 	if tree.has_meta("world_preferences"):
 		preferences = tree.get_meta("world_preferences")
-	if not city.roads.is_empty():
+	if city.ready:
 		car = vehicle.setup(self,tree.get_meta("world_car",0),eigen,hd)
 	if not car:
 		loading.text = "Erfurt konnte nicht geladen werden.   Esc   Zurück"
@@ -109,7 +120,9 @@ func _init_drive() -> void:
 		nameplate = vehicle.fleet.names[vehicle.model]
 	driving.setup(vehicle,fx,loaded)
 	canvas.add_child(chart)
-	chart.setup(city.roads,city.land,STARTS,hd)
+	chart.setup(city.overview,STARTS,hd)
+	city.overview = null
+	chart.start_selected.connect(_spawn)
 	canvas.add_child(instruments)
 	instruments.setup_world(nameplate,hd)
 	driving.effects.setup(self,car,vehicle.fleet,vehicle.model,instruments.panel.sheet,
@@ -123,11 +136,10 @@ func _tiny_sound(at: Vector3) -> void:
 func _spawn(index: int) -> void:
 	_map(false)
 	start = index
-	var p: Vector2 = STARTS.values()[index]
-	driving.spawn(Vector3(p.x,city.sample(p),p.y),YAW[index])
-	camera.reset(YAW[index])
-	camera.height = 18*camera.height_scale
-	camera.ground_y = city.sample(p)
+	spawning = true
+	failed = false
+	car.freeze = true
+	car.hide()
 	loading.text = "ERFURT    /    "+STARTS.keys()[index]
 	loading.show()
 	chart.hide()
@@ -135,6 +147,17 @@ func _spawn(index: int) -> void:
 	fx.muted = true
 	scan_time = 0
 	surface = ""
+
+# Wait for the actual deck triangles. A DEM only describes the riverbed
+# and banks, so spawning from a terrain sample could put us under a bridge.
+func _place_car(pos: Vector2) -> void:
+	var id := Vector2i((pos/MapData.TILE).floor())
+	var height := Ground.road_height(loaded[id],pos-Vector2(id)*MapData.TILE)
+	driving.spawn(Vector3(pos.x,height,pos.y),YAW[start])
+	camera.reset(YAW[start])
+	camera.height = 18*camera.height_scale
+	camera.ground_y = height
+	spawning = false
 
 func _view(high: bool) -> void:
 	camera.pitch = deg_to_rad(40 if high else 16)
@@ -161,7 +184,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif car:
 		if instruments.fps.toggle(event,instruments.fps_key):
 			return
-		if key>=KEY_1 and key<=KEY_4:
+		if key>=KEY_1 and key<=KEY_9:
 			_spawn(key-KEY_1)
 		elif event.is_action_pressed("reset_vehicle"):
 			_spawn(start)
@@ -185,7 +208,13 @@ func _stream(pos: Vector2) -> bool:
 		jobs.erase(id)
 		if _distance(id,pos)>DROP_DISTANCE:
 			continue
+		if job.ground.is_empty():
+			failed = true
+			push_error("Kartendaten fehlen für Kachel "+str(id))
+			return false
 		var tile := Node3D.new()
+		tile.set_meta("roads",job.roads)
+		chart.attach(id,job.minimap)
 		tile.position = Vector3(id.x,0,id.y)*MapData.TILE
 		add_child(tile)
 		Ground.attach(tile,job.ground)
@@ -196,15 +225,22 @@ func _stream(pos: Vector2) -> bool:
 		if _distance(id,pos)>DROP_DISTANCE:
 			loaded[id].queue_free()
 			loaded.erase(id)
+			chart.drop(id)
 	var nearest := INF
 	var wanted: Array[Vector2i] = []
-	for id: Vector2i in city.cells:
-		if loaded.has(id):
-			continue
-		var distance := _distance(id,pos)
-		nearest = minf(nearest,distance)
-		if distance<LOAD_DISTANCE and not jobs.has(id):
-			wanted.append(id)
+	# Limit the search to the player's neighbourhood, independent of
+	# the number of districts in the archive. Floor also works west of 0.
+	var first := Vector2i(((pos-Vector2.ONE*LOAD_DISTANCE)/MapData.TILE).floor()).max(MapData.FIRST)
+	var last := Vector2i(((pos+Vector2.ONE*LOAD_DISTANCE)/MapData.TILE).floor()).min(MapData.FIRST+MapData.GRID-Vector2i.ONE)
+	for z in range(first.y,last.y+1):
+		for x in range(first.x,last.x+1):
+			var id := Vector2i(x,z)
+			if loaded.has(id):
+				continue
+			var distance := _distance(id,pos)
+			nearest = minf(nearest,distance)
+			if distance<LOAD_DISTANCE and not jobs.has(id):
+				wanted.append(id)
 	wanted.sort_custom(func(a,b): return _distance(a,pos)<_distance(b,pos))
 	for id in wanted:
 		if jobs.size()>=2:
@@ -220,10 +256,18 @@ func _process(dt: float) -> void:
 		WorkerThreadPool.wait_for_task_completion(initial_load)
 		initial_load = -1
 		_init_drive()
-	if not car:
+	if not car or failed:
 		return
-	var pos := Vector2(car.position.x,car.position.z)
+	var pos: Vector2 = STARTS.values()[start] if spawning else Vector2(car.position.x,car.position.z)
 	var waiting := not _stream(pos)
+	if failed:
+		car.freeze = true
+		fx.muted = true
+		loading.text = "Kartenabschnitt fehlt.   1–9   Startort wechseln    Esc   Zurück"
+		loading.show()
+		return
+	if spawning and not waiting:
+		_place_car(pos)
 	if waiting!=loading.visible:
 		car.freeze = waiting or driving.returning!=null
 		fx.muted = waiting or chart.overview
@@ -234,6 +278,8 @@ func _process(dt: float) -> void:
 		else:
 			loading.text = "ERFURT    /    Umgebung wird geladen …"
 			loading.show()
+	if waiting:
+		return
 	var center := car.get_global_transform_interpolated().origin
 	Scenery.focus(center)
 	if not chart.overview:
@@ -245,7 +291,7 @@ func _process(dt: float) -> void:
 	scan_time -= dt
 	if scan_time<=0:
 		scan_time = 0.15
-		street = city.street_at(pos)
+		street = MapData.street_at(pos,loaded)
 		if pos.distance_to(STARTS.Domplatz)<85:
 			street = "Domplatz"
 		elif street.is_empty():

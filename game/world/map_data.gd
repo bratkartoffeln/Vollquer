@@ -1,113 +1,113 @@
 extends RefCounted
-## Local metre grid. East is +X and south is +Z, starting in the northwest.
-const SIZE := Vector2(3000,2500)
+## Local metre grid. East is +X and south is +Z. The original city-centre
+## coordinates stay unchanged, so districts to the west and north are negative.
+const ORIGIN := Vector2(-11500,-11000)
+const SIZE := Vector2(24000,22000)
 const TILE := 250.0
-const GRID := Vector2i(12,10)
+const GRID := Vector2i(SIZE/TILE)
+const FIRST := Vector2i(ORIGIN/TILE)
 const OSM := "res://world/erfurt.osm.gz"
+const BLOCK := "res://world/erfurt-%02d.osm.gz"
 const DEM := "res://world/erfurt.dem"
-# Web Mercator z14, 512 pixels per tile, latitude 50.97455 degrees.
-const PIXELS_PER_M := 512.0/1540.152373
-const NORTHWEST := Vector2(12.84804,11.30549)
 const DATUM := 190.0
+const HEIGHT_GRID := GRID*16+Vector2i.ONE
+const STEP := TILE/16
 
-var cells := {}
-var roads: Array[Dictionary] = []
-var land: Array[Dictionary] = []
-var heights := PackedFloat32Array()
+# (file number, byte offset, compressed length). No shared file cursor and
+# no lingering geometry for districts which are no longer in view.
+var index: Array[Vector3i] = []
+var overview: Image
+var heights := PackedByteArray()
+var ready := false
 
 func load_data() -> bool:
 	var compressed := FileAccess.get_file_as_bytes(OSM)
-	if compressed.is_empty() or not _load_heights():
+	if compressed.is_empty():
 		return false
-	var raw := compressed.decompress_dynamic(16777216,FileAccess.COMPRESSION_GZIP)
+	var raw := compressed.decompress_dynamic(8388608,FileAccess.COMPRESSION_GZIP)
 	var database: Variant = JSON.parse_string(raw.get_string_from_utf8())
-	if not database is Dictionary or not database.has_all(["roads","land","buildings","trees"]):
+	if not database is Dictionary or database.get("format")!=3 or database.get("tile")!=TILE \
+			or database.get("size")!=[SIZE.x,SIZE.y] or database.get("origin")!=[ORIGIN.x,ORIGIN.y]:
 		return false
-	for z in GRID.y:
-		for x in GRID.x:
-			cells[Vector2i(x,z)] = {"roads":[],"land":[],"trees":[],"buildings":[]}
-	for r: Array in database.roads:
-		var road := {"kind":r[0],"width":r[1],"surface":r[2],"bridge":r[3],"tunnel":r[4],
-			"oneway":r[5],"name":r[6],"points":_points(r[7])}
-		roads.append(road)
-		_place("roads",road,r[1]*0.5+2)
-	for a: Array in database.land:
-		var area := {"kind":a[0],"points":_points(a[1])}
-		land.append(area)
-		_place("land",area)
-	for b: Array in database.buildings:
-		_place("buildings",{"kind":b[0],"height":b[1],"roof":b[2],"name":b[3],"points":_points(b[4])})
-	for p in _points(database.trees):
-		var id := Vector2i((p/TILE).floor())
-		if cells.has(id):
-			cells[id].trees.append(p-Vector2(id)*TILE)
-	return not roads.is_empty()
+	index.clear()
+	var file_no := 0
+	for lengths: Array in database.blocks:
+		file_no += 1
+		var offset := 0
+		for length in lengths:
+			index.append(Vector3i(file_no,offset,int(length)))
+			offset += int(length)
+		if FileAccess.get_size(BLOCK%file_no)!=offset:
+			return false
+	if index.size()!=GRID.x*GRID.y:
+		return false
+	overview = Image.new()
+	if overview.load_png_from_buffer(Marshalls.base64_to_raw(database.overview))!=OK:
+		return false
+	var bytes := HEIGHT_GRID.x*HEIGHT_GRID.y*2
+	heights = FileAccess.get_file_as_bytes(DEM).decompress_dynamic(bytes,FileAccess.COMPRESSION_GZIP)
+	ready = heights.size()==bytes
+	return ready
 
-static func _points(values: Array) -> PackedVector2Array:
+func read_cell(id: Vector2i) -> Dictionary:
+	var cell := id-FIRST
+	if not Rect2i(Vector2i.ZERO,GRID).has_point(cell):
+		return {}
+	var entry := index[cell.y*GRID.x+cell.x]
+	var file := FileAccess.open(BLOCK%entry.x,FileAccess.READ)
+	if not file:
+		return {}
+	file.seek(entry.y)
+	var raw := file.get_buffer(entry.z).decompress_dynamic(4194304,FileAccess.COMPRESSION_GZIP)
+	var groups: Variant = JSON.parse_string(raw.get_string_from_utf8())
+	if not groups is Array or groups.size()!=6:
+		return {}
+	var data := {"roads":[],"land":[],"buildings":[],"faces":[],"kerbs":[],"trees":_points(groups[3])}
+	for r: Array in groups[0]:
+		data.roads.append({"kind":r[0],"width":r[1],"surface":r[2],"bridge":r[3],"tunnel":r[4],
+			"oneway":r[5],"name":r[6],"points":_points(r[7]),"offset":r[8]})
+	for a: Array in groups[1]:
+		data.land.append({"kind":a[0],"points":_points(a[1])})
+	for b: Array in groups[2]:
+		data.buildings.append({"kind":b[0],"height":b[1],"roof":b[2],"name":b[3],"points":_points(b[4])})
+	for face: Array in groups[4]:
+		data.faces.append({"code":int(face[0]),"points":_points(face[1],0.01)})
+	for line: Array in groups[5]:
+		data.kerbs.append(_points(line,0.01))
+	return data
+
+static func _points(values: Array, unit := 0.1) -> PackedVector2Array:
 	var points := PackedVector2Array()
 	for i in range(0,values.size(),2):
-		points.append(Vector2(values[i],values[i+1]))
+		points.append(Vector2(values[i],values[i+1])*unit)
 	return points
 
-func _place(group: String, feature: Dictionary, margin := 0.0) -> void:
-	var points: PackedVector2Array = feature.points
-	var bounds := Rect2(points[0],Vector2.ZERO)
-	for p in points:
-		bounds = bounds.expand(p)
-	bounds = bounds.grow(margin)
-	if not bounds.intersects(Rect2(Vector2.ZERO,SIZE),true):
-		return
-	# Buildings (including their walls) must be emitted just once. Keep
-	# complete roads and land polygons in every intersecting section.
-	if group=="buildings":
-		bounds = Rect2(bounds.get_center(),Vector2.ZERO)
-	var first := Vector2i((bounds.position/TILE).floor()).clamp(Vector2i.ZERO,GRID-Vector2i.ONE)
-	var last := Vector2i((bounds.end/TILE).floor()).clamp(Vector2i.ZERO,GRID-Vector2i.ONE)
-	for z in range(first.y,last.y+1):
-		for x in range(first.x,last.x+1):
-			var id := Vector2i(x,z)
-			var local := feature.duplicate()
-			local.points = Transform2D(0.0,-Vector2(id)*TILE)*points
-			cells[id][group].append(local)
+# Uniform cubic B-splines keep the slope continuous at each sample row.
+# Otherwise a car leaving a steep riverbank can launch at a tile seam.
+static func _smooth(a: float,b: float,c: float,d: float,t: float) -> float:
+	return ((a+4*b+c)+t*(3*(c-a)+t*(3*(a-2*b+c)+t*(3*(b-c)+d-a))))/6
 
-func _load_heights() -> bool:
-	var file := FileAccess.open(DEM,FileAccess.READ)
-	if not file:
-		return false
-	var mosaic := Image.create_empty(1024,1024,false,Image.FORMAT_RGB8)
-	for i in 4:
-		var tile := Image.new()
-		if tile.load_webp_from_buffer(file.get_buffer(file.get_32()))!=OK or tile.get_size()!=Vector2i(512,512):
-			return false
-		tile.convert(Image.FORMAT_RGB8)
-		mosaic.blit_rect(tile,Rect2i(0,0,512,512),Vector2i(i%2,i>>1)*512)
-	# Decode Terrarium before filtering, including pixels spanning a carry.
-	var rgb := mosaic.get_data()
-	heights.resize(1024*1024)
-	for i in heights.size():
-		heights[i] = (rgb[i*3]-128)*256+rgb[i*3+1]+rgb[i*3+2]/256.0-DATUM
-	# Smooth short terrain steps at embankments and river crossings once,
-	# before dividing into cells, so adjacent collision meshes match.
-	var grid := Image.create_from_data(1024,1024,false,Image.FORMAT_RF,heights.to_byte_array())
-	grid.resize(128,128,Image.INTERPOLATE_TRILINEAR)
-	grid.resize(1024,1024,Image.INTERPOLATE_CUBIC)
-	heights = grid.get_data().to_float32_array()
-	return true
+func _row(y: int, x: int, t: float) -> float:
+	var first := 2*HEIGHT_GRID.x*clampi(y,0,HEIGHT_GRID.y-1)
+	var i := first+2*x
+	return _smooth(heights.decode_s16(maxi(first,i-2)),heights.decode_s16(i),heights.decode_s16(i+2),
+			heights.decode_s16(mini(first+2*(HEIGHT_GRID.x-1),i+4)),t)
 
 func sample(point: Vector2, origin := Vector2.ZERO) -> float:
-	var p := (NORTHWEST+(point+origin)*PIXELS_PER_M).clampf(0,1022.99)
-	var i := int(p.x)+1024*int(p.y)
-	var f := p-p.floor()
-	return lerpf(lerpf(heights[i],heights[i+1],f.x),lerpf(heights[i+1024],heights[i+1025],f.x),f.y)
+	var p := ((point+origin-ORIGIN)/STEP).clamp(Vector2.ZERO,Vector2(HEIGHT_GRID-Vector2i.ONE))
+	var c := Vector2i(p).min(HEIGHT_GRID-Vector2i(2,2))
+	var f := p-Vector2(c)
+	return _smooth(_row(c.y-1,c.x,f.x),_row(c.y,c.x,f.x),_row(c.y+1,c.x,f.x),
+			_row(c.y+2,c.x,f.x),f.y)*0.02-DATUM
 
-func street_at(pos: Vector2) -> String:
+static func street_at(pos: Vector2, loaded: Dictionary) -> String:
 	var id := Vector2i((pos/TILE).floor())
-	if not cells.has(id):
+	if not loaded.has(id):
 		return ""
 	var local := pos-Vector2(id)*TILE
 	var best := 25.0
 	var street := ""
-	for road: Dictionary in cells[id].roads:
+	for road: Dictionary in loaded[id].get_meta("roads"):
 		if road.name.is_empty():
 			continue
 		var line: PackedVector2Array = road.points

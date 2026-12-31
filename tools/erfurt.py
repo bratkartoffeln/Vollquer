@@ -1,80 +1,60 @@
-"""Rebuild the redistributable Erfurt test map from OSM and Mapterhorn.
-
-The input directory is an offline cache. Only missing files are requested.
-Run once per map revision, not on end-user installations.
-"""
+"""Build Vollquer's offline map of Erfurt. Only the importer needs osmium."""
 import argparse
+import base64
+from collections import Counter, defaultdict
 import gzip
+from io import BytesIO
 import json
 import math
 from pathlib import Path
 import re
-import struct
-from urllib.parse import urlencode
+import shutil
+import subprocess
 from urllib.request import Request, urlopen
 
+import numpy as np
+import osmium
+from PIL import Image, ImageDraw
+import shapely as geo
+from shapely.ops import substring
+
+from erfurt_roads import rings, surfaces
+from erfurt_heights import build_heights, NORTH, CENTER, METRES, EAST_SCALE, ORIGIN, SIZE
+
 OUTPUT = Path(__file__).resolve().parents[1] / "game/world"
-BBOX = "50.9629,11.0084,50.9860,11.0521"
-NORTH, CENTER = 50.98578, 11.0302734375
-METRES = 40075016.6856 / 360
-EAST_SCALE = METRES * math.cos(math.radians(50.97455))
-WAYS = """[out:json][timeout:90][bbox:%s];
-(
-  way[highway];
-  way[building];
-  way[landuse];
-  way[natural~"^(wood|water|grassland|scrub)$"];
-  way[leisure~"^(park|garden|pitch|playground)$"];
-  way[waterway];
-  way[amenity=parking];
-  relation[natural=water];
-  relation[waterway=riverbank];
-  relation[building];
-  node[natural=tree];
-);
-out geom;""" % BBOX
-SQUARES = ('[out:json][timeout:30][bbox:%s];(way[amenity=marketplace];way[place=square];'
-           'way["area:highway"=pedestrian];relation[place=square];relation[amenity=marketplace];);out geom;' % BBOX)
-WIDTHS = dict(trunk=9, primary=9, secondary=8, tertiary=7, unclassified=5.5,
+SOURCE = "https://download.geofabrik.de/europe/germany/thueringen-latest.osm.pbf"
+TILE = 250
+COLS, ROWS = (v // TILE for v in SIZE)
+BOUNDS = geo.box(*ORIGIN, ORIGIN[0]+SIZE[0], ORIGIN[1]+SIZE[1])
+WIDTHS = dict(motorway=10, trunk=9, primary=9, secondary=8, tertiary=7, unclassified=5.5,
               residential=5.4, living_street=4.8, service=3.6, track=3.2,
-              pedestrian=4, cycleway=2, footway=1.6, path=1.4)
+              pedestrian=4, cycleway=2, footway=1.6, path=1.4, bridleway=2)
+COLORS = dict(residential="#263846", commercial="#2c3c4b", industrial="#33404c",
+              farmland="#304c40", grass="#275646", park="#216350", wood="#23503f",
+              square="#586777", water="#2887b9")
 
 
-def download(cache, file, url):
-    path = cache / file
-    if not path.exists():
-        req = Request(url, headers={"User-Agent": "Vollquer-Erfurt-Map (+https://github.com/bratkartoffeln/Vollquer)",
-                                    "Accept-Encoding": "gzip"})
-        with urlopen(req, timeout=120) as response:
-            data = response.read()
-            if response.headers.get("Content-Encoding") == "gzip":
-                data = gzip.decompress(data)
-        path.write_bytes(data)
-    return path.read_bytes()
+def extract(cache):
+    cache.mkdir(parents=True, exist_ok=True)
+    state, city = cache / "thueringen.osm.pbf", cache / "erfurt.osm.pbf"
+    if not state.exists():
+        req = Request(SOURCE, headers={"User-Agent": "Vollquer-Erfurt-Map (+https://github.com/bratkartoffeln/Vollquer)"})
+        tmp = state.with_suffix(".part")
+        with urlopen(req, timeout=180) as response, tmp.open("wb") as target:
+            shutil.copyfileobj(response, target)
+        tmp.replace(state)
+    if not city.exists() or city.stat().st_mtime < state.stat().st_mtime:
+        # A small buffer around the play area retains road continuations.
+        x1, z1, x2, z2 = BOUNDS.buffer(150).bounds
+        box = (CENTER+(x1-1500)/EAST_SCALE, NORTH-z2/METRES, CENTER+(x2-1500)/EAST_SCALE, NORTH-z1/METRES)
+        bbox = ",".join(str((math.floor if i < 2 else math.ceil)(n*1000)/1000) for i, n in enumerate(box))
+        subprocess.run(["osmium", "extract", "--bbox", bbox,
+                        "--strategy", "smart", "--overwrite", "--output", str(city), str(state)], check=True)
+    return city, osmium.FileProcessor(state).header.get("osmosis_replication_timestamp")
 
 
-def coordinates(p):
-    return round(1500+(p["lon"]-CENTER)*EAST_SCALE, 1), round((NORTH-p["lat"])*METRES, 1)
-
-
-def rings(element):
-    # Join split outer rings of e.g. the Breitstrom. Courtyards are simplified.
-    if element["type"] == "way":
-        yield element["geometry"]
-        return
-    parts = [m["geometry"] for m in element["members"] if m["role"] == "outer" and m.get("geometry")]
-    while parts:
-        line = parts.pop()
-        while line[-1] != line[0]:
-            for i, part in enumerate(parts):
-                if line[-1] in (part[0], part[-1]):
-                    line += (part if line[-1] == part[0] else part[::-1])[1:]
-                    parts.pop(i)
-                    break
-            else:
-                break
-        if line[0] == line[-1]:
-            yield line
+def project(points):
+    return np.round((points - [CENTER, NORTH]) * [EAST_SCALE, -METRES] + [1500, 0], 1)
 
 
 def metres(value):
@@ -98,79 +78,273 @@ def area_kind(t):
         return t["landuse"]
 
 
-def add_way(out, tags, geometry):
-    points = []
-    for p in geometry:
-        point = coordinates(p)
-        if not points or points[-1] != point:
-            points.append(point)
-    if len(points) < 2:
-        return
-    closed = points[0] == points[-1]
-    name = tags.get("name", "")
+def road(tags):
     kind = tags.get("highway", "")
-    if closed and len(points) >= 4:
-        coords = [n for p in points[:-1] for n in p]
-        if tags.get("building") and tags["building"] not in ("no", "roof", "bridge", "carport"):
-            if tags.get("location") == "underground" or metres(tags.get("min_height")) > 2:
-                return
-            h = metres(tags.get("height")) or metres(tags.get("building:levels")) * 3.2
-            out["buildings"].append([tags["building"], round(min(100, h), 1),
-                                     tags.get("roof:shape", ""), name, coords])
-            return
-        land = area_kind(tags)
-        if land and (not kind or tags.get("area") == "yes" or tags.get("type") == "multipolygon"):
-            out["land"].append([land, coords])
-            return
-    if kind.removesuffix("_link") not in WIDTHS or tags.get("area") == "yes" or tags.get("indoor") == "yes":
+    base = kind.removesuffix("_link")
+    if base not in WIDTHS or tags.get("area") == "yes" or tags.get("indoor") == "yes":
         return
     oneway = {"yes": 1, "1": 1, "-1": -1}.get(tags.get("oneway"), 0)
-    lanes = metres(tags.get("lanes"))
-    width = metres(tags.get("width")) or lanes * 3.2
+    width = metres(tags.get("width")) or metres(tags.get("lanes")) * 3.2
     if not width:
-        width = WIDTHS[kind.removesuffix("_link")]
-        if oneway or kind.endswith("_link"):
+        width = WIDTHS[base]
+        if kind.endswith("_link") or (oneway and base != "motorway"):
             width = min(width, 4.5)
-    out["roads"].append([kind, round(min(24, max(1, width)), 1), tags.get("surface", ""),
-                         tags.get("bridge", "no") != "no", tags.get("tunnel", "no") != "no",
-                         oneway, name, [n for p in points for n in p]])
+    return [kind, round(min(24, max(1, width)), 1), tags.get("surface", ""),
+            tags.get("bridge", "no") != "no", tags.get("tunnel", "no") != "no",
+            oneway, tags.get("name", tags.get("ref", ""))]
+
+
+def parts(shape, kind="Polygon"):
+    if shape.is_empty:
+        return
+    if shape.geom_type == kind:
+        yield shape
+    elif hasattr(shape, "geoms"):
+        for member in shape.geoms:
+            yield from parts(member, kind)
+
+
+def read_features(path):
+    """Assemble multipolygons before clipping, including the river islands."""
+    cells = [[[], [], [], []] for _ in range(COLS*ROWS)]
+    counts = Counter()
+    roads, land = [], []
+    factory = osmium.geom.WKBFactory()
+    src = osmium.FileProcessor(path).with_locations().with_areas().with_filter(
+        osmium.filter.KeyFilter("highway", "building", "landuse", "natural", "leisure",
+                                "waterway", "amenity", "place", "area:highway"))
+    for entry in src:
+        tags = entry.tags
+        if entry.is_node():
+            if tags.get("natural") == "tree":
+                x = round(1500+(entry.location.lon-CENTER)*EAST_SCALE, 1)
+                z = round((NORTH-entry.location.lat)*METRES, 1)
+                cell = owner(x, z)
+                if cell:
+                    i, ox, oz = cell
+                    cells[i][3].extend((round(10*(x-ox)), round(10*(z-oz))))
+                    counts["trees"] += 1
+        elif entry.is_way():
+            attrs = road(tags)
+            stream = tags.get("waterway") in ("river", "stream", "canal") and not tags.get("tunnel")
+            if not (attrs or stream) or len(entry.nodes) < 2:
+                continue
+            coords = project(np.array([(n.lon, n.lat) for n in entry.nodes if n.location.valid()]))
+            if len(coords) < 2:
+                continue
+            shape = geo.remove_repeated_points(geo.LineString(coords))
+            if shape.length < 0.1 or not BOUNDS.intersects(shape):
+                continue
+            if attrs:
+                roads.append((attrs, shape, "bridge" not in tags and "ford" not in tags))
+            elif stream:
+                # Small watercourses often have only a centreline. Wide
+                # channels also retain their surveyed bank polygons.
+                width = metres(tags.get("width")) or (1.4 if tags.get("waterway") == "stream" else 3.5)
+                land.append(("water", shape.buffer(min(width/2, 4), quad_segs=2)))
+        elif entry.is_area():
+            building = tags.get("building")
+            area = area_kind(tags)
+            if building:
+                if building in ("no", "roof", "bridge", "carport", "canopy") or \
+                        tags.get("location") == "underground" or metres(tags.get("min_height")) > 2:
+                    continue
+            elif not area or (tags.get("highway") and tags.get("area") != "yes" and entry.from_way()):
+                continue
+            shape = geo.transform(geo.from_wkb(factory.create_multipolygon(entry)), project)
+            if not BOUNDS.intersects(shape):
+                continue
+            for poly in parts(shape):
+                if building:
+                    x1, z1, x2, z2 = poly.bounds
+                    cell = owner((x1+x2)/2, (z1+z2)/2)
+                    if cell:
+                        i, ox, oz = cell
+                        h = metres(tags.get("height")) or metres(tags.get("building:levels"))*3.2
+                        coords = local(poly.exterior, ox, oz, True)
+                        if len(coords) >= 6:
+                            cells[i][2].append([building, round(min(100, h), 1), tags.get("roof:shape", ""),
+                                                tags.get("name", ""), coords])
+                            counts["buildings"] += 1
+                else:
+                    land.append((area, poly if poly.is_valid else geo.make_valid(poly)))
+    counts.update(roads=len(roads), land=len(land))
+    return cells, counts, land, roads
+
+
+def owner(x, z):
+    col, row = math.floor((x-ORIGIN[0])/TILE), math.floor((z-ORIGIN[1])/TILE)
+    if 0 <= col < COLS and 0 <= row < ROWS:
+        return row*COLS+col, ORIGIN[0]+col*TILE, ORIGIN[1]+row*TILE
+
+
+def tiles(shape, margin=0):
+    x1, z1, x2, z2 = shape.bounds
+    for row in range(max(0, math.floor((z1-margin-ORIGIN[1])/TILE)),
+                     min(ROWS, math.floor((z2+margin-ORIGIN[1])/TILE)+1)):
+        for col in range(max(0, math.floor((x1-margin-ORIGIN[0])/TILE)),
+                         min(COLS, math.floor((x2+margin-ORIGIN[0])/TILE)+1)):
+            yield row*COLS+col, ORIGIN[0]+col*TILE, ORIGIN[1]+row*TILE
+
+
+def local(line, ox, oz, polygon=False):
+    # Decimetres relative to the cell. Keep portal endpoints exactly equal.
+    coords = np.rint((geo.get_coordinates(line)-[ox, oz])*10).astype(np.int32)
+    if polygon:
+        coords = coords[:-1]
+    # The clip may create a new endpoint less than 5 cm from a node.
+    if len(coords) >= 2 and np.array_equal(coords[0], coords[1]):
+        coords = coords[1:]
+    if len(coords) >= 2 and np.array_equal(coords[-2], coords[-1]):
+        coords = coords[:-1]
+    return coords.reshape(-1).tolist()
+
+
+def road_parts(attrs, line, infer, waters):
+    """Cover missing bridge tags only at actual bank-to-bank crossings."""
+    if attrs[3] or attrs[4] or not infer or attrs[0] in ("path", "track", "footway", "cycleway", "bridleway"):
+        yield attrs, line
+        return
+    spans = []
+    for i in waters.query(line, predicate="crosses"):
+        for segment in parts(line.intersection(waters.geometries[i]), "LineString"):
+            ends = sorted(line.project(geo.Point(p)) for p in (segment.coords[0], segment.coords[-1]))
+            if 1 < ends[0] and ends[1] < line.length-1 and 1 <= ends[1]-ends[0] < 100:
+                spans.append((max(0, ends[0]-4), min(line.length, ends[1]+4)))
+    merged = []
+    for a, b in sorted(spans):
+        if merged and a <= merged[-1][1]+2:
+            merged[-1][1] = max(b, merged[-1][1])
+        else:
+            merged.append([a, b])
+    start = 0
+    for a, b in merged:
+        if a-start > 0.1:
+            yield attrs, substring(line, start, a)
+        yield [*attrs[:3], True, *attrs[4:]], substring(line, a, b)
+        start = b
+    if start == 0:
+        yield attrs, line
+    elif line.length-start > 0.1:
+        yield attrs, substring(line, start, line.length)
+
+
+def distribute(cells, counts, land, roads):
+    waters = geo.STRtree([p for kind, p in land if kind == "water"])
+    for kind, polygon in land:
+        for i, x, z in tiles(polygon):
+            piece = geo.clip_by_rect(polygon, x-1, z-1, x+TILE+1, z+TILE+1)
+            if not piece.is_valid:
+                piece = geo.make_valid(piece)
+            for ring in rings(piece):
+                coords = local(ring, x, z, True)
+                if len(coords) >= 6:
+                    cells[i][1].append([kind, coords])
+    bridges = []
+    junctions = defaultdict(set)
+    for attrs, line, infer in roads:
+        for record, section in road_parts(attrs, line, infer, waters):
+            if record[3]:
+                counts["bridges" if attrs[3] else "inferred"] += 1
+                # A continuous bridge can be split into several OSM ways.
+                # Every affected tile needs its neighbours' endpoint data
+                # to construct the same height at the shared abutment.
+                owners = set(tiles(section, record[1]/2+3))
+                ends = (section.coords[0], section.coords[-1])
+                for endpoint in ends:
+                    junctions[endpoint].update(owners)
+                bridges.append((record, section, ends))
+                continue
+            # Keep entire segments on either side of the border. Rounding
+            # two independently clipped endpoints would give the same road
+            # two slightly different directions at the seam.
+            margin = max(15, record[1]/2+3)
+            points = geo.get_coordinates(section)
+            low = np.minimum(points[:-1], points[1:])-margin
+            high = np.maximum(points[:-1], points[1:])+margin
+            along = np.cumsum(np.hypot(*np.diff(points, axis=0).T))
+            for i, x, z in tiles(section, margin):
+                hits = ((low[:, 0] <= x+TILE) & (high[:, 0] >= x) &
+                        (low[:, 1] <= z+TILE) & (high[:, 1] >= z))
+                for start, end in np.flatnonzero(np.diff(hits, prepend=False, append=False)).reshape(-1, 2):
+                    coords = local(geo.LineString(points[start:end+1]), x, z)
+                    if len(coords) >= 4:
+                        distance = along[start-1] if start else 0
+                        cells[i][0].append([*record, coords, round(float(distance), 2)])
+    for record, section, (a, b) in bridges:
+        for i, x, z in sorted(junctions[a] | junctions[b]):
+            cells[i][0].append([*record, local(section, x, z), 0])
+
+
+def overview(land, roads):
+    """Bake the city-scale map once. The HUD uses the detailed local roads."""
+    image = Image.new("RGB", (SIZE[0]//4, SIZE[1]//4), "#192c39")
+    draw = ImageDraw.Draw(image)
+
+    def xy(line):
+        return np.rint((geo.get_coordinates(line)-ORIGIN)/4).astype(int).reshape(-1).tolist()
+
+    for kind, area in sorted(land, key=lambda a: list(COLORS).index(a[0])):
+        for poly in parts(area):
+            if poly.area < 80:
+                continue
+            draw.polygon(xy(poly.exterior), fill=COLORS[kind])
+            for hole in poly.interiors:
+                draw.polygon(xy(hole), fill="#192c39")
+    layers = [[], [], [], []]
+    for attrs, line, _ in roads:
+        kind = attrs[0].removesuffix("_link")
+        layer = 1
+        if kind in ("footway", "path", "track", "bridleway", "cycleway", "service"):
+            layer = 0
+        elif kind in ("secondary", "tertiary"):
+            layer = 2
+        elif kind in ("motorway", "trunk", "primary"):
+            layer = 3
+        layers[layer].append(line)
+    for paths, color, width in zip(layers, ["#425766", "#c5d3d9", "#f7e4b7", "#ffc765"], [1, 2, 3, 5]):
+        for line in paths:
+            draw.line(xy(line), color, width, joint="curve")
+    preview = image.resize((SIZE[0]//8, SIZE[1]//8), Image.Resampling.BOX).quantize(64, dither=Image.Dither.NONE)
+    stream = BytesIO()
+    preview.save(stream, format="PNG")
+    return base64.b64encode(stream.getvalue()).decode("ascii")
+
+
+def encode(value):
+    raw = json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode()+b"\n"
+    return gzip.compress(raw, compresslevel=7, mtime=0)
 
 
 def build(cache, output):
-    cache.mkdir(parents=True, exist_ok=True)
-    elements = {}
-    out = dict(roads=[], buildings=[], land=[], trees=[], source="© OpenStreetMap contributors, ODbL 1.0")
-    for filename, query in [("erfurt.osm.json", WAYS), ("squares.json", SQUARES)]:
-        url = "https://overpass-api.de/api/interpreter?" + urlencode({"data": query})
-        data = json.loads(download(cache, filename, url))
-        if data.get("remark") or not data.get("elements"):
-            raise ValueError(f"{filename}: {data.get('remark', 'Keine Daten')}")
-        out.setdefault("date", data["osm3s"]["timestamp_osm_base"])
-        for e in data["elements"]:
-            elements[e["type"], e["id"]] = e
-    for e in elements.values():
-        if e["type"] == "node":
-            out["trees"].extend(coordinates(e))
-        else:
-            for geometry in rings(e):
-                add_way(out, e["tags"], geometry)
-    if not out["roads"] or not out["buildings"]:
+    path, date = extract(cache)
+    cells, counts, land, roads = read_features(path)
+    print(date, counts, flush=True)
+    if not roads or not counts["buildings"]:
         raise ValueError("Keine befahrbare Karte")
-    terrain = bytearray()
-    for y in (5486, 5487):
-        for x in (8693, 8694):
-            tile = download(cache, f"d{x%10}-{y%10}.webp", f"https://tiles.mapterhorn.com/14/{x}/{y}.webp")
-            if tile[8:12] != b"WEBP":
-                raise ValueError("Höhenkachel fehlt")
-            terrain += struct.pack("<I", len(tile)) + tile
+    distribute(cells, counts, land, roads)
     output.mkdir(parents=True, exist_ok=True)
-    # Keep elevation and the ODbL database separate. Both use a shared local
-    # metre grid, centred at the join of the two x tiles.
-    with gzip.GzipFile(output / "erfurt.osm.gz", "wb", mtime=0) as f:
-        f.write(json.dumps(out, separators=(",", ":"), ensure_ascii=False).encode())
-    (output / "erfurt.dem").write_bytes(terrain)
-    print(out["date"], len(out["roads"]), "Wege", len(out["buildings"]), "Gebäude",
-          len(out["land"]), "Flächen", len(out["trees"])//2, "Bäume")
+    # Each gzip member is independently readable JSON. Lengths let Godot
+    # seek straight to the requested 250 m cell, even inside a PCK.
+    blocks = []
+    buffer = bytearray()
+    for i, cell in enumerate(cells):
+        origin = np.array([i % COLS, i // COLS])*TILE + ORIGIN
+        cell.extend(surfaces(cell[0], TILE, origin))
+        data = encode(cell)
+        if not blocks or len(buffer)+len(data) > 1800000:
+            if buffer:
+                (output / f"erfurt-{len(blocks):02}.osm.gz").write_bytes(buffer)
+            blocks.append([])
+            buffer.clear()
+        blocks[-1].append(len(data))
+        buffer.extend(data)
+    (output / f"erfurt-{len(blocks):02}.osm.gz").write_bytes(buffer)
+    index = dict(format=3, origin=ORIGIN, size=SIZE, tile=TILE, date=date, counts=counts, blocks=blocks,
+                 source="© OpenStreetMap contributors, ODbL 1.0", overview=overview(land, roads))
+    (output / "erfurt.osm.gz").write_bytes(encode(index))
+    build_heights(cache, output)
+    print(counts, len(blocks), "Dateien mit", len(cells), "Kacheln")
 
 
 if __name__ == "__main__":

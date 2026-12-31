@@ -34,8 +34,13 @@ void fragment() {
 		} else if (layer == 4 || layer == 5) {
 			amount += grain * 0.19 + (noise_at(floor(p * 2.0)) - 0.5) * 0.13;
 		} else if (layer == 6) {
-			float wave = sin(floor(p.x * 2.0) * 0.5 + floor(p.y * 6.0) + TIME * 2.0);
-			amount += step(0.72, wave + grain * 0.6) * 0.29;
+			// Break up the reflections in world space so the ripples
+			// continue across tile edges and underneath bridge decks.
+			vec2 cell = floor(p * 6.0) / 6.0;
+			float swell = sin(cell.x * 1.6 + cell.y * 0.9 + TIME * 0.7);
+			float wave = sin(cell.y * 5.2 + cell.x * 1.1 + swell * 2.7 + TIME * 1.3);
+			float glint = wave * sin(cell.x * 2.8 - cell.y + TIME * 0.8) + grain * 0.4;
+			amount = 0.85 + 0.08 * swell + 0.07 * wave + 0.3 * smoothstep(0.77, 1.0, glint);
 		}
 	}
 	ALBEDO = base * mix(1.0, amount, detail);
