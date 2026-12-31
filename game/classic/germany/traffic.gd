@@ -12,8 +12,9 @@ const LORRY := Vector3(2.55,3.83,11.8)
 const HEADWAY := 7.1 # Same cruising speeds on the longer motorway.
 const CARS := 11
 const TRUCKS := 14
-const BUSES := 3
+const BUSES := 4
 const ONCOMING := 30 # Ten per lane. No contacts or LAN state on this side.
+const CUT_IN := 72.0 # Last stretch before the painted island, in metres.
 
 # Progress on the sampled lane at a fixed road cross-section. The
 # incoming curve has a different arc length on every lane.
@@ -152,17 +153,45 @@ static func _align(path: Array[Transform3D]) -> void:
 		var delta := path[mini(i+1,path.size()-1)].origin-path[maxi(i-1,0)].origin
 		path[i].basis = Basis.looking_at(-delta.slide(Vector3.UP))
 
+# Build the estate's own line from the converted road. The motorway is
+# straight here, but the normal car path already changes lanes twice.
+# Stay left through both changes and cut across just before the island.
+static func passing_lane(cars: Array, gate: Vector3) -> Array[Transform3D]:
+	var raw: Array[Transform3D] = []
+	var start := gate.z-3*Highway.LANE_WIDTH
+	for tr: Transform3D in cars:
+		var before := gate.x-tr.origin.x
+		if before>302:
+			tr = tr.translated_local(Vector3.RIGHT*Highway.LANE_WIDTH)
+		elif before>0:
+			tr.origin.z = lerpf(gate.z-3.0,start,smoothstep(0,CUT_IN,before))
+		else:
+			# Tuck in at the guardrail tip, then leave extra room
+			# for the lorry overhang in the depot turn.
+			var room := 3.0-.14*smoothstep(14,26,-before)+.54*smoothstep(32,56,-before)
+			tr = tr.translated_local(Vector3.RIGHT*room)
+		raw.append(tr)
+	# Measure the outside arc separately. Speed, wheel rotation and
+	# stopping distances must all use metres on the actual path.
+	var path := Highway.sample(raw)
+	_align(path)
+	_pitch(path,false)
+	return path
+
 static func _route(rig: Node3D, path: Array[Transform3D], period: float, lead: float) -> void:
 	rig.transform = Transform3D.IDENTITY
 	for i in path.size():
 		path[i].origin.y /= Model.Y
-	for i in path.size():
-		var delta := path[mini(i+1,path.size()-1)].origin-path[maxi(i-1,0)].origin
-		var slope := atan2(delta.y,delta.slide(Vector3.UP).length())
-		path[i].basis = path[i].basis.rotated(path[i].basis.x,-slope if rig.name==&"LineBus" else slope)
+	_pitch(path,rig.name==&"LineBus")
 	rig.set_meta("poses",path)
 	rig.set_meta("period",period)
 	rig.set_meta("lead",lead)
+
+static func _pitch(path: Array[Transform3D], bus: bool) -> void:
+	for i in path.size():
+		var delta := path[mini(i+1,path.size()-1)].origin-path[maxi(i-1,0)].origin
+		var slope := atan2(delta.y,delta.slide(Vector3.UP).length())
+		path[i].basis = path[i].basis.rotated(path[i].basis.x,-slope if bus else slope)
 
 static func _finish(m: Model, size: Vector3) -> Mesh:
 	# One rounded shadow in chassis space follows the slope. Fade the

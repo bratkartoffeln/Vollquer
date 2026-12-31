@@ -55,7 +55,7 @@ class Site:
 	var lead := 0.0
 	var speed := 0.0
 
-	func _init(node: Node3D, channel: int) -> void:
+	func _init(node: Node3D, channel: int, path: Array = []) -> void:
 		rig = node
 		obstacle = ACTIONS.get(node.name,0)
 		if node.name.begins_with("Marker"):
@@ -72,7 +72,7 @@ class Site:
 		size = node.get_meta("loose",Vector3.ZERO)
 		side = node.get_meta("side",0.0)
 		if node.name in [&"Traffic",&"Motorists",&"Haulage",&"LineBus"]:
-			poses = rig.get_meta("poses")
+			poses = rig.get_meta("poses") if path.is_empty() else path
 			lead = rig.get_meta("lead")
 			# Signed curvature in the direction of travel. Average over
 			# two samples to avoid snapping at the start of each curve.
@@ -100,6 +100,9 @@ class Site:
 			reach = 115*115
 		key = channel
 
+	func passing_lane(gate: Vector3) -> Site:
+		return Site.new(rig,key,Traffic.passing_lane(poses,gate))
+
 	func sample_pose(p: float) -> Transform3D:
 		var j := mini(floori(p),poses.size()-2)
 		var a: Transform3D = poses[j]
@@ -111,11 +114,11 @@ class Site:
 
 	# Use absolute route distance, including for network snapshots,
 	# so a stopped vehicle holds its angle and seeking is repeatable.
-	func wheels(node: GeometryInstance3D, p: float, distance: float, truck: bool, bus := false, change := 0.0) -> void:
+	func wheels(node: GeometryInstance3D, p: float, distance: float, truck: bool, bus := false) -> void:
 		var j := clampi(floori(p),0,bends.size()-2)
 		var bend := lerpf(bends[j],bends[j+1],p-j)
 		var roll := distance/(.51 if truck else .331)
-		var steering := (bend+change)*(6.09 if bus else (7.81 if truck else 2.8))
+		var steering := bend*(6.09 if bus else (7.81 if truck else 2.8))
 		node.set_instance_shader_parameter(&"wheel_travel",Vector2(fposmod(roll,TAU),clampf(steering,-.7,.7)))
 
 class Contact:
