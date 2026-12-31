@@ -57,7 +57,9 @@ func run() -> void:
 	key(KEY_0)
 	await scene_changed
 	world = current_scene
-	for index in 4:
+	var streets := ["Domplatz","Krämerbrücke","Bahnhofstraße","Juri-Gagarin-Ring",
+			"Riethstraße","Flughafenstraße","Erfurter Allee","Friedensallee","Schloßplatz"]
+	for index in streets.size():
 		if index:
 			press(KEY_1+index)
 		if not await wait_for_ground():
@@ -65,11 +67,14 @@ func run() -> void:
 		var place: String = World.STARTS.keys()[index]
 		var point: Vector2 = World.STARTS[place]
 		var car := world.car
-		check(world.start==index and world.street==place,place+" gefunden")
+		check(world.start==index and world.street==streets[index],place+" gefunden")
 		check(car.contacts==4 and not paused,place+" fahrbereit")
+		var here := Vector2i((point/World.MapData.TILE).floor())
+		var road := world.loaded[here].get_node_or_null("Straßen") as MeshInstance3D
+		check(road!=null and road.mesh.get_surface_count()==1,place+" eigenständige Straßenfläche")
 		check(world.surface==("Pflaster" if index<2 else "Asphalt"),place+" Straßenbelag")
-		check(absf(car.position.y-world.city.sample(point)-car.height)<0.3,place+" Geländehöhe")
-		check(world.loaded.size()<26 and world.city.cells.size()==120,"Begrenzte Zahl aktiver Abschnitte")
+		check(absf(car.position.y-road_height(point)-car.height)<0.3,place+" Geländehöhe")
+		check(world.loaded.size()<26 and world.city.index.size()==8448,"Begrenzte Zahl aktiver Abschnitte")
 		print(place," | ",world.surface," | Höhe ",car.position.y-car.height+World.MapData.DATUM,
 			" m | ",world.loaded.size()," Abschnitte")
 		if world.vehicle.fleet.physical:
@@ -88,14 +93,27 @@ func run() -> void:
 			press(KEY_M)
 		if index==1:
 			check(not world.loaded.has(Vector2i(3,4)),"Gebäude am Dom entladen")
+		if index==4:
+			var river := Vector2(222.75,-1687.6)
+			var id := Vector2i((river/World.MapData.TILE).floor())
+			var local := river-Vector2(id)*World.MapData.TILE
+			var tile: Node3D = world.loaded[id]
+			var bed := world.city.sample(river)
+			check(road_height(river)>bed+1,"Brückendeck über der Gera")
+			check(World.Ground.material_at(tile,local,bed)==World.Ground.WATER and
+					World.Ground.material_at(tile,local)==1,"Wasser unten und Asphalt oben")
 		var before := car.position
 		pedals(1,0,0)
 		if index==3 and car.handling:
 			Input.action_press("boost")
 		var contacts := 4
-		for i in (580 if index==1 else 420):
+		var wet := false
+		for i in (580 if index in [1,4] else 420):
 			await physics_frame
 			contacts = mini(contacts,car.contacts)
+			wet = wet or world.surface=="Wasser" or world.driving.returning!=null
+			if index>=4 and car.position.distance_to(before)>75:
+				break
 			if car.handling and i==88:
 				check(car.handling.engine_load>0 and car.classic_speed()>20,place+" Gas und Motorlast")
 				var trails := world.driving.effects.trails
@@ -108,6 +126,10 @@ func run() -> void:
 					Input.action_release("boost")
 		pedals(0,0,0)
 		check(car.position.distance_to(before)>30 and contacts>=2,place+" anfahren")
+		if index in [1,4]:
+			check(not wet,place+" trockene Überfahrt")
+		if index==4:
+			check(before.x<205 and car.position.x>245,"Beide Ufer der Gera erreicht")
 		if index==1:
 			print("Durchfahrt | ",car.position," | km/h ",car.linear_velocity.length()*3.6)
 			check(car.position.x>1606,"Krämerbrücke bis hinter die Ägidienkirche")
@@ -134,7 +156,7 @@ func run() -> void:
 					await physics_frame
 				pedals(0,0,0)
 				check(car.selected_gear()==0 and car.classic_speed()<0,"Automatischer Rückwärtsgang")
-			car.position.x = 1.0
+			car.position.x = World.BOUNDS.position.x+1.0
 			for i in 4:
 				await physics_frame
 			check(car.position.distance_to(before)<1,"Kartenrand")
@@ -147,3 +169,7 @@ func run() -> void:
 	await process_frame
 	print("WORLD ERFURT | Fehler ",failures)
 	quit(1 if failures else 0)
+
+func road_height(point: Vector2) -> float:
+	var id := Vector2i((point/World.MapData.TILE).floor())
+	return World.Ground.road_height(world.loaded[id],point-Vector2(id)*World.MapData.TILE)

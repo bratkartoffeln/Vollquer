@@ -1,6 +1,6 @@
 # Vollquer · Arcade · 0.0.14
 
-Im Prüfgelände startet **0** die [Erfurt-Testkarte](world/README.md). Mit **M** pausierst du auf der Stadtkarte. Wähle mit **1–4** einen Startort. **C** schaltet die Kamera um.
+Im Prüfgelände startet **0** die [Karte von ganz Erfurt](world/README.md). Mit **M** pausierst du auf der Stadtkarte. Klicke einen Startort an oder wähle ihn mit **1–9**. Mit **5** startest du vor der Gerabrücke an der Riethstraße. **C** schaltet die Kamera um.
 
 Öffne mit `godot --path game -- --rennen` das [Rennmenü](../reports/0.0.9/auswahl.png). Aus der freien Fahrt kommst du mit **8** dorthin. ↑ und ↓ wählen die Zeile, ← und → ändern den Wert. Alternativ klickst du auf einen Wert, um weiterzuschalten. **Enter** startet den Lauf mit einer bis neun Runden.
 
