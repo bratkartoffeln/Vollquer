@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.346 · [World Erfurt](game/world/README.md)** – Fahre vom Domplatz durch die Erfurter Altstadt. In Classic und Eigen führt **Einzelspieler → WORLD ERFURT** zur Wagenwahl mit allen elf Fahrzeugen. Die Instrumente entsprechen der aktiven Variante. Im Prüfgelände drückst du **0**. Mit **M** öffnest du die Stadtkarte und mit **1–4** springst du zu den vier Startorten.
+
 **0.0.345 · Auffahrt auf die A 38** – In Autobahnland führt die Straße hinter Breitungen in einem weiten Bogen auf den 250 Meter langen Beschleunigungsstreifen. Die Linienbusse folgen der Markierung und stimmen das Einfädeln mit den Lkw ab. Classic zeichnet den Bogen mit 23 Abschnitten, Eigen mit 52. Die Fahrwege sind identisch.
 
 **0.0.344 · Reifenspuren im Eigenmodus** – Auf Moosejaw Falls, Lost Ruins, Yodel Peaks, Cape Thor und Autobahnland hinterlassen Rennwagen nach Schnee, Matsch oder Schlamm noch 12 bis 15 Meter lang schwächer werdende Reifenabdrücke. Jedes Rad nimmt den Belag einzeln auf. Mit der Option für Reifenspuren lassen sich auch diese Abdrücke abschalten.

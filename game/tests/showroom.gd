@@ -157,7 +157,17 @@ func run() -> void:
 	keypress(KEY_ESCAPE)
 	check(menu.page==Main.Menu.CARS and view.selected==7,"Zurück zum gewählten Wagen")
 	keypress(KEY_ESCAPE)
-	check(menu.page==Main.Menu.MODES and menu.row==4 and not menu.free_mode,"Freie Fahrt verlassen")
+	check(menu.page==Main.Menu.MODES and menu.row==Main.Menu.FREE_ROW and not menu.free_mode,"Freie Fahrt verlassen")
+	keypress(KEY_UP)
+	keypress(KEY_ENTER)
+	check(menu.page==Main.Menu.CARS and menu.world_mode and view.available.size()==11
+			and menu.selection_skill().is_empty(),"Alle elf Fahrzeuge ohne Stufenwahl in Erfurt")
+	keypress(KEY_ESCAPE)
+	check(menu.page==Main.Menu.MODES and menu.row==Main.Menu.WORLD_ROW
+			and not menu.world_mode and not menu.free_mode,"Erfurter Wagenwahl verlassen")
+	keypress(KEY_F)
+	check(menu.free_mode and not menu.world_mode,"F führt auch vom Erfurt-Eintrag zur freien Fahrt")
+	keypress(KEY_ESCAPE)
 	keypress(KEY_DOWN)
 	keypress(KEY_ENTER)
 	check(view.available.size()==7 and race.unlock==0,"Reguläre Freischaltungen bleiben erhalten")

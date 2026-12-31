@@ -1,6 +1,7 @@
 extends "res://tests/course.gd"
 const Main = preload("../classic/main.gd")
 const Race = preload("../tracks/competition.gd")
+const World = preload("../world/erfurt.gd")
 var game: Main
 
 func keypress(code: Key) -> void:
@@ -616,8 +617,49 @@ func intro_playback() -> void:
 		check(menu.intro_frame==302,"Wechsel zum dritten Teil")
 		menu.advance_intro(5.6)
 		check(not menu.intro and not menu.intro_voice.playing,"Automatisches Ende")
-	unload_current_scene()
-	await process_frame
+
+func world_selection() -> void:
+	var prefs := game.preferences
+	var hd := game.front.hd
+	var eigen := game.variants.active=="eigen"
+	keypress(KEY_ENTER)
+	keypress(KEY_UP)
+	keypress(KEY_UP)
+	keypress(KEY_ENTER)
+	check(game.front.page==Main.Menu.CARS and game.front.world_mode,"Wagenwahl vor Erfurt")
+	joy(JOY_BUTTON_DPAD_RIGHT)
+	var model := game.front.preview.selected
+	joy(JOY_BUTTON_A)
+	if current_scene:
+		check(false,"Direkter Start ohne Streckenwahl")
+		return
+	await scene_changed
+	var world := current_scene as World
+	if not world:
+		check(false,"Erfurt gestartet")
+		return
+	var deadline := Time.get_ticks_msec()+15000
+	while world.loading.visible and Time.get_ticks_msec()<deadline:
+		await process_frame
+	check(not world.loading.visible and world.car and world.vehicle.model==model and model==6,
+			"Gewähltes Fahrzeug statt Menüplatz in Erfurt")
+	check(world.instruments and world.instruments.panel.hd==hd and world.preferences==prefs
+			and (world.vehicle.fleet.lighting!=null)==eigen,"Darstellung und Steuerung übernommen")
+	var event := InputEventKey.new()
+	event.keycode = KEY_ESCAPE
+	event.pressed = true
+	root.push_input(event,true)
+	if current_scene:
+		check(false,"Esc beendet die Erfurt-Fahrt")
+		return
+	await scene_changed
+	game = current_scene as Main
+	check(game.front.page==Main.Menu.MODES and game.front.row==Main.Menu.WORLD_ROW
+			and not game.front.intro,"Rückkehr zur Erfurt-Karte im Einzelspielermenü")
+	keypress(KEY_ENTER)
+	check(game.front.preview.selected==model,"Wagen bei Rückkehr behalten")
+	for key in ["world_return","world_car","world_eigen","world_hd","world_preferences"]:
+		check(not has_meta(key),"Entfernte Auswahl "+key)
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -629,6 +671,9 @@ func run() -> void:
 		quit(1 if failures else 0)
 		return
 	await intro_playback()
+	await world_selection()
+	unload_current_scene()
+	await process_frame
 	game = load("res://classic/main.tscn").instantiate()
 	game.race.save_path = "user://native-test.cfg"
 	root.add_child(game)
@@ -653,14 +698,14 @@ func run() -> void:
 	check(menu.page==Main.Menu.HOME and menu.boxes.size()==5,"Kein Zusatzknopf im Hauptmenü")
 	click(menu.boxes[0].get_center())
 	await shot("einzelspieler")
-	check(menu.count()==5 and menu.boxes.size()==5,"Fünf Einzelspielermodi")
+	check(menu.count()==6 and menu.boxes.size()==6 and menu.SCREEN.encloses(menu.boxes[-1]),"Sechs Einzelspielermodi")
 	joy(JOY_BUTTON_DPAD_UP)
 	await shot("freie-fahrt")
-	check(menu.row==4,"Freie Fahrt unter Verfolgermodus")
-	click(menu.boxes[4].get_center())
+	check(menu.row==Main.Menu.FREE_ROW,"Freie Fahrt per Steuerkreuz nach oben")
+	click(menu.boxes[Main.Menu.FREE_ROW].get_center())
 	check(menu.page==Main.Menu.CARS and menu.free_mode,"Freie Fahrt per Mausklick")
 	keypress(KEY_ESCAPE)
-	check(menu.page==Main.Menu.MODES and menu.row==4,"Zurück zur freien Fahrt")
+	check(menu.page==Main.Menu.MODES and menu.row==Main.Menu.FREE_ROW,"Zurück zur freien Fahrt")
 	keypress(KEY_ESCAPE)
 	await process_frame
 	await process_frame
@@ -696,7 +741,10 @@ func run() -> void:
 		check(menu.page==Main.Menu.CARS and game.race.mode==mode and not menu.duel,"Rennmodus")
 		keypress(KEY_ESCAPE)
 		keypress(KEY_DOWN)
-	check(menu.row==4,"Freie Fahrt folgt auf die vier Rennen")
+	check(menu.row==Main.Menu.WORLD_ROW and ResourceLoader.exists("res://world/erfurt.tscn"),"Erfurt folgt auf die vier Rennen")
+	await shot("world-erfurt")
+	keypress(KEY_DOWN)
+	check(menu.row==Main.Menu.FREE_ROW,"Freie Fahrt folgt auf Erfurt")
 	keypress(KEY_DOWN)
 	keypress(KEY_DOWN)
 	keypress(KEY_ENTER)
