@@ -6,6 +6,8 @@ const City = preload("../world/map_data.gd")
 const Ground = preload("../world/ground.gd")
 const Bridges = preload("../world/bridges.gd")
 const Circuit = preload("../drive/circuit.gd")
+const KRAEMPFERTOR := 444419054
+const MEMBERS := [104539872,589398630,95611963,589398626,104539871,589398625]
 var project := Node3D.new()
 var city := City.new()
 var grids := {}
@@ -14,6 +16,26 @@ var samples := 0
 var seams := 0
 var largest := 0.0
 
+func clear_entrances(road: Dictionary, decks: Array) -> void:
+	# A skew abutment (e.g. K 45) can look like a side of the bridge.
+	# Leave both lanes open even when the centreline alone would clear it.
+	if road.kind in ["footway","cycleway","path","steps","bridleway","pedestrian"]:
+		return
+	for deck: Dictionary in decks:
+		if deck.id!=road.structure:
+			continue
+		var edges: PackedInt32Array = deck.edges
+		var line: PackedVector2Array = road.points
+		for i in range(0,edges.size(),3):
+			if not edges[i+2]:
+				continue
+			var a: Vector3 = deck.points[edges[i]]
+			var b: Vector3 = deck.points[edges[i+1]]
+			for j in line.size()-1:
+				var pair := Geometry2D.get_closest_points_between_segments(line[j],line[j+1],
+						Vector2(a.x,a.z),Vector2(b.x,b.z))
+				check(pair[0].distance_to(pair[1])>=road.width*0.5-0.02,"Geländer auf Fahrbahn %d" % road.id)
+
 func collect(id: Vector2i) -> void:
 	var cell := city.read_cell(id)
 	check(not cell.is_empty(),"Kartenabschnitt %s" % id)
@@ -21,10 +43,14 @@ func collect(id: Vector2i) -> void:
 		return
 	var bridges := Bridges.new()
 	var offset := Vector2(id)*City.TILE
+	bridges.add_decks(cell,City.TILE)
 	for road: Dictionary in cell.roads:
 		if not road.bridge:
 			continue
-		bridges.add(road,cell.roads,city.sample.bind(offset),City.TILE,Ground._surface(road),Ground.PAVING)
+		if not road.structure:
+			bridges.add(road,cell.roads,city.sample.bind(offset),City.TILE,Ground._surface(road),Ground.PAVING)
+		else:
+			clear_entrances(road,cell.decks)
 		# The same bridge can be referenced from several adjacent cells.
 		var key := PackedVector2Array()
 		for p: Vector2 in road.points:
@@ -72,6 +98,89 @@ func measure(space: PhysicsDirectSpaceState3D, line: PackedVector2Array) -> void
 				var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(before,at,4))
 				check(wall.is_empty(),"Geländer auf der Mittellinie "+label)
 
+# Cross the full width from the cycle path to the footway. The mapped
+# parapets lie a further 1.8 to 2.7 metres outside these two centrelines.
+func transect(space: PhysicsDirectSpaceState3D, a: Vector2, b: Vector2) -> void:
+	var id := Vector2i((a/City.TILE).floor())
+	var axis := a.direction_to(b)
+	var previous := Vector3.ZERO
+	for i in 65:
+		var p := a.lerp(b,i/64.0)
+		var deck := Bridges.sample(grids.get(id,{}),p-Vector2(id)*City.TILE,INF)
+		check(is_finite(deck.y),"Lücke im Brückenquerschnitt bei "+str(p))
+		if not is_finite(deck.y):
+			return
+		var at := Vector3(p.x,deck.y,p.y)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at+Vector3.UP,at-Vector3.UP,1))
+		check(not hit.is_empty() and absf(hit.position.y-at.y)<0.012,"Befahrbares Deck bei "+str(p))
+		at.y += 0.4
+		if i>0:
+			check(absf(previous.y-at.y)<0.1,"Stufe auf der Krämpfertorbrücke bei "+str(p))
+			var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(previous,at,4))
+			check(wall.is_empty(),"Inneres Geländer auf der Krämpfertorbrücke bei "+str(p))
+		if i==0 or i==64:
+			var end := at+Vector3(axis.x,0,axis.y)*(-4.0 if i==0 else 4.0)
+			var edge := space.intersect_ray(PhysicsRayQueryParameters3D.create(at,end,4))
+			check(not edge.is_empty() and at.distance_to(edge.position)>1.0,"Außengeländer bei "+str(p))
+		previous = at
+
+func shared_bridge(space: PhysicsDirectSpaceState3D) -> void:
+	var id := Vector2i(8,2)
+	var offset := Vector2(id)*City.TILE
+	var cell := city.read_cell(id)
+	var count := 0
+	for deck: Dictionary in cell.decks:
+		if deck.id==KRAEMPFERTOR:
+			count += 1
+			check(deck.ways.size()==MEMBERS.size() and MEMBERS.all(func(way): return way in deck.ways),
+					"Sechs Wege im Brückenumriss")
+	check(count==1,"Genau ein Bauwerk am Krämpfertor")
+	var found := {}
+	for way: Dictionary in cell.roads+cell.rails:
+		if way.id in MEMBERS:
+			found[way.id] = true
+			check(way.structure==KRAEMPFERTOR,"Brückenzuordnung %d" % way.id)
+	check(found.has_all(MEMBERS),"Beide Richtungen, Radweg, Fußweg und zwei Tramgleise")
+	for rail: Dictionary in cell.rails:
+		if rail.id in [104539871,589398625,24996289,291752172,589398623,589398624]:
+			for height in rail.rise:
+				check(height==0,"Keine eigene Tramrampe an der Brückenzufahrt %d" % rail.id)
+	for p: Vector2 in [Vector2(2186,594.5),Vector2(2155,621)]:
+		var paved: bool = cell.faces.any(func(face):
+			return face.code==1 and Geometry2D.is_point_in_polygon(p-offset,face.points))
+		check(paved,"Befestigtes Gleisbett bei "+str(p))
+	for t: float in [0.2,0.5,0.8]:
+		transect(space,Vector2(2155.3,612.8).lerp(Vector2(2178.2,592.5),t),
+				Vector2(2164.9,625.2).lerp(Vector2(2188.8,604.7),t))
+	# Check the actual rail mesh as well as the imported membership.
+	var prepared := Ground.prepare(cell,city.sample.bind(offset),City.TILE)
+	var rails: Ground.Rails = prepared.rails
+	check(rails.deck.is_empty(),"Keine eigene Schienenbrücke am Krämpfertor")
+	for center: Vector2 in [Vector2(2170.4,607.1),Vector2(2168.7,605.05)]:
+		var heads := 0
+		for i in rails.vertices.size():
+			var v := rails.vertices[i]
+			var p := Vector2(v.x,v.z)
+			if rails.ink[i].r8!=Ground.Rails.STEEL or p.distance_to(center-offset)>1:
+				continue
+			var deck := Bridges.sample(grids.get(id,{}),p,INF)
+			check(v.y>deck.y and v.y-deck.y<0.10,"Gleise bündig auf dem Brückendeck")
+			heads += 1
+		check(heads>0,"Sichtbare Schienenköpfe bei "+str(center))
+
+func separate_bridges() -> void:
+	# The two parallel A4 carriageways have distinct outlines and references.
+	var gap := Vector2(7274.85,7314.65)
+	var id := Vector2i((gap/City.TILE).floor())
+	var structures := {}
+	for road: Dictionary in city.read_cell(id).roads:
+		if road.id in [153932123,153932126] and road.bridge:
+			structures[road.id] = road.structure
+	check(structures.size()==2 and (not structures[153932123] or
+			structures[153932123]!=structures[153932126]),"Zwei selbständige A4-Brücken")
+	check(not is_finite(Bridges.sample(grids.get(id,{}),gap-Vector2(id)*City.TILE,INF).y),
+			"Freier Spalt zwischen den A4-Brücken")
+
 func run() -> void:
 	root.add_child(project)
 	if not city.load_data():
@@ -86,7 +195,9 @@ func run() -> void:
 	var space := project.get_world_3d().direct_space_state
 	for line: PackedVector2Array in lines:
 		measure(space,line)
-	check(lines.size()>=800 and seams>0,"Brücken auch außerhalb der Altstadt")
+	shared_bridge(space)
+	separate_bridges()
+	check(lines.size()>=850 and seams>0,"Brücken auch außerhalb der Altstadt")
 	print("ERFURT | Abschnitte ",lines.size()," | Kachelwechsel ",seams," | Messungen ",samples,
 			" | größte Abweichung ",largest*1000," mm | Fehler ",failures)
 	project.queue_free()

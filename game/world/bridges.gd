@@ -84,20 +84,91 @@ static func _clear(p: Vector2, road: Dictionary, roads: Array) -> bool:
 	return true
 
 func _side(a: Vector3, b: Vector3, road: Dictionary, roads: Array, rail: bool, solid: bool) -> void:
+	_rim(a,b,rail and _clear(Vector2((a.x+b.x)*0.5,(a.z+b.z)*0.5),road,roads),solid)
+
+func _rim(a: Vector3, b: Vector3, rail: bool, solid: bool, posts := true) -> void:
 	var low := Vector3.DOWN*0.48
 	fixtures.quad(a,b,b+low,a+low,GIRDER)
-	var mid := (a+b)*0.5
-	if not rail or not _clear(Vector2(mid.x,mid.z),road,roads):
+	if not rail:
 		return
 	var edge := Vector3.UP*0.13
 	fixtures.quad(a,b,b+edge,a+edge,EDGE)
 	var top := Vector3.UP*0.95
-	fixtures.beam(a+edge,a+top,0.11,RAIL)
-	fixtures.beam(b+edge,b+top,0.11,RAIL)
+	if posts:
+		fixtures.beam(a+edge,a+top,0.11,RAIL)
+		fixtures.beam(b+edge,b+top,0.11,RAIL)
 	fixtures.beam(a+top*0.52,b+top*0.52,0.07,RAIL)
 	fixtures.beam(a+top,b+top,0.11,CAP)
 	if solid:
 		barriers.append_array([a,b,b+top,a,b+top,a+top])
+
+# One mesh for the entire outline. A neighbouring cell indexes the same
+# faces for tyre probes, but only the owner creates their Jolt collision.
+func add_decks(data: Dictionary, size: float) -> void:
+	var bounds := Rect2(Vector2.ZERO,Vector2.ONE*size)
+	for structure: Dictionary in data.decks:
+		if junctions.is_empty():
+			junctions = Markings.junctions(data.roads)
+		var paint: Array[PackedVector2Array] = []
+		for road: Dictionary in data.roads:
+			if road.structure==structure.id:
+				Markings.paint_road(paint,road,junctions,bounds.grow(5))
+		var regions: Array[Rect2] = []
+		for patch in paint:
+			regions.append(Rect2(patch[0],Vector2.ZERO).expand(patch[1]).expand(patch[2]).expand(patch[3]))
+		var points: PackedVector3Array = structure.points
+		var faces: PackedInt32Array = structure.faces
+		var low := Vector3.DOWN*0.48
+		for i in range(0,faces.size(),4):
+			var a := points[faces[i]]
+			var b := points[faces[i+1]]
+			var c := points[faces[i+2]]
+			var mid := (a+b+c)/3
+			var owner := bounds.has_point(Vector2(mid.x,mid.z).snapped(Vector2.ONE*0.001))
+			index_face(a,b,c,faces[i+3],owner)
+			if owner:
+				fixtures.tri(a+low,b+low,c+low,GIRDER)
+				_paint_face(a,b,c,paint,regions)
+		var edges: PackedInt32Array = structure.edges
+		var posts: Array[Vector3] = []
+		for i in range(0,edges.size(),3):
+			var a := points[edges[i]]
+			var b := points[edges[i+1]]
+			var rail := edges[i+2]!=0
+			var mid := (a+b)*0.5
+			if bounds.has_point(Vector2(mid.x,mid.z).snapped(Vector2.ONE*0.001)):
+				_rim(a,b,rail,true,false)
+			# Surface cuts can split a railing into centimetre-long pieces.
+			# Choose the same posts in every cell before testing ownership.
+			if rail:
+				for p: Vector3 in [a,b]:
+					if not posts.any(func(q: Vector3): return p.distance_squared_to(q)<1.5*1.5):
+						posts.append(p)
+		for p in posts:
+			if bounds.has_point(Vector2(p.x,p.z)):
+				fixtures.beam(p+Vector3.UP*0.13,p+Vector3.UP*0.95,0.11,RAIL)
+
+# Clip each lane's markings against the actual deck triangles. A long
+# stripe must follow the crown instead of disappearing inside the bridge.
+func _paint_face(a: Vector3, b: Vector3, c: Vector3, paint: Array[PackedVector2Array],
+		regions: Array[Rect2]) -> void:
+	var p := Vector2(a.x,a.z)
+	var q := Vector2(b.x,b.z)
+	var r := Vector2(c.x,c.z)
+	var area := Rect2(p,Vector2.ZERO).expand(q).expand(r)
+	var plane := Plane(a,b,c)
+	if absf(plane.normal.y)<0.1:
+		return
+	for i in regions.size():
+		if not area.intersects(regions[i]):
+			continue
+		for piece in Geometry2D.intersect_polygons(PackedVector2Array([p,q,r]),paint[i]):
+			var polygon := PackedVector3Array()
+			for point in piece:
+				var y := (plane.d-plane.normal.x*point.x-plane.normal.z*point.y)/plane.normal.y
+				polygon.append(Vector3(point.x,y,point.y)+PAINT_LIFT)
+			for j in range(2,polygon.size()):
+				stripes.append_array([polygon[0],polygon[j-1],polygon[j]])
 
 # In each half of a bay u runs along the bridge and v across it. Split
 # the paint rectangle at u=v and interpolate on the two actual deck faces.

@@ -100,11 +100,13 @@ func _raster(data: Dictionary, size: float, bridges: Bridges, height: Callable) 
 				continue
 			var n: Vector2 = line[i].direction_to(line[i+1]).orthogonal()*(rail.gauge*0.5+0.88)
 			_fill([PackedVector2Array([line[i]-n,line[i]+n,line[i+1]+n,line[i+1]-n])],TRACK)
+	bridges.add_decks(data,size)
 	for road: Dictionary in data.roads:
 		if road.points.size()<2:
 			continue
 		if road.bridge:
-			bridges.add(road,data.roads,height,size,_surface(road),PAVING)
+			if not road.structure:
+				bridges.add(road,data.roads,height,size,_surface(road),PAVING)
 		elif road.kind in ["path","steps","footway","cycleway","bridleway"]:
 			_fill(Geometry2D.offset_polyline(road.points,0.5*road.width,
 				Geometry2D.JOIN_ROUND,Geometry2D.END_ROUND),_surface(road))

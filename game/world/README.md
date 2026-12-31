@@ -2,10 +2,10 @@
 
 Starte Vollquer mit F5 und wähle **Einzelspieler → WORLD ERFURT**. Suche mit **← / →** einen der elf Wagen aus und bestätige mit **Enter**. In der konvertierten Installation übernimmt die Karte die Fahrzeuge, Instrumente und Tastenbelegung aus Classic oder Eigen. In Eigen stehen bei hohen Auflösungen die HD-Instrumente zur Verfügung.
 
-Für den Direktstart der Wagenwahl im lokalen Import von Version 0.0.349 genügt dieser Befehl im Repository-Hauptordner.
+Für den Direktstart der Wagenwahl im lokalen Import von Version 0.0.350 genügt dieser Befehl im Repository-Hauptordner.
 
 ```sh
-godot4.8 --path build/Klassik-Godot-349 -- --erfurt
+godot4.8 --path build/Klassik-Godot-350 -- --erfurt
 ```
 
 Im separaten Prüfgelände öffnet **0** die Testszene ohne Wagenwahl. Sie nutzt den Coop, wenn lokale Fahrzeugdaten vorliegen. Ohne Import stehen dort der Kiesel 73 und die Basisanzeige des Prüfgeländes zur Verfügung.
@@ -48,6 +48,10 @@ Der Kartenausschnitt von **24 × 22 km** umfasst das gesamte Erfurter Stadtgebie
 
 Die Fahrbahnen folgen dem Gelände und laufen an Kreuzungen zu einer gemeinsamen Fläche zusammen. Gehwege und Bordsteine folgen den Außenkanten. Brücken haben eine eigene Fahrbahn über dem Wasser oder der tiefer liegenden Straße. Auf der Riethstraße greifen die Reifen auf Asphalt, während darunter die Gera fließt.
 
+Auf der **Krämpfertorbrücke** zwischen Stauffenbergallee und Krämpferstraße verlaufen beide Fahrtrichtungen, zwei Straßenbahngleise, der Fußweg und der Radweg auf demselben Brückendeck. Die Schienen liegen bündig im Belag. Nur die äußeren Längsseiten tragen Geländer. Die Fahrbahnmarkierungen folgen der Wölbung der Brücke.
+
+Der Import ordnet 118 Wegabschnitte 41 gemeinsamen Brücken zu. Für 37 davon liefert OpenStreetMap einen Umriss (`man_made=bridge`). Der Import prüft Lage und Richtung der Wege sowie Angaben zu Ebene, Bauart, Brückennummer und Name. Ohne Umriss können eng benachbarte Wege mit ähnlicher Länge und Richtung über demselben Gewässer zusammengehören. Vier Zuordnungen beruhen auf dieser Schätzung. Bei widersprüchlichen Angaben bleiben die Bauwerke getrennt. Das gilt auch für getrennte Autobahnbrücken. Reine Eisenbahnbrücken behalten ihr eigenes Höhenprofil.
+
 Die Markierungen berücksichtigen Einbahnstraßen, getrennte Autobahnfahrbahnen und die Zahl der Spuren je Richtung. Auf einer Landstraße mit 2+1 Spuren liegt die Trennlinie entsprechend versetzt. Abbiegepfeile folgen den Angaben in OpenStreetMap (OSM). Mehrere Richtungen auf derselben Spur ergeben einen kombinierten Pfeil.
 
 An 534 Abschnitten öffnet sich eine zusätzliche Spur allmählich zur Seite. Auf der **Leipziger Straße** vor der Greifswalder Straße wächst die Rechtsabbiegespur über 32 m von 0 auf 3,20 m Breite. Die Geradeausspur bleibt dabei in ihrer ursprünglichen Lage. Auf der **Gothaer Straße** am Abzweig „An der Schmiraer Grenze“ laufen zwei Spuren geradeaus weiter. Bei Linksabbiegern zwischen beiden Fahrtrichtungen schwenkt die Gegenspur allmählich aus. Der Import nutzt dafür die in OSM erfasste Lage der Fahrbahnlinie (`placement`) oder schätzt den Versatz aus dem Straßenverlauf. Die Länge der Aufweitung ist angenähert.
@@ -67,7 +71,9 @@ Ein grünes **H** auf Gelb kennzeichnet Bushaltestellen, ein rotes Schild mit St
 
 ### Datenformat
 
-**[erfurt.osm.gz](erfurt.osm.gz)** enthält den Index und die Übersichtskarte. Die nummerierten Dateien `erfurt-*.osm.gz` enthalten pro Abschnitt einen separat komprimierten JSON-Datensatz. Format 4 speichert Straßen, Flächen, Gebäude, Bäume, befahrbare Flächen, Bordsteine, Gleise und Schilder in dieser Reihenfolge. Die Koordinaten beziehen sich auf die Nordwestecke des Abschnitts. Fahrbahnflächen, Gehwege, Bordsteinkanten, Gleise und Schilder verwenden Zentimeter, die übrigen Geometrien Dezimeter.
+**[erfurt.osm.gz](erfurt.osm.gz)** enthält den Index und die Übersichtskarte. Die nummerierten Dateien `erfurt-*.osm.gz` enthalten pro Abschnitt einen separat komprimierten JSON-Datensatz. Format 5 speichert Straßen, Flächen, Gebäude, Bäume, befahrbare Flächen, Bordsteine, Gleise, Schilder und gemeinsame Brückendecks in dieser Reihenfolge. Die Koordinaten beziehen sich auf die Nordwestecke des Abschnitts. Fahrbahnflächen, Gehwege, Bordsteinkanten, Gleise, Schilder und Brückendecks verwenden Zentimeter, die übrigen Geometrien Dezimeter.
+
+Ein Brückendeck enthält die Bauwerksnummer, die zugehörigen OSM-Wegnummern, die Eckpunkte mit absoluter Höhe in Millimetern, die Dreiecke mit Belag und die Außenkanten mit Geländerkennzeichen. Negative Bauwerksnummern kennzeichnen geschätzte Umrisse. Die Geometrie entsteht vor der Kachelaufteilung. Darstellung, Radkontakt und Kollision verwenden dieselben Dreiecke.
 
 Ein Straßenabschnitt enthält die Spuranzahl je Richtung, gemeinsam genutzte Spuren, Abbiegehinweise, OSM-Wegnummer und Weglänge. Das optionale Querprofil gibt an jedem Stützpunkt die Abstände der Spurgrenzen von der OSM-Linie in Zentimetern an. Die Werte laufen in OSM-Wegrichtung von rechts (negativ) nach links (positiv). Zwei gleiche Werte markieren den Beginn einer neuen Spur. Die Spalten von `turn:lanes` folgen dagegen jeweils der Blickrichtung des Fahrers von links nach rechts.
 
@@ -89,7 +95,7 @@ python3 tools/erfurt.py build/erfurt-cache --output build/erfurt-test
 Der Fahrtest startet an allen elf Orten und prüft unter anderem Krämerbrücke, Riethstraße und Salinenstraße. Weitere Tests prüfen die Fahrbahnflächen und Kachelgrenzen, Radkontakte auf Brücken, Fahrtrichtungen und Abbiegepfeile, Spurweiten und Schilder sowie die Reihenfolge der Wege und Halte im Busnetz.
 
 ```sh
-python3 -m unittest discover -s tests -p test_erfurt.py
+python3 -m unittest discover -s tests -p 'test_erfurt*.py'
 godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt.gd
 godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt_roads.gd
 godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt_bridges.gd

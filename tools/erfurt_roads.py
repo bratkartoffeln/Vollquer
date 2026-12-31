@@ -63,7 +63,7 @@ def _area(shape):
     return shape.buffer(0) if shape.geom_type == "GeometryCollection" else shape
 
 
-def surfaces(roads, size, origin, tracks):
+def surfaces(roads, size, origin, tracks, medians=()):
     """Merge carriageways before deriving the edges, including through junctions.
 
     Leave a buffer until the final clip. No edge is ever generated from a
@@ -88,6 +88,8 @@ def surfaces(roads, size, origin, tracks):
         if code <= 3 and width >= 4 and kind.removesuffix("_link") not in ("motorway", "trunk", "track"):
             border = band.buffer(1.3, quad_segs=4) if road[15] else line.buffer(width/2+1.3, quad_segs=4)
             pavement.append(geo.set_precision(border, 0.01))
+    if medians:
+        lanes[1].extend(medians)
     if not lanes:
         return [], []
     # A crossing is flush. No raised sidewalk or kerb across the rails.
