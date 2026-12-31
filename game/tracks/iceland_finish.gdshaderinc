@@ -197,6 +197,13 @@ vec3 iceland_finish(vec3 base, vec2 uv, vec2 tag, vec3 p, vec4 slope, vec3 eye, 
 		tone *= 1.0+fade*(0.17*smoothstep(0.30,0.41,bevel)-0.56*smoothstep(0.42,0.52,bevel));
 		return mix(base,vec3(tone)*vec3(0.965,0.99,1.03),0.73);
 	}
+	// Both snow palette entries have a green bias. Neutralise it before
+	// the meadow pass mistakes snow for moss. Keep dirt at the edges.
+	if (tile==23 || (tile>=28 && tile<=31) || tile==44
+			|| tile==53 || tile==54 || tile==56 || tile==57) {
+		float snow = tile==28 ? 1.0 : smoothstep(0.42,0.70,min(base.r,min(base.g,base.b)));
+		base = mix(base,vec3(dot(base,vec3(0.26,0.58,0.16))),snow);
+	}
 	if (tile==200 || tile==208 || (tile<=67 && base.g>max(base.r,base.b))
 			|| tile==80 || tile==81 || tile==82 || (relief && slope.a>0.38)) {
 		// Preserve the winding dirt path across the meadow and its puddles.
