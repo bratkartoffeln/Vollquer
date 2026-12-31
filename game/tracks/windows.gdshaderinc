@@ -2,6 +2,14 @@
 // this window, leaving headlights and the other windows independent.
 #ifdef ICELAND
 uniform bool crane_flash = false;
+uniform vec3 vessel_tilt[3];
+
+// Same waterline and map height scale as IcelandShips.afloat.
+vec3 vessel_motion(vec3 point, int vessel) {
+	vec3 tilt = vessel_tilt[vessel];
+	float height = (point.y+15.665)*(45.0/21.0);
+	return vec3(-tilt.x*height,dot(tilt,vec3(point.xz,1.0))*(21.0/45.0),-tilt.y*height);
+}
 #endif
 #ifdef USA
 uniform vec2 signal_power;
@@ -87,6 +95,11 @@ vec3 house_light(vec2 uv, vec3 point, vec3 surface, bool moving, vec3 face) {
 		if (lamp.w>=22.0) {
 			bool crane = lamp.w==22.0;
 			if (!crane || crane_flash) {
+				if (!crane) {
+					int vessel = lamp.z<114.0 ? 0 : (lamp.z<130.0 ? 1 : 2);
+					vec3 shift = vessel_motion(lamp.xyz,vessel);
+					ray -= shift*vec3(1.0,elevation.x,1.0);
+				}
 				vec3 tint = lamp.w==24.0 ? vec3(0.01,1.0,0.24) : vec3(1.0,0.015,0.005);
 				float fade = 1.0-smoothstep(0.0,crane ? 5.0 : 3.8,length(ray));
 				signals += tint*incidence(face,ray)*fade*fade;

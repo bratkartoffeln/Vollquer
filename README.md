@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.340 · Seegang auf Cape Thor** – Im Eigenmodus schaukeln zwei neu modellierte Fischkutter und ein Frachter im Hafen. Auf dem Wasser heben und senken sich einzelne Eisschollen. Bei Nacht bewegen sich die Positionslichter mit den Schiffen.
+
 **0.0.339 · Zielkamera in Classic und Eigen** – Im Einzelrennen und in der Meisterschaft schwingt die Kamera kurz nach und bleibt vor der Ziellinie stehen. So siehst du deinen Wagen durchs Ziel fahren. Erst wenn er steht, folgt die Kamera dem nächsten Fahrer. Im Duell wartet sie auf beide Wagen.
 
 **0.0.338 · Yodel Peaks im Eigenmodus** – Die Lawine nutzt das bereits geladene Streckenmaterial. Im Dezember wird auch die Dorfbeleuchtung vor dem Start vorbereitet. Damit entfällt der Grafikstopp bei der ersten Anfahrt. Der [Entwurf für neue Referenzfahrten](docs/Goal-Originalabgleich.md) bleibt inaktiv.

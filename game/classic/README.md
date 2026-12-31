@@ -81,6 +81,12 @@ Auf der dritten Strecke (Karibik) läuft die Brandung entlang der abgerundeten F
 
 An der Promenade bewegen sich die Wedel der 42 Palmen und die Gräser im Wind. Die Häuser haben Balkone, Fensterläden und Markisen. Brücken, Bootshäuser, Leuchtturm und Landeplatz haben zusätzliche 3D-Details. Bei Tag entsteht die Schattenkarte einmal beim Laden. Bei Nacht leuchten 26 Ausleger und 12 Kugellampen. Die Änderungen gelten auch auf der gespiegelten Strecke.
 
+### Cape Thor in Eigen
+
+Im Hafen liegen zwei Fischkutter mit Netzwinden und ein Frachter mit sechs Containern und Ladegeschirr. Die gerundeten Rümpfe schließen an die Wasserlinie der Strecke an. Die Kutter wiegen sich etwas stärker als der schwere Frachter. Nachts folgen die roten und grünen Positionslichter der Bewegung der Brücke.
+
+Zwischen den Eisflächen im Hafen, in der westlichen Bucht und im Fjord wippen 18 einzelne Schollen. Im geschützten Hafen sind die Wellen kleiner als draußen. Der Seegang folgt der Streckenzeit und pausiert mit dem Rennen. Die Fahrbahn und die Kollisionsflächen bleiben unverändert.
+
 ### Fahrzeugbeleuchtung in Eigen
 
 Alle elf Fahrzeuge haben rote Rückleuchten. Beim Bremsen oder mit der Handbremse leuchten sie heller. Im Rückwärtsgang schalten sich weiße Leuchten hinzu. Beim Polizeiwagen wechselt der Lichtschein auf der Strecke mit den roten und blauen Blinkphasen auf dem Dach. Bei Nacht schalten sich die Frontscheinwerfer ein. Die Rückleuchten werfen auch ohne Bremsen einen schwächeren roten Lichtschein auf die Straße. Classic verwendet weiterhin die ursprüngliche Darstellung.

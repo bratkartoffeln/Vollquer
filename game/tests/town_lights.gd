@@ -1,5 +1,6 @@
 extends "res://tests/course.gd"
 const Drive = preload("../tracks/drive.gd")
+const Ships = preload("../tracks/iceland_ships.gd")
 
 func inspect_wind(game: Drive, enabled: bool) -> void:
 	var mesh := (game.level.get_node("Terrain") as MeshInstance3D).mesh
@@ -197,6 +198,18 @@ func inspect_harbour(game: Drive, enabled: bool) -> void:
 	check((paint.get_shader_parameter("facade_atlas")!=null)==enabled,"Hafenfassaden nur in Eigen")
 	if not enabled:
 		return
+	var floes := {}
+	for mesh: MeshInstance3D in game.level.get_node("Terrain/IcelandTown").get_children():
+		var data := mesh.mesh.surface_get_arrays(0)
+		var tags: PackedVector2Array = data[Mesh.ARRAY_TEX_UV2]
+		if tags[0]!=Vector2(3.0,1.25):
+			continue
+		var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+		var offsets: PackedVector2Array = data[Mesh.ARRAY_TEX_UV]
+		for i in points.size():
+			var center := Vector2(points[i].x,points[i].z)-offsets[i]
+			floes[center.snapped(Vector2(0.1,0.1))] = true
+	check(floes.size()==18,"18 Schollen mit eigenen Kippachsen auf der Wasserfläche")
 	var slots: PackedInt32Array = paint.get_shader_parameter("facade_slots")
 	var mask := (paint.get_shader_parameter("window_mask") as Texture2D).get_image()
 	check(mask.get_size()==Vector2i(2048,2560) and mask.has_mipmaps(),"20 Reihen in der Lichtmaske")
@@ -246,13 +259,22 @@ func inspect_lava(game: Drive) -> void:
 	var previous := PackedVector4Array()
 	for time in [0.0,1.1]:
 		game.level.clock = time
+		game._process(0.01)
+		var tilt: PackedVector3Array = paint.get_shader_parameter("vessel_tilt")
+		check(tilt==Ships.swell(time,game.level.reflected),"Seegang folgt der Streckenzeit")
+		var opposite := Ships.swell(time,not game.level.reflected)
 		for ball in lava.balls:
 			ball.move(time,0)
 			ball.reset_physics_interpolation()
 		lights.project(game.level,view,PackedVector4Array(),PackedVector4Array(),PackedVector4Array())
 		check(paint.get_shader_parameter("crane_flash")==(time==0.0),"Kran blitzt nur kurz")
 		for i in lights.navigation.size():
-			check(lights.halos[i].position.is_equal_approx(view*lights.navigation[i]),"Positionslicht auf dem Dach")
+			var at := lights.navigation[i]
+			var point := Ships.afloat(at,tilt[i/2])
+			var flip := Vector3(-1,1,1)
+			check(Ships.afloat(at*flip,opposite[i/2]).is_equal_approx(point*flip),"Gespiegelter Seegang")
+			check(point.distance_to(at)>0.001 and point.distance_to(at)<0.22,"Leichtes Schaukeln am Liegeplatz")
+			check(lights.halos[i].position.is_equal_approx(view*point),"Positionslicht auf dem bewegten Dach")
 		for i in lights.harbour.size():
 			check(lights.harbour[i].position.is_equal_approx(view*lights.lanterns[i]),"Kegel am Lampenkopf")
 		var crater: Vector3 = paint.get_shader_parameter("crater")

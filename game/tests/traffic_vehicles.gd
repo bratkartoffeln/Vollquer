@@ -56,6 +56,24 @@ func hover_run(a: Drive.Level.Moving, label: String, eigen: bool) -> void:
 	check(wraps==1,label+" Eine Durchfahrt pro Zyklus")
 	a.move(0.0,0.0)
 
+func inspect_ships(terrain: Array, detail: MeshInstance3D) -> void:
+	var rendered: PackedInt32Array = terrain[Mesh.ARRAY_INDEX]
+	var original: PackedVector3Array = terrain[Mesh.ARRAY_VERTEX]
+	var parts := detail.mesh.surface_get_arrays(0)
+	var tags: PackedVector2Array = parts[Mesh.ARRAY_TEX_UV2]
+	var vertices: PackedVector3Array = parts[Mesh.ARRAY_VERTEX]
+	# One point on each of the three cut-outs in the water mesh.
+	var anchors := [821*3,947*3,307*3]
+	var joined := [false,false,false]
+	for a in anchors:
+		check(not rendered.has(a),"Ursprünglicher Rumpf vollständig ersetzt")
+	for i in vertices.size():
+		var id := roundi(fposmod(tags[i].x,1.0)*8)-1
+		if id>=0 and id<3 and not joined[id]:
+			var anchor: Vector3 = original[anchors[id]]
+			joined[id] = (detail.transform*vertices[i]).distance_to(anchor)<0.001
+	check(not joined.has(false),"Alle drei Rümpfe schließen an die Wasserlinie an")
+
 func inspect(game: Drive, course: int, mirror: bool, eigen: bool) -> void:
 	var level := game.level
 	var terrain := level.get_node("Terrain") as MeshInstance3D
@@ -69,6 +87,17 @@ func inspect(game: Drive, course: int, mirror: bool, eigen: bool) -> void:
 	if detail:
 		check(detail.material_override==level.paint,key+" Streckenlicht")
 		validate(detail.mesh,key+" Gelände")
+		if course==5:
+			inspect_ships(raw,detail)
+			# RoadCurves remaps the two turf triangles on the yellow container.
+			# Check that correction explicitly before comparing all other UVs.
+			var classic: PackedVector2Array = reference[key][1]
+			var coords: PackedVector2Array = physics[1]
+			for j in range(375,381):
+				var corrected := classic[j]+Vector2(6.0/16.0,-7.0/20.0)
+				check(coords[j].is_equal_approx(corrected),key+" Container-Rückseite")
+				coords[j] = classic[j]
+			physics[1] = coords
 	for i in level.actors.size():
 		var a := level.actors[i]
 		if a.kind not in [200,300] or a.get_child_count()==0:

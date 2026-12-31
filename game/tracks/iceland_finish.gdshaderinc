@@ -1,5 +1,56 @@
 // Cape Thor. Work in metres on the unmirrored island. The glacier and
 // the harbour share the same cold light, but only the pass is snowy.
+// The three tidal basins are at different map heights. Include the
+// matching bottom edges of the quay and cliffs so no daylight shows.
+float iceland_swell(vec3 p, vec2 offset, bool floe) {
+	vec2 xz = p.xz*vec2(river_sign,1.0)-offset;
+	float level;
+	if (xz.x> -20.0 && xz.x<95.0 && xz.y>93.0 && xz.y<255.0) {
+		level = -15.66;
+	} else if (xz.x< -133.0 && xz.y>146.0) {
+		level = -19.58;
+	} else if (xz.x< -95.0 && xz.y<2.0) {
+		level = -29.23;
+	} else {
+		return 0.0;
+	}
+	float depth = abs(p.y-level);
+	if (!floe && depth>0.21) { return 0.0; }
+	vec2 k = vec2(0.19,0.16);
+	vec2 l = vec2(0.08,-0.095);
+	float a = dot(xz,k)-1.42*wind_time;
+	float b = dot(xz,l)-0.85*wind_time;
+	float wave = 0.058*sin(a)+0.029*sin(b);
+	if (floe) {
+		// Tangent at the slab centre. All its vertices tilt as one plane.
+		wave += dot(offset,0.058*cos(a)*k+0.029*cos(b)*l);
+	} else {
+		wave *= 1.0-smoothstep(0.055,0.21,depth);
+	}
+	float exposure = level< -18.0 ? 1.4 : 1.0;
+	return wave*(21.0/45.0)*exposure;
+}
+
+vec3 iceland_sea(vec3 p, vec2 part, vec2 uv) {
+	if (part.x>3.5) {
+		int vessel = int(round(fract(part.x)*8.0))-1;
+		if (vessel<0 || vessel>2) { return p; }
+		vec3 offset = vessel_motion(p,vessel);
+		// Blend the lowest strake into the actual water surface.
+		float weight = smoothstep(-15.62,-15.28,p.y);
+		if (weight<1.0) {
+			offset = mix(vec3(0.0,iceland_swell(p,vec2(0.0),false),0.0),offset,weight);
+		}
+		return p+offset;
+	}
+	if (part.x<2.1) {
+		p.y += iceland_swell(p,vec2(0.0),false);
+	} else if (part.x==3.0 && part.y==1.25) {
+		p.y += iceland_swell(p,uv,true);
+	}
+	return p;
+}
+
 vec3 iceland_turf(vec3 p, float sun, float slope) {
 	vec2 q = p.xz+vec2(0.71,0.93)*p.y;
 	float patch = river_noise(q*0.19);
@@ -75,6 +126,9 @@ vec3 iceland_finish(vec3 base, vec2 uv, vec2 tag, vec3 p, vec4 slope, vec3 eye, 
 		float crust = smoothstep(0.31,0.82,value+0.12*(rim-0.5));
 		float ripple = river_noise(p.xz*vec2(1.15,3.8)+wind_time*vec2(0.13,-0.31));
 		vec3 water = mix(vec3(0.025,0.115,0.16),vec3(0.195,0.42,0.48),0.38*ripple+0.62*value);
+		// Catch the sky on the rising water between the sheets of ice.
+		float lift = world.y-(p.y*elevation.x+elevation.y);
+		water += vec3(0.045,0.089,0.105)*smoothstep(0.0,0.1,lift)*ripple;
 		float grain = hd_course==5 ? track_grain(p.xz*0.18,5) : 0.0;
 		vec3 ice = mix(vec3(0.34,0.63,0.73),vec3(0.925,0.964,1.0),smoothstep(0.48,1.0,value));
 		ice *= 0.69+0.29*sun+0.105*rim+0.36*grain;
