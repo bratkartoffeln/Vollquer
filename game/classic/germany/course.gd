@@ -5,6 +5,9 @@ extends RefCounted
 ## world heights retain the 21:45 compression of the Classic chase camera.
 const Y := 0.021/0.045
 const STEP := 4
+const GATE_STEP := STEP*2
+const GATE_SCALE := .32
+const GATE_INSET := .81
 const TOWN_RADAR := 884
 const LOADER := 3232
 # The two village bends add 88 stations to the westward displacement.
@@ -343,6 +346,54 @@ func material(d: float, branch := 0) -> String:
 static func logging_access(d: float) -> bool:
 	return d>=LOADER-8 and d<LOADER+8
 
+# Centre and strength of the four lorry ruts painted by Road._mud.
+static func work_rut(t: float, wheel: int) -> Vector2:
+	var lane := wheel>>1
+	var weight := smoothstep(600,638,t)*(1-smoothstep(674,724,t))
+	if lane:
+		weight = .76*smoothstep(614,657,t)*(1-smoothstep(669,703,t))
+	var x := .33+.34*lane+.061*sin(.085*t+.39*lane)+.09*(1 if wheel%2 else -1)
+	return Vector2(x,weight)
+
+# These patches keep the grip of the underlying concrete or asphalt.
+# Measure across the existing gates, including the midpoint of each bend.
+static func tyre_mud(level, at: Vector3, slot: int) -> bool:
+	if slot<=0 or slot>=level.route.size():
+		return false
+	# Count back from the rest area merge, independent of start grid length.
+	const REJOIN := 4*(SERVICES-1)+1
+	var end: int = FORKS[SERVICES-1][1]+(slot-level.forks[REJOIN])*GATE_STEP
+	var works := end>600 and end<724+GATE_STEP
+	var h := at.y/Y
+	if not works and (h<=53 or h>=111):
+		return false
+	var a := _xz(level.route[slot-1])
+	var b := _xz(level.route[slot])
+	var mid := _xz(level.centers[slot-1])
+	var start_edge := _xz(level.gate_edges[slot-1])
+	var end_edge := _xz(level.gate_edges[slot])
+	var p := _xz(at)
+	var into := (p-a).cross(start_edge)
+	var f := clampf(into/(into-(p-b).cross(end_edge)),0,1)
+	var centre := a.lerp(mid,2*f) if f<.5 else mid.lerp(b,2*f-1)
+	var side := start_edge.lerp(end_edge,f)
+	var across := (p-centre).dot(side.normalized())*GATE_SCALE/(side.length()+GATE_INSET)
+	if works:
+		var t := end-(1-f)*GATE_STEP
+		for wheel in 4:
+			var rut := work_rut(t,wheel)
+			# Average the ragged fringe over the tyre footprint.
+			if absf(across+.5-rut.x)<(.022+.024)*rut.y:
+				return true
+		return false
+	# Match the wet shoulder and the transverse runoff in blitz_colour.
+	var x := -at.x if level.reflected else at.x
+	var wash := sin(x*.39+at.z*.27)
+	var flow := sin(x*1.38+sin(at.z*1.7))+cos(at.z*.91-x*.48+wash)+wash*.46
+	var wet := smoothstep(53,76,h)*(1-smoothstep(98,111,h))
+	var runoff := smoothstep(71.5,75,h)*(1-smoothstep(77,80.5,h))
+	return wet*smoothstep(.63,1.02,absf(across)*2+flow*.16+runoff*.66)>.4
+
 func gap(d: float, branch := 0) -> bool:
 	return branch==0 and d>=4940 and d<4968
 
@@ -653,7 +704,7 @@ func _navigation(level) -> Array[PackedFloat32Array]:
 	# The Classic driver identifies a launch by a long gate pair ending
 	# at Landing. Keep each pair at least 24 m apart in physical space.
 	var main := PackedFloat32Array()
-	for plan in range(0,LENGTH+EXTRA,8):
+	for plan in range(0,LENGTH+EXTRA,GATE_STEP):
 		var d := station(plan)
 		var supported := true
 		for i in RAMPS.size():
@@ -754,7 +805,7 @@ static func _speed_limit(d: float) -> int:
 
 func _gate(level, branch: int, start: float, end: float, next: int) -> void:
 	var pose := frame(start,branch)
-	var edge := pose.basis.x*(width(start,branch)*0.32-0.81)
+	var edge := pose.basis.x*(width(start,branch)*GATE_SCALE-GATE_INSET)
 	edge.y = MATERIALS[material(start,branch)]
 	level.gate_edges.append(edge)
 	level.gate_splits.append(0)

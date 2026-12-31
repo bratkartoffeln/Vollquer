@@ -49,6 +49,7 @@ func apply(shell: MeshInstance3D, at: Vector3, root: Node3D, time: float, done: 
 	if cleaning:
 		if shell.has_meta(&"mud_coat"):
 			shell.get_meta(&"mud_coat").apply(shell,Vector2.ZERO)
+			shell.get_meta(&"mud_coat").clean_tyres()
 		if shell.has_meta(&"ash_coat"):
 			shell.get_meta(&"ash_coat").apply(shell,0.0)
 	if not guest and shell.has_meta(TAG) and (done or cleaning or local.length_squared()>68*68):

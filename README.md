@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.344 · Reifenspuren im Eigenmodus** – Auf Moosejaw Falls, Lost Ruins, Yodel Peaks, Cape Thor und Autobahnland hinterlassen Rennwagen nach Schnee, Matsch oder Schlamm noch 12 bis 15 Meter lang schwächer werdende Reifenabdrücke. Jedes Rad nimmt den Belag einzeln auf. Mit der Option für Reifenspuren lassen sich auch diese Abdrücke abschalten.
+
 **0.0.343 · Weißer Schnee auf Cape Thor** – Im Eigenmodus ist der Schnee auf dem Pass und am Übergang zum Erdweg jetzt neutralweiß. Im Schatten bleibt der kühle Blauton erhalten.
 
 **0.0.342 · WILDI und vier Linienbusse in Autobahnland** – In Classic und Eigen zieht WILDI erst kurz vor der Raststätte von der Überholspur in die Ausfahrt. Bei freier Fahrt hält er bis zur Abzweigung Vollgas und überholt auch in der Ausfahrt. Vier Linienbusse bedienen die Haltestelle im Abstand von rund 44 Sekunden.

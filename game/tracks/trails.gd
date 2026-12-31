@@ -54,6 +54,41 @@ class Mark:
 				return true
 		return false
 
+# A tyre can leave material behind even when it rolls without slipping.
+# Distances are measured from the last contact with the source surface.
+enum Residue { CLEAN, SNOW, MUD, CLAY }
+const RESIDUE_COURSES := [0,3,4,5,Level.GERMANY]
+class Imprint extends Mark:
+	const LENGTH := [0.0,15.0,12.0,14.0]
+	const DAY := [Color.TRANSPARENT,Color("f6faff"),Color("865332"),Color("59311c")]
+	const NIGHT := [Color.TRANSPARENT,Color("7188ae"),Color("412e27"),Color("251e22")]
+	var kind: int
+	var start: float
+	var end: float
+
+var imprints: Array[Imprint] = []
+var tread_material: StandardMaterial3D
+static var tread_mask: ImageTexture
+
+# Seamless 1.6 m repeat. Break up both shoulders and leave narrow grooves
+# between the tread blocks. Use a private seed, independent of the race.
+static func _tread_mask() -> ImageTexture:
+	if not tread_mask:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 344
+		var image := Image.create_empty(32,128,false,Image.FORMAT_RGBA8)
+		for y in 128:
+			var width := rng.randf_range(0.7,1.0)
+			for x in 32:
+				var u := absf((x-15.5)/16.0)
+				var ink := 1.0-smoothstep(width-0.32,width,u)
+				if (y+int(u*4))%8<2 or x in [9,22]:
+					ink *= 0.26
+				image.set_pixel(x,y,Color(1,1,1,ink*rng.randf_range(0.48,1.0)))
+		image.generate_mipmaps()
+		tread_mask = ImageTexture.create_from_image(image)
+	return tread_mask
+
 # Skids live for eight seconds. Most of the old line lies outside the
 # picture. Keep one conservative bound for each occupied patch of road.
 class Patch:
@@ -330,6 +365,10 @@ func configure_volume(level: Level, night: bool) -> void:
 	volume.setup(level.course_index,night,level.paint)
 	if DisplayServer.get_name()!="headless":
 		level.paint.set_shader_parameter("coat_grain",Volume.density_field())
+		if not tread_material and level.course_index in RESIDUE_COURSES:
+			tread_material = rubber.duplicate()
+			tread_material.albedo_texture = _tread_mask()
+			tread_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	wake = HoverWake.new(level,night) if level.course_index==2 and level.shade else null
 	if wake:
 		level.add_child(wake)
@@ -354,6 +393,7 @@ func clear() -> void:
 	last.clear()
 	edges.clear()
 	marks.clear()
+	imprints.clear()
 	patches.clear()
 	spray.clear()
 	if debris:
@@ -467,28 +507,39 @@ func _expire_mark() -> void:
 	if patch.lines.is_empty():
 		patches.erase(key)
 
+func _store_mark(mark: Mark, from: Vector3, to: Vector3, first_side: Vector3, last_side: Vector3) -> void:
+	mark.a = from-first_side
+	mark.b = from+first_side
+	mark.c = to+last_side
+	mark.d = to-last_side
+	mark.radius = maxf(mark.a.distance_to(mark.b),maxf(mark.a.distance_to(mark.c),mark.a.distance_to(mark.d)))
+	mark.time = now
+	marks.append(mark)
+	var key := Patch.key(mark.a)
+	if not patches.has(key):
+		patches[key] = Patch.new()
+	patches[key].add(mark)
+	if marks.size()>LIMIT:
+		_expire_mark()
+
 func track(id: int, p: Vector3, side: Vector3) -> void:
 	if last.has(id):
 		var length := last[id].distance_to(p)
 		if length<0.28:
 			return
 		if show_marks and length<2.5:
-			var mark := Mark.new()
-			mark.a = last[id]-edges[id]
-			mark.b = last[id]+edges[id]
-			mark.c = p+side
-			mark.d = p-side
-			mark.radius = maxf(mark.a.distance_to(mark.b),maxf(mark.a.distance_to(mark.c),mark.a.distance_to(mark.d)))
-			mark.time = now
-			marks.append(mark)
-			var key := Patch.key(mark.a)
-			if not patches.has(key):
-				patches[key] = Patch.new()
-			patches[key].add(mark)
-			if marks.size()>LIMIT:
-				_expire_mark()
+			_store_mark(Mark.new(),last[id],p,edges[id],side)
 	last[id] = p
 	edges[id] = side
+
+func imprint(kind: int, start: float, length: float, from: Vector3, to: Vector3,
+		first: Vector3, last_side: Vector3) -> void:
+	var mark := Imprint.new()
+	mark.kind = kind
+	mark.start = start
+	mark.end = minf(start+length,Imprint.LENGTH[kind])
+	var t := (mark.end-start)/length
+	_store_mark(mark,from,from.lerp(to,t),first,first.lerp(last_side,t))
 
 func recovery(node: Node3D, height: float, mirrored: bool, age: float) -> void:
 	var rng := explosions.collision_random
@@ -922,6 +973,10 @@ func _draw_trails(areas: Dictionary[Vector2i,Patch], sparks: Array[Star], time: 
 			var a := terrain*m.a
 			if m.outside(a,terrain.basis.y.y,frustum):
 				continue
+			if m is Imprint:
+				if show_marks:
+					imprints.append(m)
+				continue
 			if not drawing:
 				batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,rubber)
 				drawing = true
@@ -935,6 +990,9 @@ func _draw_trails(areas: Dictionary[Vector2i,Patch], sparks: Array[Star], time: 
 			batch.surface_add_vertex(terrain*m.d)
 	if drawing:
 		batch.surface_end()
+	if not imprints.is_empty():
+		_draw_imprints(time)
+		imprints.clear()
 	if composite:
 		return
 	drawing = false
@@ -965,6 +1023,22 @@ func _draw_trails(areas: Dictionary[Vector2i,Patch], sparks: Array[Star], time: 
 		_sprite(camera,p,origin,33,size)
 	if drawing:
 		batch.surface_end()
+
+func _draw_imprints(time: float) -> void:
+	batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES,tread_material)
+	for m in imprints:
+		var ink: Color = Imprint.NIGHT[m.kind] if volume.night else Imprint.DAY[m.kind]
+		var opacity := 0.94*(1.0-smoothstep(5,LIFE,time-m.time))
+		var length: float = Imprint.LENGTH[m.kind]
+		var start := Color(ink,opacity*(1.0-smoothstep(length*0.2,length,m.start)))
+		var end := Color(ink,opacity*(1.0-smoothstep(length*0.2,length,m.end)))
+		for uv: Vector2 in UV:
+			var first := uv.y==0
+			batch.surface_set_color(start if first else end)
+			batch.surface_set_uv(Vector2(uv.x,(m.start if first else m.end)/1.6))
+			var p := (m.a if uv.x==0 else m.b) if first else (m.d if uv.x==0 else m.c)
+			batch.surface_add_vertex(terrain*p)
+	batch.surface_end()
 
 func _sprite(camera: Camera3D, p: Vector3, origin: Vector2, width: float, size: Vector2, atlas := Vector2(1024,512)) -> void:
 	p = terrain*p
