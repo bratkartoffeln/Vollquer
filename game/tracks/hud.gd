@@ -78,6 +78,11 @@ func _text(at: Vector2, value: String, size: int, color := Color.WHITE) -> void:
 		return
 	draw_string(ThemeDB.fallback_font,at,value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
 
+func _controls_hint() -> String:
+	var cars := "C/V  Importwagen    F1–F3  Vollquer" if fleet else "F1–F3  Wagen"
+	var view := "G  Fahren" if inspect_car else "G  Ansicht"
+	return "1–%d  Strecke    "%titles.size()+cars+"    "+view+"    R  Reset    Shift  Turbo    M  Karte    Esc  Menü"
+
 func _draw() -> void:
 	panel.visible = not expanded and not inspect_car
 	if not panel.sheet or not panel.visible:
@@ -101,8 +106,6 @@ func _draw() -> void:
 			draw_colored_polygon(PackedVector2Array([tip,base+side*8*size,marker-heading*4*size,
 				base-side*8*size]),Color.BLACK if size==1.0 else Color.WHITE)
 		draw_circle(marker,2.5,GOLD)
-	var cars := "C/V  Importwagen    F1–F3  Vollquer" if fleet else "F1–F3  Wagen"
-	var view := "G  Fahren" if inspect_car else "G  Ansicht"
 	if not racing and panel.sheet and panel.visible:
 		draw_rect(Rect2(20,656,362,44),INK)
 		_text(Vector2(38,684),"M   Karte und Tasten       Esc   Menü",17)
@@ -110,7 +113,7 @@ func _draw() -> void:
 		_text(Vector2(1078,684),"ENTER   Rennen" if has_races else "FREIE FAHRT",17,MINT)
 	elif not racing:
 		draw_rect(Rect2(20,656,1240,44),INK)
-		_text(Vector2(38,684),"1–%d  Strecke    "%titles.size()+cars+"    "+view+"    R  Reset    Shift  Turbo    M  Karte    Esc  Menü",17)
+		_text(Vector2(38,684),_controls_hint(),17)
 		_text(Vector2(1068,684),"ENTER   Rennen" if has_races else "FREIE FAHRT",17,MINT)
 	if expanded:
 		draw_rect(Rect2(20,124,206,278),INK)
