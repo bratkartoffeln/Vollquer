@@ -10,15 +10,19 @@ const GATE_SCALE := .32
 const GATE_INSET := .81
 const TOWN_RADAR := 884
 const LOADER := 3232
-# The two village bends add 88 stations to the westward displacement.
-# Only the latter determines where the motorway meets the ramp.
-const VILLAGE := 432
-const LOOP := 6640+VILLAGE+88
 const HAMLET_START := 6664
-const HAMLET_END := LOOP-20
-const RAMP := LOOP+104
-const LENGTH := LOOP+168+VILLAGE
-const JOIN := RAMP+40
+const HAMLET_END := 7140
+const LOOP := HAMLET_END+20
+# A 150 m semicircle brings the slip road round to the motorway
+# tangent. The painted island starts where the two verges meet.
+const TURN := LOOP+8
+const JOIN := TURN+200
+const RAMP := JOIN-52
+const LENGTH := JOIN+456
+const RAMP_HALF := 5.5
+const RAMP_MARKED := 9.5
+const HIGHWAY_HALF := 9.75
+const ENTRY_EXTRA := 1.65
 const ENTRY_LENGTH := 250.0
 const TAPER := 60.0
 const START_X := -432.0
@@ -67,11 +71,11 @@ const PLAN := [
 	[5640,33],[5700,90],[5864,90],[5884,102],[5924,78],[5944,90],
 	[5994,90],[6029,180],[6181,147.542939],[6333,180],[6485,212.457061],
 	[6637,180],[HAMLET_START,180],
-	# Two offset streets around the hillside. Integrating the arcs gives
-	# exactly 394 stations west and zero cross-track drift at station 7146.
-	[6716,123.831296],[6740,123.831296],[6828,212],[6904,137],[6928,137],
-	[7032,239.931237],[7072,239.931237],[7146,180],
-	[LOOP+58,180],[LOOP+129,360],[LENGTH,360]
+	# Swing the last village street south to make room for the loop.
+	# The integrated arcs still meet the A 38 at (-774, 0) exactly.
+	[6716,123.831296],[6740,123.831296],[6828,212],[6904,135.18812057],[6928,135.18812057],
+	[7032,198.82666601],[7072,198.82666601],[7146,180],
+	[TURN,180],[JOIN,360],[LENGTH,360]
 ]
 # Measured heights in the player's perspective. Extra points on either
 # side of the crests define the approach and the run-out.
@@ -103,7 +107,8 @@ const WIDTHS := [
 	[2856,18],[2930,10.6],[3600,10.6],[3640,12],[4072,12],
 	[4120,10],[4152,10],[4168,17],[4192,17],[4224,8.9],[4560,8.9],
 	[4650,12],[4840,13],[4932,17],[4968,22],[5080,24],[5160,12],
-	[5688,12],[5712,13],[5788,13],[5812,12],[5850,12],[5940,14],[6032,14],[6100,11],[6616,11],[LOOP-24,11],[LOOP+78,14],[RAMP+40,19.5],[LENGTH,19.5]
+	[5688,12],[5712,13],[5788,13],[5812,12],[5850,12],[5940,14],[6032,14],[6100,11],
+	[RAMP,RAMP_HALF*2],[JOIN,HIGHWAY_HALF*2],[LENGTH,HIGHWAY_HALF*2]
 ]
 # [entrance, exit, side, tangent length at entrance, length at exit].
 # Branch zero is the main road. Other distances run from the junction
@@ -174,6 +179,9 @@ func _init() -> void:
 	for i in road.size():
 		road[i] -= drift*smoothstep(4750,5670,s[i])
 	_register(road,s)
+	# The central difference at the end of the arc would tilt the
+	# shared cross section, including the straight opposing lanes.
+	_normals[0][s.bsearch(JOIN)] = Vector3.BACK
 	for i in FORKS.size():
 		_shortcut(i+1)
 		_junction(i+1,false)
@@ -404,12 +412,19 @@ static func _jump_zone(d: float) -> bool:
 			return true
 	return false
 
-# Widen only the outside of the motorway for the acceleration lane.
-# Keep the racing line, the median and all three through lanes fixed.
+static func ramp_blend(d: float) -> float:
+	return smoothstep(JOIN-104,JOIN,d)
+
+# The centreline follows the through road at JOIN. Ease the right
+# verge out independently, keeping it parallel to the slip lane.
 static func entry_margin(d: float) -> float:
-	# The entire acceleration lane now ends before the starting grid.
+	if d<LOOP:
+		return 0
+	if d<JOIN:
+		const GROWTH := HIGHWAY_HALF-RAMP_HALF
+		return (GROWTH+ENTRY_EXTRA)*ramp_blend(d)-GROWTH*smoothstep(RAMP,JOIN,d)
 	var metres := (d-JOIN)*MAP_SCALE
-	return 1.65*smoothstep(RAMP,RAMP+20,d)*(1-smoothstep(ENTRY_LENGTH-TAPER,ENTRY_LENGTH,metres))
+	return ENTRY_EXTRA*(1-smoothstep(ENTRY_LENGTH-TAPER,ENTRY_LENGTH,metres))
 
 # The right lane takes over the hard shoulder beside the rest area.
 # Use the straight's actual plan metres for both ends of the taper.
@@ -797,7 +812,7 @@ static func _speed_limit(d: float) -> int:
 		[5080,5160,137],[5264,5312,135],[5504,5568,162],
 		[5944,6008,116],[6512,6656,105],
 		[6656,6712,98],[6728,6888,102],[6912,7024,100],[7064,7136,109],
-		[7136,RAMP+8,62]
+		[7136,RAMP+8,86]
 	]:
 		if d>=zone[0] and d<zone[1]:
 			return zone[2]

@@ -171,6 +171,12 @@ func build() -> void:
 		var shrub := pose*Vector3(-edge-rng.randf_range(3.2,5.6),0,1.5)
 		_plant(shrub,6,rng.randf_range(.56,1.16))
 	_birch_groves()
+	# Small groups of deciduous trees behind the open sight triangle.
+	# Leave the verge of the acceleration lane clear of tall vegetation.
+	for grove: Vector2 in [Vector2(-797,57),Vector2(-757,61),Vector2(-702,48),Vector2(-667,65)]:
+		for i in 7:
+			var p := grove+Vector2.from_angle(2.4*i+grove.y)*sqrt(i)*4.3
+			_plant(Vector3(p.x,0,p.y),3+i%3,rng.randf_range(.72,1.15))
 	for key: Vector3i in stands:
 		var data: Array = stands[key]
 		var forest := MultiMesh.new()

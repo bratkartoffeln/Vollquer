@@ -4,14 +4,29 @@ extends "res://tests/course.gd"
 const Drive = preload("../tracks/drive.gd")
 const Field = preload("../tracks/field.gd")
 const Traffic = preload("../classic/germany/traffic.gd")
+const Vehicle = preload("../classic/germany/convoy.gd").Vehicle
 const Highway = Traffic.Highway
 var drive: Drive
 var field: Field
 var actor: Drive.Attractions
 
+# On the bends the bodies can point in different directions. Project
+# both rectangles onto each pair of axes and require 25 cm of clearance.
+static func _reach(v: Vehicle,axis: Vector3) -> float:
+	return .5*(v.size.x*absf(v.node.basis.x.dot(axis))+v.size.z*absf(v.node.basis.z.dot(axis)))
+
+static func _separated(a: Vehicle,b: Vehicle) -> bool:
+	var offset := b.node.position-a.node.position
+	if offset.length_squared()>15*15:
+		return true
+	for axis: Vector3 in [a.node.basis.x,a.node.basis.z,b.node.basis.x,b.node.basis.z]:
+		if absf(offset.dot(axis))>_reach(a,axis)+_reach(b,axis)+.25:
+			return true
+	return false
+
 func _motion(cars: Node3D, trucks: Node3D) -> void:
 	check(cars.get_child_count()==11 and trucks.get_child_count()==14,"Elf Pkw und vierzehn Lkw in Rennrichtung")
-	var all := cars.get_children()+trucks.get_children()
+	var all := actor.convoy.vehicles.slice(0,Traffic.CARS+Traffic.TRUCKS)
 	var last := {}
 	var wraps := {}
 	var free := true
@@ -24,8 +39,9 @@ func _motion(cars: Node3D, trucks: Node3D) -> void:
 	for step in range(1+ceili(10*(trucks.get_meta("period")+Traffic.HEADWAY))):
 		var time := step*.1
 		actor.move(time,.1)
-		for a: Node3D in all:
-			var nose := (Traffic.LORRY.z if a.get_parent()==trucks else Traffic.ESTATE.z)*.5
+		for v: Vehicle in all:
+			var a := v.node
+			var nose := v.size.z*.5
 			if time<6 and a.position.x+nose>Highway.Course.START_X-42 and a.position.x-nose<Highway.Course.START_X+6:
 				grid = false
 			if step:
@@ -42,13 +58,8 @@ func _motion(cars: Node3D, trucks: Node3D) -> void:
 				if step==1:
 					speeds[a] = delta.length()*10
 			last[a] = a.position
-			for b: Node3D in all:
-				if a==b or a.position.distance_squared_to(b.position)>15*15:
-					continue
-				var offset := a.transform.inverse()*b.position
-				var reach := .5*((Traffic.LORRY.z if a.get_parent()==trucks else Traffic.ESTATE.z)
-						+(Traffic.LORRY.z if b.get_parent()==trucks else Traffic.ESTATE.z))
-				free = free and (absf(offset.x)>2.7 or absf(offset.z)>reach+1)
+			for j in range(v.slot+1,all.size()):
+				free = free and _separated(v,all[j])
 	check(free,"Auch beim Einfädeln auf die gemeinsame Ausfahrt bleiben die Fahrzeuge getrennt")
 	check(smooth and wraps.size()==all.size(),"Vorwärtsfahrt, Zurücksetzen nur hinter der Ausfahrt")
 	check(peak>96 and peak<112,"WILDI schneller als Turbo-Feld auf freier Spur")
@@ -561,6 +572,17 @@ func _bus() -> void:
 				var separation := absf(truck.to_exit()-coach.to_exit())
 				check(separation>(truck.size.z+coach.size.z)*.5+1,"Linienbus startet in freier Lkw-Lücke")
 	check(bus.bus and bus.size==Traffic.BUS,"Linienbus im Verkehrsverbund")
+	# Their projected distances to the exit already overlap, but the
+	# two vehicles are still separated by the verge of the on-ramp.
+	var lorry := actor.convoy.vehicles[Traffic.CARS]
+	bus.distance = bus.entry-bus.RESERVE
+	bus.speed = 11
+	bus.dwell = bus.WAIT
+	lorry.distance = lorry.length-bus.to_exit()+4
+	lorry.speed = 17
+	actor.move(.1,.1)
+	check(bus.speed>=11-5.2*.1,"Kein Sofortstopp neben einem Lkw auf der Auffahrtskurve")
+	actor.move(0,0)
 	var signals: Array[int] = []
 	var halt := 0.0
 	var joined := false
@@ -579,15 +601,13 @@ func _bus() -> void:
 			if coach.distance<coach.entry-50:
 				continue
 			for other in actor.convoy.vehicles:
-				if other==coach or coach.node.position.distance_squared_to(other.node.position)>225:
-					continue
-				var offset: Vector3 = coach.node.transform.inverse()*other.node.position
-				clear = clear and (absf(offset.x)>2.6 or absf(offset.z)>(other.size.z+coach.size.z)*.5)
+				if other!=coach:
+					clear = clear and _separated(coach,other)
 		if arrivals.size()>buses.size():
 			break
 		if arrivals.size()==buses.size():
 			continue
-		if bus.distance>bus.stop+90 and bus.distance<bus.entry-75:
+		if bus.distance>bus.stop+90 and bus.distance<bus.entry:
 			var curve := absf(bus.site.bends[floori(bus.distance/Highway.STEP)])
 			lateral = maxf(lateral,bus.speed*bus.speed*curve)
 		var lights := int(bus.node.get_meta("warning_lights",0))
@@ -608,7 +628,7 @@ func _bus() -> void:
 			joined = true
 			check(absf(bus.node.position.z-Highway.lane(2))<.05,"Bus auf der rechten Autobahnspur")
 	check(lock>.1,"Bus lenkt in der Kurve ein")
-	check(lateral>2 and lateral<4.2,"Bus passt das Tempo den Dorfkurven an")
+	check(lateral>2 and lateral<4.2,"Bus passt das Tempo an Dorfkurven und Autobahnauffahrt an")
 	check(clear,"Lücken für alle Busse ab der Auffahrtskurve bis zur Raststätte")
 	check(arrivals.size()==buses.size()+1,"Vier Halte und die nächste Fahrt des ersten Busses")
 	for i in range(1,arrivals.size()):

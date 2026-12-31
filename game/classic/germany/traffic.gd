@@ -93,23 +93,23 @@ static func _add(rig: Node3D, mesh: Mesh) -> void:
 static func bus_route(course, rig: Node3D) -> void:
 	var raw: Array[Transform3D] = []
 	var metres := 0.0
-	for d in range(6200,Highway.JOIN,course.STEP):
+	const LOOP := Highway.Course.LOOP
+	for d in range(6200,Highway.JOIN+1,course.STEP):
 		var curb := smoothstep(6460,6500,d)*(1-smoothstep(6524,6568,d))
-		var x := 2.65+1.23*curb
-		x += 1.65*smoothstep(Highway.Course.LOOP,Highway.RAMP,d)
-		x += (Highway.RIGHT+Highway.ENTRY_WIDTH*.5-4.3)*smoothstep(Highway.RAMP,Highway.JOIN,d)
+		# Ease away from the village kerb before the bend, then follow
+		# the marked ramp centre all the way to the acceleration lane.
+		var x := lerpf(2.65+1.23*curb,Highway.ramp_center(d),smoothstep(LOOP-88,LOOP,d))
 		var pose: Transform3D = course.frame(d).translated_local(Vector3.RIGHT*x)
 		if not raw.is_empty():
 			metres += raw.back().origin.distance_to(pose.origin)
 		raw.append(pose)
 		if d==6512:
 			rig.set_meta("stop",metres)
-		if d==Highway.Course.LOOP+40:
-			rig.set_meta("bend",metres)
-	rig.set_meta("entry",metres+raw.back().origin.distance_to(course.frame(Highway.JOIN)*Vector3(Highway.RIGHT+Highway.ENTRY_WIDTH*.5,0,0)))
-	for d in range(Highway.FIRST,0,course.STEP):
+	rig.set_meta("entry",metres)
+	var lane := Highway.ramp_center(Highway.JOIN)
+	for d in range(Highway.FIRST+course.STEP,0,course.STEP):
 		var pose: Transform3D = course.frame(d)
-		var x := lerpf(Highway.RIGHT+Highway.ENTRY_WIDTH*.5,Highway.lane(2),smoothstep(78,157,pose.origin.x-Highway.WEST))
+		var x := lerpf(lane,Highway.lane(2),smoothstep(78,157,pose.origin.x-Highway.WEST))
 		raw.append(pose.translated_local(Vector3.RIGHT*x))
 	_append_highway(course,rig,raw,2)
 	var path := Highway.sample(raw)

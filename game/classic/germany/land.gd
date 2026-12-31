@@ -5,10 +5,11 @@ const M = preload("model.gd")
 const Highway = preload("highway.gd")
 const SCALE := preload("course.gd").MAP_SCALE
 const STEP := 6*SCALE
-const W := 420
+# Twelve extra columns of hillside outside the longer entrance loop.
+const W := 432
 const H := 263
 const PATCH := 36
-const ORIGIN := Vector2(-1098,-1248)*SCALE
+const ORIGIN := Vector2(-1170,-1248)*SCALE
 const LAKE := Vector2(490,-418)*SCALE
 const WATER := 7.5
 const BIRKENSEE := Vector2(725,-186)
@@ -105,6 +106,10 @@ func _init(scene,layout) -> void:
 			# The western rim falls away towards the motorway cutting.
 			var cutting := smoothstep(620,770,-p.x)*smoothstep(-60,30,p.y)
 			hills += smoothstep(0.95,1.35,outer)*(125+45*peaks)*(1-.68*cutting)
+			# Keep the inside of the loop a low grassy embankment.
+			# The high western rim would leave steep rock ledges here.
+			var meadow := _hill(p,Vector2(Highway.WEST+58,54),Vector2(187,79))
+			hills = lerpf(hills,8+4*n,meadow)
 			# Cut road beds into the hills. Leave a gentle shoulder around
 			# towns and yards, but let rock and pasture meet the open road.
 			var d := region[k]

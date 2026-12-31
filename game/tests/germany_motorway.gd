@@ -44,7 +44,7 @@ func run() -> void:
 			break
 		main.append(course.frame(d))
 	_cross_section(Highway.sample(main),false)
-	_entry(level)
+	_entry(course,level)
 	_exit_lane(course,level)
 	# Follow both lanes of the service area, including both merges.
 	var branch := Highway.Course.SERVICES
@@ -72,9 +72,24 @@ func run() -> void:
 
 # Measure from the island tip, independently of the circular race
 # stations. Sample the full usable lane, not just the old shoulder.
-func _entry(level: Level) -> void:
+func _entry(course: Highway.Course,level: Level) -> void:
 	level.setup_surfaces(Level.GERMANY)
-	check(Highway.WEST>WEST and Highway.WEST-WEST<60,"Einfahrt am westlichen Kartenrand")
+	var west := INF
+	var radius := INF
+	for d in range(course.TURN,Highway.JOIN,course.STEP):
+		var pose := course.frame(d)
+		var next := course.frame(d+course.STEP)
+		var turn := pose.basis.x.angle_to(next.basis.x)
+		radius = minf(radius,pose.origin.distance_to(next.origin)/maxf(turn,.001))
+		west = minf(west,(pose.origin-pose.basis.x*course.width(d)*.5).x)
+		var half := Highway.ramp_half_width(d)
+		var minimum := 9.0 if d<(course.TURN+Highway.JOIN)*.5 else Highway.ENTRY_WIDTH
+		check(half*2>=minimum,"Fahrstreifenbreite im Auffahrtsbogen bei %d"%d)
+		for side in [-1,1]:
+			_entry_probe(level,pose*Vector3(Highway.ramp_center(d)+side*half,0,0))
+	check(west-WEST>30 and west-WEST<60,"Freiraum entlang der Auffahrt am westlichen Kartenrand")
+	check(radius>45,"Weiter Bogen ohne Knick vor der Einfädelung")
+	_bus_entry(level)
 	check(Highway.ENTRY_END<Highway.Course.START_X,"Einfädelungsstreifen endet vor dem Start")
 	for d in [0,Highway.Course.LENGTH]:
 		check(is_zero_approx(Highway.Course.entry_margin(d)),"Keine verbreiterte Bande am Ziel")
@@ -88,13 +103,38 @@ func _entry(level: Level) -> void:
 		var expected := Highway.LANE_WIDTH*minf(1.0,(250-metre)/60.0)
 		check(is_equal_approx(Highway.entry_width(x),expected),"Einfahrt E1 bei %d m"%metre)
 		for position: float in [.1,.5,.9]:
-			var p := Vector3(x,0,Highway.RIGHT+expected*position)
-			_probe(p)
-			for mirrored in [false,true]:
-				var contact := level.surface_grid.contact(Vector3(-x if mirrored else x,0,p.z),mirrored)
-				check(contact.x>=0 and contact.x<30 and absf(contact.y)<.06,
-						"Fahrbahn auf Einfädelungsstreifen bei %s"%p)
+			_entry_probe(level,Vector3(x,0,Highway.RIGHT+expected*position))
 	check(Highway.SOLID==50.0,"Fahrstreifenbegrenzung ab der Sperrflächenspitze")
+
+func _entry_probe(level: Level,p: Vector3) -> void:
+	_probe(p)
+	for mirrored in [false,true]:
+		var contact := level.surface_grid.contact(Vector3(-p.x if mirrored else p.x,p.y,p.z),mirrored)
+		check(contact.x>=0 and contact.x<30 and absf(contact.y-p.y)<.06,"Fahrbahn auf Auffahrt bei %s"%p)
+
+# Sweep the bus body through the bend, including both overhangs and
+# half a metre of clearance on each side. Check the collision strips
+# in both directions and the visible deck against the saved triangles.
+func _bus_entry(level: Level) -> void:
+	var rig := level.get_node("Attractions/Diorama/LineBus")
+	var site := Actor.Site.new(rig,0)
+	var entry: float = rig.get_meta("entry")
+	var half := Actor.Traffic.BUS*.5
+	var radius := INF
+	for metre in range(-150,int(Highway.SOLID)+1):
+		var sample := (entry+metre)/Highway.STEP
+		var coach := site.sample_pose(sample)
+		radius = minf(radius,1.0/maxf(.001,absf(site.bends[floori(sample)])))
+		if metre>=0:
+			check(absf(coach.origin.x-Highway.WEST-metre)<.25 and absf(coach.origin.z-Highway.RIGHT-Highway.ENTRY_WIDTH*.5)<.1,
+					"Linienbus mittig auf dem Einfädelungsstreifen bei %d m"%metre)
+		for side in [-1,1]:
+			for z in [-half.z,0,half.z]:
+				var p := coach*Vector3(side*(half.x+.5),0,z)
+				p.y *= Actor.Y
+				_entry_probe(level,p)
+	print("Bus-Auffahrt | kleinster Radius %.1f m"%radius)
+	check(radius>30,"Linienbus folgt dem weiten Bogen bis zum Einfädelungsstreifen")
 
 func _exit_lane(course: Highway.Course,level: Level) -> void:
 	for metres in 251:

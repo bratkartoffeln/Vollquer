@@ -2,7 +2,7 @@ extends RefCounted
 ## One private IPv4 race. Only the host simulates vehicles and accepts commands.
 ## A length-prefixed byte stream avoids deserializing remote objects or resources.
 const PORT := 34142
-const VERSION := 7 # Autobahnland snapshots include a fourth bus.
+const VERSION := 8 # Distances in snapshots follow the longer A 38 loop.
 const MAX_PACKET := 2064 # Includes the message type and 29 traffic records.
 const TIMEOUT := 10000
 const LOAD_TIMEOUT := 120000 # The other machine may still be compiling its first shaders.

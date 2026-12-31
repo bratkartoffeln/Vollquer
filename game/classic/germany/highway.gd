@@ -9,9 +9,9 @@ const WEST := Course.START_X+FIRST*Course.MAP_SCALE
 const EAST := 364.4966+Course.EAST_SHIFT
 const RADAR_APPROACH := 185
 const RADAR := 212
-const WEST_EDGE := -840.0
+const WEST_EDGE := -894.0
 const EAST_EDGE := 1080.0
-const HALF := 9.75
+const HALF := Course.HIGHWAY_HALF
 const MEDIAN := HALF+1.5
 const LANE_WIDTH := 4.9
 const LEFT := -HALF+.9
@@ -73,37 +73,38 @@ static func exit_lane(course: Course,d: float,index: int) -> float:
 	var offset := lerpf(lane(index),lane(2),1-smoothstep(210,300,remaining))
 	return lerpf(offset,EXIT_CENTRE,1-smoothstep(95,185,remaining))
 
-# The loop returns east into the lane beside the start grid. Project
-# a sight point around the inner arc, then continue along its tangent
-# so the driver does not cut across the hatched island.
+# Shared by the road markings, coaches and the race AI. On the last
+# half of the bend, glide over to the centre of the acceleration lane.
+static func ramp_center(d: float) -> float:
+	return (RIGHT+ENTRY_WIDTH*.5)*Course.ramp_blend(d)
+
+static func ramp_half_width(d: float) -> float:
+	return .5*lerpf(Course.RAMP_MARKED,ENTRY_WIDTH,Course.ramp_blend(d))
+
+# Project a sight point on the marked lane, then along its tangent.
 static func entry_aim(eye: Vector2,mirrored: bool) -> Vector2:
-	const RADIUS := 12.8
-	const LANE := RIGHT+ENTRY_WIDTH*.5
+	const RADIUS := (JOIN-Course.TURN)*Course.MAP_SCALE/PI
+	const AHEAD := 18.0
 	var side := -1.0 if mirrored else 1.0
-	var x := eye.x*side
-	var center := Vector2(WEST-11,LANE+RADIUS)
-	var aim := Vector2(18*side,LANE-eye.y)
-	if x<center.x or eye.y>center.y:
-		var delta := Vector2(x,eye.y)-center
-		var turn := fposmod(delta.angle(),TAU)+1.42
-		if turn<TAU:
-			aim = (Vector2.from_angle(turn)*RADIUS-delta)*Vector2(side,1)
-		else:
-			aim.x = (center.x-x+RADIUS*(turn-TAU))*side
-	return aim
+	var delta := Vector2(eye.x*side-WEST,eye.y-RADIUS)
+	var arc := delta.angle_to(Vector2.UP)*RADIUS if delta.x<0 else -delta.x
+	var remaining := maxf(0,arc-AHEAD)
+	var radius := RADIUS-ramp_center(JOIN-remaining/Course.MAP_SCALE)
+	var aim := Vector2.UP.rotated(-remaining/RADIUS)*radius
+	aim.x += maxf(0,AHEAD-arc)
+	return (aim-delta)*Vector2(side,1)
 
 # Z and full-scale altitude of the opposing carriageway in metres.
 static func extension(x: float) -> Vector2:
 	if x<=WEST:
-		return Vector2(-MEDIAN-HALF-20*(1-smoothstep(WEST-84,WEST,x)),0)
+		return Vector2(-MEDIAN-HALF,0)
 	var d := LAST+(x-EAST)/Course.MAP_SCALE
 	var y := Course._profile(minf(600,d))-8*smoothstep(520,730,x-Course.EAST_SHIFT)
 	return Vector2(36.6965-HALF-MEDIAN,y)
 
 static func _outer(x: float) -> Transform3D:
 	var location := extension(x)
-	var delta := extension(minf(x+1,WEST)).x-extension(x-1).x if x<WEST else 0.0
-	return Transform3D(Basis.looking_at(Vector3(2,0,delta)),Vector3(x,location.y*Course.Y,location.x))
+	return Transform3D(Basis.looking_at(Vector3.RIGHT),Vector3(x,location.y*Course.Y,location.x))
 
 # Keep the original stations for the mesh. This avoids hairline gaps in
 # the central reservation at the bends and where the entry ramp merges.
