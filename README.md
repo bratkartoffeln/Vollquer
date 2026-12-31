@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.334 · Startampel** – In Classic und Eigen beginnt die Startzeit erst mit dem sichtbaren Startfeld und der Ampel. Die Ladezeit beeinflusst die ersten Fahrbefehle der Gegner nicht mehr.
+
 **0.0.333 · Moosejaw Falls** – Der Schulbus behält in Classic und Eigen beim Aufsetzen an der Pfütze unter der Holzbrücke seinen Schwung. Kollisionen mit Hindernissen bremsen ihn weiterhin ab.
 
 **0.0.332 · Streckenstart und Classic-Kurven** – Die Strecken teilen sich vorbereitete Grafikeffekte. Das Vorladen beginnt auch bei ausgeschaltetem Intro. Der Ladebalken zeigt die Grafikvorbereitung und bei Bedarf die Effekte separat. In Classic hat Autobahnland kantigere Kurven und rund ein Drittel weniger sichtbare Fahrbahnabschnitte. Fahrphysik und Ideallinien bleiben erhalten.

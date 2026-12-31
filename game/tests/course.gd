@@ -13,6 +13,16 @@ func check(ok: bool, message: String) -> void:
 		printerr("FEHLER | ",message)
 		failures += 1
 
+# Only the recorded Windows runs count loading towards the lights.
+# Reproduce their first sample without advancing a live game's grid.
+func recorded_start(race, first_frame_ms: int) -> void:
+	race.start()
+	var elapsed := first_frame_ms*0.001
+	race.countdown -= elapsed
+	race.field.grid_delay = maxf(0,elapsed-race.field.FRAME_LIMIT)
+	race.field.settle_grid(race.host.car,elapsed,race.duration,race.skill,elapsed)
+	race.host._advance_course(0.0,true)
+
 func pedals(gas: float, brake: float, steer: float) -> void:
 	for action: String in ["accelerate","brake","steer_left","steer_right"]:
 		Input.action_release(action)

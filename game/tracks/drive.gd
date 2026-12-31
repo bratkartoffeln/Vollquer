@@ -596,11 +596,11 @@ func choose(i: int, mirror := false, vehicle := -1, racing := false) -> bool:
 		loading.step(92)
 	return true
 
-func finish_loading() -> void:
+func finish_loading(grid := false) -> void:
 	if seat==0:
 		loading.graphics()
 	preload("effect_warmup.gd").prepare(self)
-	loading.finish()
+	loading.finish(true,grid)
 
 func spawn(i: int) -> void:
 	if reaction:
@@ -1702,7 +1702,7 @@ func _follow_route(frame: Frame) -> void:
 	frame.brake = float(speed>target+4)
 
 func _physics_process(dt: float) -> void:
-	if not car:
+	if not car or (race.state==Competition.GRID and loading.waiting_for_grid):
 		return
 	rear_locked = false
 	if rear_lights and race.state!=Competition.PAUSED:

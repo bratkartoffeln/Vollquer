@@ -19,7 +19,6 @@ func _ready() -> void:
 	get_window().title = title if title else str(ProjectSettings.get_setting("application/config/name"))
 	race.track = clampi(starting_track-1,0,Level.course_count()-1)
 	race.slot = starting_car-1
-	race.include_loading = true
 	if get_tree().has_meta("preview_scene"):
 		var path: String = get_tree().get_meta("preview_scene")
 		get_tree().remove_meta("preview_scene")

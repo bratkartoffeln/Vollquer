@@ -128,7 +128,7 @@ func single_race(game: Calendar) -> void:
 	race.track = 4
 	race.mode = race.SINGLE
 	race.laps = 3
-	race.start(0)
+	race.start()
 	check(race.field.cars.size()==6,"Einzelrennen mit fünf Gegnern")
 	race.state = race.RUNNING
 	var man := game.alpine_snow.man

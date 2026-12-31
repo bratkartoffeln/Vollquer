@@ -205,7 +205,7 @@ func loaded_starts() -> void:
 	for track in samples.size():
 		var row: Array = samples[track]
 		race.track = track
-		race.start(row[0])
+		recorded_start(race,row[0])
 		var field := race.field
 		check(field.grid_steps==21 and race.time==0,"Begrenzte Bewegung beim Laden")
 		for i in range(1,4):
@@ -228,7 +228,7 @@ func loaded_starts() -> void:
 	# Run the Brazilian start through normal fixed-rate game steps too.
 	race.track = 3
 	for rate in [36,72,120]:
-		race.start(3671)
+		recorded_start(race,3671)
 		var field := race.field
 		race.suspend()
 		race.step(2)
@@ -242,8 +242,10 @@ func loaded_starts() -> void:
 				"Erster Befehl nach dem Laden bei %d Hz" % rate)
 		check(field.physics_ticks==1 and field.time_left>=0 and field.time_left<Field.STEP,
 				"Bewegung im ersten grünen Bild bei %d Hz" % rate)
-	race.start(8000)
-	check(race.state==race.GRID and race.countdown>=1.5,"Sichtbare Ampel bei langer Ladezeit")
+	race.start()
+	check(race.state==race.GRID and race.light==0 and race.countdown==race.duration
+		and race.field.grid_steps==0 and race.field.grid_delay==0 and drive.level.clock==0,
+		"Neues Startfeld mit vollständiger Ampelzeit")
 
 # Follow the standing bus and the entire field up to three recorded
 # commands. The later-slot car in Austria is about 70 cm further back
@@ -258,7 +260,7 @@ func passing() -> void:
 			[1,1378,4700,5551,5579,91,3,61.0664,127.4981,-37.0654],
 			[4,3645,4716,5531,5559,113,3,-120.1341,-183.3247,16.3314]]:
 		race.track = row[0]
-		race.start(row[1])
+		recorded_start(race,row[1])
 		for i in range(2,5):
 			race.step((row[i]-row[i-1])*0.001)
 		var field := race.field

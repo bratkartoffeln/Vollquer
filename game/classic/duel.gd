@@ -176,7 +176,13 @@ func _start_round() -> void:
 	loading.graphics()
 	for view in views:
 		view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	players[0].finish_loading()
+	if loading.active:
+		# A scene change can draw before the first idle callback. Position
+		# both cameras and the second view's replicas without advancing time.
+		for player in players:
+			player._process(0.0)
+		_process(0.0)
+	players[0].finish_loading(true)
 	overlay.show()
 	overlay.queue_redraw()
 
@@ -494,6 +500,8 @@ func _display() -> void:
 		game.hud.panel.start_lights(overlay,race.light,Vector2(x+320,72),0.9)
 		if msg:
 			_label(x+194,112,msg,18,COLORS[i])
+	if not paused and not results.visible:
+		loading.grid_drawn()
 
 func _draw_pause() -> void:
 	var menu := players[0].race

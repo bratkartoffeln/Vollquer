@@ -98,6 +98,12 @@ func run() -> void:
 		return
 	var seat := int(not host)
 	var player := pair.players[seat]
+	if DisplayServer.get_name()!="headless":
+		await RenderingServer.frame_post_draw
+		check(player.frame_ready and player.camera.position.y>player.car.position.y,
+				"Lokale Kamera über dem Startfeld")
+		check(pair.clock==0 and not pair.ready_to_race and player.race.light==0
+				and player.race.countdown==player.race.duration,"Erstes Ampelbild vor der LAN-Freigabe")
 	check(pair.local_seat==seat and pair.players.size()==2 and pair.field.cars.size()==6,"Sechs Fahrzeuge")
 	check(pair.views[seat].size==Vector2i(1280,720) and not player.hud.panel.split,"Volles Sichtfeld")
 	var fps_key := InputEventKey.new()

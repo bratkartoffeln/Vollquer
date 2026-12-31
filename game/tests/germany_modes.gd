@@ -174,7 +174,7 @@ func solo(variant: String) -> void:
 			menu.hide()
 			game.hud.show()
 			race.show()
-			race.start(0)
+			race.start()
 			check(game.index==TRACK and race.state==Race.GRID and game.level.reflected==mirror,"Start "+label)
 			check(game.level.shade!=null and game.hud.panel.paint!=null and game.hud.panel.hd==hd,"Instrumente "+label)
 			if hd:

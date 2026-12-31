@@ -29,7 +29,7 @@ func run() -> void:
 	exercise(pair,0,"duell-canada",root.add_child.bind(pair))
 	remove_meta("duel")
 	check(pair.players.size()==2,"Beide Ansichten nach dem Laden")
-	await RenderingServer.frame_post_draw
+	await first_grid(pair.players,"duell-canada")
 	pair.queue_free()
 	await create_timer(.35).timeout
 	print("Ladeanzeige | Fehler ",failures)
@@ -74,11 +74,40 @@ func solo(variant: String) -> void:
 			check(cached!=null,"Vorgeladene Strecke "+title)
 		exercise(game,index,title,game.go.bind(free_mode))
 		check(game.index==index and game.race.state==(Race.FREE if free_mode else Race.GRID),"Start "+title)
-		await RenderingServer.frame_post_draw
+		if free_mode:
+			check(not game.loading.waiting_for_grid,"Freie Fahrt ohne Ampel "+title)
+			await RenderingServer.frame_post_draw
+		else:
+			await first_grid([game],title)
 		check(not game.front.visible and game.hud.visible,"Freie Sicht "+title)
 		game.enter_menu()
 	game.queue_free()
 	await process_frame
+
+func first_grid(drivers: Array, title: String) -> void:
+	# Even a backlog of physics ticks between loading and the first swap
+	# must leave all players, traffic and AI at the same starting instant.
+	for driver in drivers:
+		check(driver.loading.waiting_for_grid,"Warten auf das erste Ampelbild "+title)
+		if drivers.size()==2:
+			check(driver.frame_ready and driver.camera.position.y>driver.car.position.y,
+					"Startkamera beim Szenenwechsel "+title)
+		for i in 12:
+			driver._physics_process(1.0/120)
+	await RenderingServer.frame_post_draw
+	for driver in drivers:
+		var race: Race = driver.race
+		check(race.light==0 and race.countdown==race.duration and race.field.grid_steps==0
+				and driver.level.clock==0 and driver.car.freeze,"Vollständige Ampelzeit im ersten Bild "+title)
+	if not folder.is_empty():
+		check(root.get_texture().get_image().save_png(folder.path_join(title+"-ampel.png"))==OK,"Ampelbild "+title)
+	# The first regular process frame discards catch-up ticks for the load.
+	await process_frame
+	await physics_frame
+	await physics_frame
+	for driver in drivers:
+		check(not driver.loading.waiting_for_grid and driver.race.countdown<driver.race.duration
+				and driver.race.countdown==drivers[0].race.countdown,"Gemeinsamer Ampelstart "+title)
 
 func exercise(host: Node, index: int, title: String, start: Callable) -> void:
 	steps.clear()
