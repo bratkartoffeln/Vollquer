@@ -16,6 +16,9 @@ const VERTICAL_FOV := [
 	2.0*rad_to_deg(atan(300.0/FOCAL_Y[2])),
 ]
 const DEPTH := [25,10,10]
+const FINISH_GLIDE := 0.48
+var finish_from := Transform3D.IDENTITY
+var finish_fov := 0.0
 const CELL := 12.0
 const SUB := 4
 const TREAD_CELL := CELL/SUB
@@ -529,6 +532,7 @@ func _view(origin: Vector3, angles: Vector3) -> void:
 
 func reset(yaw: float) -> void:
 	super.reset(yaw)
+	finish_fov = 0.0
 	timer = 0
 	sector = -1
 	adjustment = 0
@@ -730,6 +734,24 @@ func advance(dt: float, level: Level, contact: Vector3, yaw: float, y: float,
 		var road := level.recovery_angles[sector] if sector>=0 and sector<level.recovery_angles.size() else yaw
 		var code := level.camera_codes[sector] if sector>=0 and sector<level.camera_codes.size() else 0
 		step(yaw,y,nose,kmh,road,code,starting,crash)
+
+# The timing probes cross from the last road section to slot zero at
+# the banner. Keep the eye fixed relative to it, even when the height
+# projection follows the player's wheels down the next slope.
+func finish_line(grid_pose: Transform3D, gate: Vector3, ground: float, elapsed: float) -> void:
+	if finish_fov==0:
+		finish_from = transform
+		finish_from.origin -= terrain*gate
+		finish_fov = fov
+	ground_y = ground
+	scenery(true)
+	var yaw := grid_pose.basis.get_euler().y
+	var point := terrain*gate
+	_view(point+Vector3(0,15,10).rotated(Vector3.UP,yaw),Vector3(-deg_to_rad(32),yaw,0))
+	if elapsed<FINISH_GLIDE:
+		var t := 1.0-pow(1.0-elapsed/FINISH_GLIDE,3)
+		transform = finish_from.translated(point).interpolate_with(transform,t)
+		fov = lerpf(finish_fov,fov,t)
 
 func retry(grid_pose: Transform3D) -> void:
 	# State 7 leaves the fixed points views. Frame the gate from behind.

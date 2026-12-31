@@ -1603,6 +1603,9 @@ func _finish_course(dt: float) -> void:
 	trails.advance_tracks(dt)
 	if race.moving_rivals():
 		race.field.hazards(level,weather,trails,car.systems.tick)
+	_spectator_step(dt)
+
+func _spectator_step(dt: float) -> void:
 	var i := race.focus
 	if i>0:
 		var rival := race.field.cars[i]
@@ -1640,7 +1643,9 @@ func _run_out(dt: float) -> void:
 	if frame.handbrake and car.contacts>=2 and car.linear_velocity.length()<0.25 and not race.show_finish():
 		car.linear_velocity = Vector3.ZERO
 		car.angular_velocity = Vector3.ZERO
-		car.freeze = true
+		race.stopped()
+		if race.focus>0:
+			_spectator_step(0.0)
 		return
 	if car.handling and car.visible and not returning:
 		car.handling.auto_finish = true
@@ -2098,6 +2103,7 @@ func _process(dt: float) -> void:
 	var render_fraction := Engine.get_physics_interpolation_fraction()
 	var fraction := render_fraction if race.state==Competition.RUNNING or race.focus>0 else 1.0
 	var weather_position := car.position-Vector3.UP*car.height
+	var finish_view := race.finish_view()
 	if inspect_car:
 		orbit += dt*0.42
 		var distance := 9.0 if model >= 3 and (car.shell as MeshInstance3D).mesh.get_aabb().size.z > 5 else 6.7
@@ -2110,6 +2116,9 @@ func _process(dt: float) -> void:
 		camera.position = target+Vector3(0,0.56,-1).rotated(Vector3.UP,car.rotation.y+orbit)*distance
 		camera.look_at(target)
 		camera.fov = 43
+	elif finish_view:
+		var ground := car.get_global_transform_interpolated().origin.y-car.height
+		camera.finish_line(race.finish_grid,level.route[-1],ground,race.finish_age)
 	elif race.focus>0:
 		# Physics and the player's mesh keep their original height. Use the
 		# same projection for the camera centre and all the rival meshes.
@@ -2225,9 +2234,9 @@ func _process(dt: float) -> void:
 		if austria_lights and rendering:
 			austria_lights.project(view,overview,planes)
 		var shared_audio := seat==1 and not race.duel_overview
-		# RESULTS starts on the line, while the camera still follows our car.
 		var watching := race.focus>0
-		var live_finish := (race.show_finish() and race.mode!=Competition.PURSUIT) or watching or shared_audio or race.celebration()
+		var live_finish := finish_view or (race.show_finish() and race.mode==Competition.TRIAL) \
+				or watching or shared_audio or race.celebration()
 		fx.muted = overview or inspect_car or race.state==Competition.MENU \
 				or (race.state==Competition.RESULTS and not live_finish)
 		weather.precipitation.draw_weather(camera,local_effects
@@ -2270,7 +2279,7 @@ func _process(dt: float) -> void:
 	hud.last_rival = -1
 	hud.player_out = race.field!=null and race.field.eliminated
 	hud.focused = -1
-	if race.field and (race.state in [Competition.GRID,Competition.RUNNING,Competition.PAUSED] or race.show_finish() or race.results_view()):
+	if race.field and race.state in [Competition.GRID,Competition.RUNNING,Competition.PAUSED,Competition.RESULTS]:
 		for i in race.field.order:
 			if i:
 				if race.focus==i:
@@ -2305,10 +2314,10 @@ func _process(dt: float) -> void:
 		panel.board.retries = race.retries if race.retry_menu() else -1
 		panel.board.quit_selected = race.quit_selected
 		panel.board.review_age = race.review_age
-		panel.board.age = race.finish_age-Competition.FINISH_SECONDS
+		panel.board.age = race.finish_age-race.table_delay
 		panel.board.scores = race.heat if race.cup_page==Competition.HEAT else (race.points if race.cup_page==Competition.TOTAL else [])
 		panel.board.ranking = race.totals if race.cup_page==Competition.TOTAL else []
-		panel.board.start_time = race.time+Competition.FINISH_SECONDS
+		panel.board.start_time = race.time+race.table_delay
 		panel.board.replay = race.mode!=Competition.CUP
 		panel.board.pursuit = race.mode==Competition.PURSUIT
 		panel.pursuit.field = null
@@ -2322,7 +2331,7 @@ func _process(dt: float) -> void:
 		if race.show_arrow() and not camera.is_position_behind(car.position):
 			panel.arrow_tip = camera.unproject_position(car.position-2*car.basis.z)-Vector2(0,8)
 		panel.warning = -1
-		if race.field and (race.state in [Competition.GRID,Competition.RUNNING,Competition.PAUSED] or race.show_finish()):
+		if race.field and (race.state in [Competition.GRID,Competition.RUNNING,Competition.PAUSED] or race.show_finish() or finish_view):
 			panel.rank = race.trial.rank if race.trial else (race.duel_place if race.duel else race.field.pursuit_place(0))
 		if race.state in [Competition.RUNNING,Competition.FREE]:
 			if model>=3 and not level.sign_codes.is_empty():

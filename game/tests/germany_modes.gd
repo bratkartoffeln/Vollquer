@@ -196,6 +196,7 @@ func solo(variant: String) -> void:
 			await shot(label)
 			race.field.finish_times.fill(race.time+1)
 			race.finish()
+			game.car.freeze = true
 			race.finish_age = Race.FINISH_SECONDS+1
 			check(race.state==Race.RESULTS,"Ziel "+label)
 			if mode==Race.SINGLE:

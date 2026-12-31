@@ -99,7 +99,7 @@ func driving_sounds(i: int) -> void:
 	effect.turbo = pulse
 
 # A winner enters the first bend under power. Both cars must still
-# steer during braking, even when the camera is following a third car.
+# steer during braking while the camera stays at the finish line.
 func run_out(track: int) -> void:
 	race.mode = Race.SINGLE
 	race.track = track
@@ -134,14 +134,30 @@ func run_out(track: int) -> void:
 	var error := 0.0
 	var steered := false
 	var rival_steered := false
+	var camera := drive.camera
+	var gliding := Transform3D.IDENTITY
+	var settled := Transform3D.IDENTITY
+	var held := true
+	var frames := 0
 	pedals(0,1,-1)
 	for tick in 720:
 		await physics_frame
+		if race.rolling():
+			held = held and race.finish_view() and not race.results_view() and race.focus<0
+			var gate := camera.terrain*drive.level.route[-1]
+			var relative := camera.transform.translated(-gate)
+			if race.finish_age<0.1:
+				gliding = relative
+			elif race.finish_age>camera.FINISH_GLIDE+0.1:
+				if not frames:
+					settled = relative
+				frames += 1
+				held = held and settled.is_equal_approx(relative) and not camera.is_position_behind(gate)
 		for i in 2:
 			var p := car.position if i==0 else rival.position
 			distance[i] = line.project(p,distance[i])
 			error = maxf(error,(line.at(distance[i])-p).slide(Vector3.UP).length())
-		if race.focus>1 and car.handling.auto_finish and absf(car.steering)>0.01 and car.classic_speed()>1:
+		if car.handling.auto_finish and absf(car.steering)>0.01 and car.classic_speed()>1:
 			steered = true
 		if driver.locked and absf(driver.steering)>1 and field.speed[1]>1:
 			rival_steered = true
@@ -149,6 +165,11 @@ func run_out(track: int) -> void:
 			break
 	pedals(0,0,0)
 	print("Zielkurve ",track," | Abstand ",error," | Sekunden ",race.finish_age)
+	check(not gliding.is_equal_approx(settled),"Kameranachlauf auf Strecke %d" % track)
+	check(held and frames>100 and settled.origin.dot(race.finish_grid.basis.z)>0,
+		"Kamera bleibt bis zum Stillstand vor dem Ziel auf Strecke %d" % track)
+	check(race.results_view() and race.focus>1 and drive.watched==race.focus,
+		"Nach Stillstand zum nächsten Fahrer auf Strecke %d" % track)
 	check(error<4 and steered and rival_steered,"Beide folgen der Kurve auf Strecke %d" % track)
 	check(race.time==120 and car.freeze and car.linear_velocity.is_zero_approx()
 		and absf(field.speed[1])+absf(field.lateral[1])<0.01,"Stillstand auf Strecke %d" % track)
@@ -190,6 +211,7 @@ func run() -> void:
 	advance(166.79)
 	check(race.focus<0 and race.show_finish(),"Erst der eigene Zieleinlauf")
 	listen(0)
+	drive.car.freeze = true
 	advance(166.81)
 	check(race.focus==4 and drive.watched==4 and drive.hud.focused==4,"Frontansicht und Kartenmarkierung")
 	var rival := field.cars[4]
@@ -267,6 +289,9 @@ func run() -> void:
 	check(drive.car.driving_forward,"Sieger fährt zwei Sekunden weiter")
 	advance(122.01)
 	check(not drive.car.driving_forward and race.time==120,"Sieger bremst bei fester Zielzeit")
+	check(race.finish_view() and not race.show_finish() and not race.standings() and race.focus<0,
+		"Nach dem Kranz bis zum Stillstand weiter das Ziel zeigen")
+	drive.car.freeze = true
 	advance(124)
 	check(race.focus==1 and not race.cup_scored and race.points[0]==0,"Noch keine Punkte")
 	race.field.order.assign([0,3,1,2,4,5])
@@ -338,7 +363,7 @@ func run() -> void:
 	advance(144)
 	check(race.focus<0 and race.results_view(),"Letzter Spieler direkt zur Zielkamera")
 	drive.set_physics_process(true)
-	for track in 7:
+	for track in Drive.Level.course_count():
 		await run_out(track)
 	drive.queue_free()
 	await process_frame

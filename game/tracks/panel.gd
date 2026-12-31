@@ -239,7 +239,9 @@ func _indexed() -> void:
 				line += 1
 	if laurels and rank in [1,2,3] and award_scale>0:
 		var factor := award_scale*SCALE
-		var dest := Rect2(Vector2(center,origin.y/2)-Vector2(44,42)*factor,Vector2(89,84)*factor)
+		# Keep the banner and the car passing under it clear.
+		var anchor := Vector2(65*SCALE if finished else center,origin.y/2)
+		var dest := Rect2(anchor-Vector2(44,42)*factor,Vector2(89,84)*factor)
 		if hd:
 			Dashboard.prize(self,dest,rank,false)
 		else:

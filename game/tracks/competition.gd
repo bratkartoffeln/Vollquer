@@ -57,7 +57,9 @@ var show_ghost := true
 var ghost: Node3D
 var last_lap := 0.0
 var lap_times := PackedFloat64Array()
+const FINISH_SECONDS := 2.0
 var finish_age := 0.0
+var table_delay := FINISH_SECONDS
 # Keep tracking the next finisher while a fixed camera is selected.
 # LAN transmits the automatic target, independent of each screen.
 const FOLLOW := 3
@@ -82,7 +84,6 @@ var heat := [0,0,0,0,0,0]
 var totals: Array[int] = []
 var qualified := false
 var finish_grid := Transform3D.IDENTITY
-const FINISH_SECONDS := 2.0
 var result := ""
 var held_pose := Transform3D.IDENTITY
 var held_velocity := Vector3.ZERO
@@ -439,14 +440,26 @@ func show_finish() -> bool:
 	return data!=null and data.laurels!=null
 
 func rolling() -> bool:
-	# Switching cameras is independent of the braking distance.
 	return state==RESULTS and mode in [SINGLE,CUP,TRIAL] and not celebration() \
 			and (host.jump>=0 or not host.car.freeze)
+
+func finish_view() -> bool:
+	return state==RESULTS and mode in [SINGLE,CUP] and cup_page==TIMES and not results_view()
 
 func results_view() -> bool:
 	if duel:
 		return state==RESULTS and duel_overview
-	return state==RESULTS and not show_finish()
+	# Keep the award on its own timer. The brakes wait for it to end.
+	if state!=RESULTS or show_finish():
+		return false
+	return mode not in [SINGLE,CUP] or cup_page!=TIMES or not rolling()
+
+func stopped() -> void:
+	host.car.freeze = true
+	if not duel and mode in [SINGLE,CUP]:
+		# Start the row animation and select a live driver on the same tick.
+		table_delay = maxf(FINISH_SECONDS,finish_age)
+		_update_focus()
 
 func retry_menu() -> bool:
 	return state==RESULTS and mode==CUP and cup_page==REVIEW and not qualified
@@ -540,6 +553,7 @@ func finish() -> void:
 		duel_place = shared.pursuit_place(host.seat-1)
 	state = RESULTS
 	finish_age = 0
+	table_delay = FINISH_SECONDS
 	if show_finish() and awarded() and host.fx and not host.fx.muted:
 		host.fx.play_signal(2)
 	if not rolling():
@@ -874,7 +888,7 @@ func _draw() -> void:
 		if close_age>=0:
 			_close_picture()
 			return
-		if show_finish() or show_table() or (standings() and table_hidden):
+		if finish_view() or show_finish() or show_table() or (standings() and table_hidden):
 			return
 		if mode==CUP and cup_page!=TIMES:
 			_cup_table()
