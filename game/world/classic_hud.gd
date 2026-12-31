@@ -63,7 +63,7 @@ func update_drive(car: Car, street: String, status: String) -> void:
 	queue_redraw()
 
 func _controls_hint() -> String:
-	return "1–9  Startort    C  Kamera    Q  Rückblick    R  Reset    Shift  Turbo    M  Karte    Esc  Menü"
+	return "0–9 / L  Startort    C  Kamera    Q  Rückblick    R  Reset    Shift  Turbo    M  Karte    Esc  Menü"
 
 func _draw() -> void:
 	super._draw()

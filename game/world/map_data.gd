@@ -19,6 +19,7 @@ var index: Array[Vector3i] = []
 var overview: Image
 var heights := PackedByteArray()
 var ready := false
+var buses := preload("bus_network.gd").new()
 
 func load_data() -> bool:
 	var compressed := FileAccess.get_file_as_bytes(OSM)
@@ -26,7 +27,7 @@ func load_data() -> bool:
 		return false
 	var raw := compressed.decompress_dynamic(8388608,FileAccess.COMPRESSION_GZIP)
 	var database: Variant = JSON.parse_string(raw.get_string_from_utf8())
-	if not database is Dictionary or database.get("format")!=3 or database.get("tile")!=TILE \
+	if not database is Dictionary or database.get("format")!=4 or database.get("tile")!=TILE \
 			or database.get("size")!=[SIZE.x,SIZE.y] or database.get("origin")!=[ORIGIN.x,ORIGIN.y]:
 		return false
 	index.clear()
@@ -46,6 +47,8 @@ func load_data() -> bool:
 		return false
 	var bytes := HEIGHT_GRID.x*HEIGHT_GRID.y*2
 	heights = FileAccess.get_file_as_bytes(DEM).decompress_dynamic(bytes,FileAccess.COMPRESSION_GZIP)
+	if not buses.load_data(database.date):
+		push_warning("Buslinien für diesen Kartenstand fehlen")
 	ready = heights.size()==bytes
 	return ready
 
@@ -60,12 +63,18 @@ func read_cell(id: Vector2i) -> Dictionary:
 	file.seek(entry.y)
 	var raw := file.get_buffer(entry.z).decompress_dynamic(4194304,FileAccess.COMPRESSION_GZIP)
 	var groups: Variant = JSON.parse_string(raw.get_string_from_utf8())
-	if not groups is Array or groups.size()!=6:
+	if not groups is Array or groups.size()!=8:
 		return {}
-	var data := {"roads":[],"land":[],"buildings":[],"faces":[],"kerbs":[],"trees":_points(groups[3])}
+	var data := {"rails":[],"signs":[],"roads":[],"land":[],"buildings":[],"faces":[],"kerbs":[],"trees":_points(groups[3])}
 	for r: Array in groups[0]:
+		# Trees and bridge supports need to clear the wider side of a turn.
+		var clearance: float = r[1]*0.5
+		for row: Array in r[15]:
+			clearance = maxf(clearance,maxf(-row[0],row[-1])*0.01)
 		data.roads.append({"kind":r[0],"width":r[1],"surface":r[2],"bridge":r[3],"tunnel":r[4],
-			"oneway":r[5],"name":r[6],"points":_points(r[7]),"offset":r[8]})
+			"oneway":r[5],"name":r[6],"forward":int(r[7]),"backward":int(r[8]),"both":int(r[9]),
+			"points":_points(r[10]),"offset":r[11],"turns":r[12],"id":int(r[13]),
+			"length":r[14],"profile":r[15],"clearance":clearance})
 	for a: Array in groups[1]:
 		data.land.append({"kind":a[0],"points":_points(a[1])})
 	for b: Array in groups[2]:
@@ -74,6 +83,14 @@ func read_cell(id: Vector2i) -> Dictionary:
 		data.faces.append({"code":int(face[0]),"points":_points(face[1],0.01)})
 	for line: Array in groups[5]:
 		data.kerbs.append(_points(line,0.01))
+	for r: Array in groups[6]:
+		data.rails.append({"id":int(r[0]),"kind":r[1],"gauge":r[2]*0.001,"bridge":r[3],"tunnel":r[4],
+			"layer":int(r[5]),"shared":r[6],"offset":r[7],"points":_points(r[8],0.01),
+			"rise":PackedInt32Array(r[9]),"inset":PackedByteArray(r[10]),
+			"first":Vector2(r[11][0],r[11][1])*0.0001,"last":Vector2(r[12][0],r[12][1])*0.0001})
+	for item: Array in groups[7]:
+		data.signs.append({"kind":item[0],"id":item[1],"name":item[2],
+			"point":Vector2(item[3],item[4])*0.01,"direction":Vector2(item[5],item[6]).normalized()})
 	return data
 
 static func _points(values: Array, unit := 0.1) -> PackedVector2Array:

@@ -9,36 +9,57 @@ const HALF_PAINT := 0.08
 class Stripe:
 	var side: float
 	var dashed: bool
+	var interior: bool
+	var slot: int
 
-	func _init(offset: float, divider: bool) -> void:
+	func _init(offset: float, broken: bool, divider: bool, boundary: int) -> void:
 		side = offset
-		dashed = divider
+		dashed = broken
+		interior = divider
+		slot = boundary
+
+	func lateral(profile: Array, index: int) -> float:
+		if profile.is_empty():
+			return side
+		var edge: float = profile[index][slot]*0.01
+		return edge if interior else edge+(0.26 if slot==0 else -0.26)
+
+static func _counts(road: Dictionary) -> Vector3i:
+	if road.has("forward"):
+		return Vector3i(road.forward,road.backward,road.both)
+	# Older map extracts only carry the width and direction.
+	if road.oneway:
+		var count := maxi(1,roundi(road.width/3.2))
+		if road.kind=="motorway":
+			count = 3 if road.width>=14 else 2
+		return Vector3i(count,0,0) if road.oneway>0 else Vector3i(0,count,0)
+	return Vector3i(1,1,0) if road.width>=5.7 else Vector3i(0,0,1)
+
+static func _paintable(road: Dictionary) -> bool:
+	var kind: String = road.kind.trim_suffix("_link")
+	return (kind in ARTERIAL or kind=="residential") and road.surface in ["","asphalt","paved","concrete"]
 
 # Both the terrain mesh and the elevated bridge decks use this layout.
 static func layout(road: Dictionary) -> Array[Stripe]:
 	var result: Array[Stripe] = []
-	if road.surface not in ["","asphalt","paved","concrete"]:
+	if not _paintable(road):
 		return result
-	var kind: String = road.kind.trim_suffix("_link")
-	var major := kind in ARTERIAL
-	if not major and kind!="residential":
-		return result
+	var lanes := _counts(road)
+	var count := lanes.x+lanes.y+lanes.z
 	var width: float = road.width
 	var half := width*0.5
-	if major and (width>=5.5 or (road.oneway and width>=3.5)):
-		result.append(Stripe.new(half-0.26,false))
-		result.append(Stripe.new(-half+0.26,false))
-	if width>=5.7:
-		# The importer uses 3.2 m per tagged lane. Its 8–9 m fallback
-		# widths for undivided main roads still mean two lanes.
-		var lanes := clampi(roundi(width/3.2),2,4)
-		if not road.oneway and width<9.6:
-			lanes = 2
-		elif kind=="motorway" and road.oneway:
-			# A motorway carriageway can include a shoulder.
-			lanes = 3 if width>=14 else 2
-		for i in range(1,lanes):
-			result.append(Stripe.new(width*i/lanes-half,true))
+	if road.kind!="residential" and (width>=5.5 or (road.oneway and width>=3.2)):
+		result.append(Stripe.new(half-0.26,false,false,count))
+		result.append(Stripe.new(-half+0.26,false,false,0))
+	if count<2 or (road.kind=="residential" and width<5.7) or width/count<2.0:
+		return result
+	# X points east and Z south. The negative normal is on the driver's
+	# right, so the forward lanes start there. A 2+1 road separates opposing
+	# traffic one lane off centre. A motorway carriageway has no such line.
+	for i in range(1,count):
+		var opposing := i==lanes.x and lanes.y>0 and lanes.z==0
+		var side := width*i/count-half
+		result.append(Stripe.new(side,not opposing or count==2,true,i))
 	return result
 
 static func junctions(roads: Array) -> Dictionary:
@@ -67,8 +88,140 @@ static func paint(roads: Array, size: float) -> Array[PackedVector2Array]:
 		if road.bridge or road.points.size()<2:
 			continue
 		for stripe in layout(road):
-			_stripe(result,road,nodes,bounds,stripe.side,stripe.dashed)
+			_stripe(result,road,nodes,bounds,stripe)
+		if _paintable(road):
+			_arrows(result,road,nodes,bounds.grow(2))
 	return result
+
+# Each OSM turn:lanes column is counted from the driver's left, including
+# on backward ways. Unknown turns stay blank near junctions.
+static func _arrows(result: Array[PackedVector2Array], road: Dictionary, nodes: Dictionary,
+		bounds: Rect2) -> void:
+	var lanes := _counts(road)
+	var count := lanes.x+lanes.y+lanes.z
+	if count==0 or road.width/count<2.0:
+		return
+	var turns: Array = road.get("turns",["","",""])
+	var profile: Array = road.get("profile",[])
+	var tagged: bool = turns[0]!="" or turns[1]!="" or turns[2]!=""
+	if not tagged and (lanes.x==lanes.y or road.kind=="motorway"):
+		return
+	var line: PackedVector2Array = road.points
+	var along := PackedFloat64Array([float(road.get("offset",0))])
+	var gaps: Array[Vector2] = []
+	for i in line.size():
+		if i>0:
+			along.append(along[-1]+line[i-1].distance_to(line[i]))
+		var arms: Array = nodes.get(line[i],[])
+		if arms.size()>2:
+			var margin := 5.0
+			for arm: Vector3 in arms:
+				margin = maxf(margin,arm.z+2.5)
+			gaps.append(Vector2(along[-1]-margin,along[-1]+margin))
+	var length := float(road.get("length",along[-1]))
+	if length<6.0:
+		return
+	var width: float = road.width/count
+	for direction: int in [1,-1]:
+		var n := lanes.x if direction>0 else lanes.y
+		var commands := PackedStringArray()
+		if tagged:
+			var text: String = turns[0 if direction>0 else 1]
+			if text!="":
+				commands = text.split("|")
+			# A broken column count must not move an arrow to another lane.
+			if commands.size()!=n:
+				commands.resize(0)
+				for i in n:
+					commands.append("")
+			if lanes.z and turns[2]!="" and length>=14:
+				var shared: PackedStringArray = turns[2].split("|")
+				if shared.size()==lanes.z:
+					shared.append_array(commands)
+					commands = shared
+		else:
+			# Sparse travel-direction hints in the interior of a long way.
+			for i in n:
+				commands.append("through")
+		if commands.is_empty():
+			continue
+		var distance := minf(13.0,length*(0.30 if lanes.z else 0.5)) if tagged else 28.0
+		while distance<=length-(2.5 if tagged else 28.0):
+			var at := length-distance if direction>0 else distance
+			distance += 38.0 if tagged else 95.0
+			if at<along[0] or at>along[-1]:
+				continue
+			var open := true
+			for gap in gaps:
+				if at>=gap.x and at<=gap.y:
+					open = false
+					break
+			if not open:
+				continue
+			var idx := maxi(0,along.bsearch(at)-1)
+			var dir := line[idx].direction_to(line[idx+1])
+			var center := line[idx]+dir*(at-along[idx])
+			var axis := dir*direction
+			var t := inverse_lerp(along[idx],along[idx+1],at)
+			for j in commands.size():
+				if commands[j] in ["","none"]:
+					continue
+				# Profiles count boundaries from the OSM way's right.
+				var slot := commands.size()-1-j if direction>0 else count-commands.size()+j
+				var side := width*(slot+0.5-count*0.5)
+				var span := width
+				if not profile.is_empty():
+					var a := lerpf(profile[idx][slot],profile[idx+1][slot],t)*0.01
+					var b := lerpf(profile[idx][slot+1],profile[idx+1][slot+1],t)*0.01
+					span = b-a
+					if span<2.1:
+						continue
+					side = (a+b)*0.5
+				var p := center+dir.orthogonal()*side
+				if bounds.has_point(p):
+					_arrow(result,p,axis,span,commands[j])
+
+# The road draper expects convex quads. Form one shaft with independent
+# branches so combined indications such as through;right share their stem.
+static func _arrow(result: Array[PackedVector2Array], p: Vector2, axis: Vector2,
+		width: float, command: String) -> void:
+	var span := minf(1.05,width*0.39)
+	var base := p-axis*0.35
+	var start := result.size()
+	for turn in command.split(";"):
+		if turn=="through":
+			_stroke(result,base,p+axis*0.80)
+			_head(result,p+axis*1.65,axis,0.95)
+		elif turn=="reverse":
+			var left := axis.orthogonal()*span*0.72
+			var bend := p+axis*0.85
+			_stroke(result,base,bend)
+			_stroke(result,bend-axis*0.10,bend-axis*0.10+left)
+			_stroke(result,bend+left,p+left)
+			_head(result,p+left-axis*0.53,-axis,0.68)
+		elif turn in ["left","right","slight_left","slight_right","merge_to_left","merge_to_right","sharp_left","sharp_right"]:
+			var out := axis.orthogonal()*(1.0 if turn.ends_with("left") else -1.0)
+			var tip := p+out*span+axis*0.28
+			var joint := p+out*0.24+axis*0.28
+			if turn.begins_with("slight_") or turn.begins_with("merge_"):
+				tip += axis*0.95
+				joint = base.lerp(tip,0.5)
+			elif turn.begins_with("sharp_"):
+				tip -= axis*0.55
+			_stroke(result,base,joint)
+			_stroke(result,joint,tip)
+			_head(result,tip,joint.direction_to(tip),0.63)
+	if result.size()>start:
+		_stroke(result,p-axis*1.65,base+axis*0.08)
+
+static func _stroke(result: Array[PackedVector2Array], a: Vector2, b: Vector2) -> void:
+	var s := a.direction_to(b).orthogonal()*0.10
+	result.append(PackedVector2Array([a-s,b-s,b+s,a+s]))
+
+static func _head(result: Array[PackedVector2Array], tip: Vector2, axis: Vector2, length: float) -> void:
+	var base := tip-axis*length
+	var s := axis.orthogonal()*length*0.43
+	result.append(PackedVector2Array([base-s,tip-s*0.03,tip+s*0.03,base+s]))
 
 # Keep one side of a T-junction continuous. Project the incoming arm's
 # width onto the through road, including the skew of angled junctions.
@@ -96,8 +249,9 @@ static func _normal(arms: Array, dir: Vector2) -> Vector2:
 	return dir.orthogonal()
 
 static func _stripe(result: Array[PackedVector2Array], road: Dictionary, nodes: Dictionary,
-		bounds: Rect2, side: float, divider: bool) -> void:
+		bounds: Rect2, stripe: Stripe) -> void:
 	var line: PackedVector2Array = road.points
+	var profile: Array = road.get("profile",[])
 	var start := float(road.get("offset",0.0))+PERIOD*0.5
 	var distance := start
 	# Carry openings past very short way segments, e.g. when a pedestrian
@@ -106,12 +260,13 @@ static func _stripe(result: Array[PackedVector2Array], road: Dictionary, nodes: 
 	for i in line.size():
 		var arms: Array = nodes.get(line[i],[])
 		if arms.size()>2:
+			var side := stripe.lateral(profile,i)
 			var left := distance
 			var right := distance
 			if i>0:
-				left -= _opening(arms,line[i].direction_to(line[i-1]),-side,divider)
+				left -= _opening(arms,line[i].direction_to(line[i-1]),-side,stripe.interior)
 			if i+1<line.size():
-				right += _opening(arms,line[i].direction_to(line[i+1]),side,divider)
+				right += _opening(arms,line[i].direction_to(line[i+1]),side,stripe.interior)
 			if right>left:
 				gaps.append(Vector2(left,right))
 		if i+1<line.size():
@@ -124,11 +279,19 @@ static func _stripe(result: Array[PackedVector2Array], road: Dictionary, nodes: 
 		var b := line[i+1]
 		var length := a.distance_to(b)
 		var end := distance+length
+		if stripe.interior and stripe.dashed and not profile.is_empty():
+			# Wait until the pocket separates from the edge or centre stripe.
+			var j := stripe.slot
+			var row: Array = profile[i]
+			var tail: Array = profile[i+1]
+			if minf(row[j]-row[j-1],row[j+1]-row[j])<50 or minf(tail[j]-tail[j-1],tail[j+1]-tail[j])<50:
+				distance = end
+				continue
 		var dir := a.direction_to(b)
 		var na := _normal(nodes.get(a,[]),dir)
 		var nb := _normal(nodes.get(b,[]),dir)
-		a += side*na
-		b += side*nb
+		a += stripe.lateral(profile,i)*na
+		b += stripe.lateral(profile,i+1)*nb
 		var pos := distance
 		while pos<end-0.001:
 			while next<gaps.size() and gaps[next].y<=pos:
@@ -137,7 +300,7 @@ static func _stripe(result: Array[PackedVector2Array], road: Dictionary, nodes: 
 				pos = gaps[next].y
 				continue
 			var stop := minf(end,gaps[next].x) if next<gaps.size() else end
-			if divider:
+			if stripe.dashed:
 				var phase := fposmod(pos,PERIOD)
 				if phase>=DASH:
 					pos += PERIOD-phase

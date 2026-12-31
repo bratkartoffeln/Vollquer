@@ -17,8 +17,9 @@ const STARTS := {"Domplatz":Vector2(1087,934),"Krämerbrücke":Vector2(1540,783.
 	"Bahnhofstraße":Vector2(1901.5,1321.5),"Juri-Gagarin-Ring":Vector2(1530,1504),
 	"Gera · Riethstraße":Vector2(180.9,-1679.4),"Bindersleben":Vector2(-4371.6,1423.7),
 	"Vieselbach":Vector2(9191.5,-1370.5),"Stotternheim":Vector2(2724.8,-7502.6),
-	"Molsdorf":Vector2(-3349.9,9364.6)}
-const YAW := [-1.23,-1.525,0.375,-1.072,-1.381,-1.004,-1.149,-0.064,1.976]
+	"Molsdorf":Vector2(-3349.9,9364.6),"Bahnübergang · Salinenstraße":Vector2(2334.2,-2113.0),
+	"Abbiegespur · Leipziger Straße":Vector2(2802.87,-39.51)}
+const YAW := [-1.23,-1.525,0.375,-1.072,-1.381,-1.004,-1.149,-0.064,1.976,-1.1769,2.228]
 const BOUNDS := Rect2(MapData.ORIGIN,MapData.SIZE)
 const LOAD_DISTANCE := 275.0
 const DROP_DISTANCE := 380.0
@@ -120,7 +121,7 @@ func _init_drive() -> void:
 		nameplate = vehicle.fleet.names[vehicle.model]
 	driving.setup(vehicle,fx,loaded)
 	canvas.add_child(chart)
-	chart.setup(city.overview,STARTS,hd)
+	chart.setup(city.overview,STARTS,hd,city.buses)
 	city.overview = null
 	chart.start_selected.connect(_spawn)
 	canvas.add_child(instruments)
@@ -186,6 +187,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if key>=KEY_1 and key<=KEY_9:
 			_spawn(key-KEY_1)
+		elif key==KEY_0:
+			_spawn(9)
+		elif key==KEY_L:
+			_spawn(10)
 		elif event.is_action_pressed("reset_vehicle"):
 			_spawn(start)
 		elif key==KEY_C:
@@ -263,7 +268,7 @@ func _process(dt: float) -> void:
 	if failed:
 		car.freeze = true
 		fx.muted = true
-		loading.text = "Kartenabschnitt fehlt.   1–9   Startort wechseln    Esc   Zurück"
+		loading.text = "Kartenabschnitt fehlt.   0–9 / L   Startort wechseln    Esc   Zurück"
 		loading.show()
 		return
 	if spawning and not waiting:

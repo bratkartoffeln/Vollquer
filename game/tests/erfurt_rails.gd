@@ -1,0 +1,97 @@
+extends "res://tests/course.gd"
+## Verify the complete rail and sign index, then probe real driving surfaces.
+const City = preload("../world/map_data.gd")
+const Ground = preload("../world/ground.gd")
+const BOUNDS := Rect2(-0.01,-0.01,City.TILE+0.02,City.TILE+0.02)
+var city := City.new()
+var ways := {}
+var signs := {}
+var totals := {}
+var tunnels := []
+var station := false
+
+func collect(data: Dictionary) -> void:
+	for rail: Dictionary in data.rails:
+		var n: int = rail.points.size()
+		check(n>=2 and rail.inset.size()==n-1 and rail.rise.size()==n,"Gleisprofil %d" % rail.id)
+		check(is_equal_approx(rail.gauge,1.0 if rail.kind=="tram" else 1.435),"Spurweite %d" % rail.id)
+		if rail.tunnel and not rail.shared:
+			tunnels.append(rail)
+		if not ways.has(rail.id):
+			ways[rail.id] = rail.kind
+			totals[rail.kind] = totals.get(rail.kind,0)+1
+		check(ways[rail.id]==rail.kind,"Gleisart über Kachelgrenzen")
+	for sign_data: Dictionary in data.signs:
+		var key: String = sign_data.kind+"_signs"
+		var id: String = key+sign_data.id
+		check(not signs.has(id) and BOUNDS.has_point(sign_data.point),"Schildposition "+id)
+		check(sign_data.direction.is_normalized(),"Schildausrichtung "+id)
+		signs[id] = true
+		totals[key] = totals.get(key,0)+1
+		if sign_data.kind=="station" and "Hauptbahnhof" in sign_data.name:
+			var model := Ground.TransportSigns.prepare(data,city.sample)
+			station = model.labels.has(sign_data.name) and not model.model.points.is_empty()
+
+func crossing(at: Vector2, kind: String, elevated := false) -> void:
+	var id := Vector2i((at/City.TILE).floor())
+	var origin := Vector2(id)*City.TILE
+	var p := at-origin
+	var data := city.read_cell(id)
+	var tracks := {}
+	for rail: Dictionary in data.rails:
+		if rail.kind!=kind or rail.bridge!=elevated:
+			continue
+		var path: PackedVector2Array = rail.points
+		for i in path.size()-1:
+			var near := Geometry2D.get_closest_point_to_segment(p,path[i],path[i+1])
+			if p.distance_to(near)<2.5:
+				check(bool(rail.inset[i])!=elevated,"Eingelassene Schienen nur im Straßenbelag")
+				tracks[rail.id] = true
+	check(tracks.size()>=(2 if kind=="tram" else 1),"Gleis an der Messstelle "+str(at))
+	var tile := Node3D.new()
+	tile.position = Vector3(origin.x,0,origin.y)
+	root.add_child(tile)
+	var prepared := Ground.prepare(data,city.sample.bind(origin),City.TILE)
+	Ground.attach(tile,prepared)
+	check(tile.has_node("Gleise"),"Schienenmodell "+str(at))
+	var lower := Ground.surface_at(tile,p,city.sample(at))
+	var upper := Ground.surface_at(tile,p)
+	check(lower.x==1,"Asphalt unter dem Fahrzeug "+str(at))
+	if elevated:
+		check(upper.x==5 and upper.y>lower.y+3.5,"Bahnbrücke über der Löberstraße")
+	else:
+		check(upper==lower,"Keine erhöhte Kollision am Bahnübergang")
+	await physics_frame
+	var space := tile.get_world_3d().direct_space_state
+	for contact in [lower,upper]:
+		var expected := Vector3(at.x,contact.y,at.y)
+		var ray := PhysicsRayQueryParameters3D.create(expected+Vector3.UP,expected-Vector3.UP,1)
+		var hit := space.intersect_ray(ray)
+		check(not hit.is_empty() and absf(hit.position.y-expected.y)<0.02,"Radkontakt und Jolt "+str(expected))
+	tile.queue_free()
+	await process_frame
+
+func run() -> void:
+	if not city.load_data():
+		printerr("Fehlende Erfurter Kartendaten")
+		quit(1)
+		return
+	for z in City.GRID.y:
+		for x in City.GRID.x:
+			var data := city.read_cell(City.FIRST+Vector2i(x,z))
+			check(not data.is_empty(),"Kartenabschnitt")
+			if not data.is_empty():
+				collect(data)
+	var packed := FileAccess.get_file_as_bytes(City.OSM)
+	var manifest: Dictionary = JSON.parse_string(packed.decompress_dynamic(8388608,FileAccess.COMPRESSION_GZIP).get_string_from_utf8())
+	for key in ["tram","rail","light_signs","station_signs","halt_signs","tram_signs","bus_signs"]:
+		check(totals.get(key,0)>0 and totals[key]==manifest.counts[key],"Vollständiger Import "+key)
+	check(station,"Stationsschild am Hauptbahnhof")
+	var hidden := Ground.Rails.new()
+	hidden.build({"rails":tunnels},PackedVector3Array(),Ground.STEPS,City.TILE,city.sample,Ground.Bridges.new())
+	check(not tunnels.is_empty() and hidden.vertices.is_empty() and hidden.deck.is_empty(),"Tunnel ohne Gleise an der Oberfläche")
+	await crossing(Vector2(1901.5,1321.5),"tram")
+	await crossing(Vector2(2372.3,-2129.0),"rail")
+	await crossing(Vector2(1560.6,1755.2),"rail",true)
+	print("ERFURT | Gleiswege ",ways.size()," | Schilder ",signs.size()," | ",totals," | Fehler ",failures)
+	quit(1 if failures else 0)

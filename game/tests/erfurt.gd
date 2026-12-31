@@ -8,7 +8,10 @@ func press(code: Key) -> void:
 	event.keycode = code
 	event.physical_keycode = code
 	event.pressed = true
-	world._unhandled_input(event)
+	if code in [KEY_B,KEY_PAGEUP,KEY_PAGEDOWN,KEY_TAB]:
+		world.chart._input(event)
+	else:
+		world._unhandled_input(event)
 
 func wait_for_ground() -> bool:
 	var deadline := Time.get_ticks_msec()+15000
@@ -58,10 +61,11 @@ func run() -> void:
 	await scene_changed
 	world = current_scene
 	var streets := ["Domplatz","Krämerbrücke","Bahnhofstraße","Juri-Gagarin-Ring",
-			"Riethstraße","Flughafenstraße","Erfurter Allee","Friedensallee","Schloßplatz"]
+			"Riethstraße","Flughafenstraße","Erfurter Allee","Friedensallee","Schloßplatz","Salinenstraße",
+			"Leipziger Straße"]
 	for index in streets.size():
 		if index:
-			press(KEY_1+index)
+			press(KEY_L if index==10 else KEY_0+((index+1)%10))
 		if not await wait_for_ground():
 			return
 		var place: String = World.STARTS.keys()[index]
@@ -72,7 +76,7 @@ func run() -> void:
 		var here := Vector2i((point/World.MapData.TILE).floor())
 		var road := world.loaded[here].get_node_or_null("Straßen") as MeshInstance3D
 		check(road!=null and road.mesh.get_surface_count()==1,place+" eigenständige Straßenfläche")
-		check(world.surface==("Pflaster" if index<2 else "Asphalt"),place+" Straßenbelag")
+		check(world.surface==("Pflaster" if index in [0,1,9] else "Asphalt"),place+" Straßenbelag")
 		check(absf(car.position.y-road_height(point)-car.height)<0.3,place+" Geländehöhe")
 		check(world.loaded.size()<26 and world.city.index.size()==8448,"Begrenzte Zahl aktiver Abschnitte")
 		print(place," | ",world.surface," | Höhe ",car.position.y-car.height+World.MapData.DATUM,
@@ -80,9 +84,11 @@ func run() -> void:
 		if world.vehicle.fleet.physical:
 			check(car.handling==world.vehicle.fleet.handling and car.systems.classic_turbo!=null,
 					place+" Classic-Antrieb")
-			check(car.flight is World.Driving.RoadProbe and car.rear_surface==(2 if index<2 else 1),
+			check(car.flight is World.Driving.RoadProbe and car.rear_surface==(2 if index in [0,1,9] else 1),
 					place+" Belag an der Hinterachse")
 			check(world.driving.effects.trails.marks.is_empty(),place+" Spuren nach Reset gelöscht")
+		if index in [2,9]:
+			check(world.loaded[here].has_node("Gleise"),place+" Gleise geladen")
 		if index==0:
 			press(KEY_C)
 			check(world.camera.pitch>0.5,"Hohe Kamera")
@@ -90,6 +96,16 @@ func run() -> void:
 			check(world.camera.pitch<0.4,"Tiefe Kamera")
 			press(KEY_M)
 			check(paused and world.chart.overview,"Kartenpause")
+			press(KEY_B)
+			var route := world.chart._route
+			check(world.chart._bus and route>=0,"Buslinien eingeblendet")
+			press(KEY_TAB)
+			check(world.chart._selected==0,"Erste Haltestelle auswählen")
+			press(KEY_PAGEDOWN)
+			check(world.chart._route!=route and world.chart._selected==-1,"Nächste Busfahrt")
+			press(KEY_PAGEUP)
+			press(KEY_B)
+			check(world.chart._route==route and not world.chart._bus and paused,"Zurück zur Stadtkarte")
 			press(KEY_M)
 		if index==1:
 			check(not world.loaded.has(Vector2i(3,4)),"Gebäude am Dom entladen")
@@ -108,7 +124,8 @@ func run() -> void:
 			Input.action_press("boost")
 		var contacts := 4
 		var wet := false
-		for i in (580 if index in [1,4] else 420):
+		# The base car takes longer to clear the last track on cobblestones.
+		for i in (580 if index in [1,4,9] else 420):
 			await physics_frame
 			contacts = mini(contacts,car.contacts)
 			wet = wet or world.surface=="Wasser" or world.driving.returning!=null
@@ -126,6 +143,12 @@ func run() -> void:
 					Input.action_release("boost")
 		pedals(0,0,0)
 		check(car.position.distance_to(before)>30 and contacts>=2,place+" anfahren")
+		if index==9:
+			check(car.position.x>2378 and not wet and contacts==4,"Über alle drei Bahngleise ohne Absatz")
+		if index==10:
+			var delta := Vector2(car.position.x-before.x,car.position.z-before.z)
+			check(delta.length()>40 and absf(delta.dot(Vector2(0.611,0.791)))<1.6 and contacts==4,
+					"Geradeausspur der Leipziger Straße ohne Lenkkorrektur")
 		if index in [1,4]:
 			check(not wet,place+" trockene Überfahrt")
 		if index==4:

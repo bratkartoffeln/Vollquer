@@ -1,6 +1,8 @@
 extends RefCounted
 ## Road junctions share one terrain surface. Bridge decks carry their own
 ## triangles so the river or another road can continue beneath them.
+const TransportSigns = preload("transport_signs.gd")
+const Rails = preload("rails.gd")
 const Roads = preload("roads.gd")
 const Bridges = preload("bridges.gd")
 const Circuit = preload("../drive/circuit.gd")
@@ -88,6 +90,16 @@ func _raster(data: Dictionary, size: float, bridges: Bridges, height: Callable) 
 		for area: Dictionary in data.land:
 			if area.kind==kind:
 				_fill([area.points],LAND[kind])
+	# Gravel off the street. Inset rails keep the street tyre material.
+	for rail: Dictionary in data.rails:
+		if rail.bridge or rail.tunnel:
+			continue
+		var line: PackedVector2Array = rail.points
+		for i in line.size()-1:
+			if rail.inset[i] or rail.rise[i] or rail.rise[i+1]:
+				continue
+			var n: Vector2 = line[i].direction_to(line[i+1]).orthogonal()*(rail.gauge*0.5+0.88)
+			_fill([PackedVector2Array([line[i]-n,line[i]+n,line[i+1]+n,line[i+1]-n])],TRACK)
 	for road: Dictionary in data.roads:
 		if road.points.size()<2:
 			continue
@@ -159,7 +171,11 @@ static func prepare(data: Dictionary, height: Callable, size: float) -> Dictiona
 	image.generate_mipmaps()
 	var roads := Roads.new()
 	roads.build(data,vertices,STEPS,size)
-	return {"mesh":arrays,"image":image,"solid":solid,"loose":loose,"mask":mask,"size_m":size,"bridges":bridges,"roads":roads}
+	var rails := Rails.new()
+	rails.build(data,vertices,STEPS,size,height,bridges)
+	var signs := TransportSigns.prepare(data,height)
+	return {"mesh":arrays,"image":image,"solid":solid,"loose":loose,"mask":mask,"size_m":size,
+			"bridges":bridges,"roads":roads,"rails":rails,"signs":signs}
 
 static func attach(root: Node3D, prepared: Dictionary) -> void:
 	root.set_meta("ground_mask",prepared.mask)
@@ -182,6 +198,8 @@ static func attach(root: Node3D, prepared: Dictionary) -> void:
 		Circuit.collision(root,"Gravel",prepared.loose,1)
 	prepared.roads.attach(root)
 	prepared.bridges.attach(root)
+	prepared.rails.attach(root)
+	TransportSigns.attach(root,prepared.signs)
 
 static func _material(tile: Node3D, local: Vector2) -> int:
 	var mask: Image = tile.get_meta("ground_mask")

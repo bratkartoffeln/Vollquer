@@ -4,6 +4,8 @@ from collections import defaultdict
 import numpy as np
 import shapely as geo
 
+from erfurt_turns import ribbon
+
 PATHS = {"footway", "cycleway", "path", "steps", "bridleway"}
 
 
@@ -61,7 +63,7 @@ def _area(shape):
     return shape.buffer(0) if shape.geom_type == "GeometryCollection" else shape
 
 
-def surfaces(roads, size, origin):
+def surfaces(roads, size, origin, tracks):
     """Merge carriageways before deriving the edges, including through junctions.
 
     Leave a buffer until the final clip. No edge is ever generated from a
@@ -69,7 +71,9 @@ def surfaces(roads, size, origin):
     """
     pavement, throats = [], []
     lanes = defaultdict(list)
-    for kind, width, surface, bridge, tunnel, _, _, points, _ in roads:
+    for road in roads:
+        kind, width, surface, bridge = road[:4]
+        points = road[10]
         if kind in PATHS:
             continue
         # Perform GEOS operations in shared map coordinates so rounding
@@ -79,11 +83,21 @@ def surfaces(roads, size, origin):
             throats.append(geo.set_precision(line.buffer(width/2+1.3, quad_segs=3), 0.01))
             continue
         code = material(kind, surface)
-        lanes[code].append(geo.set_precision(line.buffer(width/2, quad_segs=4), 0.01))
+        band = ribbon(line, road[15]) if road[15] else line.buffer(width/2, quad_segs=4)
+        lanes[code].append(geo.set_precision(band, 0.01))
         if code <= 3 and width >= 4 and kind.removesuffix("_link") not in ("motorway", "trunk", "track"):
-            pavement.append(geo.set_precision(line.buffer(width/2+1.3, quad_segs=4), 0.01))
+            border = band.buffer(1.3, quad_segs=4) if road[15] else line.buffer(width/2+1.3, quad_segs=4)
+            pavement.append(geo.set_precision(border, 0.01))
     if not lanes:
         return [], []
+    # A crossing is flush. No raised sidewalk or kerb across the rails.
+    for track in tracks:
+        if track[3] or (track[4] and not track[6]):
+            continue
+        coords = np.asarray(track[8]).reshape(-1, 2)/100 + origin
+        for i, inset in enumerate(track[10]):
+            if inset:
+                throats.append(geo.LineString(coords[i:i+2]).buffer(track[2]/2000+0.65, quad_segs=3))
     clip = geo.box(*origin, *(origin+size))
     filled = geo.Polygon()
     faces, edges = [], []

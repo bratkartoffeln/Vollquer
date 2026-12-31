@@ -18,6 +18,10 @@ from PIL import Image, ImageDraw
 import shapely as geo
 from shapely.ops import substring
 
+from erfurt_lanes import lanes, one_way, turns
+from erfurt_rails import distribute_rails
+from erfurt_stops import distribute_stops, symbols
+from erfurt_turns import lane_profiles, samples
 from erfurt_roads import rings, surfaces
 from erfurt_heights import build_heights, NORTH, CENTER, METRES, EAST_SCALE, ORIGIN, SIZE
 
@@ -28,7 +32,7 @@ COLS, ROWS = (v // TILE for v in SIZE)
 BOUNDS = geo.box(*ORIGIN, ORIGIN[0]+SIZE[0], ORIGIN[1]+SIZE[1])
 WIDTHS = dict(motorway=10, trunk=9, primary=9, secondary=8, tertiary=7, unclassified=5.5,
               residential=5.4, living_street=4.8, service=3.6, track=3.2,
-              pedestrian=4, cycleway=2, footway=1.6, path=1.4, bridleway=2)
+              busway=3.6, pedestrian=4, cycleway=2, footway=1.6, path=1.4, bridleway=2)
 COLORS = dict(residential="#263846", commercial="#2c3c4b", industrial="#33404c",
               farmland="#304c40", grass="#275646", park="#216350", wood="#23503f",
               square="#586777", water="#2887b9")
@@ -83,15 +87,18 @@ def road(tags):
     base = kind.removesuffix("_link")
     if base not in WIDTHS or tags.get("area") == "yes" or tags.get("indoor") == "yes":
         return
-    oneway = {"yes": 1, "1": 1, "-1": -1}.get(tags.get("oneway"), 0)
+    oneway = one_way(tags)
     width = metres(tags.get("width")) or metres(tags.get("lanes")) * 3.2
     if not width:
         width = WIDTHS[base]
         if kind.endswith("_link") or (oneway and base != "motorway"):
             width = min(width, 4.5)
-    return [kind, round(min(24, max(1, width)), 1), tags.get("surface", ""),
+    split = lanes(tags, base, oneway, width)
+    if not metres(tags.get("width")) and sum(split) >= 3:
+        width = max(width, sum(split)*3.2)
+    return [kind, round(min(40, max(1, width)), 1), tags.get("surface", ""),
             tags.get("bridge", "no") != "no", tags.get("tunnel", "no") != "no",
-            oneway, tags.get("name", tags.get("ref", ""))]
+            oneway, tags.get("name", tags.get("ref", "")), *split, turns(tags, oneway)]
 
 
 def parts(shape, kind="Polygon"):
@@ -108,14 +115,19 @@ def read_features(path):
     """Assemble multipolygons before clipping, including the river islands."""
     cells = [[[], [], [], []] for _ in range(COLS*ROWS)]
     counts = Counter()
-    roads, land = [], []
+    roads, land, rails, markers = [], [], [], []
     factory = osmium.geom.WKBFactory()
     src = osmium.FileProcessor(path).with_locations().with_areas().with_filter(
-        osmium.filter.KeyFilter("highway", "building", "landuse", "natural", "leisure",
+        osmium.filter.KeyFilter("public_transport", "railway", "highway", "building", "landuse", "natural", "leisure",
                                 "waterway", "amenity", "place", "area:highway"))
     for entry in src:
         tags = entry.tags
         if entry.is_node():
+            for kind in symbols(tags):
+                point = project(np.array([entry.location.lon, entry.location.lat]))
+                rank = 2 if tags.get("public_transport") == "stop_position" else 0
+                markers.append((rank, kind, "n"+str(entry.id), tags.get("name", ""),
+                                tags.get("traffic_signals:direction", ""), *point))
             if tags.get("natural") == "tree":
                 x = round(1500+(entry.location.lon-CENTER)*EAST_SCALE, 1)
                 z = round((NORTH-entry.location.lat)*METRES, 1)
@@ -127,7 +139,9 @@ def read_features(path):
         elif entry.is_way():
             attrs = road(tags)
             stream = tags.get("waterway") in ("river", "stream", "canal") and not tags.get("tunnel")
-            if not (attrs or stream) or len(entry.nodes) < 2:
+            railway = tags.get("railway") in ("tram", "rail")
+            signs = list(symbols(tags, False))
+            if not (attrs or stream or railway or signs) or len(entry.nodes) < 2:
                 continue
             coords = project(np.array([(n.lon, n.lat) for n in entry.nodes if n.location.valid()]))
             if len(coords) < 2:
@@ -135,8 +149,14 @@ def read_features(path):
             shape = geo.remove_repeated_points(geo.LineString(coords))
             if shape.length < 0.1 or not BOUNDS.intersects(shape):
                 continue
+            for kind in signs:
+                point = geo.Polygon(shape).representative_point() if shape.is_ring else shape.centroid
+                markers.append((1, kind, "w"+str(entry.id), tags.get("name", ""), "", point.x, point.y))
+            if railway:
+                rails.append((entry.id, dict(tags), shape))
             if attrs:
-                roads.append((attrs, shape, "bridge" not in tags and "ford" not in tags))
+                placement = [tags.get(k, "") for k in ("placement", "placement:forward", "placement:backward")]
+                roads.append(([*attrs, entry.id, placement], shape, "bridge" not in tags and "ford" not in tags))
             elif stream:
                 # Small watercourses often have only a centreline. Wide
                 # channels also retain their surveyed bank polygons.
@@ -169,7 +189,7 @@ def read_features(path):
                 else:
                     land.append((area, poly if poly.is_valid else geo.make_valid(poly)))
     counts.update(roads=len(roads), land=len(land))
-    return cells, counts, land, roads
+    return cells, counts, land, roads, rails, markers
 
 
 def owner(x, z):
@@ -229,7 +249,8 @@ def road_parts(attrs, line, infer, waters):
         yield attrs, substring(line, start, line.length)
 
 
-def distribute(cells, counts, land, roads):
+def distribute(cells, counts, land, roads, profiles):
+    counts["tapers"] = sum(bool(x[2]) for x in profiles.values())
     waters = geo.STRtree([p for kind, p in land if kind == "water"])
     for kind, polygon in land:
         for i, x, z in tiles(polygon):
@@ -258,8 +279,11 @@ def distribute(cells, counts, land, roads):
             # Keep entire segments on either side of the border. Rounding
             # two independently clipped endpoints would give the same road
             # two slightly different directions at the seam.
+            profile = profiles.get(record[11]) if section is line else None
+            points, edges = samples(section, profile)
             margin = max(15, record[1]/2+3)
-            points = geo.get_coordinates(section)
+            if edges:
+                margin = max(margin, 3+np.max(np.abs(edges))/100)
             low = np.minimum(points[:-1], points[1:])-margin
             high = np.maximum(points[:-1], points[1:])+margin
             along = np.cumsum(np.hypot(*np.diff(points, axis=0).T))
@@ -270,13 +294,15 @@ def distribute(cells, counts, land, roads):
                     coords = local(geo.LineString(points[start:end+1]), x, z)
                     if len(coords) >= 4:
                         distance = along[start-1] if start else 0
-                        cells[i][0].append([*record, coords, round(float(distance), 2)])
+                        cells[i][0].append([*record[:10], coords, round(float(distance), 2),
+                                            *record[10:12], round(section.length, 2), edges[start:end+1]])
     for record, section, (a, b) in bridges:
         for i, x, z in sorted(junctions[a] | junctions[b]):
-            cells[i][0].append([*record, local(section, x, z), 0])
+            cells[i][0].append([*record[:10], local(section, x, z), 0, *record[10:12],
+                                round(section.length, 2), []])
 
 
-def overview(land, roads):
+def overview(land, roads, rails):
     """Bake the city-scale map once. The HUD uses the detailed local roads."""
     image = Image.new("RGB", (SIZE[0]//4, SIZE[1]//4), "#192c39")
     draw = ImageDraw.Draw(image)
@@ -305,6 +331,15 @@ def overview(land, roads):
     for paths, color, width in zip(layers, ["#425766", "#c5d3d9", "#f7e4b7", "#ffc765"], [1, 2, 3, 5]):
         for line in paths:
             draw.line(xy(line), color, width, joint="curve")
+    for elevated in (False, True):
+        for _, tags, line in rails:
+            if tags.get("tunnel", "no") != "no" or (tags.get("bridge", "no") != "no") != elevated:
+                continue
+            draw.line(xy(line), "#ff8395" if tags["railway"] == "tram" else "#ada2e5", 2)
+        if not elevated:
+            for attrs, line, _ in roads:
+                if attrs[3] and attrs[1] >= 4:
+                    draw.line(xy(line), "#c5d3d9", 2)
     preview = image.resize((SIZE[0]//8, SIZE[1]//8), Image.Resampling.BOX).quantize(64, dither=Image.Dither.NONE)
     stream = BytesIO()
     preview.save(stream, format="PNG")
@@ -318,19 +353,25 @@ def encode(value):
 
 def build(cache, output):
     path, date = extract(cache)
-    cells, counts, land, roads = read_features(path)
+    cells, counts, land, roads, rails, markers = read_features(path)
     print(date, counts, flush=True)
     if not roads or not counts["buildings"]:
         raise ValueError("Keine befahrbare Karte")
-    distribute(cells, counts, land, roads)
-    output.mkdir(parents=True, exist_ok=True)
+    profiles = lane_profiles(roads)
+    distribute(cells, counts, land, roads, profiles)
+    heights = build_heights(cache, output)
+    tracks = [[] for _ in cells]
+    signs = [[] for _ in cells]
+    distribute_rails(rails, roads, land, heights, ORIGIN, counts, tiles, TILE, tracks, profiles)
+    distribute_stops(markers, roads, rails, signs, counts, owner, profiles)
     # Each gzip member is independently readable JSON. Lengths let Godot
     # seek straight to the requested 250 m cell, even inside a PCK.
     blocks = []
     buffer = bytearray()
     for i, cell in enumerate(cells):
         origin = np.array([i % COLS, i // COLS])*TILE + ORIGIN
-        cell.extend(surfaces(cell[0], TILE, origin))
+        cell.extend(surfaces(cell[0], TILE, origin, tracks[i]))
+        cell.extend((tracks[i], signs[i]))
         data = encode(cell)
         if not blocks or len(buffer)+len(data) > 1800000:
             if buffer:
@@ -340,10 +381,11 @@ def build(cache, output):
         blocks[-1].append(len(data))
         buffer.extend(data)
     (output / f"erfurt-{len(blocks):02}.osm.gz").write_bytes(buffer)
-    index = dict(format=3, origin=ORIGIN, size=SIZE, tile=TILE, date=date, counts=counts, blocks=blocks,
-                 source="© OpenStreetMap contributors, ODbL 1.0", overview=overview(land, roads))
+    index = dict(format=4, origin=ORIGIN, size=SIZE, tile=TILE, date=date, counts=counts, blocks=blocks,
+                 source="© OpenStreetMap contributors, ODbL 1.0", overview=overview(land, roads, rails))
     (output / "erfurt.osm.gz").write_bytes(encode(index))
-    build_heights(cache, output)
+    from erfurt_buses import build_buses
+    build_buses(cache, output)
     print(counts, len(blocks), "Dateien mit", len(cells), "Kacheln")
 
 
