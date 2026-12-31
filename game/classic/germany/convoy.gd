@@ -1,5 +1,5 @@
 extends RefCounted
-## Distances follow the two sampled routes to the shared service exit.
+## Distances follow the sampled routes to the shared service exit.
 ## Keep braking, contact boxes and visuals on the same simulation clock.
 const Traffic = preload("traffic.gd")
 const Horns = preload("horns.gd")
@@ -14,14 +14,13 @@ class Vehicle:
 	var truck: bool
 	var bus := false
 	var express := false
-	# All three routes share the tail from the painted gore to the depot.
-	# Use metres before the gore for signalling and reserving a merge gap.
-	const MERGE := 435.0
-	const MERGE_NOTICE := 52.0
+	# All regular routes share the tail from the painted gore to the depot.
 	var off_ramp := 0.0
-	const CHANGE := 100.0
 	const SPRINT := 110.0 # World m/s, including headroom over boosted rivals.
 	const DECEL := 38.0
+	const RAMP_DECEL := 86.0
+	const YARD := 114.0 # Distance left when braking for the depot turn.
+	const PASS_SPEED := 52.0
 
 	var stop: float
 	var entry: float
@@ -64,9 +63,9 @@ class Vehicle:
 		var departure := stop/APPROACH+WAIT
 		var merge := departure+(entry-stop)/VILLAGE
 		cycle = merge+(length-entry)/MOTORWAY
-		# Start the first bus before the stop. Phase the others by time,
-		# so the five-second halt and slow village do not bunch them up.
-		start = stop-160
+		# Start 140 m before the stop so the last bus begins midway
+		# between lorries. Space services by time including the halt.
+		start = stop-140
 		var elapsed := start/APPROACH+index*cycle/count
 		if elapsed>=merge:
 			start = entry+(elapsed-merge)*MOTORWAY
@@ -81,14 +80,19 @@ class Vehicle:
 			return elapsed+(distance-stop)/VILLAGE
 		return elapsed+(entry-stop)/VILLAGE+(distance-entry)/MOTORWAY
 
-	func lane_change(at: float) -> float:
-		return clampf((at-length+off_ramp+MERGE)/CHANGE,0,1)
+	func set_route(route) -> void:
+		site = route
+		tail = site.poses[-2].origin.distance_to(site.poses[-1].origin)
+		length = (site.poses.size()-2)*STEP+tail
 
-	func steering() -> float:
-		var t := lane_change(distance)
-		if t<=0 or t>=1:
-			return 0
-		return -Traffic.Highway.LANE_WIDTH*6*(1-2*t)/(CHANGE*CHANGE)
+	func start_express() -> void:
+		var gate: Transform3D = site.sample_pose(sample_index(length-off_ramp))
+		set_route(site.passing_lane(gate.origin))
+		# The outside arc is longer. Find the same cross-section again
+		# on the new path for the indicator and the first braking point.
+		gate.basis = gate.basis.rotated(Vector3.UP,PI)
+		off_ramp = length-Traffic._crossing(site.poses,gate)*(site.poses.size()-1)*STEP
+		start = 2
 
 	# Use the replicated position and brake state on both LAN peers.
 	# Short braking pulses on the approach do not count as a queue.
@@ -103,6 +107,7 @@ class Vehicle:
 			return
 		var remaining := length-distance
 		var to_gore := remaining-off_ramp
+		var notice: float = Traffic.CUT_IN+70 if express else (185 if truck else 300)+site.speed*1.8
 		if bus and distance>=stop-52 and distance<stop+24:
 			if distance<stop:
 				indicators = Traffic.RIGHT
@@ -117,9 +122,7 @@ class Vehicle:
 		elif absf(offset)>.45:
 			# Signal the return to the original lane after a lateral shove.
 			indicators = Traffic.RIGHT if offset>0 else Traffic.LEFT
-		elif express and to_gore>=MERGE-CHANGE and to_gore<=MERGE+MERGE_NOTICE:
-			indicators = Traffic.RIGHT
-		elif to_gore>=-35 and to_gore<=(185 if truck else 300)+site.speed*1.8:
+		elif to_gore>=-35 and to_gore<=notice:
 			indicators = Traffic.RIGHT
 		elif remaining>=62 and remaining<=98+site.speed*1.3:
 			indicators = Traffic.RIGHT
@@ -137,12 +140,6 @@ class Vehicle:
 
 	func pose(ahead := 0.0) -> Transform3D:
 		var tr: Transform3D = site.sample_pose(sample_index(distance+ahead))
-		if express:
-			# The middle-lane spline faces +Z, so local +X points left.
-			var t := lane_change(distance+ahead)
-			var width := Traffic.Highway.LANE_WIDTH
-			tr = tr.translated_local(Vector3.RIGHT*width*(1-smoothstep(0,1,t)))
-			tr.basis = tr.basis.rotated(Vector3.UP,atan(-6*width*t*(1-t)/CHANGE))
 		return tr.translated_local(Vector3.RIGHT*offset) if offset else tr
 
 var vehicles: Array[Vehicle] = []
@@ -156,7 +153,7 @@ var driver_area := AABB()
 var remote := PackedFloat64Array()
 var bus_limits := PackedFloat32Array()
 
-# Share one braking profile for all three buses on the winding village
+# Share one braking profile for all buses on the winding village
 # street. Work backwards from the ramp using 3 m/s² lateral acceleration
 # and the same comfortable deceleration as the stop approach.
 func _bus_limits(site) -> void:
@@ -180,6 +177,12 @@ func setup(sites: Array) -> void:
 		if not truck:
 			horns.setup(site.rig)
 		elif site.rig.name==&"LineBus":
+			# Older converted maps contain only three buses. Reuse the
+			# active profile's mesh and material before assigning slots.
+			for i in range(site.rig.get_child_count(),Traffic.BUSES):
+				var coach: MeshInstance3D = site.rig.get_child(0).duplicate()
+				coach.name = "Vehicle%d" % i
+				site.rig.add_child(coach)
 			_bus_limits(site)
 		# Reserve the first six seconds of the grid. Stagger the vehicles
 		# already on the common slip road and leave a gap at the wrap.
@@ -189,7 +192,7 @@ func setup(sites: Array) -> void:
 		var regular := count if truck else count-1
 		for i in count:
 			var v := Vehicle.new()
-			v.site = site
+			v.set_route(site)
 			v.truck = truck
 			v.express = i==regular
 			v.slot = base+i
@@ -197,13 +200,10 @@ func setup(sites: Array) -> void:
 			v.phase = fposmod((base+i)*.293,.76)
 			v.node = site.rig.get_child(i)
 			v.size = Traffic.LORRY if truck else Traffic.ESTATE
-			v.length = (site.poses.size()-1)*STEP
 			v.off_ramp = site.rig.get_meta("off_ramp",0.0)
-			v.tail = site.poses[-2].origin.distance_to(site.poses[-1].origin)
-			v.start = site.lead*v.length+spacing*i
-			v.length += v.tail-STEP
+			v.start = site.lead*(site.poses.size()-1)*STEP+spacing*i
 			if v.express:
-				v.start = 2
+				v.start_express()
 			elif i==regular-1:
 				v.start = 62 if truck else 36
 			if site.rig.name==&"LineBus":
@@ -245,7 +245,7 @@ func _show(actor, v: Vehicle) -> void:
 	var pose := v.pose()
 	v.node.transform = pose
 	if actor.update_wheels(v.slot,pose.origin):
-		v.site.wheels(v.node,v.sample_index(v.distance),v.distance,v.truck,v.bus,v.steering() if v.express else 0.0)
+		v.site.wheels(v.node,v.sample_index(v.distance),v.distance,v.truck,v.bus)
 	if old.distance_squared_to(pose.origin)>900 and v.node.is_inside_tree():
 		v.node.reset_physics_interpolation()
 	Traffic.warn(v.node,v.truck,v.flashing,v.braking,v.indicators)
@@ -336,57 +336,45 @@ func advance(actor, time: float) -> void:
 func _plan(actor, v: Vehicle, dt: float, drivers: PackedVector3Array) -> void:
 	var remaining := v.remaining_at_step
 	var to_gore := remaining-v.off_ramp
-	# The order on each route is invariant, including across recirculation.
+	# The order on each regular route is invariant, even at recirculation.
 	# Store an index rather than keeping a circular chain of RefCounteds.
 	var leader := vehicles[v.leader]
 	var gap := fposmod(leader.distance-v.distance,v.length)-v.size.z
 	var pace := leader.speed
 	var truck := v.truck
 	var target: float = v.site.speed
-	if not v.bus:
-		# Individual cruise speeds, still bounded by the queue below.
-		target += sin(clock*.23+v.phase*TAU)*(1.0 if truck else 1.8)
-	if not truck:
-		# The estate can pass the whole queue, then needs a slot before
-		# the two successive lane changes towards the service exit.
-		if v.express:
-			gap = INF
-			# Keep the approach clear during the grid. Reserve enough
-			# stopping distance to rejoin the ordinary traffic before merging.
-			var runway := maxf(0,to_gore-Vehicle.MERGE)
-			var limit := sqrt(target*target+2*Vehicle.DECEL*runway)
-			var cap := 32.0 if v.distance<110 else (54.0 if v.distance<201 else Vehicle.SPRINT)
-			target = minf(limit,cap)
-		if to_gore<Vehicle.MERGE+180:
-			for i in range(0 if v.express else Traffic.CARS-1,Traffic.CARS):
-				var other := vehicles[i]
+	var on_ramp := v.express and to_gore<0 and remaining>Vehicle.YARD
+	if v.express:
+		# Stay on the passing line through the slip road. The ordinary
+		# queue runs to our right, so it isn't a longitudinal leader.
+		gap = INF
+		target = Vehicle.SPRINT
+		if clock<6.0 and v.distance<201:
+			# Leave the starting grid clear on the first approach.
+			target = 32.0 if v.distance<110 else 54.0
+		elif remaining<=Vehicle.YARD:
+			target = 24.0
+		elif on_ramp:
+			target = 38.0
+		if to_gore<Traffic.CUT_IN:
+			for other in vehicles:
 				if other==v:
 					continue
-				# While the estate still pulls away on the left it
-				# cannot block a follower in the middle lane.
-				if not v.express and other.remaining_at_step-other.off_ramp>Vehicle.MERGE and other.speed>=v.speed:
+				var ahead := remaining-other.remaining_at_step
+				if ahead< -6 or ahead>90:
 					continue
-				var ahead := other.distance-v.distance
-				if ahead<0 or (ahead==0 and not v.express):
-					continue
-				# Finish an imminent overtake while the two lanes are
-				# still separate. The middle-lane car is not a bumper
-				# obstruction if it will be behind us before we signal.
-				if v.express and to_gore>Vehicle.MERGE+Vehicle.MERGE_NOTICE:
-					var until_signal := (to_gore-Vehicle.MERGE-Vehicle.MERGE_NOTICE)/maxf(1,v.speed)
-					if ahead+v.size.z<(v.speed-other.speed)*until_signal:
-						continue
-				var spare := ahead-v.size.z
-				# Before the paths touch, make room behind a car alongside
-				# by easing off. Its bumper isn't on our lane yet. At 40%
-				# of the lane change the two centres are still 3.2 m apart.
-				if v.express and to_gore>Vehicle.MERGE-Vehicle.CHANGE*.4:
-					var follow := other.speed+(spare-12)*.6
-					target = minf(target,maxf(other.speed*.5,follow))
-					continue
-				if spare<gap:
-					gap = spare
-					pace = other.speed
+				# Carry speed past slower traffic, but abandon the pass
+				# if a lateral impact has closed the narrow corridor.
+				var spare := ahead-(other.size.z+v.size.z)*.5
+				if ahead>0 and other.offset-v.offset>.32:
+					if spare<gap:
+						gap = spare
+						pace = other.speed
+				elif on_ramp and other.speed<Vehicle.PASS_SPEED:
+					target = Vehicle.PASS_SPEED
+	elif not v.bus:
+		# Individual cruise speeds, still bounded by the queue below.
+		target += sin(clock*.23+v.phase*TAU)*(1.0 if truck else 1.8)
 	if v.bus:
 		# Brake to the kerb, dwell once, then slow again for the loop ramp.
 		if v.distance<v.stop:
@@ -420,10 +408,10 @@ func _plan(actor, v: Vehicle, dt: float, drivers: PackedVector3Array) -> void:
 				pace = other.speed
 	# Both paths end at the same point. Order the merging queues by
 	# remaining distance before the middle lane bends into the right one.
-	if to_gore<=405:
+	if not v.express and to_gore<=405:
 		# Cars precede all heavy vehicles, including buses, in the
 		# snapshot. Check only the vehicles from the other lane.
-		for i in range(0 if truck else Traffic.CARS,Traffic.CARS if truck else vehicles.size()):
+		for i in range(0 if truck else Traffic.CARS,Traffic.CARS-1 if truck else vehicles.size()):
 			var other := vehicles[i]
 			var ahead := remaining-other.remaining_at_step
 			if ahead<0 or (ahead==0 and truck):
@@ -448,16 +436,23 @@ func _plan(actor, v: Vehicle, dt: float, drivers: PackedVector3Array) -> void:
 		var along := delta.dot(forward)
 		var extent: Vector2
 		var side := delta.dot(across)
-		if along>15 and (v.distance>490 or v.bus or v.express):
+		if (along>15 and (v.distance>490 or v.bus or v.express)) or (v.express and to_gore<80 and along>0):
 			# Check the path at the racer, not the tangent before a bend.
 			var ahead := v.pose(along)
 			var local: Vector3 = ahead.affine_inverse()*drivers[i]
+			if v.express and to_gore<190 and absf(local.z)>1.0:
+				# One correction from the tangent to the outside arc.
+				along += local.z
+				ahead = v.pose(along)
+				local = ahead.affine_inverse()*drivers[i]
 			side = local.x
 			along += local.z
 			extent = actor.driver_extent(i,ahead.basis.x,ahead.basis.z)
 		else:
 			extent = actor.driver_extent(i,across,forward)
 		var clearance := v.size.x*.5+extent.x+.12
+		if on_ramp and along>0 and along<75 and side< -clearance and side> -6:
+			target = Vehicle.PASS_SPEED
 		if absf(along)<v.size.z*.5+extent.y and side*v.offset<0 and absf(side+v.offset)<clearance:
 			# Do not steer back through a racer still alongside us.
 			v.push = signf(v.offset)*maxf(absf(v.push),absf(v.offset))
@@ -470,7 +465,7 @@ func _plan(actor, v: Vehicle, dt: float, drivers: PackedVector3Array) -> void:
 			driver = i
 	# Comfortable time headway and a hard bumper limit for sudden stops.
 	var braking := 5.2 if truck else 7.5
-	var passing := v.express and to_gore>Vehicle.MERGE
+	var passing := v.express and remaining>Vehicle.YARD
 	var racer := driver>=0
 	var speed_cap := maxf(0,gap-1.6)/dt
 	if v.express:
@@ -483,8 +478,7 @@ func _plan(actor, v: Vehicle, dt: float, drivers: PackedVector3Array) -> void:
 			chased = driver
 		else:
 			chased = -1
-	if passing:
-		braking = Vehicle.DECEL
+		braking = Vehicle.DECEL if to_gore>=0 else Vehicle.RAMP_DECEL
 	if gap<(190 if passing else 80):
 		if passing and racer:
 			# The racer has already moved this tick. Match its speed at a
@@ -500,7 +494,7 @@ func _plan(actor, v: Vehicle, dt: float, drivers: PackedVector3Array) -> void:
 			target = minf(target,sqrt(pace*pace+2*braking*clear))
 			target = minf(target,clear/(1.15 if truck else .9))
 	var acceleration := 1.7 if truck else 3.2
-	if passing and v.distance>110:
+	if passing and (v.distance>110 or clock>=6.0):
 		acceleration = 26.0
 	v.next_speed = move_toward(v.speed,target,dt*(braking if target<v.speed else acceleration))
 	v.next_speed = minf(v.next_speed,speed_cap)
@@ -531,6 +525,9 @@ func shove(v: Vehicle, side: float) -> void:
 	var limit := 1.7 if v.truck else 2.45
 	if v.distance>680 or v.bus:
 		limit = 1.0
+	if v.express and side>0 and v.to_exit()<v.off_ramp+90:
+		# The passing line already hugs the inside guardrail at the fork.
+		limit = .12
 	for other in vehicles:
 		if other==v:
 			continue

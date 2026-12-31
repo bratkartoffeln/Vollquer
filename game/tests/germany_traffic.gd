@@ -415,22 +415,66 @@ func _tailgate() -> void:
 	for tick in range(601,781):
 		convoy.advance(actor,tick/120.0)
 	check(car.speed<.05 and actor.drivers[0].x-car.node.position.x>half,"WILDI hält vor stehendem Fahrer")
-	# Reserve a gap on the way to the service exit. A car just a metre
-	# ahead on the middle lane must not trigger an emergency stop.
+	actor.prepare_view(drive)
+
+func _express_exit() -> void:
 	actor.drivers.clear()
 	actor.move(0,0)
-	var other := convoy.vehicles[0]
-	car.distance = car.length-car.off_ramp-car.MERGE-55
-	car.speed = 27
-	other.distance = car.distance+1
-	other.speed = 26
-	for tick in range(1,241):
-		convoy.advance(actor,tick*.05)
-		rolling = rolling and car.speed>other.speed*.5
-		if car.lane_change(car.distance)>=1:
+	var convoy := actor.convoy
+	var car := convoy.vehicles[Traffic.CARS-1]
+	var truck := convoy.vehicles[Traffic.CARS]
+	var gate := Highway.Course.new().frame(Highway.EXIT)
+	var fork := car.length-car.off_ramp
+	convoy.clock = 10
+	car.distance = fork-306
+	car.speed = car.SPRINT
+	car.node.transform = car.pose()
+	truck.distance = truck.length-truck.off_ramp+8
+	truck.node.transform = truck.pose()
+	var late := true
+	var full_speed := true
+	var signalled := false
+	var alongside := false
+	var passed := false
+	var clear := true
+	for tick in range(1,961):
+		convoy.advance(actor,10+tick/120.0)
+		var before := fork-car.distance
+		var lateral := gate.basis.x.dot(car.node.position-gate.origin)
+		if before>80:
+			late = late and absf(lateral-Highway.lane(0))<.1
+		if before>0:
+			full_speed = full_speed and not car.braking and car.speed==car.SPRINT
+			signalled = signalled or car.indicators==Traffic.RIGHT
+		else:
+			var side := truck.node.transform.affine_inverse()*car.node.position
+			if absf(side.z)<2:
+				alongside = true
+				clear = clear and side.x>2.65 and side.x<4.2
+			if alongside and side.z>10:
+				passed = true
+		if car.to_exit()<60:
 			break
-	check(rolling and car.lane_change(car.distance)>=1,"WILDI fädelt ohne Halt ein")
-	check(other.distance-car.distance>car.size.z+1,"Abstand nach dem Einfädeln")
+	check(late and full_speed,"WILDI bleibt bis zum späten Ausscheren links und bis zur Abfahrt auf Vollgas")
+	check(signalled and alongside and passed and clear,"WILDI blinkt und überholt den Lkw in der Ausfahrt")
+	check(car.node.position.z>93 and car.node.basis.z.z>.96,"WILDI biegt auf den Rasthof ab")
+
+	# A stationary rival on the passing line must stop the estate.
+	# As soon as that side opens up, it should resume the pass.
+	car.distance = fork-150
+	car.speed = car.SPRINT
+	car.node.transform = car.pose()
+	var obstacle := car.pose(190).origin
+	actor.drivers = PackedVector3Array([obstacle])
+	convoy.clock = 20
+	for tick in range(1,481):
+		convoy.advance(actor,20+tick/120.0)
+	check(car.speed<.1 and car.distance<fork+36 and car.node.position.distance_to(obstacle)>4,
+			"WILDI hält vor einem blockierten Überholweg in der Ausfahrt")
+	actor.drivers.clear()
+	for tick in range(1,121):
+		convoy.advance(actor,24+tick/120.0)
+	check(car.speed>20 and car.distance>fork+40,"WILDI zieht bei freier Ausfahrt wieder vorbei")
 	actor.prepare_view(drive)
 
 func _turbo() -> void:
@@ -504,13 +548,13 @@ func _wheels() -> void:
 func _bus() -> void:
 	actor.drivers.clear()
 	var buses := actor.convoy.vehicles.slice(Traffic.CARS+Traffic.TRUCKS)
-	check(buses.size()==3,"Drei Linienbusse")
+	check(buses.size()==4,"Vier Linienbusse")
 	actor.move(0,0)
 	var bus := actor.convoy.vehicles[Traffic.CARS+Traffic.TRUCKS]
 	for coach in buses:
 		var ahead := actor.convoy.vehicles[coach.leader]
 		var gap := fposmod(ahead.service_time()-coach.service_time(),coach.cycle)
-		check(ahead.bus and absf(gap-coach.cycle/3)<.01,"Gleichmäßiger Fahrplantakt beim Start")
+		check(ahead.bus and absf(gap-coach.cycle/buses.size())<.01,"Gleichmäßiger Fahrplantakt beim Start")
 		check(coach.distance<coach.stop or coach.dwell==coach.WAIT,"Kein Phantomhalt auf der Autobahn")
 		if coach.distance>coach.entry:
 			for truck in actor.convoy.vehicles.slice(Traffic.CARS,Traffic.CARS+Traffic.TRUCKS):
@@ -530,7 +574,7 @@ func _bus() -> void:
 		actor.move(i*.1,.1)
 		for coach in buses:
 			if coach.distance==coach.stop and coach.dwell==0:
-				check(coach.slot==buses[posmod(-arrivals.size(),3)].slot,"Reihenfolge der Linienbusse")
+				check(coach.slot==buses[posmod(-arrivals.size(),buses.size())].slot,"Reihenfolge der Linienbusse")
 				arrivals.append(i*.1)
 			if coach.distance<coach.entry-50:
 				continue
@@ -565,11 +609,11 @@ func _bus() -> void:
 			check(absf(bus.node.position.z-Highway.lane(2))<.05,"Bus auf der rechten Autobahnspur")
 	check(lock>.1,"Bus lenkt in der Kurve ein")
 	check(lateral>2 and lateral<4.2,"Bus passt das Tempo den Dorfkurven an")
-	check(clear,"Lücken für alle drei Busse ab der Auffahrtskurve bis zur Raststätte")
-	check(arrivals.size()==4,"Drei Halte und die nächste Fahrt des ersten Busses")
+	check(clear,"Lücken für alle Busse ab der Auffahrtskurve bis zur Raststätte")
+	check(arrivals.size()==buses.size()+1,"Vier Halte und die nächste Fahrt des ersten Busses")
 	for i in range(1,arrivals.size()):
 		var interval := arrivals[i]-arrivals[i-1]
-		check(absf(interval-bus.cycle/3)<5,"Regelmäßiger Bustakt, Abstand %.1f s" % interval)
+		check(absf(interval-bus.cycle/buses.size())<5,"Regelmäßiger Bustakt, Abstand %.1f s" % interval)
 	check(joined and absf(halt-5)<.2,"Fünf Sekunden Halt, anschließend Auffahrt")
 	check(signals==[Traffic.RIGHT,Traffic.HAZARDS,Traffic.LEFT],"Rechts blinken, Warnblinker, links blinken")
 	actor.prepare_view(drive)
@@ -693,6 +737,7 @@ func _test(mirror: bool) -> void:
 	_bus()
 	_express()
 	_tailgate()
+	_express_exit()
 	_turbo()
 	_green()
 	if not mirror:
