@@ -47,6 +47,7 @@ func check_curves() -> bool:
 	var i := 0
 	var hairpin := 0
 	var hamlet := 0
+	var ramp := 0
 	var joints := {}
 	while i<stations.size()-1:
 		var d := stations[i]
@@ -58,6 +59,8 @@ func check_curves() -> bool:
 			hairpin += 1
 		if d>=Course.HAMLET_START and d<Course.HAMLET_END:
 			hamlet += 1
+		if d>=Course.LOOP and d<Course.JOIN:
+			ramp += 1
 		for j in range(i+1,end):
 			var s := stations[j]
 			if int(s) in Course.RAMPS or int(s) in Course.LANDINGS or course.material(d)!=course.material(s):
@@ -78,8 +81,9 @@ func check_curves() -> bool:
 		for gate in village.road_gates(area[0],area[1]):
 			if not joints.has(float(gate)):
 				return false
-	print("Classic-Abschnitte | Erste Bergkehre ",hairpin," | Dorf ",hamlet)
-	return hairpin<=9 and hamlet<=40
+	var full := stations.bsearch(Course.JOIN)-stations.bsearch(Course.LOOP)
+	print("Classic-Abschnitte | Erste Bergkehre ",hairpin," | Dorf ",hamlet," | Auffahrt ",ramp,"/",full)
+	return hairpin<=9 and hamlet<=40 and ramp*2<=full
 
 # In addition to the continuous verges, three crests have separate posts
 # in the farm scenery. Classic must replace those batches too.

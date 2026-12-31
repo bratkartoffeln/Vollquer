@@ -32,6 +32,7 @@ class Vehicle:
 	const VILLAGE := 10.6
 	const MOTORWAY := 16.5
 	const RESERVE := 50.0
+	const SIGNAL := 45.0
 	var cycle := 0.0
 	var slot: int
 	var leader: int
@@ -115,7 +116,7 @@ class Vehicle:
 				indicators = Traffic.HAZARDS
 			else:
 				indicators = Traffic.LEFT
-		elif bus and distance>entry+45 and distance<entry+157:
+		elif bus and distance>entry+SIGNAL and distance<entry+157:
 			indicators = Traffic.LEFT
 		elif stopped>=.55:
 			indicators = Traffic.HAZARDS
@@ -153,13 +154,13 @@ var driver_area := AABB()
 var remote := PackedFloat64Array()
 var bus_limits := PackedFloat32Array()
 
-# Share one braking profile for all buses on the winding village
-# street. Work backwards from the ramp using 3 m/s² lateral acceleration
+# Share one braking profile through the village and the whole loop.
+# Work back from the acceleration lane at 3 m/s² lateral acceleration
 # and the same comfortable deceleration as the stop approach.
 func _bus_limits(site) -> void:
-	var last := ceili(site.rig.get_meta("bend")/STEP)
+	var last := ceili(site.rig.get_meta("entry")/STEP)
 	bus_limits.resize(last+1)
-	bus_limits[last] = 7.0
+	bus_limits[last] = site.speed
 	for i in range(last-1,-1,-1):
 		var bend := absf(site.bends[i])
 		var corner := minf(14,sqrt(3/maxf(.001,bend)))
@@ -333,6 +334,11 @@ func advance(actor, time: float) -> void:
 		v.signal_lights(dt,time)
 		_show(actor,v)
 
+# Open the gap while the lanes are still separate. The hard bumper
+# limit would stop a vehicle instantly if the two were side by side.
+static func _merge_speed(target: float, pace: float, spare: float) -> float:
+	return minf(target,maxf(0,pace+(spare-20)*.4)) if spare<30 else target
+
 func _plan(actor, v: Vehicle, dt: float, drivers: PackedVector3Array) -> void:
 	var remaining := v.remaining_at_step
 	var to_gore := remaining-v.off_ramp
@@ -383,15 +389,14 @@ func _plan(actor, v: Vehicle, dt: float, drivers: PackedVector3Array) -> void:
 			v.dwell += dt
 			target = 0
 		elif v.distance<v.entry:
-			target = bus_limits[mini(floori(v.distance/STEP),bus_limits.size()-1)]
+			target = bus_limits[floori(v.distance/STEP)]
 		elif v.length-v.distance<120:
 			target = 15
 		# Ease off when catching an earlier service. Preserve the dwell,
 		# corner speed and hard stopping distances even after a long queue.
 		var lag := fposmod(leader.service_time()-v.service_time(),v.cycle)-v.cycle/Traffic.BUSES
 		target *= clampf(1+lag*.018,.85,1.07)
-	# Reserve a lorry gap before the long front overhang of the bus
-	# swings round the loop, ahead of the straight acceleration lane.
+	# Reserve a lorry gap in the bend, then hold it as the bus signals.
 	if truck and (not v.bus or v.distance>=v.entry-Vehicle.RESERVE):
 		var first := Traffic.CARS if v.bus else BUS_START
 		var end := BUS_START if v.bus else vehicles.size()
@@ -403,7 +408,10 @@ func _plan(actor, v: Vehicle, dt: float, drivers: PackedVector3Array) -> void:
 			if ahead<0 or (ahead==0 and v.bus):
 				continue
 			var spare := ahead-(other.size.z+v.size.z)*.5
-			if spare<gap:
+			var coach := v if v.bus else other
+			if coach.distance<coach.entry+Vehicle.SIGNAL:
+				target = _merge_speed(target,other.speed,spare)
+			elif spare<gap:
 				gap = spare
 				pace = other.speed
 	# Both paths end at the same point. Order the merging queues by
@@ -418,9 +426,7 @@ func _plan(actor, v: Vehicle, dt: float, drivers: PackedVector3Array) -> void:
 				continue
 			var spare := ahead-(other.size.z+v.size.z)*.5
 			if to_gore>330:
-				# Open a gap progressively while the lanes are still parallel.
-				if spare<30:
-					target = minf(target,maxf(0,other.speed+(spare-20)*.4))
+				target = _merge_speed(target,other.speed,spare)
 			elif spare<gap:
 				gap = spare
 				pace = other.speed

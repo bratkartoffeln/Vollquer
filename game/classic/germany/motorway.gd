@@ -59,13 +59,14 @@ func build() -> void:
 	batch("Stolberg")
 	# Curve markers on the final entry ramp. Mesh arrows also reverse
 	# correctly when the championship runs the mirrored layout.
-	for d in [6004,6016,6028,Highway.RAMP-39,Highway.RAMP-25,Highway.RAMP-9]:
+	for d in [6004,6016,6028,Highway.Course.TURN+20,Highway.Course.TURN+52,
+			Highway.Course.TURN+84,Highway.Course.TURN+116]:
 		at(d,-course.width(d)*.5-2.14,.77,0,false)
 		bend(d,Vector3.UP*2.46,1)
 	batch("Exit")
 
 # Vegetated crossing at the edge of the traffic circuit. The abutments
-# sit beyond the outer guardrails even on the angled entry to the cut.
+# sit beyond the outer guardrails in the western cutting.
 func _green_bridge() -> void:
 	var west := Highway.WEST_EDGE
 	var median := Highway.extension(west).x+Highway.MEDIAN

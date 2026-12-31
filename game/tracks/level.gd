@@ -7,9 +7,8 @@ var course_index := -1
 var surfaces := PackedByteArray()
 const Circuit = preload("../drive/circuit.gd")
 const GERMANY := 7
-# Keep the menu index stable. The previous village ghosts would turn
-# onto the motorway before the new bends and skip the last part of the lap.
-const GERMANY_LAYOUT := "HARZBOGEN"
+# The previous ghosts follow the old village street and short slip road.
+const GERMANY_LAYOUT := "HARZRAMPE"
 const FILES := ["canada","usa","carib","brazil","austria","iceland","japan","germany"]
 const TITLES := ["Kanada","USA","Karibik","Brasilien","Österreich","Island","Japan","Deutschland"]
 const AI_MARKERS := [-21,79,90,97]
