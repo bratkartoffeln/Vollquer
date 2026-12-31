@@ -2,10 +2,10 @@
 
 Starte Vollquer mit F5 und wähle **Einzelspieler → WORLD ERFURT**. Suche mit **← / →** einen der elf Wagen aus und bestätige mit **Enter**. In der konvertierten Installation übernimmt die Karte die Fahrzeuge, Instrumente und Tastenbelegung aus Classic oder Eigen. In Eigen stehen bei hohen Auflösungen die HD-Instrumente zur Verfügung.
 
-Für den Direktstart der Wagenwahl im lokalen Import von Version 0.0.350 genügt dieser Befehl im Repository-Hauptordner.
+Für den Direktstart der Wagenwahl im lokalen Import von Version 0.0.351 genügt dieser Befehl im Repository-Hauptordner.
 
 ```sh
-godot4.8 --path build/Klassik-Godot-350 -- --erfurt
+godot4.8 --path build/Klassik-Godot-351 -- --erfurt
 ```
 
 Im separaten Prüfgelände öffnet **0** die Testszene ohne Wagenwahl. Sie nutzt den Coop, wenn lokale Fahrzeugdaten vorliegen. Ohne Import stehen dort der Kiesel 73 und die Basisanzeige des Prüfgeländes zur Verfügung.
@@ -54,7 +54,9 @@ Der Import ordnet 118 Wegabschnitte 41 gemeinsamen Brücken zu. Für 37 davon li
 
 Die Markierungen berücksichtigen Einbahnstraßen, getrennte Autobahnfahrbahnen und die Zahl der Spuren je Richtung. Auf einer Landstraße mit 2+1 Spuren liegt die Trennlinie entsprechend versetzt. Abbiegepfeile folgen den Angaben in OpenStreetMap (OSM). Mehrere Richtungen auf derselben Spur ergeben einen kombinierten Pfeil.
 
-An 534 Abschnitten öffnet sich eine zusätzliche Spur allmählich zur Seite. Auf der **Leipziger Straße** vor der Greifswalder Straße wächst die Rechtsabbiegespur über 32 m von 0 auf 3,20 m Breite. Die Geradeausspur bleibt dabei in ihrer ursprünglichen Lage. Auf der **Gothaer Straße** am Abzweig „An der Schmiraer Grenze“ laufen zwei Spuren geradeaus weiter. Bei Linksabbiegern zwischen beiden Fahrtrichtungen schwenkt die Gegenspur allmählich aus. Der Import nutzt dafür die in OSM erfasste Lage der Fahrbahnlinie (`placement`) oder schätzt den Versatz aus dem Straßenverlauf. Die Länge der Aufweitung ist angenähert.
+An 599 Abschnitten öffnen sich zusätzliche Spuren allmählich zur Seite. Auf der **Greifswalder Straße** vor der Leipziger Straße wächst die rechte Spur über 32 m von 0 auf 3,20 m Breite. Die bisherige Fahrspur und der Gegenverkehr folgen weiter der Straßenkurve. An der Kreuzung führt die bisherige Spur nach links und die neue nach rechts. Beide Pfeile erscheinen, sobald die Spuren breit genug sind.
+
+Der Import vergleicht die Spuranzahl je Richtung, gemeinsame Mittelspuren und Abbiegepfeile aufeinanderfolgender Abschnitte. Wenn aus einer Spur zwei reine Abbiegespuren für links und rechts werden, öffnet sich die neue Spur standardmäßig rechts. Eine ausdrücklich in OSM erfasste Lage der Fahrbahnlinie (`placement`) hat Vorrang. Bei mehrstufigen Aufweitungen übernimmt der nächste Abschnitt die bereits erreichte seitliche Lage. Bei Linksabbiegern zwischen beiden Fahrtrichtungen schwenkt die Gegenspur allmählich aus. Die Länge der Aufweitung ist geschätzt.
 
 Fehlende Straßenbreiten, Beläge und Gebäudehöhen werden geschätzt. Brückenhöhen ergeben sich aus dem Gelände und der Spannweite. Die Durchfahrtshöhen können vom Vorbild abweichen. Tunnel folgen dem Gelände. Fassaden, Dächer und zusätzliche Bäume entstehen im Spiel. Innenhöfe und Hausdurchfahrten sind vereinfacht. Die Öffnung unter der Ägidienkirche ist befahrbar.
 

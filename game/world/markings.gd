@@ -70,14 +70,25 @@ static func junctions(roads: Array) -> Dictionary:
 		if road.kind in ["footway","path","steps","cycleway","bridleway","pedestrian"]:
 			continue
 		var line: PackedVector2Array = road.points
+		var profile: Array = road.get("profile",[])
+		var half: float = road.width*0.5
 		for i in line.size()-1:
 			var a := line[i]
 			var b := line[i+1]
 			if a==b:
 				continue
 			var dir := a.direction_to(b)
-			nodes.get_or_add(a,[]).append(Vector3(dir.x,dir.y,road.width*0.5))
-			nodes.get_or_add(b,[]).append(Vector3(-dir.x,-dir.y,road.width*0.5))
+			# z and w are the right and left extents looking away from the
+			# junction. A side pocket changes only one of these distances.
+			var start := Vector4(dir.x,dir.y,half,half)
+			var end := Vector4(-dir.x,-dir.y,half,half)
+			if not profile.is_empty():
+				start.z = -profile[i][0]*0.01
+				start.w = profile[i][-1]*0.01
+				end.z = profile[i+1][-1]*0.01
+				end.w = -profile[i+1][0]*0.01
+			nodes.get_or_add(a,[]).append(start)
+			nodes.get_or_add(b,[]).append(end)
 	return nodes
 
 static func paint(roads: Array, size: float) -> Array[PackedVector2Array]:
@@ -119,8 +130,8 @@ static func _arrows(result: Array[PackedVector2Array], road: Dictionary, nodes: 
 		var arms: Array = nodes.get(line[i],[])
 		if arms.size()>2:
 			var margin := 5.0
-			for arm: Vector3 in arms:
-				margin = maxf(margin,arm.z+2.5)
+			for arm: Vector4 in arms:
+				margin = maxf(margin,maxf(arm.z,arm.w)+2.5)
 			gaps.append(Vector2(along[-1]-margin,along[-1]+margin))
 	var length := float(road.get("length",along[-1]))
 	if length<6.0:
@@ -167,6 +178,7 @@ static func _arrows(result: Array[PackedVector2Array], road: Dictionary, nodes: 
 			var center := line[idx]+dir*(at-along[idx])
 			var axis := dir*direction
 			var t := inverse_lerp(along[idx],along[idx+1],at)
+			var row_start := result.size()
 			for j in commands.size():
 				if commands[j] in ["","none"]:
 					continue
@@ -179,7 +191,10 @@ static func _arrows(result: Array[PackedVector2Array], road: Dictionary, nodes: 
 					var b := lerpf(profile[idx][slot+1],profile[idx+1][slot+1],t)*0.01
 					span = b-a
 					if span<2.1:
-						continue
+						# Suppress the whole row until both turn arrows fit.
+						# A lone arrow would apply to the unsplit approach.
+						result.resize(row_start)
+						break
 					side = (a+b)*0.5
 				var p := center+dir.orthogonal()*side
 				if bounds.has_point(p):
@@ -231,12 +246,13 @@ static func _head(result: Array[PackedVector2Array], tip: Vector2, axis: Vector2
 # width onto the through road, including the skew of angled junctions.
 static func _opening(arms: Array, axis: Vector2, side: float, divider: bool) -> float:
 	var gap := 0.0
-	for arm: Vector3 in arms:
+	for arm: Vector4 in arms:
 		var dir := Vector2(arm.x,arm.y)
 		var across := axis.orthogonal().dot(dir)
 		if absf(across)<0.25 or (not divider and side*across<0):
 			continue
-		var distance := side*axis.dot(dir)/across+(arm.z+0.35)/absf(across)
+		var extent := arm.z if across>0 else arm.w
+		var distance := side*axis.dot(dir)/across+(extent+0.35)/absf(across)
 		gap = maxf(gap,minf(distance,14.0))
 	return gap
 
@@ -244,8 +260,8 @@ static func _opening(arms: Array, axis: Vector2, side: float, divider: bool) -> 
 # including bends split into two OSM ways.
 static func _normal(arms: Array, dir: Vector2) -> Vector2:
 	if arms.size()==2:
-		var first: Vector3 = arms[0]
-		var second: Vector3 = arms[1]
+		var first: Vector4 = arms[0]
+		var second: Vector4 = arms[1]
 		var tangent := Vector2(first.x-second.x,first.y-second.y).normalized()
 		var dot := tangent.dot(dir)
 		if absf(dot)>0.75:

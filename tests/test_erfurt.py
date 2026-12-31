@@ -65,3 +65,61 @@ class Pockets(unittest.TestCase):
         _, edges = samples(way[1], profiles[0])
         self.assertEqual(edges[0], [-160, -160, 160, 160])
         self.assertEqual(edges[-1], [-480, -160, 160, 480])
+
+    def street(self, ident, points, arrows="", reverse=False):
+        count = arrows.count("|")+1
+        forward, backward = (1, count) if reverse else (count, 1)
+        commands = ["", arrows, ""] if reverse else [arrows, "", ""]
+        attrs = ["tertiary", (count+1)*3.2, "asphalt", False, False, 0, "Ring",
+                 forward, backward, 0, commands, ident, ["", "", ""]]
+        return attrs, LineString(points[::-1] if reverse else points), False
+
+    def test_right_split_follows_curved_divider_in_both_directions(self):
+        for reverse in (False, True):
+            for arrows in ("left|right", "through|right"):
+                with self.subTest(reverse=reverse, arrows=arrows):
+                    start = self.street(1, [(-45, -1.5), (0, 0)], reverse=not reverse)
+                    opening = self.street(2, [(0, 0), (17, 1), (60, 4)], arrows, reverse)
+                    tail = self.street(3, [(60, 4), (70, 5)], arrows, not reverse)
+                    profiles = lane_profiles([tail, opening, start])
+                    _, rows = samples(opening[1], profiles[2])
+                    if reverse:
+                        rows = (-numpy.array(rows)[::-1, ::-1]).tolist()
+                    self.assertTrue(all(row[1:] == [-320, 0, 320] for row in rows))
+                    widths = [row[1]-row[0] for row in rows]
+                    self.assertEqual((widths[0], widths[-1]), (0, 320))
+                    self.assertTrue(all(0 <= b-a <= 50 for a, b in zip(widths, widths[1:])))
+                    _, rest = samples(tail[1], profiles[3])
+                    expected = rows[-1] if reverse else [-v for v in rows[-1][::-1]]
+                    self.assertEqual(rest, [expected]*2)
+
+    def test_two_stage_widening_preserves_preceding_offset(self):
+        start = self.street(1, [(-50, 0), (0, 0)])
+        split = self.street(4, [(80, 0), (150, 0)], "left|through|right")
+        for first, pocket in (("left|through;right", 0), ("through|right", 2)):
+            opening = self.street(2, [(0, 0), (65, 0)], first)
+            tail = self.street(3, [(65, 0), (80, 0)], first, True)
+            profiles = lane_profiles([split, tail, opening, start])
+            _, previous = samples(opening[1], profiles[2])
+            _, rows = samples(split[1], profiles[4])
+            entry = previous[-1].copy()
+            entry.insert(pocket, entry[pocket])
+            self.assertEqual(rows[0], entry)
+            self.assertEqual(rows[-1], [-640, -320, 0, 320, 640])
+
+    def test_ambiguous_split_respects_explicit_placement(self):
+        start = self.way(-50, 0)
+        opening = self.way(0, 60, "left|right", "middle_of:2")
+        profile = lane_profiles([opening, start])[0]
+        _, rows = samples(opening[1], profile)
+        self.assertEqual(rows[0], [-160, 160, 160])
+        self.assertEqual(rows[-1], [-160, 160, 480])
+
+    def test_reject_incompatible_lane_changes(self):
+        start = self.street(1, [(-50, 0), (0, 0)])
+        opening = self.street(2, [(0, 0), (60, 0)], "left|right")
+        # A shared lane replaces the opposing lane at the same time.
+        opening[0][8:10] = [0, 1]
+        self.assertFalse(lane_profiles([start, opening]))
+        for commands in ("through|merge_to_right", "merge_to_left|through", "through|through;right"):
+            self.assertFalse(lane_profiles([start, self.street(2, [(0, 0), (60, 0)], commands)]))
