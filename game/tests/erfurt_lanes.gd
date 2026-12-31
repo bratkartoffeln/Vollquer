@@ -62,6 +62,23 @@ func examples() -> void:
 	Markings._arrows(arrows,turn,{},Rect2(0,0,80,40))
 	check(painted(arrows,68.4,20) and painted(arrows,67.28,24) and not painted(arrows,68.4,18.4),
 			"Geradeauspfeil bleibt beim Öffnen der Rechtsabbiegespur auf der bisherigen Spur")
+	# The cross street must clear the full width of the right turn, while
+	# its markings can continue up to the narrow edge on the opposite side.
+	approach.points[0] = Vector2(0,20)
+	approach.profile = [[-320,-320,0,320],[-640,-320,0,320]]
+	var nodes := Markings.junctions([approach])
+	var end: Array = nodes[approach.points[-1]]
+	check(is_equal_approx(Markings._opening(end,Vector2.DOWN,0,true),6.75)
+			and is_equal_approx(Markings._opening(end,Vector2.UP,0,true),3.55),
+			"Querstraße hält die einseitige Aufweitung frei")
+	var fork := road("tertiary",9.6,2,1)
+	fork.points = PackedVector2Array([Vector2(0,20),Vector2(32,20),Vector2(60,20)])
+	fork.profile = [[-320,-320,0,320],[-640,-320,0,320],[-640,-320,0,320]]
+	fork.turns = ["left|right","",""]
+	arrows.clear()
+	Markings._arrows(arrows,fork,{},Rect2(0,0,80,40))
+	check(not painted(arrows,8.5,21.6) and painted(arrows,46.5,21.6) and painted(arrows,46.5,24.8),
+			"Beide Abbiegepfeile erst auf ausreichend breiten Spuren")
 
 func asphalt(data: Dictionary, p: Vector2) -> bool:
 	for face: Dictionary in data.faces:
@@ -121,6 +138,35 @@ func taper(data: Dictionary, id: int, pocket: int, backward := false) -> void:
 			probes += 1
 	check(previous==320 and probes>=6,"Volle Abbiegespur und geprüfte Straßenränder "+way.name)
 
+func greifswalder(city: City) -> void:
+	# Both lanes turn at Leipziger Straße. The left-turn lane takes over
+	# the incoming lane and only the right edge moves, up to the junction.
+	var data := city.read_cell(Vector2i(10,-1))
+	taper(data,368470789,0)
+	var approach := {}
+	var tail := {}
+	for way: Dictionary in data.roads:
+		if way.id==368470789:
+			approach = way
+		elif way.id==1229860728:
+			tail = way
+	if approach.is_empty() or tail.is_empty() or approach.profile.is_empty() or tail.profile.is_empty():
+		check(false,"Greifswalder Straße mit Spurprofil bis zur Leipziger Straße")
+		return
+	check(approach.turns[0]=="left|right" and tail.turns[0]=="left|right",
+			"Links und rechts abbiegen ohne erfundenen Geradeauspfeil")
+	check(approach.points[-1]==tail.points[0] and approach.profile[-1]==tail.profile[0],
+			"Kein seitlicher Sprung am nächsten OSM-Abschnitt")
+	var paint := Markings.paint(data.roads,City.TILE)
+	for i in approach.points.size()-1:
+		var row: Array = approach.profile[i]
+		check(row[1]==-320 and row[2]==0 and row[3]==320,"Durchgehende Gegenspur Greifswalder Straße")
+		var middle: Vector2 = approach.points[i].lerp(approach.points[i+1],0.5)
+		check(painted(paint,middle.x,middle.y),"Durchgezogene Trennlinie an der Greifswalder Straße")
+	for row: Array in tail.profile:
+		check(row[0]==-640 and row[1]==-320 and row[2]==0 and row[3]==320,
+				"Rechtsabbieger behält seine Lage bis zur Leipziger Straße")
+
 func run() -> void:
 	examples()
 	var city := City.new()
@@ -134,6 +180,7 @@ func run() -> void:
 	taper(city.read_cell(Vector2i(-5,10)),316051323,0)
 	taper(city.read_cell(Vector2i(8,-24)),241764544,1)
 	taper(city.read_cell(Vector2i(36,27)),39248107,1,true)
+	greifswalder(city)
 	var motorway := {}
 	var asymmetric := 0
 	var one_way := 0

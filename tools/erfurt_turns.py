@@ -28,22 +28,42 @@ def _unit(a, b):
     return d / np.linalg.norm(d)
 
 
-def _extra_lanes(road, direction, added):
-    """Count dedicated outer pockets. A through/right lane is still through."""
+def _turn_lanes(road, direction):
+    """Count dedicated turns from each edge in the driver's direction."""
     columns = road[10][0 if direction == 1 else 1].split("|")
     if len(columns) != road[7 if direction == 1 else 8]:
-        return None
-    left = right = 0
-    for column in columns:
-        if not column or not all(turn.endswith("left") for turn in column.split(";")):
-            break
-        left += 1
-    for column in reversed(columns):
-        if not column or not all(turn.endswith("right") for turn in column.split(";")):
-            break
-        right += 1
+        return 0, 0
+
+    def count(sequence, side):
+        # A combined through/turn or a merge is not a dedicated turn.
+        commands = {side, "slight_"+side, "sharp_"+side}
+        n = 0
+        for column in sequence:
+            if not all(turn in commands for turn in column.split(";")):
+                break
+            n += 1
+        return n
+
+    return count(columns, "left"), count(reversed(columns), "right")
+
+
+def _extra_lanes(road, direction, before, sign, added, shift):
+    """Only collapse lanes that actually appear at this transition."""
+    left, right = _turn_lanes(road, direction)
     if left+right == added:
         return left, right
+    if shift is not None and abs(shift) > 0.2:
+        return (added, 0) if shift*direction > 0 else (0, added)
+    if left+right > added:
+        # At a two-way split the incoming lane continues to the stop line
+        # even if it is marked left-only there. Open the new lane outside.
+        if left == right == added == 1 and road[7 if direction > 0 else 8] == 2:
+            return 0, 1
+        # In a staged approach one edge may already have a turn pocket.
+        # Its repeated arrow must not create that pocket a second time.
+        old_left, old_right = _turn_lanes(before, sign)
+        if left >= old_left and right >= old_right and left+right-old_left-old_right == added:
+            return left-old_left, right-old_right
     return None
 
 
@@ -107,7 +127,9 @@ def lane_profiles(roads):
             candidates.append((road, line))
 
     result = {}
-    for road, line in candidates:
+    # Resolve narrower approaches first, including any continuation up to
+    # the next widening. OSM way numbers need not follow driving order.
+    for road, line in sorted(candidates, key=lambda pair: sum(pair[0][7:10])):
         count = sum(road[7:10])
         shift = placement(road)
         if not count:
@@ -123,13 +145,11 @@ def lane_profiles(roads):
             if not approach:
                 continue
             before, _, sign, axis = approach
-            old = before[7 if sign > 0 else 8]
+            old, opposite = before[7:9][::sign]
             added = road[n] - old
-            if old < 1 or added < 1 or count-sum(before[7:10]) != added:
+            if old < 1 or added < 1 or opposite != road[m] or before[9] != road[9]:
                 continue
-            extra = _extra_lanes(road, direction, added)
-            if not extra and shift is not None and abs(shift) > 0.2:
-                extra = (added, 0) if shift*direction > 0 else (0, added)
+            extra = _extra_lanes(road, direction, before, sign, added, shift)
             if not extra:
                 continue
             left, right = extra
@@ -139,9 +159,17 @@ def lane_profiles(roads):
             widths[:right] = 0
             widths[road[n]-left:road[n]] = 0
             aim = (placement(before) or 0)*sign
+            previous = result.get(before[11])
+            if previous and previous[2]*sign >= 0:
+                edges = previous[1]
+                aim = sign*(edges[0]+edges[-1])/2
             entry = np.r_[0, np.cumsum(widths)] - before[1]/2 + aim
             length = min(line.length*0.55, 24+8*added)
-            if shift is None:
+            if shift is None and not left and opposite:
+                # Anchor the opposing divider to the actual curve. Projecting
+                # onto the previous tangent mistakes a bend for a lane shift.
+                shift = direction*(entry[road[n]]-flat[road[n]])
+            elif shift is None:
                 # Deduct a lateral shift already present in the mapped way.
                 # Project only in the widening direction and cap at half
                 # the added width so a bend cannot flip a turn pocket.
@@ -154,11 +182,8 @@ def lane_profiles(roads):
             if direction < 0:
                 entry = -entry[::-1]
             result[road[11]] = (entry, flat+shift, length*direction)
+            _continue_pocket(links, result, road, line, direction)
             break
-    for road, line in candidates:
-        profile = result.get(road[11])
-        if profile and profile[2]:
-            _continue_pocket(links, result, road, line, 1 if profile[2] > 0 else -1)
     return result
 
 
