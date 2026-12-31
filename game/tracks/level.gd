@@ -26,6 +26,7 @@ var texture_frame := -1
 var points := PackedVector3Array()
 var angles := PackedFloat32Array()
 var lips := PackedVector3Array()
+var volcano_crossing := false
 # Side ramps outside the racing line have no pair of navigation gates.
 var ski_lip := Vector3.INF
 var ski_direction := Vector3.ZERO
