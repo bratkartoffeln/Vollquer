@@ -397,6 +397,7 @@ func choose(i: int, mirror := false, vehicle := -1, racing := false) -> bool:
 		if Level.FILES[i]=="carib":
 			level.paint.set_shader_parameter("island_wind",true)
 	level.course_index = i
+	level.volcano_crossing = variants.active=="classic" and Level.FILES[i]=="iceland"
 	level.original_return_heading = fleet.rules==null or fleet.rules.original_return_heading
 	var eigen := variants.active=="eigen"
 	var classic_germany := i==Level.GERMANY and variants.active=="classic"

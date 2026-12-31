@@ -623,6 +623,14 @@ func _run_up(i: int, level: Level, prior: Vector3, dt: float, road_height := NAN
 			var grade := driver.motor.grade if driver else Vector2(flight.rebound_pitch(-node.rotation.x),-node.rotation.z)
 			flight.launch(flight.CREST,node,planar,down,node.rotation.y,grade.x,grade.y,bodies[i].spin)
 			flight.hill_sector = road.sector(road.segment(local))
+	elif level.volcano_crossing and index==0 and driver and speed[i]<0 and flight.ramp<0 \
+			and not is_finite(road_height) and flight.codes.count(21)==4 and flight.hill_mean()<prior.y:
+		# Rolling back off the landing, all tyres see the lower road
+		# beyond suspension reach. The line between the two lips is air.
+		# Keep horizontal motion and let the normal crossing resolve the fall.
+		var grade := driver.motor.grade
+		node.position.y = prior.y
+		flight.launch(index,node,planar,0.0,node.rotation.y,grade.x,grade.y,bodies[i].spin)
 	elif index>=0 or flight.ramp>=0:
 		flight.reset_hill()
 		flight.run_up(level,index,node,prior,planar,bodies[i].spin,dt,driver.motor if driver else null)
