@@ -75,8 +75,15 @@ static func _clear(p: Vector2, data: Dictionary) -> bool:
 	for building: Dictionary in data.buildings:
 		if Geometry2D.is_point_in_polygon(p,building.points):
 			return false
+	for rail: Dictionary in data.rails:
+		if rail.tunnel:
+			continue
+		var track: PackedVector2Array = rail.points
+		for i in track.size()-1:
+			if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,track[i],track[i+1]))<7:
+				return false
 	for road: Dictionary in data.roads:
-		var margin: float = road.width*.5+2.6
+		var margin: float = road.clearance+2.6
 		var line: PackedVector2Array = road.points
 		for i in line.size()-1:
 			if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,line[i],line[i+1]))<margin*margin:

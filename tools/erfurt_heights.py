@@ -63,3 +63,4 @@ def build_heights(cache: Path, output: Path):
     output.mkdir(parents=True, exist_ok=True)
     with gzip.GzipFile(output / "erfurt.dem", "wb", mtime=0) as stream:
         stream.write(raw)
+    return height.astype(np.float64)

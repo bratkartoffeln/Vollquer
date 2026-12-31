@@ -28,7 +28,7 @@ class Face:
 # A bridge can span multiple streaming tiles. Every touched tile indexes
 # its own local triangles, but only the tile containing a bay's midpoint
 # owns that bay's mesh and physics shapes.
-func _face(a: Vector3, b: Vector3, c: Vector3, code: int, owner: bool) -> void:
+func index_face(a: Vector3, b: Vector3, c: Vector3, code: int, owner := false) -> void:
 	var p := Vector2(a.x,a.z)
 	var u := Vector2(b.x,b.z)
 	var v := Vector2(c.x,c.z)
@@ -261,8 +261,8 @@ func add(road: Dictionary, roads: Array, height: Callable, size: float, surface:
 				var owner := bounds.has_point(Vector2(mid.x,mid.z).snapped(Vector2.ONE*0.001))
 				for k in 4:
 					var code := pavement.a8 if not shared.fork and (k==0 or k==3) else surface.a8
-					_face(previous[k],row[k],row[k+1],code,owner)
-					_face(previous[k],row[k+1],previous[k+1],code,owner)
+					index_face(previous[k],row[k],row[k+1],code,owner)
+					index_face(previous[k],row[k+1],previous[k+1],code,owner)
 				if owner:
 					var rail := minf(s-distance/bays,length-s)>1.0
 					_side(previous[0],row[0],road,roads,rail,not path)

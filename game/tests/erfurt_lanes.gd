@@ -1,0 +1,162 @@
+extends "res://tests/course.gd"
+## Check direction along the way and the lateral position of opposing traffic.
+const City = preload("../world/map_data.gd")
+const Markings = preload("../world/markings.gd")
+
+func road(kind: String, width: float, forward: int, backward: int, both := 0) -> Dictionary:
+	return {"kind":kind,"surface":"asphalt","width":width,"forward":forward,"backward":backward,
+			"both":both,"oneway":0 if both or (forward and backward) else signi(forward-backward),
+			"bridge":false,"points":PackedVector2Array([Vector2(0,20),Vector2(80,20)])}
+
+func painted(arrows: Array[PackedVector2Array], x: float, y: float) -> bool:
+	for arrow in arrows:
+		if Geometry2D.is_point_in_polygon(Vector2(x,y),arrow):
+			return true
+	return false
+
+func examples() -> void:
+	var country := Markings.layout(road("secondary",7,1,1))
+	check(country.size()==3 and country[2].dashed and is_zero_approx(country[2].side),
+			"Landstraße mit unterbrochener Mittellinie")
+	var highway := Markings.layout(road("motorway",11.5,3,0))
+	check(highway.size()==4 and highway[2].dashed and highway[3].dashed,
+			"Drei Autobahnspuren ohne Gegenverkehr")
+	var narrow := Markings.layout(road("residential",4.2,0,0,1))
+	check(narrow.is_empty(),"Geteilte Einzelspur ohne künstliche Mittellinie")
+	for direction in [-1,1]:
+		var split := road("primary",9.6,2 if direction>0 else 1,1 if direction>0 else 2)
+		var stripes := Markings.layout(split)
+		var divider := 3 if direction>0 else 2
+		check(stripes.size()==4 and not stripes[divider].dashed and stripes[5-divider].dashed
+				and is_equal_approx(stripes[divider].side,direction*1.6),"Versetzte Trennlinie bei 2+1")
+		var street := road("residential",3.5,maxi(0,direction),maxi(0,-direction))
+		var arrow := Markings.paint([street],City.TILE)
+		check(arrow.size()==3 and (arrow[0][1].x-arrow[0][0].x)*direction>0,
+				"Einbahnstraße in oder entgegen der OSM-Richtung")
+	var approach := road("primary",9.6,2,1)
+	approach.turns = ["left|through;right","right",""]
+	var arrows: Array[PackedVector2Array] = []
+	Markings._arrows(arrows,approach,{},Rect2(0,0,80,40))
+	check(painted(arrows,67.28,19.2) and not painted(arrows,68.4,20),
+			"Linke Spur biegt links ab")
+	check(painted(arrows,67.28,24.0) and painted(arrows,68.4,23.2),
+			"Rechte Spur erlaubt geradeaus und rechts")
+	check(painted(arrows,12.72,16.0) and not painted(arrows,12.72,17.6),
+			"Rechtsabbieger in Gegenrichtung")
+	approach.turns = ["none|","none",""]
+	arrows.clear()
+	Markings._arrows(arrows,approach,{},Rect2(0,0,80,40))
+	check(arrows.is_empty(),"Keine erfundenen Abbiegehinweise")
+	# Clip the beginning of the source way. The turn arrow must not move.
+	approach.points[0] = Vector2(48,20)
+	approach.offset = 48.0
+	approach.length = 80.0
+	approach.turns = ["left|through;right","right",""]
+	Markings._arrows(arrows,approach,{},Rect2(0,0,80,40))
+	check(painted(arrows,67.28,19.2),"Abbiegepfeil über die Kachelgrenze")
+	var turn := road("secondary",6.4,2,0)
+	turn.turns = ["through|right","",""]
+	turn.points.insert(1,Vector2(32,20))
+	turn.profile = [[-160,-160,160],[-480,-160,160],[-480,-160,160]]
+	arrows.clear()
+	Markings._arrows(arrows,turn,{},Rect2(0,0,80,40))
+	check(painted(arrows,68.4,20) and painted(arrows,67.28,24) and not painted(arrows,68.4,18.4),
+			"Geradeauspfeil bleibt beim Öffnen der Rechtsabbiegespur auf der bisherigen Spur")
+
+func asphalt(data: Dictionary, p: Vector2) -> bool:
+	for face: Dictionary in data.faces:
+		if face.code==1 and Geometry2D.is_point_in_polygon(p,face.points):
+			return true
+	return false
+
+func taper(data: Dictionary, id: int, pocket: int, backward := false) -> void:
+	var index: int = data.roads.find_custom(func(r): return r.id==id)
+	if index<0 or data.roads[index].profile.is_empty():
+		check(false,"Fehlende Abbiegespur %d" % id)
+		return
+	var way: Dictionary = data.roads[index]
+	var line: PackedVector2Array = way.points
+	var profile: Array = way.profile
+	var origin := line[-1] if backward else line[0]
+	var entry: Array = profile[-1] if backward else profile[0]
+	var connected := false
+	for approach: Dictionary in data.roads:
+		if approach.id==id or approach.name!=way.name or not approach.profile.is_empty():
+			continue
+		if approach.points[0]==origin or approach.points[-1]==origin:
+			var half := roundi(approach.width*50)
+			connected = entry[0]==-half and entry[-1]==half and entry[pocket]==entry[pocket+1]
+			break
+	check(connected,"Anschluss an die Hauptfahrbahn "+way.name)
+	var paint := Markings.paint(data.roads,City.TILE)
+	var previous := 0
+	var probes := 0
+	for step in profile.size():
+		var i := profile.size()-1-step if backward else step
+		var row: Array = profile[i]
+		var width := int(row[pocket+1]-row[pocket])
+		check(width>=previous and width-previous<=50,"Stetige Aufweitung "+way.name)
+		previous = width
+		for slot in row.size()-1:
+			if slot!=pocket:
+				check(row[slot+1]-row[slot]==320,"Durchgehende Spurbreite "+way.name)
+		# L 1052 already has a lateral shift in the mapped centreline.
+		if backward:
+			check(absf(row[-1]-entry[-1])<70,"Versatz entlang der OSM-Kurve "+way.name)
+		else:
+			var fixed := 0 if pocket==1 else 1
+			check(row[fixed]==entry[fixed],"Unveränderte Lage der Geradeausspur "+way.name)
+		if width==0 or width==320:
+			continue
+		var normal := line[i].direction_to(line[i+1]).orthogonal()
+		for edge in [0,-1]:
+			var border := line[i]+normal*(float(row[edge])*0.01)
+			var inward := normal if edge==0 else -normal
+			if not Rect2(1,1,City.TILE-2,City.TILE-2).has_point(border):
+				continue
+			check(asphalt(data,border+inward*0.15) and not asphalt(data,border-inward*0.15),
+					"Asphaltrand "+way.name)
+			var stripe := border+inward*0.26
+			check(painted(paint,stripe.x,stripe.y),"Randlinie "+way.name)
+			probes += 1
+	check(previous==320 and probes>=6,"Volle Abbiegespur und geprüfte Straßenränder "+way.name)
+
+func run() -> void:
+	examples()
+	var city := City.new()
+	if not city.load_data():
+		printerr("Fehlende Erfurter Kartendaten")
+		quit(1)
+		return
+	# Right turns from one or two through lanes, then left turns on
+	# undivided roads in both OSM directions.
+	taper(city.read_cell(Vector2i(11,-1)),296672437,0)
+	taper(city.read_cell(Vector2i(-5,10)),316051323,0)
+	taper(city.read_cell(Vector2i(8,-24)),241764544,1)
+	taper(city.read_cell(Vector2i(36,27)),39248107,1,true)
+	var motorway := {}
+	var asymmetric := 0
+	var one_way := 0
+	for z in City.GRID.y:
+		for x in City.GRID.x:
+			var data := city.read_cell(City.FIRST+Vector2i(x,z))
+			for way: Dictionary in data.roads:
+				if not way.profile.is_empty():
+					check(way.profile.size()==way.points.size(),"Profil an jedem Stützpunkt")
+					for row: Array in way.profile:
+						check(row.size()==way.forward+way.backward+way.both+1,"Anzahl Spurgrenzen")
+				if way.oneway:
+					check(way.both==0 and (way.backward==0 if way.oneway>0 else way.forward==0),
+							"Keine Gegenspur auf Einbahnstraße")
+					one_way += 1
+				elif way.forward!=way.backward:
+					asymmetric += 1
+				if way.kind=="motorway":
+					var count: int = way.forward+way.backward
+					motorway[count] = true
+					check(way.oneway!=0 and Markings.layout(way).size()==count+1,
+							"Getrennte Autobahn mit Randlinien und Spurteilern")
+	check(motorway.has_all([2,3,4]) and asymmetric>0 and one_way>0,"Fahrstreifen im Kartenausschnitt")
+	print("ERFURT | Autobahnspuren ",motorway.keys()," | Einbahnabschnitte ",one_way,
+			" | Asymmetrische Abschnitte ",asymmetric," | Fehler ",failures)
+	quit(1 if failures else 0)
