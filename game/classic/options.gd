@@ -81,13 +81,16 @@ func titles() -> Array:
 		return names+["FPS DUELL" if owner else "FPS-ANZEIGE"]
 	return names
 
+func skill_label() -> String:
+	return prefs.art.words[8][race.skill]
+
 func labels() -> Array:
 	var words := prefs.art.words
 	var v := prefs.values
 	var on: Array = words[9]
 	match section:
 		GAME:
-			var rows := [words[8][race.skill],on[int(race.show_ghost)],on[int(race.obstacles)],str(race.laps),
+			var rows := [skill_label(),on[int(race.show_ghost)],on[int(race.obstacles)],str(race.laps),
 					on[int(variants.intro)],variants.selected.to_upper()]
 			if OS.is_debug_build():
 				rows.append(on[v.debug_rails])

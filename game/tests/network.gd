@@ -71,6 +71,7 @@ func run() -> void:
 	capture("auswahl")
 	press(menu,KEY_ENTER)
 	check(menu.network and menu.page==menu.CARS,"Fahrzeugwahl")
+	check(menu.selection_skill()==("PROFI" if host else ""),"Nur der Host kennt die Rennstufe bei der Wagenwahl")
 	press(menu,KEY_ENTER)
 	if host:
 		check(menu.page==menu.COURSES,"Streckenwahl")
