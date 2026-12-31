@@ -2,6 +2,7 @@ extends "../tracks/hud.gd"
 ## Classic and Eigen instruments for free driving without a lap or opponents.
 const Car = preload("../drive/kiesel.gd")
 const CityMap = preload("city_map.gd")
+var layers: Level.Layers
 var _hd := preload("../tracks/hd.gd").new()
 var _street := ""
 var _street_size := 21
@@ -15,7 +16,8 @@ func setup_world(vehicle: String, hd := false) -> void:
 	panel.show_times = false
 	if panel.instruments:
 		# Use the same daytime PAN and colour cube as the Germany course.
-		panel.bind(Level.GERMANY,_daylight())
+		layers = daylight_layers()
+		panel.bind(Level.GERMANY,layers.palette() if layers else null)
 		panel.hd = hd and panel.paint!=null
 		panel.sheet = _hd.select("panel",panel.sheet,panel.hd)
 		panel.masks = _hd.select("masks",panel.masks,panel.hd)
@@ -24,20 +26,22 @@ func setup_world(vehicle: String, hd := false) -> void:
 			preload("../tracks/dashboard.gd").bind(panel.paint)
 	queue_redraw()
 
-static func _daylight() -> ShaderMaterial:
+static func daylight_layers() -> Level.Layers:
 	var index := Level.palette_course(Level.GERMANY)
-	var layers: Level.Layers
 	if Level.native():
 		var path := "res://geometry/%s_layers.res" % Level.FILES[index]
-		if ResourceLoader.exists(path):
-			layers = load(path) as Level.Layers
-	else:
-		layers = Level.Layers.new()
-		if not layers.read(Level.path(index).get_basename()+".vqs"):
-			return null
-	return layers.palette() if layers else null
+		return load(path) as Level.Layers if ResourceLoader.exists(path) else null
+	var data := Level.Layers.new()
+	return data if data.read(Level.path(index).get_basename()+".vqs") else null
 
-func update_drive(car: Car, dt: float, street: String, status: String) -> void:
+func advance(dt: float, car: Car) -> void:
+	if panel.sheet:
+		var gear := car.selected_gear()
+		if not car.handling and not car.reversing:
+			gear = 2 if car.linear_velocity.length()*3.6>=100 else 1
+		panel.advance(dt,gear,car.systems.energy,car.systems.boosting)
+
+func update_drive(car: Car, street: String, status: String) -> void:
 	if street!=_street:
 		_street = street
 		_street_size = 21
@@ -53,8 +57,6 @@ func update_drive(car: Car, dt: float, street: String, status: String) -> void:
 		panel.reverse = car.reversing
 		panel.high = car.gear==2 if car.handling else speed>=100
 		panel.rpm = car.handling.dial/270 if car.handling else clampf(car.rpm/7500.0,0,1)
-		var gear := car.selected_gear() if car.handling else (0 if car.reversing else (2 if panel.high else 1))
-		panel.advance(dt,gear,car.systems.energy,car.systems.boosting)
 		if not panel.paint or not car.handling:
 			panel.energy = maxi(charge,roundi(99.0*car.systems.burst/Car.Systems.BURST))
 		panel.queue_redraw()

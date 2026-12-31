@@ -2,13 +2,13 @@
 
 Starte Vollquer mit F5 und wähle **Einzelspieler → WORLD ERFURT**. Suche mit **← / →** einen der elf Wagen aus und bestätige mit **Enter**. In der konvertierten Installation übernimmt die Karte die Fahrzeuge, Instrumente und Tastenbelegung aus Classic oder Eigen. In Eigen stehen bei hohen Auflösungen die HD-Instrumente zur Verfügung.
 
-Für den Direktstart der Wagenwahl im lokalen Import von Version 0.0.346 genügt dieser Befehl im Repository-Hauptordner.
+Für den Direktstart der Wagenwahl im lokalen Import von Version 0.0.347 genügt dieser Befehl im Repository-Hauptordner.
 
 ```sh
-godot4.8 --path build/Klassik-Godot-346 -- --erfurt
+godot4.8 --path build/Klassik-Godot-347 -- --erfurt
 ```
 
-Der Worldmodus nutzt die Arcade-Fahrphysik in Weltmetern. Kurze Gasimpulse erleichtern das Rangieren. Im separaten Prüfgelände öffnet **0** die Testszene ohne Wagenwahl. Sie nutzt den Coop, wenn lokale Fahrzeugdaten vorliegen. Ohne Import stehen dort der Kiesel 73 und die Basisanzeige des Prüfgeländes zur Verfügung.
+Im separaten Prüfgelände öffnet **0** die Testszene ohne Wagenwahl. Sie nutzt den Coop, wenn lokale Fahrzeugdaten vorliegen. Ohne Import stehen dort der Kiesel 73 und die Basisanzeige des Prüfgeländes zur Verfügung.
 
 **1–4** wählen den Startort. **C** schaltet zwischen der niedrigen Verfolgerkamera und dem Blick von oben um. Mit **WASD** oder den **Pfeiltasten** fährst du. **Shift** zündet den Turbo, die **Leertaste** zieht die Handbremse und **Q** zeigt den Rückblick. **R** setzt den Wagen zum gewählten Start zurück. **M** öffnet die Karte und pausiert die Fahrt. **Esc** führt zum Einzelspielermenü oder beim Start aus dem Grundprojekt zurück ins Prüfgelände.
 
@@ -19,7 +19,15 @@ Der Worldmodus nutzt die Arcade-Fahrphysik in Weltmetern. Kurze Gasimpulse erlei
 | 3 | Bahnhofstraße | Zwischen Asphalt und Pflaster wechseln |
 | 4 | Juri-Gagarin-Ring | Auf der breiten Fahrbahn über eine Abschnittsgrenze beschleunigen |
 
-Am Kartenrand erscheint eine Warnung. Wer die Karte verlässt oder im Wasser bleibt, kommt zum gewählten Startort zurück.
+## Fahrphysik und Effekte
+
+Alle elf Wagen verwenden in Classic und Eigen dieselben Fahrzeugdaten wie in der freien Fahrt. Motor, Schaltung und Turbo laufen mit 36 Schritten pro Sekunde. Die Fahrphysik ermittelt 72-mal pro Sekunde Höhe und Belag unter jedem Rad. Für Asphalt, Pflaster, Platten, Schotter, Gras und Wasser gelten die Haftwerte der entsprechenden Beläge aus Autobahnland. Das Gas spricht direkt an. Zum Rangieren in engen Gassen kannst du die Taste kurz antippen.
+
+Die Instrumente, das Motorgeräusch und die Schaltgeräusche folgen dem Antrieb des gewählten Wagens. Bei einer Vollbremsung auf dem Domplatz siehst du Spuren und Reifenrauch. Die Optionen für Reifenspuren und Rauch gelten auch hier. In Eigen sind die Räder, Rückleuchten und der räumliche Rauch der Eigenversion aktiv.
+
+Bei einem harten Aufprall auf eine Hauswand können Splitter fliegen. Bleibst du im Wasser oder auf dem Dach liegen, bringt dich die Rückholanimation zum letzten sicheren Straßenabschnitt. **R** führt weiterhin zum gewählten Startort. Am Kartenrand erscheint eine Warnung. Verlässt du die Karte, startest du am gewählten Ort neu.
+
+## Kartenausschnitt
 
 Der Test umfasst 3 × 2,5 km rund um die Erfurter Altstadt. Während der Fahrt baut das Spiel die Umgebung in 250 × 250 m großen Abschnitten aus lokalen Daten auf. Die beiden Kartendateien belegen zusammen rund **929 KiB**. Zum Fahren ist keine Internetverbindung erforderlich.
 

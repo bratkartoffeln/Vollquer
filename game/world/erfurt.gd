@@ -11,7 +11,8 @@ const Car = preload("../drive/kiesel.gd")
 const Art = preload("../drive/visuals.gd")
 const Chase = preload("../drive/chase.gd")
 const Frame = preload("../race/input_frame.gd")
-const Effects = preload("../race/arcade_fx.gd")
+const Driving = preload("driving.gd")
+const Audio = preload("../race/arcade_fx.gd")
 const STARTS := {"Domplatz":Vector2(1087,934),"Krämerbrücke":Vector2(1540,783.05),
 	"Bahnhofstraße":Vector2(1901.5,1321.5),"Juri-Gagarin-Ring":Vector2(1530,1504)}
 const YAW := [-1.23,-1.525,0.375,-1.072]
@@ -42,13 +43,12 @@ var instruments: Instruments
 var vehicle := Vehicle.new()
 var preferences: Preferences
 var previous_msaa: Viewport.MSAA
-var fx: Effects
+var fx: Audio
+var driving := Driving.new()
 var loading := Label.new()
 var start := 0
 var street := ""
 var surface := ""
-var water_time := 0.0
-var held_gas := 0.0
 var scan_time := 0.0
 var canvas := CanvasLayer.new()
 
@@ -83,7 +83,7 @@ func _init_drive() -> void:
 	camera = Chase.new()
 	chart = CityMap.new()
 	instruments = Instruments.new()
-	fx = Effects.new()
+	fx = Audio.new()
 	art.lighting(self)
 	var sun := get_tree().get_first_node_in_group("track_sun") as DirectionalLight3D
 	sun.shadow_enabled = true
@@ -107,21 +107,24 @@ func _init_drive() -> void:
 	var nameplate := "Kiesel 73"
 	if vehicle.model>=0:
 		nameplate = vehicle.fleet.names[vehicle.model]
-		fx.motor(vehicle.fleet,vehicle.model)
+	driving.setup(vehicle,fx,loaded)
 	canvas.add_child(chart)
 	chart.setup(city.roads,city.land,STARTS,hd)
 	canvas.add_child(instruments)
 	instruments.setup_world(nameplate,hd)
+	driving.effects.setup(self,car,vehicle.fleet,vehicle.model,instruments.panel.sheet,
+			eigen,hd,preferences,instruments.layers)
+	driving.effects.trails.explosions.tiny.connect(_tiny_sound)
 	_spawn(0)
+
+func _tiny_sound(at: Vector3) -> void:
+	fx.tiny_sound(at-car.position)
 
 func _spawn(index: int) -> void:
 	_map(false)
 	start = index
 	var p: Vector2 = STARTS.values()[index]
-	car.freeze = true
-	car.systems.energy = 100
-	car.systems.burst = 0
-	car.reset_at(Vector3(p.x,city.sample(p)+car.height+0.07,p.y),0,YAW[index])
+	driving.spawn(Vector3(p.x,city.sample(p),p.y),YAW[index])
 	camera.reset(YAW[index])
 	camera.height = 18*camera.height_scale
 	camera.ground_y = city.sample(p)
@@ -131,8 +134,6 @@ func _spawn(index: int) -> void:
 	instruments.hide()
 	fx.muted = true
 	scan_time = 0
-	water_time = 0
-	held_gas = 0
 	surface = ""
 
 func _view(high: bool) -> void:
@@ -212,7 +213,7 @@ func _stream(pos: Vector2) -> bool:
 		job.id = id
 		jobs[id] = job
 		job.task = WorkerThreadPool.add_task(job.build.bind(city))
-	return nearest>185 if car.freeze else nearest>24
+	return nearest>185 if loading.visible else nearest>24
 
 func _process(dt: float) -> void:
 	if initial_load>=0 and WorkerThreadPool.is_task_completed(initial_load):
@@ -223,9 +224,9 @@ func _process(dt: float) -> void:
 		return
 	var pos := Vector2(car.position.x,car.position.z)
 	var waiting := not _stream(pos)
-	if car.freeze!=waiting:
-		car.freeze = waiting
-		fx.muted = car.freeze or chart.overview
+	if waiting!=loading.visible:
+		car.freeze = waiting or driving.returning!=null
+		fx.muted = waiting or chart.overview
 		if not waiting:
 			chart.show()
 			instruments.visible = not chart.overview
@@ -239,9 +240,8 @@ func _process(dt: float) -> void:
 		camera.surge = 1.0 if car.systems.boosting else 0.0
 		camera.follow(dt,center-Vector3.UP*car.height,car.linear_velocity,car.reversing,
 			null,car.contacts>=2,preferences.rear(true) if preferences else Input.is_action_pressed("look_back"))
-	fx.update(car,dt)
-	if not fx.motors.is_empty():
-		fx.motors[0].update(clampf(car.rpm/75.0,0,100),0.0 if fx.muted else 1.0)
+	fx.mix_motors(car,null,driving.returning!=null,dt)
+	fx.update(car,dt,driving.returning!=null and driving.returning.water,not driving.returning)
 	scan_time -= dt
 	if scan_time<=0:
 		scan_time = 0.15
@@ -253,23 +253,28 @@ func _process(dt: float) -> void:
 	var status := ""
 	if not BOUNDS.grow(-55).has_point(pos):
 		status = "Kartenrand   ·   Bitte wenden"
-	elif water_time>0:
-		status = "Wasser   ·   Zurück zum Start"
+	elif driving.returning:
+		status = "Zurück auf die Straße"
+	elif driving.water_time>0:
+		status = "Wasser"
 	var location := street+"  ·  "+surface
 	chart.update_drive(pos,car.rotation.y,location)
 	if instruments.visible:
-		instruments.update_drive(car,dt,location,status)
+		instruments.update_drive(car,location,status)
 
 func _physics_process(dt: float) -> void:
-	if not car or car.freeze or chart.overview:
-		return
-	var pos := Vector2(car.position.x,car.position.z)
-	surface = Ground.contact(car)
-	water_time = water_time+dt if surface=="Wasser" else 0.0
-	if not BOUNDS.grow(-3).has_point(pos) or car.position.y<city.sample(pos)-3 or water_time>0.6:
-		_spawn(start)
+	if not car or loading.visible or chart.overview:
 		return
 	car.systems.tick += 1
+	if driving.returning:
+		driving.return_step(dt)
+		instruments.advance(dt,car)
+		camera.ground_y = car.position.y-car.height
+		return
+	var pos := Vector2(car.position.x,car.position.z)
+	if not BOUNDS.grow(-3).has_point(pos):
+		_spawn(start)
+		return
 	var frame := Frame.new(car.systems.tick,0)
 	if preferences:
 		preferences.control(frame,car,true)
@@ -279,15 +284,9 @@ func _physics_process(dt: float) -> void:
 		frame.steer = Input.get_axis("steer_left","steer_right")
 		frame.handbrake = Input.is_action_pressed("handbrake")
 		frame.boost = Input.is_action_pressed("boost")
-	# Imported arcade cars can reach 100 km/h within one city block.
-	# Let a short key press manoeuvre the car and a sustained one accelerate.
-	if vehicle.model>=0:
-		held_gas = held_gas+dt if frame.gas>0 else 0.0
-		if not car.systems.boosting and not frame.boost:
-			frame.gas *= lerpf(0.35,1.0,smoothstep(1.0,5.0,held_gas))
-	car.systems.power(frame.boost,car.contacts>=2,car.linear_velocity.length()*3.6)
-	frame.apply(car,dt)
-	vehicle.update(dt)
+	var material := driving.step(dt,frame,car.position.y<city.sample(pos)-3)
+	surface = Ground.LABEL[material]
+	instruments.advance(dt,car)
 
 func _exit_tree() -> void:
 	get_viewport().msaa_3d = previous_msaa

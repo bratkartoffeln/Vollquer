@@ -3,6 +3,7 @@ extends MeshInstance3D
 const Car = preload("../drive/kiesel.gd")
 const RATE := 22050
 const Voice = preload("../tracks/engine_voice.gd")
+const Level = preload("../tracks/level.gd")
 const Field = preload("../tracks/field.gd")
 var motors: Array[Voice] = []
 var ribbon := ImmediateMesh.new()
@@ -121,6 +122,21 @@ func _ready() -> void:
 			var path: String = "res://assets/"+SIGNAL_NAMES[i]+".wav"
 			if ResourceLoader.exists(path):
 				signals[i] = load(path)
+
+func bind_turbo(car: Car) -> void:
+	car.systems.classic_turbo.charged.connect(turbo_signal.bind(true))
+	car.systems.classic_turbo.premature.connect(turbo_signal.bind(false))
+
+func load_driving_sounds() -> void:
+	if Level.native():
+		boost_sample.stream = load("res://assets/boost.wav")
+		boost_sample.volume_db = -6
+		crash_sample = load("res://assets/crash.wav")
+		if ResourceLoader.exists("res://assets/splash.wav"):
+			splash_sample = load("res://assets/splash.wav")
+	else:
+		import_sounds(Level.path(0).get_base_dir())
+	road_sounds(Level.path(0).get_base_dir())
 
 func road_sounds(folder: String) -> void:
 	if ResourceLoader.exists("res://assets/tyres.res"):

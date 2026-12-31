@@ -365,6 +365,21 @@ func steering_length(i: int) -> float:
 	var rear := absf(offsets[n+3].z-offsets[n].z)
 	return maxf(0.1,(1.5*front+2.0*rear)*(0.04596/0.045))
 
+# Same solo driver calibration for the circuits and the streamed city.
+func configure_driver(car: Car, slot: int) -> void:
+	handling.slot = slot
+	handling.steering_length = steering_length(slot)
+	handling.prepare(1)
+	handling.select_class(2)
+	car.handling = handling
+	# The tyre model already applies grip. At a sharp crest the
+	# chassis can rest on both road faces between the axles.
+	# Keep their normal support without a second friction brake.
+	car.physics_material_override = PhysicsMaterial.new()
+	car.physics_material_override.friction = 0.0
+	car.systems.classic_turbo = Car.Systems.Turbo.new()
+	car.systems.refill_rate = handling.refill_rate()
+
 func spec(i: int) -> Dictionary:
 	var n := i*5
 	var width := (offsets[n+2].x-offsets[n+1].x+offsets[n+4].x-offsets[n+3].x)*0.5
