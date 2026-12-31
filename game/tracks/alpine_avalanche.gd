@@ -20,7 +20,8 @@ const SPRAY_NIGHT := Color("85a6ce")
 var downhill := Vector3(0.8,0,0.6)
 var across := Vector3(-0.6,0,0.8)
 var tracks: Array[Moving] = []
-var snow := MultiMesh.new()
+var clumps: Array[MeshInstance3D] = []
+var visible_clumps := 0
 
 static func add_to(level: Level):
 	var slide := new()
@@ -67,17 +68,26 @@ func _build() -> void:
 	bank.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(bank)
 
-	snow.transform_format = MultiMesh.TRANSFORM_3D
-	snow.mesh = _clump()
-	snow.instance_count = 3*tracks.size()
-	snow.visible_instance_count = 0
-	var flow := MultiMeshInstance3D.new()
-	flow.name = "PackedSnow"
-	flow.multimesh = snow
-	flow.material_override = road
-	flow.extra_cull_margin = 42
-	flow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(flow)
+	# Use the same terrain program as the banks and moving actors. A
+	# MultiMesh would link a second, instanced variant on first sight.
+	var mesh := _clump()
+	for i in 3*tracks.size():
+		var piece := MeshInstance3D.new()
+		piece.mesh = mesh
+		piece.material_override = road
+		piece.extra_cull_margin = 42
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		piece.hide()
+		add_child(piece)
+		clumps.append(piece)
+
+func _show_clumps(count: int) -> void:
+	while visible_clumps>count:
+		visible_clumps -= 1
+		clumps[visible_clumps].hide()
+	while visible_clumps<count:
+		clumps[visible_clumps].show()
+		visible_clumps += 1
 
 # Along the fall line the piste is flat between -7 and 11 m. The two
 # aprons meet the upper lip at -43 and the foot of the far wall at +55.
@@ -172,7 +182,7 @@ func _billow(at: Vector3, radius: float, lift: float, depth: float, light: float
 
 func project(camera: Camera3D, view: Transform3D, motion: float, overview: bool, dust: bool) -> void:
 	if overview or not camera or camera.global_position.distance_squared_to(view*(CROSSING+Vector3.DOWN*26))>155*155:
-		snow.visible_instance_count = 0
+		_show_clumps(0)
 		reset()
 		return
 	begin(camera)
@@ -203,7 +213,7 @@ func project(camera: Camera3D, view: Transform3D, motion: float, overview: bool,
 		# Only the pivot is elevated by the terrain shader. The widest
 		# clump axis including noise is 1.13 * 1.105 times its radius.
 		if EffectView.sphere(frustum,view*p,roll*1.25):
-			snow.set_instance_transform(count,Transform3D(axes.scaled_local(Vector3.ONE*roll*8),p))
+			clumps[count].transform = Transform3D(axes.scaled_local(Vector3.ONE*roll*8),p)
 			count += 1
 		var center := view*(p-downhill*0.55)
 		var strength := reveal*(1.0-sink)
@@ -232,7 +242,7 @@ func project(camera: Camera3D, view: Transform3D, motion: float, overview: bool,
 			bit.y = _floor_y(s+lag,t+side)-0.25-buried+0.5*GRAVITY*THROW*THROW*u*(1.0-u)
 			var size := 0.31+0.085*sin(i*7.0+j)
 			if EffectView.sphere(frustum,view*bit,size*1.25):
-				snow.set_instance_transform(count,Transform3D(axes.scaled_local(Vector3.ONE*size*8),bit))
+				clumps[count].transform = Transform3D(axes.scaled_local(Vector3.ONE*size*8),bit)
 				count += 1
 		# A second billow breaks upward at the wall and lingers after
 		# the solid front disappears. Never feed this back into gameplay.
@@ -243,5 +253,5 @@ func project(camera: Camera3D, view: Transform3D, motion: float, overview: bool,
 			var force := smoothstep(0,0.2,progress)*(1.0-smoothstep(0.35,1,progress))
 			_billow(view*spray,2.1+progress*7.8,1.85-0.65*progress,5.6*force,
 					0.4+0.5*progress,progress,Vector3(i,1,0))
-	snow.visible_instance_count = count
+	_show_clumps(count)
 	finish()
