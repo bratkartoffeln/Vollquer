@@ -645,6 +645,12 @@ func world_selection() -> void:
 			"Gewähltes Fahrzeug statt Menüplatz in Erfurt")
 	check(world.instruments and world.instruments.panel.hd==hd and world.preferences==prefs
 			and (world.vehicle.fleet.lighting!=null)==eigen,"Darstellung und Steuerung übernommen")
+	check(world.car.handling and world.car.handling.slot==model and world.car.systems.classic_turbo
+			and world.fx.bank and world.fx.motors.size()==1,"Erfurt mit Antrieb und Klang des gewählten Wagens")
+	var trails := world.driving.effects.trails
+	check((trails.volume!=null)==eigen and (world.vehicle.rear_lights!=null)==eigen
+			and trails.show_marks==bool(prefs.values.marks) and trails.show_smoke==bool(prefs.values.smoke),
+			"Erfurt übernimmt Effekte und Grafikoptionen")
 	var event := InputEventKey.new()
 	event.keycode = KEY_ESCAPE
 	event.pressed = true

@@ -1,8 +1,10 @@
 extends RefCounted
-## The converted fleet already uses metres. Keep the free-drive suspension
-## and arcade controls here, without the race track's height and time scales.
+## Classic and Eigen vehicle artwork on the unscaled World terrain.
 const Car = preload("../drive/kiesel.gd")
 const Fleet = preload("../tracks/fleet.gd")
+const ClassicCamera = preload("../tracks/classic_camera.gd")
+const RearLights = preload("../tracks/rear_lights.gd")
+const Frame = preload("../race/input_frame.gd")
 const HD = preload("../tracks/hd.gd")
 const Catalog = preload("../scripts/design_data.gd")
 const Art = preload("../drive/visuals.gd")
@@ -11,7 +13,10 @@ var fleet := Fleet.new()
 var model := -1
 var car: Car
 var roll: Fleet.Wheels.Roll
-var hub_offsets := PackedFloat32Array()
+var rear_lights: RearLights
+var spring := ClassicCamera.Suspension.new()
+var shell_mount: Vector3
+var hubs := PackedVector3Array()
 
 func setup(parent: Node3D, selected: int, eigen: bool, hd := false) -> Car:
 	var stock: Dictionary
@@ -19,6 +24,7 @@ func setup(parent: Node3D, selected: int, eigen: bool, hd := false) -> Car:
 		model = clampi(selected,0,Fleet.NAMES.size()-1)
 		stock = fleet.spec(model)
 		if eigen:
+			rear_lights = RearLights.new()
 			# Use the race finish without the course's local lighting.
 			var paint := ShaderMaterial.new()
 			paint.shader = Fleet.Level.terrain_program(0,false,false)
@@ -58,28 +64,95 @@ func _mount() -> void:
 	for wheel in car.wheels:
 		center += wheel.position.slide(Vector3.UP)*0.25
 	car.shell.position -= center
+	shell_mount = car.shell.position
 	for i in car.wheels.size():
 		car.wheels[i].position -= center
-		var hub := fleet.visual_mount(5*model+i+1)
-		hub_offsets.append(hub.y-car.radius)
+		hubs.append(fleet.visual_mount(5*model+i+1)-center-Vector3.UP*car.height)
 	var box := fleet.footprint(model)
 	var shape := car.chassis.shape as BoxShape3D
 	shape.size = Vector3(box.size.x,shape.size.y,box.size.z)
 	car.chassis.position += box.get_center().slide(Vector3.UP)-center
 	for part in car.find_children("*","MeshInstance3D",true,false):
-		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+		if not part.mesh is QuadMesh:
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 
-# After InputFrame.apply: Classic's polygonal tyres have a fixed bottom
-# face. Only the round Eigen tyres roll, each on its own axle.
-func update(_dt: float) -> void:
+func reset() -> void:
 	if model<0:
 		return
+	spring = ClassicCamera.Suspension.new()
 	if roll:
-		roll.sample(car.position,car.basis,not car.freeze)
+		roll.reset()
+	if rear_lights:
+		rear_lights.pedal = false
+		rear_lights.show_on(car.shell,model,rear_lights.player(false))
+	if car.handling:
+		_pose(Transform3D.IDENTITY,Transform3D.IDENTITY,false)
+		car.reset_physics_interpolation()
+
+# After InputFrame.apply, when the axle probes have sampled this tick.
+func update(dt: float, frame: Frame) -> void:
+	if model<0:
+		return
+	if not car.handling:
+		# Older fleet files without handling data use the Easy springs.
+		for i in car.rims.size():
+			var wheel := car.wheels[i] as Car.Easy
+			car.rims[i].basis = Basis.IDENTITY
+			car.rims[i].position.y = hubs[i].y+car.height-car.radius-wheel.spring_current_length
+		return
+	if rear_lights:
+		rear_lights.input(frame,car.reversing,car.handling.manual,car.automatic_brake)
+		rear_lights.show_on(car.shell,model,rear_lights.player(car.reversing))
+	var target := Vector2.INF
+	if car.contacts>=2 or car.flight.landing_samples>0:
+		if car.handling.shell_grade.is_finite() or car.linear_velocity.slide(Vector3.UP).length_squared()>0.01:
+			target = car.handling.grade
+	elif car.handling.shell_grade.is_finite():
+		target = Vector2(-car.rotation.x,-car.rotation.z)
+	car.handling.suspend(target,dt)
+	var pose := _alignment(dt)
+	var tilt := ClassicCamera.shell_pose(car.basis*pose.basis,car.handling.shell_grade,
+			car.get_meta("tread_points"),car.shell)
+	_pose(pose,tilt,frame.handbrake)
+
+# The map collision triangles and the rendered terrain have identical
+# heights. Reuse the wheel hits instead of the race course's compressed Y.
+func _rise(axes: Basis) -> float:
+	var base := car.position-Vector3.UP*car.height
+	var rise := 0.0
+	for wheel in car.wheels:
+		if not wheel.is_colliding():
+			continue
+		var normal := wheel.get_collision_normal()
+		if normal.y>0.45:
+			var foot := base+axes*wheel.position.slide(Vector3.UP)
+			rise = maxf(rise,normal.dot(wheel.get_collision_point()-foot)/normal.y)
+	return minf(rise,Car.Handling.SUSPENSION_TRAVEL)
+
+func _alignment(dt: float) -> Transform3D:
+	var tyres := car.handling.tyre_grade
+	if not tyres.is_finite() or car.basis.y.y<0.45:
+		spring.last = Vector3.INF
+		return Transform3D.IDENTITY
+	var angles := Vector3(-tyres.x,car.rotation.y,-tyres.y)
+	var rise := _rise(Basis.from_euler(angles))
+	var response := spring.follow(Vector3(angles.x,rise,angles.z),car.position,dt)
+	var axes := Basis.from_euler(Vector3(response.x,angles.y,response.z))
+	# Stop the damped tyre plane at the ground, let it rebound freely.
+	var height := maxf(response.y,_rise(axes))
+	if height>response.y:
+		spring.pose.y = height
+		spring.rate.y = maxf(0,spring.rate.y)
+	var offset := Vector3.UP*height+(axes.y-Vector3.UP)*car.height
+	return Transform3D(car.basis.transposed()*axes,car.basis.transposed()*offset)
+
+func _pose(pose: Transform3D, tilt: Transform3D, locked: bool) -> void:
+	car.shell.transform = pose*Transform3D(tilt.basis,shell_mount+tilt.origin)
+	if roll:
+		roll.sample(car.position,car.basis,car.visible and not car.freeze)
 	for i in car.rims.size():
-		var wheel := car.wheels[i] as Car.Easy
+		var wheel := car.wheels[i]
 		var rim := car.rims[i]
-		rim.basis = Basis.IDENTITY
-		rim.position.y = hub_offsets[i]-wheel.spring_current_length
+		rim.transform = wheel.transform.affine_inverse()*pose*Transform3D(wheel.basis,hubs[i])
 		if roll:
-			roll.apply(rim,wheel.position,wheel.basis,i>=2 and is_zero_approx(wheel.spin))
+			roll.apply(rim,hubs[i],wheel.basis,i>=2 and locked)

@@ -9,7 +9,8 @@ const STEPS := 64
 # The fourth channel is a material id, also read by the tyre mesh builder.
 # 0 = paint, 1 = tarmac, 2 = setts, 3 = slabs, 4 = grass, 5 = dirt, 6 = water.
 const SOFT := 4
-const LABEL := ["Asphalt","Asphalt","Pflaster","Platten","Gras","Schotter","Wasser"]
+const WATER := 6
+const LABEL := ["–","Asphalt","Pflaster","Platten","Gras","Schotter","Wasser"]
 const GRIP := [1.0,1.0,0.88,0.96,0.68,0.76,0.46]
 const LAND := {
 	"residential":Color("a9a69a03"), "commercial":Color("a29b9103"),
@@ -207,6 +208,7 @@ static func prepare(data: Dictionary, height: Callable, size: float) -> Dictiona
 static func attach(root: Node3D, prepared: Dictionary) -> void:
 	root.set_meta("ground_mask",prepared.mask)
 	root.set_meta("ground_scale",PIXELS*0.5/prepared.size_m)
+	root.set_meta("ground_vertices",prepared.mesh[Mesh.ARRAY_VERTEX])
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,prepared.mesh)
 	var material := ShaderMaterial.new()
@@ -223,9 +225,14 @@ static func attach(root: Node3D, prepared: Dictionary) -> void:
 	if not prepared.loose.is_empty():
 		Circuit.collision(root,"Gravel",prepared.loose,1)
 
-# The regular Tarmac/Gravel meshes govern rolling resistance. Use the
-# higher resolution surface at each contact for the Easy tyre compound.
-static func contact(car: Car) -> String:
+static func material_at(tile: Node3D, local: Vector2) -> int:
+	var mask: Image = tile.get_meta("ground_mask")
+	var texel := Vector2i(local*float(tile.get_meta("ground_scale")))
+	return maxi(1,mask.get_pixelv(texel.clampi(0,mask.get_width()-1)).a8)
+
+# The regular Tarmac/Gravel meshes govern rolling resistance for the
+# fallback car. Classic uses these same texels through its 72 Hz probes.
+static func contact(car: Car) -> int:
 	var votes := [0,0,0,0,0,0,0]
 	var best := 0
 	for wheel in car.wheels:
@@ -234,14 +241,11 @@ static func contact(car: Car) -> String:
 		var tile := wheel.get_collider().get_parent() as Node3D
 		if not tile or not tile.has_meta("ground_mask"):
 			continue
-		var mask: Image = tile.get_meta("ground_mask")
 		var p := tile.to_local(wheel.get_collision_point())
-		var texel := Vector2i(Vector2(p.x,p.z)*float(tile.get_meta("ground_scale")))
-		texel = texel.clampi(0,mask.get_width()-1)
-		var code := maxi(1,mask.get_pixelv(texel).a8)
-		if wheel is Car.Easy:
+		var code := material_at(tile,Vector2(p.x,p.z))
+		if not car.handling and wheel is Car.Easy:
 			wheel.current_cof = GRIP[code]
 		votes[code] += 1
 		if votes[code]>votes[best]:
 			best = code
-	return LABEL[best] if best else "–"
+	return best

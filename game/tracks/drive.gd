@@ -262,15 +262,7 @@ func _setup_race_audio() -> void:
 	fx = Effects.new()
 	fx.child_entered_tree.connect(Preferences.route_sfx)
 	add_child(fx)
-	if Level.native():
-		fx.boost_sample.stream = load("res://assets/boost.wav")
-		fx.boost_sample.volume_db = -6
-		fx.crash_sample = load("res://assets/crash.wav")
-		if ResourceLoader.exists("res://assets/splash.wav"):
-			fx.splash_sample = load("res://assets/splash.wav")
-	else:
-		fx.import_sounds(Level.path(0).get_base_dir())
-	fx.road_sounds(Level.path(0).get_base_dir())
+	fx.load_driving_sounds()
 
 func _exit_tree() -> void:
 	if rear_lights and previous_msaa<Viewport.MSAA_4X and get_viewport().msaa_3d==Viewport.MSAA_4X:
@@ -641,27 +633,15 @@ func spawn(i: int) -> void:
 	add_child(car)
 	if model >= 3:
 		if fleet.physical:
-			fleet.handling.slot = model-3
-			fleet.handling.steering_length = fleet.steering_length(model-3)
-			fleet.handling.prepare(1)
-			fleet.handling.select_class(2)
-			car.handling = fleet.handling
-			# The tyre model already applies grip. At a sharp crest the
-			# chassis can rest on both road faces between the axles.
-			# Keep their normal support without a second friction brake.
-			car.physics_material_override = PhysicsMaterial.new()
-			car.physics_material_override.friction = 0.0
+			fleet.configure_driver(car,model-3)
 			# Keep the Jolt shape for ray queries and the generic cars.
 			# A second physical impulse would cancel the classic response.
 			for node in level.get_children():
 				if node is StaticBody3D and node.is_in_group("Bande"):
 					car.add_collision_exception_with(node)
 			car.flight.configure(fleet.meshes[(model-3)*5].get_aabb(),level)
-			car.systems.classic_turbo = Systems.Turbo.new()
 			if fx:
-				car.systems.classic_turbo.charged.connect(fx.turbo_signal.bind(true))
-				car.systems.classic_turbo.premature.connect(fx.turbo_signal.bind(false))
-			car.systems.refill_rate = car.handling.refill_rate()
+				fx.bind_turbo(car)
 		fleet.body(car,model-3)
 		if snow_coat:
 			snow_coat.layer_for(car.shell)
