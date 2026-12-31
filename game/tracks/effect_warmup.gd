@@ -58,6 +58,9 @@ static func prepare(drive) -> void:
 	# Compile only programs used by this course, without emitting particles.
 	if drive.attractions:
 		view._program(preload("../classic/germany/mist.gdshader"))
+	# The village lights first enter the frustum on the avalanche approach.
+	if drive.level.has_node("AlpineChristmas"):
+		view._program(preload("alpine_christmas.gdshader"))
 	if drive.rear_lights and drive.rear_lights.night:
 		view._program(preload("lighthouse.gdshader"))
 	if drive.trails.cone_glow or drive.road_flashes:
@@ -77,7 +80,7 @@ static func _submit(view, drive, loading: bool) -> void:
 	view.position = Vector3.FORWARD*10
 	view.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	drive.camera.add_child(view)
-	RenderingServer.frame_post_draw.connect(view._done,CONNECT_ONE_SHOT)
+	RenderingServer.frame_post_draw.connect(view._done.bind(loading),CONNECT_ONE_SHOT)
 
 func _program(shader: Shader, instanced := false) -> void:
 	if compiled.has(shader):
@@ -125,9 +128,15 @@ func _instance(mesh: Mesh, smoke: bool) -> void:
 	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(batch)
 
-func _done() -> void:
+func _done(loading: bool) -> void:
 	# A direct race start may disable 3D before the first menu frame.
 	if not get_viewport().disable_3d:
 		for shader in pending:
 			compiled[shader] = true
-	queue_free()
+	# Loading forces a draw. The first regular frame can use a different
+	# viewport scale (and OpenGL tonemapping variant). Keep the invisible
+	# samples for that frame without forcing another buffer swap.
+	if loading:
+		RenderingServer.frame_post_draw.connect(queue_free,CONNECT_ONE_SHOT)
+	else:
+		queue_free()

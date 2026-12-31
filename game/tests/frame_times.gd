@@ -1,10 +1,11 @@
 extends SceneTree
 ## Run with a graphics device, --disable-vsync and without --fixed-fps.
-## Optional user arguments: zero-based course index, tag/nacht, seconds, classic/eigen.
+## Optional user arguments: zero-based course index, tag/nacht, seconds, classic/eigen, --cup.
 const Drive = preload("../tracks/drive.gd")
 const Frame = preload("../race/input_frame.gd")
 var game: Drive
 var tick := 0
+var cup := false
 
 func _initialize() -> void:
 	call_deferred("run")
@@ -23,11 +24,14 @@ func steer() -> void:
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
+	if "--cup" in args:
+		cup = true
+		args.remove_at(args.find("--cup"))
 	var track := int(args[0]) if args.size()>0 else -1
 	var duration := float(args[2]) if args.size()>2 else 0.0
 	if args.size()>4 or (args.size()>3 and args[3] not in ["classic","eigen"]) or (args.size()>0 and (not args[0].is_valid_int() or track<0 or track>=Drive.Level.course_count())) \
 			or (args.size()>1 and args[1] not in ["tag","nacht"]) or (args.size()>2 and (not is_finite(duration) or duration<=0)):
-		printerr("Aufruf mit -- [Strecke 0–7] [tag|nacht] [Sekunden] [classic|eigen]")
+		printerr("Aufruf mit -- [Strecke 0–7] [tag|nacht] [Sekunden] [classic|eigen] [--cup]")
 		quit(1)
 		return
 	if DisplayServer.get_name()=="headless" or not Drive.Level.native():
@@ -74,7 +78,10 @@ func measure(course: int, mode: String, seconds: float) -> bool:
 	race.track = course
 	race.skill = 2
 	race.slot = 1
-	race.mode = race.SINGLE
+	race.mode = race.CUP if cup else race.SINGLE
+	if cup:
+		race.reset_series()
+		race.cup_round = race.CUP_TRACKS[race.skill].find(course)
 	race.config.set_value("night",str(course),mode=="nacht")
 	var before := Time.get_ticks_usec()
 	race.start()
@@ -88,6 +95,7 @@ func measure(course: int, mode: String, seconds: float) -> bool:
 	var peak_calls := 0
 	var worst_at := 0.0
 	var worst := 0.0
+	var avalanche_peak := 0.0
 	var over_budget := 0
 	var slow := 0
 	var total := 0.0
@@ -101,6 +109,8 @@ func measure(course: int, mode: String, seconds: float) -> bool:
 			continue
 		if race.state!=race.RUNNING:
 			return false
+		if game.avalanche and game.avalanche.visible_clumps>0:
+			avalanche_peak = maxf(avalanche_peak,ms)
 		if ms>worst:
 			worst = ms
 			worst_at = race.time
@@ -110,6 +120,8 @@ func measure(course: int, mode: String, seconds: float) -> bool:
 		over_budget += int(ms>1000.0/60)
 		slow += int(ms>1000.0/30)
 	times.sort()
+	if avalanche_peak>0:
+		print("Lawine im Bild | Max %.2f ms" % avalanche_peak)
 	var n := times.size()
 	print("%s %s %.1f s | %d Bilder | %.1f FPS | P95 %.2f ms | P99 %.2f ms | Max %.2f ms bei %.2f s | Draw Calls max %d | >16.7 ms %d | >33.3 ms %d" %
 			[Drive.Level.FILES[course],mode,race.time,n,1000*n/total,times[ceili(n*0.95)-1],

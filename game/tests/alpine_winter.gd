@@ -77,6 +77,12 @@ func scenery(game: Calendar) -> void:
 	check(game.avalanche.tracks.size()==19,"Alle Stränge der Lawine")
 	for item in game.avalanche.tracks:
 		check(not item.get_child(0).visible,"Alte Lawinenform ausgeblendet")
+	var clumps := game.avalanche.clumps
+	check(clumps.size()==57,"Alle Schneebrocken beim Laden bereit")
+	for piece in clumps:
+		check(piece.mesh==clumps[0].mesh and piece.material_override==level.paint,
+				"Gemeinsame Geometrie und vorhandenes Streckenmaterial für die Lawine")
+	var visible := func(piece: MeshInstance3D): return piece.visible
 	var camera := game.camera
 	camera.position = level.route[131]+Vector3(0,65,6)
 	camera.look_at(level.route[131])
@@ -85,15 +91,19 @@ func scenery(game: Calendar) -> void:
 	for puff in game.avalanche.entries:
 		if puff.tint.a>8.0:
 			dense = true
-	check(game.avalanche.snow.visible_instance_count==57 and dense,
+	check(clumps.filter(visible).size()==57 and dense,
 			"Lawinenfront mit losen Brocken und Pulverschnee")
+	game.avalanche.project(camera,Transform3D.IDENTITY,60*STEP,false,false)
+	check(clumps.filter(visible).size()==19,"Ohne Rauch bleiben nur die großen Schneebrocken")
 	camera.look_at(camera.position+Vector3(0,65,6))
 	game.avalanche.project(camera,Transform3D.IDENTITY,60*STEP,false,true)
-	check(game.avalanche.snow.visible_instance_count==0 and game.avalanche.entries.is_empty(),
+	check(not clumps.any(visible) and game.avalanche.entries.is_empty(),
 			"Keine Brocken oder Schneewolken hinter der Kamera")
 	camera.look_at(level.route[131])
+	game.avalanche.project(camera,Transform3D.IDENTITY,60*STEP,false,true)
+	check(clumps.all(visible),"Alle Brocken beim erneuten Blick auf die Lawine sichtbar")
 	game.avalanche.project(camera,Transform3D.IDENTITY,155*STEP,false,true)
-	check(game.avalanche.snow.visible_instance_count==0,"Im Auslauf verschwunden")
+	check(not clumps.any(visible),"Im Auslauf verschwunden")
 	var town := level.get_node("Terrain/AlpineTown")
 	check(town.eaves.size()>60 and town.sills.size()>100,"Dachkanten und Fenster")
 	var flakes := game.weather.precipitation
@@ -106,6 +116,9 @@ func scenery(game: Calendar) -> void:
 	if game.december:
 		check(flakes.showers.multimesh.instance_count>4096,"Dichtere Schauer")
 		var lights := level.get_node("AlpineChristmas")
+		if DisplayServer.get_name()!="headless":
+			check(preload("../tracks/effect_warmup.gd").compiled.has(lights.glow.shader),
+					"Dorfbeleuchtung vor der ersten Anfahrt vorbereitet")
 		var trees := {}
 		var house := 0
 		var pane_vertices := 0
@@ -174,5 +187,7 @@ func run() -> void:
 				"Keine Winterzusätze in Classic und auf anderen Strecken")
 		game.queue_free()
 		await process_frame
+	# Let the last scene's sound and rendering resources drain before exit.
+	await create_timer(.35).timeout
 	print("Yodel Peaks | Winter | Fehler ",failures)
 	quit(1 if failures else 0)

@@ -241,7 +241,13 @@ Im Ordner der lokal aufbereiteten Spielversion startet dieser Befehl eine automa
 godot4.8 --path . --disable-vsync --audio-driver Dummy --resolution 1280x720 --script res://tests/frame_times.gd -- 4 nacht 16
 ```
 
-Die drei Argumente nach `--` wählen Strecke (0–7), Tageszeit (`tag` oder `nacht`) und Fahrdauer in Sekunden. Ohne diese Argumente fährt der Test alle acht Strecken bei Tag und Nacht. Er nutzt ein eigenes Profil und misst ab dem Startsignal. Auf der Schneestrecke fährt er 16 Sekunden bis in den Schneefall, auf den anderen Strecken jeweils sechs Sekunden. Der erste Ladevorgang kann etwas länger dauern, weil Godot die Grafikeffekte vorab zeichnet.
+Für die erste Anfahrt auf die Lawine starte eine längere Fahrt mit den Hindernissen der Profi-Meisterschaft. Der Test meldet die längste Bildzeit bei sichtbaren Schneebrocken zusätzlich zum Maximum der gesamten Fahrt.
+
+```sh
+godot4.8 --path . --disable-vsync --audio-driver Dummy --resolution 1280x720 --script res://tests/frame_times.gd -- 4 tag 70 eigen --cup
+```
+
+Die ersten drei Argumente nach `--` wählen Strecke (0–7), Tageszeit (`tag` oder `nacht`) und Fahrdauer in Sekunden. Danach kannst du `classic` oder `eigen` angeben. Mit `--cup` startet die gewählte Meisterschaftsrunde direkt mit der regulären Startaufstellung. Ohne Argumente fährt der Test in Eigen alle acht Strecken bei Tag und Nacht. Er nutzt ein eigenes Profil und misst ab dem Startsignal. Auf der Schneestrecke fährt er standardmäßig 16 Sekunden bis in den Schneefall, auf den anderen Strecken jeweils sechs Sekunden. Der erste Ladevorgang kann etwas länger dauern, weil Godot die Grafikeffekte vorab zeichnet.
 
 P95 und P99 geben die Zeit an, die 95 bzw. 99 Prozent der Bilder höchstens benötigen. Der Test meldet außerdem den Rennzeitpunkt des langsamsten Bildes und die höchste Anzahl an Zeichenaufrufen pro Bild. Die letzten beiden Spalten zählen Bilder über dem Zeitbudget von 60 und 30 FPS. Für einen Vergleich dieselbe Grafikhardware, Fenstergröße und Godot-Version verwenden und andere Tests vorher beenden.
 
