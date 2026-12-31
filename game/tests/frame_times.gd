@@ -77,7 +77,7 @@ func measure(course: int, mode: String, seconds: float) -> bool:
 	race.mode = race.SINGLE
 	race.config.set_value("night",str(course),mode=="nacht")
 	var before := Time.get_ticks_usec()
-	race.start(9999)
+	race.start()
 	print("Rennstart %.1f ms | statischer Speicher %.1f MiB" % [(Time.get_ticks_usec()-before)*.001,OS.get_static_memory_usage()/1048576.0])
 	if race.state!=race.GRID or race.field.cars.size()!=6:
 		return false

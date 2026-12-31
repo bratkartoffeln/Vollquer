@@ -42,7 +42,6 @@ var fastest_lap := INF
 var lap_notice := -INF
 var total_notice := -INF
 var countdown := 0.0
-var include_loading := false
 var duration := Fleet.Rules.START_SECONDS
 var grid_motion := 0.0
 var light := -1
@@ -279,8 +278,7 @@ func reset_series() -> void:
 	retries = RETRIES
 	cup_boxes = PackedInt32Array([0,1,2,3,4,5])
 
-func start(first_frame_ms := -1) -> void:
-	var started := Time.get_ticks_msec()
+func start() -> void:
 	if mode==CUP:
 		track = cup_track(cup_round)
 	focus = -1
@@ -356,7 +354,7 @@ func start(first_frame_ms := -1) -> void:
 	countdown = duration
 	# The start clock resets before the last grid frame's POS update.
 	grid_motion = (ceili(duration*Level.Moving.FPS-1e-5)-1)/Level.Moving.FPS
-	light = -1
+	light = 0
 	time = 0
 	lap_start = 0
 	last_lap = 0
@@ -378,24 +376,11 @@ func start(first_frame_ms := -1) -> void:
 			trial.dress(ghost,host.level.shade,host.level.layers.remap if host.level.layers else null)
 			trial.play(ghost,0,0)
 	field.begin_grid(host.car,mode==TRIAL and not duel)
-	# The original light clock already runs while the first frame loads.
-	# Leave the final light and all pre-start inputs visible even on slow
-	# machines. Both views of a duel must share the same starting instant.
-	if not duel and (include_loading or first_frame_ms>=0):
-		var ms := first_frame_ms if first_frame_ms>=0 else Time.get_ticks_msec()-started
-		var elapsed := clampf(ms*0.001,0,maxf(0,duration-1.5))
-		countdown -= elapsed
-		field.grid_delay = maxf(0,elapsed-Field.FRAME_LIMIT)
-		field.settle_grid(host.car,elapsed,duration,skill,elapsed)
 	state = GRID
-	# 0x420c3d caps the effects interval too. POS still uses the entire
-	# loading time, after the first batch of effects at the PLC origins.
-	if duration-countdown>=1.0/Level.Moving.FPS:
-		host._advance_course(0.0,true)
 	if host.car.handling and mode!=TRIAL:
 		host.car.handling.place_bonus = 1.0
 	if not duel:
-		host.finish_loading()
+		host.finish_loading(true)
 	queue_redraw()
 
 func ghost_step() -> void:
@@ -711,7 +696,7 @@ func step(dt: float) -> bool:
 		var elapsed := duration-countdown
 		field.settle_grid(host.car,elapsed,duration,skill,dt)
 		_sample_place(minf(duration,elapsed))
-		var stage := mini(3,floori(4*(1.0-countdown/duration)+1e-8)-1)
+		var stage := clampi(floori(4*(1.0-countdown/duration)+1e-8)-1,0,3)
 		if light!=stage:
 			light = stage
 			if light>0 and host.fx and host.seat!=2:
@@ -883,7 +868,6 @@ func _draw() -> void:
 			prompt = "Enter   Streckenpunkte       Esc   Menü"
 		label(333,531,prompt,21,gold)
 		return
-	host.hud.panel.start_lights(self,light,Vector2(640,92),1.2)
 	var detail := "Runde   %d / %d" % [mini(field.completed+1,laps),laps]
 	if mode==PURSUIT:
 		detail = "Sie sind Letzter!" if field.last_driver==0 else "%d übrig" % field.order.size()
@@ -893,9 +877,13 @@ func _draw() -> void:
 			or (mode!=PURSUIT and laps!=3):
 		box(16,222,346,56)
 		label(32,259,detail,20,gold)
-	# Windows reveals eight pixels per tick across a 1000-pixel diagonal.
+	# Show the grid and the signal together from the first frame. Keep
+	# the end of the opening iris at the original 62.5 light ticks.
 	var tick := grid_tick()
 	if tick>=0 and tick<63:
 		var center := Vector2(640,360)
-		var radius := center.length()*tick/62.5
+		var radius := lerpf(center.y,center.length(),tick/62.5)
 		draw_arc(center,radius+380,0,TAU,161,Color.BLACK,760)
+	host.hud.panel.start_lights(self,light,Vector2(640,92),1.2)
+	if state==GRID:
+		host.loading.grid_drawn()

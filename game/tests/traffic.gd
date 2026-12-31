@@ -423,13 +423,13 @@ func gold_rush() -> void:
 	drive.race.track = 1
 	drive.race.mode = Race.TRIAL
 	drive.race.skill = 0
-	drive.race.start(0)
+	drive.race.start()
 	drive.weather.mist.random.seed = 1988
 	advance(200)
 	check(drive.weather.frame==200 and drive.weather.mist.random.seed==573837018
 		and drive.trails.explosions.pieces.size()==5,"Trümmer bei Grün ohne Ladezeit")
 	for ms: int in [28,40]:
-		drive.race.start(3000)
+		recorded_start(drive.race,3000)
 		var weather := drive.weather
 		check(weather.frame==10 and weather.source_frame==107 and drive.level.clock==3.0,
 			"300 ms für Effekte und 3000 ms für die Bahn")

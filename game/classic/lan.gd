@@ -5,6 +5,7 @@ const PORT := 34142
 const VERSION := 6 # Longer motorway, 18-bit distances for cars and lorries.
 const MAX_PACKET := 2064 # Includes the message type and 28 traffic records.
 const TIMEOUT := 10000
+const LOAD_TIMEOUT := 120000 # The other machine may still be compiling its first shaders.
 enum {HELLO, GRID, START, READY, CONTROL, SNAPSHOT, LEAVE, PROP}
 var server: TCPServer
 var socket: StreamPeerTCP
@@ -94,7 +95,7 @@ func _flush() -> void:
 	else:
 		outgoing = outgoing.slice(sent[1])
 
-func poll() -> Array[PackedByteArray]:
+func poll(timeout_ms := TIMEOUT) -> Array[PackedByteArray]:
 	var packets: Array[PackedByteArray] = []
 	if server and server.is_connection_available():
 		socket = server.take_connection()
@@ -111,7 +112,7 @@ func poll() -> Array[PackedByteArray]:
 	if status not in [StreamPeerTCP.STATUS_CONNECTING,StreamPeerTCP.STATUS_CONNECTED]:
 		close("VERBINDUNG GETRENNT" if joined else "KEINE VERBINDUNG")
 		return packets
-	if (running or not joined) and Time.get_ticks_msec()-last_packet>TIMEOUT:
+	if (running or not joined) and Time.get_ticks_msec()-last_packet>timeout_ms:
 		close("ZEIT ABGELAUFEN")
 		return packets
 	if status==StreamPeerTCP.STATUS_CONNECTING:

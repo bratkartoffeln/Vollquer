@@ -116,7 +116,7 @@ func cup(all_rounds: bool) -> void:
 	for round_index in range(0 if all_rounds else race.cup_length()-3,race.cup_length()-1):
 		if race.cup_round!=round_index:
 			race.cup_round = round_index
-			race.start(0)
+			race.start()
 		var next := race.cup_track(round_index+1)
 		race.field.order.assign([0,1,2,3,4,5])
 		race.field.finish_times.fill(-1)

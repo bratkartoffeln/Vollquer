@@ -12,6 +12,7 @@ const EFFECTS := 92
 const MENU := "res://assets/menu/"
 static var _classic: ImageTexture
 var active := false
+var waiting_for_grid := false
 var course := -1
 var percent := 0
 var seat := 0
@@ -29,6 +30,10 @@ func _init() -> void:
 	hide()
 
 func begin(driver, index: int, hd: bool) -> void:
+	# A restart can replace a grid before its first regular frame.
+	waiting_for_grid = false
+	if get_tree().process_frame.is_connected(_release_grid):
+		get_tree().process_frame.disconnect(_release_grid)
 	seat = driver.seat
 	if seat==2:
 		step(0)
@@ -95,7 +100,7 @@ func effects() -> void:
 	if active:
 		_present(EFFECTS,"EFFEKTE")
 
-func finish(success := true) -> void:
+func finish(success := true, grid := false) -> void:
 	if not active:
 		return
 	get_viewport().disable_3d = _was_disabled
@@ -103,10 +108,25 @@ func finish(success := true) -> void:
 		_present(100,"FERTIG")
 	active = false
 	hide()
+	waiting_for_grid = grid and success
 	RenderingServer.free_rid(_meter)
 	RenderingServer.free_rid(_picture)
 	_textures.clear()
 	_art = null
+
+# The loading screen forces several draws of its own. Only the visible
+# signal panel (shared by both seats in a duel) can release the grid.
+func grid_drawn() -> void:
+	if waiting_for_grid and not RenderingServer.frame_post_draw.is_connected(_grid_presented):
+		RenderingServer.frame_post_draw.connect(_grid_presented,CONNECT_ONE_SHOT)
+
+func _grid_presented() -> void:
+	# Skip physics ticks catching up with the synchronous load and first draw.
+	if waiting_for_grid and is_inside_tree() and not get_tree().process_frame.is_connected(_release_grid):
+		get_tree().process_frame.connect(_release_grid,CONNECT_ONE_SHOT)
+
+func _release_grid() -> void:
+	waiting_for_grid = false
 
 func _exit_tree() -> void:
 	finish(false)

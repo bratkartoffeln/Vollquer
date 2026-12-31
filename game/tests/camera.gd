@@ -328,7 +328,7 @@ func run() -> void:
 	for stage in 4:
 		for i in 166:
 			await physics_frame
-		check(drive.race.light==stage-1 and drive.car.freeze,"Ampelphase %d" % stage)
+		check(drive.race.light==maxi(0,stage-1) and drive.car.freeze,"Ampelphase %d" % stage)
 		if stage==2 and drive.fx:
 			check(drive.fx.signal_player.stream!=null and drive.fx.signal_player.stream==drive.fx.signals[0],"Rot")
 	for i in 5:

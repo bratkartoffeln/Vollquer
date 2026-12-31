@@ -23,7 +23,7 @@ func _rivals(game: Drive, mode: int) -> void:
 	race.skill = 3 if mode==Race.CUP else 1
 	race.track = 0 if mode==Race.SINGLE else Drive.Level.GERMANY
 	race.cup_round = race.cup_length()-1
-	race.start(0)
+	race.start()
 	var field := race.field
 	var eigen := game.variants.active=="eigen"
 	check(field.cars.size()==6 and field.first_cpu==1,"KI-Startfeld")

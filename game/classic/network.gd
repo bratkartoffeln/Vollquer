@@ -37,11 +37,8 @@ func _ready() -> void:
 	board.set_initials(panel.instruments,players[0].preferences.art,link.players[0])
 	board.second_name = board.name_texture(panel.instruments,players[0].preferences.art,link.players[1])
 	board.replay = false
-	link.last_packet = Time.get_ticks_msec()
 	if link.hosting:
 		players[1].preferences.remote = PackedByteArray([0,0,127,0,1])
-	else:
-		link.send(Link.READY,PackedByteArray([players[1].preferences.values.auto0]))
 
 func _exit_tree() -> void:
 	if link:
@@ -127,9 +124,14 @@ func _remote_lights() -> void:
 			lamps.remote[i] = int(braking)*Drive.RearLights.BRAKE | int(speed< -0.5)*Drive.RearLights.REVERSE
 
 func _physics_process(dt: float) -> void:
-	if ending:
+	if ending or loading.waiting_for_grid:
 		return
-	for packet in link.poll():
+	# The host waits for both displays. READY must precede all guest inputs.
+	if clock==0:
+		link.last_packet = Time.get_ticks_msec()
+		if not link.hosting:
+			link.send(Link.READY,PackedByteArray([players[1].preferences.values.auto0]))
+	for packet in link.poll(Link.TIMEOUT if ready_to_race else Link.LOAD_TIMEOUT):
 		if not _receive(packet):
 			link.close("DATENFEHLER")
 			break

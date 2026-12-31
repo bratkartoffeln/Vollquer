@@ -129,7 +129,7 @@ Unter „Mehrspieler“ → „Netzwerkspiel“ fahren zwei Personen und vier Co
 2. Wähle auf dem zweiten Rechner „Beitreten“, tippe die angezeigte Adresse ein und bestätige mit Enter. Wähle deinen Wagen. 127.0.0.1 ist nur für zwei Spielinstanzen am selben Rechner geeignet.
 3. Sobald beide Kürzel und Wagen erscheinen, startet der Gastgeber mit Enter. Jeder steuert mit seiner eigenen Belegung für Spieler 1. Esc beendet die Verbindung für beide. Die lokalen Rekorde bleiben unverändert.
 
-Der Gastgeber wartet auf der gewählten Adresse auf TCP-Port 34142. Das Spiel verwendet keine Anmeldung und keine Verschlüsselung. Es verbindet sich nur mit der Godot-Fassung.
+Der Gastgeber wartet auf der gewählten Adresse auf TCP-Port 34142. Beim Laden wartet jeder Rechner bis zu zwei Minuten auf das Startbild des anderen. Im Rennen endet die Verbindung nach zehn Sekunden ohne Nachricht. Das Spiel verwendet keine Anmeldung und keine Verschlüsselung. Es verbindet sich nur mit der Godot-Fassung.
 
 Mit ← und → wechselst du den Wagen. Enter bestätigt ihn. Im Duell wählt danach Spieler 2. Mit ↑ und ↓ blätterst du durch die Strecken. Die Meisterschaft beginnt je nach Klasse in Kanada, Brasilien, Österreich oder auf dem gespiegelten Kurs in Island. Unter „Optionen“ → „Spiel-Optionen“ wählst du die Stufe, den Geist, die Hindernisse und die Rundenzahl. Mit ↑ und ↓ wählst du die Zeile, mit ← und → änderst du den Wert. „Runden“ lässt sich von 1 bis 9 einstellen. Zu Beginn stehen sieben Wagen und fünf Strecken bereit. In der freien Fahrt sind alle elf Wagen und acht Strecken verfügbar.
 
@@ -195,7 +195,7 @@ Im Duell gelten die Tastaturbelegungen beider Spieler. In der Standardbelegung f
 
 Beim Zugtreffer fliegen 15 Splitter vom Aufprallort weg. Die Splitter hinterlassen kleine Feuerbälle. Aus dem Zentrum steigt Rauch auf. Die Farben an den Rändern hängen von der jeweiligen Strecke und dem Hintergrund ab. Im Wasser entsteht eine Fontäne.
 
-Im Einzelspieler läuft die Ampel schon beim Laden der Strecke. Bei der üblichen Startdauer bleiben mindestens 1,5 Sekunden sichtbar. Im Duell beginnt die Ampel für beide Spieler gemeinsam nach dem Laden. Vor Grün setzen die Wagen mit angezogener Bremse auf der Fahrbahn auf. Das Gefälle und Kontakte mit der Leitplanke können sie dabei leicht versetzen. In den letzten 30 Ampelschritten bereiten die Gegner ihre Fahrbefehle vor. Bei Grün erhalten alle gleichzeitig Antrieb und können Nitro zünden. Dann beginnt die Rennzeit.
+In Classic und Eigen beginnt die volle Ampelzeit erst, wenn die Strecke geladen ist und das Startfeld mit der unbeleuchteten Ampel auf dem Bildschirm steht. Im Duell starten beide Spieler gemeinsam. Im LAN wartet der Gastgeber auch auf das erste Ampelbild des Gastes. Vor Grün setzen die Wagen mit angezogener Bremse auf der Fahrbahn auf. Das Gefälle und Kontakte mit der Leitplanke können sie dabei leicht versetzen. In den letzten 30 Ampelschritten bereiten die Gegner ihre Fahrbefehle vor. Bei Grün erhalten alle gleichzeitig Antrieb und können Nitro zünden. Dann beginnt die Rennzeit.
 
 Während der Startampel fahren Zug und andere bewegliche Streckenteile an. Bei Grün bleiben sie kurz stehen, bis die Rennuhr ihren Vorsprung eingeholt hat. Beim Zug genügt die Berührung mit der Fahrzeugkante. Der Schatten unter dem Zug löst keinen Treffer aus. Auf Island laufen die fünf Geysire unabhängig davon weiter. Der aufsteigende Rauch ist auch noch zu sehen, wenn der Geysir schon wieder ungefährlich ist.
 

@@ -162,7 +162,7 @@ func grid_hits(drive: Drive) -> void:
 			[5,3771,4703,5546,5574,30,40.66741,102.53505,45.87429,98.14281],
 			[6,3780,4713,5539,5567,38,-18.59032,160.35264,-23.47017,165.19380]]:
 		race.track = row[0]
-		race.start(row[1])
+		recorded_start(race,row[1])
 		for i in range(2,5):
 			race.step((row[i]-row[i-1])*0.001)
 		var field := race.field
