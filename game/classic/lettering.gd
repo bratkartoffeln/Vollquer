@@ -1,6 +1,7 @@
 extends RefCounted
 ## Hand-drawn stroke alphabet. Rasterise once at eight samples per design
 ## unit, then lay out the glyphs with the original German LFT advances.
+const OptionArt = preload("option_art.gd")
 const DIM := 8
 const CELL := 16
 const ROWS := 5
@@ -55,6 +56,7 @@ const PATHS := {
 "`":"M7 3L9 5","{":"M10 3H7V7L5 8L7 9V13H10","}":"M6 3H9V7L11 8L9 9V13H6"
 }
 
+static var _classic: ImageTexture
 static var atlas: ImageTexture
 static var rims: ImageTexture
 const ROW_HEIGHT := 19.0
@@ -129,6 +131,35 @@ static func prepare_rims() -> void:
 			svg += '<rect x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s"/>' % [d,d,40-2*d,24-2*d,12-d,["#fff9ed","#292126","url(#r%d)"%i][j]]
 		svg += '</g>'
 	rims = raster(svg,40,52)
+
+# The Classic lettering includes the solid red button behind each glyph.
+# Convert its red-to-black edge into a transparent outline for captions over artwork.
+static func _bitmap_font(art: OptionArt) -> ImageTexture:
+	var palette := Image.create_from_data(256,1,false,Image.FORMAT_RGBA8,art.colors)
+	for i in 256:
+		var ink := palette.get_pixel(i,0)
+		if ink.r>ink.g*3:
+			palette.set_pixel(i,0,Color(0,0,0,clampf(1.0-ink.r/Color("b50000").r,0,1)))
+	var sheet := Image.create(512,45,false,Image.FORMAT_RGBA8)
+	for c in art.fonts[1]:
+		var index: int = c.unicode_at(0)-32
+		var glyph: PackedByteArray = art.fonts[1][c]
+		var width := glyph.size()/15
+		for p in glyph.size():
+			sheet.set_pixel(index%32*16+p%width,index/32*15+p/width,palette.get_pixel(glyph[p],0))
+	return ImageTexture.create_from_image(sheet)
+
+static func bitmap_text_on(item: RID, label: String, box: Rect2, art: OptionArt) -> void:
+	if not _classic:
+		_classic = _bitmap_font(art)
+	var scale_by := box.size.x/maxi(1,art.width(label))
+	for c in label:
+		var index := c.unicode_at(0)-32
+		var width := art.width(c)
+		box.size.x = width*scale_by
+		if art.fonts[1].has(c):
+			_classic.draw_rect_region(item,box,Rect2(index%32*16,index/32*15,width,15))
+		box.position.x += box.size.x
 
 static func text(canvas: CanvasItem, label: String, box: Rect2, style: int, art = null, tint := Color.MAGENTA) -> void:
 	text_on(canvas.get_canvas_item(),label,box,style,art,tint)

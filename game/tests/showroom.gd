@@ -36,6 +36,7 @@ func run() -> void:
 	keypress(KEY_DOWN)
 	keypress(KEY_ENTER)
 	var view := menu.preview
+	check(race.mode==Race.SINGLE and menu.selection_skill()=="ANFbNGER","Stufe beim Einzelrennen")
 	check(view.available==[0,2,3,4,5,7,8] and view.selected==5,"Siebenerfeld")
 	check(view.cars.size()==11 and view.render_target_update_mode==SubViewport.UPDATE_ALWAYS,"Aktive Vorschau")
 	check_exhaust(view)
@@ -57,6 +58,7 @@ func run() -> void:
 	check(view.progress==1 and view.angles[5]>0,"Drehung und Wechsel")
 	click(menu.boxes[1].get_center())
 	check(menu.page==Main.Menu.COURSES and menu.count()==5,"Streckenliste")
+	check(menu.selection_skill().is_empty(),"Keine Stufe über der Kursliste")
 	check(view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"Vorschau aus")
 	keypress(KEY_UP)
 	check(menu.row==4,"Gesperrte Strecken übersprungen")
@@ -67,13 +69,17 @@ func run() -> void:
 	keypress(KEY_ESCAPE)
 	for level in range(1,4):
 		race.unlock = level
+		race.skill = level
 		menu.choose_car(0)
+		check(menu.selection_skill()==["","AMATEUR","PROFI","GESPIEGELT"][level],"Stufe nach Wechsel")
 		check(view.available.size()==7+level and view.available.has([0,1,6,9][level]),"Freischaltung")
 		keypress(KEY_ENTER)
 		check(menu.count()==[5,6,8,8][level],"Streckenzahl")
 		keypress(KEY_ESCAPE)
+	race.skill = 0
 	race.config.set_value("cup","mirror_complete",true)
 	menu.choose_car(0)
+	check(menu.selection_skill()=="ANFbNGER","Gewählte Stufe unabhängig von der Freischaltung")
 	check(view.available.size()==11,"Spiegelklasse gewonnen")
 	for i in 11:
 		joy(JOY_BUTTON_DPAD_RIGHT)
@@ -111,6 +117,7 @@ func run() -> void:
 	joy(JOY_BUTTON_DPAD_RIGHT)
 	joy(JOY_BUTTON_A)
 	check(menu.player==1 and Fleet.ORDER[race.slot]==6 and view.selected==0,"Spielerwechsel")
+	check(menu.selection_skill()=="ANFbNGER","Gleiche Stufe für Spieler zwei")
 	await shot("spieler-zwei")
 	joy(JOY_BUTTON_DPAD_LEFT)
 	joy(JOY_BUTTON_A)
@@ -130,6 +137,7 @@ func run() -> void:
 	joy(JOY_BUTTON_DPAD_UP)
 	joy(JOY_BUTTON_A)
 	check(menu.free_mode and view.available.size()==11,"Alle Fahrzeuge in der freien Fahrt")
+	check(menu.selection_skill().is_empty(),"Freie Fahrt ohne Stufe")
 	keypress(KEY_RIGHT)
 	check(Fleet.ORDER[race.slot]==7,"Freie Fahrzeugwahl")
 	keypress(KEY_ENTER)
@@ -153,6 +161,7 @@ func run() -> void:
 	keypress(KEY_DOWN)
 	keypress(KEY_ENTER)
 	check(view.available.size()==7 and race.unlock==0,"Reguläre Freischaltungen bleiben erhalten")
+	check(race.mode==Race.CUP and menu.selection_skill()=="ANFbNGER","Stufe vor der Meisterschaft")
 	keypress(KEY_ENTER)
 	check(race.state==Race.GRID and race.mode==Race.CUP and game.index==0,"Meisterschaft ohne Kursmenü")
 	game.queue_free()

@@ -10,7 +10,6 @@ const BAR := Rect2(93,138,142,12)
 const GRAPHICS := 75
 const EFFECTS := 92
 const MENU := "res://assets/menu/"
-static var _classic: ImageTexture
 var active := false
 var waiting_for_grid := false
 var course := -1
@@ -173,8 +172,6 @@ func _classic_background(label: String) -> void:
 	RenderingServer.canvas_item_add_rect(_picture,BAR,Color("251e25"))
 
 func _background(title: String, classic: bool) -> void:
-	if not _hd and not _classic:
-		_classic = _bitmap_font()
 	if classic:
 		_classic_background(Art.name_label(title))
 		return
@@ -208,35 +205,11 @@ func _background(title: String, classic: bool) -> void:
 	RenderingServer.canvas_item_add_rect(_picture,BAR.grow(1),Color("85b6df"))
 	RenderingServer.canvas_item_add_rect(_picture,BAR.grow(.5),Color("100e1a"))
 
-# The Classic lettering includes the solid red button behind each glyph.
-# Convert its red-to-black edge into a transparent outline for both plates.
-func _bitmap_font() -> ImageTexture:
-	var palette := Image.create_from_data(256,1,false,Image.FORMAT_RGBA8,_art.colors)
-	for i in 256:
-		var ink := palette.get_pixel(i,0)
-		if ink.r>ink.g*3:
-			palette.set_pixel(i,0,Color(0,0,0,clampf(1.0-ink.r/Color("b50000").r,0,1)))
-	var sheet := Image.create(512,45,false,Image.FORMAT_RGBA8)
-	for c in _art.fonts[1]:
-		var index: int = c.unicode_at(0)-32
-		var glyph: PackedByteArray = _art.fonts[1][c]
-		var width := glyph.size()/15
-		for p in glyph.size():
-			sheet.set_pixel(index%32*16+p%width,index/32*15+p/width,palette.get_pixel(glyph[p],0))
-	return ImageTexture.create_from_image(sheet)
-
 func _text(item: RID, label: String, box: Rect2) -> void:
 	if _hd:
 		Letters.text_on(item,label,box,Letters.GOLD,_art)
-		return
-	var scale_by := box.size.x/maxi(1,_art.width(label))
-	for c in label:
-		var index := c.unicode_at(0)-32
-		var width := _art.width(c)
-		box.size.x = width*scale_by
-		if _art.fonts[1].has(c):
-			_classic.draw_rect_region(item,box,Rect2(index%32*16,index/32*15,width,15))
-		box.position.x += box.size.x
+	else:
+		Letters.bitmap_text_on(item,label,box,_art)
 
 func _fill() -> void:
 	var fill := BAR

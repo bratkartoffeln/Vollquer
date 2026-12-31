@@ -515,8 +515,15 @@ func draw_night_button(zoom: float) -> void:
 		draw_colored_polygon(PackedVector2Array([edge+Vector2(side*6,0)*zoom,
 				edge+Vector2(0,-5)*zoom,edge+Vector2(0,5)*zoom]),GOLD)
 
+func selection_skill() -> String:
+	# A joining player only receives the host's settings after choosing a car.
+	if page!=CARS or free_mode or (network and not lobby.hosting):
+		return ""
+	return options.skill_label()
+
 func draw_selection() -> void:
-	if page==COURSES and course_top<51:
+	var skill := selection_skill()
+	if not skill.is_empty() or (page==COURSES and course_top<51):
 		plate(images.front,Vector2(0,-11),Rect2(0,0,320,60),0.60)
 	else:
 		plate(images.front,Vector2.ZERO,Rect2(0,0,320,60))
@@ -545,6 +552,18 @@ func draw_selection() -> void:
 		for i in count():
 			boxes.append(Rect2(SCREEN.position+Vector2(21,course_top+8+i*19)*zoom,Vector2(course_widths[i]+29,19)*zoom))
 		return
+	if not skill.is_empty():
+		var art := options.prefs.art
+		var title: String = art.words[Options.GAME][0]
+		var line := title+"  "+skill
+		var width := art.width(line)
+		var start := SCREEN.position+Vector2(160-width*0.5,40)*zoom
+		if hd:
+			Lettering.text(self,title,Rect2(start,Vector2(art.width(title),15)*zoom),Lettering.WHITE,art)
+			start.x += (width-art.width(skill))*zoom
+			Lettering.text(self,skill,Rect2(start,Vector2(art.width(skill),15)*zoom),Lettering.GOLD,art)
+		else:
+			Lettering.bitmap_text_on(get_canvas_item(),line,Rect2(start,Vector2(width,15)*zoom),art)
 	if hd:
 		MenuArt.showroom(self,zoom)
 	else:
