@@ -201,6 +201,17 @@ func inspect_falls(index: int, night: bool) -> void:
 		trails.show_smoke = true
 		falls.project(camera,view,3.0,false)
 		check(edge.visible and edge.position.is_equal_approx(at),"Gischt vor der Kamera")
+		check((edge.curtain!=null)==(index==5),"Räumliche Wasserbahn nur auf Cape Thor")
+		if edge.curtain:
+			var sheet := edge.curtain
+			check(sheet.visible and sheet.transform==view,"Wasserfall folgt der Geländeprojektion")
+			var bounds := sheet.get_aabb()
+			check(bounds.position.y<edge.centre.y and bounds.size.y>24.0,"Quelle bis unter den Wasserspiegel")
+			check((bounds.get_center().x<0)!=drive.level.reflected,"Wasserfall auf der richtigen Talseite")
+			check(falls.water.get_shader_parameter("night")==night,"Tageszeit am Wasserfall")
+			falls.project(camera,view,3.0+1.0/60,false)
+			check(is_equal_approx(falls.water.get_shader_parameter("clock"),3.0+1.0/60),
+					"Zwischenbild innerhalb des ersten Viertelsekundentakts")
 		check(edge.multimesh.instance_count>0 and edge.multimesh.use_custom_data,"Wassertropfen am Wasserfall")
 		check(edge.basis.x.is_equal_approx(view.basis*edge.span),"Gischt entlang der Aufprallkante")
 		trails.gather_volumes(camera)
@@ -212,6 +223,12 @@ func inspect_falls(index: int, night: bool) -> void:
 		check(spray,"Sprühnebel am Fuß des Wasserfalls")
 		falls.project(camera,view,3.1,false)
 		check(is_equal_approx(falls.paint.get_shader_parameter("clock"),3.1),"Spritzer folgen der Rennzeit")
+		if edge.curtain:
+			var middle := view*edge.curtain.get_aabb().get_center()
+			camera.position = middle+edge.flow*9.0
+			camera.look_at(middle)
+			falls.project(camera,view,3.1,false)
+			check(edge.curtain.visible and not edge.visible,"Wasser läuft auch bei verdecktem Becken")
 		if index==5 and absf(edge.centre.x)<200:
 			var road := view*drive.level.route[27]
 			camera.position = road+Vector3.UP*18
@@ -227,6 +244,7 @@ func inspect_falls(index: int, night: bool) -> void:
 	falls.project(camera,view,3.2,true)
 	for edge in falls.edges:
 		check(not edge.visible,"Keine Gischt in der Übersicht")
+		check(not edge.curtain or not edge.curtain.visible,"Keine Wasserbahn bei ausgeblendeten Effekten")
 	camera.position = Vector3.UP*500
 	falls.project(camera,view,3.2,false)
 	for edge in falls.edges:

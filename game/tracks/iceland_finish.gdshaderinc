@@ -99,6 +99,40 @@ vec3 iceland_basalt(vec3 base, vec3 p, vec3 n, float sun, bool flow) {
 	return mix(rock,vec3(0.78,0.865,0.96)*(0.72+0.31*sun+0.22*grit),frost*drift);
 }
 
+// The old waterfall frames paint both the water and its banks. Shade a
+// continuous wet rock bed beneath the new, free-standing water curtain.
+vec3 cascade_bed(vec3 p, vec3 n, float sun, float across) {
+	float wet = 1.0-smoothstep(0.06,0.32,abs(across));
+	float growth = smoothstep(0.21,0.49,abs(across))*smoothstep(-18.0,-6.0,p.y);
+	growth *= smoothstep(0.21,0.61,river_noise(p.xz*0.22+0.07*p.y));
+	vec3 base = mix(vec3(0.19,0.18,0.17),vec3(0.17,0.29,0.09),growth);
+	vec3 rock = iceland_basalt(base,p,n,sun,false);
+	float joint = river_noise(vec2(across*36.0,p.y*0.68));
+	rock *= 1.0-wet*(0.39+0.19*joint);
+	float film = river_noise(vec2(across*107.0+joint,p.y*0.18+wind_time*1.52));
+	float trickle = smoothstep(0.52,0.92,0.74*film+0.26*joint);
+	return mix(rock,vec3(0.48,0.7,0.76),wet*trickle*0.61);
+}
+
+vec3 cascade_pool(vec3 water, vec2 p) {
+	// Axes of the two lower lips in unmirrored map coordinates.
+	bool west = p.x< -250.0;
+	vec2 at = west ? vec2(-357.165,-92.9025) : vec2(-135.4725,-2.9475);
+	vec2 delta = p-at;
+	if (dot(delta,delta)>121.0) { return water; }
+	vec2 axis = west ? vec2(-0.337,0.942) : vec2(0.955,-0.298);
+	vec2 q = vec2(dot(delta,axis),dot(delta,vec2(axis.y,-axis.x)));
+	q.x *= west ? 1.2 : 0.71;
+	float r = length(q);
+	float drift = river_noise(q*1.15+vec2(0.0,-1.7*wind_time));
+	float eddy = river_noise(q*3.1+drift+vec2(0.4,-1.2)*wind_time);
+	float surge = sin(4.5*r-5.0*wind_time+drift*4.0);
+	float boil = 1.0-smoothstep(0.9,6.2,r+1.6*(drift-0.5));
+	float froth = smoothstep(0.53,1.08,0.56*drift+0.44*eddy+0.61*boil+0.07*surge);
+	vec3 pool = mix(vec3(0.045,0.22,0.27),vec3(0.32,0.62,0.67),drift);
+	return mix(water,mix(pool,vec3(0.92,0.97,1.0),froth),1.0-smoothstep(2.0,6.7,r));
+}
+
 vec3 iceland_finish(vec3 base, vec2 uv, vec2 tag, vec3 p, vec4 slope, vec3 eye, bool wall) {
 	vec3 n = normalize(cross(dFdx(world),dFdy(world)));
 	if (dot(n,eye)<0.0) { n = -n; }
@@ -117,6 +151,9 @@ vec3 iceland_finish(vec3 base, vec2 uv, vec2 tag, vec3 p, vec4 slope, vec3 eye, 
 	}
 	float sun = max(0.0,dot(n,vec3(-0.49,0.76,-0.43)));
 	if (wall) { return base*(0.88+0.27*sun); }
+	if ((tile>=76 && tile<=79) || (tile>=92 && tile<=94) || tile==107 || (tile>=120 && tile<=123)) {
+		return cascade_bed(p,n,sun,fract(cells.x)-0.5);
+	}
 	// Salt and fractured ice darken the seams between floating sheets.
 	bool floe = tile==114 || tile==115 || tile==130 || tile==131
 			|| (tile>=141 && tile<=147) || (tile>=160 && tile<=163) || (tile>=176 && tile<=178);
@@ -132,7 +169,9 @@ vec3 iceland_finish(vec3 base, vec2 uv, vec2 tag, vec3 p, vec4 slope, vec3 eye, 
 		float grain = hd_course==5 ? track_grain(p.xz*0.18,5) : 0.0;
 		vec3 ice = mix(vec3(0.34,0.63,0.73),vec3(0.925,0.964,1.0),smoothstep(0.48,1.0,value));
 		ice *= 0.69+0.29*sun+0.105*rim+0.36*grain;
-		return mix(water,ice,crust);
+		vec3 surface = mix(water,ice,crust);
+		if (p.y< -28.0) { surface = cascade_pool(surface,p.xz); }
+		return surface;
 	}
 	if (tile==156 || tile==157 || tile==174) {
 		return mix(base,iceland_turf(p,sun,n.y),0.71)*vec3(1.09,1.01,0.86);
