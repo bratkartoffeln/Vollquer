@@ -495,6 +495,15 @@ void fragment() {
 	if (prop) {
 		texel = vec4(UV2.y>1.5 ? straw(COLOR.rgb,UV) : COLOR.rgb,1.0);
 #ifdef HIGHLANDS
+#ifdef ICELAND
+		if (iceland && abs(UV2.y-1.375)<0.001) {
+			vec3 n = normalize(cross(dFdx(world),dFdy(world)));
+			if (dot(n,CAMERA_POSITION_WORLD-world)<0.0) { n = -n; }
+			n.x *= river_sign;
+			float sun = max(0.0,dot(n,vec3(-0.49,0.76,-0.43)));
+			texel.rgb = iceland_basalt(texel.rgb,vec3(world.x*river_sign,map_y,world.z),n,sun,false);
+		} else
+#endif
 		if (alpine && abs(UV2.y-1.375)<0.001) {
 			vec3 n = normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
 			if (dot(n,CAMERA_POSITION_WORLD-world)<0.0) { n = -n; }

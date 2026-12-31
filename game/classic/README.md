@@ -83,6 +83,8 @@ An der Promenade bewegen sich die Wedel der 42 Palmen und die Gräser im Wind. D
 
 ### Cape Thor in Eigen
 
+An beiden Wasserfällen fließt das Wasser aus einer Felsnische über mehrere Stufen. Die Strähnen beschleunigen beim Fallen und geben stellenweise den Blick auf den nassen Basalt frei. Unten breitet sich Schaum auf dem Wasser aus. Die Animation folgt der Rennzeit und hält in der Pause an. Classic behält die vier ursprünglichen Animationsbilder.
+
 Im Hafen liegen zwei Fischkutter mit Netzwinden und ein Frachter mit sechs Containern und Ladegeschirr. Die gerundeten Rümpfe schließen an die Wasserlinie der Strecke an. Die Kutter wiegen sich etwas stärker als der schwere Frachter. Nachts folgen die roten und grünen Positionslichter der Bewegung der Brücke.
 
 Zwischen den Eisflächen im Hafen, in der westlichen Bucht und im Fjord wippen 18 einzelne Schollen. Im geschützten Hafen sind die Wellen kleiner als draußen. Der Seegang folgt der Streckenzeit und pausiert mit dem Rennen. Die Fahrbahn und die Kollisionsflächen bleiben unverändert.

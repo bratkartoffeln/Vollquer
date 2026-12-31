@@ -17,6 +17,7 @@ var trim := Joinery.new()
 var houses := preload("town_windows.gd").new(5)
 var blocks: Dictionary[Vector2i,Parts] = {}
 var rng := RandomNumberGenerator.new()
+var banks: Array[PackedVector3Array] = []
 var chimneys: Array[Vector3] = []
 var lanterns := {}
 var posts := {}
@@ -38,6 +39,9 @@ static func add_to(level) -> void:
 	var batches := town.blocks.values()
 	for batch: Parts in batches:
 		batch.tags.fill(Joinery.TRIM)
+	town.rng.seed = 341
+	batches.append(town._spring(Vector3(-140.49,10.899,17.595),Vector3(0.261,0,0.965),2.6,0.145))
+	batches.append(town._spring(Vector3(-369.72,-4.179,-97.245),Vector3(-0.9345,0,-0.356),1.325,0.0))
 	if terrain.has_node("ParkedVehicles"):
 		batches.append_array(preload("iceland_ships.gd").pack_ice())
 	for batch: Parts in batches:
@@ -50,6 +54,69 @@ static func add_to(level) -> void:
 		part.extra_cull_margin = 30.0
 		group.add_child(part)
 
+# Both streams start on open cliff edges. Local +Z points uphill, away
+# from the lip. The wider cliff rises 3.36 map units across its width.
+func _spring(lip: Vector3, back: Vector3, radius: float, slope: float) -> Parts:
+	var mesh := Parts.new()
+	back = back.normalized()
+	var frame := Transform3D(Basis(UP.cross(back),UP,back),lip)
+	# Bed, recessed wet face and projecting slab over the stream's origin.
+	_basalt(mesh,frame,Vector3(0,-8,2.85),Vector3(radius*3.4,7.88,3.3),Color("393939"))
+	_basalt(mesh,frame,Vector3(0,-1,3.53),Vector3(radius*1.72,2.7,1.76),Color("202329"))
+	_basalt(mesh,frame,Vector3(-0.16,0.62,2.94),Vector3(radius*1.47,1.32,1.55),Color("494642"))
+	for side: float in [-1,1]:
+		# Broken column tops descend from the rear ridge towards the banks.
+		for i in 4:
+			var x := side*(radius+0.87+i*radius*0.49)
+			for j in 3:
+				var z := 0.69+j*1.57+rng.randf_range(-0.27,0.27)
+				var top := 0.53+0.89*j-0.18*i+x*slope+rng.randf_range(-0.38,0.48)
+				var foot := Vector3(x,-2.8,z)
+				var size := Vector3(1.05+0.11*i,top-foot.y,rng.randf_range(1.06,1.48))
+				_basalt(mesh,frame,foot,size,Color("50504b").darkened(rng.randf()*0.43))
+	# Stagger column heights along both banks, following the original
+	# panel boundaries down the slope. Keep the centre clear for the flow.
+	var local := frame.inverse()
+	for bank in banks:
+		if absf(bank[0].x-lip.x)>30.0:
+			continue
+		var a := local*bank[0]
+		var b := local*bank[1]
+		var count := ceili(absf(a.y-b.y)/3.2)
+		for i in count:
+			var foot := a.lerp(b,(i+rng.randf_range(0.26,0.74))/count)
+			var width := radius*rng.randf_range(0.52,1.04)
+			var height := rng.randf_range(2.2,4.1)
+			foot.x -= signf(foot.x)*width*rng.randf_range(0.28,1.49)
+			foot.y -= height*0.68
+			foot.z += 0.29
+			var size := Vector3(width,height,rng.randf_range(0.91,1.82))
+			_basalt(mesh,frame,foot,size,Color("43433e").darkened(rng.randf()*0.46))
+	mesh.tags.fill(Vector2(3.0,1.375))
+	return mesh
+
+# Close each irregular hexagonal column, including the underside of the
+# overhang. Build in map coordinates, then convert to the batch's metres.
+func _basalt(mesh: Parts, frame: Transform3D, foot: Vector3, size: Vector3, ink: Color) -> void:
+	var base := PackedVector3Array()
+	var rim := PackedVector3Array()
+	var cap := PackedVector3Array()
+	var height := UP*size.y
+	var bevel := minf(0.35,size.y*0.29)
+	for corner: Vector2 in [Vector2(-0.71,-1),Vector2(0.68,-1),Vector2(1,-0.13),
+			Vector2(0.63,0.94),Vector2(-0.51,1),Vector2(-1,0.16)]:
+		var ray := Vector3(corner.x*size.x,0,corner.y*size.z)*rng.randf_range(0.93,1.08)
+		var top := foot+height+UP*rng.randf_range(-0.085,0.085)
+		base.append((frame*(foot+ray*1.07))*Parts.SCALE)
+		rim.append((frame*(top+ray-UP*bevel))*Parts.SCALE)
+		cap.append((frame*(top+ray*rng.randf_range(0.73,0.93)))*Parts.SCALE)
+	for i in 6:
+		mesh.face(base[i-1],base[i],rim[i],rim[i-1],ink)
+		mesh.face(rim[i-1],rim[i],cap[i],cap[i-1],ink.lightened(0.07))
+	for i in [0,3]:
+		mesh.face(cap[i],cap[i+1],cap[i+2],cap[(i+3)%6],ink.lightened(0.12))
+		mesh.face(base[i],base[(i+3)%6],base[i+2],base[i+1],ink)
+
 func _assemble(arrays: Array, baked: bool) -> void:
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
@@ -60,7 +127,8 @@ func _assemble(arrays: Array, baked: bool) -> void:
 	for first in range(0,points.size(),3):
 		var tile := Vector2i(uv[first]*houses.atlas_size/64)
 		var id := tile.x+tile.y*16
-		if id not in WALLS and id not in ROOFS and id not in [LANTERN,109,180]:
+		var waterfall := id in [79,107,123]
+		if not waterfall and id not in WALLS and id not in ROOFS and id not in [LANTERN,109,180]:
 			continue
 		var corner := Vector2(tile*64)
 		var a := uv[first]*houses.atlas_size-corner
@@ -68,6 +136,14 @@ func _assemble(arrays: Array, baked: bool) -> void:
 		var c := uv[first+2]*houses.atlas_size-corner
 		# Narrow seam patches have no area within the atlas.
 		if absf((b-a).cross(c-a))<1.0:
+			continue
+		if waterfall:
+			for j in 3:
+				var k := first+(j+1)%3
+				var delta := (uv[first+j]-uv[k])*houses.atlas_size
+				if absf(delta.x)<1.0 and absf(delta.y)>54.0:
+					var flip := Vector3(scale.x,1,1)
+					banks.append(PackedVector3Array([points[first+j]*flip,points[k]*flip]))
 			continue
 		var p := points[first]*scale
 		var q := points[first+1]*scale
