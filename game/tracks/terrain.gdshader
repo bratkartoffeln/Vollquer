@@ -282,6 +282,11 @@ void vertex() {
 #endif
 	map_y = VERTEX.y;
 	if (!vehicle) {
+#ifdef ICELAND
+		if (iceland && !overview && (traffic || VERTEX.y< -14.5)) {
+			VERTEX = iceland_sea(VERTEX,UV2,UV);
+		}
+#endif
 #ifdef CARIB
 		if (island_wind && !traffic && UV2.x!=3.0 && COLOR.a>0.95 && COLOR.a<0.98) {
 			// Leave the horizon skirt and beach rim intact.

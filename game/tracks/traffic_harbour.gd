@@ -7,6 +7,7 @@ const BRIGHT := Color(0.79,0.85,0.88,0.5)
 const DARK := Color(0.105,0.114,0.129,0.25)
 const SAFETY := Color(0.99,0.56,0.07)
 const Finish = preload("traffic_mesh.gd").Finish
+const Ships = preload("iceland_ships.gd")
 
 static func detail(mesh, course: int, points: PackedVector3Array, uv: PackedVector2Array) -> Dictionary:
 	var surfaces := {}
@@ -21,9 +22,13 @@ static func detail(mesh, course: int, points: PackedVector3Array, uv: PackedVect
 		5:
 			if (_tile(uv,1059,20)==88 and _tile(uv,985,20)==149 and _tile(uv,813,20)==149
 					and _tile(uv,648,20)==74 and _tile(uv,321,20)==91):
-				_trawler(mesh,points,surfaces,803,821,841,900)
-				_trawler(mesh,points,surfaces,975,947,993,1058)
-				_freighter(mesh,points,surfaces)
+				# Replace the entire shell, deck and spars, leaving the water
+				# and the faces used for navigation lights in the source mesh.
+				for span in [[803,34],[841,4],[894,8],[947,16],[975,22],[1052,8],
+						[307,22],[350,2],[367,8],[387,4],[407,2],[425,4],[447,2],[465,3]]:
+					_mark(surfaces,span[0],span[1],Finish.REPLACED)
+				for roof in [900,1058,350]:
+					Ships.new().append_to(mesh,points,roof)
 				_crane(mesh,points,surfaces)
 		6:
 			# Cab and cargo box may be separated by two road triangles.
@@ -223,63 +228,6 @@ static func _track(mesh, a: Vector3, b: Vector3, width: Vector3) -> void:
 		mesh.band(hub,outer,-axis,radius*0.47,radius*0.35,STEEL,16)
 		mesh.band(outer,hub-axis*0.07,-axis,radius*0.35,radius*0.31,BRIGHT,16)
 		mesh.band(hub-axis*0.07,hub-axis*0.07,-axis,radius*0.31,0,STEEL,16)
-
-static func _bulwark(mesh, line: Array, height: float) -> void:
-	var lift := Vector3.UP*height
-	for i in line.size():
-		var a: Vector3 = line[i]
-		var b: Vector3 = line[(i+1)%line.size()]
-		mesh.rod(a,b,0.107,DARK,8)
-		mesh.rod(a+lift,b+lift,0.062,BRIGHT,8)
-		var spans := ceili(a.distance_to(b)/2.65)
-		for j in spans:
-			var post := a.lerp(b,float(j)/spans)
-			mesh.rod(post,post+lift,0.055,STEEL,6)
-
-static func _trawler(mesh, p: PackedVector3Array, surfaces: Dictionary, mast: int, hull: int, deck: int, roof: int) -> void:
-	_mark(surfaces,mast,10,Finish.METAL)
-	_mark(surfaces,mast+10,8,Finish.TRAWLER_GLASS)
-	_mark(surfaces,hull,16,Finish.PAINT)
-	_mark(surfaces,deck,4,Finish.PAINT)
-	_mark(surfaces,roof-6,8,Finish.PAINT)
-	var h := 3*hull
-	var line := [p[h+27],p[h+1],p[h+2],p[h+9],p[h+15],p[h+16],p[h+3],p[h+32]]
-	_bulwark(mesh,line,0.294)
-	var m := 3*mast
-	var main := p[m+20]
-	mesh.rod(p[m+18],main,0.11,STEEL)
-	mesh.rod(p[m],p[m+2],0.09,STEEL)
-	mesh.rod(p[m+2],p[m+8],0.045,DARK,6)
-	var arm := (p[h+15]-p[h+9]).normalized()*1.41
-	var radar := main-Vector3.UP*0.28
-	mesh.rod(radar-arm,radar+arm,0.087,BRIGHT)
-	for i in [2,5]:
-		mesh.rod(main,line[i],0.031,STEEL,6)
-	var r := 3*roof
-	for i in [0,5]:
-		mesh.rod(p[r+i],p[r+i]+Vector3.UP*0.095,0.155,STEEL)
-
-static func _freighter(mesh, p: PackedVector3Array, surfaces: Dictionary) -> void:
-	for span in [[307,6],[350,2],[367,2],[387,4],[407,2],[425,4],[447,2],[465,3]]:
-		_mark(surfaces,span[0],span[1],Finish.PAINT)
-	_mark(surfaces,313,16,Finish.WINDOWS)
-	_mark(surfaces,369,6,Finish.METAL)
-	_bulwark(mesh,[p[1050],p[1051],p[1052],p[1055]],0.44)
-	_bulwark(mesh,[p[1102],p[1101],p[1221],p[1341],p[1346],p[1226],p[1106],p[1103]],0.46)
-	var base := _centre(p,350)
-	var top := base+Vector3.UP*3.35
-	var across := (p[1055]-p[1050]).normalized()
-	mesh.rod(base,top,0.16,STEEL)
-	for i in 2:
-		var at := top-Vector3.UP*(0.6+i*1.3)
-		var arm := across*(1.9+i)
-		mesh.rod(at-arm,at+arm,0.125,BRIGHT)
-	for side in [-1,1]:
-		var stack := base+across*float(side)*3.25
-		mesh.rod(stack,stack+Vector3.UP*1.41,0.69,STEEL)
-		mesh.rod(stack+Vector3.UP*1.41,stack+Vector3.UP*1.65,0.73,DARK)
-	mesh.rod(p[1107],p[1111],0.137,STEEL)
-	mesh.rod(p[1111],p[1115],0.055,BRIGHT)
 
 static func _crane(mesh, p: PackedVector3Array, surfaces: Dictionary) -> void:
 	_mark(surfaces,648,8,Finish.CRANE_GLASS)

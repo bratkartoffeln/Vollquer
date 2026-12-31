@@ -15,6 +15,7 @@ const STARBOARD := 24
 const RED := Vector3(1.0,0.015,0.005)
 const GREEN := Vector3(0.01,1.0,0.24)
 var navigation := PackedVector3Array()
+var vessel_tilt := PackedVector3Array()
 var crane_tip := Vector3.ZERO
 const STREET := 10
 const SIGNAL := 11
@@ -222,7 +223,10 @@ func project(level: Level, view: Transform3D, fronts: PackedVector4Array,
 		used = 0
 		IslandLights.project_street(harbour,lanterns,view,planes)
 		for i in navigation.size():
-			_glow(view*navigation[i],RED if i%2==0 else GREEN,2.7)
+			var point := navigation[i]
+			if not vessel_tilt.is_empty():
+				point = preload("iceland_ships.gd").afloat(point,vessel_tilt[i/2])
+			_glow(view*point,RED if i%2==0 else GREEN,2.7)
 		var flash := fposmod(level.clock,1.5)<0.42
 		level.paint.set_shader_parameter("crane_flash",flash)
 		if flash:

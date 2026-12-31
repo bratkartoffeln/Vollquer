@@ -2167,6 +2167,11 @@ func _process(dt: float) -> void:
 		level.paint.set_shader_parameter("lightning",Vector4(strike.x,strike.y,strike.z,strength))
 	if rear_lights and level.course_index in [0,1,4,5,6,Level.GERMANY]:
 		level.paint.set_shader_parameter("wind_time",level.clock)
+		if level.course_index==5:
+			var swell := preload("iceland_ships.gd").swell(level.clock,level.reflected)
+			level.paint.set_shader_parameter("vessel_tilt",swell)
+			if town_lights:
+				town_lights.vessel_tilt = swell
 	if rear_lights and level.shade and Level.FILES[level.course_index]=="brazil":
 		level.paint.set_shader_parameter("wind_time",level.clock)
 		level.shade.set_shader_parameter("rainforest_wind",not overview)

@@ -35,10 +35,14 @@ static func add_to(level) -> void:
 	if baked:
 		group.scale.x = -1.0
 	terrain.add_child(group)
-	for batch: Parts in town.blocks.values():
+	var batches := town.blocks.values()
+	for batch: Parts in batches:
+		batch.tags.fill(Joinery.TRIM)
+	if terrain.has_node("ParkedVehicles"):
+		batches.append_array(preload("iceland_ships.gd").pack_ice())
+	for batch: Parts in batches:
 		if batch.points.is_empty():
 			continue
-		batch.tags.fill(Joinery.TRIM)
 		var part := MeshInstance3D.new()
 		part.mesh = batch.build()
 		part.material_override = level.paint
