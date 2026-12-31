@@ -375,12 +375,12 @@ func choose(i: int, mirror := false, vehicle := -1, racing := false) -> bool:
 	level = next
 	shower = null
 	road_flashes = null
-	level.select_terrain(i,variants.active=="classic")
+	var night := night_course(i)
+	level.select_terrain(i,variants.active=="classic",night)
 	if use_hd:
 		hd.request_course(Level.FILES[i])
 	if not fx and DisplayServer.get_name()!="headless":
 		_setup_race_audio()
-	var night := night_course(i)
 	horizon = TRACK_BACKGROUND
 	if i==Level.GERMANY:
 		horizon = Color("172438") if night else Color("add1df")

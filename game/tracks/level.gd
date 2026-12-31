@@ -89,19 +89,23 @@ const TERRAIN = preload("terrain.gdshader")
 const CLASSIC_TERRAIN = preload("classic_terrain.gdshader")
 static var _programs: Dictionary[int,Shader] = {}
 
-func select_terrain(index: int, classic: bool) -> void:
-	if paint.shader!=TERRAIN:
-		return
+func select_terrain(index: int, classic: bool, night: bool) -> void:
+	if paint.shader==TERRAIN:
+		paint.shader = terrain_program(index,classic,night)
+
+static func terrain_program(index: int, classic: bool, night: bool) -> Shader:
 	if classic and index!=GERMANY:
-		paint.shader = CLASSIC_TERRAIN
-		return
-	var key := -1 if classic else index
+		return CLASSIC_TERRAIN
+	# Time of day is fixed for the race. Let the driver discard the other
+	# lighting path at compile time, including on the very first draw.
+	var key := -1 if classic else index + (FILES.size() if night else 0)
 	if not _programs.has(key):
 		var shader := Shader.new()
 		var source := CLASSIC_TERRAIN if classic else TERRAIN
-		shader.code = "#define VQ_SINGLE\n#define %s\n" % FILES[index].to_upper()+source.code
+		var lighting := "" if classic else "#define VQ_NIGHT %s\n" % ("true" if night else "false")
+		shader.code = "#define VQ_SINGLE\n#define %s\n" % FILES[index].to_upper()+lighting+source.code
 		_programs[key] = shader
-	paint.shader = _programs[key]
+	return _programs[key]
 
 static func native() -> bool:
 	return ResourceLoader.exists("res://classic/rules.tres")

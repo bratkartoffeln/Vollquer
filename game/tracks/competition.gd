@@ -777,6 +777,34 @@ func box(x: int,y: int,w: int,h: int) -> void:
 func grid_tick() -> int:
 	return floori(200*(1.0-countdown/duration)+1e-6) if state==GRID else -1
 
+func draw_opening(canvas: CanvasItem, frame := Rect2(0,0,1280,720)) -> void:
+	if state!=GRID:
+		return
+	# The countdown is held until the first presented frame. Use its
+	# fractional ticks for a smooth opening over the original 62.5 ticks.
+	var tick := 200.0*(1.0-countdown/duration)
+	if tick>=62.5:
+		return
+	var half := frame.size*0.5
+	var radius := lerpf(16.0,half.length(),smoothstep(0.0,62.5,tick))
+	if radius>=half.length()-0.5:
+		return
+	# Clip one corner to the viewport and mirror it. A thick circular
+	# stroke would spill into the other player's view in split screen.
+	var start := acos(minf(1.0,half.x/radius))
+	var end := asin(minf(1.0,half.y/radius))
+	var segments := ceili((end-start)*80.0/PI)
+	var corner := PackedVector2Array([half])
+	if radius<half.x:
+		corner.append(Vector2(half.x,0))
+	for i in segments+1:
+		corner.append(Vector2.from_angle(lerpf(start,end,float(i)/segments))*radius)
+	if radius<half.y:
+		corner.append(Vector2(0,half.y))
+	for scale_by in [Vector2.ONE,Vector2(-1,1),Vector2(-1,-1),Vector2(1,-1)]:
+		var pose := Transform2D(0.0,scale_by,0.0,frame.get_center())
+		canvas.draw_colored_polygon(pose*corner,Color.BLACK)
+
 func show_arrow() -> bool:
 	# 0x437a02, also applied separately to each half of a split screen.
 	var tick := grid_tick()
@@ -877,13 +905,7 @@ func _draw() -> void:
 			or (mode!=PURSUIT and laps!=3):
 		box(16,222,346,56)
 		label(32,259,detail,20,gold)
-	# Show the grid and the signal together from the first frame. Keep
-	# the end of the opening iris at the original 62.5 light ticks.
-	var tick := grid_tick()
-	if tick>=0 and tick<63:
-		var center := Vector2(640,360)
-		var radius := lerpf(center.y,center.length(),tick/62.5)
-		draw_arc(center,radius+380,0,TAU,161,Color.BLACK,760)
+	draw_opening(self)
 	host.hud.panel.start_lights(self,light,Vector2(640,92),1.2)
 	if state==GRID:
 		host.loading.grid_drawn()

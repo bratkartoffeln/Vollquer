@@ -5,6 +5,15 @@ extends Node3D
 static var compiled := {}
 var pending: Array[Shader] = []
 
+static func course(drive, index: int) -> void:
+	var view := new()
+	var terrain := preload("level.gd").terrain_program(index,false,drive.night_course(index))
+	view._program(terrain)
+	# Autobahnland also draws scenery in instanced batches.
+	if index==preload("level.gd").GERMANY:
+		view._program(terrain,true)
+	_submit(view,drive,false)
+
 static func startup(drive) -> void:
 	# Submit only shared programs with the first normal window draw. The
 	# intro is still on its opening black frame, before playback starts.

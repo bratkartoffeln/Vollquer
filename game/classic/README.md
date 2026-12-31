@@ -117,7 +117,7 @@ An der Salzbrücke siehst du die Segelboote auf dem See. In den Bergen setzt Reg
 
 Ab 0.0.293 hat die Burgabfahrt ein flacheres Höhenprofil. Zeitfahrgeister speichern die absolute Höhe des Wagens. Deshalb gibt es für diese Fassung eigene Rekordtafeln und Zeitfahrgeister. Alte Aufzeichnungen und Zeiten bleiben getrennt im Profil erhalten.
 
-Die Fahrzeugauswahl lädt die voraussichtliche Strecke nach kurzer Verweildauer vor. In der Streckenauswahl hat der markierte Kurs Vorrang. In der Meisterschaft beginnt das Vorladen nach deiner Zielankunft auf einem der ersten drei Plätze. Im Duell müssen beide im Ziel sein und einer von euch unter den ersten drei liegen. Beide Ansichten können identische Karosserien und Räder gemeinsam nutzen. Beleuchtung und Fahrphysik bleiben je Ansicht getrennt.
+Im Eigenmodus lädt das Spiel schon im Hauptmenü Daten für die erste Meisterschaftsstrecke, wenn du den Einzelspieler markiert lässt. In der Fahrzeugauswahl wird die voraussichtliche Strecke nach kurzer Verweildauer vorgeladen. In der Streckenauswahl hat der markierte Kurs Vorrang. In der Meisterschaft beginnt das Vorladen des Folgekurses nach deiner Zielankunft auf einem der ersten drei Plätze. Im Duell müssen beide im Ziel sein und einer von euch unter den ersten drei liegen. Beide Ansichten können identische Karosserien und Räder gemeinsam nutzen. Beleuchtung und Fahrphysik bleiben je Ansicht getrennt.
 
 Ein neuer lokaler Import erzeugt die geänderte Deutschlandstrecke, die HD-Instrumente und die vorberechneten Kurven der sieben älteren Strecken für beide Fahrtrichtungen. Nach Änderungen an deren Geometrie kann man im konvertierten Projekt mit `godot4.8 --headless --script classic/bake_roads.gd` nur die Kurven und Kollisionen aktualisieren. Bei fehlenden oder unpassenden Daten berechnet das Spiel sie beim Start.
 
@@ -195,7 +195,7 @@ Im Duell gelten die Tastaturbelegungen beider Spieler. In der Standardbelegung f
 
 Beim Zugtreffer fliegen 15 Splitter vom Aufprallort weg. Die Splitter hinterlassen kleine Feuerbälle. Aus dem Zentrum steigt Rauch auf. Die Farben an den Rändern hängen von der jeweiligen Strecke und dem Hintergrund ab. Im Wasser entsteht eine Fontäne.
 
-In Classic und Eigen beginnt die volle Ampelzeit erst, wenn die Strecke geladen ist und das Startfeld mit der unbeleuchteten Ampel auf dem Bildschirm steht. Im Duell starten beide Spieler gemeinsam. Im LAN wartet der Gastgeber auch auf das erste Ampelbild des Gastes. Vor Grün setzen die Wagen mit angezogener Bremse auf der Fahrbahn auf. Das Gefälle und Kontakte mit der Leitplanke können sie dabei leicht versetzen. In den letzten 30 Ampelschritten bereiten die Gegner ihre Fahrbefehle vor. Bei Grün erhalten alle gleichzeitig Antrieb und können Nitro zünden. Dann beginnt die Rennzeit.
+In Classic und Eigen siehst du nach dem Laden die unbeleuchtete Startampel und einen kleinen Ausschnitt des Startfelds. Erst wenn dieses Bild angezeigt wurde, öffnet sich die Kreisblende und die volle Ampelzeit beginnt. Im Duell öffnet sich in jeder Bildschirmhälfte ein eigener Kreis. Im LAN wartet der Gastgeber auch auf das erste Ampelbild des Gastes. Vor Grün setzen die Wagen mit angezogener Bremse auf der Fahrbahn auf. Das Gefälle und Kontakte mit der Leitplanke können sie dabei leicht versetzen. In den letzten 30 Ampelschritten bereiten die Gegner ihre Fahrbefehle vor. Bei Grün erhalten alle gleichzeitig Antrieb und können Nitro zünden. Dann beginnt die Rennzeit.
 
 Während der Startampel fahren Zug und andere bewegliche Streckenteile an. Bei Grün bleiben sie kurz stehen, bis die Rennuhr ihren Vorsprung eingeholt hat. Beim Zug genügt die Berührung mit der Fahrzeugkante. Der Schatten unter dem Zug löst keinen Treffer aus. Auf Island laufen die fünf Geysire unabhängig davon weiter. Der aufsteigende Rauch ist auch noch zu sehen, wenn der Geysir schon wieder ungefährlich ist.
 
@@ -211,6 +211,14 @@ Das funktioniert auch mit **deaktiviertem Intro**. In Eigen lädt das Spiel bei 
 
 Classic zeigt beim Laden die runde Pixelkarte und den Streckennamen auf dunklem Grund. Eigen zeigt zusätzlich das Streckenbild im Hintergrund. Der goldene Balken berücksichtigt zunächst die Szene, die Landschaft, die Beleuchtung und das Startfeld. **Grafik** bei 75 % steht für das erste 3D-Bild. **Effekte** bei 92 % erscheint nur bei zusätzlichen Effekten. Bei 100 % ist die Vorbereitung abgeschlossen. Die Prozentwerte gewichten Arbeitsschritte. Beim ersten Einsatz eines Grafikprogramms kann der Treiber mehrere Sekunden brauchen, ohne Zwischenstände zu melden. Das gilt auch nach Änderungen am Programm oder am Grafiktreiber.
 
+Eigen bereitet je Strecke nur die eingestellte Tageszeit vor. Beim ersten Wechsel zwischen Tag und Nacht kann der Grafiktreiber daher noch einmal Zeit brauchen. Für einzelne Rennen empfiehlt sich der normale Spielstart. Wer die Grafik aller Kurse vor einer Meisterschaft vorbereiten will, kann das aufbereitete Spiel einmal im **Eigenmodus** mit folgendem Befehl starten.
+
+```sh
+godot4.8 --path . -- --grafik-vorladen
+```
+
+Der Balken zählt dann vor dem Intro oder Hauptmenü die bereits vorbereiteten Streckenprogramme. Mit **Esc** kannst du nach dem laufenden Programm zum normalen Spielstart wechseln. Die Streckenszenen bleiben dabei auf der Festplatte. Beim späteren Laden fallen noch der Aufbau der Strecke und einzelne Effekte an. Der Grafiktreiber kann die vorbereiteten Programme auch bei späteren Spielstarts wiederverwenden.
+
 Im Duell und im LAN entfällt je eine Hälfte des Balkens auf die beiden lokal aufgebauten Ansichten. Der folgende Grafiktest lädt im aufbereiteten Spiel alle acht Strecken in beiden Varianten und startet anschließend ein Duell. Optional speichert er mit `-- /tmp/ladebilder` pro Start ein Bild.
 
 ```sh
@@ -222,6 +230,7 @@ Diese Tests prüfen die gemeinsame Warteschlange und messen den ersten und zweit
 ```sh
 godot4.8 --headless --path . --script res://tests/course_cache.gd
 godot4.8 --path . --disable-vsync --audio-driver Dummy --script res://tests/course_loading.gd -- --classic 7 7 0 7
+godot4.8 --path . --disable-vsync --audio-driver Dummy --script res://tests/course_loading.gd -- --grafik-vorladen --cup-all
 ```
 
 ### Bildzeiten im Eigenmodus prüfen

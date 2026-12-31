@@ -55,6 +55,11 @@ varying vec3 linear_uv;
 uniform vec2 elevation = vec2(1.0,0.0);
 uniform vec3 driver;
 uniform bool night = false;
+// Keep the material parameter available to scenery and effects. Only the
+// race shader has a fixed time of day. The editor can still switch live.
+#ifdef VQ_NIGHT
+#define night VQ_NIGHT
+#endif
 uniform vec4 lightning = vec4(0.0);
 uniform bool tokyo = false;
 uniform vec4 headlights[8];

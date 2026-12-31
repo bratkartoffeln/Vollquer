@@ -1,6 +1,7 @@
 extends "../tracks/drive.gd"
 ## Playable scene in the converted project. The editor can start straight on a course.
 const Menu = preload("menu.gd")
+const Warmup = preload("../tracks/effect_warmup.gd")
 @export var open_menu := true
 @export var play_intro := true
 @export_range(1,8) var starting_track := 1
@@ -8,6 +9,7 @@ const Menu = preload("menu.gd")
 @onready var front: Menu = $Interface/MenuCanvas/Menu
 
 var upcoming := preload("course_queue.gd").new()
+var skip_warmup := false
 
 func _ready() -> void:
 	add_child(upcoming)
@@ -32,7 +34,14 @@ func _ready() -> void:
 	front.setup(self)
 	if open_menu:
 		enter_menu()
-		preload("../tracks/effect_warmup.gd").startup(self)
+		# Scaling changes the OpenGL tonemapping pass. Compile the same
+		# variant here that preferences.graphics() will use on the grid.
+		if preferences:
+			preferences.scale_view(get_viewport())
+		if "--grafik-vorladen" in OS.get_cmdline_user_args() and variants.active=="eigen" \
+				and not get_tree().has_meta("classic_started") and preferences and DisplayServer.get_name()!="headless":
+			await _prepare_graphics()
+		Warmup.startup(self)
 		if get_tree().has_meta("lan_failure"):
 			front.page = Menu.NETWORK
 			front.lobby.link = front.lobby.Link.new()
@@ -43,6 +52,21 @@ func _ready() -> void:
 	else:
 		go(true)
 	get_tree().set_meta("classic_started",true)
+
+func _prepare_graphics() -> void:
+	# Linking blocks the Compatibility renderer. Only do this on request
+	# before the menu or intro starts. No level is instantiated here.
+	front.set_process(false)
+	var count := Level.course_count()
+	for i in count:
+		loading.begin(self,i,front.hd,100*i/count)
+		Warmup.course(self,i)
+		await RenderingServer.frame_post_draw
+		await get_tree().process_frame
+		loading.finish(i==count-1)
+		if skip_warmup:
+			break
+	front.set_process(true)
 
 func enter_menu() -> void:
 	race.state = Competition.MENU
@@ -75,6 +99,10 @@ func go(free: bool) -> void:
 			enter_menu()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if loading.active:
+		if event.is_action_pressed("ui_cancel"):
+			skip_warmup = true
+		return
 	if not fleet.rules or event.is_echo():
 		return
 	if front.visible:
@@ -115,6 +143,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(dt: float) -> void:
 	super(dt)
 	var target := upcoming.following(race)
+	var eigen := variants.active=="eigen"
 	if front.visible and not front.duel and not front.network:
 		if front.page==Menu.COURSES:
 			target = front.row
@@ -122,7 +151,13 @@ func _process(dt: float) -> void:
 			# The course picker opens on this same row. Keep its request
 			# alive while the player is choosing a car or returning to it.
 			target = race.cup_track(0) if race.mode==Competition.CUP else race.track
-	upcoming.advance(target,race.skill==3,variants.active=="eigen",dt,front.visible and front.hd)
+		elif eigen and front.page==Menu.MODES and front.row==Menu.ORDER.find(Competition.CUP):
+			target = race.cup_track(0)
+		elif eigen and front.page==Menu.HOME and front.row==0 and (not front.hd or upcoming.menu_ready()):
+			# The first single-player item opens on the championship.
+			target = race.cup_track(0)
+	var hd_active := front.hd if front.visible else hud.panel.hd
+	upcoming.advance(target,race.skill==3,eigen,dt,hd_active,front.visible)
 	if race.state==Competition.MENU and not front.visible:
 		# The retry dialogue returns asynchronously after the iris closes.
 		front.page = Menu.HOME

@@ -29,7 +29,7 @@ func _init() -> void:
 	layer = 120
 	hide()
 
-func begin(driver, index: int, hd: bool) -> void:
+func begin(driver, index: int, hd: bool, graphics_progress := -1) -> void:
 	# A restart can replace a grid before its first regular frame.
 	waiting_for_grid = false
 	if get_tree().process_frame.is_connected(_release_grid):
@@ -51,7 +51,13 @@ func begin(driver, index: int, hd: bool) -> void:
 	_background(driver.hud.titles[index],driver.variants.active=="classic")
 	active = true
 	percent = -1
-	step(0)
+	if graphics_progress>=0:
+		# Optional startup pass. Report completed programs across the whole
+		# set before submitting the next one to the graphics driver.
+		_present(graphics_progress,"GRAFIK")
+		get_viewport().disable_3d = _was_disabled
+	else:
+		step(0)
 
 # The first part measures the outstanding scene request. The rest is
 # weighted by completed work, including CPU preparation of cached scenes.
