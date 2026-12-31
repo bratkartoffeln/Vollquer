@@ -7,7 +7,6 @@ from io import BytesIO
 import json
 import math
 from pathlib import Path
-import re
 import shutil
 import subprocess
 from urllib.request import Request, urlopen
@@ -23,7 +22,8 @@ from erfurt_decks import distribute_decks, tram_medians
 from erfurt_rails import distribute_rails
 from erfurt_structures import group_bridges
 from erfurt_stops import distribute_stops, symbols
-from erfurt_turns import lane_profiles, samples
+from erfurt_turns import lane_profiles, samples, smooth_widths
+from erfurt_widths import continuations, default_width, inherit_widths, lane_widths, metres
 from erfurt_roads import rings, surfaces
 from erfurt_heights import build_heights, NORTH, CENTER, METRES, EAST_SCALE, ORIGIN, SIZE
 
@@ -63,11 +63,6 @@ def project(points):
     return np.round((points - [CENTER, NORTH]) * [EAST_SCALE, -METRES] + [1500, 0], 1)
 
 
-def metres(value):
-    match = re.fullmatch(r"(\d+(?:[.,]\d+)?)\s*m?", value or "")
-    return float(match[1].replace(",", ".")) if match else 0
-
-
 def area_kind(t):
     if t.get("natural") == "water" or t.get("waterway") == "riverbank":
         return "water"
@@ -90,17 +85,18 @@ def road(tags):
     if base not in WIDTHS or tags.get("area") == "yes" or tags.get("indoor") == "yes":
         return
     oneway = one_way(tags)
-    width = metres(tags.get("width")) or metres(tags.get("lanes")) * 3.2
+    width = metres(tags.get("width")) or metres(tags.get("width:carriageway"))
     if not width:
         width = WIDTHS[base]
         if kind.endswith("_link") or (oneway and base != "motorway"):
             width = min(width, 4.5)
     split = lanes(tags, base, oneway, width)
-    if not metres(tags.get("width")) and sum(split) >= 3:
-        width = max(width, sum(split)*3.2)
-    return [kind, round(min(40, max(1, width)), 1), tags.get("surface", ""),
+    measured = lane_widths(tags, split, oneway)
+    if sum(split):
+        width = sum(measured) if measured else default_width(kind, split)
+    return [kind, round(min(40, max(1, width)), 2), tags.get("surface", ""),
             tags.get("bridge", "no") != "no", tags.get("tunnel", "no") != "no",
-            oneway, tags.get("name", tags.get("ref", "")), *split, turns(tags, oneway)]
+            oneway, tags.get("name", tags.get("ref", "")), *split, turns(tags, oneway)], measured
 
 
 def parts(shape, kind="Polygon"):
@@ -119,6 +115,7 @@ def read_features(path):
     counts = Counter()
     roads, land, rails, markers = [], [], [], []
     bridge_tags, outlines = {}, []
+    measured = {}
     factory = osmium.geom.WKBFactory()
     src = osmium.FileProcessor(path).with_locations().with_areas().with_filter(
         osmium.filter.KeyFilter("man_made", "public_transport", "railway", "highway", "building", "landuse", "natural", "leisure",
@@ -160,6 +157,9 @@ def read_features(path):
             if railway:
                 rails.append((entry.id, dict(tags), shape))
             if attrs:
+                attrs, widths = attrs
+                if widths:
+                    measured[entry.id] = widths
                 placement = [tags.get(k, "") for k in ("placement", "placement:forward", "placement:backward")]
                 roads.append(([*attrs, entry.id, placement], shape, "bridge" not in tags and "ford" not in tags))
             elif stream:
@@ -200,7 +200,7 @@ def read_features(path):
                 else:
                     land.append((area, poly if poly.is_valid else geo.make_valid(poly)))
     counts.update(roads=len(roads), land=len(land))
-    return cells, counts, land, roads, rails, markers, bridge_tags, outlines
+    return cells, counts, land, roads, rails, markers, bridge_tags, outlines, measured
 
 
 def owner(x, z):
@@ -261,7 +261,6 @@ def road_parts(attrs, line, infer, waters):
 
 
 def distribute(cells, counts, land, roads, profiles):
-    counts["tapers"] = sum(bool(x[2]) for x in profiles.values())
     waters = geo.STRtree([p for kind, p in land if kind == "water"])
     for kind, polygon in land:
         for i, x, z in tiles(polygon):
@@ -285,7 +284,9 @@ def distribute(cells, counts, land, roads, profiles):
                 ends = (section.coords[0], section.coords[-1])
                 for endpoint in ends:
                     junctions[endpoint].update(owners)
-                bridges.append((record, section, ends))
+                # The deck is constant, but individual lanes can be unequal.
+                profile = profiles.get(record[11]) if section is line else None
+                bridges.append((record, section, ends, profile))
                 continue
             # Keep entire segments on either side of the border. Rounding
             # two independently clipped endpoints would give the same road
@@ -307,10 +308,11 @@ def distribute(cells, counts, land, roads, profiles):
                         distance = along[start-1] if start else 0
                         cells[i][0].append([*record[:10], coords, round(float(distance), 2),
                                             *record[10:12], round(section.length, 2), edges[start:end+1]])
-    for record, section, (a, b) in bridges:
+    for record, section, (a, b), profile in bridges:
+        _, edges = samples(section, profile)
         for i, x, z in sorted(junctions[a] | junctions[b]):
             cells[i][0].append([*record[:10], local(section, x, z), 0, *record[10:12],
-                                round(section.length, 2), []])
+                                round(section.length, 2), edges])
 
 
 def overview(land, roads, rails):
@@ -364,11 +366,15 @@ def encode(value):
 
 def build(cache, output):
     path, date = extract(cache)
-    cells, counts, land, roads, rails, markers, tags, outlines = read_features(path)
+    cells, counts, land, roads, rails, markers, tags, outlines, measured = read_features(path)
     print(date, counts, flush=True)
     if not roads or not counts["buildings"]:
         raise ValueError("Keine befahrbare Karte")
-    profiles = lane_profiles(roads)
+    links = continuations(roads)
+    counts["inherited_widths"] = inherit_widths(roads, measured, links)
+    profiles = lane_profiles(roads, measured)
+    counts["tapers"] = sum(bool(x[2]) for x in profiles.values())
+    counts["width_blends"] = smooth_widths(roads, profiles, links)
     structures = group_bridges(roads, rails, tags, outlines, land)
     shared = {way for deck in structures for way in deck.ways}
     counts.update(decks=len(structures), shared_ways=len(shared),

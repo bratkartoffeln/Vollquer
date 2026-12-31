@@ -1,12 +1,13 @@
 """Lane boundaries in metres to the left of the original OSM way."""
 from collections import defaultdict
+from dataclasses import dataclass
 import math
 
 import numpy as np
 import shapely as geo
 
 
-def placement(road):
+def placement(road, measured=None):
     """Where the mapped line runs relative to the motor-vehicle lanes."""
     forward, backward, shared = road[7:10]
     count = forward + backward + shared
@@ -19,7 +20,8 @@ def placement(road):
         if not 1 <= int(number) <= lanes:
             continue
         edge = int(number) - {"middle_of": 0.5, "left_of": 1, "right_of": 0}[part]
-        return direction * (count/2 - lanes + edge) * road[1]/count
+        slot = lanes-edge if direction > 0 else count-lanes+edge
+        return -np.interp(slot, np.arange(count+1), _edges(road, measured or {}))
     return None
 
 
@@ -86,7 +88,14 @@ def _connection(links, road, line, direction, outgoing=False):
     return result
 
 
-def _continue_pocket(links, result, road, line, direction):
+def _edges(road, measured):
+    widths = measured.get(road[11])
+    if widths and min(widths) != max(widths):
+        return np.r_[0, np.cumsum(widths)] - road[1]/2
+    return np.linspace(-road[1]/2, road[1]/2, sum(road[7:10])+1)
+
+
+def _continue_pocket(links, result, road, line, direction, measured):
     # OSM often splits an approach at a crossing or a change of speed
     # limit. A repeated turn instruction is still the same pocket.
     while True:
@@ -101,20 +110,21 @@ def _continue_pocket(links, result, road, line, direction):
             return
         if other[7:9][::sign] != road[7:9][::direction]:
             return
-        edges = result[road[11]][1] * (other[1]/road[1])
-        if sign != direction:
-            edges = -edges[::-1]
+        previous = result[road[11]][1]
+        offset = (previous[0]+previous[-1])/2
+        edges = _edges(other, measured) + offset*sign*direction
         result[other[11]] = (edges, edges, 0)
         road, line, direction = other, segment, sign
 
 
-def lane_profiles(roads):
+def lane_profiles(roads, measured=None):
     """Return profiles for placed carriageways and genuine lane additions.
 
     A new lane has zero width at its origin. At a right turn all through
     boundaries keep their positions. An inside pocket opens towards the
     centre, with a continuous deflection of any oncoming carriageway.
     """
+    measured = measured or {}
     links = defaultdict(list)
     candidates = []
     for road, line, _ in roads:
@@ -131,10 +141,10 @@ def lane_profiles(roads):
     # the next widening. OSM way numbers need not follow driving order.
     for road, line in sorted(candidates, key=lambda pair: sum(pair[0][7:10])):
         count = sum(road[7:10])
-        shift = placement(road)
+        shift = placement(road, measured)
         if not count:
             continue
-        flat = np.linspace(-road[1]/2, road[1]/2, count+1)
+        flat = _edges(road, measured)
         if shift:
             result[road[11]] = (flat+shift, flat+shift, 0)
         for direction in (1, -1):
@@ -155,20 +165,18 @@ def lane_profiles(roads):
             left, right = extra
             # Work from the driver's right to the left. Collapse only the
             # new lane intervals. The continuing lanes match the approach.
-            widths = np.ones(count)*before[1]/(count-added)
-            widths[:right] = 0
-            widths[road[n]-left:road[n]] = 0
-            aim = (placement(before) or 0)*sign
+            aim = (placement(before, measured) or 0)*sign
+            incoming = _edges(before, measured)[::sign]*sign + aim
             previous = result.get(before[11])
             if previous and previous[2]*sign >= 0:
-                edges = previous[1]
-                aim = sign*(edges[0]+edges[-1])/2
-            entry = np.r_[0, np.cumsum(widths)] - before[1]/2 + aim
+                incoming = previous[1][::sign]*sign
+                aim = (incoming[0]+incoming[-1])/2
+            entry = np.repeat(incoming, [1+right]+[1]*(old-1)+[1+left]+[1]*(opposite+before[9]))
             length = min(line.length*0.55, 24+8*added)
             if shift is None and not left and opposite:
                 # Anchor the opposing divider to the actual curve. Projecting
                 # onto the previous tangent mistakes a bend for a lane shift.
-                shift = direction*(entry[road[n]]-flat[road[n]])
+                shift = direction*entry[road[n]]-flat[road[n] if direction > 0 else -1-road[n]]
             elif shift is None:
                 # Deduct a lateral shift already present in the mapped way.
                 # Project only in the widening direction and cap at half
@@ -182,13 +190,139 @@ def lane_profiles(roads):
             if direction < 0:
                 entry = -entry[::-1]
             result[road[11]] = (entry, flat+shift, length*direction)
-            _continue_pocket(links, result, road, line, direction)
+            _continue_pocket(links, result, road, line, direction, measured)
             break
+    for road, _, _ in roads:
+        widths = measured.get(road[11])
+        if widths and min(widths) != max(widths) and road[11] not in result:
+            edges = _edges(road, measured)
+            result[road[11]] = (edges, edges, 0)
     return result
+
+
+@dataclass
+class WidthBlend:
+    distances: np.ndarray
+    edges: np.ndarray
+
+
+def smooth_widths(roads, profiles, links):
+    """Share a cross-section at each join, including across short OSM pieces."""
+    reach = 20.0
+    by_id = {r[11]: (r, line) for r, line, _ in roads}
+    approaches = {by_id[way][1].coords[0 if length > 0 else -1]
+                  for way, (_, _, length) in profiles.items() if length}
+    constraints = {}
+    fixed = set()
+    for way, end in links:
+        road, _ = by_id[way]
+        profile = profiles.get(way)
+        if profile:
+            start, finish, length = profile
+            edges = start if (end == 0 and length > 0) or (end == -1 and length < 0) else finish
+            if length:
+                fixed.add(way)
+        else:
+            edges = _edges(road, {})
+        if road[3]:
+            fixed.add(way)
+        constraints[way, end] = edges
+
+    def match(edges, size):
+        # A shared single lane has the same two outer edges as a
+        # two-way road, but no centre line.
+        if len(edges) == size:
+            return edges
+        return np.linspace(edges[0], edges[-1], size)
+
+    def nearby(key, size):
+        # Integrate a fixed distance on either side. A two-metre piece
+        # between two long ways must not introduce a full-width bulge.
+        remaining = reach
+        distance = reach
+        value = 0
+        sign = 1
+        while remaining > 0:
+            way, end = key
+            other = links.get((way, -1-end))
+            if way in fixed:
+                distance = reach-remaining
+            length = min(remaining, by_id[way][1].length) if other and way not in fixed else remaining
+            value += length*match(constraints[key], size)[::sign]*sign
+            remaining -= length
+            if other and end != other[1]:
+                sign *= -1
+            key = other
+        return value/reach, distance
+
+    targets = defaultdict(dict)
+    for a, b in links.items():
+        if a > b:
+            continue
+        sign = -1 if a[1] == b[1] else 1
+        first = constraints[a]
+        last = constraints[b][::sign]*sign
+        # Keep the attachment of a new turning lane and the bridge deck
+        # fixed. Blend the adjoining street towards those exact edges.
+        if np.any(np.diff(first) <= 0) or np.any(np.diff(last) <= 0):
+            continue
+        if a[0] in fixed and b[0] in fixed:
+            # A turn pocket can end directly at a bridge. Aim the full
+            # width of the taper at the deck, preserving its narrow start.
+            for key, deck in ((a, b), (b, a)):
+                way = key[0]
+                if not by_id[way][0][3] and by_id[deck[0]][0][3]:
+                    start, _, length = profiles[way]
+                    finish = match(constraints[deck], len(start))[::sign]*sign
+                    profiles[way] = (start, finish, length)
+            continue
+        if a[0] in fixed:
+            joint = first
+        elif b[0] in fixed:
+            joint = last
+        else:
+            size = max(len(first), len(last))
+            first, da = nearby(a, size)
+            last, db = nearby(b, size)
+            joint = (first*db+last[::sign]*sign*da)/(da+db)
+        for key, edges in ((a, joint), (b, joint[::sign]*sign)):
+            way, end = key
+            edges = match(edges, len(constraints[key]))
+            if way not in fixed and not np.array_equal(np.rint(edges*100), np.rint(constraints[key]*100)):
+                targets[way][end] = edges
+
+    for way, ends in targets.items():
+        road, line = by_id[way]
+        length = line.length
+        flat = profiles[way][1] if way in profiles else _edges(road, {})
+        if length < reach and len(ends) == 1:
+            # Do not undo a bridge or turn offset within a few metres.
+            # Keep the far edge if it feeds the next turning pocket.
+            end = -1 if 0 in ends else 0
+            if (way, end) not in links and line.coords[end] not in approaches:
+                flat = ends[-1-end]
+        knots = [(0, ends.get(0, flat))]
+        if length > 2*reach+0.25:
+            if 0 in ends:
+                knots.append((reach, flat))
+            if -1 in ends:
+                knots.append((length-reach, flat))
+        knots.append((length, ends.get(-1, flat)))
+        if len(knots) == 2 and np.array_equal(knots[0][1], knots[1][1]):
+            profiles[way] = (knots[0][1], knots[0][1], 0)
+        else:
+            profiles[way] = WidthBlend(np.array([x for x, _ in knots]), np.array([v for _, v in knots]))
+    return len(targets)
 
 
 def boundaries(profile, distance, total):
     """Signed lane boundaries at one or more points along the original way."""
+    if isinstance(profile, WidthBlend):
+        x = profile.distances
+        i = np.clip(np.searchsorted(x, distance)-1, 0, len(x)-2)
+        start, finish = profile.edges[i], profile.edges[i+1]
+        t = np.clip((distance-x[i])/(x[i+1]-x[i]), 0, 1)
+        return start+(finish-start)*np.expand_dims(t*t*(3-2*t), -1)
     start, finish, length = profile
     if not length:
         return finish
@@ -200,15 +334,20 @@ def samples(line, profile):
     """Resample the transition once, in map space before the tile cut."""
     if profile is None:
         return geo.get_coordinates(line), []
-    _, finish, length = profile
-    if not length:
-        points = geo.get_coordinates(line)
-        return points, [np.rint(finish*100).astype(int).tolist()]*len(points)
     original = geo.get_coordinates(line)
     along = np.r_[0, np.cumsum(np.hypot(*np.diff(original, axis=0).T))]
-    extra = np.linspace(0, abs(length), max(4, math.ceil(abs(length)/3))+1)
-    if length < 0:
-        extra = along[-1]-extra
+    if isinstance(profile, WidthBlend):
+        x = profile.distances
+        extra = np.unique(np.concatenate([np.linspace(a, b, math.ceil((b-a)/3)+1)
+                                         for i, (a, b) in enumerate(zip(x, x[1:]))
+                                         if not np.array_equal(profile.edges[i], profile.edges[i+1])]))
+    else:
+        _, finish, length = profile
+        if not length:
+            return original, [np.rint(finish*100).astype(int).tolist()]*len(original)
+        extra = np.linspace(0, abs(length), max(4, math.ceil(abs(length)/3))+1)
+        if length < 0:
+            extra = along[-1]-extra
     extra = extra[np.abs(extra[:, None]-along).min(axis=1)>0.25]
     distance = np.sort(np.r_[along, extra])
     points = np.round(np.column_stack([np.interp(distance, along, column) for column in original.T]), 1)

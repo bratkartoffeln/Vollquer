@@ -2,10 +2,10 @@
 
 Starte Vollquer mit F5 und wähle **Einzelspieler → WORLD ERFURT**. Suche mit **← / →** einen der elf Wagen aus und bestätige mit **Enter**. In der konvertierten Installation übernimmt die Karte die Fahrzeuge, Instrumente und Tastenbelegung aus Classic oder Eigen. In Eigen stehen bei hohen Auflösungen die HD-Instrumente zur Verfügung.
 
-Für den Direktstart der Wagenwahl im lokalen Import von Version 0.0.351 genügt dieser Befehl im Repository-Hauptordner.
+Für den Direktstart der Wagenwahl im lokalen Import von Version 0.0.352 genügt dieser Befehl im Repository-Hauptordner.
 
 ```sh
-godot4.8 --path build/Klassik-Godot-351 -- --erfurt
+godot4.8 --path build/Klassik-Godot-352 -- --erfurt
 ```
 
 Im separaten Prüfgelände öffnet **0** die Testszene ohne Wagenwahl. Sie nutzt den Coop, wenn lokale Fahrzeugdaten vorliegen. Ohne Import stehen dort der Kiesel 73 und die Basisanzeige des Prüfgeländes zur Verfügung.
@@ -58,7 +58,25 @@ An 599 Abschnitten öffnen sich zusätzliche Spuren allmählich zur Seite. Auf d
 
 Der Import vergleicht die Spuranzahl je Richtung, gemeinsame Mittelspuren und Abbiegepfeile aufeinanderfolgender Abschnitte. Wenn aus einer Spur zwei reine Abbiegespuren für links und rechts werden, öffnet sich die neue Spur standardmäßig rechts. Eine ausdrücklich in OSM erfasste Lage der Fahrbahnlinie (`placement`) hat Vorrang. Bei mehrstufigen Aufweitungen übernimmt der nächste Abschnitt die bereits erreichte seitliche Lage. Bei Linksabbiegern zwischen beiden Fahrtrichtungen schwenkt die Gegenspur allmählich aus. Die Länge der Aufweitung ist geschätzt.
 
-Fehlende Straßenbreiten, Beläge und Gebäudehöhen werden geschätzt. Brückenhöhen ergeben sich aus dem Gelände und der Spannweite. Die Durchfahrtshöhen können vom Vorbild abweichen. Tunnel folgen dem Gelände. Fassaden, Dächer und zusätzliche Bäume entstehen im Spiel. Innenhöfe und Hausdurchfahrten sind vereinfacht. Die Öffnung unter der Ägidienkirche ist befahrbar.
+Fehlende Beläge und Gebäudehöhen werden geschätzt. Brückenhöhen ergeben sich aus dem Gelände und der Spannweite. Die Durchfahrtshöhen können vom Vorbild abweichen. Tunnel folgen dem Gelände. Fassaden, Dächer und zusätzliche Bäume entstehen im Spiel. Innenhöfe und Hausdurchfahrten sind vereinfacht. Die Öffnung unter der Ägidienkirche ist befahrbar.
+
+### Fahrbahnbreiten
+
+Der Import liest die Breite je Spur aus `width:lanes`, auch getrennt nach Fahrtrichtung. Auf der Jenaer Straße sind zum Beispiel 3,00 m, 3,00 m und 4,50 m eingetragen. Separat ausgewiesene Radstreifen zählen dabei nicht als Kfz-Spur. Für die gesamte Fahrbahn nutzt der Import [`width`](https://wiki.openstreetmap.org/wiki/Key:width), `width:carriageway` oder die Schätzung `est_width`. Gesamtbreiten können auch Parkstreifen enthalten. Die Aufteilung auf einzelne Spuren bleibt dann eine Näherung.
+
+Fehlt die Breite oder passt sie wie auf der Nordhäuser Straße mit 20 m für eine einzelne Spur nicht zur Spurzahl, sucht der Import in beiden Richtungen nach einer passenden Fortsetzung. Er prüft Straßenname, Straßenklasse, Richtung und Spurzahl. Bei mehreren ähnlich plausiblen Abzweigen endet die Suche. Er berücksichtigt Angaben bis 200 m vom Abschnittsende und verringert ihren Einfluss ab 100 m. So übernehmen auf der **Straße der Einheit** zwei Nachbarabschnitte die eingetragenen 4 m.
+
+Für Abschnitte ohne Anhaltspunkte gelten folgende Schätzwerte im Spiel.
+
+| Straße | Breite je Spur |
+| --- | ---: |
+| Autobahn | 3,50 m |
+| Wohnstraße mit einer Spur je Richtung | 2,70 m |
+| Verkehrsberuhigter Bereich mit einer Spur je Richtung | 2,40 m |
+| Einspuriger Zufahrtsweg oder Busfahrweg | 3,60 m |
+| Sonstige Fahrspuren | 3,20 m |
+
+Vor dem Aufteilen in Kacheln berechnet der Import die Fahrbahnränder und Spurgrenzen an jedem erkannten Anschluss gemeinsam. Breitenwechsel verlaufen auf langen Abschnitten über je 20 m beiderseits des Anschlusses. Kurze Zwischenstücke gehen mit ihrer Länge in die Berechnung ein. An Brücken richten sich die Zufahrten nach dem Brückendeck. Im Erfurter Ausschnitt übernehmen 396 Abschnitte Breiten aus der Umgebung. Auf 824 Abschnitten gleicht der Import die Spurgrenzen an.
 
 ## Gleise, Haltestellen und Ampeln
 
