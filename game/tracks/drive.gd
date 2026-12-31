@@ -548,7 +548,7 @@ func choose(i: int, mirror := false, vehicle := -1, racing := false) -> bool:
 		shower = Shower.new()
 		level.add_child(shower)
 		shower.setup(level,eigen and rear_lights.night,eigen)
-	mud_coat = MudCoat.new(level,weather.precipitation) if eigen else null
+	mud_coat = MudCoat.new(level,weather.precipitation,trails) if eigen else null
 	ash_coat = AshCoat.new(mud_coat,weather,trails) if eigen else null
 	if eigen and Level.FILES[i]=="austria" and weather.precipitation.course==4:
 		weather.precipitation.add_showers(level,rear_lights.night,december)
@@ -768,6 +768,8 @@ func place_on_road(point: Vector3, normal: Vector3, yaw: float, speed: float, cl
 	car.reset_physics_interpolation()
 
 func restore(after_crash := false) -> void:
+	if mud_coat and car.shell.has_meta(&"mud_coat"):
+		mud_coat.layer_for(car.shell).clean_tyres()
 	if reaction:
 		reaction.clear()
 	var roll := Fleet.Wheels.Roll.of(car)

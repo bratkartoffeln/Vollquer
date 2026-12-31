@@ -380,6 +380,13 @@ func _surfaces(mirror: bool) -> void:
 	check(coat.sample_treads and coat._per_metre(2,0)==0,"Sauberes Kopfsteinpflaster")
 	check(coat._per_metre(6,0)>0 and coat._per_metre(8,0)>0 and coat._per_metre(5,0)<0,"Schmutz und Wasser")
 	var axis := Vector3(-1,1,1) if mirror else Vector3.ONE
+	const Ink = Drive.MudCoat.Residue
+	# Work ruts, wet shoulder, loader crossing and snow either side of the tunnel.
+	for site: Array in [[650,-1.5,Ink.MUD],[650,-0.6,Ink.CLEAN],[3232,0,Ink.CLAY],
+			[3450,-4.5,Ink.MUD],[3450,1.0,Ink.CLEAN],[3990,0,Ink.CLEAN],[4104,0,Ink.SNOW]]:
+		var at := (course.frame(site[0])*Vector3(site[1],0,0))*axis
+		var road := drive.level.surface_grid.contact(at,mirror,true)
+		check(coat._residue(int(road.x),int(road.z),at,0.0)==site[2],"Reifenbelag bei "+str(site))
 	effects.rng.seed = 1985
 	for fraction: float in [0.61,0.75,0.87]:
 		var distance := course.lengths[3]*fraction

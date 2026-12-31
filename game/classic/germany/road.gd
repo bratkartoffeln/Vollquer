@@ -824,16 +824,14 @@ func _work_deck(a: Vector3,b: Vector3,d: float,end: float) -> void:
 # edges at shared stations so the wet ruts continue across road panels.
 func _mud(la: Vector3,ra: Vector3,lb: Vector3,rb: Vector3,d: float,end: float) -> void:
 	for wheel in 4:
-		var lane := wheel>>1
 		var prev := PackedVector3Array()
 		for i in 5:
 			var f := i*.25
 			var t := lerpf(d,end,f)
 			var seed := t*1.419+wheel*5.47
-			var weight := smoothstep(600,638,t)*(1-smoothstep(674,724,t))
-			if lane:
-				weight = .76*smoothstep(614,657,t)*(1-smoothstep(669,703,t))
-			var x := .33+.34*lane+.061*sin(.085*t+.39*lane)+.09*(1 if wheel%2 else -1)
+			var rut := Highway.Course.work_rut(t,wheel)
+			var weight := rut.y
+			var x := rut.x
 			var left := la.lerp(lb,f)+Vector3.UP*.027
 			var across := ra.lerp(rb,f)-la.lerp(lb,f)
 			var center := left+across*x

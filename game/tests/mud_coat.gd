@@ -2,6 +2,7 @@ extends "res://tests/course.gd"
 const Drive = preload("../tracks/drive.gd")
 const Field = preload("../tracks/field.gd")
 const Mud = preload("../tracks/mud_coat.gd")
+const Trails = preload("../tracks/trails.gd")
 const DT := 1.0/36
 const PUDDLES := [
 	Vector3(-135.20,-5.04,-3.09),Vector3(-100.46,-4.79,8.36),Vector3(-79.87,-4.66,14.86),
@@ -29,6 +30,66 @@ func select_model(id: int) -> void:
 	layer = game.mud_coat.layer_for(shell)
 	check(layer.amount==Vector2.ZERO,"Neuer Wagen sauber")
 	check(layer.sides.size()==(6 if id==8 else 4),"Radkontakte "+str(id))
+
+# Drive across real surface boundaries without braking. A rival with
+# tandem tyres takes the same route at twice the speed.
+func test_imprints(start: Vector3, yaw: float, material: int) -> void:
+	select_model(7)
+	var rival := Field.vehicle(game.fleet,8)
+	game.add_child(rival)
+	if game.level.reflected:
+		start.x = -start.x
+		yaw = -yaw
+	var grid := game.level.surface_grid
+	for body: Node3D in [game.car,rival]:
+		var paint := shell if body==game.car else body.get_child(0) as MeshInstance3D
+		var tyres := game.mud_coat.layer_for(paint).tyres
+		check(tyres.size()==(4 if body==game.car else 6),"Alle Profile")
+		body.basis = Basis(Vector3.UP,yaw)
+		var point := start+body.basis.z*5.0
+		var step := 0.5 if body==game.car else 1.0
+		game.trails.clear()
+		for i in int(38/step):
+			var road := grid.contact(point,game.level.reflected,true)
+			if road.x<0 or absf(road.y-point.y)>1.2:
+				break
+			point.y = road.y
+			game._coat(paint,point,true,false,DT)
+			point -= body.basis.z*step
+		var furthest := 0.0
+		for mark: Trails.Imprint in game.trails.marks:
+			check(mark.kind==material and mark.start<mark.end and mark.end<=Trails.Imprint.LENGTH[material],
+					"Belag und Lauflänge")
+			furthest = maxf(furthest,mark.end)
+		check(furthest>=8.0,"Auslaufende Spur auf "+str(game.index)+" bis "+str(furthest))
+		game.trails.advance_tracks(Trails.LIFE+0.1)
+		check(game.trails.marks.is_empty() and game.trails.patches.is_empty(),"Reifenabdrücke freigegeben")
+	rival.free()
+
+func interruptions() -> void:
+	select_model(7)
+	var at := PUDDLES[1]
+	if game.level.reflected:
+		at.x *= -1
+	var coat := game.mud_coat
+	var dry := at+Vector3.RIGHT*(8 if game.level.reflected else -8)
+	coat.advance(shell,at,true,DT)
+	coat.advance(shell,at+Vector3.RIGHT*0.1,true,DT)
+	var tyre := layer.tyres[0]
+	check(tyre.kind==Trails.Residue.MUD,"Matsch am Vorderreifen")
+	coat.advance(shell,at+Vector3.RIGHT*0.1,true,DT)
+	check(tyre.kind==Trails.Residue.MUD and game.trails.marks.is_empty(),"Stillstand verbraucht keinen Matsch")
+	coat.advance(shell,dry,true,DT)
+	check(tyre.kind==Trails.Residue.CLEAN and game.trails.marks.is_empty(),"Keine Verbindung nach Versetzen")
+	coat.advance(shell,at,true,DT)
+	coat.advance(shell,at+Vector3.RIGHT*0.1,true,DT)
+	coat.advance(shell,at,false,DT)
+	check(tyre.kind==Trails.Residue.CLEAN,"Kein Abdruck in der Luft")
+	game.trails.show_marks = false
+	for i in 12:
+		coat.advance(shell,at.lerp(dry,i/12.0),true,DT)
+	check(game.trails.marks.is_empty() and tyre.kind==Trails.Residue.CLEAN,"Reifenspuren abgeschaltet")
+	game.trails.show_marks = true
 
 func canada() -> void:
 	for point in PUDDLES:
@@ -144,7 +205,10 @@ func run() -> void:
 				select_model(7)
 				check(game.mud_coat.sample_treads==(index in [0,1,2,3]),"Reifenkontakte für Beläge "+str(index))
 				match index:
-					0: canada()
+					0:
+						canada()
+						interruptions()
+						test_imprints(PUDDLES[1],PI/3,Trails.Residue.MUD)
 					1:
 						gold_rush()
 						if DisplayServer.get_name()!="headless":
@@ -157,6 +221,9 @@ func run() -> void:
 						brazil()
 						if DisplayServer.get_name()!="headless":
 							await compare()
+						test_imprints(Vector3(116.91,-23.142,160.8075),PI,Trails.Residue.CLAY)
+					4: test_imprints(Vector3(-212,-8,287),0,Trails.Residue.SNOW)
+					5: test_imprints(Vector3(-82,2,-231),7*PI/6,Trails.Residue.SNOW)
 				var weather := game.weather.precipitation
 				layer.apply(shell,Vector2.ONE*0.4)
 				weather.course = 0
