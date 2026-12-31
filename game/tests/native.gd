@@ -184,12 +184,16 @@ func duel() -> void:
 	# Check the order when the camera selects a driver. A later overtake
 	# must not pull the camera off that driver before the finish.
 	var selected := -1
+	var switched_early := false
 	for tick in 425:
 		await physics_frame
+		if first.race.rolling() or pair.players[1].race.rolling():
+			switched_early = switched_early or pair.results.visible or first.race.focus>=2
 		if selected<0 and first.race.focus>=2:
 			selected = first.race.focus
 			check(selected==first.race.next_racer(),"Kamera wählt den nächsten Gegner")
-	check(pair.results.visible and pair.views[0].size==Vector2i(1280,720) and not pair.views[1].get_parent().visible,"Gemeinsame Zielkamera")
+	check(not switched_early and pair.results.visible and pair.views[0].size==Vector2i(1280,720)
+		and not pair.views[1].get_parent().visible,"Gemeinsame Zielkamera erst nach beiden Stopps")
 	var watched := first.race.focus
 	check(watched>=2 and watched==selected,"Kamera folgt nachkommendem Gegner")
 	duel_key(pair,KEY_ASCIICIRCUM)
@@ -476,6 +480,7 @@ func split_final() -> void:
 		cross_line(pair,id)
 		await split_ticks(3)
 	for player in pair.players:
+		player.car.freeze = true
 		player.race.finish_age = Race.FINISH_SECONDS
 	await split_ticks(4)
 	duel_key(pair,KEY_ENTER)

@@ -278,8 +278,11 @@ func _physics_process(dt: float) -> void:
 		board.start_time = field.race_clock+Race.FINISH_SECONDS
 	if minf(first.finish_age,second.finish_age)<Race.FINISH_SECONDS:
 		return
+	if mode in [Race.SINGLE,Race.CUP] and (first.rolling() or second.rolling()):
+		return
 	if not results.visible:
-		# 0x420d74 returns to one camera after both finish animations.
+		# Keep both finish views until both drivers have stopped.
+		board.start_time = maxf(board.start_time,field.race_clock)
 		_show_results()
 	board.age += dt
 	if page==Race.REVIEW:
