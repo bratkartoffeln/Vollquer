@@ -14,6 +14,7 @@ const SHARED_HEADROOM := HEADROOM+128*1024*1024
 var target := -1
 var _mirrored := false
 var _eigen := false
+var _hd := false
 var _delay := SETTLE
 var _pending := ""
 var _files: Array[String] = []
@@ -39,10 +40,15 @@ func _exit_tree() -> void:
 	_held.clear()
 	_shared.clear()
 
-func _select(index: int, mirror: bool, eigen: bool) -> void:
+func menu_ready() -> bool:
+	# Don't guess the opening course at the expense of the common sheets.
+	return _menu_hd and _shared_files.is_empty() and not _shared.is_empty()
+
+func _select(index: int, mirror: bool, eigen: bool, hd: bool) -> void:
 	target = index
 	_mirrored = mirror
 	_eigen = eigen
+	_hd = hd
 	_held.clear()
 	_files.clear()
 	_delay = SETTLE
@@ -61,21 +67,27 @@ func _select(index: int, mirror: bool, eigen: bool) -> void:
 		_files.append(Roads.path(index,mirror))
 	_files.append("res://geometry/%s_surface.res" % Level.FILES[index])
 	_files.append("res://geometry/%s_layers.res" % Level.FILES[Level.palette_course(index)])
+	# Only the small index map. The larger terrain atlas is requested
+	# during construction, when the final selection is known.
+	if hd and index!=Level.GERMANY:
+		_files.append(HD.PATH+Level.FILES[index]+"_layers.res")
 
-func advance(index: int, mirror: bool, eigen: bool, dt: float, menu_hd := false) -> void:
+func advance(index: int, mirror: bool, eigen: bool, dt: float, hd := false, menu := true) -> void:
 	if index>=Level.FILES.size():
 		index = -1
+	hd = hd and eigen
+	var menu_hd := menu and hd
 	# The intro opens on a still frame. Use that time for the largest
 	# uploads, still one request at a time and only within budget.
-	var early := _startup>0 and index<0 and menu_hd and eigen
+	var early := _startup>0 and index<0 and menu_hd
 	_startup = maxf(0,_startup-dt)
-	if index!=target or _mirrored!=mirror or _eigen!=eigen:
-		_select(index,mirror,eigen)
+	if index!=target or _mirrored!=mirror or _eigen!=eigen or _hd!=hd:
+		_select(index,mirror,eigen,hd)
 	# Stage immutable sheets in the intro and menu. They survive a change
 	# of selection. The first race takes its own references when it binds
 	# the instruments and effects, before the next call to advance().
-	if _menu_hd!=(menu_hd and eigen):
-		_menu_hd = menu_hd and eigen
+	if _menu_hd!=menu_hd:
+		_menu_hd = menu_hd
 		_shared.clear()
 		_shared_files.clear()
 		if _menu_hd:
@@ -111,6 +123,8 @@ func advance(index: int, mirror: bool, eigen: bool, dt: float, menu_hd := false)
 	if available>0 and available<SHARED_HEADROOM:
 		_shared_files.clear()
 		_shared.clear()
+		if not _files.is_empty() and _files[-1].begins_with(HD.PATH):
+			_files.pop_back()
 	if available>0 and available<HEADROOM:
 		_held.clear()
 		_files.clear()

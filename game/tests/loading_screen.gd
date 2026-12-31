@@ -99,8 +99,15 @@ func first_grid(drivers: Array, title: String) -> void:
 		var race: Race = driver.race
 		check(race.light==0 and race.countdown==race.duration and race.field.grid_steps==0
 				and driver.level.clock==0 and driver.car.freeze,"Vollständige Ampelzeit im ersten Bild "+title)
+	var image := root.get_texture().get_image()
+	var split := drivers.size()==2
+	for i in drivers.size():
+		var x := 320+640*i if split else 640
+		check(visible_at(image,Vector2(x,360)) and not visible_at(image,Vector2(x+60,360)),
+				"Kleine Öffnung im ersten Bild "+title)
+		check(visible_at(image,Vector2(x,72 if split else 92)),"Ampel vor der Blende "+title)
 	if not folder.is_empty():
-		check(root.get_texture().get_image().save_png(folder.path_join(title+"-ampel.png"))==OK,"Ampelbild "+title)
+		check(image.save_png(folder.path_join(title+"-ampel.png"))==OK,"Ampelbild "+title)
 	# The first regular process frame discards catch-up ticks for the load.
 	await process_frame
 	await physics_frame
@@ -108,6 +115,22 @@ func first_grid(drivers: Array, title: String) -> void:
 	for driver in drivers:
 		check(not driver.loading.waiting_for_grid and driver.race.countdown<driver.race.duration
 				and driver.race.countdown==drivers[0].race.countdown,"Gemeinsamer Ampelstart "+title)
+	# Check the same point again while the iris is opening. A mask that
+	# stays at its initial radius would also pass the first-frame test.
+	await create_timer(.75).timeout
+	await RenderingServer.frame_post_draw
+	image = root.get_texture().get_image()
+	for i in drivers.size():
+		var x := 320+640*i if split else 640
+		check(visible_at(image,Vector2(x+60,360)),"Öffnende Kreisblende "+title)
+
+func visible_at(image: Image, point: Vector2) -> bool:
+	var pixel := Vector2i(point*Vector2(image.get_size())/Vector2(1280,720))
+	for y in range(-2,3):
+		for x in range(-2,3):
+			if image.get_pixel(pixel.x+x,pixel.y+y).v>0:
+				return true
+	return false
 
 func exercise(host: Node, index: int, title: String, start: Callable) -> void:
 	steps.clear()

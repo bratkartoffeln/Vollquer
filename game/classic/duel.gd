@@ -245,7 +245,7 @@ func _process(dt: float) -> void:
 	if players.size()==2:
 		var first := players[0]
 		var target := upcoming.following(first.race) if players[1].race.state==Race.RESULTS else -1
-		upcoming.advance(target,first.race.skill==3,first.variants.active=="eigen",dt)
+		upcoming.advance(target,first.race.skill==3,first.variants.active=="eigen",dt,first.hud.panel.hd,false)
 	if players.size()!=2 or paused or results.visible:
 		return
 	var camera := players[1].camera
@@ -497,6 +497,7 @@ func _display() -> void:
 			overlay.draw_rect(Rect2(x+176,140,288,46),INK)
 			_label(x+192,171,status+"   ·   Platz %d"%race.duel_place,22,COLORS[i])
 		var msg := game.hud.info if game.hud.info else game.hud.hazard
+		race.draw_opening(overlay,Rect2(0,0,1280,720) if single else Rect2(x,0,640,720))
 		game.hud.panel.start_lights(overlay,race.light,Vector2(x+320,72),0.9)
 		if msg:
 			_label(x+194,112,msg,18,COLORS[i])
