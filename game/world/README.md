@@ -2,10 +2,10 @@
 
 Starte Vollquer mit **F5** und wähle **Einzelspieler → WORLD THÜRINGEN**. Ohne [Landespaket](#landespaket-erzeugen) heißt der Eintrag **WORLD ERFURT**. Suche mit **← / →** einen der elf Wagen aus und bestätige mit **Enter**. Die konvertierte Installation übernimmt Fahrzeuge, Instrumente und Tastenbelegung aus Classic oder Eigen. In Eigen stehen bei hohen Auflösungen die HD-Instrumente zur Verfügung.
 
-Für die Wagenwahl im lokalen Import von Version 0.0.355 genügt dieser Befehl im Repository-Hauptordner.
+Für die Wagenwahl im lokalen Import von Version 0.0.356 genügt dieser Befehl im Repository-Hauptordner.
 
 ```sh
-godot4.8 --path build/Klassik-Godot-355 -- --thueringen
+godot4.8 --path build/Klassik-Godot-356 -- --thueringen
 ```
 
 Im separaten Prüfgelände öffnet **0** die Testszene ohne Wagenwahl. Sie nutzt den Coop, wenn lokale Fahrzeugdaten vorliegen. Ohne Import stehen dort der Kiesel 73 und die Basisanzeige des Prüfgeländes zur Verfügung.
@@ -63,6 +63,21 @@ Der Import vergleicht die Spuranzahl je Richtung, gemeinsame Mittelspuren und Ab
 Am **Juri-Gagarin-Ring vor der Meyfartstraße** wächst die Fahrbahn in mehreren kurzen Schritten von zwei auf fünf Spuren. Der Import prüft solche Zufahrten zusammenhängend über bis zu 180 m. Er vergleicht Richtung, Straßenklasse, Name, Spurzahl und [OSM-Angaben zur Lage der Fahrbahnlinie](https://wiki.openstreetmap.org/wiki/Key:placement). Die Trennlinie zwischen den beiden durchgehenden Spuren bleibt erhalten. Zusätzliche Spuren beginnen am jeweiligen Rand mit Breite null und öffnen sich über bis zu 32 m, auch über Abschnittsgrenzen hinweg. Eine nahe Fassade begrenzt die Breite auf dieser Seite. Der Import strebt 1,50 m Abstand an und lässt mindestens 2,50 m je Spur. Mehrdeutige Abzweige, widersprüchliche Angaben, Brücken und Tunnel sind von dieser Korrektur ausgenommen. Im Erfurter Ausschnitt greift sie an zehn Zufahrten. Zum Sichtvergleich diente das [amtliche Orthofoto Thüringens](https://geoportal.geoportal-th.de/gaialight-th/_apps/dladownload/dl-lbop-info.html) © GDI-Th.
 
 Fehlende Beläge und Gebäudehöhen werden geschätzt. Fassaden, Dächer und zusätzliche Bäume entstehen im Spiel. Innenhöfe und Hausdurchfahrten sind vereinfacht. Die Öffnung unter der Ägidienkirche ist befahrbar.
+
+### Querneigung und Unterbau
+
+World baut das Straßenbett beim Laden jeder Kachel aus den Straßenachsen, den seitlichen Fahrbahnrändern und dem Höhenraster auf. Das funktioniert mit den bestehenden Archiven und dem lokalen Kartendienst. Die Quelldaten bleiben unverändert.
+
+**Datenlage.** Im Thüringer OSM-Auszug vom 31.12.2026 enthielt keiner der 267.802 untersuchten Straßenwege von der Autobahn bis zur Zufahrt einschließlich der Verbindungsrampen eine Angabe zu `incline:across`, `crossfall`, `banking`, `camber` oder `superelevation`. Die 1.528 Angaben zu [`incline`](https://wiki.openstreetmap.org/wiki/Key:incline) betreffen die Längsrichtung. Die [Planung der B 293 nach RAL, S. 108](https://rpk.baden-wuerttemberg.de/fileadmin/RP-Internet/Karlsruhe/Abteilung_1/Referat_17/_DocumentLibraries/B_293_OU_Joehlingen/Planunterlagen_PFB/01b_Erlaeuterungsbericht_Deckblatt.pdf#page=108) nennt 2,5 % Mindestquerneigung auf Geraden. World übernimmt den Zahlenwert als **Spielziel zur Begrenzung** der Hangneigung. Flachere Straßen bleiben flach. Reale Kurvenüberhöhungen lassen sich daraus nicht bestimmen.
+
+**Bildungsvorschrift für nachgeladene Daten**
+
+1. Pro Rasterpunkt das Lot auf die Straßenachse fällen. Am Lotfuß die Höhe `h₀` samt vorhandener Rampenkorrektur abfragen. `d` bezeichnet den seitlichen Abstand in Metern, positiv links in OSM-Wegrichtung. Damit bleibt die Steigung entlang der Achse erhalten.
+2. Bei neuen Importen das vorgeschlagene OSM-Attribut [`incline:across`](https://wiki.openstreetmap.org/wiki/Proposed_features/incline%3Aacross) als Prozentwert oder Winkel lesen. Positive Werte fallen nach rechts ab. Bei einem plausiblen Verhältnis `|q| ≤ 0,08` gilt `h_Ziel = h₀ + q · d`. Im Straßenarray steht das optionale Verhältnis an Index 17 hinter den Brückenhöhen. Null ist ein gültiger Wert.
+3. Fehlt der Wert, gilt für die ursprüngliche Höhe `h_G` am Rasterpunkt die Formel `h_Ziel = h₀ + clamp(h_G − h₀, −0,025 · |d|, +0,025 · |d|)`. Bei vier Metern Abstand zur Achse sind das höchstens zehn Zentimeter Höhenunterschied im Zielprofil.
+4. Überlappende Profile nach Nähe zur Achse, örtlicher Fahrbahnbreite und Abschnittslänge gewichten. Der Unterbau reicht in der Regel vier Meter über den Fahrbahnrand hinaus. Die Böschung geht innerhalb von weiteren sechs Metern weich ins Gelände über. Die Reichweite bleibt mit 14,8 m innerhalb der 15 m Überlappung benachbarter Kacheln.
+5. Höchstens 5,5 m abtragen oder 3 m auffüllen. Brückendecks und Tunnel behalten ihr eigenes Profil. An Auflagern und Portalen die Korrektur ausblenden. An Kreuzungen, Übergängen und sehr steilen Hängen kann das Ergebnis vom Ziel abweichen. Das Raster hat rund 3,91 m Abstand zwischen Stützpunkten.
+6. Erst danach die Oberflächendreiecke für Darstellung, Radkontakt und Jolt erzeugen. [roadbed.gd](roadbed.gd) berechnet die Höhen vor dem Aufbau der Kachel im Hintergrund.
 
 ### Straßentunnel
 
@@ -189,7 +204,7 @@ Für die Auf- und Abfahrt an der A 71 eignet sich `--window -23 10 8 7`. Fehlen 
 Sobald im Terminal „World bereit“ erscheint, starte im zweiten Terminal die Wagenwahl.
 
 ```sh
-godot4.8 --path build/Klassik-Godot-355 -- --erfurt --world-live
+godot4.8 --path build/Klassik-Godot-356 -- --erfurt --world-live
 ```
 
 Der Server verarbeitet zusammenhängende Wege, Abzweige, Gebäude, Wasser und Brücken einschließlich des Randbereichs einmal pro Sitzung. Beim Fahren fordert Godot nur die gerade benötigten Kacheln über `127.0.0.1:8946` an. Der Server erzeugt die Fahrbahnflächen und Bordsteine beim ersten Abruf und behält bis zu 256 fertige Kacheln im Speicher. Eine Sitzungskennung verhindert das Vermischen zweier laufender Importe.
@@ -205,6 +220,7 @@ python3 -m unittest discover -s tests -p 'test_thueringen*.py'
 godot4.8 --headless --path game --fixed-fps 60 --script tests/thueringen_map.gd
 godot4.8 --headless --path game --fixed-fps 60 --script tests/thueringen.gd
 godot4.8 --headless --path game --fixed-fps 60 --script tests/tunnels.gd
+godot4.8 --headless --path game --fixed-fps 60 --script tests/roadbed.gd
 ```
 
 Der Erfurter Fahrtest startet an allen elf Orten und prüft unter anderem Krämerbrücke, Riethstraße und Salinenstraße. Weitere Tests prüfen die Fahrbahnflächen und Kachelgrenzen, Radkontakte auf Brücken, Fahrtrichtungen und Abbiegepfeile, Spurweiten und Schilder sowie die Reihenfolge der Wege und Halte im Busnetz.

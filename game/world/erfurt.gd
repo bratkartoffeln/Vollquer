@@ -39,9 +39,9 @@ class TileJob:
 		roads = data.roads
 		minimap = CityMap.bake_tile(data)
 		ground = Ground.prepare(data,elevation,MapData.TILE)
-		var surface := elevation
+		var surface: Callable = ground.surface
 		if ground.tunnel:
-			surface = Callable(ground.tunnel,"surface_height").bind(elevation)
+			surface = Callable(ground.tunnel,"surface_height").bind(surface)
 		scenery = Scenery.prepare(data,surface,MapData.TILE)
 
 var city := MapData.new()
@@ -392,7 +392,8 @@ func _physics_process(dt: float) -> void:
 		frame.handbrake = Input.is_action_pressed("handbrake")
 		frame.boost = Input.is_action_pressed("boost")
 	var section := _section(pos)
-	var floor_y := city.sample(pos)
+	var id := Vector2i((pos/MapData.TILE).floor())
+	var floor_y := Ground.road_height(loaded[id],pos-Vector2(id)*MapData.TILE,car.position.y) if loaded.has(id) else city.sample(pos)
 	if section.z<1 and section.y> -12 and car.position.y<section.x+5.5:
 		floor_y = section.x
 	var material := driving.step(dt,frame,car.position.y<floor_y-3)
