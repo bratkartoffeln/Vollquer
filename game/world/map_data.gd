@@ -9,7 +9,9 @@ const FIRST := Vector2i(ORIGIN/TILE)
 const OSM := "res://world/erfurt.osm.gz"
 const BLOCK := "res://world/erfurt-%02d.osm.gz"
 const DEM := "res://world/erfurt.dem"
-const DATUM := 190.0
+const Terrain = preload("terrain.gd")
+const RegionPack = preload("region_pack.gd")
+const DATUM := Terrain.DATUM
 const HEIGHT_GRID := GRID*16+Vector2i.ONE
 const STEP := TILE/16
 
@@ -17,11 +19,43 @@ const STEP := TILE/16
 # no lingering geometry for districts which are no longer in view.
 var index: Array[Vector3i] = []
 var overview: Image
-var heights := PackedByteArray()
-var grades := {}
+var erfurt_overview: Image
+var bounds := Rect2(ORIGIN,SIZE)
+var statewide := false
+var starts := {}
+var base := Terrain.new(ORIGIN,HEIGHT_GRID)
+var state := RegionPack.new()
 var ready := false
 var buses := preload("bus_network.gd").new()
 var live := preload("live_map.gd").new()
+
+static func region_path() -> String:
+	if "--world-erfurt-only" in OS.get_cmdline_user_args() or "--world-live" in OS.get_cmdline_user_args():
+		return ""
+	var root := ProjectSettings.globalize_path("res://").trim_suffix("/")
+	for path: String in ["user://thueringen","res://world/thueringen",
+			OS.get_executable_path().get_base_dir().path_join("World-Thueringen"),
+			root.get_base_dir().path_join("World-Thueringen"),
+			root.get_base_dir().path_join("build/World-Thueringen"),
+			root.get_base_dir().get_base_dir().path_join("World-Thueringen")]:
+		if FileAccess.file_exists(path.path_join("world.json")):
+			return path
+	return ""
+
+static func region_available() -> bool:
+	return not region_path().is_empty()
+
+func has_cell(id: Vector2i) -> bool:
+	return state.has_cell(id) if statewide else Rect2i(FIRST,GRID).has_point(id)
+
+func elevation_for(id: Vector2i) -> Callable:
+	var patch := state.terrain(id) if statewide else base
+	if not patch:
+		return Callable()
+	# Capture the reference as well as the tile offset. Another worker
+	# may evict this region while a large mesh is still being built.
+	var corner := Vector2(id)*TILE
+	return func(point: Vector2) -> float: return patch.sample(point,corner)
 
 func load_data() -> bool:
 	var compressed := FileAccess.get_file_as_bytes(OSM)
@@ -47,9 +81,21 @@ func load_data() -> bool:
 	overview = Image.new()
 	if overview.load_png_from_buffer(Marshalls.base64_to_raw(database.overview))!=OK:
 		return false
+	var path := region_path()
+	if not path.is_empty():
+		if state.open(path) and buses.load_data(state.date,state.directory.path_join("thueringen.bus.gz")):
+			erfurt_overview = overview
+			overview = state.overview
+			state.overview = null
+			bounds = RegionPack.BOUNDS
+			starts = state.starts
+			statewide = true
+			ready = true
+			return true
+		push_warning("Das Thüringen-Paket ist unvollständig. Erfurt wird geladen.")
 	var bytes := HEIGHT_GRID.x*HEIGHT_GRID.y*2
-	heights = FileAccess.get_file_as_bytes(DEM).decompress_dynamic(bytes,FileAccess.COMPRESSION_GZIP)
-	grades.clear()
+	base.heights = FileAccess.get_file_as_bytes(DEM).decompress_dynamic(bytes,FileAccess.COMPRESSION_GZIP)
+	base.grades.clear()
 	load_grades(database.get("grades",[]))
 	if "--world-live" in OS.get_cmdline_user_args():
 		var values := live.connect_map(Rect2i(FIRST,GRID))
@@ -59,19 +105,21 @@ func load_data() -> bool:
 			# Replace all corrections in the window, including deleted ramps.
 			# Finish this before any workers can sample the common height grid.
 			var grid := Rect2i(live.window.position*64,live.window.size*64+Vector2i.ONE)
-			for point: Vector2i in grades.keys():
+			for point: Vector2i in base.grades.keys():
 				if grid.has_point(point):
-					grades.erase(point)
+					base.grades.erase(point)
 			for i in range(0,values.size(),3):
 				var point := Vector2i(values[i],values[i+1])
 				if grid.has_point(point):
-					grades[point] = values[i+2]*0.01
+					base.grades[point] = values[i+2]*0.01
 	if not buses.load_data(database.date):
 		push_warning("Buslinien für diesen Kartenstand fehlen")
-	ready = heights.size()==bytes
+	ready = base.heights.size()==bytes
 	return ready
 
 func _compressed_cell(id: Vector2i) -> PackedByteArray:
+	if statewide:
+		return state.read(id)
 	if live.window.has_point(id):
 		return live.read(id)
 	var cell := id-FIRST
@@ -83,7 +131,7 @@ func _compressed_cell(id: Vector2i) -> PackedByteArray:
 	return file.get_buffer(entry.z)
 
 func read_cell(id: Vector2i) -> Dictionary:
-	if not Rect2i(FIRST,GRID).has_point(id):
+	if not has_cell(id):
 		return {}
 	var payload := _compressed_cell(id)
 	if payload.is_empty():
@@ -146,35 +194,13 @@ static func _points(values: Array, unit := 0.1) -> PackedVector2Array:
 func load_grades(values: Array) -> void:
 	# Sparse approach embankments on the mesh grid, independent of tile cuts.
 	for i in range(0,values.size()-2,3):
-		grades[Vector2i(values[i],values[i+1])] = values[i+2]*0.01
-
-func _rise(point: Vector2) -> float:
-	var uv := point*(64.0/TILE)
-	var p := Vector2i(uv.floor())
-	var t := uv-Vector2(p)
-	var a: float = grades.get(p,0.0)
-	if t==Vector2.ZERO:
-		return a
-	return lerpf(lerpf(a,grades.get(p+Vector2i.RIGHT,0.0),t.x),
-			lerpf(grades.get(p+Vector2i.DOWN,0.0),grades.get(p+Vector2i.ONE,0.0),t.x),t.y)
-
-# Uniform cubic B-splines keep the slope continuous at each sample row.
-# Otherwise a car leaving a steep riverbank can launch at a tile seam.
-static func _smooth(a: float,b: float,c: float,d: float,t: float) -> float:
-	return ((a+4*b+c)+t*(3*(c-a)+t*(3*(a-2*b+c)+t*(3*(b-c)+d-a))))/6
-
-func _row(y: int, x: int, t: float) -> float:
-	var first := 2*HEIGHT_GRID.x*clampi(y,0,HEIGHT_GRID.y-1)
-	var i := first+2*x
-	return _smooth(heights.decode_s16(maxi(first,i-2)),heights.decode_s16(i),heights.decode_s16(i+2),
-			heights.decode_s16(mini(first+2*(HEIGHT_GRID.x-1),i+4)),t)
+		base.grades[Vector2i(values[i],values[i+1])] = values[i+2]*0.01
 
 func sample(point: Vector2, origin := Vector2.ZERO) -> float:
-	var p := ((point+origin-ORIGIN)/STEP).clamp(Vector2.ZERO,Vector2(HEIGHT_GRID-Vector2i.ONE))
-	var c := Vector2i(p).min(HEIGHT_GRID-Vector2i(2,2))
-	var f := p-Vector2(c)
-	return _smooth(_row(c.y-1,c.x,f.x),_row(c.y,c.x,f.x),_row(c.y+1,c.x,f.x),
-			_row(c.y+2,c.x,f.x),f.y)*0.02-DATUM+_rise(point+origin)
+	if not statewide:
+		return base.sample(point,origin)
+	var patch := state.terrain(Vector2i(((point+origin)/TILE).floor()))
+	return patch.sample(point,origin) if patch else -INF
 
 static func street_at(pos: Vector2, loaded: Dictionary) -> String:
 	var id := Vector2i((pos/TILE).floor())

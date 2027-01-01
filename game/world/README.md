@@ -1,18 +1,18 @@
-# World – Erfurt
+# World – Thüringen und Erfurt
 
-Starte Vollquer mit F5 und wähle **Einzelspieler → WORLD ERFURT**. Suche mit **← / →** einen der elf Wagen aus und bestätige mit **Enter**. In der konvertierten Installation übernimmt die Karte die Fahrzeuge, Instrumente und Tastenbelegung aus Classic oder Eigen. In Eigen stehen bei hohen Auflösungen die HD-Instrumente zur Verfügung.
+Starte Vollquer mit **F5** und wähle **Einzelspieler → WORLD THÜRINGEN**. Ohne [Landespaket](#landespaket-erzeugen) heißt der Eintrag **WORLD ERFURT**. Suche mit **← / →** einen der elf Wagen aus und bestätige mit **Enter**. Die konvertierte Installation übernimmt Fahrzeuge, Instrumente und Tastenbelegung aus Classic oder Eigen. In Eigen stehen bei hohen Auflösungen die HD-Instrumente zur Verfügung.
 
-Für den Direktstart der Wagenwahl im lokalen Import von Version 0.0.353 genügt dieser Befehl im Repository-Hauptordner.
+Für die Wagenwahl im lokalen Import von Version 0.0.354 genügt dieser Befehl im Repository-Hauptordner.
 
 ```sh
-godot4.8 --path build/Klassik-Godot-353 -- --erfurt
+godot4.8 --path build/Klassik-Godot-354 -- --thueringen
 ```
 
 Im separaten Prüfgelände öffnet **0** die Testszene ohne Wagenwahl. Sie nutzt den Coop, wenn lokale Fahrzeugdaten vorliegen. Ohne Import stehen dort der Kiesel 73 und die Basisanzeige des Prüfgeländes zur Verfügung.
 
 **0–9** und **L** wählen den Startort. **C** schaltet zwischen der niedrigen Verfolgerkamera und dem Blick von oben um. Mit **WASD** oder den **Pfeiltasten** fährst du. **Shift** zündet den Turbo, die **Leertaste** zieht die Handbremse und **Q** zeigt den Rückblick. **R** setzt den Wagen zum gewählten Start zurück. **Esc** führt zum Einzelspielermenü oder beim Start aus dem Grundprojekt zurück ins Prüfgelände.
 
-Mit **M** pausierst du auf der Stadtkarte. Zoome mit dem **Mausrad** oder **+ / −**. Ziehe die Karte mit der linken Maustaste oder verschiebe sie mit den **Pfeiltasten**. Ein Klick auf eine Nummer oder einen Ort in der Liste startet die Fahrt dort. Mit **M** fährst du am bisherigen Ort weiter.
+Mit **M** pausierst du auf der Karte. Wechsle per Klick oder **Bild ↑ / ↓** zwischen **Erfurt**, **Thüringen 1** und **Thüringen 2**. Die beiden Landesseiten bieten 21 weitere Startorte von Heilbad Heiligenstadt bis Altenburg. Ein Klick auf einen Ort oder die angezeigte Taste startet die Fahrt dort. Während der Fahrt gelten die elf Erfurter Kürzel aus der Tabelle. Zoome mit dem **Mausrad** oder **+ / −**. Ziehe die Karte mit der linken Maustaste oder verschiebe sie mit den **Pfeiltasten**. Mit **M** fährst du am bisherigen Ort weiter.
 
 | Taste | Startort | Test |
 | --- | --- | --- |
@@ -32,7 +32,7 @@ Mit **M** pausierst du auf der Stadtkarte. Zoome mit dem **Mausrad** oder **+ / 
 
 Drücke **M** und dann **B**. Mit **Bild ↑ / ↓** wechselst du zwischen Linien und Fahrtrichtungen. Probiere etwa die Linie 9 zwischen Daberstedt und Nordbahnhof aus. Klicke einen Halt auf der Karte oder in der Liste an. **Tab** zeigt den nächsten Halt, **Shift + Tab** den vorherigen. Mit dem Mausrad blätterst du in der Liste. **B** bringt dich zur Wahl des Startorts zurück.
 
-Die Karte enthält 230 Routenvarianten. Bei 77 liegen der zusammenhängende Verlauf und die Halte im Kartenausschnitt. Die übrigen sind Teilstrecken, etwa weil eine Linie über den Kartenrand hinausführt. Bei 19 Varianten liegt kein Halt im Ausschnitt. Die Daten enthalten auch Baustellen. Fahrpläne und fahrende Busse oder Bahnen gibt es bisher nicht.
+Das Landespaket enthält 2.466 Routenvarianten. Bei 1.881 liegen der zusammenhängende Verlauf und die Halte im Ausschnitt. Die separate Erfurter Karte enthält 230 Varianten, davon 77 vollständig. Teilstrecken entstehen etwa durch Linien, die über den Kartenrand hinausführen. Die Daten enthalten auch Baustellen. Fahrpläne und fahrende Busse oder Bahnen gibt es bisher nicht.
 
 ## Fahrphysik und Effekte
 
@@ -44,7 +44,9 @@ Bei einem harten Aufprall auf eine Hauswand können Splitter fliegen. Bleibst du
 
 ## Straßen und Brücken
 
-Der Kartenausschnitt von **24 × 22 km** umfasst das gesamte Erfurter Stadtgebiet und Teile des Umlands. Während der Fahrt lädt das Spiel nur die Umgebung des Wagens aus den 8.448 Abschnitten von je 250 × 250 m. Karte, Busnetz und Höhendaten belegen zusammen rund **18 MiB**. Zum Fahren ist keine Internetverbindung erforderlich.
+Das Landespaket umfasst die Thüringer Landesfläche mit einem Rand von rund 375 m. Beim Fahren lädt das Spiel die Umgebung des Wagens in Abschnitten von 250 × 250 m von der Festplatte. Das Paket vom 31.12.2026 enthält 268.354 Abschnitte in 63 Regionen und belegt rund **436 MiB**. Die vier zuletzt in den Höhenspeicher aufgenommenen Regionen bleiben verfügbar. Zum Fahren ist keine Internetverbindung erforderlich.
+
+Die mitgelieferte Erfurter Karte umfasst **24 × 22 km** und belegt rund **18 MiB** für 8.448 Abschnitte samt Busnetz und Höhendaten. Mit `--erfurt --world-erfurt-only` kannst du diese Fassung auch bei installiertem Landespaket starten. Die folgenden Einzelzahlen zu Bauwerken, Straßen und Schildern beziehen sich auf diesen Erfurter Ausschnitt.
 
 Die Fahrbahnen folgen dem Gelände und laufen an Kreuzungen zu einer gemeinsamen Fläche zusammen. Gehwege und Bordsteine folgen den Außenkanten. Brücken haben eine eigene Fahrbahn über dem Wasser oder der tiefer liegenden Straße. Auf der Riethstraße greifen die Reifen auf Asphalt, während darunter die Gera fließt.
 
@@ -57,6 +59,8 @@ Die Markierungen berücksichtigen Einbahnstraßen, getrennte Autobahnfahrbahnen 
 An 599 Abschnitten öffnen sich zusätzliche Spuren allmählich zur Seite. Auf der **Greifswalder Straße** vor der Leipziger Straße wächst die rechte Spur über 32 m von 0 auf 3,20 m Breite. Die bisherige Fahrspur und der Gegenverkehr folgen weiter der Straßenkurve. An der Kreuzung führt die bisherige Spur nach links und die neue nach rechts. Beide Pfeile erscheinen, sobald die Spuren breit genug sind.
 
 Der Import vergleicht die Spuranzahl je Richtung, gemeinsame Mittelspuren und Abbiegepfeile aufeinanderfolgender Abschnitte. Wenn aus einer Spur zwei reine Abbiegespuren für links und rechts werden, öffnet sich die neue Spur standardmäßig rechts. Eine ausdrücklich in OSM erfasste Lage der Fahrbahnlinie (`placement`) hat Vorrang. Bei mehrstufigen Aufweitungen übernimmt der nächste Abschnitt die bereits erreichte seitliche Lage. Bei Linksabbiegern zwischen beiden Fahrtrichtungen schwenkt die Gegenspur allmählich aus. Die Länge der Aufweitung ist geschätzt.
+
+Am **Juri-Gagarin-Ring vor der Meyfartstraße** wächst die Fahrbahn in mehreren kurzen Schritten von zwei auf fünf Spuren. Der Import prüft solche Zufahrten zusammenhängend über bis zu 180 m. Er vergleicht Richtung, Straßenklasse, Name, Spurzahl und [OSM-Angaben zur Lage der Fahrbahnlinie](https://wiki.openstreetmap.org/wiki/Key:placement). Die Trennlinie zwischen den beiden durchgehenden Spuren bleibt erhalten. Zusätzliche Spuren beginnen am jeweiligen Rand mit Breite null und öffnen sich über bis zu 32 m, auch über Abschnittsgrenzen hinweg. Eine nahe Fassade begrenzt die Breite auf dieser Seite. Der Import strebt 1,50 m Abstand an und lässt mindestens 2,50 m je Spur. Mehrdeutige Abzweige, widersprüchliche Angaben, Brücken und Tunnel sind von dieser Korrektur ausgenommen. Im Erfurter Ausschnitt greift sie an zehn Zufahrten. Zum Sichtvergleich diente das [amtliche Orthofoto Thüringens](https://geoportal.geoportal-th.de/gaialight-th/_apps/dladownload/dl-lbop-info.html) © GDI-Th.
 
 Fehlende Beläge und Gebäudehöhen werden geschätzt. Tunnel folgen dem Gelände. Fassaden, Dächer und zusätzliche Bäume entstehen im Spiel. Innenhöfe und Hausdurchfahrten sind vereinfacht. Die Öffnung unter der Ägidienkirche ist befahrbar.
 
@@ -71,6 +75,8 @@ Der Import erkennt in Erfurt 142 solche Anschlüsse. Hinzu kommen 82 Spurverengu
 Der Import vergleicht die Höhen an den Brückenenden mit dem Gelände der Zufahrten und prüft, welche Straße, welches Gleis oder Gewässer darunter verläuft. Er berücksichtigt plausible Höhenangaben (`ele`) sowie die Durchfahrtshöhe des unteren Wegs (`maxheight:physical`, ersatzweise `maxheight`). Fehlen Angaben, schätzt er den nötigen Freiraum nach Verkehrsart. Die Höhen sind Spielgeometrie und können vom Vorbild abweichen.
 
 Ziel sind höchstens 5,5 % mittlere Neigung zwischen den Auflagern. In den Zufahrten beginnt die Anhebung abhängig vom Höhenunterschied bis zu 220 m vor der Brücke und klingt auf der Gegenseite wieder ab. Straßenbelag und Radkontakt folgen demselben Geländeraster. An einzelnen Übergängen und im Umfeld enger Unterführungen kann die lokale Steigung höher ausfallen.
+
+Im Landespaket prüft der Import zusätzlich den Abstand jeder Aufschüttung zu Fahrbahnflächen und Brücken in der eigenen und den angrenzenden Kacheln. Bis 12 m bleibt die berechnete Höhe erhalten. Zwischen 12 und 36 m nimmt die Korrektur weich bis auf null ab. So ragt die geradlinige Verlängerung einer Brücke hinter einer Kurve nicht weit ins Tal.
 
 Liegt eine Unterführung sehr nah am Ende einer geraden, gemeinsam genutzten Brücke, kann der Import das Deck dort um sechs Meter verlängern. So bleibt der Fußweg unter der **Straße der Nationen** frei, während oben die Fahrbahn ohne Absatz weiterläuft.
 
@@ -115,6 +121,10 @@ Ein grünes **H** auf Gelb kennzeichnet Bushaltestellen, ein rotes Schild mit St
 - Die bearbeitete Kartendatenbank einschließlich Busnetz stammt aus dem [Thüringen-Auszug der Geofabrik](https://download.geofabrik.de/europe/germany/thueringen.html). © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Der Stand vom 30.12.2026 umfasst 41.295 Straßen und Wege, 83.239 Gebäudeumrisse, 18.894 Flächen und 13.464 Einzelbäume. Zu 848 als Brücke erfassten Wegabschnitten kommen zwei aus Flussquerungen abgeleitete Abschnitte.
 - **[erfurt.dem](erfurt.dem)** enthält das bearbeitete [DGM 1 Thüringen](https://tlbg.thueringen.de/geobasisdaten/3d-informationen/digitale-gelaendemodelle#c75998) © GDI-Th, [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0), über [Mapterhorn](https://mapterhorn.com/attribution/#dethueringen). Der Import glättet 72 [Terrarium-Kacheln](https://mapterhorn.com/data-access/) der Zoomstufe 13 und speichert das Ergebnis im Abstand von 15,625 m.
 
+- Außerhalb Erfurts stammen die Höhen aus [Copernicus GLO-30](https://registry.opendata.aws/copernicus-dem/). Das Oberflächenmodell enthält auch Dächer und Baumkronen. Der Import glättet es und blendet am Erfurter Kartenrand über 500 m zwischen beiden Modellen über. Die Höhen sind Näherungen. [Quellenhinweis zu Copernicus DEM](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM)
+
+> produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
 ### Datenformat
 
 **[erfurt.osm.gz](erfurt.osm.gz)** enthält den Index und die Übersichtskarte. Die nummerierten Dateien `erfurt-*.osm.gz` enthalten pro Abschnitt einen separat komprimierten JSON-Datensatz. Format 5 speichert Straßen, Flächen, Gebäude, Bäume, befahrbare Flächen, Bordsteine, Gleise, Schilder und gemeinsame Brückendecks in dieser Reihenfolge. Die Koordinaten beziehen sich auf die Nordwestecke des Abschnitts. Fahrbahnflächen, Gehwege, Bordsteinkanten, Gleise, Schilder und Brückendecks verwenden Zentimeter, die übrigen Geometrien Dezimeter.
@@ -136,6 +146,20 @@ python3 tools/erfurt.py build/erfurt-cache --output build/erfurt-test
 
 [Das Importskript](../../tools/erfurt.py) lädt fehlende Quelldateien von Geofabrik und Mapterhorn. Der Cache belegt rund 170 MiB und ermöglicht weitere Importe ohne Internet. Wähle für aktuelle Daten einen neuen Cacheordner. Der Import erzeugt das Busnetz zusammen mit der Karte. Ohne `--output` schreibt er direkt nach `game/world/`.
 
+### Landespaket erzeugen
+
+Für den Landesimport brauchst du Python ab 3.12, die oben genannten Pakete und `osmium-tool`. Starte den Import im Hauptordner. Auf Rechnern mit wenig Arbeitsspeicher kannst du `--workers 1` verwenden.
+
+```sh
+python3 tools/thueringen.py build/Thueringen-Import-354 --workers 4
+```
+
+[Der Landesimport](../../tools/thueringen.py) lädt beim ersten Mal den Thüringen-Auszug von Geofabrik und acht Höhenkacheln. Er verwendet die Landesgrenze aus OSM und berechnet jede Region mit einem Kilometer Umgebung. So kann er auch Wege und Brücken über die Archivgrenze hinweg auswerten. Benachbarte Höhenraster teilen sich die gleichen Randwerte. Die Straßen durchlaufen die gleichen Prüfungen wie beim Erfurt-Import.
+
+Die Quellen und Zwischenergebnisse im Importordner belegen zusätzlich rund 1,5 GiB. Ein neuer Aufruf nutzt fertige Regionen wieder, solange OSM-Datei, Erfurter Höhenraster und Importcode gleich sind. Für aktuelle Quelldaten wähle einen neuen Importordner. Die Installation wechselt erst nach der Prüfung aller Regionen auf den neuen Stand. Ältere Unterordner im Ziel bleiben für laufende Fahrten erhalten.
+
+Das Spiel findet das separate Paket unter `build/World-Thueringen`. Zum Übertragen kopierst du den Ordner mit `world.json` und dem darin angegebenen Regionsordner neben die ausführbare Spieldatei oder nach `user://thueringen`. Der Importordner wird zum Spielen nicht benötigt. Das mitgelieferte Erfurt bleibt auch ohne Landesimport verfügbar.
+
 ## Kartenausschnitt beim Fahren nachladen
 
 Der optionale lokale Kartenserver benötigt die gleichen Importwerkzeuge wie der Komplettbau. Das folgende Beispiel ersetzt während der Fahrt 48 Kacheln rund um die Altstadt. Im ersten Terminal lädt der Import bei Bedarf den Thüringen-Auszug von Geofabrik. Ein vorhandener Cache wird wiederverwendet.
@@ -151,7 +175,7 @@ Für die Auf- und Abfahrt an der A 71 eignet sich `--window -23 10 8 7`. Fehlen 
 Sobald im Terminal „World bereit“ erscheint, starte im zweiten Terminal die Wagenwahl.
 
 ```sh
-godot4.8 --path build/Klassik-Godot-353 -- --erfurt --world-live
+godot4.8 --path build/Klassik-Godot-354 -- --erfurt --world-live
 ```
 
 Der Server verarbeitet zusammenhängende Wege, Abzweige, Gebäude, Wasser und Brücken einschließlich des Randbereichs einmal pro Sitzung. Beim Fahren fordert Godot nur die gerade benötigten Kacheln über `127.0.0.1:8946` an. Der Server erzeugt die Fahrbahnflächen und Bordsteine beim ersten Abruf und behält bis zu 256 fertige Kacheln im Speicher. Eine Sitzungskennung verhindert das Vermischen zweier laufender Importe.
@@ -160,15 +184,23 @@ Außerhalb des Fensters sowie für Höhenraster, Übersicht und Buslinien verwen
 
 ## Prüfen
 
-Der Fahrtest startet an allen elf Orten und prüft unter anderem Krämerbrücke, Riethstraße und Salinenstraße. Weitere Tests prüfen die Fahrbahnflächen und Kachelgrenzen, Radkontakte auf Brücken, Fahrtrichtungen und Abbiegepfeile, Spurweiten und Schilder sowie die Reihenfolge der Wege und Halte im Busnetz.
+Für die Landeskarte prüft `thueringen_map.gd` die Ortswahl auch ohne installiertes Paket. Der Fahrtest `thueringen.gd` benötigt das fertige Paket und prüft die 21 zusätzlichen Startorte und einen Regionswechsel auf der K 45.
+
+```sh
+python3 -m unittest discover -s tests -p 'test_thueringen*.py'
+godot4.8 --headless --path game --fixed-fps 60 --script tests/thueringen_map.gd
+godot4.8 --headless --path game --fixed-fps 60 --script tests/thueringen.gd
+```
+
+Der Erfurter Fahrtest startet an allen elf Orten und prüft unter anderem Krämerbrücke, Riethstraße und Salinenstraße. Weitere Tests prüfen die Fahrbahnflächen und Kachelgrenzen, Radkontakte auf Brücken, Fahrtrichtungen und Abbiegepfeile, Spurweiten und Schilder sowie die Reihenfolge der Wege und Halte im Busnetz.
 
 ```sh
 python3 -m unittest discover -s tests -p 'test_erfurt*.py'
-godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt.gd
-godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt_roads.gd
-godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt_bridges.gd
-godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt_buildings.gd
-godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt_lanes.gd
-godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt_rails.gd
-godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt_buses.gd
+godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt.gd -- --world-erfurt-only
+godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt_roads.gd -- --world-erfurt-only
+godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt_bridges.gd -- --world-erfurt-only
+godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt_buildings.gd -- --world-erfurt-only
+godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt_lanes.gd -- --world-erfurt-only
+godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt_rails.gd -- --world-erfurt-only
+godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt_buses.gd -- --world-erfurt-only
 ```

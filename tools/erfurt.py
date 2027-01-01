@@ -25,7 +25,7 @@ from erfurt_decks import distribute_decks, tram_medians
 from erfurt_rails import distribute_rails
 from erfurt_structures import group_bridges
 from erfurt_stops import distribute_stops, symbols
-from erfurt_turns import junction_profiles, lane_profiles, samples, smooth_widths
+from erfurt_turns import fit_approaches, junction_profiles, lane_profiles, samples, smooth_widths
 from erfurt_widths import continuations, default_width, inherit_widths, lane_widths, metres
 from erfurt_roads import rings, surfaces
 from erfurt_heights import build_heights, NORTH, CENTER, METRES, EAST_SCALE, ORIGIN, SIZE
@@ -43,15 +43,20 @@ COLORS = dict(residential="#263846", commercial="#2c3c4b", industrial="#33404c",
               square="#586777", water="#2887b9")
 
 
-def extract(cache):
+def state_source(cache):
     cache.mkdir(parents=True, exist_ok=True)
-    state, city = cache / "thueringen.osm.pbf", cache / "erfurt.osm.pbf"
+    state = cache / "thueringen.osm.pbf"
     if not state.exists():
         req = Request(SOURCE, headers={"User-Agent": "Vollquer-Erfurt-Map (+https://github.com/bratkartoffeln/Vollquer)"})
         tmp = state.with_suffix(".part")
         with urlopen(req, timeout=180) as response, tmp.open("wb") as target:
             shutil.copyfileobj(response, target)
         tmp.replace(state)
+    return state
+
+
+def extract(cache):
+    state, city = state_source(cache), cache / "erfurt.osm.pbf"
     if not city.exists() or city.stat().st_mtime < state.stat().st_mtime:
         # A small buffer around the play area retains road continuations.
         x1, z1, x2, z2 = BOUNDS.buffer(150).bounds
@@ -120,7 +125,7 @@ def read_features(path):
     bridge_tags, outlines, buildings = {}, [], []
     measured = {}
     factory = osmium.geom.WKBFactory()
-    src = osmium.FileProcessor(path).with_locations().with_areas().with_filter(
+    src = osmium.FileProcessor(path).with_locations("sparse_mem_array").with_areas().with_filter(
         osmium.filter.KeyFilter("man_made", "public_transport", "railway", "highway", "building", "landuse", "natural", "leisure",
                                 "waterway", "amenity", "place", "area:highway", "shelter_type"))
     for entry in src:
@@ -383,10 +388,10 @@ def encode(value):
     return gzip.compress(raw, compresslevel=7, mtime=0)
 
 
-def prepare(features, heights):
+def prepare(features, heights, *, allow_empty=False):
     """Resolve the connected OSM graph once, before requesting individual cells."""
     cells, counts, land, roads, rails, markers, tags, outlines, measured, buildings = features
-    if not roads:
+    if not roads and not allow_empty:
         raise ValueError("Keine befahrbare Karte")
     # Live imports use the packaged DEM, which is quantised to 2 cm.
     # Matching it here also keeps the railway profiles identical.
@@ -397,9 +402,10 @@ def prepare(features, heights):
     counts["tapers"] = sum(bool(x[2]) for x in profiles.values())
     counts["width_blends"] = smooth_widths(roads, profiles, links)
     counts.update(junction_profiles(roads, profiles))
+    counts["fitted_approaches"] = fit_approaches(roads, profiles, buildings)
     structures = group_bridges(roads, rails, tags, outlines, land)
     houses = bridge_houses(buildings, roads, land, outlines, structures)
-    grades = bridge_grades(roads, rails, land, tags, structures, heights, counts)
+    grades = bridge_grades(roads, rails, land, tags, structures, heights, counts, origin=ORIGIN)
     shared = {way for deck in structures for way in deck.ways}
     counts.update(decks=len(structures), shared_ways=len(shared),
                   inferred_decks=sum(deck.id < 0 for deck in structures))

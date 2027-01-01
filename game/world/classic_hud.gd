@@ -7,11 +7,11 @@ var _hd := preload("../tracks/hd.gd").new()
 var _street := ""
 var _street_size := 21
 
-func setup_world(vehicle: String, hd := false) -> void:
+func setup_world(vehicle: String, hd := false, region := "ERFURT") -> void:
 	# The city map scrolls under the original HUD's fixed player arrow.
 	map.hide()
 	marker = CityMap.CENTER
-	title = "ERFURT    /    "+vehicle
+	title = region+"    /    "+vehicle
 	panel.free_drive = true
 	panel.show_times = false
 	if panel.instruments:

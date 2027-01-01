@@ -16,6 +16,7 @@ const BUS_PREV := Rect2(1056,69,42,37)
 const BUS_NEXT := Rect2(1188,69,42,37)
 const BUS := Color("58dcff")
 enum { TOGGLE_BUS = -3, PREV_ROUTE, NEXT_ROUTE }
+const FIRST_TAB := -4
 const CENTER := Vector2(1148.5,122.4)
 const INK := Color("0d1926f2")
 const MINT := Color("43e8bb")
@@ -33,6 +34,7 @@ const LINE_COLORS := ["526675","879ba7","e9f1ef","ffc765","ada2e5","ff8395"]
 const LINE_WIDTHS := [2.0,4.0,7.0,10.0,2.6,2.0]
 const CREDIT := "© OpenStreetMap-Mitwirkende · ODbL  |  Höhe © GDI-Th · dl-de/by-2-0 · bearbeitet via Mapterhorn"
 const LINKS := "www.openstreetmap.org/copyright     ·     www.govdata.de/dl-de/by-2-0     ·     mapterhorn.com/attribution"
+const ELEVATION := "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved."
 const KEYS := {
 	"WASD / Pfeile":"Fahren", "Shift":"Turbo", "Leertaste":"Handbremse",
 	"C":"Kamera", "Q":"Rückblick", "R":"Zurücksetzen", "0–9 / L":"Startort"
@@ -45,14 +47,20 @@ var overview := false:
 		overview = value
 		mouse_filter = Control.MOUSE_FILTER_STOP if value else Control.MOUSE_FILTER_IGNORE
 		mouse_default_cursor_shape = CURSOR_ARROW
-		_view = CITY
 		_bus = false
 		_drag = false
 		_pressed = 0
 		_hover = 0
 		_labels.clear()
+		if value:
+			_show_page(_page)
 		queue_redraw()
 var _starts: Dictionary
+var _bounds := CITY
+var _statewide := false
+var _pages: Array[PackedInt32Array] = []
+var _page := 0
+var _city_atlas: ImageTexture
 var _atlas: ImageTexture
 var _frame: Rect2
 var _view := CITY
@@ -81,7 +89,36 @@ var _before_bus := CITY
 var _selected := -1
 var _scroll := 0
 
-func setup(atlas: Image, starts: Dictionary, hd: bool, buses = null) -> void:
+func start_at(slot: int) -> int:
+	# Driving retains the eleven familiar Erfurt keys. In the atlas keys
+	# select the active page, whose pin numbers are independent of OSM IDs.
+	var page := _page if overview and not _bus else 0
+	return _pages[page][slot] if slot>=0 and slot<_pages[page].size() else -1
+
+func focus_start(index: int) -> void:
+	for page in range(_pages.size()-1,-1,-1):
+		if index in _pages[page]:
+			_page = page
+			return
+
+func _show_page(index: int) -> void:
+	_page = posmod(index,_pages.size())
+	_drag = false
+	_view = _bounds
+	if _statewide and _page==0:
+		# Preserve the atlas frame's aspect ratio when fitting the city.
+		_view.size /= minf(_bounds.size.x/CITY.size.x,_bounds.size.y/CITY.size.y)
+		_move(CITY.get_center()-_view.size*0.5)
+	else:
+		_move(_bounds.position)
+
+func _tab(index: int) -> Rect2:
+	var width := 488.0/_pages.size()
+	return Rect2(742+width*index,198,width-4,32)
+
+func setup(city: MapData, starts: Dictionary, hd: bool) -> void:
+	var atlas := city.overview
+	var buses := city.buses
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -96,9 +133,22 @@ func setup(atlas: Image, starts: Dictionary, hd: bool, buses = null) -> void:
 	for i in KEYS.size():
 		_key_positions[i] += Vector2.ONE*(i+1)*(1280-x)/(KEYS.size()+1)
 	_starts = starts
+	_bounds = city.bounds
+	_statewide = city.statewide
+	_pages.append(PackedInt32Array(range(mini(ROWS,starts.size()))))
+	if _statewide:
+		# The Domplatz doubles as the Erfurt pin on the first state page.
+		var state := PackedInt32Array([0])
+		state.append_array(PackedInt32Array(range(ROWS,starts.size())))
+		for i in range(0,state.size(),ROWS):
+			_pages.append(state.slice(i,i+ROWS))
+		if city.erfurt_overview:
+			if not city.erfurt_overview.has_mipmaps():
+				city.erfurt_overview.generate_mipmaps()
+			_city_atlas = ImageTexture.create_from_image(city.erfurt_overview)
 	if buses:
 		_routes = buses.routes
-	var extent := CITY.size*minf(SPACE.size.x/CITY.size.x,SPACE.size.y/CITY.size.y)
+	var extent := _bounds.size*minf(SPACE.size.x/_bounds.size.x,SPACE.size.y/_bounds.size.y)
 	_frame = Rect2(SPACE.get_center()-extent*0.5,extent)
 	if not atlas.has_mipmaps():
 		atlas.generate_mipmaps()
@@ -124,7 +174,7 @@ func update_drive(pos: Vector2, yaw: float, street: String) -> void:
 		return
 	_car = pos
 	_yaw = yaw
-	var title := street if street else "Erfurt"
+	var title := street if street else ("Thüringen" if _statewide else "Erfurt")
 	if _street!=title:
 		_street = title
 		_street_px = 23
@@ -183,7 +233,7 @@ static func bake_tile(data: Dictionary) -> Image:
 	svg.append("</svg>")
 	var image := Image.new()
 	if image.load_svg_from_string("".join(svg))!=OK:
-		push_error("Die Erfurt-Straßenkarte konnte nicht gezeichnet werden.")
+		push_error("Die World-Straßenkarte konnte nicht gezeichnet werden.")
 		return null
 	return image
 
@@ -221,7 +271,7 @@ func _brand(x: float, y: float) -> void:
 	for i in 3:
 		var p := Vector2(x+i*10,y)
 		draw_line(p,p+Vector2(7,-16),GOLD if i==2 else MINT,6,true)
-	_text(x+42,y,"WORLD  /  ERFURT",19,MINT)
+	_text(x+42,y,"WORLD  /  THÜRINGEN" if _statewide else "WORLD  /  ERFURT",19,MINT)
 
 func _arrow(at: Vector2) -> void:
 	var ahead := Vector2.UP.rotated(-_yaw)
@@ -232,7 +282,7 @@ func _arrow(at: Vector2) -> void:
 			at-ahead*5*k,base-right*10*k]),INK if k>1 else MINT)
 
 func _move(origin: Vector2) -> void:
-	_view.position = origin.clamp(CITY.position,CITY.end-_view.size)
+	_view.position = origin.clamp(_bounds.position,_bounds.end-_view.size)
 	_labels.clear()
 	_hover = 0
 	_pressed = 0
@@ -240,7 +290,7 @@ func _move(origin: Vector2) -> void:
 	queue_redraw()
 
 func _zoom(factor: float, focus: Vector2) -> void:
-	var size_m := (_view.size*factor).clamp(CITY.size/8,CITY.size)
+	var size_m := (_view.size*factor).clamp(_bounds.size/(64 if _statewide else 8),_bounds.size)
 	var origin := _view.position+(_view.size-size_m)*focus
 	_view.size = size_m
 	_move(origin)
@@ -269,19 +319,18 @@ func _show_route(index: int) -> void:
 	_selected = -1
 	_scroll = 0
 	var route: Dictionary = _routes[_route]
-	# Keep the four normal zoom levels so the scale and zoom controls
-	# behave just like the city map. Routes may leave the playable area.
+	# Routes may leave the playable area. Keep their visible stops in view.
 	var points := PackedVector2Array()
 	for path: PackedVector2Array in route.paths:
 		points.append_array(path)
 	for stop: Dictionary in route.stops:
 		points.append(stop.point)
-	var bounds := Rect2(points[0],Vector2.ZERO) if points.size() else CITY
+	var bounds := Rect2(points[0],Vector2.ZERO) if points.size() else _bounds
 	for p in points:
 		bounds = bounds.expand(p)
-	bounds = bounds.intersection(CITY)
-	_view = CITY
-	for i in 3:
+	bounds = bounds.intersection(_bounds)
+	_view = _bounds
+	for i in (6 if _statewide else 3):
 		if bounds.size.x*1.14>_view.size.x*0.5 or bounds.size.y*1.14>_view.size.y*0.5:
 			break
 		_view.size *= 0.5
@@ -300,6 +349,10 @@ func _select_stop(index: int) -> void:
 func _hit(point: Vector2) -> int:
 	if not _routes.is_empty() and BUS_BUTTON.has_point(point):
 		return TOGGLE_BUS
+	if _statewide and not _bus:
+		for page in _pages.size():
+			if _tab(page).has_point(point):
+				return FIRST_TAB-page
 	if _bus:
 		if BUS_PREV.has_point(point):
 			return PREV_ROUTE
@@ -309,7 +362,7 @@ func _hit(point: Vector2) -> int:
 		var number := floori((point.y-LIST.position.y)/ROW)+1
 		if _bus:
 			return number+_scroll if number+_scroll<=_routes[_route].stops.size() else 0
-		return number if number<=_starts.size() else 0
+		return start_at(number-1)+1
 	var distance := 10.0 if _bus else 19.0
 	var nearest := 0
 	for number: int in _labels:
@@ -320,6 +373,9 @@ func _hit(point: Vector2) -> int:
 	return nearest
 
 func _activate(id: int) -> void:
+	if id<=FIRST_TAB:
+		_show_page(FIRST_TAB-id)
+		return
 	match id:
 		TOGGLE_BUS: _toggle_bus()
 		PREV_ROUTE: _show_route(_route-1)
@@ -373,8 +429,11 @@ func _input(event: InputEvent) -> void:
 				if not event.echo:
 					_toggle_bus()
 			KEY_PAGEUP,KEY_PAGEDOWN:
+				var step_page := -1 if event.keycode==KEY_PAGEUP else 1
 				if _bus:
-					_show_route(_route+(-1 if event.keycode==KEY_PAGEUP else 1))
+					_show_route(_route+step_page)
+				elif _statewide:
+					_show_page(_page+step_page)
 			KEY_TAB:
 				if _bus:
 					_select_stop(maxi(0,_selected)-1 if event.shift_pressed else _selected+1)
@@ -417,9 +476,15 @@ func _map() -> void:
 	var scale_map := _frame.size/_view.size
 	var player := _frame.position+(_car-_view.position)*scale_map
 	draw_rect(_frame.grow(5),INK)
-	var source := Rect2(_view.position-CITY.position,_view.size)
-	var pixels := Vector2(_atlas.get_size())/CITY.size
+	var source := Rect2(_view.position-_bounds.position,_view.size)
+	var pixels := Vector2(_atlas.get_size())/_bounds.size
 	draw_texture_rect_region(_atlas,_frame,Rect2(source.position*pixels,source.size*pixels))
+	if _city_atlas and _view.size.x<CITY.size.x*2 and _view.intersects(CITY):
+		var visible_city := _view.intersection(CITY)
+		var at := (_frame.position+(visible_city.position-_view.position)*scale_map)
+		var density := Vector2(_city_atlas.get_size())/CITY.size
+		draw_texture_rect_region(_city_atlas,Rect2(at,visible_city.size*scale_map),
+				Rect2((visible_city.position-CITY.position)*density,visible_city.size*density))
 	_labels.clear()
 	if _bus:
 		_bus_map(scale_map)
@@ -428,7 +493,11 @@ func _map() -> void:
 	draw_circle(north,15,INK)
 	_text(north.x-14,north.y+6,"N",16,Color.WHITE,28,HORIZONTAL_ALIGNMENT_CENTER)
 	var p := _frame.position+Vector2(16,_frame.size.y-18)
-	var metres := 2000*_view.size.x/CITY.size.x
+	var metres := 250.0
+	for mark: float in [20000,10000,5000,2000,1000,500]:
+		if mark*scale_map.x<=90:
+			metres = mark
+			break
 	var bar := metres*scale_map.x
 	if not _bus:
 		_pins(scale_map,PackedVector2Array([north,player,p,p+Vector2(bar,0),p+Vector2(bar+48,0)]))
@@ -464,26 +533,55 @@ func _bus_map(scale_map: Vector2) -> void:
 
 func _pins(scale_map: Vector2, used: PackedVector2Array) -> void:
 	var points := PackedVector2Array()
-	for point: Vector2 in _starts.values():
+	var active := _pages[_page]
+	var places := _starts.values()
+	for i in active:
+		var point: Vector2 = places[i]
 		points.append(_frame.position+(point-_view.position)*scale_map)
+	# Other state destinations remain available by click. Represent the
+	# eleven close Erfurt starts with just one pin outside the city page.
+	for i in places.size():
+		if i in active or (i>0 and i<ROWS):
+			continue
+		var at: Vector2 = _frame.position+(places[i]-_view.position)*scale_map
+		if not _frame.has_point(at):
+			continue
+		used.append(at)
+		_labels[i+1] = at
+		draw_circle(at,10,INK,true,-1,true)
+		draw_circle(at,7,MINT if i+1==_hover else LIGHT,true,-1,true)
 	for i in points.size():
 		var at := points[i]
 		if not _frame.has_point(at):
 			continue
 		var label := _place_pin(at,points,used)
 		used.append(label)
-		_labels[i+1] = label
+		_labels[active[i]+1] = label
 		if label!=at:
 			draw_line(at,label,INK,5,true)
 			draw_line(at,label,GOLD,2,true)
 			draw_circle(at,3,GOLD)
-	for index: int in _labels:
-		_pin(_labels[index],index)
+	for index in active:
+		if _labels.has(index+1):
+			_pin(_labels[index+1],index)
+	if _statewide and _labels.has(_hover):
+		var title := _place_name(_hover-1)
+		var width := _bold.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+24
+		var p := _labels[_hover]+Vector2(-width*0.5,-57)
+		if p.y<_frame.position.y:
+			p.y += 84
+		p.x = clampf(p.x,_frame.position.x,_frame.end.x-width)
+		draw_rect(Rect2(p,Vector2(width,30)),INK)
+		_text(p.x,p.y+21,title,17,MINT,width,HORIZONTAL_ALIGNMENT_CENTER)
+
+func _place_name(index: int) -> String:
+	return "Erfurt · Domplatz" if index==0 and _page>0 else _starts.keys()[index]
 
 func _pin(at: Vector2, index: int) -> void:
+	var number := _pages[_page].find(index)+1
 	draw_circle(at,18,INK,true,-1,true)
-	draw_circle(at,14,MINT if index==_hover else GOLD,true,-1,true)
-	_text(at.x-14,at.y+7,"L" if index==11 else str(index%10),19,INK,28,HORIZONTAL_ALIGNMENT_CENTER)
+	draw_circle(at,14,MINT if index+1==_hover else GOLD,true,-1,true)
+	_text(at.x-14,at.y+7,"L" if number==11 else str(number%10),19,INK,28,HORIZONTAL_ALIGNMENT_CENTER)
 
 func _minimap() -> void:
 	var frame := Mini.FRAME
@@ -499,8 +597,11 @@ func _minimap() -> void:
 	draw_polygon(_face,PackedColorArray([Color.WHITE]),_uv,_detail)
 
 func _start_panel() -> void:
-	_text(743,96,"STADTKARTE",39)
-	_text(743,129,"%d × %d km   ·   Thüringen" % [CITY.size.x/1000,CITY.size.y/1000],20,LIGHT)
+	_text(743,96,"LANDESKARTE" if _page>0 else "STADTKARTE",36)
+	if _statewide:
+		_text(743,129,"Bild ↑ / ↓    Startorte wechseln",17,LIGHT)
+	else:
+		_text(743,129,"%d × %d km   ·   Thüringen" % [CITY.size.x/1000,CITY.size.y/1000],20,LIGHT)
 	draw_line(Vector2(1072,87),Vector2(1100,87),Color(LINE_COLORS[TRAM]),3)
 	_text(1110,93,"Straßenbahn",17,LIGHT)
 	draw_line(Vector2(1072,117),Vector2(1100,117),Color(LINE_COLORS[RAIL]),3)
@@ -508,14 +609,24 @@ func _start_panel() -> void:
 	draw_line(Vector2(743,146),Vector2(1230,146),Color("405563"),2)
 	_arrow(Vector2(759,177))
 	_text(790,184,_street,_street_px,Color.WHITE,440)
-	_text(743,222,"STARTORT WÄHLEN",18,GOLD)
-	_text(1040,222,"Taste oder Klick",16,LIGHT,190,HORIZONTAL_ALIGNMENT_RIGHT)
-	var i := 0
-	for place: String in _starts:
-		var y := LIST.position.y+ROW*(i+0.5)
-		_pin(Vector2(759,y),i+1)
-		_text(790,y+7,place,21,MINT if i+1==_hover else Color.WHITE,440)
-		i += 1
+	if _statewide:
+		for i in _pages.size():
+			var rect := _tab(i)
+			var label := "Erfurt" if i==0 else "Thüringen %d" % i
+			if i==_page:
+				draw_rect(rect,MINT)
+				_text(rect.position.x,220,label,17,INK,rect.size.x,HORIZONTAL_ALIGNMENT_CENTER)
+			else:
+				_button(rect,label,FIRST_TAB-i)
+	else:
+		_text(743,222,"STARTORT WÄHLEN",18,GOLD)
+		_text(1040,222,"Taste oder Klick",16,LIGHT,190,HORIZONTAL_ALIGNMENT_RIGHT)
+	var active := _pages[_page]
+	for row in active.size():
+		var i := active[row]
+		var y := LIST.position.y+ROW*(row+0.5)
+		_pin(Vector2(759,y),i)
+		_text(790,y+7,_place_name(i),21,MINT if i+1==_hover else Color.WHITE,440)
 
 func _button(bounds: Rect2, label: String, action: int) -> void:
 	var active := _hover==action
@@ -570,7 +681,7 @@ func _overview() -> void:
 			17,LIGHT,SPACE.size.x,HORIZONTAL_ALIGNMENT_CENTER)
 	_brand(746,48)
 	if not _routes.is_empty():
-		_button(BUS_BUTTON,"B    Stadtkarte" if _bus else "B    Buslinien",TOGGLE_BUS)
+		_button(BUS_BUTTON,"B    Karte" if _bus else "B    Buslinien",TOGGLE_BUS)
 	if _bus:
 		_bus_panel()
 	else:
@@ -585,7 +696,7 @@ func _draw() -> void:
 	if overview:
 		_overview()
 		if _bus:
-			_text(0,661,"Bild ↑ / ↓   Linie und Richtung wechseln     ·     Klick / Tab   Haltestelle zeigen     ·     B   Stadtkarte",
+			_text(0,661,"Bild ↑ / ↓   Linie und Richtung wechseln     ·     Klick / Tab   Haltestelle zeigen     ·     B   Karte",
 					17,BUS,1280,HORIZONTAL_ALIGNMENT_CENTER)
 		else:
 			var i := 0
@@ -593,8 +704,10 @@ func _draw() -> void:
 				_text(_key_positions[i].x,661,key,16,MINT)
 				_text(_key_positions[i].y,661,KEYS[key],16)
 				i += 1
-		_text(0,687,CREDIT,14,LIGHT,1280,HORIZONTAL_ALIGNMENT_CENTER)
-		_text(0,708,LINKS,14,LIGHT,1280,HORIZONTAL_ALIGNMENT_CENTER)
+		_text(0,681 if _statewide else 687,CREDIT,14,LIGHT,1280,HORIZONTAL_ALIGNMENT_CENTER)
+		_text(0,697 if _statewide else 708,LINKS,14,LIGHT,1280,HORIZONTAL_ALIGNMENT_CENTER)
+		if _statewide:
+			_text(0,714,ELEVATION,12,LIGHT,1280,HORIZONTAL_ALIGNMENT_CENTER)
 	else:
 		_minimap()
 		draw_rect(Rect2(258,700,764,20),INK)

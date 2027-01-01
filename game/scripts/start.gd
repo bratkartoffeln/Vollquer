@@ -350,7 +350,7 @@ func _process(dt: float) -> void:
 		session.instruments.driving_sound = controls.options["Fahrton"].button_pressed
 		session.instruments.show_map = not wheel_labels[0].visible
 	hints.text = "F4  Radwerte     Tab  Radmodell     Esc  Belegung & Fahrhilfen     %s halten  Zurücksetzen" % controls.buttons.reset_vehicle[0].text
-	area_keys.text = "1–5  Prüfgelände      6 / 7  Kranbogen ±      F1–F3  Wagen      8  Rennen & Zeitfahrt      0  Erfurt"
+	area_keys.text = "1–5  Prüfgelände      6 / 7  Kranbogen ±      F1–F3  Wagen      8  Rennen & Zeitfahrt      0  World"
 	if session.running:
 		area_keys.text = "T01    /    KRANBOGEN     ·     8   Auswahl      Enter   Neustart      Esc   Pause"
 		hints.text = "F4   Radwerte     F9   Strecke     %s halten   Zurücksetzen     Fahrhilfen ab nächstem Start" % controls.buttons.reset_vehicle[0].text
