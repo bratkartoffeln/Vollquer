@@ -4,6 +4,7 @@ extends RefCounted
 const TransportSigns = preload("transport_signs.gd")
 const Rails = preload("rails.gd")
 const Tunnels = preload("tunnels.gd")
+const Roadbed = preload("roadbed.gd")
 const Roads = preload("roads.gd")
 const Bridges = preload("bridges.gd")
 const Circuit = preload("../drive/circuit.gd")
@@ -137,6 +138,7 @@ static func prepare(data: Dictionary, height: Callable, size: float) -> Dictiona
 	for z in range(-1,STEPS+2):
 		for x in range(-1,STEPS+2):
 			heights.append(height.call(Vector2(x,z)*step))
+	Roadbed.new().fit(data,height,heights,size,STEPS)
 	# Keep the mountain above the roof. At the portals separate the
 	# approach from the upper layer instead of spanning it with a ramp.
 	var portal := {}
@@ -210,8 +212,12 @@ static func prepare(data: Dictionary, height: Callable, size: float) -> Dictiona
 	roads.build(data,vertices,STEPS,size)
 	var rails := Rails.new()
 	rails.build(data,vertices,STEPS,size,height,bridges)
-	var signs := TransportSigns.prepare(data,height)
-	return {"tunnel":tunnel,"mesh":arrays,"image":image,"solid":solid,"loose":loose,"mask":mask,"size_m":size,
+	var surface := func(p: Vector2) -> float:
+		if p.x<0 or p.y<0 or p.x>size or p.y>size:
+			return height.call(p)
+		return Roads.elevation(vertices,p/step,STEPS)
+	var signs := TransportSigns.prepare(data,surface)
+	return {"surface":surface,"tunnel":tunnel,"mesh":arrays,"image":image,"solid":solid,"loose":loose,"mask":mask,"size_m":size,
 			"bridges":bridges,"roads":roads,"rails":rails,"signs":signs}
 
 static func attach(root: Node3D, prepared: Dictionary) -> void:

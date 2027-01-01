@@ -190,6 +190,7 @@ func read_cell(id: Vector2i) -> Dictionary:
 		for row: Array in r[15]:
 			clearance = maxf(clearance,maxf(-row[0],row[-1])*0.01)
 		data.roads.append({"kind":r[0],"width":r[1],"surface":r[2],"bridge":r[3],"tunnel":r[4],
+			"crossfall":float(r[17]) if r.size()>17 and absf(r[17])<=0.08 else INF,
 			"buried":buried.has(int(r[13])),"oneway":r[5],"name":r[6],"forward":int(r[7]),"backward":int(r[8]),"both":int(r[9]),
 			"points":_points(r[10]),"offset":r[11],"turns":r[12],"id":int(r[13]),
 			"length":r[14],"profile":r[15],"clearance":clearance,"structure":structures.get(int(r[13]),0),

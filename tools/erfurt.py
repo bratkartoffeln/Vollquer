@@ -87,6 +87,21 @@ def area_kind(t):
         return t["landuse"]
 
 
+def crossfall(tags):
+    """Signed rise to the left of the OSM way. Ignore longitudinal incline."""
+    raw = tags.get("incline:across", "").strip().replace(",", ".")
+    if not raw.endswith(("%", "°")):
+        return None
+    try:
+        value = float(raw[:-1])
+    except ValueError:
+        return None
+    if not math.isfinite(value) or abs(value) > 8:
+        return None
+    slope = value/100 if raw.endswith("%") else math.tan(math.radians(value))
+    return slope if abs(slope) <= 0.08 else None
+
+
 def road(tags):
     kind = tags.get("highway", "")
     base = kind.removesuffix("_link")
@@ -160,7 +175,7 @@ def read_features(path):
             shape = geo.remove_repeated_points(geo.LineString(coords))
             if shape.length < 0.1 or not BOUNDS.intersects(shape):
                 continue
-            if tags.get("bridge", "no") != "no" or tags.get("maxheight:physical") or tags.get("maxheight"):
+            if tags.get("bridge", "no") != "no" or tags.get("maxheight:physical") or tags.get("maxheight") or tags.get("incline:across"):
                 bridge_tags[entry.id] = dict(tags)
             for kind in signs:
                 point = geo.Polygon(shape).representative_point() if shape.is_ring else shape.centroid
@@ -275,7 +290,7 @@ def road_parts(attrs, line, infer, waters):
         yield attrs, substring(line, start, line.length)
 
 
-def distribute(cells, counts, land, roads, profiles, grades):
+def distribute(cells, counts, land, roads, profiles, grades, tags=None):
     waters = geo.STRtree([p for kind, p in land if kind == "water"])
     for kind, polygon in land:
         for i, x, z in tiles(polygon):
@@ -289,6 +304,9 @@ def distribute(cells, counts, land, roads, profiles, grades):
     bridges = []
     junctions = defaultdict(set)
     for attrs, line, infer in roads:
+        slope = crossfall((tags or {}).get(attrs[11], {}))
+        # Field 16 is reserved for bridge levels in format 5.
+        extra = [] if slope is None else [[], slope]
         for record, section in road_parts(attrs, line, infer, waters):
             if record[3]:
                 counts["bridges" if attrs[3] else "inferred"] += 1
@@ -331,7 +349,7 @@ def distribute(cells, counts, land, roads, profiles, grades):
                             if np.allclose(rows, default, rtol=0, atol=1e-6):
                                 rows = []
                         cells[i][0].append([*record[:10], coords, round(float(distance), 2),
-                                            *record[10:12], round(section.length, 2), rows])
+                                            *record[10:12], round(section.length, 2), rows, *extra])
     for record, section, (a, b), profile in bridges:
         _, edges = samples(section, profile)
         for i, x, z in sorted(junctions[a] | junctions[b]):
@@ -409,7 +427,7 @@ def prepare(features, heights, *, allow_empty=False):
     shared = {way for deck in structures for way in deck.ways}
     counts.update(decks=len(structures), shared_ways=len(shared),
                   inferred_decks=sum(deck.id < 0 for deck in structures))
-    distribute(cells, counts, land, roads, profiles, grades)
+    distribute(cells, counts, land, roads, profiles, grades, tags)
     tracks = [[] for _ in cells]
     signs = [[] for _ in cells]
     decks = [[] for _ in cells]

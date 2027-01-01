@@ -28,6 +28,13 @@ else:
 
 @unittest.skipIf(LineString is None, "Install the Erfurt map dependencies")
 class OnDemand(unittest.TestCase):
+    def test_crossfall(self):
+        for raw, expected in (("-2,5%", -0.025), ("3°", 0.05240778), ("0%", 0)):
+            self.assertAlmostEqual(erfurt.crossfall({"incline:across": raw}), expected)
+        for raw in ("up", "98%", "5°", "NaN%", "3"):
+            self.assertIsNone(erfurt.crossfall({"incline:across": raw}))
+        self.assertIsNone(erfurt.crossfall({"incline": "7%"}))
+
     def test_distant_width_transition_does_not_change_this_tile(self):
         road = ["track", 4, "asphalt", False, False, 0, "", 0, 0, 1, ["", "", ""], 101]
         line = LineString([(0, 50), (330, 50), (680, 130), (1500, 130)])
@@ -75,8 +82,8 @@ class OnDemand(unittest.TestCase):
             nodes.append(f'<node id="{i}" version="1" lat="{lat}" lon="{lon}"/>')
         xml = '<osm version="0.6">' + ''.join(nodes) + """
             <way id="101" version="1"><nd ref="1"/><nd ref="2"/>
-            <tag k="highway" v="primary"/><tag k="width" v="6.8"/></way>
-            <way id="102" version="1"><nd ref="2"/><nd ref="3"/>
+            <tag k="highway" v="primary"/><tag k="width" v="6.8"/><tag k="incline:across" v="+3%"/></way>
+            <way id="102" version="1"><nd ref="2"/><nd ref="3"/><tag k="incline" v="7%"/>
             <tag k="highway" v="primary"/></way>
             <way id="103" version="1"><nd ref="1"/><nd ref="2"/><nd ref="3"/>
             <tag k="railway" v="tram"/><tag k="gauge" v="unknown"/>
@@ -100,5 +107,6 @@ class OnDemand(unittest.TestCase):
             groups = json.loads(gzip.decompress(data))
             self.assertEqual(len(groups), 9)
             self.assertEqual({row[13]: row[1] for row in groups[0]}, {101: 6.8, 102: 6.8})
+            self.assertEqual({row[13]: row[16:] for row in groups[0]}, {101: [[], 0.03], 102: []})
             self.assertTrue(groups[4])
             self.assertEqual(groups[6][0][:6], [103, "tram", 1000, False, False, 0])
