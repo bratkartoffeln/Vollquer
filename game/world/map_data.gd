@@ -21,6 +21,9 @@ var index: Array[Vector3i] = []
 var overview: Image
 var erfurt_overview: Image
 var bounds := Rect2(ORIGIN,SIZE)
+var tubes := []
+var patches := {}
+var buried := {}
 var statewide := false
 var starts := {}
 var base := Terrain.new(ORIGIN,HEIGHT_GRID)
@@ -90,6 +93,7 @@ func load_data() -> bool:
 			bounds = RegionPack.BOUNDS
 			starts = state.starts
 			statewide = true
+			_load_tunnels()
 			ready = true
 			return true
 		push_warning("Das Thüringen-Paket ist unvollständig. Erfurt wird geladen.")
@@ -130,6 +134,24 @@ func _compressed_cell(id: Vector2i) -> PackedByteArray:
 	file.seek(entry.y)
 	return file.get_buffer(entry.z)
 
+func _load_tunnels() -> void:
+	var path := state.directory.path_join("tunnels.gz")
+	if not FileAccess.file_exists(path):
+		return
+	var raw := FileAccess.get_file_as_bytes(path).decompress_dynamic(33554432,FileAccess.COMPRESSION_GZIP)
+	var values: Variant = JSON.parse_string(raw.get_string_from_utf8())
+	if not values is Array or values.size()!=4 or values[0]!=state.date:
+		return
+	for row: Array in values[1]:
+		var line := _points(row[3])
+		tubes.append({"line":line,"width":row[1],"lanes":int(row[2]),"title":row[0],
+			"oneway":int(row[4]) if row.size()>4 else 0,
+			"levels":Vector2(sample(line[0]),sample(line[-1]))})
+	for row: Array in values[2]:
+		patches[Vector2i(row[0],row[1])] = row
+	for way in values[3]:
+		buried[int(way)] = true
+
 func read_cell(id: Vector2i) -> Dictionary:
 	if not has_cell(id):
 		return {}
@@ -142,6 +164,15 @@ func read_cell(id: Vector2i) -> Dictionary:
 		return {}
 	var data := {"rails":[],"signs":[],"roads":[],"land":[],"buildings":[],"faces":[],"kerbs":[],
 			"decks":[],"trees":_points(groups[3])}
+	if patches.has(id):
+		var patch: Array = patches[id]
+		groups[4] = patch[3]
+		groups[5] = patch[4]
+		data.tubes = []
+		for index in patch[2]:
+			var tube: Dictionary = tubes[int(index)].duplicate()
+			tube.line = Transform2D(0,-Vector2(id)*TILE)*tube.line
+			data.tubes.append(tube)
 	var structures := {}
 	for item: Array in groups[8]:
 		var ways := PackedInt64Array(item[1])
@@ -159,7 +190,7 @@ func read_cell(id: Vector2i) -> Dictionary:
 		for row: Array in r[15]:
 			clearance = maxf(clearance,maxf(-row[0],row[-1])*0.01)
 		data.roads.append({"kind":r[0],"width":r[1],"surface":r[2],"bridge":r[3],"tunnel":r[4],
-			"oneway":r[5],"name":r[6],"forward":int(r[7]),"backward":int(r[8]),"both":int(r[9]),
+			"buried":buried.has(int(r[13])),"oneway":r[5],"name":r[6],"forward":int(r[7]),"backward":int(r[8]),"both":int(r[9]),
 			"points":_points(r[10]),"offset":r[11],"turns":r[12],"id":int(r[13]),
 			"length":r[14],"profile":r[15],"clearance":clearance,"structure":structures.get(int(r[13]),0),
 			"levels":Vector2(r[16][0],r[16][1])*0.01-Vector2.ONE*DATUM if r.size()>16 and r[16].size()==2 else Vector2(-INF,-INF)})
@@ -202,7 +233,7 @@ func sample(point: Vector2, origin := Vector2.ZERO) -> float:
 	var patch := state.terrain(Vector2i(((point+origin)/TILE).floor()))
 	return patch.sample(point,origin) if patch else -INF
 
-static func street_at(pos: Vector2, loaded: Dictionary) -> String:
+static func street_at(pos: Vector2, loaded: Dictionary, below := false) -> String:
 	var id := Vector2i((pos/TILE).floor())
 	if not loaded.has(id):
 		return ""
@@ -210,7 +241,7 @@ static func street_at(pos: Vector2, loaded: Dictionary) -> String:
 	var best := 25.0
 	var street := ""
 	for road: Dictionary in loaded[id].get_meta("roads"):
-		if road.name.is_empty():
+		if road.name.is_empty() or road.get("buried",false)!=below:
 			continue
 		var line: PackedVector2Array = road.points
 		for i in line.size()-1:

@@ -21,12 +21,25 @@ else:
         import thueringen as state
         import thueringen_heights as dem
         from erfurt_roads import rings
+        from world_tunnels import chains
     finally:
         sys.path.pop(0)
 
 
 @unittest.skipIf(np is None, "Install the OSM map tools")
 class StatePack(unittest.TestCase):
+    def test_tunnel_chain_keeps_oneway_direction_and_rejects_forks(self):
+        road = ["motorway", 11.5, "asphalt", False, True, 1, "A 4", 3, 0, 0]
+        ways = {1: (road, [(600, 0), (1200, 0)]), 2: (road, [(0, 0), (600, 0)])}
+        [(members, _, line)] = chains(ways)
+        self.assertEqual(set(members), {1, 2})
+        self.assertEqual(list(line.coords), [(0, 0), (60, 0), (120, 0)])
+        ways[3] = (road, [(600, 0), (1000, 400)])
+        self.assertEqual(list(chains(ways)), [])
+        del ways[3]
+        ways[2] = (road, [(600, 0), (0, 0)])
+        self.assertEqual(list(chains(ways)), [])
+
     def test_mask_keeps_small_exclave_and_omits_foreign_interior(self):
         main = geo.box(-5000, -5000, 5000, 5000).difference(geo.box(-1000, -1000, 1000, 1000))
         remote = geo.box(-50040, 0, -50020, 30)

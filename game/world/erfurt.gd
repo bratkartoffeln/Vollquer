@@ -39,11 +39,15 @@ class TileJob:
 		roads = data.roads
 		minimap = CityMap.bake_tile(data)
 		ground = Ground.prepare(data,elevation,MapData.TILE)
-		scenery = Scenery.prepare(data,elevation,MapData.TILE)
+		var surface := elevation
+		if ground.tunnel:
+			surface = Callable(ground.tunnel,"surface_height").bind(elevation)
+		scenery = Scenery.prepare(data,surface,MapData.TILE)
 
 var city := MapData.new()
 var starts := STARTS.duplicate()
 var directions := YAW.duplicate()
+var tunnel_starts := {}
 var region := "ERFURT"
 var initial_load := -1
 var jobs: Dictionary[Vector2i,TileJob] = {}
@@ -128,8 +132,13 @@ func _init_drive() -> void:
 			var point: Vector3 = city.starts[place]
 			starts[place] = Vector2(point.x,point.y)
 			directions.append(point.z)
+	for tube: Dictionary in city.tubes:
+		if tube.title in ["Jagdbergtunnel","Lobdeburgtunnel"] and tube.line[0].x<tube.line[-1].x:
+			var dir: Vector2 = tube.line[0].direction_to(tube.line[1])
+			tunnel_starts[tube.title] = [tube.line[0]-dir*36,atan2(-dir.x,-dir.y)]
 	canvas.add_child(chart)
 	chart.setup(city,starts,hd)
+	chart.tunnel_keys = tunnel_starts.size()==2
 	city.overview = null
 	city.erfurt_overview = null
 	chart.start_selected.connect(_spawn)
@@ -195,7 +204,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif car:
 		if instruments.fps.toggle(event,instruments.fps_key):
 			return
-		if key>=KEY_0 and key<=KEY_9 or key==KEY_L:
+		if key in [KEY_J,KEY_K]:
+			var title := "Jagdbergtunnel" if key==KEY_J else "Lobdeburgtunnel"
+			if tunnel_starts.has(title):
+				if not starts.has(title):
+					starts[title] = tunnel_starts[title][0]
+					directions.append(tunnel_starts[title][1])
+				_spawn(starts.keys().find(title))
+		elif key>=KEY_0 and key<=KEY_9 or key==KEY_L:
 			var slot := 10 if key==KEY_L else 9 if key==KEY_0 else key-KEY_1
 			var index := chart.start_at(slot)
 			if index>=0:
@@ -277,6 +293,13 @@ func _stream(pos: Vector2) -> bool:
 		job.task = WorkerThreadPool.add_task(job.build.bind(city))
 	return nearest>185 if loading.visible else nearest>24
 
+func _section(pos: Vector2) -> Vector3:
+	var id := Vector2i((pos/MapData.TILE).floor())
+	if loaded.has(id) and loaded[id].has_meta("tunnels"):
+		var tunnel: Ground.Tunnels = loaded[id].get_meta("tunnels")
+		return tunnel.section(pos-Vector2(id)*MapData.TILE)
+	return Vector3(0,0,INF)
+
 func _process(dt: float) -> void:
 	if initial_load>=0 and WorkerThreadPool.is_task_completed(initial_load):
 		WorkerThreadPool.wait_for_task_completion(initial_load)
@@ -312,12 +335,24 @@ func _process(dt: float) -> void:
 		camera.surge = 1.0 if car.systems.boosting else 0.0
 		camera.follow(dt,center-Vector3.UP*car.height,car.linear_velocity,car.reversing,
 			null,car.contacts>=2,preferences.rear(true) if preferences else Input.is_action_pressed("look_back"))
+		var section := _section(pos)
+		var fog := 0.0
+		if section.z<1 and section.y> -42 and absf(center.y-section.x)<5.5:
+			var blend := smoothstep(-42,-12,section.y)
+			fog = smoothstep(0,70,section.y)
+			var behind := Vector3.BACK.rotated(Vector3.UP,camera.rotation.y)
+			var near := center+behind*8+Vector3.UP*2.9
+			camera.position = camera.position.lerp(near,blend)
+			camera.rotation.x = lerpf(camera.rotation.x,-0.19,blend)
+		get_world_3d().environment.fog_light_color = Color("bed7e5").lerp(Color("242837"),fog)
 	fx.mix_motors(car,null,driving.returning!=null,dt)
 	fx.update(car,dt,driving.returning!=null and driving.returning.water,not driving.returning)
 	scan_time -= dt
 	if scan_time<=0:
 		scan_time = 0.15
-		street = MapData.street_at(pos,loaded)
+		var section := _section(pos)
+		var below := section.z<1 and section.y>=0 and center.y<section.x+5.5
+		street = MapData.street_at(pos,loaded,below)
 		if pos.distance_to(STARTS.Domplatz)<85:
 			street = "Domplatz"
 		elif street.is_empty():
@@ -356,7 +391,11 @@ func _physics_process(dt: float) -> void:
 		frame.steer = Input.get_axis("steer_left","steer_right")
 		frame.handbrake = Input.is_action_pressed("handbrake")
 		frame.boost = Input.is_action_pressed("boost")
-	var material := driving.step(dt,frame,car.position.y<city.sample(pos)-3)
+	var section := _section(pos)
+	var floor_y := city.sample(pos)
+	if section.z<1 and section.y> -12 and car.position.y<section.x+5.5:
+		floor_y = section.x
+	var material := driving.step(dt,frame,car.position.y<floor_y-3)
 	surface = Ground.LABEL[material]
 	instruments.advance(dt,car)
 

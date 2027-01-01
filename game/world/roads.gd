@@ -8,6 +8,7 @@ const EPS := 0.0001
 var vertices := PackedVector3Array()
 var colors := PackedColorArray()
 var indices := PackedInt32Array()
+var openings := {}
 var terrain: PackedVector3Array
 var steps: int
 var step: float
@@ -26,6 +27,19 @@ func _point(p: Vector2, lift: float) -> Vector3:
 	return Vector3(p.x,elevation(terrain,p/step,steps)+lift,p.y)
 
 func _polygon(poly: PackedVector2Array, code: int, lift: float) -> void:
+	# The terrain and the draped road share the same triangles. In
+	# particular a rounded asphalt end must not close a cut portal.
+	if not openings.is_empty():
+		var center := Vector2.ZERO
+		for point in poly:
+			center += point
+		center /= poly.size()*step
+		var cell := center.floor()
+		var index := (int(cell.y)*steps+int(cell.x))*2
+		if center.x+center.y-cell.x-cell.y>1:
+			index += 1
+		if openings.has(index):
+			return
 	var start := vertices.size()
 	var ink := Color(code/255.0,0,0)
 	for p in poly:

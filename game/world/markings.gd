@@ -96,7 +96,7 @@ static func paint(roads: Array, size: float) -> Array[PackedVector2Array]:
 	var nodes := junctions(roads)
 	var bounds := Rect2(Vector2.ZERO,Vector2.ONE*size).grow(HALF_PAINT)
 	for road: Dictionary in roads:
-		if road.bridge or road.points.size()<2:
+		if road.bridge or road.get("buried",false) or road.points.size()<2:
 			continue
 		paint_road(result,road,nodes,bounds)
 	return result
