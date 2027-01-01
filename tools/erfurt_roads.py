@@ -27,22 +27,27 @@ def material(kind, surface):
     return 1
 
 
-def rings(shape):
+def rings(shape, depth=0):
     # Break holes into simple polygons for Godot's triangulator.
     if shape.is_empty:
         return
     if shape.geom_type == "Polygon":
         if not shape.interiors:
             yield shape.exterior
+        elif depth>=32:
+            # A centimetre-sized island can snap the proposed bisector
+            # back onto its edge. Triangulation preserves even that hole.
+            for triangle in geo.get_parts(geo.constrained_delaunay_triangles(shape)):
+                yield triangle.exterior
         else:
             x1, z1, x2, z2 = shape.bounds
             left, _, right, _ = shape.interiors[0].bounds
             cut = (left+right)*0.5
             for a, b in ((x1, cut), (cut, x2)):
-                yield from rings(shape.intersection(geo.box(a, z1, b, z2)))
+                yield from rings(shape.intersection(geo.box(a, z1, b, z2)), depth+1)
     elif hasattr(shape, "geoms"):
         for member in shape.geoms:
-            yield from rings(member)
+            yield from rings(member, depth)
 
 
 def _paths(shape):

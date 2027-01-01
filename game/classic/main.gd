@@ -34,7 +34,8 @@ func _ready() -> void:
 	front.setup(self)
 	if open_menu:
 		enter_menu()
-		var start_world := "--erfurt" in OS.get_cmdline_user_args() and not get_tree().has_meta("classic_started")
+		var args := OS.get_cmdline_user_args()
+		var start_world := ("--erfurt" in args or "--thueringen" in args) and not get_tree().has_meta("classic_started")
 		# Scaling changes the OpenGL tonemapping pass. Compile the same
 		# variant here that preferences.graphics() will use on the grid.
 		if preferences:

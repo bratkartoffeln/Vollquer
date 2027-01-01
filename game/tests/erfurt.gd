@@ -81,7 +81,9 @@ func run() -> void:
 		check(road!=null and road.mesh.get_surface_count()==1,place+" eigenständige Straßenfläche")
 		check(world.surface==("Pflaster" if index in [0,1,9] else "Asphalt"),place+" Straßenbelag")
 		check(absf(car.position.y-road_height(point)-car.height)<0.3,place+" Geländehöhe")
-		check(world.loaded.size()<26 and world.city.index.size()==8448,"Begrenzte Zahl aktiver Abschnitte")
+		check(world.loaded.size()<26 and world.city.has_cell(here),"Begrenzte Zahl aktiver Abschnitte")
+		if not world.city.statewide:
+			check(world.city.index.size()==8448,"Vollständiges Erfurt-Archiv")
 		print(place," | ",world.surface," | Höhe ",car.position.y-car.height+World.MapData.DATUM,
 			" m | ",world.loaded.size()," Abschnitte")
 		if world.vehicle.fleet.physical:
@@ -182,7 +184,7 @@ func run() -> void:
 					await physics_frame
 				pedals(0,0,0)
 				check(car.selected_gear()==0 and car.classic_speed()<0,"Automatischer Rückwärtsgang")
-			car.position.x = World.BOUNDS.position.x+1.0
+			car.position.x = world.city.bounds.position.x+1.0
 			for i in 4:
 				await physics_frame
 			check(car.position.distance_to(before)<1,"Kartenrand")

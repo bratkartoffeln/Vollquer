@@ -22,6 +22,7 @@ const Options = preload("options.gd")
 const Film = preload("menu_film.gd")
 const ORDER := [Race.CUP,Race.SINGLE,Race.TRIAL,Race.PURSUIT]
 const SOLO_LABELS := ["MEISTERSCHAFT","EINZELRENNEN","ZEITRENNEN","VERFOLGERMODUS","WORLD ERFURT","FREIE FAHRT"]
+var solo_labels := SOLO_LABELS.duplicate()
 const WORLD_ROW := 4
 const FREE_ROW := WORLD_ROW+1
 const SCREEN := Rect2(64,0,1152,720)
@@ -81,6 +82,9 @@ var resume_cd := false
 
 func setup(game) -> void:
 	host = game
+	if preload("../world/map_data.gd").region_available():
+		# The original German LFT glyph for Ü is stored under h.
+		solo_labels[WORLD_ROW] = "WORLD THhRINGEN"
 	race = host.race
 	rules = host.fleet.rules
 	texture_filter = TEXTURE_FILTER_LINEAR
@@ -652,7 +656,7 @@ func draw_front() -> void:
 		plate(images.front,Vector2.ZERO,Rect2(0,first*200,320,60))
 		var labels := ["EINZELSPIELER","MEHRSPIELER","OPTIONEN","REKORDE","BEENDEN"]
 		if page==MODES:
-			labels = SOLO_LABELS if solo else SOLO_LABELS.slice(0,ORDER.size())
+			labels = solo_labels if solo else SOLO_LABELS.slice(0,ORDER.size())
 		elif page==MULTI:
 			labels = ["SPLIT-SCREEN","NETZWERKSPIEL"]
 		if separate_buttons():
@@ -672,7 +676,7 @@ func draw_front() -> void:
 		draw_texture_rect(version_stamp,Rect2(SCREEN.end-Vector2(44,18)-size,size),false)
 	for i in count():
 		var origin := SCREEN.position+Vector2(LEFT[page],68+i*19)*zoom
-		var width: int = options.prefs.art.width(SOLO_LABELS[i]) if solo else WIDTHS[page][i]
+		var width: int = options.prefs.art.width(solo_labels[i]) if solo else WIDTHS[page][i]
 		boxes.append(Rect2(origin,Vector2(width+29,19)*zoom))
 
 func _draw() -> void:

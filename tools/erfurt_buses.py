@@ -43,17 +43,21 @@ def _relations(path):
     return sorted(routes, key=lambda route: route[0]["id"])
 
 
-def _inside(point):
+def _inside(point, limits=LIMITS):
     x, z = point
-    return LIMITS[0] <= x <= LIMITS[2] and LIMITS[1] <= z <= LIMITS[3]
+    return limits[0] <= x <= limits[2] and limits[1] <= z <= limits[3]
 
 
-def _objects(path, routes):
+def _objects(path, routes, limits=LIMITS):
     # Store only referenced features. Coordinates are global decimetres.
     wanted = {(kind, ref) for _, members in routes for kind, ref, role in members}
     stops, ways = {}, {}
-    objects = osmium.FileProcessor(path, osmium.osm.NODE | osmium.osm.WAY).with_locations()
-    for obj in objects.with_filter(osmium.filter.IdFilter({ref for _, ref in wanted})):
+    # State extracts have large gaps between node IDs. The sparse index
+    # scales with the actual number of nodes rather than the ID range.
+    objects = osmium.FileProcessor(path, osmium.osm.NODE | osmium.osm.WAY).with_locations("sparse_mem_array")
+    # IdFilter allocates a bitmap up to the largest OSM ID (over 14
+    # billion). Prefilter transport features and use the exact set above.
+    for obj in objects.with_filter(osmium.filter.KeyFilter("highway", "public_transport", "railway", "route")):
         key = (obj.type_str(), obj.id)
         if key not in wanted:
             continue
@@ -76,7 +80,7 @@ def _objects(path, routes):
             else:
                 xy = platform.interpolate(0.5, normalized=True).coords[0]
         position = [round(float(v)) for v in xy]
-        if _inside(position):
+        if _inside(position, limits):
             stops[key] = [key[0]+str(obj.id), obj.tags.get("name", ""), *position]
     return stops, ways
 
@@ -127,7 +131,7 @@ def _stop_points(stops, positions, circular):
     return result
 
 
-def _route(info, members, stops, ways):
+def _route(info, members, stops, ways, limits=LIMITS):
     stops_on_route, roads = [], []
     partial = False
     for kind, ref, role in members:
@@ -159,11 +163,11 @@ def _route(info, members, stops, ways):
             continue
         nodes, points, backward = oriented
         visits = {tuple(p): node for node, p in zip(nodes, points) if node in stop_nodes}
-        if all(map(_inside, points)):
+        if all(_inside(p, limits) for p in points):
             pieces = [points]
         else:
             partial = True
-            clipped = geo.clip_by_rect(geo.LineString(points), *LIMITS)
+            clipped = geo.clip_by_rect(geo.LineString(points), *limits)
             pieces = [np.rint(geo.get_coordinates(line)).astype(int).tolist()
                       for line in parts(clipped, "LineString")]
         for piece in pieces:
@@ -189,7 +193,7 @@ def _route(info, members, stops, ways):
                 way_ids.pop()
                 ends.pop()
             previous = None
-        previous = nodes[-1] if _inside(points[-1]) else None
+        previous = nodes[-1] if _inside(points[-1], limits) else None
     if not lines:
         return None
     circular = len(lines) == 1 and lines[0][:2] == lines[0][-2:]
@@ -200,17 +204,22 @@ def _route(info, members, stops, ways):
                 partial=partial or len(lines) != 1 or not stops_on_route)
 
 
-def build_buses(cache, output):
-    path, date = extract(cache)
+def network(path, date, limits=LIMITS):
+    """Keep the original relation order and clip in the shared decimetre grid."""
     relations = _relations(path)
-    stops, ways = _objects(path, relations)
-    routes = [route for info, members in relations if (route := _route(info, members, stops, ways))]
+    stops, ways = _objects(path, relations, limits)
+    routes = [route for info, members in relations if (route := _route(info, members, stops, ways, limits))]
     if not routes:
-        raise ValueError("Keine Buslinien im Erfurter Kartenausschnitt")
+        raise ValueError("Keine Buslinien im Kartenausschnitt")
     construction = sorted({abs(ref) for route in routes for line in route["ways"] for ref in line
                            if ways[abs(ref)].construction})
-    data = dict(format=1, date=date, source="© OpenStreetMap contributors, ODbL 1.0",
+    return dict(format=1, date=date, source="© OpenStreetMap contributors, ODbL 1.0",
                 routes=routes, construction=construction)
+
+
+def build_buses(cache, output):
+    data = network(*extract(cache))
+    routes = data["routes"]
     output.mkdir(parents=True, exist_ok=True)
     (output / "erfurt.bus.gz").write_bytes(encode(data))
     print(len(routes), "Busvarianten,", sum(not route["partial"] for route in routes), "vollständig")

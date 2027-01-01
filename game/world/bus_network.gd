@@ -5,11 +5,11 @@ const FILE := "res://world/erfurt.bus.gz"
 var routes: Array[Dictionary] = []
 var construction := PackedInt64Array()
 
-func load_data(date: String) -> bool:
-	var archive := FileAccess.get_file_as_bytes(FILE)
+func load_data(date: String, path := FILE) -> bool:
+	var archive := FileAccess.get_file_as_bytes(path)
 	if archive.is_empty():
 		return false
-	var raw := archive.decompress_dynamic(16777216,FileAccess.COMPRESSION_GZIP)
+	var raw := archive.decompress_dynamic(67108864,FileAccess.COMPRESSION_GZIP)
 	var data: Variant = JSON.parse_string(raw.get_string_from_utf8())
 	if not data is Dictionary or data.get("format")!=1 or data.get("date")!=date:
 		return false

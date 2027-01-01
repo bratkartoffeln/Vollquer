@@ -491,6 +491,129 @@ def junction_profiles(roads, profiles):
     return counts
 
 
+def _side_width(line, side, n, nominal, footprints):
+    """Keep the sidewalk between a widening and a nearby facade."""
+    if not n:
+        return nominal
+    limit = n*nominal+1.5
+    strip = line.buffer(side*limit, single_sided=True)
+    for i in footprints.query(strip, predicate="intersects"):
+        gap = line.distance(footprints.geometries[i])
+        if gap > 0:
+            limit = min(limit, gap)
+    return min(nominal, max(2.5, (limit-1.5)/n))
+
+
+def _fit_chain(base, stages, profiles, footprints):
+    # Work in traffic order, right to left. Keep the two through lanes
+    # either side of the mapped divider even on untagged short pieces.
+    r, line = base
+    sign = r[5]
+    start = _section(r, line, profiles, -1 if sign > 0 else 0)[::sign]*sign
+    if len(start) != 3 or abs(start[1]) > 0.1 or min(np.diff(start)) < 2.4:
+        return False
+    start = np.array([-start[0], start[-1]])
+    births = [[], []]
+    total = 0
+    limits = []
+    for road, line in stages:
+        sign = road[5]
+        count = sum(road[7:9])
+        if any(road[12]):
+            # Only a divider (not the middle of a lane) anchors this model.
+            shift = placement(road)
+            if shift is None:
+                return False
+            right = count*(0.5-sign*shift/road[1])
+            if abs(round(right)-right)>0.01:
+                return False
+            right = round(right)
+        else:
+            edge = _section(road, line, profiles, 0 if sign > 0 else -1)[::sign]*sign
+            right = 1+len(births[0])+int(edge[1]-edge[0] < 0.1)
+        for side, lanes in enumerate((right, count-right)):
+            if lanes < 1+len(births[side]):
+                return False
+            births[side].extend([total]*(lanes-1-len(births[side])))
+        limits.append((total, right-1, count-right-1))
+        total += line.length
+    if sum(map(len, births)) < 2 or total < 15:
+        return False
+
+    # A curb constraint applies to the whole pocket. Never narrow and
+    # immediately re-expand just because a facade ends partway along it.
+    target = np.full(2, min(road[1]/sum(road[7:9]) for road, _ in stages))
+    for (road, line), (_, right, left) in zip(stages, limits):
+        for side, n in enumerate((right, left)):
+            if n:
+                target[side] = _side_width(line, road[5]*(1-2*side), n+1, target[side], footprints)
+
+    def smooth(t):
+        t = np.clip(t, 0, 1)
+        return t*t*(3-2*t)
+
+    for (road, line), (offset, right, left) in zip(stages, limits):
+        # A lane may continue to open across several OSM way boundaries.
+        x = np.linspace(0, line.length, math.ceil(line.length/2.5)+1)
+        s = x+offset
+        rows = [np.zeros_like(s)]
+        for side, n in enumerate((right, left)):
+            extent = start[side]+(target[side]-start[side])*smooth(s/min(total, 32))
+            for born in [None]+births[side][:n]:
+                if born is not None:
+                    extent = extent+target[side]*smooth((s-born)/min(32, total-born))
+                if side:
+                    rows.append(extent)
+                else:
+                    rows.insert(0, -extent)
+        edges = np.column_stack(rows)
+        if road[5] < 0:
+            edges = -edges[::-1, ::-1]
+        profiles[road[11]] = WidthBlend(x, edges) if np.any(edges[0] != edges[-1]) else (edges[0], edges[0], 0)
+    return True
+
+
+def fit_approaches(roads, profiles, buildings):
+    """Reconcile staged, explicitly placed approaches on divided streets."""
+    incoming, outgoing = defaultdict(list), defaultdict(list)
+    for r, line, _ in roads:
+        if r[0] not in ("primary", "secondary", "tertiary", "unclassified", "residential"):
+            continue
+        if not r[5] or r[3] or r[4]:
+            continue
+        a, b = line.coords[0], line.coords[-1]
+        if r[5] < 0:
+            a, b = b, a
+        incoming[b].append((r, line))
+        outgoing[a].append((r, line, b))
+    footprints = None
+    fitted = 0
+    for node, sources in incoming.items():
+        if len(sources) != 1 or sum(sources[0][0][7:9]) != 2:
+            continue
+        start, axis = sources[0]
+        stages = []
+        size, length = 2, 0
+        while len(outgoing[node]) == 1 and len(incoming[node]) == 1:
+            road, line, end = outgoing[node][0]
+            count = sum(road[7:9])
+            if (count < size or (not stages and count == size) or count > size+1
+                    or start[0] != road[0] or start[6] != road[6] or length+line.length > 180):
+                break
+            tangent = _unit(node, line.coords[1 if road[5] > 0 else -2])
+            if tangent.dot(_unit(axis.coords[-2 if start[5] > 0 else 1], node)) < 0.95:
+                break
+            stages.append((road, line))
+            start, axis, node = road, line, end
+            size, length = count, length+line.length
+        if size < 4 or not any(any(r[12]) for r, _ in stages):
+            continue
+        if footprints is None:
+            footprints = geo.STRtree([b[3] for b in buildings if b[4][0] not in ("shelter", "platform_canopy")])
+        fitted += int(_fit_chain(sources[0], stages, profiles, footprints))
+    return fitted
+
+
 def samples(line, profile):
     """Resample the transition once, in map space before the tile cut."""
     if profile is None:
