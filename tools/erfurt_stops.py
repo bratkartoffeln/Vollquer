@@ -46,7 +46,9 @@ def distribute_stops(markers, roads, rails, cells, counts, owner, profiles):
         tram = kind == "tram"
         if kind in ("light", "tram", "bus") and len(trees[tram]):
             group = trams if tram else lines
-            nearest = trees[tram].nearest(location)
+            # At a shared node several ways can be equally close. The
+            # spatial tree's traversal order changes with the extract size.
+            nearest = min(trees[tram].query_nearest(location))
             path, width, oneway, profile = group[nearest]
             at = path.project(location)
             a, b = path.interpolate(max(0, at-1)), path.interpolate(min(path.length, at+1))

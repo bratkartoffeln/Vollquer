@@ -2,10 +2,10 @@
 
 Starte Vollquer mit F5 und wähle **Einzelspieler → WORLD ERFURT**. Suche mit **← / →** einen der elf Wagen aus und bestätige mit **Enter**. In der konvertierten Installation übernimmt die Karte die Fahrzeuge, Instrumente und Tastenbelegung aus Classic oder Eigen. In Eigen stehen bei hohen Auflösungen die HD-Instrumente zur Verfügung.
 
-Für den Direktstart der Wagenwahl im lokalen Import von Version 0.0.352 genügt dieser Befehl im Repository-Hauptordner.
+Für den Direktstart der Wagenwahl im lokalen Import von Version 0.0.353 genügt dieser Befehl im Repository-Hauptordner.
 
 ```sh
-godot4.8 --path build/Klassik-Godot-352 -- --erfurt
+godot4.8 --path build/Klassik-Godot-353 -- --erfurt
 ```
 
 Im separaten Prüfgelände öffnet **0** die Testszene ohne Wagenwahl. Sie nutzt den Coop, wenn lokale Fahrzeugdaten vorliegen. Ohne Import stehen dort der Kiesel 73 und die Basisanzeige des Prüfgeländes zur Verfügung.
@@ -44,13 +44,13 @@ Bei einem harten Aufprall auf eine Hauswand können Splitter fliegen. Bleibst du
 
 ## Straßen und Brücken
 
-Der Kartenausschnitt von **24 × 22 km** umfasst das gesamte Erfurter Stadtgebiet und Teile des Umlands. Während der Fahrt lädt das Spiel nur die Umgebung des Wagens aus den 8.448 Abschnitten von je 250 × 250 m. Karte, Busnetz und Höhendaten belegen zusammen rund **17 MiB**. Zum Fahren ist keine Internetverbindung erforderlich.
+Der Kartenausschnitt von **24 × 22 km** umfasst das gesamte Erfurter Stadtgebiet und Teile des Umlands. Während der Fahrt lädt das Spiel nur die Umgebung des Wagens aus den 8.448 Abschnitten von je 250 × 250 m. Karte, Busnetz und Höhendaten belegen zusammen rund **18 MiB**. Zum Fahren ist keine Internetverbindung erforderlich.
 
 Die Fahrbahnen folgen dem Gelände und laufen an Kreuzungen zu einer gemeinsamen Fläche zusammen. Gehwege und Bordsteine folgen den Außenkanten. Brücken haben eine eigene Fahrbahn über dem Wasser oder der tiefer liegenden Straße. Auf der Riethstraße greifen die Reifen auf Asphalt, während darunter die Gera fließt.
 
 Auf der **Krämpfertorbrücke** zwischen Stauffenbergallee und Krämpferstraße verlaufen beide Fahrtrichtungen, zwei Straßenbahngleise, der Fußweg und der Radweg auf demselben Brückendeck. Die Schienen liegen bündig im Belag. Nur die äußeren Längsseiten tragen Geländer. Die Fahrbahnmarkierungen folgen der Wölbung der Brücke.
 
-Der Import ordnet 118 Wegabschnitte 41 gemeinsamen Brücken zu. Für 37 davon liefert OpenStreetMap einen Umriss (`man_made=bridge`). Der Import prüft Lage und Richtung der Wege sowie Angaben zu Ebene, Bauart, Brückennummer und Name. Ohne Umriss können eng benachbarte Wege mit ähnlicher Länge und Richtung über demselben Gewässer zusammengehören. Vier Zuordnungen beruhen auf dieser Schätzung. Bei widersprüchlichen Angaben bleiben die Bauwerke getrennt. Das gilt auch für getrennte Autobahnbrücken. Reine Eisenbahnbrücken behalten ihr eigenes Höhenprofil.
+Der Import ordnet 120 Wegabschnitte 43 Brückendecks zu. Für 39 davon liefert OpenStreetMap einen Umriss (`man_made=bridge`). Der Import prüft Lage und Richtung der Wege sowie Angaben zu Ebene, Bauart, Brückennummer und Name. Ohne Umriss können eng benachbarte Wege mit ähnlicher Länge und Richtung über demselben Gewässer zusammengehören. Vier Zuordnungen beruhen auf dieser Schätzung. Bei widersprüchlichen Angaben bleiben die Bauwerke getrennt. Das gilt auch für getrennte Autobahnbrücken. Reine Eisenbahnbrücken behalten ihr eigenes Höhenprofil.
 
 Die Markierungen berücksichtigen Einbahnstraßen, getrennte Autobahnfahrbahnen und die Zahl der Spuren je Richtung. Auf einer Landstraße mit 2+1 Spuren liegt die Trennlinie entsprechend versetzt. Abbiegepfeile folgen den Angaben in OpenStreetMap (OSM). Mehrere Richtungen auf derselben Spur ergeben einen kombinierten Pfeil.
 
@@ -58,7 +58,23 @@ An 599 Abschnitten öffnen sich zusätzliche Spuren allmählich zur Seite. Auf d
 
 Der Import vergleicht die Spuranzahl je Richtung, gemeinsame Mittelspuren und Abbiegepfeile aufeinanderfolgender Abschnitte. Wenn aus einer Spur zwei reine Abbiegespuren für links und rechts werden, öffnet sich die neue Spur standardmäßig rechts. Eine ausdrücklich in OSM erfasste Lage der Fahrbahnlinie (`placement`) hat Vorrang. Bei mehrstufigen Aufweitungen übernimmt der nächste Abschnitt die bereits erreichte seitliche Lage. Bei Linksabbiegern zwischen beiden Fahrtrichtungen schwenkt die Gegenspur allmählich aus. Die Länge der Aufweitung ist geschätzt.
 
-Fehlende Beläge und Gebäudehöhen werden geschätzt. Brückenhöhen ergeben sich aus dem Gelände und der Spannweite. Die Durchfahrtshöhen können vom Vorbild abweichen. Tunnel folgen dem Gelände. Fassaden, Dächer und zusätzliche Bäume entstehen im Spiel. Innenhöfe und Hausdurchfahrten sind vereinfacht. Die Öffnung unter der Ägidienkirche ist befahrbar.
+Fehlende Beläge und Gebäudehöhen werden geschätzt. Tunnel folgen dem Gelände. Fassaden, Dächer und zusätzliche Bäume entstehen im Spiel. Innenhöfe und Hausdurchfahrten sind vereinfacht. Die Öffnung unter der Ägidienkirche ist befahrbar.
+
+### Auffahrten, Abfahrten und Verengungen
+
+Auf der **A 71** mündet die Auffahrt in eine bereits offene Zusatzspur. Der Beschleunigungsstreifen verengt sich erst an seinem Ende. Umgekehrt geht der Verzögerungsstreifen in die Abfahrt über. Der Import prüft an jedem Knoten Fahrtrichtung, Winkel und Spurzahl. Passt genau eine Verbindungsstraße zur Änderung der Spurzahl auf der Hauptfahrbahn, übernimmt sie die äußeren Spurgrenzen. Am Übergang verläuft ihre Kurve parallel zur Hauptfahrbahn und geht danach wieder in den kartierten Verlauf über. Widersprechen sich die Angaben, bleibt die kartierte Verbindung bestehen.
+
+Der Import erkennt in Erfurt 142 solche Anschlüsse. Hinzu kommen 82 Spurverengungen und 58 weitere Aufweitungen. Eine wegfallende Spur läuft auf null Breite aus. Die Seite ergibt sich aus Einfädelpfeilen, der Lage der Straßenachse oder der Einmündung. Bei fehlenden Angaben nimmt das Spiel die rechte Seite an. Für diese Übergänge stehen auf Autobahnen und autobahnähnlichen Straßen bis zu 60 m zur Verfügung, sonst bis zu 32 m.
+
+### Höhen und bebaute Brücken
+
+Der Import vergleicht die Höhen an den Brückenenden mit dem Gelände der Zufahrten und prüft, welche Straße, welches Gleis oder Gewässer darunter verläuft. Er berücksichtigt plausible Höhenangaben (`ele`) sowie die Durchfahrtshöhe des unteren Wegs (`maxheight:physical`, ersatzweise `maxheight`). Fehlen Angaben, schätzt er den nötigen Freiraum nach Verkehrsart. Die Höhen sind Spielgeometrie und können vom Vorbild abweichen.
+
+Ziel sind höchstens 5,5 % mittlere Neigung zwischen den Auflagern. In den Zufahrten beginnt die Anhebung abhängig vom Höhenunterschied bis zu 220 m vor der Brücke und klingt auf der Gegenseite wieder ab. Straßenbelag und Radkontakt folgen demselben Geländeraster. An einzelnen Übergängen und im Umfeld enger Unterführungen kann die lokale Steigung höher ausfallen.
+
+Liegt eine Unterführung sehr nah am Ende einer geraden, gemeinsam genutzten Brücke, kann der Import das Deck dort um sechs Meter verlängern. So bleibt der Fußweg unter der **Straße der Nationen** frei, während oben die Fahrbahn ohne Absatz weiterläuft.
+
+Auf der **Krämerbrücke** stehen 33 Gebäude auf dem gemeinsamen Deck. Ihre Wände und Kollisionen enden auf Brückenhöhe. Insgesamt erkennt das Spiel 44 Gebäude über Wasser oder auf Brückenumrissen. Bei zehn davon fehlt ein zugehöriges Straßendeck. Dort erzeugt der Import unter dem Grundriss eine eigene Tragplatte, wenn das Wasser die Fläche zu einem erheblichen Teil bedeckt oder zwei Ufer unter dem Gebäude trennt.
 
 ### Fahrbahnbreiten
 
@@ -76,7 +92,17 @@ Für Abschnitte ohne Anhaltspunkte gelten folgende Schätzwerte im Spiel.
 | Einspuriger Zufahrtsweg oder Busfahrweg | 3,60 m |
 | Sonstige Fahrspuren | 3,20 m |
 
-Vor dem Aufteilen in Kacheln berechnet der Import die Fahrbahnränder und Spurgrenzen an jedem erkannten Anschluss gemeinsam. Breitenwechsel verlaufen auf langen Abschnitten über je 20 m beiderseits des Anschlusses. Kurze Zwischenstücke gehen mit ihrer Länge in die Berechnung ein. An Brücken richten sich die Zufahrten nach dem Brückendeck. Im Erfurter Ausschnitt übernehmen 396 Abschnitte Breiten aus der Umgebung. Auf 824 Abschnitten gleicht der Import die Spurgrenzen an.
+Vor dem Aufteilen in Kacheln berechnet der Import die Fahrbahnränder und Spurgrenzen an jedem erkannten Anschluss gemeinsam. Breitenwechsel verlaufen auf langen Abschnitten über je 20 m beiderseits des Anschlusses. Kurze Zwischenstücke gehen mit ihrer Länge in die Berechnung ein. An Brücken richten sich die Zufahrten nach dem Brückendeck. Im Erfurter Ausschnitt übernehmen 397 Abschnitte Breiten aus der Umgebung. Auf 805 Abschnitten gleicht der Import die Spurgrenzen an.
+
+Bei Schwankungen bis 30 cm pro Spur nimmt der Import lokal das kleinere Maß. Bei dieser Angleichung geht er auf Autobahnen bis 3,25 m je Spur, sonst bis 2,40 m. Durchgehend schmaler kartierte Straßen behalten ihre Breite.
+
+## Gebäude und Wartehäuschen
+
+Am **Steinplatz** und an der **Schillerstraße** haben die Wartehäuschen ein niedriges Dach, Stützen und einen Windschutz. Die 238 Unterstände und zwei Bahnsteigdächer erhalten eine eigene Geometrie. Ein bloßes `shelter=yes` an einer Haltestelle sagt noch nicht, wo der Unterstand steht. Daraus erzeugt das Spiel kein Gebäude über dem ganzen Bahnsteig.
+
+Für 9.484 der 83.239 Gebäudeumrisse enthält der OSM-Ausschnitt eine [Dachform](https://wiki.openstreetmap.org/wiki/Key:roof:shape). Der Import berücksichtigt zusätzlich Dachhöhe, Ausrichtung, Gesamthöhe und Stockwerke. Das Spiel erzeugt unter anderem Flach-, Sattel-, Pult-, Walm- und Pyramidendächer. Seltene Formen wie Kuppeln sind vereinfacht. Fehlende Angaben werden nach Gebäudetyp und Grundriss geschätzt.
+
+Die amtlichen [LoD2-Gebäudemodelle für Thüringen](https://tlbg-onlineshop.thueringen.de/onlineshop/geoinformation/3d-informationen) wären eine weitere Quelle für Dachformen. Das Land bietet sie [kostenlos als CityGML-Kacheln](https://tlbg-onlineshop.thueringen.de/onlineshop/flurstuecke-und-gebaeude/3d-gebaeudemodelle?cHash=d862151652237b1b5ee7f7ca2dd8a711&tx_tlbgonlineshop_userdefinedproduct%5Baction%5D=show&tx_tlbgonlineshop_userdefinedproduct%5Bcontroller%5D=UserdefinedProduct) an. Diese Daten sind bisher nicht Teil der Spielkarte.
 
 ## Gleise, Haltestellen und Ampeln
 
@@ -86,7 +112,7 @@ Ein grünes **H** auf Gelb kennzeichnet Bushaltestellen, ein rotes Schild mit St
 
 ## Quellen und Lizenzen
 
-- Die bearbeitete Kartendatenbank einschließlich Busnetz stammt aus dem [Thüringen-Auszug der Geofabrik](https://download.geofabrik.de/europe/germany/thueringen.html). © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Der Stand vom 30.12.2026 umfasst 41.295 Straßen und Wege, 83.174 Gebäudeumrisse, 18.894 Flächen und 13.464 Einzelbäume. Zu 848 als Brücke erfassten Wegabschnitten kommen zwei aus Flussquerungen abgeleitete Abschnitte.
+- Die bearbeitete Kartendatenbank einschließlich Busnetz stammt aus dem [Thüringen-Auszug der Geofabrik](https://download.geofabrik.de/europe/germany/thueringen.html). © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Der Stand vom 30.12.2026 umfasst 41.295 Straßen und Wege, 83.239 Gebäudeumrisse, 18.894 Flächen und 13.464 Einzelbäume. Zu 848 als Brücke erfassten Wegabschnitten kommen zwei aus Flussquerungen abgeleitete Abschnitte.
 - **[erfurt.dem](erfurt.dem)** enthält das bearbeitete [DGM 1 Thüringen](https://tlbg.thueringen.de/geobasisdaten/3d-informationen/digitale-gelaendemodelle#c75998) © GDI-Th, [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0), über [Mapterhorn](https://mapterhorn.com/attribution/#dethueringen). Der Import glättet 72 [Terrarium-Kacheln](https://mapterhorn.com/data-access/) der Zoomstufe 13 und speichert das Ergebnis im Abstand von 15,625 m.
 
 ### Datenformat
@@ -110,6 +136,28 @@ python3 tools/erfurt.py build/erfurt-cache --output build/erfurt-test
 
 [Das Importskript](../../tools/erfurt.py) lädt fehlende Quelldateien von Geofabrik und Mapterhorn. Der Cache belegt rund 170 MiB und ermöglicht weitere Importe ohne Internet. Wähle für aktuelle Daten einen neuen Cacheordner. Der Import erzeugt das Busnetz zusammen mit der Karte. Ohne `--output` schreibt er direkt nach `game/world/`.
 
+## Kartenausschnitt beim Fahren nachladen
+
+Der optionale lokale Kartenserver benötigt die gleichen Importwerkzeuge wie der Komplettbau. Das folgende Beispiel ersetzt während der Fahrt 48 Kacheln rund um die Altstadt. Im ersten Terminal lädt der Import bei Bedarf den Thüringen-Auszug von Geofabrik. Ein vorhandener Cache wird wiederverwendet.
+
+```sh
+python3 tools/erfurt_live.py --cache build/erfurt-cache --window 3 2 6 8
+```
+
+Alternativ liest `--osm datei.osm.pbf` oder `--osm datei.osm` anstelle von `--cache build/erfurt-cache` eine frisch geladene OSM-Datei. Sie sollte das gewünschte Gebiet samt 500 m Umgebung enthalten. Die vier Zahlen sind der linke obere Kachelindex X und Z sowie die Anzahl der Spalten und Zeilen. Ohne `--window` wird das gesamte Erfurter Spielfeld verwendet.
+
+Für die Auf- und Abfahrt an der A 71 eignet sich `--window -23 10 8 7`. Fehlen in einem unvollständigen Download Knoten eines Weges, lässt der Import diesen Weg aus. So entstehen keine künstlichen Abkürzungen über Gewässer oder durch Häuser.
+
+Sobald im Terminal „World bereit“ erscheint, starte im zweiten Terminal die Wagenwahl.
+
+```sh
+godot4.8 --path build/Klassik-Godot-353 -- --erfurt --world-live
+```
+
+Der Server verarbeitet zusammenhängende Wege, Abzweige, Gebäude, Wasser und Brücken einschließlich des Randbereichs einmal pro Sitzung. Beim Fahren fordert Godot nur die gerade benötigten Kacheln über `127.0.0.1:8946` an. Der Server erzeugt die Fahrbahnflächen und Bordsteine beim ersten Abruf und behält bis zu 256 fertige Kacheln im Speicher. Eine Sitzungskennung verhindert das Vermischen zweier laufender Importe.
+
+Außerhalb des Fensters sowie für Höhenraster, Übersicht und Buslinien verwendet das Spiel die mitgelieferten Daten. Die Projektion und das Spielfeld bleiben auf Erfurt begrenzt. Ist der Server beim Start nicht erreichbar, lädt das Spiel die Offline-Karte. Bei einem Abbruch während der Fahrt hält es vor einer fehlenden Kachel an. Starte für einen neuen Datenstand den Server und die World-Fahrt neu.
+
 ## Prüfen
 
 Der Fahrtest startet an allen elf Orten und prüft unter anderem Krämerbrücke, Riethstraße und Salinenstraße. Weitere Tests prüfen die Fahrbahnflächen und Kachelgrenzen, Radkontakte auf Brücken, Fahrtrichtungen und Abbiegepfeile, Spurweiten und Schilder sowie die Reihenfolge der Wege und Halte im Busnetz.
@@ -119,6 +167,7 @@ python3 -m unittest discover -s tests -p 'test_erfurt*.py'
 godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt.gd
 godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt_roads.gd
 godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt_bridges.gd
+godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt_buildings.gd
 godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt_lanes.gd
 godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt_rails.gd
 godot4.8 --headless --path game --fixed-fps 60 --script tests/erfurt_buses.gd

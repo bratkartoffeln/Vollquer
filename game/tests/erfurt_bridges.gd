@@ -12,6 +12,7 @@ var project := Node3D.new()
 var city := City.new()
 var grids := {}
 var lines := {}
+var approaches := {}
 var samples := 0
 var seams := 0
 var largest := 0.0
@@ -56,6 +57,11 @@ func collect(id: Vector2i) -> void:
 		for p: Vector2 in road.points:
 			key.append((p+offset).snapped(Vector2.ONE*0.1))
 		lines[key] = road.name
+		if road.id in [957963080,89430974]:
+			approaches[road.id] = key
+		if road.levels.is_finite():
+			check(absf(road.levels.y-road.levels.x)<=road.length*0.055+0.011,
+					"Längsneigung zwischen Auflagern %d" % road.id)
 	if not bridges.grid.is_empty():
 		grids[id] = bridges.grid
 	if not bridges.deck.is_empty():
@@ -181,6 +187,44 @@ func separate_bridges() -> void:
 	check(not is_finite(Bridges.sample(grids.get(id,{}),gap-Vector2(id)*City.TILE,INF).y),
 			"Freier Spalt zwischen den A4-Brücken")
 
+# Reconstruct the same terrain triangles as the tyre probes.
+func terrain_at(p: Vector2) -> float:
+	var step := City.TILE/Ground.STEPS
+	var corner := (p/step).floor()*step
+	var vertices := PackedVector3Array()
+	for offset: Vector2 in [Vector2.ZERO,Vector2.RIGHT,Vector2.DOWN,Vector2.ONE]:
+		var q := corner+offset*step
+		vertices.append(Vector3(q.x,city.sample(q),q.y))
+	return Ground.Roads.elevation(vertices,(p-corner)/step,1)
+
+func footpath_clearance() -> void:
+	# All three ways share the same slab over this footpath close to
+	# the abutment on Straße der Nationen.
+	var id := Vector2i(1,-12)
+	for p: Vector2 in [Vector2(421.58,-2975.80),Vector2(427.32,-2969.70),Vector2(433.49,-2963.14)]:
+		var deck := Bridges.sample(grids.get(id,{}),p-Vector2(id)*City.TILE,INF)
+		check(is_finite(deck.y) and deck.y-0.55-terrain_at(p)>=2.6,
+				"Freier Fußweg unter der Straße der Nationen bei "+str(p))
+
+# On the short A 71 and B 4 overpasses most of the climb is on the approach.
+func approach(line: PackedVector2Array) -> void:
+	var axis := line[0].direction_to(line[-1])
+	var previous := -INF
+	var low := INF
+	var high := -INF
+	for i in range(-60,ceili(2*line[0].distance_to(line[-1]))+61):
+		var p := line[0]+axis*i*0.5
+		var ground := terrain_at(p)
+		var id := Vector2i((p/City.TILE).floor())
+		var deck := Bridges.sample(grids.get(id,{}),p-Vector2(id)*City.TILE,INF)
+		var y := maxf(deck.y,ground)
+		if is_finite(previous):
+			check(absf(y-previous)<=0.05,"Stufe auf der Brückenzufahrt bei "+str(p))
+		low = minf(low,y)
+		high = maxf(high,y)
+		previous = y
+	check(high-low>0.8,"Rampe verläuft über die Brückenenden hinaus")
+
 func run() -> void:
 	root.add_child(project)
 	if not city.load_data():
@@ -197,6 +241,10 @@ func run() -> void:
 		measure(space,line)
 	shared_bridge(space)
 	separate_bridges()
+	footpath_clearance()
+	check(approaches.size()==2,"Zufahrten zur A 71 und B 4")
+	for line: PackedVector2Array in approaches.values():
+		approach(line)
 	check(lines.size()>=850 and seams>0,"Brücken auch außerhalb der Altstadt")
 	print("ERFURT | Abschnitte ",lines.size()," | Kachelwechsel ",seams," | Messungen ",samples,
 			" | größte Abweichung ",largest*1000," mm | Fehler ",failures)

@@ -231,6 +231,7 @@ static func _joint(at: Vector2, roads: Array, height: Callable) -> Joint:
 	var banks := PackedVector3Array()
 	var total := 0.0
 	var weights := 0.0
+	var connected := -INF
 	for other: Dictionary in roads:
 		if not other.bridge:
 			continue
@@ -238,21 +239,34 @@ static func _joint(at: Vector2, roads: Array, height: Callable) -> Joint:
 		if line[0]!=at and line[-1]!=at:
 			continue
 		var p := line[-1] if line[0]==at else line[0]
-		var y: float = height.call(p)
+		var levels: Vector2 = other.get("levels",Vector2(-INF,-INF))
+		var y := maxf(height.call(p),levels.y if line[0]==at else levels.x)
+		connected = maxf(connected,levels.x if line[0]==at else levels.y)
 		banks.append(Vector3(p.x,y,p.y))
 		var weight := 1.0/maxf(1,p.distance_to(at))
 		total += y*weight
 		weights += weight
 	if banks.size()>1:
-		joint.height = maxf(height.call(at),total/weights)
+		joint.height = maxf(height.call(at),connected if is_finite(connected) else total/weights)
 	if banks.size()==3:
 		# The two outgoing branches can overlap for metres. Fit a shared
 		# plane through their three banks, rejecting near-collinear data.
 		joint.plane = Plane(banks[0],banks[1],banks[2])
 		joint.fork = absf(joint.plane.normal.y)>0.98
 		if joint.fork:
-			joint.height = joint.level(at)
+			if is_finite(connected):
+				joint.plane.d = joint.plane.normal.dot(Vector3(at.x,joint.height,at.y))
+			else:
+				joint.height = joint.level(at)
 	return joint
+
+# Close to an underpass, the terrain mesh must already descend to the
+# lower road. Carry the last metres of the approach above that cutting.
+static func _overlap(at: Vector2, away: Vector2, target: float, height: Callable) -> float:
+	for d: float in [1.0,3.0,5.0,7.0,9.0]:
+		if height.call(at+away*d)>=target-0.065*d-0.05:
+			return d
+	return 9.0
 
 func add(road: Dictionary, roads: Array, height: Callable, size: float, surface: Color, pavement: Color) -> void:
 	var line: PackedVector2Array = road.points
@@ -268,8 +282,15 @@ func add(road: Dictionary, roads: Array, height: Callable, size: float, surface:
 		return
 	var entry := _joint(line[0],roads,height)
 	var exit := _joint(line[-1],roads,height)
-	var start := maxf(entry.height,height.call(line[0]))
-	var end := maxf(exit.height,height.call(line[-1]))
+	var levels: Vector2 = road.get("levels",Vector2(-INF,-INF))
+	var start := maxf(maxf(entry.height,levels.x),height.call(line[0]))
+	var end := maxf(maxf(exit.height,levels.y),height.call(line[-1]))
+	var before := 1.0
+	var after := 1.0
+	if is_finite(levels.x) and not is_finite(entry.height):
+		before = _overlap(line[0],line[1].direction_to(line[0]),start,height)
+	if is_finite(levels.y) and not is_finite(exit.height):
+		after = _overlap(line[-1],line[-2].direction_to(line[-1]),end,height)
 	var shared := entry if entry.fork else exit
 	var layout := Markings.layout(road)
 	# Individual lanes on a deck need not be equally wide.
@@ -285,7 +306,7 @@ func add(road: Dictionary, roads: Array, height: Callable, size: float, surface:
 			if junctions.get(p,[]).size()>2:
 				layout.clear()
 				break
-	var rise := minf(4.6,length*0.018)
+	var rise := minf(0.20,length*0.003) if is_finite(levels.x) else minf(4.6,length*0.018)
 	var previous := PackedVector3Array()
 	var travelled := 0.0
 	var side := line[0].direction_to(line[1]).orthogonal()
@@ -303,7 +324,7 @@ func add(road: Dictionary, roads: Array, height: Callable, size: float, surface:
 		# triangular gap where two bridge sections join at an angle.
 		for j in range(-1 if i==0 else 1,bays+(2 if i==line.size()-2 else 1)):
 			var t := clampf(float(j)/bays,0,1)
-			var extra := -1 if j<0 else (1 if j>bays else 0)
+			var extra := -before if j<0 else (after if j>bays else 0.0)
 			var at := a.lerp(b,t)+a.direction_to(b)*extra
 			var normal := side.lerp(next,t)
 			var s := travelled+distance*t
@@ -318,6 +339,8 @@ func add(road: Dictionary, roads: Array, height: Callable, size: float, surface:
 				# Carry the road between banks instead of dipping into
 				# the riverbed. Match the approach's camber at the ends.
 				var camber := (ground-bank)*(1-blend)
+				if is_finite(levels.x):
+					camber = clampf(camber,-absf(offset)*0.035,absf(offset)*0.035)
 				if is_finite(entry.height):
 					camber *= smoothstep(0,0.2,fraction)
 				if is_finite(exit.height):
@@ -325,12 +348,12 @@ func add(road: Dictionary, roads: Array, height: Callable, size: float, surface:
 				var y := maxf(ground,shared.level(p) if shared.fork else level+camber)+0.02
 				if extra:
 					var abutment := entry.height if extra<0 else exit.height
-					y = maxf(ground,abutment)-0.14
+					y = maxf(ground,abutment)-0.03
 				# Snap in binary fractions of a metre, shared across tile
 				# origins. Adjacent owners must agree on every edge vertex.
 				p = p.snapped(Vector2.ONE/512)
 				row.append(Vector3(p.x,y,p.y))
-			if not previous.is_empty() and bounds.grow(outer*1.3+BAY).has_point(at):
+			if not previous.is_empty() and bounds.grow(outer*1.3+maxf(BAY,after)).has_point(at):
 				var mid := (previous[2]+row[2])*0.5
 				var owner := bounds.has_point(Vector2(mid.x,mid.z).snapped(Vector2.ONE*0.001))
 				for k in 4:

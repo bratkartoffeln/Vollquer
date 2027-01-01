@@ -18,11 +18,14 @@ import shapely as geo
 from shapely.ops import substring
 
 from erfurt_lanes import lanes, one_way, turns
+from erfurt_buildings import building_kind, building_record
+from erfurt_houses import bridge_houses, support_houses
+from erfurt_grades import bridge_grades
 from erfurt_decks import distribute_decks, tram_medians
 from erfurt_rails import distribute_rails
 from erfurt_structures import group_bridges
 from erfurt_stops import distribute_stops, symbols
-from erfurt_turns import lane_profiles, samples, smooth_widths
+from erfurt_turns import junction_profiles, lane_profiles, samples, smooth_widths
 from erfurt_widths import continuations, default_width, inherit_widths, lane_widths, metres
 from erfurt_roads import rings, surfaces
 from erfurt_heights import build_heights, NORTH, CENTER, METRES, EAST_SCALE, ORIGIN, SIZE
@@ -114,12 +117,12 @@ def read_features(path):
     cells = [[[], [], [], []] for _ in range(COLS*ROWS)]
     counts = Counter()
     roads, land, rails, markers = [], [], [], []
-    bridge_tags, outlines = {}, []
+    bridge_tags, outlines, buildings = {}, [], []
     measured = {}
     factory = osmium.geom.WKBFactory()
     src = osmium.FileProcessor(path).with_locations().with_areas().with_filter(
         osmium.filter.KeyFilter("man_made", "public_transport", "railway", "highway", "building", "landuse", "natural", "leisure",
-                                "waterway", "amenity", "place", "area:highway"))
+                                "waterway", "amenity", "place", "area:highway", "shelter_type"))
     for entry in src:
         tags = entry.tags
         if entry.is_node():
@@ -143,13 +146,16 @@ def read_features(path):
             signs = list(symbols(tags, False))
             if not (attrs or stream or railway or signs) or len(entry.nodes) < 2:
                 continue
-            coords = project(np.array([(n.lon, n.lat) for n in entry.nodes if n.location.valid()]))
-            if len(coords) < 2:
+            # Partial downloads may omit referenced nodes. Joining the
+            # remaining ends would invent a straight road across the gap.
+            nodes = [(n.lon, n.lat) for n in entry.nodes if n.location.valid()]
+            if len(nodes) != len(entry.nodes):
                 continue
+            coords = project(np.array(nodes))
             shape = geo.remove_repeated_points(geo.LineString(coords))
             if shape.length < 0.1 or not BOUNDS.intersects(shape):
                 continue
-            if tags.get("bridge", "no") != "no":
+            if tags.get("bridge", "no") != "no" or tags.get("maxheight:physical") or tags.get("maxheight"):
                 bridge_tags[entry.id] = dict(tags)
             for kind in signs:
                 point = geo.Polygon(shape).representative_point() if shape.is_ring else shape.centroid
@@ -174,7 +180,7 @@ def read_features(path):
                     if BOUNDS.intersects(poly):
                         outlines.append((entry.orig_id(), dict(tags), poly))
                 # The Krämerbrücke also has a mapped building on it.
-            building = tags.get("building")
+            building = building_kind(tags)
             area = area_kind(tags)
             if building:
                 if building in ("no", "roof", "bridge", "carport", "canopy") or \
@@ -191,16 +197,20 @@ def read_features(path):
                     cell = owner((x1+x2)/2, (z1+z2)/2)
                     if cell:
                         i, ox, oz = cell
-                        h = metres(tags.get("height")) or metres(tags.get("building:levels"))*3.2
                         coords = local(poly.exterior, ox, oz, True)
                         if len(coords) >= 6:
-                            cells[i][2].append([building, round(min(100, h), 1), tags.get("roof:shape", ""),
-                                                tags.get("name", ""), coords])
+                            record = building_record(tags, building, poly.area, coords)
+                            cells[i][2].append(record)
+                            buildings.append((i, ox, oz, poly, record, entry.id))
+                            if tags.get("roof:shape"):
+                                counts["roof_shapes"] += 1
+                            if record[0] in ("shelter", "platform_canopy"):
+                                counts["shelters"] += 1
                             counts["buildings"] += 1
                 else:
                     land.append((area, poly if poly.is_valid else geo.make_valid(poly)))
     counts.update(roads=len(roads), land=len(land))
-    return cells, counts, land, roads, rails, markers, bridge_tags, outlines, measured
+    return cells, counts, land, roads, rails, markers, bridge_tags, outlines, measured, buildings
 
 
 def owner(x, z):
@@ -260,7 +270,7 @@ def road_parts(attrs, line, infer, waters):
         yield attrs, substring(line, start, line.length)
 
 
-def distribute(cells, counts, land, roads, profiles):
+def distribute(cells, counts, land, roads, profiles, grades):
     waters = geo.STRtree([p for kind, p in land if kind == "water"])
     for kind, polygon in land:
         for i, x, z in tiles(polygon):
@@ -280,7 +290,7 @@ def distribute(cells, counts, land, roads, profiles):
                 # A continuous bridge can be split into several OSM ways.
                 # Every affected tile needs its neighbours' endpoint data
                 # to construct the same height at the shared abutment.
-                owners = set(tiles(section, record[1]/2+3))
+                owners = set(tiles(section, record[1]/2+12))
                 ends = (section.coords[0], section.coords[-1])
                 for endpoint in ends:
                     junctions[endpoint].update(owners)
@@ -306,13 +316,22 @@ def distribute(cells, counts, land, roads, profiles):
                     coords = local(geo.LineString(points[start:end+1]), x, z)
                     if len(coords) >= 4:
                         distance = along[start-1] if start else 0
+                        rows = edges[start:end+1]
+                        if rows:
+                            # A blend at the far end of a kilometre-long way
+                            # can lie outside the live extract. Use the same
+                            # buffer for an ordinary, centred section either way.
+                            half = record[1]*50
+                            default = np.linspace(-half, half, len(rows[0]))
+                            if np.allclose(rows, default, rtol=0, atol=1e-6):
+                                rows = []
                         cells[i][0].append([*record[:10], coords, round(float(distance), 2),
-                                            *record[10:12], round(section.length, 2), edges[start:end+1]])
+                                            *record[10:12], round(section.length, 2), rows])
     for record, section, (a, b), profile in bridges:
         _, edges = samples(section, profile)
         for i, x, z in sorted(junctions[a] | junctions[b]):
             cells[i][0].append([*record[:10], local(section, x, z), 0, *record[10:12],
-                                round(section.length, 2), edges])
+                                round(section.length, 2), edges, grades.levels.get(record[11], [])])
 
 
 def overview(land, roads, rails):
@@ -364,27 +383,32 @@ def encode(value):
     return gzip.compress(raw, compresslevel=7, mtime=0)
 
 
-def build(cache, output):
-    path, date = extract(cache)
-    cells, counts, land, roads, rails, markers, tags, outlines, measured = read_features(path)
-    print(date, counts, flush=True)
-    if not roads or not counts["buildings"]:
+def prepare(features, heights):
+    """Resolve the connected OSM graph once, before requesting individual cells."""
+    cells, counts, land, roads, rails, markers, tags, outlines, measured, buildings = features
+    if not roads:
         raise ValueError("Keine befahrbare Karte")
+    # Live imports use the packaged DEM, which is quantised to 2 cm.
+    # Matching it here also keeps the railway profiles identical.
+    heights = np.rint(heights*50)/50
     links = continuations(roads)
     counts["inherited_widths"] = inherit_widths(roads, measured, links)
     profiles = lane_profiles(roads, measured)
     counts["tapers"] = sum(bool(x[2]) for x in profiles.values())
     counts["width_blends"] = smooth_widths(roads, profiles, links)
+    counts.update(junction_profiles(roads, profiles))
     structures = group_bridges(roads, rails, tags, outlines, land)
+    houses = bridge_houses(buildings, roads, land, outlines, structures)
+    grades = bridge_grades(roads, rails, land, tags, structures, heights, counts)
     shared = {way for deck in structures for way in deck.ways}
     counts.update(decks=len(structures), shared_ways=len(shared),
                   inferred_decks=sum(deck.id < 0 for deck in structures))
-    distribute(cells, counts, land, roads, profiles)
-    heights = build_heights(cache, output)
+    distribute(cells, counts, land, roads, profiles, grades)
     tracks = [[] for _ in cells]
     signs = [[] for _ in cells]
     decks = [[] for _ in cells]
-    distribute_decks(structures, roads, rails, heights, tiles, decks)
+    distribute_decks(structures, roads, rails, heights, tiles, decks, grades=grades)
+    support_houses(houses, decks, heights, grades, tiles, counts)
     medians = list(tram_medians(structures, roads, rails))
     paved = defaultdict(list)
     for area in medians:
@@ -392,15 +416,34 @@ def build(cache, output):
             paved[i].append(area)
     distribute_rails(rails, roads, land, heights, ORIGIN, counts, tiles, TILE, tracks, profiles, shared, medians)
     distribute_stops(markers, roads, rails, signs, counts, owner, profiles)
+    grades.clear_passages()
+    return cells, tracks, signs, decks, paved, grades.grid
+
+
+def cell_bytes(prepared, i):
+    """Stateless final geometry pass, shared by live requests and the offline pack."""
+    cells, tracks, signs, decks, paved, _ = prepared
+    origin = np.array([i % COLS, i // COLS])*TILE + ORIGIN
+    faces, kerbs = surfaces(cells[i][0], TILE, origin, tracks[i], paved.get(i))
+    roads, land, buildings, trees = cells[i]
+    return encode([roads, sorted(land), buildings, trees, faces, kerbs, tracks[i], signs[i], decks[i]])
+
+
+def build(cache, output):
+    path, date = extract(cache)
+    features = read_features(path)
+    cells, counts, land, roads, rails = features[:5]
+    print(date, counts, flush=True)
+    if not counts["buildings"]:
+        raise ValueError("Keine Gebäude im Erfurter Ausschnitt")
+    prepared = prepare(features, build_heights(cache, output))
+    print(counts, flush=True)
     # Each gzip member is independently readable JSON. Lengths let Godot
     # seek straight to the requested 250 m cell, even inside a PCK.
     blocks = []
     buffer = bytearray()
-    for i, cell in enumerate(cells):
-        origin = np.array([i % COLS, i // COLS])*TILE + ORIGIN
-        cell.extend(surfaces(cell[0], TILE, origin, tracks[i], paved.get(i)))
-        cell.extend((tracks[i], signs[i], decks[i]))
-        data = encode(cell)
+    for i in range(len(cells)):
+        data = cell_bytes(prepared, i)
         if not blocks or len(buffer)+len(data) > 1800000:
             if buffer:
                 (output / f"erfurt-{len(blocks):02}.osm.gz").write_bytes(buffer)
@@ -410,7 +453,8 @@ def build(cache, output):
         buffer.extend(data)
     (output / f"erfurt-{len(blocks):02}.osm.gz").write_bytes(buffer)
     index = dict(format=5, origin=ORIGIN, size=SIZE, tile=TILE, date=date, counts=counts, blocks=blocks,
-                 source="© OpenStreetMap contributors, ODbL 1.0", overview=overview(land, roads, rails))
+                 grades=prepared[-1], source="© OpenStreetMap contributors, ODbL 1.0",
+                 overview=overview(land, roads, rails))
     (output / "erfurt.osm.gz").write_bytes(encode(index))
     from erfurt_buses import build_buses
     build_buses(cache, output)
