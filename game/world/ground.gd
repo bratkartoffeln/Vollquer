@@ -3,6 +3,7 @@ extends RefCounted
 ## triangles so the river or another road can continue beneath them.
 const TransportSigns = preload("transport_signs.gd")
 const Rails = preload("rails.gd")
+const Tunnels = preload("tunnels.gd")
 const Roads = preload("roads.gd")
 const Bridges = preload("bridges.gd")
 const Circuit = preload("../drive/circuit.gd")
@@ -115,6 +116,10 @@ func _raster(data: Dictionary, size: float, bridges: Bridges, height: Callable) 
 		_fill([face.points],SURFACE[face.code])
 
 static func prepare(data: Dictionary, height: Callable, size: float) -> Dictionary:
+	var tunnel: Tunnels
+	if data.has("tubes"):
+		tunnel = Tunnels.new()
+		tunnel.build(data.tubes,size)
 	var painter := new()
 	var bridges := Bridges.new()
 	painter._raster(data,size,bridges,height)
@@ -132,12 +137,27 @@ static func prepare(data: Dictionary, height: Callable, size: float) -> Dictiona
 	for z in range(-1,STEPS+2):
 		for x in range(-1,STEPS+2):
 			heights.append(height.call(Vector2(x,z)*step))
+	# Keep the mountain above the roof. At the portals separate the
+	# approach from the upper layer instead of spanning it with a ramp.
+	var portal := {}
+	var roads := Roads.new()
 	for z in stride:
 		for x in stride:
 			var k := (z+1)*(stride+2)+x+1
 			var slope := Vector3(heights[k-1]-heights[k+1],2*step,heights[k-stride-2]-heights[k+stride+2])
 			normals.append(slope.normalized())
-			vertices.append(Vector3(x*step,heights[k],z*step))
+			var y := heights[k]
+			if tunnel:
+				var sec := tunnel.section(Vector2(x,z)*step)
+				if sec.z<10 and sec.y> -14:
+					var blend := 1-smoothstep(4,10,sec.z)
+					if sec.y>Tunnels.APRON:
+						y = lerpf(y,maxf(y,sec.x+7.0),blend)
+					else:
+						y = lerpf(y,sec.x-0.045,blend*smoothstep(-14,0,sec.y))
+					if absf(sec.y-Tunnels.APRON)<6 and sec.z<5:
+						portal[vertices.size()] = sec.y>Tunnels.APRON
+			vertices.append(Vector3(x*step,y,z*step))
 			uv.append(Vector2(x,z)/STEPS)
 	indices.resize(6*STEPS*STEPS)
 	var offset := 0
@@ -154,6 +174,22 @@ static func prepare(data: Dictionary, height: Callable, size: float) -> Dictiona
 			# Choose each triangle's grip at its centroid. The faces themselves
 			# come verbatim from the visual mesh, including on steep roads.
 			for half in 2:
+				if tunnel:
+					var upper := false
+					var lower := false
+					for n in 3:
+						var vertex := indices[offset+n]
+						if portal.has(vertex):
+							if portal[vertex]:
+								upper = true
+							else:
+								lower = true
+					if upper and lower:
+						roads.openings[offset/3] = true
+						indices[offset+1] = indices[offset]
+						indices[offset+2] = indices[offset]
+						offset += 3
+						continue
 				var p := (Vector2(x,z)+Vector2.ONE*((1+half)/3.0))*PIXELS/STEPS
 				var faces := loose if image.get_pixelv(Vector2i(p)).a8>=SOFT else solid
 				for n in 3:
@@ -171,12 +207,11 @@ static func prepare(data: Dictionary, height: Callable, size: float) -> Dictiona
 	mask.resize(PIXELS/2,PIXELS/2,Image.INTERPOLATE_NEAREST)
 	mask.convert(Image.FORMAT_LA8)
 	image.generate_mipmaps()
-	var roads := Roads.new()
 	roads.build(data,vertices,STEPS,size)
 	var rails := Rails.new()
 	rails.build(data,vertices,STEPS,size,height,bridges)
 	var signs := TransportSigns.prepare(data,height)
-	return {"mesh":arrays,"image":image,"solid":solid,"loose":loose,"mask":mask,"size_m":size,
+	return {"tunnel":tunnel,"mesh":arrays,"image":image,"solid":solid,"loose":loose,"mask":mask,"size_m":size,
 			"bridges":bridges,"roads":roads,"rails":rails,"signs":signs}
 
 static func attach(root: Node3D, prepared: Dictionary) -> void:
@@ -198,6 +233,8 @@ static func attach(root: Node3D, prepared: Dictionary) -> void:
 		Circuit.collision(root,"Tarmac",prepared.solid,1)
 	if not prepared.loose.is_empty():
 		Circuit.collision(root,"Gravel",prepared.loose,1)
+	if prepared.tunnel:
+		prepared.tunnel.attach(root)
 	prepared.roads.attach(root)
 	prepared.bridges.attach(root)
 	prepared.rails.attach(root)
@@ -210,6 +247,11 @@ static func _material(tile: Node3D, local: Vector2) -> int:
 
 # (material, elevation) from the uppermost accessible triangle.
 static func surface_at(tile: Node3D, local: Vector2, height := INF) -> Vector2:
+	if tile.has_meta("tunnels") and is_finite(height):
+		var tunnel: Tunnels = tile.get_meta("tunnels")
+		var floor_hit := Bridges.sample(tunnel.floor_mesh.grid,local,height)
+		if floor_hit.x>0 and height<floor_hit.y+5.5:
+			return floor_hit
 	var upper := Vector2(0,-INF)
 	if tile.has_meta("bridge_grid"):
 		upper = Bridges.sample(tile.get_meta("bridge_grid"),local,height)
@@ -227,7 +269,7 @@ static func road_height(tile: Node3D, local: Vector2, height := INF) -> float:
 	return surface_at(tile,local,height).y
 
 static func material_at(tile: Node3D, local: Vector2, height := INF) -> int:
-	if not tile.has_meta("bridge_grid"):
+	if not tile.has_meta("bridge_grid") and not tile.has_meta("tunnels"):
 		return _material(tile,local)
 	return int(surface_at(tile,local,height).x)
 

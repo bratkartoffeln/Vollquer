@@ -58,6 +58,7 @@ var overview := false:
 var _starts: Dictionary
 var _bounds := CITY
 var _statewide := false
+var tunnel_keys := false
 var _pages: Array[PackedInt32Array] = []
 var _page := 0
 var _city_atlas: ImageTexture
@@ -687,8 +688,12 @@ func _overview() -> void:
 	else:
 		_start_panel()
 	draw_line(Vector2(743,592),Vector2(1230,592),Color("405563"),2)
-	_text(743,622,"M   Weiterfahren",22,MINT)
-	_text(1016,622,"Esc   Menü",22,LIGHT)
+	if tunnel_keys and not _bus:
+		_text(743,622,"J  Jagdbergtunnel     K  Lobdeburgtunnel",16,MINT)
+		_text(1080,622,"M  Weiter   Esc  Menü",15,LIGHT)
+	else:
+		_text(743,622,"M   Weiterfahren",22,MINT)
+		_text(1016,622,"Esc   Menü",22,LIGHT)
 
 func _draw() -> void:
 	if _key_positions.is_empty():

@@ -303,6 +303,8 @@ def install(jobs, packed, raw, overview, starts, output, date):
             patch = height_patch(x, z, raw, profiles)
             (dest/(base+".hgt")).write_bytes(patch)
             items.append([x, z, int(offsets[-1]), len(patch)])
+        from world_tunnels import build as build_tunnels
+        build_tunnels(dest, date)
         key = "region-"+dest.name
         index = dict(format=FORMAT, span=SIZE, data=key, date=date, regions=items, starts=starts,
                      cells=sum(int(j[2].sum()) for j in jobs),

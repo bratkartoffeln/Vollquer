@@ -2,10 +2,10 @@
 
 Starte Vollquer mit **F5** und wähle **Einzelspieler → WORLD THÜRINGEN**. Ohne [Landespaket](#landespaket-erzeugen) heißt der Eintrag **WORLD ERFURT**. Suche mit **← / →** einen der elf Wagen aus und bestätige mit **Enter**. Die konvertierte Installation übernimmt Fahrzeuge, Instrumente und Tastenbelegung aus Classic oder Eigen. In Eigen stehen bei hohen Auflösungen die HD-Instrumente zur Verfügung.
 
-Für die Wagenwahl im lokalen Import von Version 0.0.354 genügt dieser Befehl im Repository-Hauptordner.
+Für die Wagenwahl im lokalen Import von Version 0.0.355 genügt dieser Befehl im Repository-Hauptordner.
 
 ```sh
-godot4.8 --path build/Klassik-Godot-354 -- --thueringen
+godot4.8 --path build/Klassik-Godot-355 -- --thueringen
 ```
 
 Im separaten Prüfgelände öffnet **0** die Testszene ohne Wagenwahl. Sie nutzt den Coop, wenn lokale Fahrzeugdaten vorliegen. Ohne Import stehen dort der Kiesel 73 und die Basisanzeige des Prüfgeländes zur Verfügung.
@@ -62,7 +62,21 @@ Der Import vergleicht die Spuranzahl je Richtung, gemeinsame Mittelspuren und Ab
 
 Am **Juri-Gagarin-Ring vor der Meyfartstraße** wächst die Fahrbahn in mehreren kurzen Schritten von zwei auf fünf Spuren. Der Import prüft solche Zufahrten zusammenhängend über bis zu 180 m. Er vergleicht Richtung, Straßenklasse, Name, Spurzahl und [OSM-Angaben zur Lage der Fahrbahnlinie](https://wiki.openstreetmap.org/wiki/Key:placement). Die Trennlinie zwischen den beiden durchgehenden Spuren bleibt erhalten. Zusätzliche Spuren beginnen am jeweiligen Rand mit Breite null und öffnen sich über bis zu 32 m, auch über Abschnittsgrenzen hinweg. Eine nahe Fassade begrenzt die Breite auf dieser Seite. Der Import strebt 1,50 m Abstand an und lässt mindestens 2,50 m je Spur. Mehrdeutige Abzweige, widersprüchliche Angaben, Brücken und Tunnel sind von dieser Korrektur ausgenommen. Im Erfurter Ausschnitt greift sie an zehn Zufahrten. Zum Sichtvergleich diente das [amtliche Orthofoto Thüringens](https://geoportal.geoportal-th.de/gaialight-th/_apps/dladownload/dl-lbop-info.html) © GDI-Th.
 
-Fehlende Beläge und Gebäudehöhen werden geschätzt. Tunnel folgen dem Gelände. Fassaden, Dächer und zusätzliche Bäume entstehen im Spiel. Innenhöfe und Hausdurchfahrten sind vereinfacht. Die Öffnung unter der Ägidienkirche ist befahrbar.
+Fehlende Beläge und Gebäudehöhen werden geschätzt. Fassaden, Dächer und zusätzliche Bäume entstehen im Spiel. Innenhöfe und Hausdurchfahrten sind vereinfacht. Die Öffnung unter der Ägidienkirche ist befahrbar.
+
+### Straßentunnel
+
+Drücke während der Fahrt in Thüringen **J** für den **Jagdbergtunnel** oder **K** für den **Lobdeburgtunnel**. Du startest jeweils ungefähr 36 m vor der Einfahrt auf der A 4 Richtung Osten. Die beiden Röhren des Jagdbergtunnels haben jeweils drei Fahrspuren, die des Lobdeburgtunnels vier. Grüne Pfeile und rote Kreuze zeigen die jeweilige Fahrtrichtung. Beim Verlassen kehrt die Kamera zur gewählten Perspektive zurück.
+
+[Der Tunnelimport](../../tools/world_tunnels.py) setzt die Linien aus benachbarten Kacheln wieder zusammen. Er verbindet eindeutige Fortsetzungen mit passender Straßenklasse, Richtung, Breite und Spurzahl. Im Landespaket vom 31.12.2026 entstehen so 26 Straßenröhren ab 100 m Länge in 181 Kacheln. Kurze Unterführungen, Gleise, der separate Erfurt-Ausschnitt und der lokale Live-Import behalten die bisherige Darstellung.
+
+Die Fahrbahn verbindet die Geländehöhen der beiden Portale mit gleichmäßiger Steigung. Das Höhenprofil, der Querschnitt und die Ausstattung sind geschätzt. Jede Kachel kennt die angrenzenden Fahrbahndreiecke für den Radkontakt. Nur die Kachel mit der Mitte des jeweiligen Abschnitts erzeugt dessen sichtbares Modell und die Kollisionsflächen.
+
+Neue Landesimporte erzeugen `tunnels.gz` automatisch. Bei einem vorhandenen Paket genügt dieser einmalige Aufruf mit den [Importwerkzeugen](#kartendaten-neu-erzeugen). Er verwendet die lokalen Kacheln ohne erneuten Download. Starte die World-Fahrt anschließend neu.
+
+```sh
+python3 tools/world_tunnels.py build/World-Thueringen
+```
 
 ### Auffahrten, Abfahrten und Verengungen
 
@@ -175,7 +189,7 @@ Für die Auf- und Abfahrt an der A 71 eignet sich `--window -23 10 8 7`. Fehlen 
 Sobald im Terminal „World bereit“ erscheint, starte im zweiten Terminal die Wagenwahl.
 
 ```sh
-godot4.8 --path build/Klassik-Godot-354 -- --erfurt --world-live
+godot4.8 --path build/Klassik-Godot-355 -- --erfurt --world-live
 ```
 
 Der Server verarbeitet zusammenhängende Wege, Abzweige, Gebäude, Wasser und Brücken einschließlich des Randbereichs einmal pro Sitzung. Beim Fahren fordert Godot nur die gerade benötigten Kacheln über `127.0.0.1:8946` an. Der Server erzeugt die Fahrbahnflächen und Bordsteine beim ersten Abruf und behält bis zu 256 fertige Kacheln im Speicher. Eine Sitzungskennung verhindert das Vermischen zweier laufender Importe.
@@ -190,6 +204,7 @@ Für die Landeskarte prüft `thueringen_map.gd` die Ortswahl auch ohne installie
 python3 -m unittest discover -s tests -p 'test_thueringen*.py'
 godot4.8 --headless --path game --fixed-fps 60 --script tests/thueringen_map.gd
 godot4.8 --headless --path game --fixed-fps 60 --script tests/thueringen.gd
+godot4.8 --headless --path game --fixed-fps 60 --script tests/tunnels.gd
 ```
 
 Der Erfurter Fahrtest startet an allen elf Orten und prüft unter anderem Krämerbrücke, Riethstraße und Salinenstraße. Weitere Tests prüfen die Fahrbahnflächen und Kachelgrenzen, Radkontakte auf Brücken, Fahrtrichtungen und Abbiegepfeile, Spurweiten und Schilder sowie die Reihenfolge der Wege und Halte im Busnetz.
