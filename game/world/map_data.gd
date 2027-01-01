@@ -18,8 +18,10 @@ const STEP := TILE/16
 var index: Array[Vector3i] = []
 var overview: Image
 var heights := PackedByteArray()
+var grades := {}
 var ready := false
 var buses := preload("bus_network.gd").new()
+var live := preload("live_map.gd").new()
 
 func load_data() -> bool:
 	var compressed := FileAccess.get_file_as_bytes(OSM)
@@ -47,21 +49,46 @@ func load_data() -> bool:
 		return false
 	var bytes := HEIGHT_GRID.x*HEIGHT_GRID.y*2
 	heights = FileAccess.get_file_as_bytes(DEM).decompress_dynamic(bytes,FileAccess.COMPRESSION_GZIP)
+	grades.clear()
+	load_grades(database.get("grades",[]))
+	if "--world-live" in OS.get_cmdline_user_args():
+		var values := live.connect_map(Rect2i(FIRST,GRID))
+		if live.session.is_empty():
+			push_warning("Kein lokaler World-Import erreichbar. Erfurt lädt aus dem Spielpaket.")
+		else:
+			# Replace all corrections in the window, including deleted ramps.
+			# Finish this before any workers can sample the common height grid.
+			var grid := Rect2i(live.window.position*64,live.window.size*64+Vector2i.ONE)
+			for point: Vector2i in grades.keys():
+				if grid.has_point(point):
+					grades.erase(point)
+			for i in range(0,values.size(),3):
+				var point := Vector2i(values[i],values[i+1])
+				if grid.has_point(point):
+					grades[point] = values[i+2]*0.01
 	if not buses.load_data(database.date):
 		push_warning("Buslinien für diesen Kartenstand fehlen")
 	ready = heights.size()==bytes
 	return ready
 
-func read_cell(id: Vector2i) -> Dictionary:
+func _compressed_cell(id: Vector2i) -> PackedByteArray:
+	if live.window.has_point(id):
+		return live.read(id)
 	var cell := id-FIRST
-	if not Rect2i(Vector2i.ZERO,GRID).has_point(cell):
-		return {}
 	var entry := index[cell.y*GRID.x+cell.x]
 	var file := FileAccess.open(BLOCK%entry.x,FileAccess.READ)
 	if not file:
-		return {}
+		return PackedByteArray()
 	file.seek(entry.y)
-	var raw := file.get_buffer(entry.z).decompress_dynamic(4194304,FileAccess.COMPRESSION_GZIP)
+	return file.get_buffer(entry.z)
+
+func read_cell(id: Vector2i) -> Dictionary:
+	if not Rect2i(FIRST,GRID).has_point(id):
+		return {}
+	var payload := _compressed_cell(id)
+	if payload.is_empty():
+		return {}
+	var raw := payload.decompress_dynamic(4194304,FileAccess.COMPRESSION_GZIP)
 	var groups: Variant = JSON.parse_string(raw.get_string_from_utf8())
 	if not groups is Array or groups.size()!=9:
 		return {}
@@ -86,11 +113,15 @@ func read_cell(id: Vector2i) -> Dictionary:
 		data.roads.append({"kind":r[0],"width":r[1],"surface":r[2],"bridge":r[3],"tunnel":r[4],
 			"oneway":r[5],"name":r[6],"forward":int(r[7]),"backward":int(r[8]),"both":int(r[9]),
 			"points":_points(r[10]),"offset":r[11],"turns":r[12],"id":int(r[13]),
-			"length":r[14],"profile":r[15],"clearance":clearance,"structure":structures.get(int(r[13]),0)})
+			"length":r[14],"profile":r[15],"clearance":clearance,"structure":structures.get(int(r[13]),0),
+			"levels":Vector2(r[16][0],r[16][1])*0.01-Vector2.ONE*DATUM if r.size()>16 and r[16].size()==2 else Vector2(-INF,-INF)})
 	for a: Array in groups[1]:
 		data.land.append({"kind":a[0],"points":_points(a[1])})
 	for b: Array in groups[2]:
-		data.buildings.append({"kind":b[0],"height":b[1],"roof":b[2],"name":b[3],"points":_points(b[4])})
+		var building := {"kind":b[0],"height":b[1],"roof":b[2],"name":b[3],"points":_points(b[4])}
+		if b.size()>5:
+			building.merge(b[5])
+		data.buildings.append(building)
 	for face: Array in groups[4]:
 		data.faces.append({"code":int(face[0]),"points":_points(face[1],0.01)})
 	for line: Array in groups[5]:
@@ -112,6 +143,21 @@ static func _points(values: Array, unit := 0.1) -> PackedVector2Array:
 		points.append(Vector2(values[i],values[i+1])*unit)
 	return points
 
+func load_grades(values: Array) -> void:
+	# Sparse approach embankments on the mesh grid, independent of tile cuts.
+	for i in range(0,values.size()-2,3):
+		grades[Vector2i(values[i],values[i+1])] = values[i+2]*0.01
+
+func _rise(point: Vector2) -> float:
+	var uv := point*(64.0/TILE)
+	var p := Vector2i(uv.floor())
+	var t := uv-Vector2(p)
+	var a: float = grades.get(p,0.0)
+	if t==Vector2.ZERO:
+		return a
+	return lerpf(lerpf(a,grades.get(p+Vector2i.RIGHT,0.0),t.x),
+			lerpf(grades.get(p+Vector2i.DOWN,0.0),grades.get(p+Vector2i.ONE,0.0),t.x),t.y)
+
 # Uniform cubic B-splines keep the slope continuous at each sample row.
 # Otherwise a car leaving a steep riverbank can launch at a tile seam.
 static func _smooth(a: float,b: float,c: float,d: float,t: float) -> float:
@@ -128,7 +174,7 @@ func sample(point: Vector2, origin := Vector2.ZERO) -> float:
 	var c := Vector2i(p).min(HEIGHT_GRID-Vector2i(2,2))
 	var f := p-Vector2(c)
 	return _smooth(_row(c.y-1,c.x,f.x),_row(c.y,c.x,f.x),_row(c.y+1,c.x,f.x),
-			_row(c.y+2,c.x,f.x),f.y)*0.02-DATUM
+			_row(c.y+2,c.x,f.x),f.y)*0.02-DATUM+_rise(point+origin)
 
 static func street_at(pos: Vector2, loaded: Dictionary) -> String:
 	var id := Vector2i((pos/TILE).floor())

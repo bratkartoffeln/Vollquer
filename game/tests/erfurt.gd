@@ -68,6 +68,9 @@ func run() -> void:
 			press(KEY_L if index==10 else KEY_0+((index+1)%10))
 		if not await wait_for_ground():
 			return
+		if index==0 and "--world-live" in OS.get_cmdline_user_args():
+			check(not world.city.live.session.is_empty(),"Lokaler World-Import ist verbunden")
+			print("World-Import | Kacheln ",world.city.live.window)
 		var place: String = World.STARTS.keys()[index]
 		var point: Vector2 = World.STARTS[place]
 		var car := world.car

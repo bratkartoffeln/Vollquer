@@ -204,6 +204,7 @@ def lane_profiles(roads, measured=None):
 class WidthBlend:
     distances: np.ndarray
     edges: np.ndarray
+    tangents: tuple = ()
 
 
 def smooth_widths(roads, profiles, links):
@@ -330,6 +331,166 @@ def boundaries(profile, distance, total):
     return start+(finish-start)*np.expand_dims(t*t*(3-2*t), -1)
 
 
+def _section(road, line, profiles, end):
+    profile = profiles.get(road[11])
+    if profile is None:
+        return _edges(road, {})
+    return boundaries(profile, line.length if end else 0, line.length)
+
+
+def _join_profile(road, line, profile, ends):
+    """Keep the other end of a way intact, including a previous taper."""
+    total = line.length
+    if isinstance(profile, WidthBlend):
+        knots = set(profile.distances)
+    elif profile and profile[2]:
+        length = profile[2]
+        knots = {0, length if length > 0 else total+length, total}
+    else:
+        knots = {0, total}
+    sections = {}
+    tangents = []
+    for end, (target, reach, full, tangent) in ends.items():
+        # If both shoulders move on a short way, use a single full-width
+        # cross-section in the middle rather than weaving between offsets.
+        if len(ends) == 2 and total < 2*max(item[1] for item in ends.values()):
+            reach = total/2
+        else:
+            reach = min(reach, total*0.7)
+        pivot = total-reach if end else reach
+        if tangent is not None and reach >= 8:
+            tangents.append((end, reach, tangent))
+        knots = {x for x in knots if (x < pivot-0.3 if end else x > pivot+0.3)}
+        sections[total if end else 0] = target
+        if full is None or total < 25:
+            full = boundaries(profile, pivot, total) if profile else _edges(road, {})
+        if pivot in sections:
+            full = (sections[pivot]+full)/2
+        sections[pivot] = full
+    for x in knots:
+        sections[x] = boundaries(profile, x, total) if profile else _edges(road, {})
+    distances = sorted(sections)
+    edges = np.array([sections[x] for x in distances])
+    if not tangents and np.all(edges == edges[0]):
+        return edges[0], edges[0], 0
+    return WidthBlend(np.array(distances), edges, tuple(tangents))
+
+
+def _lane_change(main, narrow, ramp, profiles, targets, shoulders):
+    wide, line, end, outward = main
+    road, segment, side, axis = narrow
+    if wide[3] or line.length < 5 or wide[9] != road[9] or outward.dot(axis) > -0.9:
+        return
+    # Work in the direction of the traffic gaining or losing lanes.
+    # The OSM way itself can be reversed at either side of the join.
+    sign = -1 if end == side else 1
+    forward, backward = road[7:9][::sign]
+    if wide[7] > forward > 0 and wide[8] == backward:
+        direction = 1
+    elif wide[8] > backward > 0 and wide[7] == forward:
+        direction = -1
+    else:
+        return
+    exiting = (direction > 0) == (end == -1)
+    count = wide[7 if direction > 0 else 8]
+    added = count-(forward if direction > 0 else backward)
+    through = _section(road, segment, profiles, side)[::sign*direction]*sign*direction
+    if np.any(np.diff(through) < 1.5):
+        return
+    commands = wide[10][0 if direction > 0 else 1].split("|")
+    if ramp:
+        link, branch, at, arm = ramp
+        if link[3] or not link[5] or branch.length < 5 or sum(link[7:9]) != added:
+            return
+        # A slip road departing or joining here already carries a full
+        # lane. Determine which edge it occupies in the driver's frame.
+        if (link[5] > 0) != (exiting == (at == 0)) or axis.dot(arm) < 0.55:
+            return
+        lateral = (arm[0]*axis[1]-arm[1]*axis[0])*(1 if exiting else -1)
+        if abs(lateral) < 0.025:
+            return
+        left = added if lateral > 0 else 0
+    else:
+        existing = _section(wide, line, profiles, end)
+        if np.any(np.diff(existing) < 0.1):
+            return  # the turn/placement pass already opens this lane here
+        if exiting and any(_turn_lanes(wide, direction)):
+            return  # do not drop a turn pocket before its destination
+        # Merge arrows describe the destination, not the disappearing side.
+        left = min(added, commands.count("merge_to_right")) if exiting else 0
+        pos = placement(wide)
+        if pos and "merge_to_left" not in commands and not left:
+            left = added if pos*direction > 0 else 0
+        elif not any(commands) and pos is None:
+            left = shoulders.get((wide[11], direction, added), 0)
+    right = added-left
+    old = count-added
+    step = wide[1]/sum(wide[7:10])
+    collapsed = np.repeat(through, [1+right]+[1]*(old-1)+[1+left]+[1]*(len(through)-old-1))
+    full = collapsed.copy()
+    full[:right] -= step*np.arange(right, 0, -1)
+    if left:
+        full[count-left+1:count+1] += step*np.arange(1, left+1)
+        full[count+1:] += step*left
+    if ramp:
+        shoulders[wide[11], direction, added] = left
+        sign = link[5]
+        slot = old if left else 0
+        branch_edges = full[slot:slot+added+1]
+        # Match the ramp to the outside lane, then return to the surveyed
+        # centreline as the two road axes diverge.
+        offset = abs(branch_edges[0]+branch_edges[-1])/2
+        reach = min(90, max(15, 2.4*offset/abs(lateral)))
+        targets[link[11]][at] = (branch_edges[::sign]*sign, reach, None, -outward)
+    fast = wide[0] in ("motorway", "trunk")
+    target = full if ramp else collapsed
+    # Preserve the through lanes as the taper opens. Explicit placement
+    # and adjacent bridge constraints take precedence over a guessed offset.
+    anchor = None if wide[11] in profiles else full[::direction]*direction
+    targets[wide[11]][end] = (target[::direction]*direction, 60 if fast else 32, anchor, None)
+    return "ramp_joins" if ramp else ("lane_drops" if exiting else "lane_gains")
+
+
+def junction_profiles(roads, profiles):
+    """Join slip roads and taper unmarked changes on unambiguous through ways."""
+    nodes = defaultdict(list)
+    by_id = {}
+    for road, line, _ in roads:
+        if road[0].removesuffix("_link") not in ("motorway", "trunk", "primary", "secondary",
+                                                 "tertiary", "unclassified", "residential"):
+            continue
+        by_id[road[11]] = (road, line)
+        for end, adj in ((0, 1), (-1, -2)):
+            point = line.coords[end]
+            nodes[point].append((road, line, end, _unit(point, line.coords[adj])))
+    counts = dict(ramp_joins=0, lane_drops=0, lane_gains=0)
+    targets = defaultdict(dict)
+    shoulders = {}
+    # Process three-arm nodes first. A ramp tells us which side opens
+    # or closes at the opposite end of an otherwise untagged way.
+    for arms in sorted(nodes.values(), key=len, reverse=True):
+        if len(arms) not in (2, 3):
+            continue
+        ramp = None
+        if len(arms) == 3:
+            ramps = [a for a in arms if a[0][0].endswith("_link")]
+            if len(ramps) != 1:
+                continue
+            ramp = ramps[0]
+            arms = [a for a in arms if a is not ramp]
+        main, narrow = sorted(arms, key=lambda a: -sum(a[0][7:10]))
+        a, b = main[0], narrow[0]
+        if a[0] != b[0] or (a[6] and b[6] and a[6] != b[6]) or sum(a[7:10]) == sum(b[7:10]):
+            continue
+        kind = _lane_change(main, narrow, ramp, profiles, targets, shoulders)
+        if kind:
+            counts[kind] += 1
+    for way, ends in targets.items():
+        road, line = by_id[way]
+        profiles[way] = _join_profile(road, line, profiles.get(way), ends)
+    return counts
+
+
 def samples(line, profile):
     """Resample the transition once, in map space before the tile cut."""
     if profile is None:
@@ -340,7 +501,7 @@ def samples(line, profile):
         x = profile.distances
         extra = np.unique(np.concatenate([np.linspace(a, b, math.ceil((b-a)/3)+1)
                                          for i, (a, b) in enumerate(zip(x, x[1:]))
-                                         if not np.array_equal(profile.edges[i], profile.edges[i+1])]))
+                                         if profile.tangents or not np.array_equal(profile.edges[i], profile.edges[i+1])]))
     else:
         _, finish, length = profile
         if not length:
@@ -350,8 +511,16 @@ def samples(line, profile):
             extra = along[-1]-extra
     extra = extra[np.abs(extra[:, None]-along).min(axis=1)>0.25]
     distance = np.sort(np.r_[along, extra])
-    points = np.round(np.column_stack([np.interp(distance, along, column) for column in original.T]), 1)
-    return points, np.rint(boundaries(profile, distance, along[-1])*100).astype(int).tolist()
+    points = np.column_stack([np.interp(distance, along, column) for column in original.T])
+    if isinstance(profile, WidthBlend):
+        # Equal offsets alone leave a kink: the ramp normal at the end of
+        # a diagonal OSM way points across the lane. Line up the first bay
+        # with the main carriageway and ease back to the mapped centreline.
+        for end, reach, tangent in profile.tangents:
+            s = (along[-1]-distance if end else distance)[:, None]
+            weight = np.clip((reach-s)/(reach-3), 0, 1)**2
+            points += weight*(original[end]+s*tangent-points)
+    return np.round(points, 1), np.rint(boundaries(profile, distance, along[-1])*100).astype(int).tolist()
 
 
 def ribbon(line, edges):

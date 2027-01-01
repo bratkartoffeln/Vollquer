@@ -116,18 +116,29 @@ static func _building(model: Model,walls: PackedVector3Array,building: Dictionar
 		var y: float = height.call(points[i])
 		low = minf(low,y)
 		high = maxf(high,y)
-	if axis.length_squared()<.25:
+	if axis.length_squared()<.01:
 		return
 	centre /= points.size()
 	axis = axis.normalized()
+	if building.has("deck"):
+		low = building.deck
+		high = low
+	var across := axis if building.get("across",false) else axis.orthogonal()
+	if building.has("bearing"):
+		# OSM counts clockwise from north. Map south points along +Z.
+		var angle := deg_to_rad(building.bearing)
+		across = Vector2(sin(angle),-cos(angle))
+	if kind in ["shelter","platform_canopy"]:
+		_shelter(model,walls,building,low,high,across,roads)
+		return
 	var church := kind in ["church","cathedral","chapel"]
-	var shed := kind in ["garage","garages","shed","hut"]
+	var shed := kind in ["garage","garages","shed","hut","greenhouse"]
 	var industrial := kind in ["industrial","warehouse","factory"]
 	var seed_value := hash(points)
 	var h: float = building.height
 	if h<=0:
 		h = 9+3*(seed_value%3)
-		if shed:
+		if shed or kind in ["allotment_house","bungalow"]:
 			h = 3
 		elif industrial or kind=="house":
 			h = 7
@@ -137,11 +148,12 @@ static func _building(model: Model,walls: PackedVector3Array,building: Dictionar
 	var wall: Color = STONE if church else FRONTS[seed_value%FRONTS.size()]
 	var roof: Color = SLATE if church else ROOFS[seed_value%ROOFS.size()]
 	var shape: String = building.roof
-	var flat := shape=="flat" or industrial or shed or (shape=="" and h>23 and not church)
-	var rise := 0.0 if flat else minf(h*.31,8.0 if church else 4.0)
-	var base := low-2.0
+	var flat := shape=="flat" or (shape=="" and (industrial or shed or (h>23 and not church)))
+	var rise := minf(h*.31,8.0 if church else 4.0)
+	rise = 0.0 if flat else clampf(building.get("rise",rise),0.0,maxf(0,h-1.5))
+	var base := low if building.has("deck") else low-2.0
 	var eaves := top-rise
-	var floors := maxf(1,roundf((eaves-high)/(6 if church else 3.2)))
+	var floors := maxf(1,roundf(building.get("levels",(eaves-high)/(6 if church else 3.2))))
 	var style := TIMBER if seed_value%5==1 and not church else PLASTER
 	if shed or industrial:
 		style = SOLID
@@ -173,7 +185,7 @@ static func _building(model: Model,walls: PackedVector3Array,building: Dictionar
 			a.y = high+4.5
 			b.y = a.y
 		_panel(model,walls,a,b,high,eaves,wall,style,floors)
-	_roof(model,points,axis.orthogonal(),wall,roof,eaves,rise,shape)
+	_roof(model,points,across,wall,roof,eaves,rise,shape,building.has("bearing") or building.has("across"))
 	if church and kind!="chapel" and Geometry2D.is_point_in_polygon(centre,points):
 		var landmark: bool = kind=="cathedral" or "Severi" in building.name or "Dom " in building.name
 		var tower := Vector3(centre.x,top,centre.y)
@@ -181,6 +193,54 @@ static func _building(model: Model,walls: PackedVector3Array,building: Dictionar
 		if landmark:
 			for side in [-1,1]:
 				_spire(model,tower+Vector3(axis.x,0,axis.y)*8.0*side,1.0)
+
+static func _shelter(model: Model,walls: PackedVector3Array,building: Dictionary,low: float,
+		high: float,across: Vector2,roads: Array) -> void:
+	var points: PackedVector2Array = building.points
+	var top := high+clampf(building.height,2.0,4.5)
+	var rise := 0.0 if building.roof in ["","flat"] else minf(building.get("rise",.45),top-high-1.95)
+	var eaves := top-rise
+	var canopy: bool = building.kind=="platform_canopy"
+	var trim := Color("356475")
+	var longest := 0.0
+	for i in points.size():
+		longest = maxf(longest,points[i].distance_to(points[i-1]))
+	# Select the long side furthest from traffic as the windbreak.
+	var far := -1.0
+	var back := -1
+	model.tile = Model.PAINT
+	for i in points.size():
+		var a := points[i-1]
+		var b := points[i]
+		var upper := Vector3(a.x,eaves,a.y)
+		model.beam(upper,Vector3(b.x,eaves,b.y),.12,trim)
+		var span := a.distance_to(b)
+		var posts := maxi(1,ceili(span/8))
+		for j in posts:
+			var p := a.lerp(b,float(j)/posts)
+			model.beam(Vector3(p.x,low-.04,p.y),Vector3(p.x,eaves,p.y),.09,trim)
+		if canopy or span<longest*.8 or span<1.6:
+			continue
+		var mid := (a+b)*.5
+		var near := INF
+		for road: Dictionary in roads:
+			if road.kind in ["footway","cycleway","path","steps"]:
+				continue
+			var line: PackedVector2Array = road.points
+			for j in line.size()-1:
+				near = minf(near,mid.distance_squared_to(Geometry2D.get_closest_point_to_segment(mid,line[j],line[j+1])))
+		if near>far:
+			back = i
+			far = near
+	if back>=0:
+		var a := Vector3(points[back-1].x,low,points[back-1].y)
+		var b := Vector3(points[back].x,low,points[back].y)
+		var c := Vector3(b.x,eaves,b.z)
+		var d := Vector3(a.x,eaves,a.z)
+		model.quad(a.lerp(d,.1),b.lerp(c,.1),b.lerp(c,.83),a.lerp(d,.83),Color("8daeb9"))
+		model.beam(a.lerp(d,.4),b.lerp(c,.4),.065,trim)
+		walls.append_array([a,b,c,a,c,d])
+	_roof(model,points,across,trim,Color("abc6cc"),eaves,rise,building.roof,true)
 
 static func _panel(model: Model,walls: PackedVector3Array,a: Vector3,b: Vector3,high: float,
 		eaves: float,wall: Color,style: int,floors: float) -> void:
@@ -195,15 +255,17 @@ static func _panel(model: Model,walls: PackedVector3Array,a: Vector3,b: Vector3,
 	model.panel(a,b,c,d,wall*shade,style,Vector2(bays,floors+foot),Vector2(0,-foot))
 	walls.append_array([a,b,c,a,c,d])
 
+# A roof is the lower envelope of inclined planes. Clip each footprint
+# triangle separately so a ridge never spans the notch in an L-shaped lot.
 static func _roof(model: Model,points: PackedVector2Array,across: Vector2,wall: Color,roof: Color,
-		eaves: float,rise: float,shape: String) -> void:
-	# A four-sided parcel supports a complete ridge. For irregular old-town
-	# footprints follow the concave outline rather than covering courtyards.
+		eaves: float,rise: float,shape: String,oriented: bool) -> void:
 	var ring := PackedVector3Array()
 	for p in points:
 		ring.append(Vector3(p.x,eaves,p.y))
 	model.tile = Model.ROOF
-	if rise>0 and ring.size()==4 and Geometry2D.segment_intersects_segment(points[0],points[2],points[1],points[3])!=null:
+	# Keep a common four-corner gable cheap to stream unless oriented explicitly.
+	if rise>0 and not oriented and shape in ["","gabled","pitched"] and ring.size()==4 \
+			and Geometry2D.segment_intersects_segment(points[0],points[2],points[1],points[3])!=null:
 		var first := 0 if ring[0].distance_squared_to(ring[1])<ring[1].distance_squared_to(ring[2]) else 1
 		var a := ring[first]
 		var b := ring[first+1]
@@ -211,63 +273,87 @@ static func _roof(model: Model,points: PackedVector2Array,across: Vector2,wall: 
 		var d := ring[(first+3)%4]
 		var u := (a+b)*.5+Vector3.UP*rise
 		var v := (c+d)*.5+Vector3.UP*rise
-		var hip := .5 if shape=="pyramidal" else (.18 if shape in ["hipped","half-hipped"] else 0.0)
-		var left := u.lerp(v,hip)
-		var right := v.lerp(u,hip)
-		model.tri(a,b,left,roof if hip>0 else wall)
-		model.tri(c,d,right,roof if hip>0 else wall.darkened(.2))
-		model.quad(b,c,right,left,roof)
-		model.quad(d,a,left,right,roof.darkened(.25))
+		model.tri(a,b,u,wall)
+		model.tri(c,d,v,wall.darkened(.2))
+		model.quad(b,c,v,u,roof)
+		model.quad(d,a,u,v,roof.darkened(.25))
 		return
 	var indices := Geometry2D.triangulate_polygon(points)
 	if rise<=0.0:
 		for i in range(0,indices.size(),3):
 			model.tri(ring[indices[i]],ring[indices[i+1]],ring[indices[i+2]],roof)
 		return
-	# Run the ridge parallel to the longest wall. Split the triangles along
-	# that line, keeping the roof inside even an L-shaped or stepped lot.
-	var offsets := PackedFloat32Array()
-	var low := INF
-	var high := -INF
-	for p in points:
-		var offset := p.dot(across)
-		offsets.append(offset)
-		low = minf(low,offset)
-		high = maxf(high,offset)
+	var sides := _slopes(points,across,shape)
 	for i in points.size():
-		offsets[i] -= (high+low)*.5
-		ring[i].y += rise*(1.0-absf(offsets[i])/maxf(.01,(high-low)*.5))
-	model.tile = Model.PAINT
-	for i in ring.size():
-		var a := ring[i-1]
-		var b := ring[i]
-		if maxf(a.y,b.y)>eaves+.001:
-			model.quad(Vector3(a.x,eaves,a.z),Vector3(b.x,eaves,b.z),b,a,wall)
-		if offsets[i-1]*offsets[i]<0.0:
-			model.tri(a,b,_crest(a,b,offsets[i-1],offsets[i],eaves+rise),wall)
-	model.tile = Model.ROOF
-	for i in range(0,indices.size(),3):
-		var a := indices[i]
-		var b := indices[i+1]
-		var c := indices[i+2]
-		if (offsets[a]<0)==(offsets[b]<0) and (offsets[b]<0)==(offsets[c]<0):
-			model.tri(ring[a],ring[b],ring[c],roof if offsets[a]<0 else roof.darkened(.25))
-			continue
-		if (offsets[a]<0)==(offsets[b]<0):
-			a = indices[i+2]
-			c = indices[i]
-		elif (offsets[a]<0)==(offsets[c]<0):
-			a = indices[i+1]
-			b = indices[i]
-		var u := _crest(ring[a],ring[b],offsets[a],offsets[b],eaves+rise)
-		var v := _crest(ring[a],ring[c],offsets[a],offsets[c],eaves+rise)
-		model.tri(ring[a],u,v,roof if offsets[a]<0 else roof.darkened(.25))
-		model.quad(ring[b],ring[c],v,u,roof if offsets[a]>=0 else roof.darkened(.25))
+		# Homogeneous coordinates allow one dot product per height.
+		ring[i].y = 1.0
+	for plane: Vector3 in sides:
+		var shade := .88+.12*Vector2(plane.x,plane.z).normalized().dot(SUN)
+		model.tile = Model.ROOF
+		for i in range(0,indices.size(),3):
+			var part := PackedVector3Array([ring[indices[i]],ring[indices[i+1]],ring[indices[i+2]]])
+			part = _facet(part,sides,plane,eaves,rise,true)
+			for j in range(2,part.size()):
+				model.tri(part[0],part[j-1],part[j],roof*shade)
+		# Close the vertical gables, including the high end of a mono-pitch.
+		model.tile = Model.PAINT
+		for i in ring.size():
+			var edge := _facet(PackedVector3Array([ring[i-1],ring[i]]),sides,plane,eaves,rise,false)
+			if edge.size()==2 and maxf(edge[0].y,edge[1].y)>eaves+.001:
+				var a := Vector3(edge[0].x,eaves,edge[0].z)
+				var b := Vector3(edge[1].x,eaves,edge[1].z)
+				model.quad(a,b,edge[1],edge[0],wall)
 
-static func _crest(a: Vector3,b: Vector3,p: float,q: float,top: float) -> Vector3:
-	var ridge := a.lerp(b,p/(p-q))
-	ridge.y = top
-	return ridge
+static func _slopes(points: PackedVector2Array,across: Vector2,shape: String) -> PackedVector3Array:
+	var sides := PackedVector3Array()
+	var pointed := shape in ["pyramidal","cone","dome","onion"]
+	var hip := pointed or shape in ["hipped","half-hipped","side_hipped","side_half-hipped","mansard"]
+	for i in (2 if hip else 1):
+		var direction := across if i==0 else across.orthogonal()
+		var low := INF
+		var high := -INF
+		for p in points:
+			low = minf(low,p.dot(direction))
+			high = maxf(high,p.dot(direction))
+		var span := maxf(.01,high-low)
+		var left := Vector3(direction.x,-low,direction.y)/span
+		var right := Vector3.UP-left
+		if shape=="skillion":
+			return PackedVector3Array([right])
+		var run := .5 if i==0 or pointed else .22
+		for side: Vector3 in [left/run,right/run]:
+			if shape in ["mansard","gambrel"]:
+				sides.append(side*2.5)
+				sides.append(side*.4+Vector3.UP*.6)
+			elif i==1 and shape in ["half-hipped","side_half-hipped"]:
+				sides.append(side*.5+Vector3.UP*.5)
+			else:
+				sides.append(side)
+	return sides
+
+static func _facet(part: PackedVector3Array,sides: PackedVector3Array,plane: Vector3,
+		eaves: float,rise: float,closed: bool) -> PackedVector3Array:
+	for other in sides:
+		if other==plane:
+			continue
+		var cut := plane-other
+		var clipped := PackedVector3Array()
+		var a := part[-1] if closed else part[0]
+		var u := cut.dot(a)
+		for b in part:
+			var v := cut.dot(b)
+			if (u<0 and v>0) or (u>0 and v<0):
+				clipped.append(a.lerp(b,u/(u-v)))
+			if v<=0:
+				clipped.append(b)
+			a = b
+			u = v
+		if clipped.size()<(3 if closed else 2):
+			return PackedVector3Array()
+		part = clipped
+	for i in part.size():
+		part[i].y = eaves+rise*clampf(plane.dot(part[i]),0,1)
+	return part
 
 static func _spire(model: Model,at: Vector3,scale: float) -> void:
 	model.tile = Model.PAINT

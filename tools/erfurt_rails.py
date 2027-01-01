@@ -39,8 +39,14 @@ def profiles(rails, roads, land, heights, origin, counts, lanes, deck_ways, medi
         counts[kind] += 1
         bridge = tags.get("bridge", "no") != "no"
         tunnel = tags.get("tunnel", "no") != "no"
-        gauge = int(tags.get("gauge", "1000" if kind == "tram" else "1435").split(";")[0])
-        layer = int(tags.get("layer", "1" if bridge else "-1" if tunnel else "0"))
+        # A fresh OSM extract can contain textual or multiple values.
+        # A malformed rail tag must not discard the entire road network.
+        gauge = tags.get("gauge", "").split(";")[0].strip()
+        gauge = int(gauge) if gauge.isdecimal() and 300 <= int(gauge) <= 2500 else (1000 if kind == "tram" else 1435)
+        try:
+            layer = int(tags.get("layer", "").split(";")[0])
+        except ValueError:
+            layer = 1 if bridge else -1 if tunnel else 0
         dense = geo.segmentize(line, 1.5)
         points = geo.get_coordinates(dense)
         centres = geo.points((points[1:]+points[:-1])/2)

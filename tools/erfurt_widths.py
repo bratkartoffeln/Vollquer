@@ -36,7 +36,7 @@ def lane_widths(tags, split, oneway):
             widths.reverse()
     # width can include parked vehicles, shoulders or even both roadways
     # of a divided street. Do not propagate such values as single lanes.
-    limit = 6 if tags.get("highway") == "motorway" else 5.5
+    limit = 4.25 if tags.get("highway") == "motorway" else 5.5
     for key in ("width", "width:carriageway", "est_width"):
         total = metres(tags.get(key))
         if 1.8*n <= total <= min(40, limit*n):
@@ -144,4 +144,30 @@ def inherit_widths(roads, measured, links):
         if weight:
             road[1] = round(weighted/weight, 2)
             inherited += 1
+    _steady_widths(roads, links, measured)
     return inherited
+
+
+def _steady_widths(roads, links, measured):
+    """Suppress width chatter locally, without propagating a bottleneck."""
+    snapshot = {r[11]: (r[1], sum(r[7:10])) for r, _, _ in roads}
+    for road, line, _ in roads:
+        way = road[11]
+        width, n = snapshot[way]
+        if not n or road[3] or road[0] in ("service", "track") or len(set(measured.get(way, ()))) > 1:
+            continue
+        nearby = []
+        for end in (0, -1):
+            neighbor = links.get((way, end))
+            if neighbor and neighbor[0] in measured and snapshot[neighbor[0]][1] == n:
+                nearby.append(snapshot[neighbor[0]][0])
+        if not nearby:
+            continue
+        # Pick the narrower common value for small fluctuations. A single
+        # very narrow reading between normal sections cannot set the width
+        # of the surrounding street. Sustained narrow streets stay narrow.
+        floor = 3.25 if road[0] == "motorway" else 2.4
+        if max(width, *nearby)-min(width, *nearby) <= 0.30*n:
+            road[1] = min(width, max(floor*n, min(nearby)))
+        elif len(nearby) == 2 and width < floor*n <= min(nearby) and line.length < 50:
+            road[1] = round(floor*n, 2)

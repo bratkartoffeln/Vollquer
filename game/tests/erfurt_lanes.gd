@@ -201,6 +201,47 @@ func widths(city: City) -> void:
 	check(found.has(173463576) and not found[173463576].profile.is_empty()
 			and found[173463576].profile[0]==[-300.0,0.0,300.0,750.0],"Einzelbreiten auf der Jenaer Straße")
 
+func motorway_ramps(city: City) -> void:
+	# Both ramps connect to a full outside lane. The original two through
+	# lanes keep the same boundaries on each side of the three-way node.
+	for entrance in [true,false]:
+		var data := city.read_cell(Vector2i(-20,13) if entrance else Vector2i(-19,14))
+		var main := {}
+		var ramp := {}
+		for way: Dictionary in data.roads:
+			if way.id==(4048451 if entrance else 258610018):
+				main = way
+			elif way.id==(242805668 if entrance else 4057819):
+				ramp = way
+		if main.is_empty() or ramp.is_empty() or main.profile.is_empty() or ramp.profile.is_empty():
+			check(false,"Fehlender Rampenanschluss an der A 71")
+			continue
+		var end := 0 if entrance else -1
+		var node: Vector2 = main.points[end]
+		var row: Array = main.profile[end]
+		check(node==ramp.points[-1-end] and row==[-733.0,-350.0,0.0,350.0]
+				and ramp.profile[-1-end]==row.slice(0,2),"Volle Zusatzspur an der Rampe der A 71")
+		var axis: Vector2 = main.points[0].direction_to(main.points[1]) if entrance else \
+				main.points[-2].direction_to(main.points[-1])
+		var tangent: Vector2 = ramp.points[-2].direction_to(node) if entrance else \
+				node.direction_to(ramp.points[1])
+		check(axis.dot(tangent)>0.995,"Paralleler Anschluss der Rampe an die A 71")
+		check(asphalt(data,node+axis.orthogonal()*(row[0]+row[1])*0.005),
+				"Asphalt am Übergang von der A 71 zur Rampe")
+	# The acceleration lane closes in the next tile, well past the merge.
+	for way: Dictionary in city.read_cell(Vector2i(-19,13)).roads:
+		if way.id!=360547004 or way.profile.is_empty():
+			continue
+		var previous := 384
+		for row: Array in way.profile:
+			var width := int(row[1]-row[0])
+			check(width<=previous and previous-width<=32 and row[2]==0,
+					"Stetiges Ende des Beschleunigungsstreifens der A 71")
+			previous = width
+		check(way.profile[-1]==[-350.0,-350.0,0.0,350.0],"Zwei durchgehende Fahrspuren der A 71")
+		return
+	check(false,"Fehlender Beschleunigungsstreifen der A 71")
+
 func run() -> void:
 	examples()
 	var city := City.new()
@@ -216,6 +257,7 @@ func run() -> void:
 	taper(city.read_cell(Vector2i(36,27)),39248107,1,true)
 	greifswalder(city)
 	widths(city)
+	motorway_ramps(city)
 	var motorway := {}
 	var asymmetric := 0
 	var one_way := 0
