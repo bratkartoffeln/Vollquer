@@ -1,5 +1,6 @@
 extends RefCounted
 ## One unlit mesh per cell. All poles are visual and have no collision.
+const Bridges = preload("bridges.gd")
 const Model = preload("../classic/germany/model.gd")
 const STEEL := Color("77878c")
 const DARK := Color("23343c")
@@ -60,10 +61,171 @@ static func _rail(model: Model, tram: bool) -> void:
 				model.beam(elbow,Vector3(0,3.16,side*0.08),0.044,PAPER)
 				model.beam(elbow,Vector3(0,3.36,side*0.08),0.044,PAPER)
 
-static func prepare(data: Dictionary, height: Callable) -> Dictionary:
+static func _edges(road: Dictionary, i: int, center: Vector2) -> Vector2:
+	if road.profile.is_empty():
+		return Vector2.ONE*road.width*0.5
+	var a: Vector2 = road.points[i]
+	var first: Array = road.profile[i]
+	var last: Array = road.profile[i+1]
+	var t := a.distance_to(center)/a.distance_to(road.points[i+1])
+	return Vector2(-first[0],first[-1]).lerp(Vector2(-last[0],last[-1]),t)*0.01
+
+# Cached OSM markers already carry an approach direction and a nominal
+# offset. Match the right edge, not the nearest centreline across a median.
+static func _approach(item: Dictionary, roads: Array) -> Dictionary:
+	var best := 36.0
+	var result := {}
+	for road: Dictionary in roads:
+		if road.tunnel or road.kind in ["footway","steps","cycleway","path","bridleway","pedestrian"]:
+			continue
+		var line: PackedVector2Array = road.points
+		for i in line.size()-1:
+			var a := line[i]
+			var b := line[i+1]
+			if a==b:
+				continue
+			var axis := a.direction_to(b)
+			var sign_x := signf(axis.dot(item.direction))
+			if road.oneway:
+				sign_x = road.oneway
+			var dir := axis*sign_x
+			var alignment := dir.dot(item.direction)
+			if alignment<0.6:
+				continue
+			var center := Geometry2D.get_closest_point_to_segment(item.point,a,b)
+			var edges := _edges(road,i,center)
+			if sign_x<0:
+				edges = Vector2(edges.y,edges.x)
+			var pole := center-dir.orthogonal()*(edges.x+0.55)
+			var score := pole.distance_squared_to(item.point)+16*(1-alignment)
+			if score<best:
+				best = score
+				result = {"center":center,"dir":dir,"edges":edges,"bridge":road.bridge,
+						"repeat":road.oneway!=0 and maxi(road.forward,road.backward)>=3}
+	return result
+
+# Clearance for the pole and housing, including the corners of side
+# streets. Code 7 is the raised footway, not a lane paved with slabs.
+static func _near(p: Vector2, path: PackedVector2Array, radius: float, closed: bool) -> bool:
+	if closed and Geometry2D.is_point_in_polygon(p,path):
+		return true
+	for i in range(0 if closed else 1,path.size()):
+		if Geometry2D.get_closest_point_to_segment(p,path[i-1],path[i]).distance_squared_to(p)<radius*radius:
+			return true
+	return false
+
+static func _site(p: Vector2, data: Dictionary, height: Callable, grid: Dictionary,
+		on_bridge: bool, reference: float, size: float) -> float:
+	if not Rect2(0,0,size,size).grow(-0.5).has_point(p):
+		return -INF
+	var deck := Bridges.sample(grid,p,INF)
+	var y: float = height.call(p)
+	if on_bridge:
+		# A mast needs solid paving all around its foot on the same slab.
+		if deck.x!=3 or absf(deck.y-reference)>0.8:
+			return -INF
+		for i in 8:
+			var test := Bridges.sample(grid,p+Vector2.from_angle(i*PI/4)*0.45,INF)
+			if test.x!=3 or absf(test.y-deck.y)>0.12:
+				return -INF
+		# Concrete carriageways and footways can share material 3.
+		# Check all neighbouring bridge lanes independently of colour.
+		for road: Dictionary in data.roads:
+			if not road.bridge or road.kind in ["footway","path","steps","bridleway","pedestrian"]:
+				continue
+			var line: PackedVector2Array = road.points
+			for i in line.size()-1:
+				if line[i]==line[i+1]:
+					continue
+				var closest := Geometry2D.get_closest_point_to_segment(p,line[i],line[i+1])
+				var left := line[i].direction_to(line[i+1]).orthogonal()
+				var widths := _edges(road,i,closest)
+				var offset := widths.x if left.dot(p-closest)<0 else widths.y
+				if closest.distance_to(p)<offset+0.45:
+					return -INF
+		y = deck.y
+	else:
+		if deck.x and deck.y-y<4.2:
+			return -INF
+		var paving := false
+		for face: Dictionary in data.faces:
+			if face.code==7:
+				if Geometry2D.is_point_in_polygon(p,face.points):
+					paving = true
+			elif _near(p,face.points,0.45,true):
+				return -INF
+		if paving:
+			y += 0.075
+		for area: Dictionary in data.land:
+			if area.kind=="water" and Geometry2D.is_point_in_polygon(p,area.points):
+				return -INF
+	for track: Dictionary in data.rails:
+		if track.bridge==on_bridge and not track.tunnel and _near(p,track.points,track.gauge*0.5+1.25,false):
+			return -INF
+	for building: Dictionary in data.buildings:
+		if _near(p,building.points,0.45,true):
+			return -INF
+	return y
+
+static func placements(data: Dictionary, height: Callable, grid: Dictionary, size: float) -> Array:
+	var result := []
+	for item: Dictionary in data.signs:
+		if item.kind!="light":
+			continue
+		var road := _approach(item,data.roads)
+		if road.is_empty():
+			continue
+		var dir: Vector2 = road.dir
+		var right := -dir.orthogonal()
+		var center: Vector2 = road.center
+		var reference: float = Bridges.sample(grid,center,INF).y if road.bridge else height.call(center)
+		if not is_finite(reference):
+			continue
+		var placed_at := -INF
+		for side: int in [1,-1]:
+			if side<0 and is_finite(placed_at) and not road.repeat:
+				continue
+			var edge: float = road.edges.x if side>0 else road.edges.y
+			var found := false
+			# Move upstream out of flared junctions before considering the
+			# opposite verge. Never fall back to an unchecked OSM point.
+			for back: float in [0,1,2.5,4,6,8,10,12]:
+				if is_finite(placed_at) and absf(placed_at-back)>1.5:
+					continue
+				var station := center-dir*back
+				for gap: float in [0.7,1.05,1.45,1.95,2.5]:
+					var p := station+right*side*(edge+gap)
+					var y := _site(p,data,height,grid,road.bridge,reference,size)
+					if not is_finite(y):
+						continue
+					var base := Vector3(p.x,y,p.y)
+					if result.any(func(other): return other.base.distance_squared_to(base)<1.0):
+						continue
+					# Aim at approaching traffic, not across the intersection.
+					var target := station-dir*30.0
+					if not road.repeat:
+						target += right*edge*0.5
+					result.append({"id":item.id,"base":base,"direction":target.direction_to(p),"bridge":road.bridge})
+					placed_at = back
+					found = true
+					break
+				if found:
+					break
+	return result
+
+static func prepare(data: Dictionary, height: Callable, grid := {}, size := 250.0) -> Dictionary:
 	var model := Model.new()
 	var labels := {}
+	for light: Dictionary in placements(data,height,grid,size):
+		var dir: Vector2 = light.direction
+		model.transform = Transform3D(Basis.looking_at(Vector3(dir.x,0,dir.y)),light.base)
+		model.cylinder(Vector3(0,1.1,0),0.075,2.5,STEEL,8)
+		model.cylinder(Vector3(0,0.14,0),0.12,0.32,DARK,8)
+		model.transform.origin.y -= 0.25 # Lower edge of green lens at 2.10 m.
+		_light(model)
 	for item: Dictionary in data.signs:
+		if item.kind=="light":
+			continue
 		var p: Vector2 = item.point
 		var base := Vector3(p.x,height.call(p),p.y)
 		var dir: Vector2 = item.direction
@@ -72,9 +234,6 @@ static func prepare(data: Dictionary, height: Callable) -> Dictionary:
 		model.transform = Transform3D(rotation,base)
 		model.cylinder(Vector3(0,1.11,0),0.075,2.68,STEEL,6)
 		model.cylinder(Vector3(0,0.14,0),0.12,0.32,DARK,6)
-		if item.kind=="light":
-			_light(model)
-			continue
 		if item.kind=="bus":
 			_bus(model)
 		else:
