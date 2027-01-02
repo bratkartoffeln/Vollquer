@@ -364,6 +364,8 @@ def _join_profile(road, line, profile, ends):
         sections[total if end else 0] = target
         if full is None or total < 25:
             full = boundaries(profile, pivot, total) if profile else _edges(road, {})
+        if tangent is not None and tangent[1] is None:
+            sections[total-3 if end else 3] = target
         if pivot in sections:
             full = (sections[pivot]+full)/2
         sections[pivot] = full
@@ -549,6 +551,60 @@ def split_acceleration_lanes(roads, measured):
     return originals
 
 
+def _divided_join(arms, profiles, targets):
+    """Match the two halves of a two-way road to opposite one-way arms."""
+    both = [a for a in arms if not a[0][5]]
+    if len(both) != 1:
+        return False
+    main, line, end, outward = both[0]
+    if main[0] not in ("trunk", "primary", "secondary") or tuple(main[7:10]) != (1, 1, 0):
+        return False
+    if any(r[0] != main[0] or r[3] or r[4] or (r[6] and main[6] and r[6] != main[6])
+           for r, _, _, _ in arms):
+        return False
+    sign = 1 if end else -1
+    edges = _section(main, line, profiles, end)[::sign]*sign
+    if np.min(np.diff(edges)) < 2.4 or abs(edges[1]) > 0.1:
+        return False
+    axis = -outward
+    left = axis[::-1]*[1, -1]
+    branches = {}
+    for road, branch, at, direction in arms:
+        if not road[5]:
+            continue
+        if (branch.length < 16 or sum(road[7:10]) != 1 or direction.dot(axis) < 0.90
+                or placement(road) is not None):
+            return False
+        travel = road[5] * (-1 if at else 1)
+        branches[travel] = road, branch, at
+    if len(branches) != 2:
+        return False
+    # Look past the shared node. A crossing, reversed fork or narrow
+    # traffic island with overlapping branches is not a divided highway.
+    reach = min(36, 0.7*min(b.length for _, b, _ in branches.values()))
+    # Reject roundabouts and arms that turn across the through axis
+    # inside the transition. A single tangent at the node is insufficient.
+    offsets = []
+    for _, branch, at in (branches[-1], branches[1]):
+        points = geo.get_coordinates(branch)[::-1 if at else 1]
+        delta = np.diff(points, axis=0)
+        lengths = np.linalg.norm(delta, axis=1)
+        active = np.r_[0, np.cumsum(lengths)[:-1]] < reach
+        if np.any(delta[active] @ axis < 0.85*lengths[active]):
+            return False
+        offsets.append(np.interp([reach/2, reach], np.r_[0, np.cumsum(lengths)],
+                                 (points-points[0]) @ left))
+    width = sum(r[1] for r, _, _ in branches.values())/2
+    halfway, gap = offsets[0]-offsets[1]
+    if gap < 1.5*width or halfway < width*0.5:
+        return False
+    for travel, (road, branch, at) in branches.items():
+        side = -1 if at else 1
+        half = edges[:2] if travel == 1 else edges[1:]
+        targets[road[11]][at] = (half[::side]*side, reach, None, (axis, None))
+    return True
+
+
 def junction_profiles(roads, profiles):
     """Join slip roads and taper unmarked changes on unambiguous through ways."""
     nodes = defaultdict(list)
@@ -571,6 +627,8 @@ def junction_profiles(roads, profiles):
             continue
         ramp = None
         if len(arms) == 3:
+            if _divided_join(arms, profiles, targets):
+                continue
             ramps = [a for a in arms if a[0][0].endswith("_link")]
             if len(ramps) != 1:
                 continue
@@ -739,6 +797,21 @@ def samples(line, profile):
         # with the main carriageway and ease back to the mapped centreline.
         for end, reach, (tangent, through) in profile.tangents:
             s = (along[-1]-distance if end else distance)[:, None]
+            if through is None:
+                # Start with three metres of common tangent. Hermite
+                # interpolation reaches the original axis with its own
+                # heading, while the two half-profiles ease back to centre.
+                mask = s[:, 0] <= reach
+                span = reach-3
+                u = np.clip((s[mask]-3)/span, 0, 1)
+                finish = np.asarray(line.interpolate(-reach if end else reach).coords[0])
+                before = line.interpolate(1-reach if end else reach-1).coords[0]
+                exit_dir = _unit(before, finish)
+                straight = original[end]+s[mask]*tangent
+                delta = finish-(original[end]+reach*tangent)
+                points[mask] = (straight + u*u*(3-2*u)*delta
+                                + span*u*u*(u-1)*(exit_dir-tangent))
+                continue
             weight = np.clip((reach-s)/(reach-3), 0, 1)**2
             points += weight*(original[end]+s*tangent-points)
             # On shallow merges the offset can decay faster than the axes
