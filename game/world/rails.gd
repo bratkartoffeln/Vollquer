@@ -186,11 +186,12 @@ func _piers(span: Span) -> void:
 	var bays := maxi(1,ceili((size.x-8)/28))
 	var rows := maxi(1,ceili(size.y/10))
 	var rotation := Basis(Vector3.UP,-span.axis.angle())
+	var safe := bounds.grow(Bridges.TRACK_OVERLAP-Bridges.MAX_TRACK_RADIUS-2.3)
 	for i in bays+1:
 		for j in rows:
 			var local := span.rect.position+Vector2(4+(size.x-8)*i/bays,size.y*(j+0.5)/rows)
 			var p := span.world(local)
-			if not bounds.has_point(p):
+			if not safe.has_point(p):
 				continue
 			var base := _level(p,false)-0.6
 			var height_m := span.level-base-0.85
@@ -201,7 +202,8 @@ func _piers(span: Span) -> void:
 				if path.blocks(p,2.3):
 					clear = false
 					break
-			if clear and Bridges.clear_faces(p,2.8,road_faces):
+			if clear and Bridges.clear_faces(p,2.8,road_faces) and (
+					Bridges.clear_tracks(p,tracks,2.3,0,span.level-base-0.6)):
 				supports.box(Vector3(p.x,base+height_m/2,p.y),Vector3(1.3,height_m,3.2),CONCRETE,rotation)
 				supports.box(Vector3(p.x,span.level-1.10,p.y),Vector3(2.2,0.55,4.0),COPING,rotation)
 
@@ -298,6 +300,7 @@ class Corridor:
 				return true
 		return false
 
+var tracks := []
 var road_faces := []
 var corridors: Array[Corridor] = []
 
@@ -321,6 +324,8 @@ func _support(a: Section,b: Section,w: float,approach: bool) -> void:
 	for path in corridors:
 		if path.blocks(Vector2(mid.x,mid.z),radius):
 			return
+	if not Bridges.clear_tracks(Vector2(mid.x,mid.z),tracks,radius,0,(a.rise+b.rise)*0.5):
+		return
 	if not approach and not Bridges.clear_faces(Vector2(mid.x,mid.z),radius+0.5,road_faces):
 		return
 	if not approach:
@@ -420,13 +425,12 @@ func build(data: Dictionary,terrain: PackedVector3Array,steps: int,size: float,s
 	for area: Dictionary in data.get("land",[]):
 		if area.kind=="water":
 			corridors.append(Corridor.new(area.points,0))
-	for rail: Dictionary in data.rails:
-		if not rail.bridge and not rail.tunnel and rail.rise.count(0)==rail.rise.size():
-			corridors.append(Corridor.new(rail.points,rail.gauge*0.5+0.88))
+	tracks = data.rails
 	_group(data.rails,data.get("rail_context",Callable()),data.get("rail_height",height))
 	for rail: Dictionary in data.rails:
 		_track(rail)
 	corridors.clear()
+	tracks = []
 	road_faces = []
 
 func attach(root: Node3D) -> void:
