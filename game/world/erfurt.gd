@@ -42,7 +42,7 @@ class TileJob:
 		var surface: Callable = ground.surface
 		if ground.tunnel:
 			surface = Callable(ground.tunnel,"surface_height").bind(surface)
-		scenery = Scenery.prepare(data,surface,MapData.TILE)
+		scenery = Scenery.prepare(data,surface,MapData.TILE,ground.bridges.grid)
 
 var city := MapData.new()
 var starts := STARTS.duplicate()

@@ -1,6 +1,8 @@
 extends RefCounted
 ## One mesh and one set of building walls per loaded district. All coordinates
 ## are local to the district, including points beyond its edges.
+const Bridges = preload("bridges.gd")
+const Signs = preload("transport_signs.gd")
 const Passages = preload("passages.gd")
 const Model = preload("../classic/germany/model.gd")
 const FRONTS := [Color("f4e7ca"),Color("e9cf9d"),Color("d4d7c0"),Color("d7aa8b"),
@@ -43,17 +45,69 @@ static func attach(root: Node3D, prepared: Dictionary) -> void:
 		body.add_child(collision)
 		root.add_child(body)
 
-static func prepare(data: Dictionary, height: Callable, size: float) -> Dictionary:
+# The merged road polygons include intersections, tapers and turn pockets.
+# Exclude raised sidewalks (7) so existing roadside rows survive.
+class TreeSites:
+	const MARGIN := 0.5
+	var faces := []
+	var roads := []
+	var interior: Rect2
+	var grid: Dictionary
+
+	func _init(data: Dictionary,size: float,bridge_grid: Dictionary) -> void:
+		grid = bridge_grid
+		interior = Rect2(0,0,size,size).grow(-MARGIN)
+		for face: Dictionary in data.get("faces",[]):
+			if face.code!=7 and face.points.size()>=3:
+				faces.append([Passages._bounds(face.points).grow(MARGIN),face.points])
+		for road: Dictionary in data.roads:
+			if road.get("buried",false) or road.points.size()<2:
+				continue
+			var radius: float = road.get("clearance",road.width*0.5)
+			var separate: bool = road.get("bridge",false) or road.kind in ["path","steps","footway","cycleway","bridleway"]
+			roads.append([Passages._bounds(road.points).grow(radius+2.6),road,radius,separate])
+
+	func clear(p: Vector2,generated: bool) -> bool:
+		if not grid.is_empty() and Bridges.sample(grid,p,INF).x!=0:
+			return false
+		for face: Array in faces:
+			if face[0].has_point(p) and (Geometry2D.is_point_in_polygon(p,face[1]) or
+					Passages.distance_to_wall(p,face[1])<MARGIN):
+				return false
+		# Paths and bridges have no ground polygon. At tile edges use
+		# overlapping road segments to see beyond the clipped faces.
+		var check_all := generated or faces.is_empty() or not interior.has_point(p)
+		for entry: Array in roads:
+			if not (check_all or entry[3]) or not entry[0].has_point(p):
+				continue
+			var road: Dictionary = entry[1]
+			var line: PackedVector2Array = road.points
+			for i in line.size()-1:
+				var a := line[i]
+				var b := line[i+1]
+				if a==b:
+					continue
+				var near := Geometry2D.get_closest_point_to_segment(p,a,b)
+				var radius: float = entry[2]
+				if not generated and not road.get("profile",[]).is_empty():
+					var edges := Signs._edges(road,i,near)
+					radius = edges.x if a.direction_to(b).orthogonal().dot(p-near)<0 else edges.y
+				if p.distance_to(near)<radius+(2.6 if generated else MARGIN):
+					return false
+		return true
+
+static func prepare(data: Dictionary, height: Callable, size: float, bridge_grid := {}) -> Dictionary:
 	# The shared mesh builder only holds packed arrays until attach().
 	var model := Model.new()
 	var walls := PackedVector3Array()
 	var passages := Passages.new(data.roads)
 	for building: Dictionary in data.buildings:
 		_building(model,walls,building,height,data.roads,passages)
+	var sites := TreeSites.new(data,size,bridge_grid)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(data.trees)
 	for point: Vector2 in data.trees:
-		_tree(model,point,height,rng)
+		_tree(model,point,height,rng,sites.clear(point,false))
 	for area: Dictionary in data.land:
 		if area.kind not in ["wood","park"]:
 			continue
@@ -68,11 +122,11 @@ static func prepare(data: Dictionary, height: Callable, size: float) -> Dictiona
 		for x in range(int(bounds.position.x),int(bounds.end.x),step):
 			for y in range(int(bounds.position.y),int(bounds.end.y),step):
 				var point := Vector2(x,y)+Vector2(rng.randf(),rng.randf())*step
-				if bounds.has_point(point) and Geometry2D.is_point_in_polygon(point,polygon) and _clear(point,data):
-					_tree(model,point,height,rng)
+				if bounds.has_point(point) and Geometry2D.is_point_in_polygon(point,polygon) and _clear(point,data,sites):
+					_tree(model,point,height,rng,true)
 	return {"model":model,"walls":walls,"views":passages.views}
 
-static func _clear(p: Vector2, data: Dictionary) -> bool:
+static func _clear(p: Vector2, data: Dictionary, sites: TreeSites) -> bool:
 	for other: Vector2 in data.trees:
 		if p.distance_squared_to(other)<25.0:
 			return false
@@ -86,18 +140,16 @@ static func _clear(p: Vector2, data: Dictionary) -> bool:
 		for i in track.size()-1:
 			if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,track[i],track[i+1]))<7:
 				return false
-	for road: Dictionary in data.roads:
-		var margin: float = road.clearance+2.6
-		var line: PackedVector2Array = road.points
-		for i in line.size()-1:
-			if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,line[i],line[i+1]))<margin*margin:
-				return false
-	return true
+	return sites.clear(p,true)
 
-static func _tree(model: Model,p: Vector2,height: Callable,rng: RandomNumberGenerator) -> void:
-	var pos := Vector3(p.x,height.call(p),p.y)
+static func _tree(model: Model,p: Vector2,height: Callable,rng: RandomNumberGenerator,visible: bool) -> void:
+	# Consume the same two draws even for a rejected OSM point so that
+	# neighbouring trees keep their original silhouettes and colours.
 	var h := rng.randf_range(5.2,10.8)
 	var tint: Color = LEAVES[rng.randi_range(0,LEAVES.size()-1)]
+	if not visible:
+		return
+	var pos := Vector3(p.x,height.call(p),p.y)
 	model.tile = Model.PAINT
 	model.cylinder(pos+Vector3.UP*(h*.22-.2),.19,h*.44+.4,Color("71513b"),4)
 	model.cylinder(pos+Vector3.UP*h*.54,h*.18,h*.37,tint.darkened(.17),5,h*.31)

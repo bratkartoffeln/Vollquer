@@ -90,6 +90,43 @@ func passages() -> void:
 		road.points = PackedVector2Array([Vector2(-4,end.y),end])
 		check(Scenery.prepare(data,ground,250).views.is_empty(),"Sackgasse oder Randberührung")
 
+func tree_sites(city: City) -> void:
+	var dom := city.read_cell(Vector2i(4,3))
+	var sites := Scenery.TreeSites.new(dom,250,{})
+	var found := false
+	for p: Vector2 in dom.trees:
+		if p.distance_to(Vector2(26.4,115.3))<0.05:
+			found = true
+			check(not sites.clear(p,false),"Domplatz am Abbiegestreifen")
+		if sites.clear(p,false):
+			for face: Dictionary in dom.faces:
+				if face.code!=7:
+					check(not Geometry2D.is_point_in_polygon(p,face.points),"Fahrbahn am Domplatz freihalten")
+	check(found,"OSM-Baum am Domplatz in den Quelldaten")
+	check(sites.clear(Vector2(45.7,135.1),false),"Baumreihe am Straßenrand")
+
+	var strip := PackedVector2Array([Vector2(0,20),Vector2(80,20),Vector2(80,28),Vector2(0,28)])
+	var data := {"roads":[],"trees":[Vector2(10,24)],"land":[],"buildings":[],"rails":[],
+			"faces":[{"code":1,"points":strip}]}
+	var flat := func(_p: Vector2) -> float: return 0.0
+	check(Scenery.prepare(data,flat,100).model.points.is_empty(),"Kein eingetragener Baum auf der Kreuzung")
+	data.trees = []
+	data.land = [{"kind":"wood","points":strip}]
+	data.faces[0].code = 7
+	check(not Scenery.prepare(data,flat,100).model.points.is_empty(),"Kontrolle auf freier Fläche")
+	data.faces[0].code = 5
+	check(Scenery.prepare(data,flat,100).model.points.is_empty(),"Kein Wald auf der Schotterstraße")
+	var grid := Scenery.Bridges.new()
+	grid.index_face(Vector3(0,5,0),Vector3(10,5,0),Vector3(0,5,10),1)
+	data.roads = [{"kind":"primary","width":8.0,"clearance":6.0,
+			"points":PackedVector2Array([Vector2(-20,60),Vector2(20,60)]),
+			"profile":[[-600,200],[-600,200]]}]
+	sites = Scenery.TreeSites.new(data,100,grid.grid)
+	check(not sites.clear(Vector2(2,2),false),"Brückenplatte freihalten")
+	check(not sites.clear(Vector2(0,65),false),"Breite Abbiegespur am Kachelrand")
+	check(sites.clear(Vector2(0,55),false),"Schmale Gegenseite am Kachelrand")
+	check(not sites.clear(Vector2(12,19.7),false),"Abstand zur Fahrbahnkante")
+
 func run() -> void:
 	passages()
 	geometry()
@@ -97,6 +134,7 @@ func run() -> void:
 	if not city.load_data():
 		quit(1)
 		return
+	tree_sites(city)
 	var shelters := 0
 	for cell in [Vector2i(4,3),Vector2i(7,4)]:
 		for building: Dictionary in city.read_cell(cell).buildings:
