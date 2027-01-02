@@ -269,17 +269,53 @@ func joined_spans() -> void:
 
 # Steinatalbrücke, A 71. Verify all three lanes at the fork including the
 # one leaving the main carriageway. The opposite bridge has its own deck.
+# Trace the entire curved A 71 slab across tile seams, including the
+# on-ramp node inside a way. Both directions must share the same grade.
+func viaduct() -> void:
+	var local_grids := {}
+	var last := INF
+	var line := PackedVector2Array()
+	for road in city.read_cell(Vector2i(-90,153)).roads:
+		if road.id==4779372:
+			line = Transform2D(0,Vector2(-90,153)*City.TILE)*road.points
+	check(line.size()>2,"Gegenfahrbahn der Steinatalbrücke")
+	for i in line.size()-1:
+		var dir := line[i].direction_to(line[i+1])
+		var length := line[i].distance_to(line[i+1])
+		for j in ceili(length):
+			var first := line[i].lerp(line[i+1],j/ceilf(length))
+			var level := INF
+			for offset in range(0,16,2):
+				var point := first+dir.orthogonal()*offset
+				var id := Vector2i((point/City.TILE).floor())
+				if not local_grids.has(id):
+					var spans := Bridges.new()
+					spans.add_decks(city.read_cell(id),City.TILE,city.elevation_for(id))
+					local_grids[id] = spans.grid
+				var hit := Bridges.sample(local_grids[id],point-Vector2(id)*City.TILE,INF)
+				check(is_finite(hit.y),"Lücke im Brückendeck "+str(point))
+				if offset==0:
+					level = hit.y
+					if is_finite(last):
+						check(absf(level-last)<0.035,"Höhensprung auf der A 71 "+str(point))
+					last = level
+				check(absf(level-hit.y)<0.05,"Getrennte Fahrbahnhöhen "+str(point))
+	check(local_grids.size()>=4,"Brückenprüfung über Kachelgrenzen")
+
 func steinatal() -> void:
 	var id := Vector2i(-90,153)
 	var cell := city.read_cell(id)
 	var spans := Bridges.new()
+	spans.add_decks(cell,City.TILE,city.elevation_for(id))
 	var found := 0
 	for road in cell.roads:
 		if road.id not in [248882620,729876726,27600359]:
 			continue
-		var previous := spans.stripes.size()
-		spans.add(road,cell.roads,city.elevation_for(id),City.TILE,Ground.ASPHALT,Ground.PAVING)
-		check(spans.stripes.size()>previous,"Markierung am Brückenabzweig %d" % road.id)
+		if city.viaducts.is_empty():
+			spans.add(road,cell.roads,city.elevation_for(id),City.TILE,Ground.ASPHALT,Ground.PAVING)
+		else:
+			check(road.structure==-4779372,"Gemeinsame Platte am Abzweig %d" % road.id)
+		check(not spans.stripes.is_empty(),"Markierung am Brückenabzweig %d" % road.id)
 		found += 1
 	check(found==3,"Drei Abschnitte der Steinatalbrücke")
 	var node := Vector2(91.1,27.0)
@@ -305,6 +341,8 @@ func run() -> void:
 		return
 	if city.statewide:
 		steinatal()
+		if not city.viaducts.is_empty():
+			viaduct()
 	for z in City.GRID.y:
 		for x in City.GRID.x:
 			collect(City.FIRST+Vector2i(x,z))

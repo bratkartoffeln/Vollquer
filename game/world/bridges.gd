@@ -111,20 +111,77 @@ func _rim(a: Vector3, b: Vector3, rail: bool, solid: bool, posts := true) -> voi
 	if solid:
 		barriers.append_array([a,b,b+top,a,b+top,a+top])
 
+func _supports(structure: Dictionary, data: Dictionary, bounds: Rect2, height: Callable) -> void:
+	var beams: PackedVector3Array = structure.girders
+	for i in range(2,beams.size()):
+		var first := beams[i-2]+Vector3.DOWN
+		var second := beams[i]+Vector3.DOWN
+		var center := (first+second)*0.5
+		if bounds.has_point(Vector2(center.x,center.z)):
+			fixtures.beam(first,second,1.2,GIRDER)
+	var points: PackedVector3Array = structure.supports
+	for i in range(0,points.size(),2):
+		var a := points[i]+Vector3.DOWN*2.35
+		var b := points[i+1]+Vector3.DOWN*2.35
+		var mid := (a+b)*0.5
+		if not bounds.has_point(Vector2(mid.x,mid.z)):
+			continue
+		var legs := []
+		for top: Vector3 in [a,b]:
+			var p := Vector2(top.x,top.z)
+			var depth: float = top.y-height.call(p)
+			if depth<1:
+				continue
+			var clear := true
+			for road: Dictionary in data.roads+data.rails:
+				if road.bridge or road.tunnel:
+					continue
+				var line: PackedVector2Array = road.points
+				for j in line.size()-1:
+					if p.distance_to(Geometry2D.get_closest_point_to_segment(p,line[j],line[j+1]))<road.get("clearance",2.5)+1.5:
+						clear = false
+						break
+			if clear:
+				legs.append([top,depth+1])
+		if legs.size()==2:
+			fixtures.beam(a,b,1.8,GIRDER)
+			for leg: Array in legs:
+				fixtures.cylinder(leg[0]+Vector3.DOWN*leg[1]*0.5,1.05,leg[1],GIRDER,12)
+
+# Project short markings on the common plate after indexing its triangles.
+func _viaduct_paint(lines: Array, bounds: Rect2) -> void:
+	var patches: Array[PackedVector2Array] = []
+	for line: Array in lines:
+		var stripe := Markings.Stripe.new(0,line[0],true,0)
+		Markings._stripe(patches,{"points":line[1]}, {},bounds,stripe)
+	for patch in patches:
+		if not bounds.has_point(((patch[0]+patch[2])*0.5).snapped(Vector2.ONE*0.001)):
+			continue
+		var vertices := PackedVector3Array()
+		for p in patch:
+			var hit := sample(grid,p,INF)
+			if hit.x!=1:
+				break
+			vertices.append(Vector3(p.x,hit.y,p.y)+PAINT_LIFT)
+		if vertices.size()==4:
+			stripes.append_array([vertices[0],vertices[2],vertices[1],vertices[0],vertices[3],vertices[2]])
+
 # One mesh for the entire outline. A neighbouring cell indexes the same
 # faces for tyre probes, but only the owner creates their Jolt collision.
-func add_decks(data: Dictionary, size: float) -> void:
+func add_decks(data: Dictionary, size: float, height := Callable()) -> void:
 	var bounds := Rect2(Vector2.ZERO,Vector2.ONE*size)
 	for structure: Dictionary in data.decks:
 		if junctions.is_empty():
 			junctions = Markings.junctions(data.roads)
 		var paint: Array[PackedVector2Array] = []
 		for road: Dictionary in data.roads:
-			if road.structure==structure.id:
+			if road.structure==structure.id and not structure.has("supports"):
 				Markings.paint_road(paint,road,junctions,bounds.grow(5))
 		var regions: Array[Rect2] = []
 		for patch in paint:
 			regions.append(Rect2(patch[0],Vector2.ZERO).expand(patch[1]).expand(patch[2]).expand(patch[3]))
+		if structure.has("supports") and height.is_valid():
+			_supports(structure,data,bounds,height)
 		var points: PackedVector3Array = structure.points
 		var faces: PackedInt32Array = structure.faces
 		var low := Vector3.DOWN*0.48
@@ -138,6 +195,8 @@ func add_decks(data: Dictionary, size: float) -> void:
 			if owner:
 				fixtures.tri(a+low,b+low,c+low,GIRDER)
 				_paint_face(a,b,c,paint,regions)
+		if structure.has("lines"):
+			_viaduct_paint(structure.lines,bounds)
 		var edges: PackedInt32Array = structure.edges
 		var posts: Array[Vector3] = []
 		for i in range(0,edges.size(),3):
@@ -602,3 +661,32 @@ func attach(root: Node3D) -> void:
 	trim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 	if not barriers.is_empty():
 		Circuit.collision(root,"Brückengeländer",barriers,4)
+
+# Continue the slab grade into the embankment, fading to the ordinary
+# roadbed beyond the abutment. Keep lower crossings beneath the span.
+func fit_banks(data: Dictionary, heights: PackedFloat32Array, step: float, steps: int) -> void:
+	var banks := []
+	for structure: Dictionary in data.decks:
+		banks.append_array(structure.get("banks",[]))
+	if banks.is_empty():
+		return
+	for z in range(-1,steps+2):
+		for x in range(-1,steps+2):
+			var k := (z+1)*(steps+3)+x+1
+			var point := Vector2(x,z)*step
+			var best := 0.0
+			var target := heights[k]
+			for bank: Array in banks:
+				var delta: Vector2 = point-bank[0]
+				var axis: Vector2 = bank[1]
+				var s := delta.dot(axis)
+				var lateral := absf(delta.cross(axis))
+				var weight := smoothstep(-12,-3,s)*(1-smoothstep(7,48,s))
+				weight *= 1-smoothstep(bank[4],bank[4]+9,lateral)
+				if weight>best:
+					best = weight
+					target = bank[2]+s*bank[3]-0.03
+			heights[k] = lerpf(heights[k],target,best)
+			var hit := sample(grid,point,INF)
+			if hit.x:
+				heights[k] = minf(heights[k],hit.y-0.03)

@@ -23,6 +23,7 @@ var erfurt_overview: Image
 var bounds := Rect2(ORIGIN,SIZE)
 var tubes := []
 var patches := {}
+var viaducts := {}
 var buried := {}
 var statewide := false
 var starts := {}
@@ -94,6 +95,7 @@ func load_data() -> bool:
 			starts = state.starts
 			statewide = true
 			_load_tunnels()
+			_load_viaducts()
 			ready = true
 			return true
 		push_warning("Das Thüringen-Paket ist unvollständig. Erfurt wird geladen.")
@@ -152,6 +154,31 @@ func _load_tunnels() -> void:
 	for way in values[3]:
 		buried[int(way)] = true
 
+func _load_viaducts() -> void:
+	var file := FileAccess.open(state.directory.path_join("viaducts.bin"),FileAccess.READ)
+	if not file or file.get_length()<4:
+		return
+	file.seek_end(-4)
+	var size := file.get_32()
+	if size>file.get_length()-4 or size>4194304:
+		return
+	file.seek_end(-4-size)
+	var index_data: Variant = JSON.parse_string(file.get_buffer(size).get_string_from_utf8())
+	if not index_data is Array or index_data.size()!=2 or index_data[0]!=state.date:
+		return
+	for entry: Array in index_data[1]:
+		viaducts[Vector2i(entry[0],entry[1])] = Vector2i(entry[2],entry[3])
+
+func _viaduct_cell(id: Vector2i) -> Array:
+	var entry: Vector2i = viaducts[id]
+	var file := FileAccess.open(state.directory.path_join("viaducts.bin"),FileAccess.READ)
+	if not file:
+		return []
+	file.seek(entry.x)
+	var raw := file.get_buffer(entry.y).decompress_dynamic(8388608,FileAccess.COMPRESSION_GZIP)
+	var decks: Variant = JSON.parse_string(raw.get_string_from_utf8())
+	return decks if decks is Array else []
+
 func read_cell(id: Vector2i) -> Dictionary:
 	if not has_cell(id):
 		return {}
@@ -174,6 +201,8 @@ func read_cell(id: Vector2i) -> Dictionary:
 			tube.line = Transform2D(0,-Vector2(id)*TILE)*tube.line
 			data.tubes.append(tube)
 	var structures := {}
+	if viaducts.has(id):
+		groups[8].append_array(_viaduct_cell(id))
 	for item: Array in groups[8]:
 		var ways := PackedInt64Array(item[1])
 		for way in ways:
@@ -184,6 +213,24 @@ func read_cell(id: Vector2i) -> Dictionary:
 			points.append(Vector3(xyz[i]*0.01,xyz[i+2]*0.001-DATUM,xyz[i+1]*0.01))
 		data.decks.append({"id":int(item[0]),"ways":Array(ways),"points":points,
 				"faces":PackedInt32Array(item[3]),"edges":PackedInt32Array(item[4])})
+		if item.size()>5:
+			var supports := PackedVector3Array()
+			var girders := PackedVector3Array()
+			for pair: Array in item[5]:
+				for j in [0,2]:
+					var top := Vector3(pair[j]*0.01,pair[4]*0.001-DATUM,pair[j+1]*0.01)
+					girders.append(top)
+					if pair[5]:
+						supports.append(top)
+			data.decks[-1].girders = girders
+			data.decks[-1].supports = supports
+			var banks := []
+			for bank: Array in item[6]:
+				banks.append([Vector2(bank[0],bank[1])*0.01,Vector2(bank[2],bank[3]),bank[4]-DATUM,bank[5],bank[6]])
+			data.decks[-1].banks = banks
+			data.decks[-1].lines = []
+			for line: Array in item[7]:
+				data.decks[-1].lines.append([line[0],_points(line[1],0.01)])
 	for r: Array in groups[0]:
 		# Trees and bridge supports need to clear the wider side of a turn.
 		var clearance: float = r[1]*0.5

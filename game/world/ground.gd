@@ -102,7 +102,7 @@ func _raster(data: Dictionary, size: float, bridges: Bridges, height: Callable) 
 				continue
 			var n: Vector2 = line[i].direction_to(line[i+1]).orthogonal()*(rail.gauge*0.5+0.88)
 			_fill([PackedVector2Array([line[i]-n,line[i]+n,line[i+1]+n,line[i+1]-n])],TRACK)
-	bridges.add_decks(data,size)
+	bridges.add_decks(data,size,height)
 	for road: Dictionary in data.roads:
 		if road.points.size()<2:
 			continue
@@ -139,6 +139,7 @@ static func prepare(data: Dictionary, height: Callable, size: float) -> Dictiona
 		for x in range(-1,STEPS+2):
 			heights.append(height.call(Vector2(x,z)*step))
 	Roadbed.new().fit(data,height,heights,size,STEPS)
+	bridges.fit_banks(data,heights,step,STEPS)
 	# Keep the mountain above the roof. At the portals separate the
 	# approach from the upper layer instead of spanning it with a ramp.
 	var portal := {}

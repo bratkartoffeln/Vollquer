@@ -305,6 +305,8 @@ def install(jobs, packed, raw, overview, starts, output, date):
             items.append([x, z, int(offsets[-1]), len(patch)])
         from world_tunnels import build as build_tunnels
         build_tunnels(dest, date)
+        from world_viaducts import build as build_viaducts
+        build_viaducts(dest, date)
         key = "region-"+dest.name
         index = dict(format=FORMAT, span=SIZE, data=key, date=date, regions=items, starts=starts,
                      cells=sum(int(j[2].sum()) for j in jobs),
