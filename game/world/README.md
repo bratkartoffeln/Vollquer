@@ -163,6 +163,12 @@ Vor dem Aufteilen in Kacheln berechnet der Import die Fahrbahnränder und Spurgr
 
 Bei Schwankungen bis 30 cm pro Spur nimmt der Import lokal das kleinere Maß. Bei dieser Angleichung geht er auf Autobahnen bis 3,25 m je Spur, sonst bis 2,40 m. Durchgehend schmaler kartierte Straßen behalten ihre Breite.
 
+## Bäume am Straßenrand
+
+Beim Laden prüft World die eingetragenen OSM-Bäume und die im Spiel erzeugten Bäume gegen die fertigen Fahrbahnflächen. Damit zählen auch die Ecken einer Kreuzung und seitlich angesetzte Abbiegespuren. Ein eingetragener Stamm muss mindestens 50 cm vom Fahrbahnrand entfernt sein. Erhöhte Gehwege zählen dabei nicht zur Fahrbahn. Für neue Bäume in Parks und Wäldern bleibt der größere Abstand von 2,60 m zur Straßenbreite bestehen.
+
+An Kachelgrenzen berücksichtigt World zusätzlich die überlappenden Straßenabschnitte und ihre Spurbreiten. Auch Wege und Brückendecks bleiben frei. Ungeeignete Standorte werden beim Aufbau der Szene ausgelassen. Die Kartendaten bleiben unverändert.
+
 ## Hausdurchfahrten
 
 Wähle in World mit **2** die Krämerbrücke und fahre geradeaus unter der Ägidienkirche hindurch. Die Kamera sinkt vor der Einfahrt ab und bleibt niedrig, bis auch sie das Gebäude verlassen hat.
