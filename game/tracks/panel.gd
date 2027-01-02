@@ -38,7 +38,6 @@ var blink := 0
 var phase := 0.0
 var charged := true
 var free_drive := false
-var show_times := true
 var show_points := false
 var split := false
 
@@ -179,12 +178,11 @@ func _indexed() -> void:
 	if pursuit.field and pursuit.texture:
 		pursuit.draw(self,masks,board.initials)
 	else:
-		if show_times:
-			_label(Vector2(7,7)*SCALE,0,"TOTAL TIME")
-			_time_at(data.labels[0],timer)
-			_label(Vector2(7,66)*SCALE,1,"LAP TIME")
-			for row in lap_count():
-				_time_at(data.labels[1+row],lap_seconds(row))
+		_label(Vector2(7,7)*SCALE,0,"TOTAL TIME")
+		_time_at(data.labels[0],timer)
+		_label(Vector2(7,66)*SCALE,1,"LAP TIME")
+		for row in lap_count():
+			_time_at(data.labels[1+row],lap_seconds(row))
 		if rank>0 and rank<=6:
 			_label(Vector2(12,790 if split else 490)*SCALE,2,"POS")
 			var place := Vector2(16,820 if split else 520)*SCALE
@@ -258,12 +256,11 @@ func _draw() -> void:
 			board.draw_pause(self)
 		return
 	# Compatibility with local projects converted before the PAN import.
-	if show_times:
-		region(16,12,0,0,161,24,1.35)
-		clock_at(47,timer)
-		region(16,85,0,24,130,24,1.35)
-		for row in lap_count():
-			clock_at(120+36*row,lap_seconds(row))
+	region(16,12,0,0,161,24,1.35)
+	clock_at(47,timer)
+	region(16,85,0,24,130,24,1.35)
+	for row in lap_count():
+		clock_at(120+36*row,lap_seconds(row))
 	if rank > 0 and rank <= 6:
 		region(20,532,0,48,54,24,1.35)
 		region(24,566,256+(rank-1)*46,384,46,66,1.25)

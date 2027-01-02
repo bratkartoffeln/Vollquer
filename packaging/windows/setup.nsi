@@ -76,7 +76,9 @@ Section "Spiel"
   !ifdef ORIGINAL
     StrCpy $SourceDir "$PLUGINSDIR\Original"
     SetOutPath "$SourceDir"
-    File /r "${ORIGINAL}/*"
+    ; Only the import sources. Leave profiles, replays and old Windows utilities behind.
+    File "${ORIGINAL}/Blei_win.exe" "${ORIGINAL}/sys.col" "${ORIGINAL}/menubkg.dat" "${ORIGINAL}/*.pic"
+    File /r "${ORIGINAL}/Baltazar" "${ORIGINAL}/CARS" "${ORIGINAL}/GENERAL" "${ORIGINAL}/LEVELS" "${ORIGINAL}/fonts"
   !endif
   SetOutPath "$PLUGINSDIR\python"
   File /r "${STAGE}/python/*"

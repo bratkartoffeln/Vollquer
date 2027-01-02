@@ -21,12 +21,9 @@ var lobby := preload("lan_menu.gd").new()
 const Options = preload("options.gd")
 const Film = preload("menu_film.gd")
 const ORDER := [Race.CUP,Race.SINGLE,Race.TRIAL,Race.PURSUIT]
-const SOLO_LABELS := ["MEISTERSCHAFT","EINZELRENNEN","ZEITRENNEN","VERFOLGERMODUS","WORLD ERFURT","FREIE FAHRT"]
-var solo_labels := SOLO_LABELS.duplicate()
-const WORLD_ROW := 4
-const FREE_ROW := WORLD_ROW+1
 const SCREEN := Rect2(64,0,1152,720)
 const SOLO_PAGE := 11
+const FREE_WIDTH := 124
 const PAGES := {HOME:0, MODES:5, MULTI:9}
 const WIDTHS := {HOME:[151,133,101,91,90], MODES:[160,149,123,186], MULTI:[146,160]}
 const LEFT := {HOME:70, MODES:73, MULTI:71}
@@ -48,10 +45,7 @@ var hd := false
 var clicks := AudioStreamPlayer.new()
 var sfx := {}
 var options := Options.new()
-var solo_view := -1
-var solo_page: ImageTexture
 var free_mode := false
-var world_mode := false
 var duel := false
 var second := Fleet.ORDER.find(0)
 var player := 0
@@ -82,9 +76,6 @@ var resume_cd := false
 
 func setup(game) -> void:
 	host = game
-	if preload("../world/map_data.gd").region_available():
-		# The original German LFT glyph for Ü is stored under h.
-		solo_labels[WORLD_ROW] = "WORLD THhRINGEN"
 	race = host.race
 	rules = host.fleet.rules
 	texture_filter = TEXTURE_FILTER_LINEAR
@@ -275,7 +266,7 @@ func sound(key: String) -> void:
 
 func count() -> int:
 	if page==MODES and not duel:
-		return SOLO_LABELS.size()
+		return ORDER.size()+1
 	if page in WIDTHS:
 		return WIDTHS[page].size()
 	if page==COURSES:
@@ -385,10 +376,7 @@ func back() -> void:
 		network = false
 	elif page==CARS:
 		page = MODES
-		row = FREE_ROW if free_mode else ORDER.find(race.mode)
-		if world_mode:
-			row = WORLD_ROW
-			world_mode = false
+		row = ORDER.size() if free_mode else ORDER.find(race.mode)
 		free_mode = false
 	elif page==MODES and duel:
 		page = MULTI
@@ -398,11 +386,10 @@ func back() -> void:
 		row = {MULTI:1, OPTIONS:2, RECORDS:3, QUIT:4}.get(page,0)
 		page = HOME
 
-func open_setup(free: bool, split: bool, world := false) -> void:
-	world_mode = world
-	free_mode = free or world
+func open_setup(free: bool, split: bool) -> void:
+	free_mode = free
 	duel = split
-	race.mode = ORDER[row] if page==MODES and not free_mode else Race.SINGLE
+	race.mode = ORDER[row] if page==MODES and not free else Race.SINGLE
 	choose_car(0)
 
 func choose_car(index: int) -> void:
@@ -441,7 +428,7 @@ func activate() -> void:
 	elif page==RECORDS:
 		row = 1-row
 	elif page==MODES:
-		open_setup(not duel and row==FREE_ROW,duel,not duel and row==WORLD_ROW)
+		open_setup(not duel and row==ORDER.size(),duel)
 	elif page==MULTI:
 		if row==0:
 			duel = true
@@ -450,13 +437,7 @@ func activate() -> void:
 		else:
 			lobby.open(self)
 	elif page==CARS:
-		if world_mode:
-			get_tree().set_meta("world_car",Fleet.ORDER[race.slot])
-			get_tree().set_meta("world_eigen",host.variants.active=="eigen")
-			get_tree().set_meta("world_hd",hd)
-			get_tree().set_meta("world_preferences",host.preferences)
-			get_tree().change_scene_to_file("res://world/erfurt.tscn")
-		elif network and not lobby.hosting:
+		if network and not lobby.hosting:
 			lobby.wait_for_player(self)
 		elif duel and player==0:
 			choose_car(1)
@@ -650,25 +631,17 @@ func draw_front() -> void:
 		for i in 2:
 			boxes.append(Rect2(SCREEN.position+Vector2(127,111+19*i)*zoom,Vector2(55+20*i,19)*zoom))
 		return
-	var solo := page==MODES and not duel
-	var first: int = SOLO_PAGE if solo else PAGES[page]
-	if separate_buttons() or solo:
+	var first: int = SOLO_PAGE if page==MODES and not duel else PAGES[page]
+	if separate_buttons():
 		plate(images.front,Vector2.ZERO,Rect2(0,first*200,320,60))
 		var labels := ["EINZELSPIELER","MEHRSPIELER","OPTIONEN","REKORDE","BEENDEN"]
 		if page==MODES:
-			labels = solo_labels if solo else SOLO_LABELS.slice(0,ORDER.size())
+			labels = ["MEISTERSCHAFT","EINZELRENNEN","ZEITRENNEN","VERFOLGERMODUS"]
+			if not duel:
+				labels.append("FREIE FAHRT")
 		elif page==MULTI:
 			labels = ["SPLIT-SCREEN","NETZWERKSPIEL"]
-		if separate_buttons():
-			Lettering.column(self,LEFT[page]+13,60,labels,row)
-		else:
-			# Existing Classic imports only contain the five original rows.
-			if solo_view!=row:
-				var art := options.prefs.art
-				var sheet := art.column(LEFT[page]+13,60,labels,row,false)
-				solo_page = ImageTexture.create_from_image(art.picture(sheet))
-				solo_view = row
-			draw_texture_rect(solo_page,SCREEN,false)
+		Lettering.column(self,LEFT[page]+13,60,labels,row)
 	else:
 		preload("../tracks/hd.gd").draw(self,images.front,SCREEN,Rect2(0,(first+row)*200,320,200))
 	if page==HOME:
@@ -676,7 +649,7 @@ func draw_front() -> void:
 		draw_texture_rect(version_stamp,Rect2(SCREEN.end-Vector2(44,18)-size,size),false)
 	for i in count():
 		var origin := SCREEN.position+Vector2(LEFT[page],68+i*19)*zoom
-		var width: int = options.prefs.art.width(solo_labels[i]) if solo else WIDTHS[page][i]
+		var width: int = FREE_WIDTH if page==MODES and i==ORDER.size() else WIDTHS[page][i]
 		boxes.append(Rect2(origin,Vector2(width+29,19)*zoom))
 
 func _draw() -> void:

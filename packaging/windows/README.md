@@ -1,3 +1,7 @@
+## Vollquer Classic 0.0.371
+
+Das Windows-Setup enthält die Varianten **Classic und Eigen** mit acht Strecken und elf Fahrzeugen. Unter **Optionen → Spiel-Optionen → Variante** wechselst du zwischen beiden. Für Fahrten auf der Thüringen-Karte mit Navigation gibt es das eigenständige Projekt [Vollquer-World](https://github.com/bratkartoffeln/Vollquer-World).
+
 ## Installation für Windows 10 und 11 (x64)
 
 1. Lade die Datei **Vollquer-Classic-…-Windows-x64.exe** unter Assets herunter. Die Datei mit der Endung .sha256 enthält die zugehörige Prüfsumme. Der Installer ist nicht digital signiert.
@@ -25,7 +29,7 @@ Godot 4.8 und der Python-Importer sind enthalten. Das Setup benötigt keine Admi
 
 ### Farben und Transparenz ab 0.0.186
 
-Die deutsche CD enthält die Streckenpaletten, aber keine vorberechneten `LEVELS\*conv.tab`. Das Setup erzeugt fehlende Tabellen im importierten Projekt. Der Installationstest prüft für jede Strecke die Schattierung und das Instrumentenglas. Wurde eine ältere Version ohne diese Tabellen installiert, installiere 0.0.186 neu aus derselben CD-Kopie. Die alte Installation bleibt unverändert.
+Die deutsche CD enthält die Streckenpaletten, aber keine vorberechneten `LEVELS\*conv.tab`. Das Setup erzeugt fehlende Tabellen im importierten Projekt. Der Installationstest prüft für jede Strecke die Schattierung und das Instrumentenglas. Wurde eine ältere Version ohne diese Tabellen installiert, installiere die aktuelle Version aus derselben CD-Kopie. Die alte Installation bleibt unverändert.
 
 ### Musik für alle Versionen ab 0.0.185
 

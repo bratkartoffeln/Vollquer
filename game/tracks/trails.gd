@@ -227,8 +227,6 @@ var random := RandomNumberGenerator.new()
 var other
 var weather: Weather
 var terrain := Transform3D.IDENTITY
-# World uses a centred chassis and uniform metres, without map projection.
-var metric_vehicle := false
 
 static func cone_masks() -> Image:
 	if Level.native():
@@ -466,11 +464,8 @@ func sample(car: Car, input: Frame, box: AABB) -> void:
 		var other_code := code
 		if car.handling:
 			if car.flight.grid:
-				# Classic samples the left corner of each axle. World has
-				# individual tyre contacts, e.g. along a riverbank.
-				var probe: int = PROBE[i] if metric_vehicle else (3 if front else 0)
-				code = car.flight.codes[probe]
-				other_code = car.flight.codes[probe^1]
+				code = car.flight.codes[3 if front else 0]
+				other_code = car.flight.codes[2 if front else 1]
 				if grounded and input.tick*3%10<3 and wheel.is_colliding():
 					wet_tyre(car.flight.codes[PROBE[i]],wheel.get_collision_point(),velocity)
 			active = grounded and sliding(local,car.angular_velocity.y,wheel.position.z,front,code,car.skid_ticks>0.00001)
@@ -632,7 +627,7 @@ func dust(pose: Transform3D, box: AABB, tick: int, code: int, kmh: float, landed
 # at 0x44380d and 0x44383c are local coordinates, not spin rates.
 func exhaust(pose: Transform3D, box: AABB, shell: Node3D, inward: int, lateral: int) -> Vector3:
 	var rear := box.end.z
-	if not metric_vehicle and shell is MeshInstance3D and shell.mesh:
+	if shell is MeshInstance3D and shell.mesh:
 		rear = shell.mesh.get_aabb().end.z
 	var z := -int(-roundf(rear/Nitro.UNIT)+random.randf()*inward)
 	var x := int(random.randf_range(-lateral,lateral))
@@ -652,16 +647,13 @@ func turbo(pose: Transform3D, box: AABB, tick: int, shell: Node3D, velocity: Vec
 		if stars.size()>320:
 			stars.pop_front()
 	if show_smoke and shell and shell.has_meta("stacks"):
+		# Scenery is projected in map heights. Vehicle models already
+		# use uniform units, so convert the exhaust height only once.
 		for mouth: Vector3 in shell.get_meta("stacks"):
+			var local := shell.transform*mouth
+			local.y = (local.y-shell.position.y+box.end.y-Nitro.ROOF)*0.021/0.045
 			var puff := Star.new()
-			if metric_vehicle:
-				puff.at = shell.to_global(mouth)
-			else:
-				# Scenery is projected in map heights. Vehicle models already
-				# use uniform units, so convert the exhaust height only once.
-				var local := shell.transform*mouth
-				local.y = (local.y-shell.position.y+box.end.y-Nitro.ROOF)*0.021/0.045
-				puff.at = pose*local
+			puff.at = pose*local
 			puff.drift = Vector3.UP*3.0+velocity.slide(Vector3.UP)*0.68+pose.basis.x*signf(mouth.x)*1.3
 			puff.time = now
 			puffs.append(puff)
