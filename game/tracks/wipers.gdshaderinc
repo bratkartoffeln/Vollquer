@@ -32,6 +32,10 @@ float wiped_glass(vec2 st, vec2 surface) {
 	vec2 arc = rear ? wiper_arc.zw : wiper_arc.xy;
 	float stride = rear ? wiper_trace.w : wiper_trace.z;
 	float clear = wiped_sector(p,arc);
-	if (stride>0.0) { clear = max(clear,wiped_sector(p+vec2(stride,0.0),arc)); }
+	if (stride>0.0) {
+		vec2 second = p+vec2(stride,0.0);
+		if (rear) { second.x = -second.x; }
+		clear = max(clear,wiped_sector(second,arc));
+	}
 	return clear;
 }

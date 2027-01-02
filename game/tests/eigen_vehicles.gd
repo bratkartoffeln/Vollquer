@@ -66,6 +66,13 @@ func arches(fleet, slot: int, mesh: Mesh) -> void:
 	var source: ArrayMesh = fleet.meshes[base]
 	var shell := preload("../tracks/eigen_body.gd").new()
 	shell._shell(source.surface_get_arrays(0),source.get_aabb(),slot)
+	# Reconstruct the shaped source seam before the centre cut reindexes it.
+	var x0: float = shell.CENTRE[slot]*shell.UNIT
+	var hubs: PackedVector4Array = fleet.arch_hubs[base].duplicate()
+	for j in hubs.size():
+		hubs[j].x += x0
+	shell._shape(shell.Cars if slot in [0,1,3,9,10] else shell.Utility,slot)
+	shell._chassis(hubs,slot,Vector2.ONE)
 	var arrays := mesh.surface_get_arrays(0)
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
@@ -79,12 +86,14 @@ func arches(fleet, slot: int, mesh: Mesh) -> void:
 	for wheel in range(1,3 if slot==8 else 5):
 		var centre: Vector3 = fleet.visual_mount(base+wheel)-fleet.visual_mount(base)
 		var radius: float = -fleet.visual_mesh(base+wheel).get_aabb().position.y
-		var rim := shell._opening(centre,radius)
+		var rim := shell._opening(Vector3(absf(centre.x)+x0,centre.y,centre.z),radius)
 		var label: String = fleet.names[slot]+" Radkasten "+str(wheel)
 		check(rim.size()>2*shell.STEPS+1,label+" beide Seiten und Oberkante")
 		for i in range(1,rim.size()):
-			var a := points[rim[i-1]]
-			var b := points[rim[i]]
+			var a := shell.points[rim[i-1]]
+			var b := shell.points[rim[i]]
+			a.x = (a.x-x0)*signf(centre.x)
+			b.x = (b.x-x0)*signf(centre.x)
 			check(edges.get([a,b] if a<b else [b,a],0)==2,label+" geschlossener Anschluss")
 			var nearest := Geometry2D.get_closest_point_to_segment(Vector2(centre.y,centre.z),Vector2(a.y,a.z),Vector2(b.y,b.z))
 			check(nearest.distance_to(Vector2(centre.y,centre.z))>radius*1.05,label+" Reifenfreiheit")
@@ -165,6 +174,40 @@ func suspension(game: Drive, slot: int, shell: MeshInstance3D) -> void:
 				check(lip<radius*1.6,label+" eigener Radlauf über dem Reifen")
 			check(is_finite(lip) and lip-swept>0.001,label+" Freiraum am Kotflügel "+str(lip-swept))
 
+func symmetry(fleet, slot: int, mesh: Mesh) -> void:
+	var arrays := mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var sides := points.size()/2
+	var faces := indices.size()/2
+	var reflected := Vector3(-1,1,1)
+	if slot==5:
+		var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var rear := 0
+		for i in points.size():
+			var pixel := uv[i]*Vector2(1024,512)
+			if not Rect2(320,192,64,64).has_point(pixel):
+				continue
+			var door := Vector2(points[i].x,points[i].y)/0.045
+			var expected := Vector2(352,232)+door*Vector2(1.27,-1.36)
+			check(pixel.distance_to(expected)<0.002,"Schulbus gerade Heckscheiben")
+			rear += 1
+		check(rear>=20,"Schulbus Heckfläche")
+	var label: String = fleet.names[slot]
+	for i in sides:
+		if points[i].x<0 or points[i]*reflected!=points[i+sides] or (normals[i]*reflected).distance_to(normals[i+sides])>0.001:
+			check(false,label+" gespiegelte Karosserie und Normalen")
+			break
+	for i in range(0,faces,3):
+		if indices[i]+sides!=indices[i+faces] or indices[i+1]+sides!=indices[i+faces+2] or indices[i+2]+sides!=indices[i+faces+1]:
+			check(false,label+" Dreiecksorientierung")
+			break
+	for i in [slot*5+1,slot*5+3]:
+		var left: Vector3 = fleet.visual_mount(i)+fleet.visual_mesh(i).get_aabb().get_center()
+		var right: Vector3 = fleet.visual_mount(i+1)+fleet.visual_mesh(i+1).get_aabb().get_center()
+		check((left*reflected).distance_to(right)<0.00001,label+" zentrierte Radpaare")
+
 func inspect(game: Drive, eigen: bool) -> void:
 	var fleet := game.fleet
 	var first := reference.is_empty()
@@ -175,9 +218,9 @@ func inspect(game: Drive, eigen: bool) -> void:
 			var index := 5*slot+j
 			geometry.append(fleet.mount(index))
 			geometry.append(fleet.visual_mount(index,true))
-			# Larger tyres raise hubs and body, but never move them sideways.
+			# Only render mounts may shift laterally.
 			var visible := fleet.visual_mount(index)
-			geometry.append(Vector2(visible.x,visible.z))
+			geometry.append(visible.z)
 			if j==0:
 				var lift := 0.0
 				for hub in range(index+1,index+5):
@@ -208,6 +251,7 @@ func inspect(game: Drive, eigen: bool) -> void:
 							half = minf(half,-source.position.y*.60-absf(source.get_center().x))
 						check(box.size.x>=2*half-.00001,name+" Reifen nicht verschmälert")
 				else:
+					symmetry(fleet,slot,part.mesh)
 					arches(fleet,slot,part.mesh)
 					suspension(game,slot,part)
 					var ghost := fleet.part(index,true)
@@ -248,6 +292,9 @@ func rolling(game: Drive) -> void:
 		car.transform = Transform3D.IDENTITY
 		var rival := Drive.Competition.Field.vehicle(fleet,slot)
 		game.add_child(rival)
+		for j in 4:
+			var mount := fleet.mount(slot*5+j+1)
+			check(car.wheels[j].position.x==mount.x and car.wheels[j].position.z==mount.z,"Physische Radposition "+fleet.names[slot])
 		var turn := Basis(Vector3.UP,0.31)
 		for i in 2:
 			car.wheels[i].basis = turn

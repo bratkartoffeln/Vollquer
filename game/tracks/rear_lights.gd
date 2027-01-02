@@ -114,14 +114,15 @@ func show_on(shell: MeshInstance3D, model: int, state: int, airborne := false) -
 		var lamp := pair.get_child(i) as MeshInstance3D
 		lamp.visible = i<2 or bool(state&REVERSE)
 		lamp.material_override = _glow(REVERSE if i>=2 else state&BRAKE)
-	var key := model*8+state+4*int(night)
+	var centered := shell.mesh.has_meta(&"symmetric")
+	var key := model*8+state+4*int(night)+128*int(centered)
 	if not materials.has(key):
 		var lens: Array = LENSES[model]
 		var paint := ShaderMaterial.new()
 		paint.shader = preload("rear_lights.gdshader")
 		paint.set_shader_parameter("brake_lens",lens[0])
 		paint.set_shader_parameter("reverse_lens",lens[1])
-		paint.set_shader_parameter("centre",float(lens[2]))
+		paint.set_shader_parameter("centre",0.0 if centered else float(lens[2]))
 		paint.set_shader_parameter("rear",lens[3])
 		paint.set_shader_parameter("tail",0.7 if night else 0.46)
 		paint.set_shader_parameter("braking",bool(state&BRAKE))
@@ -148,6 +149,7 @@ func _attach(shell: MeshInstance3D, model: int) -> Node3D:
 	shell.add_child(pair)
 	if not brakes_only:
 		sources.append(pair)
+	var centre: float = 0 if shell.mesh.has_meta(&"symmetric") else LENSES[model][2]
 	var body := shell.mesh.generate_triangle_mesh()
 	for kind in 2:
 		var rect: Vector4 = LENSES[model][kind]
@@ -155,7 +157,7 @@ func _attach(shell: MeshInstance3D, model: int) -> Node3D:
 			var lamp := MeshInstance3D.new()
 			lamp.mesh = quad
 			lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var from := Vector3((LENSES[model][2]+sign_x*rect.x)/80.0,rect.y/80.0,shell.mesh.get_aabb().end.z+1)
+			var from := Vector3((centre+sign_x*rect.x)/80.0,rect.y/80.0,shell.mesh.get_aabb().end.z+1)
 			var depth: float = LENSES[model][3]
 			var hit := body.intersect_ray(from,Vector3.FORWARD) if body else {}
 			if not hit.is_empty():
@@ -166,6 +168,8 @@ func _attach(shell: MeshInstance3D, model: int) -> Node3D:
 
 func _headlights(shell: MeshInstance3D, pair: Node3D, model: int) -> void:
 	var lens: Vector3 = FRONT[model]
+	if shell.mesh.has_meta(&"symmetric"):
+		lens.z = 0
 	var body := shell.mesh.generate_triangle_mesh()
 	for side in [-1,1]:
 		var origin := Vector3((lens.z+side*lens.x)/80.0,lens.y/80.0,shell.mesh.get_aabb().position.z-1)

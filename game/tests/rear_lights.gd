@@ -162,6 +162,10 @@ func run() -> void:
 					lights.show_on(body,model,state)
 					var pair := body.get_node("RearLights")
 					check(pair.get_child_count()==4 and pair.get_child(2).visible==bool(state&2),"Lichtpaar "+str(model))
+					for j in [0,2]:
+						var left: Vector3 = pair.get_child(j).position
+						var right: Vector3 = pair.get_child(j+1).position
+						check((left*Vector3(-1,1,1)).distance_to(right)<0.001,"Symmetrische Heckleuchten "+str(model))
 					check(body.material_overlay.get_shader_parameter("braking")==bool(state&1),"Bremslicht "+str(model))
 				lights.show_on(body,model,Lights.OFF)
 				check(body.material_overlay==null and body.material_override==paint,"Lack erhalten")

@@ -14,6 +14,8 @@ Unter **Optionen → Spiel-Optionen → Intro** schaltest du den Vorspann beim S
 
 Unter **Optionen → Spiel-Optionen → Variante** wechselst du mit ← oder → zwischen **Classic** und **Eigen**. Verlasse die Optionen mit zweimal Esc, um die Wahl zu übernehmen. Classic nutzt deinen bisherigen Spielstand. Eigen beginnt mit denselben Grundregeln und einem eigenen Profil. Fortschritt, Rekorde, Geister und Einstellungen wie die Rundenzahl bleiben je Variante getrennt. Das Intro läuft beim Wechsel nicht erneut.
 
+Die elf Rennwagen in **Eigen** nutzen in der Auswahl, im Rennen und in World dieselben symmetrischen Karosserien. Das Spiel schneidet die fertige Karosserie an der Längsachse und spiegelt die rechte Hälfte samt Radkästen, Spiegeln und Zierleisten. Die sichtbaren Räder sind je Achse zentriert. Die physischen Aufhängungen bleiben an ihren bisherigen Positionen. Beim Schulbus liegen die vier Heckscheiben auf gleicher Höhe und die beiden Heckwischer bewegen sich gegenläufig.
+
 In **Eigen** fällt das Licht von Scheinwerfern, Rückleuchten, Warnlichtern, Fenstern und Effekten auch auf die Fahrzeuge. Das ist besonders beim Hinterherfahren und unter Straßenlaternen sichtbar.
 
 Bei Tag werfen die Rennwagen in **Eigen** Schatten mit den Umrissen von Karosserie, Rädern und Anbauteilen. Die Reifen zeichnen sich direkt auf der Fahrbahn ab. Beim Abheben löst sich der Schatten vom Auto, wird weicher und verblasst mit zunehmender Höhe. Nachts bleiben die Bodenschatten ausgeschaltet.
