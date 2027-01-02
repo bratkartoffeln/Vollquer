@@ -15,6 +15,7 @@ import time
 
 import numpy as np
 
+from world_tunnels import dynamic
 from erfurt import (CENTER, COLS, EAST_SCALE, METRES, NORTH, ORIGIN, OUTPUT,
                     ROWS, TILE, cell_bytes, encode, extract, prepare, read_features)
 
@@ -45,7 +46,7 @@ def read_window(source, window):
         return read_features(part)
 
 
-def handler(prepared, window):
+def handler(prepared, window, tunnels=None):
     # A running game pins one graph. Never join cached and newly edited
     # pieces of a live way when the producer restarts mid-drive.
     version = str(time.time_ns())
@@ -53,7 +54,7 @@ def handler(prepared, window):
 
     @lru_cache(maxsize=256)
     def generate(x, z):
-        return cell_bytes(prepared, (z-Z0)*COLS+x-X0)
+        return cell_bytes(prepared, (z-Z0)*COLS+x-X0, tunnels)
 
     class Tiles(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -92,7 +93,9 @@ def main():
     graph = prepare(features, heights)
     if not any(graph[0][(j-Z0)*COLS+i-X0][0] for j in range(z, z+h) for i in range(x, x+w)):
         parser.error("Keine Straßen im gewählten Fenster")
-    with HTTPServer(("127.0.0.1", 8946), handler(graph, args.window)) as server:
+    tunnels = dynamic(features[3], features[6], args.window)
+    print(len(tunnels[0]), "Tunnelröhren in", len(tunnels[1]), "Kacheln", flush=True)
+    with HTTPServer(("127.0.0.1", 8946), handler(graph, args.window, tunnels)) as server:
         print("World bereit auf 127.0.0.1:8946", args.window, features[1], flush=True)
         try:
             server.serve_forever()

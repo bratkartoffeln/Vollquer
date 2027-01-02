@@ -7,9 +7,8 @@ func check_profiles() -> void:
 	var grids := {}
 	var count := 0
 	for tube: Dictionary in city.tubes:
-		if tube.title not in ["Lobdeburgtunnel","Jagdbergtunnel"]:
-			continue
-		count += 1
+		if tube.title in ["Lobdeburgtunnel","Jagdbergtunnel"]:
+			count += 1
 		var line: PackedVector2Array = tube.line
 		var length := 0.0
 		for i in line.size()-1:
@@ -81,7 +80,23 @@ func drive_section(tube: Dictionary, exit_test: bool) -> void:
 	print("Ausfahrt " if exit_test else "Mitte ",tube.title," ",p," ",car.position," ",car.contacts)
 	check(passed and not world.driving.returning,tube.title+" befahren")
 
+func check_portal_lane() -> void:
+	var mesh := World.Ground.Tunnels.new()
+	var tube := {"line":PackedVector2Array([Vector2(10,60),Vector2(70,60),Vector2(220,60)]),
+			"width":7.0,"lanes":2,"levels":Vector2(0,2),"oneway":1,"title":"Test",
+			"taper":Vector4(60,4.5,0,0)}
+	mesh.build([tube],250)
+	for x in [15,30,50,70,100]:
+		var expected := 4.2+4.5*(1-smoothstep(15,60,x-10))
+		for z in [-4.6,-4.0,0.0,expected-0.1,expected+0.1]:
+			var p := Vector2(x,60+z)
+			var inside: bool = z>=-4.2 and z<=expected
+			var floor_hit := World.Ground.Bridges.sample(mesh.floor_mesh.grid,p,INF)
+			check((floor_hit.x==1)==inside,"Tunnelboden "+str(p))
+			check((mesh.section(p).z<0)==inside,"Tunnelwand "+str(p))
+
 func run() -> void:
+	check_portal_lane()
 	change_scene_to_file("res://scenes/start.tscn")
 	await scene_changed
 	scene = current_scene
