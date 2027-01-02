@@ -128,21 +128,6 @@ static func _site(p: Vector2, data: Dictionary, height: Callable, grid: Dictiona
 			var test := Bridges.sample(grid,p+Vector2.from_angle(i*PI/4)*0.45,INF)
 			if test.x!=3 or absf(test.y-deck.y)>0.12:
 				return -INF
-		# Concrete carriageways and footways can share material 3.
-		# Check all neighbouring bridge lanes independently of colour.
-		for road: Dictionary in data.roads:
-			if not road.bridge or road.kind in ["footway","path","steps","bridleway","pedestrian"]:
-				continue
-			var line: PackedVector2Array = road.points
-			for i in line.size()-1:
-				if line[i]==line[i+1]:
-					continue
-				var closest := Geometry2D.get_closest_point_to_segment(p,line[i],line[i+1])
-				var left := line[i].direction_to(line[i+1]).orthogonal()
-				var widths := _edges(road,i,closest)
-				var offset := widths.x if left.dot(p-closest)<0 else widths.y
-				if closest.distance_to(p)<offset+0.45:
-					return -INF
 		y = deck.y
 	else:
 		if deck.x and deck.y-y<4.2:
@@ -158,6 +143,21 @@ static func _site(p: Vector2, data: Dictionary, height: Callable, grid: Dictiona
 			y += 0.075
 		for area: Dictionary in data.land:
 			if area.kind=="water" and Geometry2D.is_point_in_polygon(p,area.points):
+				return -INF
+	# Concrete carriageways and footways can share material 3.
+	# Check neighbouring lanes even where a tile clips the junction polygon.
+	for road: Dictionary in data.roads:
+		if road.bridge!=on_bridge or road.get("buried",false) or road.kind in ["footway","path","steps","bridleway","pedestrian"]:
+			continue
+		var line: PackedVector2Array = road.points
+		for i in line.size()-1:
+			if line[i]==line[i+1]:
+				continue
+			var closest := Geometry2D.get_closest_point_to_segment(p,line[i],line[i+1])
+			var left := line[i].direction_to(line[i+1]).orthogonal()
+			var widths := _edges(road,i,closest)
+			var offset := widths.x if left.dot(p-closest)<0 else widths.y
+			if closest.distance_to(p)<offset+0.65:
 				return -INF
 	for track: Dictionary in data.rails:
 		if track.bridge==on_bridge and not track.tunnel and _near(p,track.points,track.gauge*0.5+1.25,false):

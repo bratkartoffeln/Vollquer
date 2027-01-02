@@ -108,7 +108,7 @@ func _raster(data: Dictionary, size: float, bridges: Bridges, height: Callable) 
 			continue
 		if road.bridge:
 			if not road.structure:
-				bridges.add(road,data.roads,height,size,_surface(road),PAVING)
+				bridges.add(road,data.roads,height,size,_surface(road),PAVING,data)
 		elif road.kind in ["path","steps","footway","cycleway","bridleway"]:
 			_fill(Geometry2D.offset_polyline(road.points,0.5*road.width,
 				Geometry2D.JOIN_ROUND,Geometry2D.END_ROUND),_surface(road))

@@ -111,6 +111,38 @@ func _rim(a: Vector3, b: Vector3, rail: bool, solid: bool, posts := true) -> voi
 	if solid:
 		barriers.append_array([a,b,b+top,a,b+top,a+top])
 
+# Include the entire footing and a safety margin. Faces capture junction
+# corners, while overlapping ways also cover the far side of a tile cut.
+static func clear_faces(p: Vector2, radius: float, faces: Array) -> bool:
+	for face: Dictionary in faces:
+		var ring: PackedVector2Array = face.points
+		if Geometry2D.is_point_in_polygon(p,ring):
+			return false
+		for i in ring.size():
+			if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,ring[i-1],ring[i]))<=radius*radius:
+				return false
+	return true
+
+static func _pier_clear(top: Vector3, radius: float, roads: Array, data: Dictionary,
+		owner: Dictionary, structure := 0) -> bool:
+	var p := Vector2(top.x,top.z)
+	var margin := radius+0.5
+	if not clear_faces(p,margin,data.get("faces",[])):
+		return false
+	for ways: Array in [roads,data.get("rails",[])]:
+		for way: Dictionary in ways:
+			if is_same(way,owner) or (structure and way.get("structure",0)==structure) or way.get("buried",false):
+				continue
+			var width: float = way.get("clearance",way.get("width",0.0)*0.5)
+			if way.has("gauge"):
+				width = way.gauge*0.5+1.25
+			var line: PackedVector2Array = way.points
+			for i in line.size()-1:
+				var near := Geometry2D.get_closest_point_to_segment(p,line[i],line[i+1])
+				if p.distance_squared_to(near)<=pow(width+margin,2):
+					return false
+	return true
+
 func _supports(structure: Dictionary, data: Dictionary, bounds: Rect2, height: Callable) -> void:
 	var beams: PackedVector3Array = structure.girders
 	for i in range(2,beams.size()):
@@ -132,16 +164,7 @@ func _supports(structure: Dictionary, data: Dictionary, bounds: Rect2, height: C
 			var depth: float = top.y-height.call(p)
 			if depth<1:
 				continue
-			var clear := true
-			for road: Dictionary in data.roads+data.rails:
-				if road.bridge or road.tunnel:
-					continue
-				var line: PackedVector2Array = road.points
-				for j in line.size()-1:
-					if p.distance_to(Geometry2D.get_closest_point_to_segment(p,line[j],line[j+1]))<road.get("clearance",2.5)+1.5:
-						clear = false
-						break
-			if clear:
+			if _pier_clear(top,1.05,data.roads,data,{},structure.id):
 				legs.append([top,depth+1])
 		if legs.size()==2:
 			fixtures.beam(a,b,1.8,GIRDER)
@@ -461,7 +484,8 @@ static func _overlap(at: Vector2, away: Vector2, target: float, height: Callable
 			return d
 	return 9.0
 
-func add(road: Dictionary, roads: Array, height: Callable, size: float, surface: Color, pavement: Color) -> void:
+func add(road: Dictionary, roads: Array, height: Callable, size: float, surface: Color, pavement: Color,
+		data := {}) -> void:
 	var line: PackedVector2Array = road.points
 	var path: bool = road.kind in ["footway","cycleway","path","steps","bridleway"]
 	var half := maxf(0.65,road.width*0.5)
@@ -615,7 +639,8 @@ func add(road: Dictionary, roads: Array, height: Callable, size: float, surface:
 					if not layout.is_empty() and j>0 and not extra and distance>0:
 						_paint(previous,row,Vector2(previous_half,paved),previous_paint,paint,
 								source_distance+s-distance/bays,distance/bays,layout)
-					if length>35 and int(s/22)>int((s-distance/bays)/22) and length-s>6:
+					if length>35 and int(s/22)>int((s-distance/bays)/22) and length-s>6 and (
+							_pier_clear(row[1],0.38,roads,data,road) and _pier_clear(row[3],0.38,roads,data,road)):
 						for k in [1,3]:
 							fixtures.cylinder(row[k]+Vector3.DOWN*5,0.38,9.8,GIRDER,8)
 			previous = row

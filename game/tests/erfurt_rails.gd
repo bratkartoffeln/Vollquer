@@ -90,6 +90,16 @@ func traffic_lights() -> void:
 		sides.append(signf(lateral))
 	check(sides.has(1.0) and sides.has(-1.0),"Wiederholung am Mittelstreifen")
 
+	var junction := city.read_cell(Vector2i(3,4))
+	var found := false
+	for light: Dictionary in Ground.TransportSigns.placements(junction,city.elevation_for(Vector2i(3,4)),{},City.TILE):
+		if light.id=="n1121923699":
+			found = true
+			var p := Vector2(light.base.x,light.base.z)
+			var near := Geometry2D.get_closest_point_to_segment(p,Vector2(122.1,-1.4),Vector2(125.7,6.6))
+			check(near.distance_to(p)>=4.8+0.65,"Ampel Lauentor außerhalb der Maximilian-Welsch-Straße")
+	check(found,"Ampel am Lauentor bleibt erhalten")
+
 	# Reversed one-way under a separate deck. The cross street occupies
 	# the nominal mast site, forcing the pole back along the approach.
 	var road := {"kind":"primary","points":PackedVector2Array([Vector2(80,40),Vector2(10,40)]),

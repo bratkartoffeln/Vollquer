@@ -49,7 +49,7 @@ func collect(id: Vector2i) -> void:
 		if not road.bridge:
 			continue
 		if not road.structure:
-			bridges.add(road,cell.roads,city.sample.bind(offset),City.TILE,Ground._surface(road),Ground.PAVING)
+			bridges.add(road,cell.roads,city.sample.bind(offset),City.TILE,Ground._surface(road),Ground.PAVING,cell)
 		else:
 			clear_entrances(road,cell.decks)
 		# The same bridge can be referenced from several adjacent cells.
@@ -225,6 +225,44 @@ func approach(line: PackedVector2Array) -> void:
 		previous = y
 	check(high-low>0.8,"Rampe verläuft über die Brückenenden hinaus")
 
+func pier_clearance() -> void:
+	# Two pier pairs at x=34 and x=55. Only one leg of the first pair
+	# touches the crossing. The second pair should still be generated.
+	var deck := {"kind":"path","width":2.5,"bridge":true,"levels":Vector2(8,8),
+			"points":PackedVector2Array([Vector2(10,50),Vector2(70,50)])}
+	var street := {"kind":"residential","bridge":false,"width":5.4,
+			"points":PackedVector2Array([Vector2(34,20),Vector2(34,47)])}
+	var flat := func(_at: Vector2) -> float: return 0.0
+	var spans := Bridges.new()
+	spans.add(deck,[deck,street],flat,City.TILE,Ground.PAVING,Ground.PAVING)
+	var kept := false
+	for vertex in spans.fixtures.points:
+		# Ignore the apron at each end of the deck.
+		if vertex.y<1 and vertex.x>10 and vertex.x<70:
+			check(vertex.x>50,"Keine Stütze auf der Einmündung")
+			kept = true
+	check(kept,"Freies Stützenpaar bleibt erhalten")
+	var corner := PackedVector2Array([Vector2(36,48),Vector2(36,52),Vector2(33,50)])
+	var data := {"faces":[{"points":corner}]}
+	check(not Bridges._pier_clear(Vector3(32.3,8,50),0.38,[],data,deck),"Abstand zur Kreuzungsecke")
+	check(not Bridges._pier_clear(Vector3(35,8,50),0.38,[],data,deck),"Kreuzungsfläche freihalten")
+	var id := Vector2i(2,4)
+	var cell := city.read_cell(id)
+	var found := false
+	for road: Dictionary in cell.roads:
+		if road.id!=819340169:
+			continue
+		found = true
+		var bridge := Bridges.new()
+		bridge.add(road,cell.roads,city.elevation_for(id),City.TILE,Ground.PAVING,Ground.PAVING,cell)
+		var crossing := Vector2(127.78,23.54)
+		var level := Bridges.sample(bridge.grid,crossing,INF).y
+		check(is_finite(level),"Mauerkronenbrücke über dem Lauentor")
+		for vertex in bridge.fixtures.points:
+			if vertex.y<level-4.0:
+				check(Vector2(vertex.x,vertex.z).distance_to(crossing)>5,"Lauentor unter der Brücke frei")
+	check(found,"Mauerkronenbrücke im Kartenpaket")
+
 # Join a two-lane span to a reversed, wider span in a bend. A street
 # underneath the first span must not punch holes in the guardrails.
 func joined_spans() -> void:
@@ -339,6 +377,7 @@ func run() -> void:
 		printerr("Fehlender Erfurt-Index oder unvollständiges Archiv")
 		quit(1)
 		return
+	pier_clearance()
 	if city.statewide:
 		steinatal()
 		if not city.viaducts.is_empty():

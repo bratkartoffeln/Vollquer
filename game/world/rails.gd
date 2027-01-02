@@ -198,10 +198,10 @@ func _piers(span: Span) -> void:
 				continue
 			var clear := true
 			for path in corridors:
-				if path.blocks(p,1.9):
+				if path.blocks(p,2.3):
 					clear = false
 					break
-			if clear:
+			if clear and Bridges.clear_faces(p,2.8,road_faces):
 				supports.box(Vector3(p.x,base+height_m/2,p.y),Vector3(1.3,height_m,3.2),CONCRETE,rotation)
 				supports.box(Vector3(p.x,span.level-1.10,p.y),Vector3(2.2,0.55,4.0),COPING,rotation)
 
@@ -298,6 +298,7 @@ class Corridor:
 				return true
 		return false
 
+var road_faces := []
 var corridors: Array[Corridor] = []
 
 func _abutment(row: Section,w: float) -> void:
@@ -320,6 +321,8 @@ func _support(a: Section,b: Section,w: float,approach: bool) -> void:
 	for path in corridors:
 		if path.blocks(Vector2(mid.x,mid.z),radius):
 			return
+	if not approach and not Bridges.clear_faces(Vector2(mid.x,mid.z),radius+0.5,road_faces):
+		return
 	if not approach:
 		var base := mid-Vector3.UP*((a.rise+b.rise)*0.5+0.7)
 		supports.bar(base,mid-Vector3.UP*0.53,0.64,CONCRETE,8)
@@ -411,6 +414,7 @@ func build(data: Dictionary,terrain: PackedVector3Array,steps: int,size: float,s
 	bounds = Rect2(0,0,size,size)
 	if data.rails.is_empty():
 		return
+	road_faces = data.get("faces",[])
 	for road: Dictionary in data.get("roads",[]):
 		corridors.append(Corridor.new(road.points,road.get("clearance",road.width*0.5)+1.4))
 	for area: Dictionary in data.get("land",[]):
@@ -423,6 +427,7 @@ func build(data: Dictionary,terrain: PackedVector3Array,steps: int,size: float,s
 	for rail: Dictionary in data.rails:
 		_track(rail)
 	corridors.clear()
+	road_faces = []
 
 func attach(root: Node3D) -> void:
 	if not spans.is_empty():
