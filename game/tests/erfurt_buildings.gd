@@ -127,6 +127,18 @@ func tree_sites(city: City) -> void:
 	check(sites.clear(Vector2(0,55),false),"Schmale Gegenseite am Kachelrand")
 	check(not sites.clear(Vector2(12,19.7),false),"Abstand zur Fahrbahnkante")
 
+	data.faces = []
+	data.roads = []
+	data.rails = [{"kind":"rail","gauge":1.435,"points":PackedVector2Array([Vector2(-5,24),Vector2(90,24)])},
+			{"kind":"tram","gauge":1.0,"points":PackedVector2Array([Vector2(10,24),Vector2(50,64)])}]
+	data.trees = [Vector2(0,24),Vector2(30,44)]
+	check(Scenery.prepare(data,flat,100).model.points.is_empty(),"Gleise frei von OSM-Bäumen und Wald")
+	sites = Scenery.TreeSites.new(data,100,{})
+	check(not sites.clear(Vector2(50,27.8),false),"Abstand zum Schotterbett")
+	check(sites.clear(Vector2(50,30),true),"Wald neben der Bahnlinie")
+	data.rails[0].tunnel = true
+	check(sites.clear(Vector2(60,24),false),"Baum über einem Bahntunnel")
+
 func run() -> void:
 	passages()
 	geometry()

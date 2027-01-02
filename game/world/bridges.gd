@@ -123,24 +123,59 @@ static func clear_faces(p: Vector2, radius: float, faces: Array) -> bool:
 				return false
 	return true
 
+# Game clearance from the centreline, including the space beside the
+# outer rail. Test every branch at switches, also beyond the tile edge.
+const TRACK_OVERLAP := 4.0
+const RAIL_MARGIN := 1.65
+const MAX_TRACK_RADIUS := 1.435*0.5+RAIL_MARGIN
+
+static func track_radius(track: Dictionary) -> float:
+	return track.gauge*0.5+(1.25 if track.get("kind")=="tram" else RAIL_MARGIN)
+
+static func clear_tracks(p: Vector2, tracks: Array, extra: float, structure := 0,
+		deck_rise := INF) -> bool:
+	for track: Dictionary in tracks:
+		if track.get("tunnel",false) and not track.get("shared",false):
+			continue
+		if structure and track.get("structure",0)==structure:
+			continue
+		var limit := track_radius(track)+extra
+		var line: PackedVector2Array = track.points
+		for i in line.size()-1:
+			var near := Geometry2D.get_closest_point_to_segment(p,line[i],line[i+1])
+			if p.distance_squared_to(near)>limit*limit:
+				continue
+			# A railway bridge must clear lower tracks, including the low
+			# end of a ramp, while still supporting its own raised track.
+			if is_finite(deck_rise) and track.has("rise"):
+				var t := line[i].distance_to(near)/maxf(0.001,line[i].distance_to(line[i+1]))
+				var rise := lerpf(track.rise[i],track.rise[i+1],t)*0.01
+				if rise>0 and rise>=deck_rise-0.85:
+					continue
+			return false
+	return true
+
 static func _pier_clear(top: Vector3, radius: float, roads: Array, data: Dictionary,
-		owner: Dictionary, structure := 0) -> bool:
+		owner: Dictionary, structure := 0, bounds := Rect2()) -> bool:
 	var p := Vector2(top.x,top.z)
 	var margin := radius+0.5
+	# Ways overlap tiles by four metres. The owner is chosen by the
+	# midpoint of a pair, so an outer leg can leave the known area.
+	if bounds.has_area() and not bounds.grow(TRACK_OVERLAP-MAX_TRACK_RADIUS-margin).has_point(p):
+		return false
 	if not clear_faces(p,margin,data.get("faces",[])):
 		return false
-	for ways: Array in [roads,data.get("rails",[])]:
-		for way: Dictionary in ways:
-			if is_same(way,owner) or (structure and way.get("structure",0)==structure) or way.get("buried",false):
-				continue
-			var width: float = way.get("clearance",way.get("width",0.0)*0.5)
-			if way.has("gauge"):
-				width = way.gauge*0.5+1.25
-			var line: PackedVector2Array = way.points
-			for i in line.size()-1:
-				var near := Geometry2D.get_closest_point_to_segment(p,line[i],line[i+1])
-				if p.distance_squared_to(near)<=pow(width+margin,2):
-					return false
+	if not clear_tracks(p,data.get("rails",[]),margin,structure):
+		return false
+	for way: Dictionary in roads:
+		if is_same(way,owner) or (structure and way.get("structure",0)==structure) or way.get("buried",false):
+			continue
+		var limit: float = way.get("clearance",way.width*0.5)+margin
+		var line: PackedVector2Array = way.points
+		for i in line.size()-1:
+			var near := Geometry2D.get_closest_point_to_segment(p,line[i],line[i+1])
+			if p.distance_squared_to(near)<=limit*limit:
+				return false
 	return true
 
 func _supports(structure: Dictionary, data: Dictionary, bounds: Rect2, height: Callable) -> void:
@@ -164,7 +199,7 @@ func _supports(structure: Dictionary, data: Dictionary, bounds: Rect2, height: C
 			var depth: float = top.y-height.call(p)
 			if depth<1:
 				continue
-			if _pier_clear(top,1.05,data.roads,data,{},structure.id):
+			if _pier_clear(top,1.05,data.roads,data,{},structure.id,bounds):
 				legs.append([top,depth+1])
 		if legs.size()==2:
 			fixtures.beam(a,b,1.8,GIRDER)
@@ -640,7 +675,8 @@ func add(road: Dictionary, roads: Array, height: Callable, size: float, surface:
 						_paint(previous,row,Vector2(previous_half,paved),previous_paint,paint,
 								source_distance+s-distance/bays,distance/bays,layout)
 					if length>35 and int(s/22)>int((s-distance/bays)/22) and length-s>6 and (
-							_pier_clear(row[1],0.38,roads,data,road) and _pier_clear(row[3],0.38,roads,data,road)):
+							_pier_clear(row[1],0.38,roads,data,road,0,bounds) and
+							_pier_clear(row[3],0.38,roads,data,road,0,bounds)):
 						for k in [1,3]:
 							fixtures.cylinder(row[k]+Vector3.DOWN*5,0.38,9.8,GIRDER,8)
 			previous = row

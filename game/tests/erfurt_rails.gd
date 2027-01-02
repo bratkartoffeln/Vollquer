@@ -174,11 +174,42 @@ func split_bridge() -> void:
 		var edge := Ground.Bridges.sample(rails.bridges.grid,Vector2(250-offset,84),6.5)
 		check(edge.x==5 and is_equal_approx(edge.y,6.5),"Deckanschluss an der Kachelgrenze")
 
+func track_clearance() -> void:
+	var tracks := []
+	for x in [31,36,41,46]:
+		tracks.append({"kind":"rail","gauge":1.435,"tunnel":false,"bridge":false,
+				"points":PackedVector2Array([Vector2(x,-4),Vector2(x,90)]),"rise":[0,0]})
+	tracks.append({"kind":"tram","gauge":1.0,"points":PackedVector2Array([Vector2(46,20),Vector2(66,60)]),
+			"rise":[0,550]})
+	var data := {"rails":tracks,"roads":[],"faces":[],"buildings":[],"land":[],"signs":[]}
+	for p: Vector3 in [Vector3(33.5,8,50),Vector3(46,8,20),Vector3(56,8,40)]:
+		check(not Ground.Bridges._pier_clear(p,0.38,[],data,{}),"Stütze im Gleisfächer "+str(p))
+	check(Ground.Bridges._pier_clear(Vector3(26,8,50),0.38,[],data,{}),"Stütze neben dem Gleisfächer")
+	check(not Ground.Bridges.clear_tracks(Vector2(56,40),tracks,1.15,0,5.5),"Untere Gleisrampe frei")
+	check(Ground.Bridges.clear_tracks(Vector2(66,60),tracks,1.15,0,5.5),"Eigene Brückenstütze möglich")
+	var bounds := Rect2(0,0,100,100)
+	check(not Ground.Bridges._pier_clear(Vector3(-3,8,50),0.38,[],data,{},0,bounds),
+			"Keine ungeprüfte Außenstütze in der Nachbarkachel")
+	var flat := func(_p: Vector2) -> float: return 0.0
+	var deck := {"kind":"path","width":2.5,"bridge":true,"levels":Vector2(8,8),
+			"points":PackedVector2Array([Vector2(10,50),Vector2(70,50)])}
+	var spans := Ground.Bridges.new()
+	spans.add(deck,[deck],flat,100,Ground.PAVING,Ground.PAVING,data)
+	for v in spans.fixtures.points:
+		if v.y<1 and v.x>10 and v.x<70:
+			check(Ground.Bridges.clear_tracks(Vector2(v.x,v.z),tracks,0.0),"Freie Schienen unter der Brücke")
+	data.signs = [{"kind":"halt","point":Vector2(31,40),"direction":Vector2.DOWN,"name":"Test"}]
+	var signs := Ground.TransportSigns.prepare(data,flat,{},100)
+	check(signs.labels.has("Test"),"Haltestelle neben die Gleise versetzt")
+	for v in signs.model.points:
+		check(v.x<29,"Haltestellenmast außerhalb der Gleise")
+
 func run() -> void:
 	if not city.load_data():
 		printerr("Fehlende Erfurter Kartendaten")
 		quit(1)
 		return
+	track_clearance()
 	station_bridge()
 	split_bridge()
 	traffic_lights()

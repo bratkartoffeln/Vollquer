@@ -49,6 +49,7 @@ static func attach(root: Node3D, prepared: Dictionary) -> void:
 # Exclude raised sidewalks (7) so existing roadside rows survive.
 class TreeSites:
 	const MARGIN := 0.5
+	var tracks: Array
 	var faces := []
 	var roads := []
 	var interior: Rect2
@@ -56,6 +57,7 @@ class TreeSites:
 
 	func _init(data: Dictionary,size: float,bridge_grid: Dictionary) -> void:
 		grid = bridge_grid
+		tracks = data.get("rails",[])
 		interior = Rect2(0,0,size,size).grow(-MARGIN)
 		for face: Dictionary in data.get("faces",[]):
 			if face.code!=7 and face.points.size()>=3:
@@ -68,6 +70,8 @@ class TreeSites:
 			roads.append([Passages._bounds(road.points).grow(radius+2.6),road,radius,separate])
 
 	func clear(p: Vector2,generated: bool) -> bool:
+		if not Bridges.clear_tracks(p,tracks,1.6):
+			return false
 		if not grid.is_empty() and Bridges.sample(grid,p,INF).x!=0:
 			return false
 		for face: Array in faces:
@@ -102,7 +106,7 @@ static func prepare(data: Dictionary, height: Callable, size: float, bridge_grid
 	var walls := PackedVector3Array()
 	var passages := Passages.new(data.roads)
 	for building: Dictionary in data.buildings:
-		_building(model,walls,building,height,data.roads,passages)
+		_building(model,walls,building,height,data.roads,passages,data.get("rails",[]))
 	var sites := TreeSites.new(data,size,bridge_grid)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(data.trees)
@@ -133,13 +137,6 @@ static func _clear(p: Vector2, data: Dictionary, sites: TreeSites) -> bool:
 	for building: Dictionary in data.buildings:
 		if Geometry2D.is_point_in_polygon(p,building.points):
 			return false
-	for rail: Dictionary in data.rails:
-		if rail.tunnel:
-			continue
-		var track: PackedVector2Array = rail.points
-		for i in track.size()-1:
-			if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,track[i],track[i+1]))<7:
-				return false
 	return sites.clear(p,true)
 
 static func _tree(model: Model,p: Vector2,height: Callable,rng: RandomNumberGenerator,visible: bool) -> void:
@@ -155,7 +152,7 @@ static func _tree(model: Model,p: Vector2,height: Callable,rng: RandomNumberGene
 	model.cylinder(pos+Vector3.UP*h*.54,h*.18,h*.37,tint.darkened(.17),5,h*.31)
 	model.cylinder(pos+Vector3.UP*h*.86,h*.31,h*.27,tint,5,h*.13)
 
-static func _building(model: Model,walls: PackedVector3Array,building: Dictionary,height: Callable,roads: Array,passages: Passages) -> void:
+static func _building(model: Model,walls: PackedVector3Array,building: Dictionary,height: Callable,roads: Array,passages: Passages,tracks: Array) -> void:
 	var points: PackedVector2Array = building.points
 	var kind: String = building.kind
 	if points.size()<3 or kind in ["roof","bridge","carport","canopy"]:
@@ -185,7 +182,7 @@ static func _building(model: Model,walls: PackedVector3Array,building: Dictionar
 		var angle := deg_to_rad(building.bearing)
 		across = Vector2(sin(angle),-cos(angle))
 	if kind in ["shelter","platform_canopy"]:
-		_shelter(model,walls,building,low,high,across,roads)
+		_shelter(model,walls,building,low,high,across,roads,tracks)
 		return
 	var church := kind in ["church","cathedral","chapel"]
 	var shed := kind in ["garage","garages","shed","hut","greenhouse"]
@@ -291,7 +288,7 @@ static func _passage(model: Model,walls: PackedVector3Array,opening: Dictionary,
 			next -= run
 
 static func _shelter(model: Model,walls: PackedVector3Array,building: Dictionary,low: float,
-		high: float,across: Vector2,roads: Array) -> void:
+		high: float,across: Vector2,roads: Array,tracks: Array) -> void:
 	var points: PackedVector2Array = building.points
 	var top := high+clampf(building.height,2.0,4.5)
 	var rise := 0.0 if building.roof in ["","flat"] else minf(building.get("rise",.45),top-high-1.95)
@@ -314,6 +311,8 @@ static func _shelter(model: Model,walls: PackedVector3Array,building: Dictionary
 		var posts := maxi(1,ceili(span/8))
 		for j in posts:
 			var p := a.lerp(b,float(j)/posts)
+			if not Bridges.clear_tracks(p,tracks,0.1):
+				continue
 			model.beam(Vector3(p.x,low-.04,p.y),Vector3(p.x,eaves,p.y),.09,trim)
 		if canopy or span<longest*.8 or span<1.6:
 			continue

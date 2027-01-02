@@ -159,9 +159,8 @@ static func _site(p: Vector2, data: Dictionary, height: Callable, grid: Dictiona
 			var offset := widths.x if left.dot(p-closest)<0 else widths.y
 			if closest.distance_to(p)<offset+0.65:
 				return -INF
-	for track: Dictionary in data.rails:
-		if track.bridge==on_bridge and not track.tunnel and _near(p,track.points,track.gauge*0.5+1.25,false):
-			return -INF
+	if not Bridges.clear_tracks(p,data.rails,0.35):
+		return -INF
 	for building: Dictionary in data.buildings:
 		if _near(p,building.points,0.45,true):
 			return -INF
@@ -227,7 +226,28 @@ static func prepare(data: Dictionary, height: Callable, grid := {}, size := 250.
 		if item.kind=="light":
 			continue
 		var p: Vector2 = item.point
-		var base := Vector3(p.x,height.call(p),p.y)
+		var y: float = height.call(p)
+		if not Bridges.clear_tracks(p,data.rails,0.55):
+			# Some stops are mapped on the track axis. Search both sides
+			# for a free platform without moving the actual transit node.
+			y = -INF
+			var normal: Vector2 = item.direction.orthogonal().normalized()
+			if normal.is_zero_approx():
+				normal = Vector2.RIGHT
+			for gap: float in [1.0,2.0,3.0,4.0,5.0,6.0]:
+				for side: float in [-1,1]:
+					var candidate := p+normal*side*gap
+					if not Bridges.clear_tracks(candidate,data.rails,0.55):
+						continue
+					y = _site(candidate,data,height,grid,false,0.0,size)
+					if is_finite(y):
+						p = candidate
+						break
+				if is_finite(y):
+					break
+			if not is_finite(y):
+				continue
+		var base := Vector3(p.x,y,p.y)
 		var dir: Vector2 = item.direction
 		# Local +Z faces the approaching driver. Stops have two faces.
 		var rotation := Basis.IDENTITY if dir.is_zero_approx() else Basis.looking_at(Vector3(dir.x,0,dir.y))
