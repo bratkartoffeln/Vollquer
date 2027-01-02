@@ -255,6 +255,45 @@ func motorway_ramps(city: City) -> void:
 		return
 	check(false,"Fehlender Beschleunigungsstreifen der A 71")
 
+func divided_highway(city: City) -> void:
+	var cell := city.read_cell(Vector2i(42,10))
+	var node := Vector2(77.9,141.8)
+	var axis := node.direction_to(Vector2(106.5,123.2))
+	var paint := Markings.paint(cell.roads,City.TILE)
+	var branches := 0
+	for arm: Dictionary in cell.roads:
+		if arm.id in [4626807,257267937]:
+			branches += 1
+			var end := 0 if arm.id==4626807 else -1
+			check(not arm.profile.is_empty() and arm.profile[end]==[-320.0,0.0],
+					"Je eine Fahrbahnhälfte am Übergang B 7 / L 1056")
+			# Beyond the common tangent sample the actual curved lane,
+			# including halfway between each pair of imported sections.
+			if arm.profile.is_empty():
+				continue
+			var prev := Vector2.ZERO
+			for i in arm.points.size()-1:
+				var a: Vector2 = arm.points[i]
+				var b: Vector2 = arm.points[i+1]
+				var normal := a.direction_to(b).orthogonal()
+				var offset: float = (arm.profile[i][0]+arm.profile[i][-1]+
+						arm.profile[i+1][0]+arm.profile[i+1][-1])*0.0025
+				var mid := (a+b)*0.5+normal*offset
+				for dx: float in [-0.9,0.0,0.9]:
+					var sample := mid+normal*dx
+					check(asphalt(cell,sample) and not painted(paint,sample.x,sample.y),
+							"Freie Spur im Bogen der B 7 "+str(sample))
+				if prev!=Vector2.ZERO:
+					check(absf(prev.direction_to(mid).dot(axis))>0.85,"B 7 ohne seitlichen Sprung")
+				prev = mid
+	check(branches==2,"Beide Richtungen der B 7")
+	for along in range(-3,6):
+		for side in [-1,1]:
+			var center: Vector2 = node+axis*along+axis.orthogonal()*side*1.6
+			for dx in [-0.8,0.0,0.8]:
+				var p: Vector2 = center+axis.orthogonal()*dx
+				check(asphalt(cell,p) and not painted(paint,p.x,p.y),"Durchgehende Spur der B 7 "+str(p))
+
 func run() -> void:
 	examples()
 	var city := City.new()
@@ -268,6 +307,7 @@ func run() -> void:
 	taper(city.read_cell(Vector2i(-5,10)),316051323,0)
 	taper(city.read_cell(Vector2i(8,-24)),241764544,1)
 	taper(city.read_cell(Vector2i(36,27)),39248107,1,true)
+	divided_highway(city)
 	greifswalder(city)
 	widths(city)
 	motorway_ramps(city)

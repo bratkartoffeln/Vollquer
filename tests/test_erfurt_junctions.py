@@ -35,6 +35,38 @@ def profiles(roads):
 
 @unittest.skipIf(LineString is None, "Install the Erfurt map dependencies")
 class Junctions(unittest.TestCase):
+    def test_divided_road_keeps_both_halves_at_the_nose(self):
+        for reverse in (False, True):
+            roads = [way(1, (-80, 0), (0, 0), 2, reverse),
+                     way(2, (0, 0), (48, 10), 1, reverse),
+                     way(3, (46, 0), (0, 0), 1, not reverse)]
+            for road, _, _ in roads:
+                road[0] = "trunk"
+            roads[0][0][5:9] = [0, "A 1", 1, 1]
+            result = {}
+            junction_profiles(roads, result)
+            for road, line, _ in roads[1:]:
+                points, rows = samples(line, result[road[11]])
+                if road[5] < 0:
+                    points = points[::-1]
+                    rows = -np.asarray(rows)[::-1, ::-1]
+                end = 0 if road[11] == 2 else -1
+                np.testing.assert_array_equal(rows[end], [-350, 0])
+                np.testing.assert_array_equal(rows[-1-end], [-175, 175])
+                self.assertEqual(points[1 if not end else -2, 1], 0)
+                np.testing.assert_array_equal(np.diff(rows, axis=1), 350)
+
+    def test_ordinary_forks_keep_their_geometry(self):
+        for tip in [(45, -12), (45, 1), (12, 12)]:
+            roads = [way(1, (-60, 0), (0, 0), 2), way(2, (0, 0), tip, 1),
+                     way(3, (50, 0), (0, 0), 1)]
+            for road, _, _ in roads:
+                road[0] = "primary"
+            roads[0][0][5:9] = [0, "A 1", 1, 1]
+            result = {}
+            junction_profiles(roads, result)
+            self.assertFalse(result)
+
     def test_acceleration_lane_starts_at_link_even_inside_way(self):
         for split in (False, True):
             for reverse in (False, True):
