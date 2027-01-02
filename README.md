@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.367 · Freie Durchfahrt in World** – Beim Laden entfallen Brückenstützen auf Fahrbahnen. Ampelmasten halten auch Abstand zu einmündenden Fahrspuren.
+
 **0.0.366 · [Freie Fahrbahnen in World](game/world/README.md#bäume-am-straßenrand)** – Beim Laden prüft World auch einzeln erfasste Bäume gegen die Fahrbahnflächen. Die Abbiegespur am Erfurter Domplatz bleibt frei.
 
 **0.0.365 · [Hausdurchfahrten in World](game/world/README.md#hausdurchfahrten)** – Wo eine Straße ein Haus durchquert, öffnet World das Erdgeschoss entlang der Fahrbahn. Mit **2** startest du auf der Krämerbrücke vor der Durchfahrt unter der Ägidienkirche.
