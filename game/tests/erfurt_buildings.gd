@@ -50,7 +50,48 @@ func geometry() -> void:
 	for tag: Vector2 in shelter.model.tags:
 		check(tag.y!=Scenery.PLASTER and tag.y!=Scenery.TIMBER,"Unterstand ohne Wohnfassade")
 
+func _hit(walls: PackedVector3Array,a: Vector3,b: Vector3) -> bool:
+	for i in range(0,walls.size(),3):
+		if Geometry3D.segment_intersects_triangle(a,b,walls[i],walls[i+1],walls[i+2])!=null:
+			return true
+	return false
+
+func passages() -> void:
+	var house := {"points":PackedVector2Array([Vector2(0,0),Vector2(20,0),Vector2(20,20),Vector2(0,20)]),
+			"kind":"apartments","name":"","height":12.0,"roof":"flat"}
+	var road := {"kind":"service","width":3.6,"points":PackedVector2Array([Vector2(-4,4),Vector2(24,4)])}
+	var data := {"roads":[road],"trees":[],"land":[],"buildings":[house]}
+	var ground := func(_p: Vector2) -> float: return 0.0
+	var built := Scenery.prepare(data,ground,250)
+	check(built.views.size()==1,"Durchfahrt ohne Tunnel-Tag")
+	for y in [0.5,2.0,4.2]:
+		check(not _hit(built.walls,Vector3(-1,y,4),Vector3(21,y,4)),"Öffnung auf beiden Seiten")
+	check(_hit(built.walls,Vector3(-1,6,4),Vector3(21,6,4)),"Fassade über der Durchfahrt")
+	check(_hit(built.walls,Vector3(9,1,4),Vector3(9,8,4)),"Decke im Gebäude")
+	check(_hit(built.walls,Vector3(9,1,4),Vector3(9,1,7)),"Innenwand")
+	check(_hit(built.walls,Vector3(-1,1,9),Vector3(21,1,9)),"Pfeiler neben der Durchfahrt")
+	check(Scenery.Passages.view_gap(built.views,Vector2(22,4),Vector2(12,4),1)==0,"Kamera noch im Haus")
+	check(Scenery.Passages.view_gap(built.views,Vector2(22,10),Vector2(12,10),1)>20,"Parallelstraße")
+	var second := {"kind":"living_street","width":3.2,"tunnel":true,
+			"points":PackedVector2Array([Vector2(0,11),Vector2(10,13)])}
+	var third := second.duplicate()
+	third.points = PackedVector2Array([Vector2(20,11),Vector2(10,13)])
+	data.roads = [road,second,third]
+	built = Scenery.prepare(data,ground,250)
+	check(not _hit(built.walls,Vector3(-1,1,10.8),Vector3(10,1,13)),"Schräge Einfahrt")
+	check(not _hit(built.walls,Vector3(10,1,13),Vector3(21,1,10.8)),"Umgekehrt erfasste Fortsetzung")
+	check(_hit(built.walls,Vector3(-1,1,8),Vector3(21,1,8)),"Mauer zwischen Durchfahrten")
+	data.roads = [road]
+	for key in ["bridge","buried"]:
+		road[key] = true
+		check(Scenery.prepare(data,ground,250).views.is_empty(),"Getrennte Ebene "+key)
+		road.erase(key)
+	for end in [Vector2(10,4),Vector2(24,0.2)]:
+		road.points = PackedVector2Array([Vector2(-4,end.y),end])
+		check(Scenery.prepare(data,ground,250).views.is_empty(),"Sackgasse oder Randberührung")
+
 func run() -> void:
+	passages()
 	geometry()
 	var city := City.new()
 	if not city.load_data():
