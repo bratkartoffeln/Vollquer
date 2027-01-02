@@ -2,10 +2,10 @@
 
 Starte Vollquer mit **F5** und wähle **Einzelspieler → WORLD THÜRINGEN**. Ohne [Landespaket](#landespaket-erzeugen) heißt der Eintrag **WORLD ERFURT**. Suche mit **← / →** einen der elf Wagen aus und bestätige mit **Enter**. Die konvertierte Installation übernimmt Fahrzeuge, Instrumente und Tastenbelegung aus Classic oder Eigen. In Eigen stehen bei hohen Auflösungen die HD-Instrumente zur Verfügung.
 
-Für die Wagenwahl im lokalen Import von Version 0.0.358 genügt dieser Befehl im Repository-Hauptordner.
+Für die Wagenwahl im lokalen Import von Version 0.0.359 genügt dieser Befehl im Repository-Hauptordner.
 
 ```sh
-godot4.8 --path build/Klassik-Godot-358 -- --thueringen
+godot4.8 --path build/Klassik-Godot-359 -- --thueringen
 ```
 
 Im separaten Prüfgelände öffnet **0** die Testszene ohne Wagenwahl. Sie nutzt den Coop, wenn lokale Fahrzeugdaten vorliegen. Ohne Import stehen dort der Kiesel 73 und die Basisanzeige des Prüfgeländes zur Verfügung.
@@ -63,6 +63,14 @@ Der Import vergleicht die Spuranzahl je Richtung, gemeinsame Mittelspuren und Ab
 Am **Juri-Gagarin-Ring vor der Meyfartstraße** wächst die Fahrbahn in mehreren kurzen Schritten von zwei auf fünf Spuren. Der Import prüft solche Zufahrten zusammenhängend über bis zu 180 m. Er vergleicht Richtung, Straßenklasse, Name, Spurzahl und [OSM-Angaben zur Lage der Fahrbahnlinie](https://wiki.openstreetmap.org/wiki/Key:placement). Die Trennlinie zwischen den beiden durchgehenden Spuren bleibt erhalten. Zusätzliche Spuren beginnen am jeweiligen Rand mit Breite null und öffnen sich über bis zu 32 m, auch über Abschnittsgrenzen hinweg. Eine nahe Fassade begrenzt die Breite auf dieser Seite. Der Import strebt 1,50 m Abstand an und lässt mindestens 2,50 m je Spur. Mehrdeutige Abzweige, widersprüchliche Angaben, Brücken und Tunnel sind von dieser Korrektur ausgenommen. Im Erfurter Ausschnitt greift sie an zehn Zufahrten. Zum Sichtvergleich diente das [amtliche Orthofoto Thüringens](https://geoportal.geoportal-th.de/gaialight-th/_apps/dladownload/dl-lbop-info.html) © GDI-Th.
 
 Fehlende Beläge und Gebäudehöhen werden geschätzt. Fassaden, Dächer und zusätzliche Bäume entstehen im Spiel. Innenhöfe und Hausdurchfahrten sind vereinfacht. Die Öffnung unter der Ägidienkirche ist befahrbar.
+
+### Durchgehende Brückendecks
+
+Beim Laden verbindet World gleichartige Brückenabschnitte an einem gemeinsamen OSM-Endpunkt. Bei einem leichten Knick erhalten beide Abschnitte dieselbe Schnittkante. Die breitere Fahrbahn bestimmt die Breite am Stoß. Der Übergang erstreckt sich über bis zu 35 m je Seite. Zusätzlich zum Fahrbahnbelag erhalten einzeln erzeugte Straßenbrücken je 1,35 m Randbereich, Autobahnen und Schnellstraßen je 1,55 m. Unterquerende Straßen ohne Verbindung zum Deck lassen das Geländer durchlaufen.
+
+An der **Steinatalbrücke der A 71** teilt sich das Deck in zwei durchgehende Fahrspuren und eine Ausfahrt. World prüft dazu, ob Fahrtrichtungen, Winkel und Spurzahl zu einer einspurigen Rampe passen. Beide Äste teilen sich den Querschnitt am Abzweig. Bei eng benachbarten Gegenfahrbahnen wird die Mehrbreite möglichst vom Mittelstreifen weg verlegt. Die Maße und Übergänge sind Schätzungen für das Spiel. Bereits als gemeinsame Bauwerke importierte Brücken mit eigenem Umriss behalten ihre Geometrie.
+
+Die Berechnung nutzt vorhandene und live geladene Kacheln. Ein Neuimport ist dafür nicht nötig.
 
 ### Querneigung und Unterbau
 
@@ -208,7 +216,7 @@ Für die Auf- und Abfahrt an der A 71 eignet sich `--window -23 10 8 7`. Fehlen 
 Sobald im Terminal „World bereit“ erscheint, starte im zweiten Terminal die Wagenwahl.
 
 ```sh
-godot4.8 --path build/Klassik-Godot-358 -- --erfurt --world-live
+godot4.8 --path build/Klassik-Godot-359 -- --erfurt --world-live
 ```
 
 Der Server verarbeitet zusammenhängende Wege, Abzweige, Gebäude, Wasser und Brücken einschließlich des Randbereichs einmal pro Sitzung. Beim Fahren fordert Godot nur die gerade benötigten Kacheln über `127.0.0.1:8946` an. Der Server erzeugt die Fahrbahnflächen und Bordsteine beim ersten Abruf und behält bis zu 256 fertige Kacheln im Speicher. Eine Sitzungskennung verhindert das Vermischen zweier laufender Importe.

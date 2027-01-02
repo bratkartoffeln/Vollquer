@@ -225,12 +225,86 @@ func approach(line: PackedVector2Array) -> void:
 		previous = y
 	check(high-low>0.8,"Rampe verläuft über die Brückenenden hinaus")
 
+# Join a two-lane span to a reversed, wider span in a bend. A street
+# underneath the first span must not punch holes in the guardrails.
+func joined_spans() -> void:
+	var p := Vector2(100,100)
+	var a := {"kind":"motorway","surface":"asphalt","width":7.0,"bridge":true,
+			"points":PackedVector2Array([Vector2(40,100),p]),"oneway":1,
+			"forward":2,"backward":0,"both":0,"levels":Vector2(8,8)}
+	var b := {"kind":"motorway","surface":"asphalt","width":11.5,"bridge":true,
+			"points":PackedVector2Array([Vector2(160,118),p]),"oneway":-1,
+			"forward":0,"backward":3,"both":0,"levels":Vector2(8,8)}
+	var street := {"kind":"primary","bridge":false,"width":9.0,
+			"points":PackedVector2Array([Vector2(70,50),Vector2(70,150)])}
+	var spans := Bridges.new()
+	var flat := func(_at: Vector2) -> float: return 0.0
+	for road in [a,b]:
+		spans.add(road,[a,b,street],flat,City.TILE,Ground.ASPHALT,Ground.PAVING)
+	var tile := Node3D.new()
+	root.add_child(tile)
+	spans.attach(tile)
+	await physics_frame
+	var space := tile.get_world_3d().direct_space_state
+	var tangent := (Vector2.RIGHT+p.direction_to(b.points[0])).normalized()
+	for i in range(-28,29):
+		for step: float in [-0.25,0.0,0.25]:
+			var q := p+tangent.orthogonal()*i*0.25+tangent*step
+			var contact := Bridges.sample(spans.grid,q,INF)
+			var top := Vector3(q.x,10,q.y)
+			var ray := PhysicsRayQueryParameters3D.create(top,top-Vector3.UP*4,1)
+			var hit := space.intersect_ray(ray)
+			check(is_finite(contact.y) and not hit.is_empty() and absf(hit.position.y-contact.y)<0.012,
+					"Lücke am Brückenstoß "+str(q))
+			if absi(i)<=21:
+				check(contact.x==1,"Durchgehender Asphalt am Stoß "+str(q))
+	for side in [-1,1]:
+		for x in [68.5,70.0,71.5,99.5,100.5]:
+			var start := Vector3(x,8.5,100)
+			var ray := PhysicsRayQueryParameters3D.create(start,start+Vector3.BACK*side*10,4)
+			check(not space.intersect_ray(ray).is_empty(),"Geländer über Unterführung und am Stoß "+str(x))
+	check(not is_finite(Bridges.sample(spans.grid,Vector2(70,100),0).y),"Untere Straße bleibt frei")
+	tile.queue_free()
+	await process_frame
+
+# Steinatalbrücke, A 71. Verify all three lanes at the fork including the
+# one leaving the main carriageway. The opposite bridge has its own deck.
+func steinatal() -> void:
+	var id := Vector2i(-90,153)
+	var cell := city.read_cell(id)
+	var spans := Bridges.new()
+	var found := 0
+	for road in cell.roads:
+		if road.id not in [248882620,729876726,27600359]:
+			continue
+		var previous := spans.stripes.size()
+		spans.add(road,cell.roads,city.elevation_for(id),City.TILE,Ground.ASPHALT,Ground.PAVING)
+		check(spans.stripes.size()>previous,"Markierung am Brückenabzweig %d" % road.id)
+		found += 1
+	check(found==3,"Drei Abschnitte der Steinatalbrücke")
+	var node := Vector2(91.1,27.0)
+	var dir := Vector2(-19.9,27.9).normalized()
+	var right := -dir.orthogonal()
+	for n in range(-10,11):
+		for lane: int in [-1,0,1]:
+			var p := node+dir*n+right*(2.15+lane*3.83)
+			var top := Bridges.sample(spans.grid,p,INF)
+			check(top.x==1,"Asphalt am Brückenabzweig "+str(p))
+			for j in range(0,spans.barriers.size(),6):
+				var a: Vector3 = spans.barriers[j]
+				var b: Vector3 = spans.barriers[j+1]
+				var nearest := Geometry2D.get_closest_point_to_segment(p,Vector2(a.x,a.z),Vector2(b.x,b.z))
+				check(nearest.distance_to(p)>0.9,"Geländer auf der Abfahrt "+str(p))
+
 func run() -> void:
+	await joined_spans()
 	root.add_child(project)
 	if not city.load_data():
 		printerr("Fehlender Erfurt-Index oder unvollständiges Archiv")
 		quit(1)
 		return
+	if city.statewide:
+		steinatal()
 	for z in City.GRID.y:
 		for x in City.GRID.x:
 			collect(City.FIRST+Vector2i(x,z))
