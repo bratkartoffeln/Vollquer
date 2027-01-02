@@ -1,6 +1,7 @@
 extends RefCounted
 ## One mesh and one set of building walls per loaded district. All coordinates
 ## are local to the district, including points beyond its edges.
+const Passages = preload("passages.gd")
 const Model = preload("../classic/germany/model.gd")
 const FRONTS := [Color("f4e7ca"),Color("e9cf9d"),Color("d4d7c0"),Color("d7aa8b"),
 	Color("fff0d4"),Color("e3cb9c"),Color("cad3c3"),Color("e9c6af")]
@@ -21,6 +22,8 @@ static func focus(pos: Vector3) -> void:
 
 static func attach(root: Node3D, prepared: Dictionary) -> void:
 	var model: Model = prepared.model
+	if not prepared.views.is_empty():
+		root.set_meta("passages",prepared.views)
 	if not model.points.is_empty():
 		if not paint:
 			focus(Vector3.ZERO)
@@ -44,8 +47,9 @@ static func prepare(data: Dictionary, height: Callable, size: float) -> Dictiona
 	# The shared mesh builder only holds packed arrays until attach().
 	var model := Model.new()
 	var walls := PackedVector3Array()
+	var passages := Passages.new(data.roads)
 	for building: Dictionary in data.buildings:
-		_building(model,walls,building,height,data.roads)
+		_building(model,walls,building,height,data.roads,passages)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(data.trees)
 	for point: Vector2 in data.trees:
@@ -66,7 +70,7 @@ static func prepare(data: Dictionary, height: Callable, size: float) -> Dictiona
 				var point := Vector2(x,y)+Vector2(rng.randf(),rng.randf())*step
 				if bounds.has_point(point) and Geometry2D.is_point_in_polygon(point,polygon) and _clear(point,data):
 					_tree(model,point,height,rng)
-	return {"model":model,"walls":walls}
+	return {"model":model,"walls":walls,"views":passages.views}
 
 static func _clear(p: Vector2, data: Dictionary) -> bool:
 	for other: Vector2 in data.trees:
@@ -99,7 +103,7 @@ static func _tree(model: Model,p: Vector2,height: Callable,rng: RandomNumberGene
 	model.cylinder(pos+Vector3.UP*h*.54,h*.18,h*.37,tint.darkened(.17),5,h*.31)
 	model.cylinder(pos+Vector3.UP*h*.86,h*.31,h*.27,tint,5,h*.13)
 
-static func _building(model: Model,walls: PackedVector3Array,building: Dictionary,height: Callable,roads: Array) -> void:
+static func _building(model: Model,walls: PackedVector3Array,building: Dictionary,height: Callable,roads: Array,passages: Passages) -> void:
 	var points: PackedVector2Array = building.points
 	var kind: String = building.kind
 	if points.size()<3 or kind in ["roof","bridge","carport","canopy"]:
@@ -157,34 +161,17 @@ static func _building(model: Model,walls: PackedVector3Array,building: Dictionar
 	var style := TIMBER if seed_value%5==1 and not church else PLASTER
 	if shed or industrial:
 		style = SOLID
-	# The Krämerbrücke passes under the Ägidienkirche. Cut only where both
-	# ends of the mapped passage are actual vertices of the same church.
-	var portals := {}
-	if church:
-		for road: Dictionary in roads:
-			var line: PackedVector2Array = road.points
-			if road.tunnel and line.size()==2 and points.has(line[0]) and points.has(line[1]):
-				for p in line:
-					portals[p] = road.width*.5+.1
+	var opening := passages.cut(points,height)
+	if not opening.is_empty():
+		_passage(model,walls,opening,points,base,high,wall,style)
+		base = opening.level
+		eaves = maxf(eaves,base+0.35)
+		rise = maxf(0,top-eaves)
 	for i in points.size():
 		var a := Vector3(points[i-1].x,base,points[i-1].y)
 		var b := Vector3(points[i].x,base,points[i].y)
-		if a.distance_squared_to(b)<.001:
-			continue
-		if portals.has(points[i-1]) or portals.has(points[i]):
-			var first := portals.has(points[i-1])
-			var radius: float = portals[points[i-1] if first else points[i]]
-			# Preserve the pier when the next wall node is further away.
-			if a.distance_to(b)>radius+.05:
-				var cut := (a if first else b).move_toward(b if first else a,radius)
-				_panel(model,walls,cut if first else a,b if first else cut,high,eaves,wall,style,floors)
-				if first:
-					b = cut
-				else:
-					a = cut
-			a.y = high+4.5
-			b.y = a.y
-		_panel(model,walls,a,b,high,eaves,wall,style,floors)
+		if a.distance_squared_to(b)>=.001:
+			_panel(model,walls,a,b,high,eaves,wall,style,floors)
 	_roof(model,points,across,wall,roof,eaves,rise,shape,building.has("bearing") or building.has("across"))
 	if church and kind!="chapel" and Geometry2D.is_point_in_polygon(centre,points):
 		var landmark: bool = kind=="cathedral" or "Severi" in building.name or "Dom " in building.name
@@ -193,6 +180,63 @@ static func _building(model: Model,walls: PackedVector3Array,building: Dictionar
 		if landmark:
 			for side in [-1,1]:
 				_spire(model,tower+Vector3(axis.x,0,axis.y)*8.0*side,1.0)
+
+static func _passage(model: Model,walls: PackedVector3Array,opening: Dictionary,
+		outline: PackedVector2Array,base: float,high: float,wall: Color,style: int) -> void:
+	var level: float = opening.level
+	model.tile = Model.PAINT
+	for solid: PackedVector2Array in opening.solids:
+		for i in solid.size():
+			var p := solid[i-1]
+			var q := solid[i]
+			if p.distance_to(q)<0.001:
+				continue
+			var a := Vector3(p.x,base,p.y)
+			var b := Vector3(q.x,base,q.y)
+			if Passages.distance_to_wall((p+q)*0.5,outline)<0.01:
+				_panel(model,walls,a,b,high,level,wall,style,(level-high)/3.2)
+			else:
+				var c := Vector3(q.x,level,q.y)
+				var d := Vector3(p.x,level,p.y)
+				var foot := d-Vector3.UP*(Passages.CLEARANCE-0.65)
+				var end := c-Vector3.UP*(Passages.CLEARANCE-0.65)
+				var cornice := Vector3.UP*0.2
+				model.quad(a,b,end,foot,wall.darkened(0.56))
+				model.quad(foot,end,c-cornice,d-cornice,wall.darkened(0.32))
+				model.quad(d-cornice,c-cornice,c,d,wall.darkened(0.46))
+				model.beam(foot,end,0.07,wall.darkened(0.18))
+				walls.append_array([a,b,c,a,c,d])
+	for ceiling: PackedVector2Array in opening.ceilings:
+		var triangles := Geometry2D.triangulate_polygon(ceiling)
+		for j in range(0,triangles.size(),3):
+			var p := ceiling[triangles[j]]
+			var q := ceiling[triangles[j+1]]
+			var r := ceiling[triangles[j+2]]
+			var a := Vector3(p.x,level,p.y)
+			var b := Vector3(q.x,level,q.y)
+			var c := Vector3(r.x,level,r.y)
+			model.tri(a,b,c,wall.darkened(0.55))
+			walls.append_array([a,b,c])
+
+	# Space the fixtures along the whole centreline, independent of how
+	# many intermediate vertices the mapper added to the passage.
+	for axis: Array in opening.axes:
+		var line: PackedVector2Array = axis[0]
+		var length := 0.0
+		for i in range(1,line.size()):
+			length += line[i-1].distance_to(line[i])
+		var spacing := length/ceili(length/6)
+		var next := spacing*0.5
+		for i in range(1,line.size()):
+			var run := line[i-1].distance_to(line[i])
+			while next<run:
+				var p := line[i-1].lerp(line[i],next/run)
+				var at := Vector3(p.x,level-0.04,p.y)
+				var basis := Basis(Vector3.UP,-line[i-1].direction_to(line[i]).angle())
+				model.box(at,Vector3(0.85,0.09,0.34),Color("47423a"),basis)
+				model.box(at-Vector3.UP*0.06,Vector3(0.73,0.04,0.23),Color("fff0bc"),basis)
+				next += spacing
+			next -= run
 
 static func _shelter(model: Model,walls: PackedVector3Array,building: Dictionary,low: float,
 		high: float,across: Vector2,roads: Array) -> void:

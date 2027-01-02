@@ -301,15 +301,18 @@ func _section(pos: Vector2) -> Vector3:
 	return Vector3(0,0,INF)
 
 # Check the entire sight line. The vehicle can already be in daylight
-# while the normal chase position is still above the railway.
-func _rail_view(center: Vector3) -> float:
+# while the normal chase position is still above a deck or inside a house.
+func _overhead_view(center: Vector3) -> float:
 	var origin := Vector2(center.x,center.z)
 	var eye := Vector2(camera.position.x,camera.position.z)
 	var gap := 28.0
 	for id: Vector2i in loaded:
+		var corner := Vector2(id)*MapData.TILE
+		if loaded[id].has_meta("passages"):
+			gap = minf(gap,Scenery.Passages.view_gap(loaded[id].get_meta("passages"),
+					origin-corner,eye-corner,center.y))
 		if not loaded[id].has_meta("rail_spans"):
 			continue
-		var corner := Vector2(id)*MapData.TILE
 		for span in loaded[id].get_meta("rail_spans"):
 			if span.level>center.y+2.5 and span.level<camera.position.y+2:
 				gap = minf(gap,span.view_gap(origin-corner,eye-corner))
@@ -353,7 +356,7 @@ func _process(dt: float) -> void:
 		var section := _section(pos)
 		var fog := 0.0
 		var behind := Vector3.BACK.rotated(Vector3.UP,camera.rotation.y)
-		var blend := _rail_view(center)
+		var blend := _overhead_view(center)
 		if section.z<1 and section.y> -42 and absf(center.y-section.x)<5.5:
 			blend = maxf(blend,smoothstep(-42,-12,section.y))
 			fog = smoothstep(0,70,section.y)

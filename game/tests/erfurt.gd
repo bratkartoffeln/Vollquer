@@ -134,6 +134,8 @@ func run() -> void:
 			await physics_frame
 			contacts = mini(contacts,car.contacts)
 			wet = wet or world.surface=="Wasser" or world.driving.returning!=null
+			if index==1 and car.position.x>1590 and car.position.x<1603:
+				check(world.camera.position.y<car.position.y+3.2,"Kamera unter der Ägidienkirche")
 			if index>=4 and car.position.distance_to(before)>75:
 				break
 			if car.handling and i==88:

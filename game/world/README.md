@@ -163,6 +163,16 @@ Vor dem Aufteilen in Kacheln berechnet der Import die Fahrbahnränder und Spurgr
 
 Bei Schwankungen bis 30 cm pro Spur nimmt der Import lokal das kleinere Maß. Bei dieser Angleichung geht er auf Autobahnen bis 3,25 m je Spur, sonst bis 2,40 m. Durchgehend schmaler kartierte Straßen behalten ihre Breite.
 
+## Hausdurchfahrten
+
+Wähle in World mit **2** die Krämerbrücke und fahre geradeaus unter der Ägidienkirche hindurch. Die Kamera sinkt vor der Einfahrt ab und bleibt niedrig, bis auch sie das Gebäude verlassen hat.
+
+[Die Durchfahrtsprüfung](passages.gd) schneidet die Straßenachse beim Laden mit dem Hausgrundriss. Sie verbindet eindeutige Wegfortsetzungen im Haus und prüft, ob die Strecke die Fassade zweimal erreicht. Das funktioniert auch ohne Tunnelmerkmal. Ein Weg, der im Gebäude endet oder nur die Außenwand streift, öffnet keine Durchfahrt. Brückenfahrbahnen und bereits unterirdisch geführte Straßen sind ausgenommen.
+
+Die Öffnung folgt dem Verlauf der Straße, auch bei schrägen Einfahrten und Kurven. World lässt auf beiden Seiten 35 cm Spielraum und verwendet mindestens 3,80 m Gesamtbreite. Die Decke liegt im Spiel 4,50 m über dem höchsten abgetasteten Fahrbahnpunkt. Bei niedrigen Häusern passt sich die Dachkante an. Die Außenwände neben der Öffnung, die Innenwände und die Decke haben Kollisionsflächen. Straßenbelag und Bordsteine bleiben erhalten.
+
+Die Regel gilt für die vorhandenen Kartenarchive und den lokalen Live-Import. Ein Neuimport ist nicht erforderlich.
+
 ## Gebäude und Wartehäuschen
 
 Am **Steinplatz** und an der **Schillerstraße** haben die Wartehäuschen ein niedriges Dach, Stützen und einen Windschutz. Die 238 Unterstände und zwei Bahnsteigdächer erhalten eine eigene Geometrie. Ein bloßes `shelter=yes` an einer Haltestelle sagt noch nicht, wo der Unterstand steht. Daraus erzeugt das Spiel kein Gebäude über dem ganzen Bahnsteig.
