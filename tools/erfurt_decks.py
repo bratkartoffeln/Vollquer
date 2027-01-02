@@ -99,6 +99,11 @@ def _mesh(outline, surfaces):
         lines.append(geo.LineString([(u, z-1), (u, bottom+1)]))
     for v in np.arange(z+3, bottom, 3):
         lines.append(geo.LineString([(x-1, v), (right+1, v)]))
+    # Clip long grid cuts before noding to avoid a quadratic grid in the
+    # empty corners of kilometre-long diagonal viaducts.
+    if (right-x)*(bottom-z) > 50000:
+        border = 1+len(surfaces)
+        lines[border:] = geo.intersection(lines[border:], outline.buffer(1))
     cuts = geo.union_all(lines, grid_size=0.01)
     cells = geo.get_parts(geo.polygonize(geo.get_parts(cuts)))
     cells = cells[geo.contains(outline, geo.point_on_surface(cells))]

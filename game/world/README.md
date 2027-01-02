@@ -64,6 +64,18 @@ Am **Juri-Gagarin-Ring vor der Meyfartstraße** wächst die Fahrbahn in mehreren
 
 Fehlende Beläge und Gebäudehöhen werden geschätzt. Fassaden, Dächer und zusätzliche Bäume entstehen im Spiel. Innenhöfe und Hausdurchfahrten sind vereinfacht. Die Öffnung unter der Ägidienkirche ist befahrbar.
 
+### Gemeinsame Hauptbrücken
+
+Beim Landesimport verbindet [world_viaducts.py](../../tools/world_viaducts.py) die OSM-Abschnitte jeder Richtung vor dem Kachelschnitt. Die Regel gilt für Autobahnen und Schnellstraßen mit gleicher Bezeichnung und mindestens 90 m Brückenlänge je Richtung. Der Import prüft Gegenrichtung, seitlichen Abstand, Überdeckung entlang des Bogens und Höhen an den Widerlagern. Bereits zugeordnete Bauwerke behalten ihren Umriss. Kurze Brücken, uneindeutige Paarungen und unvereinbare Höhen bleiben beim bisherigen Verfahren.
+
+Auf der Steinatalbrücke führt die Regel sechs Abschnitte einer Richtung, die Gegenfahrbahn und zwei Rampen zusammen. Die Platte hat eine geglättete Mittelachse und eine konstante Längsneigung zwischen den beiden gemittelten Auflagerhöhen. Zwischenpunkte im Tal bestimmen die Fahrbahnhöhe nicht mehr. Die Rampen lösen sich seitlich aus der Platte. Gelände und Fahrbahn gehen an den Widerlagern ineinander über. Zwei Längsträger liegen auf Querträgern mit paarweisen Pfeilern. Bei einem Konflikt mit einer unteren Straße oder einem Gleis entfällt das Pfeilerpaar. Die Konstruktion ist ein geometrisches Spielmodell ohne statischen Nachweis.
+
+Der lokale Thüringen-Stand enthält 77 solcher Hauptbrücken. Die Datei `viaducts.bin` benötigt rund 7,1 MiB. World liest beim Start den Index und lädt die Geometrie kachelweise. Bei fehlender Datei, abweichendem Kartenstand oder im Erfurter Live-Modus gilt das bisherige Verfahren. Ein vorhandenes Landesarchiv lässt sich ohne erneuten Download ergänzen.
+
+```sh
+python3 tools/world_viaducts.py build/World-Thueringen
+```
+
 ### Durchgehende Brückendecks
 
 Beim Laden verbindet World gleichartige Brückenabschnitte an einem gemeinsamen OSM-Endpunkt. Bei einem leichten Knick erhalten beide Abschnitte dieselbe Schnittkante. Die breitere Fahrbahn bestimmt die Breite am Stoß. Der Übergang erstreckt sich über bis zu 35 m je Seite. Zusätzlich zum Fahrbahnbelag erhalten einzeln erzeugte Straßenbrücken je 1,35 m Randbereich, Autobahnen und Schnellstraßen je 1,55 m. Unterquerende Straßen ohne Verbindung zum Deck lassen das Geländer durchlaufen.
