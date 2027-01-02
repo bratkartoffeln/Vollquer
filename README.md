@@ -2,51 +2,9 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
-**0.0.369 · Fahrbahnteilung in World** – An der B 7 und vergleichbaren Übergängen geht jede Fahrspur in ihre eigene Richtungsfahrbahn über.
+**0.0.371 · Vollquer und [Vollquer-World](https://github.com/bratkartoffeln/Vollquer-World) sind getrennte Spiele** – Für Fahrten auf der Thüringen-Karte mit Navigation startest du jetzt Vollquer-World. In Vollquer bleiben alle elf Rennfahrzeuge, die Fahrphysik und das HUD von Classic und Eigen erhalten.
 
-**0.0.368 · Freie Gleise in World** – Bäume, Brückenstützen und Masten halten Abstand zu Eisenbahn- und Straßenbahngleisen. Die Prüfung umfasst auch Weichen und parallele Gleise.
-
-**0.0.367 · Freie Durchfahrt in World** – Beim Laden entfallen Brückenstützen auf Fahrbahnen. Ampelmasten halten auch Abstand zu einmündenden Fahrspuren.
-
-**0.0.366 · [Freie Fahrbahnen in World](game/world/README.md#bäume-am-straßenrand)** – Beim Laden prüft World auch einzeln erfasste Bäume gegen die Fahrbahnflächen. Die Abbiegespur am Erfurter Domplatz bleibt frei.
-
-**0.0.365 · [Hausdurchfahrten in World](game/world/README.md#hausdurchfahrten)** – Wo eine Straße ein Haus durchquert, öffnet World das Erdgeschoss entlang der Fahrbahn. Mit **2** startest du auf der Krämerbrücke vor der Durchfahrt unter der Ägidienkirche.
-
-**0.0.364 · [Dynamische Straßentunnel in World](game/world/README.md#straßentunnel)** – Der lokale Kartenserver liefert durchgehende Tunnel mit Portalen, Fahrbahn und Beleuchtung. Am Hochwaldtunnel der A 71 läuft die zusätzliche Spur seitlich aus.
-
-**0.0.363 · [Eisenbahnbrücken in World](game/world/README.md#gleise-haltestellen-und-ampeln)** – Über der Stauffenbergallee am Erfurter Hauptbahnhof teilen sich die Gleise eine durchgehende Platte. Die Schienen behalten ihre Bögen und Weichen und liegen auf einer gemeinsamen Höhe.
-
-**0.0.362 · [Ampeln in World](game/world/README.md#gleise-haltestellen-und-ampeln)** – Ampelmasten stehen auf dem Gehweg oder am Fahrbahnrand und folgen auf Brücken der Höhe des Brückendecks. An der fünfspurigen Trommsdorffstraße steht ein zweites Signal auf dem Mittelstreifen.
-
-**0.0.361 · [Symmetrische Rennfahrzeuge in Eigen](game/classic/README.md)** – Alle elf Karosserien, Radpaare und Leuchten sind an der Fahrzeugmitte ausgerichtet. Der Schulbus hat gerade Heckfenster, eine mittige Tür und zwei gegenläufige Heckwischer. Die Änderungen gelten auch in World mit Eigen-Fahrzeugen.
-
-**0.0.360 · [Gemeinsame Hauptbrücken](game/world/README.md#gemeinsame-hauptbrücken)** – Auf der Steinatalbrücke der A 71 liegen beide Richtungsfahrbahnen und die Rampen auf einer gemeinsamen Platte. Die Fahrspuren folgen dem Bogen der Brücke über alle Kartenabschnitte hinweg.
-
-**0.0.359 · [Durchgehende Brückendecks](game/world/README.md#durchgehende-brückendecks)** – In World gehen Brückenabschnitte mit unterschiedlichen Breiten ineinander über. Auf der Steinatalbrücke der A 71 führt die rechte Spur in die Abfahrt. Die beiden Hauptspuren laufen über die Verzweigung hinweg weiter.
-
-**0.0.358 · [Autobahnauffahrten in World](game/world/README.md#auffahrten-abfahrten-und-verengungen)** – Auf der A 71 vor dem Tunnel Richtung Suhl läuft die Auffahrt seitlich in den Beschleunigungsstreifen. Die beiden Hauptspuren bleiben durchgehend befahrbar.
-
-**0.0.356 · [Querneigung und Unterbau](game/world/README.md#querneigung-und-unterbau)** – In World folgen Straßen am Hang weiter dem Anstieg in Fahrtrichtung. Seitlich entstehen ein Einschnitt und eine aufgeschüttete Böschung. Die Berechnung läuft beim Laden auch für bereits gespeicherte Abschnitte. Zum Testen eignet sich die Crawinkler Straße in Oberhof.
-
-**0.0.355 · [Tunnel in Thüringen](game/world/README.md#straßentunnel)** – Drücke in World **J** für den Jagdbergtunnel oder **K** für den Lobdeburgtunnel. Du startest auf der A 4 vor der Einfahrt. Grüne Pfeile kennzeichnen die Fahrtrichtung. Die Kamera senkt sich vor dem Portal und folgt dir unter dem Berg.
-
-**0.0.354 · [World in Thüringen](game/world/README.md)** – Mit installiertem Landespaket öffnest du über **Einzelspieler → WORLD THÜRINGEN** die Wagenwahl. Drücke **M** und wechsle mit **Bild ↑ / ↓** zwischen Erfurt und den 21 weiteren Startorten. Am Juri-Gagarin-Ring öffnen sich mehrere Abbiegespuren nacheinander, während die beiden Geradeausspuren ihren Verlauf behalten. Ohne Landespaket startet wie bisher World Erfurt.
-
-**0.0.353 · [World mit nachgeladenen OSM-Daten](game/world/README.md#kartenausschnitt-beim-fahren-nachladen)** – Der Kartenimport verbindet Auf- und Abfahrten mit den passenden Spuren und berechnet die Anstiege vor Brücken. Auf der Krämerbrücke stehen beide Häuserreihen auf dem Brückendeck. Am Steinplatz und an der Schillerstraße siehst du die neuen Wartehäuschen. Die Erfurter Karte bleibt offline spielbar.
-
-**0.0.352 · [Fahrbahnbreiten in Erfurt](game/world/README.md#fahrbahnbreiten)** – Auf der Straße der Einheit bleiben vier Meter Fahrbahn über drei Abschnitte erhalten. Wo Breitenangaben fehlen, nutzt der Import passende Nachbarabschnitte oder Richtwerte je Spur. Beim Breitenwechsel folgen Fahrbahnrand und Markierungen gemeinsam dem Übergang.
-
-**0.0.351 · [Abbiegespuren in Erfurt](game/world/README.md#straßen-und-brücken)** – Auf der Greifswalder Straße öffnet sich die Rechtsabbiegespur zur Leipziger Straße über 32 Meter. Die bisherige Fahrspur und die Gegenspur behalten ihren Verlauf. Der Kartenimport vergleicht die Spuren benachbarter Abschnitte und erkennt auch Zufahrten, die sich in mehreren Schritten verbreitern.
-
-**0.0.350 · [Gemeinsame Brücken in Erfurt](game/world/README.md#straßen-und-brücken)** – Auf der Krämpfertorbrücke an der Stauffenbergallee teilen sich beide Fahrtrichtungen, zwei Straßenbahngleise sowie Fuß- und Radweg ein durchgehendes Brückendeck. Die Geländer stehen an den Außenkanten. Der Kartenimport prüft für ganz Erfurt, welche Wege zum selben Bauwerk gehören.
-
-**0.0.349 · [Spuren und Gleise in Erfurt](game/world/README.md)** – Mit **L** startest du auf der Leipziger Straße. Dort öffnet sich die Rechtsabbiegespur zur Greifswalder Straße, während die Geradeausspur ihren Verlauf behält. Mit **3** startest du an den Straßenbahngleisen der Bahnhofstraße, mit **0** vor dem Bahnübergang an der Salinenstraße. Ampeln und Haltestellenschilder helfen bei der Orientierung. Öffne mit **M** die Stadtkarte und mit **B** die Buslinien.
-
-**0.0.348 · [Ganz Erfurt](game/world/README.md)** – Erkunde die Stadt von Stotternheim bis Molsdorf. Die Fahrbahnen laufen an Kreuzungen zusammen, Bordsteine folgen den Straßenrändern und breite Straßen tragen Fahrbahnmarkierungen. Drücke **5** und fahre geradeaus über die Gera. Auf der Stadtkarte **M** kannst du zoomen und einen von neun Startorten anklicken.
-
-**0.0.347 · [Fahrphysik in Erfurt](game/world/README.md)** – Die elf Wagen fahren in Erfurt mit Motor, Getriebe, Lenkung, Federung und Turbo aus der freien Fahrt von Classic und Eigen. Pro Rad zählen der Belag und die Neigung der Straße. Beim Bremsen und Driften siehst du die Reifenspuren. In Eigen kommen unter anderem Bremsleuchten und räumlicher Rauch hinzu.
-
-**0.0.346 · [World Erfurt](game/world/README.md)** – Fahre vom Domplatz durch die Erfurter Altstadt. In Classic und Eigen führt **Einzelspieler → WORLD ERFURT** zur Wagenwahl mit allen elf Fahrzeugen. Die Instrumente entsprechen der aktiven Variante. Im Prüfgelände drückst du **0**. Mit **M** öffnest du die Stadtkarte und mit **1–4** springst du zu den vier Startorten.
+**0.0.361 · [Symmetrische Rennfahrzeuge in Eigen](game/classic/README.md)** – Alle elf Karosserien, Radpaare und Leuchten sind an der Fahrzeugmitte ausgerichtet. Der Schulbus hat gerade Heckfenster, eine mittige Tür und zwei gegenläufige Heckwischer.
 
 **0.0.345 · Auffahrt auf die A 38** – In Autobahnland führt die Straße hinter Breitungen in einem weiten Bogen auf den 250 Meter langen Beschleunigungsstreifen. Die Linienbusse folgen der Markierung und stimmen das Einfädeln mit den Lkw ab. Classic zeichnet den Bogen mit 23 Abschnitten, Eigen mit 52. Die Fahrwege sind identisch.
 

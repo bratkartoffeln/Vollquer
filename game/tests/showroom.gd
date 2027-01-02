@@ -15,6 +15,10 @@ func check_exhaust(view: Main.Menu.Showroom) -> void:
 			check(part.material_override==truck.material_override,"Gemeinsame Menüprojektion")
 			var center := mount.transform*part.position
 			if center.y>roof and part.get_instance_shader_parameter("metal")==Color("141318"):
+				# Eigen uses the racing mesh. Its pivot and scale are applied
+				# to the entire truck when drawing it in the Classic carousel.
+				if view.race_skin:
+					center = view.PIVOTS[id]+Vector3(center.z,center.y,-center.x)/view.Nitro.UNIT
 				mouths.append(center)
 		check(mouths.size()==2,"Zwei offene Rohrenden über dem Dach")
 		if mouths.size()==2:
@@ -157,16 +161,10 @@ func run() -> void:
 	keypress(KEY_ESCAPE)
 	check(menu.page==Main.Menu.CARS and view.selected==7,"Zurück zum gewählten Wagen")
 	keypress(KEY_ESCAPE)
-	check(menu.page==Main.Menu.MODES and menu.row==Main.Menu.FREE_ROW and not menu.free_mode,"Freie Fahrt verlassen")
+	check(menu.page==Main.Menu.MODES and menu.row==4 and not menu.free_mode,"Freie Fahrt verlassen")
 	keypress(KEY_UP)
-	keypress(KEY_ENTER)
-	check(menu.page==Main.Menu.CARS and menu.world_mode and view.available.size()==11
-			and menu.selection_skill().is_empty(),"Alle elf Fahrzeuge ohne Stufenwahl in Erfurt")
-	keypress(KEY_ESCAPE)
-	check(menu.page==Main.Menu.MODES and menu.row==Main.Menu.WORLD_ROW
-			and not menu.world_mode and not menu.free_mode,"Erfurter Wagenwahl verlassen")
 	keypress(KEY_F)
-	check(menu.free_mode and not menu.world_mode,"F führt auch vom Erfurt-Eintrag zur freien Fahrt")
+	check(menu.page==Main.Menu.CARS and menu.free_mode and view.available.size()==11,"F öffnet die freie Fahrt mit allen Wagen")
 	keypress(KEY_ESCAPE)
 	keypress(KEY_DOWN)
 	keypress(KEY_ENTER)

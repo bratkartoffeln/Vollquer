@@ -1,7 +1,5 @@
 # Vollquer · Arcade · 0.0.14
 
-Im Prüfgelände startet **0** die [Karte von ganz Erfurt](world/README.md). In Erfurt wählst du mit **0–9** oder **L** einen Startort. **L** führt zur Abbiegespur auf der Leipziger Straße. **0** führt zum Bahnübergang an der Salinenstraße, **3** zu den Straßenbahngleisen der Bahnhofstraße und **5** zur Gerabrücke an der Riethstraße. **C** schaltet die Kamera um. Mit **M** pausierst du auf der Stadtkarte. Dort kannst du einen Startort anklicken oder mit **B** die Buslinien ansehen.
-
 Öffne mit `godot --path game -- --rennen` das [Rennmenü](../reports/0.0.9/auswahl.png). Aus der freien Fahrt kommst du mit **8** dorthin. ↑ und ↓ wählen die Zeile, ← und → ändern den Wert. Alternativ klickst du auf einen Wert, um weiterzuschalten. **Enter** startet den Lauf mit einer bis neun Runden.
 
 - **Arcade** ist mit drei Runden voreingestellt. Du startest vorne links gegen sieben Gegner. Die Kamera zeigt zuerst alle acht Wagen und markiert deinen mit „DU“. Die Platzierung steht links oben. Nach dem ersten Zieleinlauf hast du noch höchstens 30 Sekunden. Wer dann noch unterwegs ist, erscheint als DNF in der [Ergebnistabelle](../reports/M06/ziel.png).

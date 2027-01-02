@@ -34,30 +34,19 @@ func _ready() -> void:
 	front.setup(self)
 	if open_menu:
 		enter_menu()
-		var args := OS.get_cmdline_user_args()
-		var start_world := ("--erfurt" in args or "--thueringen" in args) and not get_tree().has_meta("classic_started")
 		# Scaling changes the OpenGL tonemapping pass. Compile the same
 		# variant here that preferences.graphics() will use on the grid.
 		if preferences:
 			preferences.scale_view(get_viewport())
-		if not start_world and "--grafik-vorladen" in OS.get_cmdline_user_args() and variants.active=="eigen" \
+		if "--grafik-vorladen" in OS.get_cmdline_user_args() and variants.active=="eigen" \
 				and not get_tree().has_meta("classic_started") and preferences and DisplayServer.get_name()!="headless":
 			await _prepare_graphics()
 		Warmup.startup(self)
-		if get_tree().has_meta("world_return"):
-			if get_tree().has_meta("world_car"):
-				race.slot = maxi(0,Fleet.ORDER.find(get_tree().get_meta("world_car")))
-			for key in ["world_return","world_car","world_eigen","world_hd","world_preferences"]:
-				get_tree().remove_meta(key)
-			front.page = Menu.MODES
-			front.row = Menu.WORLD_ROW
-		elif get_tree().has_meta("lan_failure"):
+		if get_tree().has_meta("lan_failure"):
 			front.page = Menu.NETWORK
 			front.lobby.link = front.lobby.Link.new()
 			front.lobby.link.failure = get_tree().get_meta("lan_failure")
 			get_tree().remove_meta("lan_failure")
-		elif start_world:
-			front.open_setup(false,false,true)
 		elif play_intro and variants.intro and get_tree().current_scene==self and not get_tree().has_meta("classic_started"):
 			front.start_intro()
 	else:
@@ -158,7 +147,7 @@ func _process(dt: float) -> void:
 	if front.visible and not front.duel and not front.network:
 		if front.page==Menu.COURSES:
 			target = front.row
-		elif front.page==Menu.CARS and not front.world_mode:
+		elif front.page==Menu.CARS:
 			# The course picker opens on this same row. Keep its request
 			# alive while the player is choosing a car or returning to it.
 			target = race.cup_track(0) if race.mode==Competition.CUP else race.track
