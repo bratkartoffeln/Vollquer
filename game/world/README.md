@@ -2,10 +2,10 @@
 
 Starte Vollquer mit **F5** und wähle **Einzelspieler → WORLD THÜRINGEN**. Ohne [Landespaket](#landespaket-erzeugen) heißt der Eintrag **WORLD ERFURT**. Suche mit **← / →** einen der elf Wagen aus und bestätige mit **Enter**. Die konvertierte Installation übernimmt Fahrzeuge, Instrumente und Tastenbelegung aus Classic oder Eigen. In Eigen stehen bei hohen Auflösungen die HD-Instrumente zur Verfügung.
 
-Für die Wagenwahl im lokalen Import von Version 0.0.356 genügt dieser Befehl im Repository-Hauptordner.
+Für die Wagenwahl im lokalen Import von Version 0.0.358 genügt dieser Befehl im Repository-Hauptordner.
 
 ```sh
-godot4.8 --path build/Klassik-Godot-356 -- --thueringen
+godot4.8 --path build/Klassik-Godot-358 -- --thueringen
 ```
 
 Im separaten Prüfgelände öffnet **0** die Testszene ohne Wagenwahl. Sie nutzt den Coop, wenn lokale Fahrzeugdaten vorliegen. Ohne Import stehen dort der Kiesel 73 und die Basisanzeige des Prüfgeländes zur Verfügung.
@@ -96,6 +96,10 @@ python3 tools/world_tunnels.py build/World-Thueringen
 ### Auffahrten, Abfahrten und Verengungen
 
 Auf der **A 71** mündet die Auffahrt in eine bereits offene Zusatzspur. Der Beschleunigungsstreifen verengt sich erst an seinem Ende. Umgekehrt geht der Verzögerungsstreifen in die Abfahrt über. Der Import prüft an jedem Knoten Fahrtrichtung, Winkel und Spurzahl. Passt genau eine Verbindungsstraße zur Änderung der Spurzahl auf der Hauptfahrbahn, übernimmt sie die äußeren Spurgrenzen. Am Übergang verläuft ihre Kurve parallel zur Hauptfahrbahn und geht danach wieder in den kartierten Verlauf über. Widersprechen sich die Angaben, bleibt die kartierte Verbindung bestehen.
+
+Bei manchen Auffahrten zählt OSM den Beschleunigungsstreifen schon vor der Einmündung zur Hauptfahrbahn. World prüft deshalb auch die inneren Knoten eines Weges und Übergänge mit gleicher Spurzahl. Voraussetzung ist eine eindeutige einspurige Zufahrt auf eine Richtungsfahrbahn, die 5 bis 120 m zuvor eine Spur hinzugewonnen hat. Die Lage der Straßenachse oder ein Einfädelpfeil muss zur Seite der Rampe passen. Der Import führt die bisherigen Spuren bis zum Anschluss weiter und lässt die Zusatzspur dort in voller Breite beginnen. Auf den letzten zwölf Metern eines bündigen Anschlusses teilen sich Rampe und Hauptfahrbahn eine unterbrochene Linie.
+
+Ein Beispiel ist die A 71 vor dem Tunnel in Richtung Suhl. Der OSM-Weg `152201232` wird am Anschluss von `246499294` intern geteilt. Beide Teile behalten die ursprüngliche Wegnummer in der Karte. Der Live-Dienst und der Landesimport verwenden dieselbe Regel vor dem Aufteilen in Kacheln. Bei einem älteren Landesarchiv ist ein Neuimport für die geänderten Fahrbahnflächen erforderlich.
 
 Der Import erkennt in Erfurt 142 solche Anschlüsse. Hinzu kommen 82 Spurverengungen und 58 weitere Aufweitungen. Eine wegfallende Spur läuft auf null Breite aus. Die Seite ergibt sich aus Einfädelpfeilen, der Lage der Straßenachse oder der Einmündung. Bei fehlenden Angaben nimmt das Spiel die rechte Seite an. Für diese Übergänge stehen auf Autobahnen und autobahnähnlichen Straßen bis zu 60 m zur Verfügung, sonst bis zu 32 m.
 
@@ -204,7 +208,7 @@ Für die Auf- und Abfahrt an der A 71 eignet sich `--window -23 10 8 7`. Fehlen 
 Sobald im Terminal „World bereit“ erscheint, starte im zweiten Terminal die Wagenwahl.
 
 ```sh
-godot4.8 --path build/Klassik-Godot-356 -- --erfurt --world-live
+godot4.8 --path build/Klassik-Godot-358 -- --erfurt --world-live
 ```
 
 Der Server verarbeitet zusammenhängende Wege, Abzweige, Gebäude, Wasser und Brücken einschließlich des Randbereichs einmal pro Sitzung. Beim Fahren fordert Godot nur die gerade benötigten Kacheln über `127.0.0.1:8946` an. Der Server erzeugt die Fahrbahnflächen und Bordsteine beim ersten Abruf und behält bis zu 256 fertige Kacheln im Speicher. Eine Sitzungskennung verhindert das Vermischen zweier laufender Importe.

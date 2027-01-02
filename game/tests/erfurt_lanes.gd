@@ -15,6 +15,19 @@ func painted(arrows: Array[PackedVector2Array], x: float, y: float) -> bool:
 	return false
 
 func examples() -> void:
+	# The slip road already follows the outside lane. Keep one broken
+	# divider in the common section and both edges before it.
+	var through := road("motorway",7.0,2,0)
+	var link := road("motorway_link",3.2,1,0)
+	link.profile = [[-730,-350],[-730,-350]]
+	var wide := road("motorway",10.8,3,0)
+	wide.points = PackedVector2Array([Vector2(80,20),Vector2(140,20)])
+	wide.profile = [[-730,-350,0,350],[-730,-350,0,350]]
+	var paint := Markings.paint([through,link,wide],City.TILE)
+	check(painted(paint,62,23.24) and painted(paint,62,23.76),"Randlinien vor dem Anschluss")
+	check(painted(paint,74,23.24) and not painted(paint,74,23.76),"Nur eine Trennlinie am Anschluss")
+	check(not painted(paint,78,23.24) and not painted(paint,78,23.76)
+			and painted(paint,78,27.04),"Einfädellücke, durchgehender Außenrand")
 	var country := Markings.layout(road("secondary",7,1,1))
 	check(country.size()==3 and country[2].dashed and is_zero_approx(country[2].side),
 			"Landstraße mit unterbrochener Mittellinie")
