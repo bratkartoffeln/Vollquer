@@ -71,14 +71,60 @@ func crossing(at: Vector2, kind: String, elevated := false) -> void:
 	tile.queue_free()
 	await process_frame
 
+func traffic_lights() -> void:
+	var id := Vector2i(9,4)
+	var cell := city.read_cell(id)
+	var built := Ground.prepare(cell,city.elevation_for(id),City.TILE)
+	var lights := Ground.TransportSigns.placements(cell,built.surface,built.bridges.grid,City.TILE)
+	var sides := []
+	var approach := Vector2(0.990,-0.139).normalized()
+	for light: Dictionary in lights:
+		if light.id!="n8780625121":
+			continue
+		var point := Vector2(light.base.x,light.base.z)
+		var deck := Ground.Bridges.sample(built.bridges.grid,point,INF)
+		check(light.bridge and deck.x==3 and absf(light.base.y-deck.y)<0.001,"Ampelfuß auf dem Brückengehweg")
+		check(light.direction.dot(approach)>0.93,"Signal zur ankommenden Fahrtrichtung")
+		var lateral := approach.cross(point-Vector2(42.1,167.6))
+		check(absf(lateral)>8.2,"Freie fünf Fahrspuren der Trommsdorffstraße")
+		sides.append(signf(lateral))
+	check(sides.has(1.0) and sides.has(-1.0),"Wiederholung am Mittelstreifen")
+
+	# Reversed one-way under a separate deck. The cross street occupies
+	# the nominal mast site, forcing the pole back along the approach.
+	var road := {"kind":"primary","points":PackedVector2Array([Vector2(80,40),Vector2(10,40)]),
+			"width":6.0,"profile":[[-200,400],[-200,400]],"oneway":-1,"forward":0,"backward":2,
+			"bridge":false,"tunnel":false}
+	var marker := {"id":"test","kind":"light","point":Vector2(40,44.55),"direction":Vector2.RIGHT}
+	var cross := PackedVector2Array([Vector2(36,5),Vector2(44,5),Vector2(44,75),Vector2(36,75)])
+	var data := {"roads":[road],"signs":[marker],"faces":[{"code":1,"points":cross}],
+			"buildings":[],"land":[],"rails":[]}
+	var flat := func(_p: Vector2) -> float: return 1.0
+	var bridge := Ground.Bridges.new()
+	bridge.index_face(Vector3(0,8,0),Vector3(120,8,0),Vector3(0,8,120),3)
+	lights = Ground.TransportSigns.placements(data,flat,bridge.grid,100)
+	check(lights.size()==1,"Straßenampel unter der Brücke")
+	if not lights.is_empty():
+		var base: Vector3 = lights[0].base
+		check(base.x<35.55 and base.z>44.45 and base.y==1,"Querstraße und asymmetrisches Profil freihalten")
+		check(lights[0].direction.x>0.95,"Rückwärts erfasste Einbahnstraße")
+	data.faces[0].points = PackedVector2Array([Vector2.ZERO,Vector2(100,0),Vector2(100,100),Vector2(0,100)])
+	check(Ground.TransportSigns.placements(data,flat,bridge.grid,100).is_empty(),"Kein Mast bei vollständig belegter Fläche")
+
 func run() -> void:
 	if not city.load_data():
 		printerr("Fehlende Erfurter Kartendaten")
 		quit(1)
 		return
+	traffic_lights()
+	# The manifest below describes the bundled city blocks. The regional
+	# pack can select a platform outside the city instead of a stop inside.
+	# Keep the driving and signal probes on the active pack.
+	var archive := City.new()
+	archive.index = city.index
 	for z in City.GRID.y:
 		for x in City.GRID.x:
-			var data := city.read_cell(City.FIRST+Vector2i(x,z))
+			var data := archive.read_cell(City.FIRST+Vector2i(x,z))
 			check(not data.is_empty(),"Kartenabschnitt")
 			if not data.is_empty():
 				collect(data)

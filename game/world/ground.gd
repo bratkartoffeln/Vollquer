@@ -217,7 +217,7 @@ static func prepare(data: Dictionary, height: Callable, size: float) -> Dictiona
 		if p.x<0 or p.y<0 or p.x>size or p.y>size:
 			return height.call(p)
 		return Roads.elevation(vertices,p/step,STEPS)
-	var signs := TransportSigns.prepare(data,surface)
+	var signs := TransportSigns.prepare(data,surface,bridges.grid,size)
 	return {"surface":surface,"tunnel":tunnel,"mesh":arrays,"image":image,"solid":solid,"loose":loose,"mask":mask,"size_m":size,
 			"bridges":bridges,"roads":roads,"rails":rails,"signs":signs}
 

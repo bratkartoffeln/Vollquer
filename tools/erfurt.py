@@ -149,8 +149,11 @@ def read_features(path):
             for kind in symbols(tags):
                 point = project(np.array([entry.location.lon, entry.location.lat]))
                 rank = 2 if tags.get("public_transport") == "stop_position" else 0
+                direction = tags.get("traffic_signals:direction", "")
+                if kind == "light" and not direction:
+                    direction = tags.get("direction", "")
                 markers.append((rank, kind, "n"+str(entry.id), tags.get("name", ""),
-                                tags.get("traffic_signals:direction", ""), *point))
+                                direction if direction in ("forward", "backward") else "", *point))
             if tags.get("natural") == "tree":
                 x = round(1500+(entry.location.lon-CENTER)*EAST_SCALE, 1)
                 z = round((NORTH-entry.location.lat)*METRES, 1)
