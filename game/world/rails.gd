@@ -37,9 +37,192 @@ class Section:
 	var half: float
 	var rise: float
 	var retaining := false
+	var plate: Span
 
 	func point(x: float, y: float) -> Vector3:
 		return center+across*x+Vector3.UP*y
+
+# The importer reserves 5.50 m (10.50 m on a second tier) where a road
+# passes under a railway, including cuttings without a bridge tag on top.
+# Only these anchors define the opening. The propagated ramps do not.
+class Span:
+	var axis: Vector2
+	var cross_axis: Vector2
+	var rect: Rect2
+	var level: float
+	var tier: int
+
+	func local(p: Vector2) -> Vector2:
+		return Vector2(axis.dot(p),cross_axis.dot(p))
+
+	func world(p: Vector2) -> Vector2:
+		return axis*p.x+cross_axis*p.y
+
+	# Separating axes of the deck rectangle and the camera arm. The
+	# continuous gap avoids a camera step at every sampled track.
+	func view_gap(start: Vector2,end: Vector2) -> float:
+		var arm := local(end-start)*0.5
+		var delta := local(start)+arm-rect.get_center()
+		var half := rect.size*0.5
+		var gap := delta.abs()-arm.abs()-half
+		var n := arm.orthogonal().normalized()
+		return maxf(maxf(gap.x,gap.y),absf(delta.dot(n))-half.dot(n.abs()))
+
+var spans: Array[Span] = []
+
+static func _anchors(rails: Array,offset: Vector2,bins: Dictionary) -> void:
+	for rail: Dictionary in rails:
+		if rail.kind!="rail" or rail.shared or rail.tunnel:
+			continue
+		var tier := maxi(1,rail.layer)
+		var points: PackedVector2Array = rail.points
+		for i in points.size():
+			if rail.rise[i]!=(1050 if tier>1 else 550):
+				continue
+			var p := points[i]+offset
+			var axis := points[maxi(0,i-1)].direction_to(points[mini(points.size()-1,i+1)])
+			var key := Vector3i(floori(p.x/20),floori(p.y/20),tier)
+			if not bins.has(key):
+				bins[key] = {}
+			bins[key][p.snapped(Vector2.ONE*0.01)] = axis
+
+func _group(rails: Array,context: Callable,source: Callable) -> void:
+	var bins := {}
+	_anchors(rails,Vector2.ZERO,bins)
+	if context.is_valid():
+		context.call(_anchors.bind(bins))
+	# Flood parallel neighbours, including reversed OSM ways and switches.
+	var keys := bins.keys()
+	keys.sort()
+	for key: Vector3i in keys:
+		var bucket: Dictionary = bins[key]
+		while not bucket.is_empty():
+			var first: Vector2 = bucket.keys().min()
+			var axis: Vector2 = bucket[first]
+			bucket.erase(first)
+			var points := PackedVector2Array([first])
+			var total := axis
+			var cursor := 0
+			while cursor<points.size():
+				var p := points[cursor]
+				cursor += 1
+				for x in range(floori(p.x/20)-1,floori(p.x/20)+2):
+					for z in range(floori(p.y/20)-1,floori(p.y/20)+2):
+						var nearby: Dictionary = bins.get(Vector3i(x,z,key.z),{})
+						for q: Vector2 in nearby.keys():
+							var direction: Vector2 = nearby[q]
+							var dot := direction.dot(axis)
+							if absf(dot)>0.86 and p.distance_squared_to(q)<=400:
+								points.append(q)
+								total += direction*signf(dot)
+								nearby.erase(q)
+			if points.size()>=2 and not total.is_zero_approx():
+				_fit(points,total.normalized(),key.z,source)
+
+func _fit(points: PackedVector2Array,axis: Vector2,tier: int,source: Callable) -> void:
+	var span := Span.new()
+	span.tier = tier
+	span.axis = axis
+	span.cross_axis = -axis.orthogonal()
+	span.rect = Rect2(span.local(points[0]),Vector2.ZERO)
+	var region := Rect2(points[0],Vector2.ZERO)
+	for p in points:
+		span.rect = span.rect.expand(span.local(p))
+		region = region.expand(p)
+	# Avoid roofing a whole valley or station yard on ambiguous data.
+	if span.rect.size.x>150 or span.rect.size.y>125 or not region.intersects(bounds.grow(120)):
+		return
+	var levels := PackedFloat32Array()
+	for p in points:
+		levels.append(source.call(p))
+	span.rect = span.rect.grow_individual(10,4,10,4)
+	var center := span.world(span.rect.get_center())
+	var reach := axis*(span.rect.size.x*0.5+30)
+	var banks := (float(source.call(center-reach))+float(source.call(center+reach)))*0.5
+	# Reject edge samples already climbing the embankment.
+	levels.sort()
+	var clearance := levels[floori(0.9*levels.size())]+(10.5 if tier>1 else 5.5)
+	if not is_finite(clearance):
+		return
+	span.level = clampf(banks,clearance,clearance+2.0) if is_finite(banks) else clearance
+	spans.append(span)
+	_plate(span)
+	_piers(span)
+
+func _plate(span: Span) -> void:
+	var a := span.rect.position
+	var b := span.rect.end
+	var corners := PackedVector2Array([span.world(a),span.world(Vector2(b.x,a.y)),
+			span.world(b),span.world(Vector2(a.x,b.y))])
+	var clip := PackedVector2Array([bounds.position,Vector2(bounds.end.x,0),bounds.end,Vector2(0,bounds.end.y)])
+	for poly in Geometry2D.intersect_polygons(corners,clip):
+		if Geometry2D.is_polygon_clockwise(poly):
+			poly.reverse()
+		var top := PackedVector3Array()
+		for p in poly:
+			top.append(Vector3(p.x,span.level,p.y))
+		var down := Vector3.DOWN*0.85
+		for i in range(2,top.size()):
+			var p := top[0]
+			var q := top[i-1]
+			var r := top[i]
+			bridges.index_face(p,q,r,5)
+			deck.append_array([p,q,r])
+			supports.tri(p,q,r,Color("716d67"))
+			supports.tri(p+down,r+down,q+down,REVEAL)
+		for i in top.size():
+			var p := top[i-1]
+			var q := top[i]
+			# No transverse walls on a tile cut.
+			if (p.x==q.x and p.x in [0.0,bounds.end.x]) or (p.z==q.z and p.z in [0.0,bounds.end.y]):
+				continue
+			supports.quad(p+down*0.18,q+down*0.18,q+down,p+down,CONCRETE)
+			supports.quad(p,q,q+down*0.18,p+down*0.18,COPING)
+
+# A regular grid belongs to the entire deck. Omit a pier wherever its
+# footing would intrude into a street, another track or a watercourse.
+func _piers(span: Span) -> void:
+	var size := span.rect.size
+	var bays := maxi(1,ceili((size.x-8)/28))
+	var rows := maxi(1,ceili(size.y/10))
+	var rotation := Basis(Vector3.UP,-span.axis.angle())
+	for i in bays+1:
+		for j in rows:
+			var local := span.rect.position+Vector2(4+(size.x-8)*i/bays,size.y*(j+0.5)/rows)
+			var p := span.world(local)
+			if not bounds.has_point(p):
+				continue
+			var base := _level(p,false)-0.6
+			var height_m := span.level-base-0.85
+			if height_m<1.6:
+				continue
+			var clear := true
+			for path in corridors:
+				if path.blocks(p,1.9):
+					clear = false
+					break
+			if clear:
+				supports.box(Vector3(p.x,base+height_m/2,p.y),Vector3(1.3,height_m,3.2),CONCRETE,rotation)
+				supports.box(Vector3(p.x,span.level-1.10,p.y),Vector3(2.2,0.55,4.0),COPING,rotation)
+
+func _profile(row: Section,p: Vector2,normal: Vector2,rail: Dictionary,ground: float) -> void:
+	var best := 85.0
+	var chosen: Span
+	for span in spans:
+		if span.tier!=maxi(1,rail.layer) or absf(normal.normalized().dot(span.cross_axis))<0.82:
+			continue
+		var delta := (span.local(p)-span.rect.get_center()).abs()-span.rect.size*0.5
+		var distance := maxf(delta.x,delta.y*4)
+		if distance<best:
+			best = distance
+			chosen = span
+	if not chosen:
+		return
+	var blend := smoothstep(0,85,best)
+	row.plate = chosen if best<=0 else null
+	row.center.y = lerpf(chosen.level,ground,blend)
+	row.across.y *= blend
+	row.rise = row.center.y-ground
 
 func _strip(a: Section,b: Section,left: float,right: float,y0: float,y1: float,part: int) -> void:
 	var start := vertices.size()
@@ -58,7 +241,7 @@ func _level(p: Vector2,shared: bool) -> float:
 		y = maxf(y,Bridges.sample(bridges.grid,p,INF).y)
 	return y
 
-func _row(p: Vector2,normal: Vector2,along: float,rise: float,rail: Dictionary) -> Section:
+func _row(p: Vector2,normal: Vector2,along: float,rise: float,rail: Dictionary,embedded: bool) -> Section:
 	var row := Section.new()
 	row.distance = along
 	row.rise = rise
@@ -69,6 +252,8 @@ func _row(p: Vector2,normal: Vector2,along: float,rise: float,rail: Dictionary) 
 	var right := _level(p+normal*half,shared)
 	row.center = Vector3(p.x,(left+right)*0.5+rise,p.y)
 	row.across = Vector3(normal.x,(right-left)/(2*half),normal.y)
+	if rail.kind=="rail" and not rail.shared and not embedded:
+		_profile(row,p,normal,rail,(left+right)*0.5)
 	return row
 
 func _span(a: Section,b: Section,w: float,owner: bool) -> void:
@@ -155,7 +340,7 @@ func _piece(a: Section,b: Section,embedded: bool,elevated: bool,approach: bool) 
 	var middle := (a.center+b.center)*0.5
 	var owner := bounds.has_point(Vector2(middle.x,middle.z).snapped(Vector2.ONE/512))
 	var width := a.half+0.88
-	if elevated:
+	if elevated and not (a.plate and a.plate==b.plate):
 		_span(a,b,width,owner)
 		if owner:
 			_support(a,b,width,approach)
@@ -205,10 +390,11 @@ func _track(rail: Dictionary) -> void:
 				previous = null
 				continue
 			var rise := lerpf(rail.rise[i],rail.rise[i+1],t)*0.01
-			var row := _row(p,normal.lerp(next,t),along+length*t,rise,rail)
+			var row := _row(p,normal.lerp(next,t),along+length*t,rise,rail,embedded)
 			if previous:
 				var approach: bool = not rail.bridge or previous.distance<3.0 or end-row.distance<3.0
-				_piece(previous,row,embedded,elevated,approach)
+				var raised := elevated or (not embedded and maxf(previous.rise,row.rise)>0.04)
+				_piece(previous,row,embedded,raised,approach)
 			previous = row
 		normal = next
 		along += length
@@ -233,13 +419,27 @@ func build(data: Dictionary,terrain: PackedVector3Array,steps: int,size: float,s
 	for rail: Dictionary in data.rails:
 		if not rail.bridge and not rail.tunnel and rail.rise.count(0)==rail.rise.size():
 			corridors.append(Corridor.new(rail.points,rail.gauge*0.5+0.88))
+	_group(data.rails,data.get("rail_context",Callable()),data.get("rail_height",height))
 	for rail: Dictionary in data.rails:
 		_track(rail)
 	corridors.clear()
 
 func attach(root: Node3D) -> void:
-	if indices.is_empty():
-		return
+	if not spans.is_empty():
+		root.set_meta("rail_spans",spans)
+	if not indices.is_empty():
+		_attach_tracks(root)
+	if not supports.indices.is_empty():
+		var structure := supports.node(root,"Bahndämme")
+		var paint := StandardMaterial3D.new()
+		paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		paint.vertex_color_use_as_albedo = true
+		structure.material_override = paint
+	if not deck.is_empty():
+		Circuit.collision(root,"Gravel",deck,1)
+
+func _attach_tracks(root: Node3D) -> void:
 	var normals := PackedVector3Array()
 	normals.resize(vertices.size())
 	normals.fill(Vector3.UP)
@@ -261,12 +461,3 @@ func attach(root: Node3D) -> void:
 	part.material_override = material
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(part)
-	if not supports.indices.is_empty():
-		var structure := supports.node(root,"Bahndämme")
-		var paint := StandardMaterial3D.new()
-		paint.cull_mode = BaseMaterial3D.CULL_DISABLED
-		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		paint.vertex_color_use_as_albedo = true
-		structure.material_override = paint
-	if not deck.is_empty():
-		Circuit.collision(root,"Gravel",deck,1)

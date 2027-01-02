@@ -300,6 +300,21 @@ func _section(pos: Vector2) -> Vector3:
 		return tunnel.section(pos-Vector2(id)*MapData.TILE)
 	return Vector3(0,0,INF)
 
+# Check the entire sight line. The vehicle can already be in daylight
+# while the normal chase position is still above the railway.
+func _rail_view(center: Vector3) -> float:
+	var origin := Vector2(center.x,center.z)
+	var eye := Vector2(camera.position.x,camera.position.z)
+	var gap := 28.0
+	for id: Vector2i in loaded:
+		if not loaded[id].has_meta("rail_spans"):
+			continue
+		var corner := Vector2(id)*MapData.TILE
+		for span in loaded[id].get_meta("rail_spans"):
+			if span.level>center.y+2.5 and span.level<camera.position.y+2:
+				gap = minf(gap,span.view_gap(origin-corner,eye-corner))
+	return 1.0-smoothstep(3,28,gap)
+
 func _process(dt: float) -> void:
 	if initial_load>=0 and WorkerThreadPool.is_task_completed(initial_load):
 		WorkerThreadPool.wait_for_task_completion(initial_load)
@@ -337,10 +352,12 @@ func _process(dt: float) -> void:
 			null,car.contacts>=2,preferences.rear(true) if preferences else Input.is_action_pressed("look_back"))
 		var section := _section(pos)
 		var fog := 0.0
+		var behind := Vector3.BACK.rotated(Vector3.UP,camera.rotation.y)
+		var blend := _rail_view(center)
 		if section.z<1 and section.y> -42 and absf(center.y-section.x)<5.5:
-			var blend := smoothstep(-42,-12,section.y)
+			blend = maxf(blend,smoothstep(-42,-12,section.y))
 			fog = smoothstep(0,70,section.y)
-			var behind := Vector3.BACK.rotated(Vector3.UP,camera.rotation.y)
+		if blend>0:
 			var near := center+behind*8+Vector3.UP*2.9
 			camera.position = camera.position.lerp(near,blend)
 			camera.rotation.x = lerpf(camera.rotation.x,-0.19,blend)

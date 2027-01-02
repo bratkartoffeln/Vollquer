@@ -111,11 +111,66 @@ func traffic_lights() -> void:
 	data.faces[0].points = PackedVector2Array([Vector2.ZERO,Vector2(100,0),Vector2(100,100),Vector2(0,100)])
 	check(Ground.TransportSigns.placements(data,flat,bridge.grid,100).is_empty(),"Kein Mast bei vollständig belegter Fläche")
 
+func station_bridge() -> void:
+	var id := Vector2i(9,5)
+	var data := city.read_cell(id)
+	var built := Ground.prepare(data,city.elevation_for(id),City.TILE)
+	var rails: Ground.Rails = built.rails
+	check(rails.spans.size()==1,"Gemeinsame Brücke über der Stauffenbergallee")
+	if rails.spans.size()!=1:
+		return
+	var level := rails.spans[0].level
+	var span := rails.spans[0]
+	check(span.view_gap(Vector2(112,72),Vector2(112,106))<=0,"Kamera noch unter der Bahnbrücke")
+	check(span.view_gap(Vector2(112,30),Vector2(112,52))>28,"Freie Sicht nach der Durchfahrt")
+	# Both carriageways, median, and gaps between the track beds.
+	for x in [96,104,112]:
+		for z in range(101,149,2):
+			var p := Vector2(x,z)
+			var upper := Ground.Bridges.sample(built.bridges.grid,p,INF)
+			var lower: float = built.surface.call(p)
+			check(upper.x==5 and absf(upper.y-level)<0.001,"Lückenlose Platte "+str(p))
+			check(level-0.85-lower>4.5,"Lichte Höhe "+str(p))
+			check(Ground.Bridges.sample(built.bridges.grid,p,lower).x==0,"Durchfahrt "+str(p))
+	var rail_heads := 0
+	for i in rails.vertices.size():
+		var v := rails.vertices[i]
+		if roundi(rails.ink[i].r*255)==Ground.Rails.STEEL and Rect2(85,104,32,40).has_point(Vector2(v.x,v.z)):
+			rail_heads += 1
+			check(absf(v.y-level-0.125)<0.001,"Waagerechter Schienenkopf "+str(v))
+	check(rail_heads>500,"Gleisfächer am Hauptbahnhof")
+
+func split_bridge() -> void:
+	# Two opposing ways on opposite sides of a tile boundary. A perpendicular
+	# bridge and a second tier must not change the first deck's footprint.
+	var flat := func(_p: Vector2) -> float: return 1.0
+	for offset in [0,250]:
+		var rails := Ground.Rails.new()
+		rails.bounds = Rect2(0,0,250,250)
+		rails.bridges = Ground.Bridges.new()
+		rails.height = flat
+		rails.step = 1
+		rails.divisions = 250
+		rails.land.resize(251*251)
+		var paths := []
+		for pair in [[Vector2(238,80),Vector2(248,80)],[Vector2(262,88),Vector2(252,88)],
+				[Vector2(245,84),Vector2(245,96)],[Vector2(241,93),Vector2(257,93)]]:
+			var high := paths.size()==3
+			paths.append({"kind":"rail","tunnel":false,"shared":false,"layer":2 if high else 1,
+					"points":PackedVector2Array(pair),"rise":[1050,1050] if high else [550,550]})
+		var context := func(visit: Callable) -> void: visit.call(paths,Vector2(-offset,0))
+		rails._group([],context,flat)
+		check(rails.spans.size()==3,"Getrennte Ebenen und Kreuzungsrichtungen")
+		var edge := Ground.Bridges.sample(rails.bridges.grid,Vector2(250-offset,84),6.5)
+		check(edge.x==5 and is_equal_approx(edge.y,6.5),"Deckanschluss an der Kachelgrenze")
+
 func run() -> void:
 	if not city.load_data():
 		printerr("Fehlende Erfurter Kartendaten")
 		quit(1)
 		return
+	station_bridge()
+	split_bridge()
 	traffic_lights()
 	# The manifest below describes the bundled city blocks. The regional
 	# pack can select a platform outside the city instead of a stop inside.
