@@ -15,6 +15,16 @@ var model := Model.new()
 var walls := PackedVector3Array()
 var spans: Array = []
 
+# The main lanes keep their centreline. Positive travel puts an extra
+# right lane on the negative side of the left normal.
+static func _edges(half: float,taper: Vector4,oneway: int,s: float,length: float) -> Vector2:
+	var extra := 0.0
+	if taper.x>0 and s<taper.x:
+		extra = taper.y*(1-smoothstep(0.25,1.0,s/taper.x))
+	elif taper.z>0 and length-s<taper.z:
+		extra = taper.w*(1-smoothstep(0.25,1.0,(length-s)/taper.z))
+	return Vector2(-half-extra,half) if oneway>0 else Vector2(-half,half+extra)
+
 func build(tubes: Array, size: float) -> void:
 	var bounds := Rect2(Vector2.ZERO,Vector2.ONE*size)
 	for tube: Dictionary in tubes:
@@ -24,23 +34,25 @@ func build(tubes: Array, size: float) -> void:
 			length += line[i].distance_to(line[i+1])
 		var distance := 0.0
 		var half: float = tube.width/2+0.7
+		var taper: Vector4 = tube.get("taper",Vector4.ZERO)
 		for i in line.size()-1:
 			var a := line[i]
 			var b := line[i+1]
 			var run := a.distance_to(b)
 			var from := distance
 			distance += run
-			if run<0.01 or not bounds.grow(32).intersects(Rect2(a,b-a).abs(),true):
+			if run<0.01 or not bounds.grow(48).intersects(Rect2(a,b-a).abs(),true):
 				continue
 			var axis := a.direction_to(b)
 			var left := axis.orthogonal()
 			var n0 := left if i==0 else (left+line[i-1].direction_to(a).orthogonal()).normalized()
 			var n1 := left if i+2==line.size() else (left+b.direction_to(line[i+2]).orthogonal()).normalized()
 			var levels: Vector2 = tube.levels
-			spans.append([a,b,half,from,length,levels,tube.title])
+			spans.append([a,b,half,from,length,levels,tube.title,taper,tube.oneway])
 			var count := ceili(run/3)
 			var prev := Vector3.ZERO
 			var prior := Vector3.ZERO
+			var previous := Vector2.ZERO
 			for j in count+1:
 				var t := float(j)/count
 				var p := a.lerp(b,t)
@@ -49,36 +61,46 @@ func build(tubes: Array, size: float) -> void:
 				var center := Vector3(p.x,y,p.y)
 				var n := n0.lerp(n1,t).normalized()
 				var side := Vector3(n.x,0,n.y)
-				if j>0 and bounds.grow(half+5).has_point(p):
+				var edges := _edges(half,taper,tube.oneway,s,length)
+				if j>0 and bounds.grow(half+10).has_point(p):
 					var owner := bounds.has_point(p-axis*(run/count*0.5))
-					var l := prev-prior*half
-					var r := prev+prior*half
-					var u := center-side*half
-					var v := center+side*half
+					var l := prev+prior*previous.x
+					var r := prev+prior*previous.y
+					var u := center+side*edges.x
+					var v := center+side*edges.y
 					floor_mesh.index_face(l,r,u,1,owner)
 					floor_mesh.index_face(r,v,u,1,owner)
 					if owner:
-						_bay(prev,center,prior,side,half,tube.lanes,s)
+						_bay(prev,center,prior,side,half,tube.lanes,s,previous,edges)
 				if bounds.has_point(p) and ((i==0 and j==0) or (i==line.size()-2 and j==count)):
-					_portal(center,side,half,Vector3(axis.x,0,axis.y)*(1 if j==0 else -1),tube.lanes,j==0,tube.oneway)
+					var middle := center+side*(edges.x+edges.y)*0.5
+					var width := (edges.y-edges.x)*0.5
+					var lanes: int = tube.lanes+int(width>half+1)
+					_portal(middle,side,width,Vector3(axis.x,0,axis.y)*(1 if j==0 else -1),lanes,j==0,tube.oneway)
+				previous = edges
 				prev = center
 				prior = side
 
-func _bay(a: Vector3,b: Vector3,u: Vector3,v: Vector3,h: float,lanes: int,s: float) -> void:
+func _bay(a: Vector3,b: Vector3,u: Vector3,v: Vector3,h: float,lanes: int,s: float,
+		start: Vector2,finish: Vector2) -> void:
 	var light := floori(s/10)!=floori((s-a.distance_to(b))/10)
-	model.quad(a-u*h,a+u*h,b+v*h,b-v*h,Color("535561"))
-	for i in lanes+1:
-		if i!=0 and i!=lanes and not light:
-			continue
+	model.quad(a+u*start.x,a+u*start.y,b+v*finish.y,b+v*finish.x,Color("535561"))
+	for i in range(lanes+1) if light else []:
 		var x := lerpf(0.94-h,h-0.94,float(i)/lanes)
+		if (i==0 and -start.x<=h+0.5) or (i==lanes and start.y<=h+0.5):
+			continue
 		var p := a+u*x+UP*0.025
 		var q := b+v*x+UP*0.025
 		model.quad(p-u*0.09,p+u*0.09,q+v*0.09,q-v*0.09,WHITE)
 	for signum in [-1,1]:
 		var dir := u*float(signum)
 		var end := v*float(signum)
-		var p := a+dir*h
-		var q := b+end*h
+		var k := 0 if signum<0 else 1
+		var p := a+u*start[k]
+		var q := b+v*finish[k]
+		var stripe := p-dir*0.94+UP*0.025
+		var last_stripe := q-end*0.94+UP*0.025
+		model.quad(stripe-u*0.09,stripe+u*0.09,last_stripe+v*0.09,last_stripe-v*0.09,WHITE)
 		var top := p+UP*4.9
 		var last := q+UP*4.9
 		model.quad(p-UP*0.3,q-UP*0.3,last,top,CONCRETE if light else Color("767d83"))
@@ -91,7 +113,7 @@ func _bay(a: Vector3,b: Vector3,u: Vector3,v: Vector3,h: float,lanes: int,s: flo
 		if light:
 			model.beam(top-dir*0.3,last-end*0.3,0.19,Color("fff5ce"))
 	var rise := UP*CLEAR
-	model.quad(a-u*h+rise,a+u*h+rise,b+v*h+rise,b-v*h+rise,Color("323743"))
+	model.quad(a+u*start.x+rise,a+u*start.y+rise,b+v*finish.y+rise,b+v*finish.x+rise,Color("323743"))
 
 func _portal(p: Vector3,n: Vector3,h: float,axis: Vector3,lanes: int,first: bool,oneway: int) -> void:
 	var basis := Basis(n,UP,axis)
@@ -139,7 +161,9 @@ func section(p: Vector2) -> Vector3:
 		var s: float = span[3]+t
 		var length: float = span[4]
 		var levels: Vector2 = span[5]
-		result = Vector3(lerpf(levels.x,levels.y,s/length),minf(s,length-s),absf((p-a).cross(d))-span[2])
+		var edges := _edges(span[2],span[7],span[8],s,length)
+		var lateral := (p-a).dot(d.orthogonal())
+		result = Vector3(lerpf(levels.x,levels.y,s/length),minf(s,length-s),maxf(edges.x-lateral,lateral-edges.y))
 	return result
 
 func surface_height(point: Vector2, height: Callable) -> float:

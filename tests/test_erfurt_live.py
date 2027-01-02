@@ -21,6 +21,7 @@ else:
         import erfurt
         from erfurt_grades import Grades
         from erfurt_houses import bridge_houses, spans_water, support_houses
+        from world_tunnels import dynamic
         from erfurt_live import FULL, inside, read_window
     finally:
         sys.path.pop(0)
@@ -28,6 +29,64 @@ else:
 
 @unittest.skipIf(LineString is None, "Install the Erfurt map dependencies")
 class OnDemand(unittest.TestCase):
+    def test_tunnel_streams_across_four_cells_without_surface_duplicate(self):
+        # Both portals can be outside the visible radius. The middle
+        # cell must also work as the very first HTTP request.
+        nodes = []
+        for i, x in enumerate((1120, 1260, 1490, 1720, 1860), 1):
+            lon = erfurt.CENTER+(x-1500)/erfurt.EAST_SCALE
+            lat = erfurt.NORTH-934/erfurt.METRES
+            nodes.append(f'<node id="{i}" version="1" lat="{lat}" lon="{lon}"/>')
+        ways = []
+        for i in (1, 3):
+            ways.append(f'<way id="{100+i}" version="1"><nd ref="{i}"/><nd ref="{i+1}"/><nd ref="{i+2}"/>'
+                        '<tag k="highway" v="primary"/><tag k="tunnel" v="yes"/><tag k="lanes" v="2"/>'
+                        '<tag k="oneway" v="yes"/><tag k="name" v="Testtunnel"/></way>')
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/"tunnel.osm"
+            path.write_text('<osm version="0.6">'+''.join(nodes+ways)+'</osm>')
+            features = read_window(path, FULL)
+        graph = erfurt.prepare(features, np.full((33, 33), 170.0))
+        plan = dynamic(features[3], features[6], (3, 2, 6, 4))
+        tubes, tiles, hidden = plan
+        self.assertEqual(hidden, {101, 103})
+        self.assertEqual(set(tiles), {(x, 3) for x in range(4, 8)})
+        self.assertEqual(len(tubes), 1)
+        self.assertEqual(tubes[0][2:], [2, [11200, 9340, 12600, 9340, 14900, 9340,
+                                           17200, 9340, 18600, 9340], 1])
+        for x in (6, 4, 7, 5):
+            i = erfurt.owner(x*250, 934)[0]
+            groups = json.loads(gzip.decompress(erfurt.cell_bytes(graph, i, plan)))
+            self.assertEqual(groups[9], [sorted({r[13] for r in groups[0]}), tubes])
+            self.assertEqual(groups[4:6], [[], []])
+            self.assertTrue(json.loads(gzip.decompress(erfurt.cell_bytes(graph, i)))[4])
+        # Do not cut an opening where the live window ends.
+        self.assertFalse(dynamic(features[3], features[6], (3, 2, 4, 4))[0])
+
+    def test_tunnel_plausibility(self):
+        def segment(i, a, b):
+            return (["primary", 7, "", False, True, 1, "", 2, 0, 0, [], i],
+                    LineString([a, b]), False)
+        roads = [segment(1, (0, 0), (150, 0)), segment(2, (150, 18), (0, 18)),
+                 segment(3, (0, 36), (84, 36)), segment(4, (0, 54), (150, 54))]
+        tubes, _, ids = dynamic(roads, {4: {"tunnel": "building_passage"}}, FULL)
+        self.assertEqual(ids, {1, 2})
+        self.assertEqual(len(tubes), 2)
+        self.assertEqual(tubes[1][3], [1500, 180, 0, 180])
+        roads = [segment(1, (0, 0), (150, 0)), segment(2, (150, 0), (280, 0)),
+                 segment(3, (150, 0), (290, 40))]
+        self.assertFalse(dynamic(roads, {}, FULL)[0])
+
+    def test_extra_lane_at_tunnel_portal(self):
+        main = ["motorway", 7, "", False, True, 1, "A", 2, 0, 0, [], 1]
+        wide = ["motorway", 11.5, "", False, True, 1, "A", 3, 0, 0, [], 2]
+        roads = [(main, LineString([(0, 0), (990, 0)]), False),
+                 (wide, LineString([(990, 0), (1055, 0)]), False)]
+        for order in (roads, roads[::-1]):
+            tubes, _, ids = dynamic(order, {}, FULL)
+            self.assertEqual(ids, {1, 2})
+            self.assertEqual(tubes, [["A", 7, 2, [0, 0, 9900, 0, 10550, 0], 1, [0, 0, 65, 4.5]]])
+
     def test_crossfall(self):
         for raw, expected in (("-2,5%", -0.025), ("3°", 0.05240778), ("0%", 0)):
             self.assertAlmostEqual(erfurt.crossfall({"incline:across": raw}), expected)

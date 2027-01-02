@@ -178,7 +178,8 @@ def read_features(path):
             shape = geo.remove_repeated_points(geo.LineString(coords))
             if shape.length < 0.1 or not BOUNDS.intersects(shape):
                 continue
-            if tags.get("bridge", "no") != "no" or tags.get("maxheight:physical") or tags.get("maxheight") or tags.get("incline:across"):
+            if (tags.get("bridge", "no") != "no" or tags.get("maxheight:physical") or tags.get("maxheight")
+                    or tags.get("incline:across") or (attrs and tags.get("tunnel", "no") != "no")):
                 bridge_tags[entry.id] = dict(tags)
             for kind in signs:
                 point = geo.Polygon(shape).representative_point() if shape.is_ring else shape.centroid
@@ -449,13 +450,24 @@ def prepare(features, heights, *, allow_empty=False):
     return cells, tracks, signs, decks, paved, grades.grid
 
 
-def cell_bytes(prepared, i):
+def cell_bytes(prepared, i, tunnels=None):
     """Stateless final geometry pass, shared by live requests and the offline pack."""
     cells, tracks, signs, decks, paved, _ = prepared
     origin = np.array([i % COLS, i // COLS])*TILE + ORIGIN
-    faces, kerbs = surfaces(cells[i][0], TILE, origin, tracks[i], paved.get(i))
     roads, land, buildings, trees = cells[i]
-    return encode([roads, sorted(land), buildings, trees, faces, kerbs, tracks[i], signs[i], decks[i]])
+    ground = roads
+    extra = []
+    if tunnels:
+        tubes, tiles, ids = tunnels
+        indices = tiles.get(tuple(origin//TILE), ())
+        buried = sorted({r[13] for r in roads if r[13] in ids})
+        if indices or buried:
+            # Keep the original lines for street names. Only the upper
+            # road mesh loses the underground pavement and its kerbs.
+            ground = [r for r in roads if r[13] not in ids]
+            extra.append([buried, [tubes[k] for k in indices]])
+    faces, kerbs = surfaces(ground, TILE, origin, tracks[i], paved.get(i))
+    return encode([roads, sorted(land), buildings, trees, faces, kerbs, tracks[i], signs[i], decks[i], *extra])
 
 
 def build(cache, output):
@@ -465,14 +477,16 @@ def build(cache, output):
     print(date, counts, flush=True)
     if not counts["buildings"]:
         raise ValueError("Keine Gebäude im Erfurter Ausschnitt")
+    from world_tunnels import dynamic
     prepared = prepare(features, build_heights(cache, output))
+    tunnels = dynamic(roads, features[6], (*np.floor_divide(ORIGIN, TILE), COLS, ROWS))
     print(counts, flush=True)
     # Each gzip member is independently readable JSON. Lengths let Godot
     # seek straight to the requested 250 m cell, even inside a PCK.
     blocks = []
     buffer = bytearray()
     for i in range(len(cells)):
-        data = cell_bytes(prepared, i)
+        data = cell_bytes(prepared, i, tunnels)
         if not blocks or len(buffer)+len(data) > 1800000:
             if buffer:
                 (output / f"erfurt-{len(blocks):02}.osm.gz").write_bytes(buffer)

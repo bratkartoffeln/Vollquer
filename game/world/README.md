@@ -103,7 +103,15 @@ World baut das Straßenbett beim Laden jeder Kachel aus den Straßenachsen, den 
 
 Drücke während der Fahrt in Thüringen **J** für den **Jagdbergtunnel** oder **K** für den **Lobdeburgtunnel**. Du startest jeweils ungefähr 36 m vor der Einfahrt auf der A 4 Richtung Osten. Die beiden Röhren des Jagdbergtunnels haben jeweils drei Fahrspuren, die des Lobdeburgtunnels vier. Grüne Pfeile und rote Kreuze zeigen die jeweilige Fahrtrichtung. Beim Verlassen kehrt die Kamera zur gewählten Perspektive zurück.
 
-[Der Tunnelimport](../../tools/world_tunnels.py) setzt die Linien aus benachbarten Kacheln wieder zusammen. Er verbindet eindeutige Fortsetzungen mit passender Straßenklasse, Richtung, Breite und Spurzahl. Im Landespaket vom 31.12.2026 entstehen so 26 Straßenröhren ab 100 m Länge in 181 Kacheln. Kurze Unterführungen, Gleise, der separate Erfurt-Ausschnitt und der lokale Live-Import behalten die bisherige Darstellung.
+[Der Tunnelimport](../../tools/world_tunnels.py) erkennt Straßenröhren ab 100 m Länge. Beim Landesimport setzt er die Wege aus den Kacheln zusammen. Beim Live-Import und neuen Erfurt-Exporten verwendet er direkt die vollständigen OSM-Wege. Der aktuelle Thüringer Index umfasst 26 Röhren in 194 Kacheln, einschließlich der Bereiche für die Kameraführung.
+
+**Bildungsvorschrift für nachgeladene Daten**
+
+1. Der Server sucht mit `tunnel=yes` erfasste Straßen von der Wohnstraße bis zur Autobahn. Brücken, Gebäudedurchfahrten und kurze Unterführungen wie die Stauffenbergallee bleiben ausgenommen.
+2. Er verbindet Wege am gemeinsamen Endpunkt bei eindeutiger Fortsetzung, gleicher Straßenklasse, passender Fahrtrichtung und Spuraufteilung sowie höchstens 50 cm Breitenunterschied. Er prüft die Richtung auch bei umgekehrter Erfassung. Parallele Röhren bleiben getrennt. An Verzweigungen und unvereinbaren Übergängen entstehen keine künstlichen Portale.
+3. An einem 25 bis 120 m langen Ende einer Einbahnstraße darf eine zusätzliche Spur von 2,4 bis 5 m Breite hinzukommen. World nimmt sie rechts in Fahrtrichtung an. Am Portal bleibt die Spur zunächst vollständig erhalten. Danach verjüngt sie sich weich, während die übrigen Spuren ihre Lage behalten. Das gilt zum Beispiel für beide Röhren des Hochwaldtunnels.
+4. Im Live-Betrieb muss die gesamte Achse mit 48 m Rand im gewählten Fenster liegen. Andernfalls bleibt die bisherige Straßendarstellung erhalten. Jede betroffene Kachel liefert die vollständige Achse einschließlich beider Portale. Damit kann World auch die Mitte zuerst laden. Straßenname und Verlauf bleiben gespeichert, während der Server Asphalt und Bordsteine des Tunnels an der Oberfläche entfernt.
+5. Beim Laden berechnet World aus der Höhe beider Portale die Fahrbahn, erzeugt Wände, Decke, Markierungen und Leuchten und öffnet das Gelände an den Einfahrten. Die Kamera beginnt 42 m vor dem Portal mit der Absenkung.
 
 Die Fahrbahn verbindet die Geländehöhen der beiden Portale mit gleichmäßiger Steigung. Das Höhenprofil, der Querschnitt und die Ausstattung sind geschätzt. Jede Kachel kennt die angrenzenden Fahrbahndreiecke für den Radkontakt. Nur die Kachel mit der Mitte des jeweiligen Abschnitts erzeugt dessen sichtbares Modell und die Kollisionsflächen.
 
@@ -238,10 +246,10 @@ Für die Auf- und Abfahrt an der A 71 eignet sich `--window -23 10 8 7`. Fehlen 
 Sobald im Terminal „World bereit“ erscheint, starte im zweiten Terminal die Wagenwahl.
 
 ```sh
-godot4.8 --path build/Klassik-Godot-359 -- --erfurt --world-live
+godot4.8 --path build/Klassik-Godot-364 -- --erfurt --world-live
 ```
 
-Der Server verarbeitet zusammenhängende Wege, Abzweige, Gebäude, Wasser und Brücken einschließlich des Randbereichs einmal pro Sitzung. Beim Fahren fordert Godot nur die gerade benötigten Kacheln über `127.0.0.1:8946` an. Der Server erzeugt die Fahrbahnflächen und Bordsteine beim ersten Abruf und behält bis zu 256 fertige Kacheln im Speicher. Eine Sitzungskennung verhindert das Vermischen zweier laufender Importe.
+Der Server verarbeitet zusammenhängende Wege, Abzweige, Gebäude, Wasser, Brücken und Straßentunnel einschließlich des Randbereichs einmal pro Sitzung. Beim Fahren fordert Godot nur die gerade benötigten Kacheln über `127.0.0.1:8946` an. Der Server erzeugt die Fahrbahnflächen und Bordsteine beim ersten Abruf und behält bis zu 256 fertige Kacheln im Speicher. Eine Sitzungskennung verhindert das Vermischen zweier laufender Importe.
 
 Außerhalb des Fensters sowie für Höhenraster, Übersicht und Buslinien verwendet das Spiel die mitgelieferten Daten. Die Projektion und das Spielfeld bleiben auf Erfurt begrenzt. Ist der Server beim Start nicht erreichbar, lädt das Spiel die Offline-Karte. Bei einem Abbruch während der Fahrt hält es vor einer fehlenden Kachel an. Starte für einen neuen Datenstand den Server und die World-Fahrt neu.
 

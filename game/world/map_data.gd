@@ -136,6 +136,13 @@ func _compressed_cell(id: Vector2i) -> PackedByteArray:
 	file.seek(entry.y)
 	return file.get_buffer(entry.z)
 
+func _tube(row: Array) -> Dictionary:
+	var line := _points(row[3])
+	return {"line":line,"width":row[1],"lanes":int(row[2]),"title":row[0],
+			"oneway":int(row[4]) if row.size()>4 else 0,
+			"taper":Vector4(row[5][0],row[5][1],row[5][2],row[5][3]) if row.size()>5 else Vector4.ZERO,
+			"levels":Vector2(sample(line[0]),sample(line[-1]))}
+
 func _load_tunnels() -> void:
 	var path := state.directory.path_join("tunnels.gz")
 	if not FileAccess.file_exists(path):
@@ -145,10 +152,7 @@ func _load_tunnels() -> void:
 	if not values is Array or values.size()!=4 or values[0]!=state.date:
 		return
 	for row: Array in values[1]:
-		var line := _points(row[3])
-		tubes.append({"line":line,"width":row[1],"lanes":int(row[2]),"title":row[0],
-			"oneway":int(row[4]) if row.size()>4 else 0,
-			"levels":Vector2(sample(line[0]),sample(line[-1]))})
+		tubes.append(_tube(row))
 	for row: Array in values[2]:
 		patches[Vector2i(row[0],row[1])] = row
 	for way in values[3]:
@@ -192,7 +196,7 @@ func _rail_context(visit: Callable,id: Vector2i) -> void:
 				continue
 			var raw := payload.decompress_dynamic(4194304,FileAccess.COMPRESSION_GZIP)
 			var groups: Variant = JSON.parse_string(raw.get_string_from_utf8())
-			if not groups is Array or groups.size()!=9:
+			if not groups is Array or groups.size() not in [9,10]:
 				continue
 			var rails := []
 			for r: Array in groups[6]:
@@ -209,11 +213,24 @@ func read_cell(id: Vector2i) -> Dictionary:
 		return {}
 	var raw := payload.decompress_dynamic(4194304,FileAccess.COMPRESSION_GZIP)
 	var groups: Variant = JSON.parse_string(raw.get_string_from_utf8())
-	if not groups is Array or groups.size()!=9:
+	if not groups is Array or groups.size() not in [9,10]:
 		return {}
 	var data := {"rails":[],"signs":[],"roads":[],"land":[],"buildings":[],"faces":[],"kerbs":[],
 			"decks":[],"trees":_points(groups[3])}
-	if patches.has(id):
+	# Dynamic cells carry complete axes, even when both portals are
+	# unloaded. Never modify the shared regional index from a worker.
+	var hidden := buried
+	if groups.size()==10:
+		hidden = {}
+		for way in groups[9][0]:
+			hidden[int(way)] = true
+		if not groups[9][1].is_empty():
+			data.tubes = []
+			for row: Array in groups[9][1]:
+				var tube := _tube(row)
+				tube.line = Transform2D(0,-Vector2(id)*TILE)*tube.line
+				data.tubes.append(tube)
+	elif patches.has(id):
 		var patch: Array = patches[id]
 		groups[4] = patch[3]
 		groups[5] = patch[4]
@@ -260,7 +277,7 @@ func read_cell(id: Vector2i) -> Dictionary:
 			clearance = maxf(clearance,maxf(-row[0],row[-1])*0.01)
 		data.roads.append({"kind":r[0],"width":r[1],"surface":r[2],"bridge":r[3],"tunnel":r[4],
 			"crossfall":float(r[17]) if r.size()>17 and absf(r[17])<=0.08 else INF,
-			"buried":buried.has(int(r[13])),"oneway":r[5],"name":r[6],"forward":int(r[7]),"backward":int(r[8]),"both":int(r[9]),
+			"buried":hidden.has(int(r[13])),"oneway":r[5],"name":r[6],"forward":int(r[7]),"backward":int(r[8]),"both":int(r[9]),
 			"points":_points(r[10]),"offset":r[11],"turns":r[12],"id":int(r[13]),
 			"length":r[14],"profile":r[15],"clearance":clearance,"structure":structures.get(int(r[13]),0),
 			"levels":Vector2(r[16][0],r[16][1])*0.01-Vector2.ONE*DATUM if r.size()>16 and r[16].size()==2 else Vector2(-INF,-INF)})
