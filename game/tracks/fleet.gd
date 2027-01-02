@@ -331,6 +331,9 @@ func visual_lift(index: int, ghost := false) -> float:
 func visual_mount(index: int, ghost := false) -> Vector3:
 	var point := mount(index)
 	point.y += visual_lift(index,ghost)
+	if detailed_models and physical and not ghost and index%5!=0:
+		var mate := index+1 if index%5 in [1,3] else index-1
+		point.x = (point.x-mount(mate).x)*0.5
 	if physical and index%5==0:
 		point.y += BODY_LIFT[index/5]*0.045
 	return point
@@ -570,9 +573,11 @@ func _tyre_bounds(i: int) -> AABB:
 		tyre_bounds.resize(meshes.size())
 	if tyre_bounds[i].size.x>0:
 		return tyre_bounds[i]
-	var bounds := meshes[i].get_aabb()
 	var left := i if i%5 in [1,3] else i-1
-	var centre := bounds.get_center().x
+	var right := left+1
+	var centre := (meshes[left].get_aabb().get_center().x-meshes[right].get_aabb().get_center().x)*0.5
+	if i==right:
+		centre = -centre
 	var front := left%5==1
 	var radius := 0.0
 	var half := 0.0
@@ -675,5 +680,7 @@ func body(car: Car, i: int) -> void:
 		car.rims.append(rim)
 		var offset := visual_mount(n+j+1)
 		rim.position.y = offset.y-car.height-wheel.position.y if physical else car.sag-car.travel
-		wheel.position.x = offset.x
+		# Keep physical probes at the original mounts.
+		wheel.position.x = mount(n+j+1).x
+		rim.position.x = offset.x-wheel.position.x
 		wheel.position.z = offset.z

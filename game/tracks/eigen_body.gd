@@ -1,6 +1,7 @@
 extends RefCounted
 ## Render-only subdivision of the imported shell. All coordinates, including
 ## the extra brightwork, stay in the local frame used by the lamp projectors.
+const WiperMesh = preload("wiper_mesh.gd")
 const Glass = preload("eigen_glass.gd")
 const Wheels = preload("eigen_wheels.gd")
 const Cars = preload("eigen_cars.gd")
@@ -54,12 +55,16 @@ static func build(mesh: ArrayMesh, model: int, hubs: PackedVector4Array, front_e
 	if mesh.get_surface_count()!=1 or mesh.surface_get_array_index_len(0):
 		return mesh
 	var body := new()
+	# Construct in the source artwork frame, then centre the rendered car.
+	hubs = hubs.duplicate()
+	for i in hubs.size():
+		hubs[i].x += CENTRE[model]*UNIT
 	if model==7:
 		# The original Bug already has sculpted wings in its body panels.
 		# Replace the entire skin, retaining only the axle mounts.
 		body._axles(hubs)
 		Bug.build(body,hubs)
-		return body._mesh()
+		return body._symmetric(model)
 	body._shell(mesh.surface_get_arrays(0),mesh.get_aabb(),model)
 	var coachwork := Cars if model in [0,1,3,9,10] else Utility
 	body._shape(coachwork,model)
@@ -68,7 +73,7 @@ static func build(mesh: ArrayMesh, model: int, hubs: PackedVector4Array, front_e
 	body._trim(model)
 	body._floor(hubs,model)
 	coachwork.details(body,model)
-	return body._mesh()
+	return body._symmetric(model)
 
 func _shape(coachwork: GDScript, model: int) -> void:
 	# Transform each panel normal by the cofactor of the local deformation
@@ -90,6 +95,87 @@ func _shape(coachwork: GDScript, model: int) -> void:
 			if coachwork==Utility and finish[i].y==1.0:
 				normals[i] = Utility.glazing(p,n,normals[i],model)
 		points[i] = coachwork.form(p,model)*UNIT
+
+# One finished half defines the silhouette, arch seams and trim. Clip
+# crossing triangles instead of folding them over the centre plane.
+func _symmetric(model: int) -> ArrayMesh:
+	var half := new()
+	var centre: float = CENTRE[model]*UNIT
+	var remap := PackedInt32Array()
+	remap.resize(points.size())
+	remap.fill(-1)
+	for i in points.size():
+		var p := points[i]
+		p.x -= centre
+		if absf(p.x)<0.000001:
+			p.x = 0
+		points[i] = p
+		# Project the finished rear panel in one plane. The original
+		# trapezoid's diagonal otherwise skews the windows and door.
+		if model==5 and finish[i]==Vector2.ONE and Vector2i((uv[i]*Vector2(16,8)).floor())==Vector2i(5,3):
+			uv[i] = Vector2(352+1.27*p.x/UNIT,232-1.36*p.y/UNIT)/Vector2(1024,512)
+		if p.x>=0:
+			remap[i] = half._copy_vertex(self,i,i,0)
+	var cuts := {}
+	for i in range(0,indices.size(),3):
+		var a := indices[i]
+		var b := indices[i+1]
+		var c := indices[i+2]
+		if remap[a]>=0 and remap[b]>=0 and remap[c]>=0:
+			half.indices.append_array([remap[a],remap[b],remap[c]])
+			continue
+		if remap[a]<0 and remap[b]<0 and remap[c]<0:
+			continue
+		var polygon := PackedInt32Array()
+		for j in 3:
+			a = indices[i+j]
+			b = indices[i+(j+1)%3]
+			if remap[a]>=0:
+				polygon.append(remap[a])
+			if points[a].x*points[b].x<0:
+				var edge := Vector2i(a,b) if points[a].x>0 else Vector2i(b,a)
+				if not cuts.has(edge):
+					var x := points[edge.x].x
+					cuts[edge] = half._copy_vertex(self,edge.x,edge.y,x/(x-points[edge.y].x))
+				polygon.append(cuts[edge])
+		for j in range(2,polygon.size()):
+			half.indices.append_array([polygon[0],polygon[j-1],polygon[j]])
+	var count: int = half.points.size()
+	var reflection := Vector3(-1,1,1)
+	for i in count:
+		half.points.append(half.points[i]*reflection)
+		half.normals.append(half.normals[i]*reflection)
+		half.colors.append(half.colors[i])
+		var tag: Vector2 = half.finish[i]
+		half.finish.append(tag)
+		var st: Vector2 = half.uv[i]
+		# Wiper paths need distinct UVs for both halves of a single pane.
+		if tag==Vector2.ONE:
+			var cell := Vector2i((st*Vector2(16,8)).floor())
+			if cell.y*16+cell.x in WiperMesh.TILES[model]:
+				st.x = (2*cell.x+1)/16.0-st.x
+		elif tag.x==4 and tag.y!=1:
+			st.x = 1-st.x
+		half.uv.append(st)
+	for i in range(0,half.indices.size(),3):
+		half.indices.append_array([count+half.indices[i],count+half.indices[i+2],count+half.indices[i+1]])
+	var mesh: ArrayMesh = half._mesh()
+	mesh.set_meta(&"symmetric",true)
+	return mesh
+
+func _copy_vertex(source: RefCounted, a: int, b: int, t: float) -> int:
+	var p: Vector3 = source.points[a].lerp(source.points[b],t)
+	var n: Vector3 = source.normals[a].lerp(source.normals[b],t)
+	if a!=b or p.x==0:
+		p.x = 0
+		if absf(n.x)<0.99:
+			n.x = 0
+	points.append(p)
+	normals.append(n.normalized() if not n.is_zero_approx() else source.normals[a])
+	colors.append(source.colors[a].lerp(source.colors[b],t))
+	uv.append(source.uv[a].lerp(source.uv[b],t))
+	finish.append(source.finish[a])
+	return points.size()-1
 
 func _mesh() -> ArrayMesh:
 	var arrays := []

@@ -169,7 +169,10 @@ func _pose(phase: float) -> void:
 			var reach := pane.radius*Vector2.from_angle(lerpf(pane.start,pane.end,phase))
 			_arm(pane,pane.pivot,reach)
 			if pane.stride!=0:
-				_arm(pane,pane.pivot+Vector2(pane.stride,0),reach)
+				var second: Vector2 = reach
+				if pane==rear:
+					second.x = -second.x
+				_arm(pane,pane.pivot+Vector2(pane.stride,0),second)
 
 func _arm(pane: Pane, origin: Vector2, reach: Vector2) -> void:
 	var up := pane.normal

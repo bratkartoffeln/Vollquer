@@ -24,6 +24,28 @@ vec3 body_pigment(vec3 rgb, vec2 st) {
 	vec2 p = fract(cell);
 	if (id==17 || id==62) { return vec3(0.82,0.83,0.84); }
 	if (id==26 || id==24 || id==25) { return vec3(0.95,0.61,0.022); }
+	if (id==53) {
+		// School Bus emergency door, rub strip and paired rear lamps.
+		// Same projection as the panes and the dynamic brake overlay.
+		vec2 q = vec2(abs(p.x-0.5),p.y)*64.0;
+		float aa = clamp(0.5*fwidth(q.x),0.06,0.7);
+		float seam = abs(max(q.x-9.4,abs(q.y-33.0)-23.5));
+		float strip = max(abs(q.y-40.76)-3.4,10.0-q.x);
+		vec3 yellow = vec3(0.95,0.61,0.022);
+		vec3 trim = vec3(0.052,0.044,0.034);
+		vec3 panel = mix(trim,yellow,smoothstep(0.20-aa,0.20+aa,min(seam,strip)));
+		float handle = max(abs(q.x-6.0)-1.9,abs(q.y-33.0)-0.58);
+		panel = mix(trim,panel,smoothstep(-aa,aa,handle));
+		bool top = q.y<10.0;
+		float x = top ? 19.8 : (q.x>19.75 ? 23.28 : 16.23);
+		vec2 lens = q-vec2(x,top ? 6.8 : 40.76);
+		float r = length(lens);
+		vec3 glass = top ? vec3(0.97,0.58,0.07) : (x>20.0 ? vec3(0.76,0.018,0.01) : vec3(0.82,0.86,0.89));
+		glass *= 0.84-0.11*lens.y;
+		glass += vec3(0.48)*max(0.0,1.0-length(lens+vec2(0.55,0.9)));
+		vec3 lamp = mix(glass,trim,smoothstep(2.42-aa,2.42+aa,r));
+		return mix(lamp,panel,smoothstep(2.99-aa,2.99+aa,r));
+	}
 	if (id==36) { return vec3(0.048,0.36,0.056); }
 	if (id==34 || id==48) { return vec3(0.98,0.82,0.015); }
 	if (id==0 || id==20) { return vec3(0.035,0.43,0.67); }
