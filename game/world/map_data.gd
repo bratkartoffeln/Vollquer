@@ -179,6 +179,28 @@ func _viaduct_cell(id: Vector2i) -> Array:
 	var decks: Variant = JSON.parse_string(raw.get_string_from_utf8())
 	return decks if decks is Array else []
 
+# Defer the halo until a rail mesh is built. Map, route and sign queries
+# need only their own cell. Avoid recursive full geometry construction.
+func _rail_context(visit: Callable,id: Vector2i) -> void:
+	for z in range(-1,2):
+		for x in range(-1,2):
+			var delta := Vector2i(x,z)
+			if delta==Vector2i.ZERO or not has_cell(id+delta):
+				continue
+			var payload := _compressed_cell(id+delta)
+			if payload.is_empty():
+				continue
+			var raw := payload.decompress_dynamic(4194304,FileAccess.COMPRESSION_GZIP)
+			var groups: Variant = JSON.parse_string(raw.get_string_from_utf8())
+			if not groups is Array or groups.size()!=9:
+				continue
+			var rails := []
+			for r: Array in groups[6]:
+				if r[1]=="rail" and not r[4] and not r[6] and (550 in r[9] or 1050 in r[9]):
+					rails.append({"kind":r[1],"tunnel":r[4],"shared":r[6],"layer":int(r[5]),
+							"points":_points(r[8],0.01),"rise":r[9]})
+			visit.call(rails,Vector2(delta)*TILE)
+
 func read_cell(id: Vector2i) -> Dictionary:
 	if not has_cell(id):
 		return {}
@@ -254,6 +276,9 @@ func read_cell(id: Vector2i) -> Dictionary:
 	for line: Array in groups[5]:
 		data.kerbs.append(_points(line,0.01))
 	for r: Array in groups[6]:
+		if not data.has("rail_context") and r[1]=="rail" and not r[4] and not r[6]:
+			data.rail_context = _rail_context.bind(id)
+			data.rail_height = sample.bind(Vector2(id)*TILE)
 		data.rails.append({"id":int(r[0]),"kind":r[1],"gauge":r[2]*0.001,"bridge":r[3],"tunnel":r[4],
 			"structure":structures.get(int(r[0]),0),
 			"layer":int(r[5]),"shared":r[6],"offset":r[7],"points":_points(r[8],0.01),
