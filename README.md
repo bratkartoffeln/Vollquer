@@ -2,6 +2,8 @@
 
 Spielentwurf und Arbeitsordner für Codex, Stand 27.12.2026. **Noch kein fertiges Spiel.** Starte das [Rennmenü](game/README.md) mit `godot --path game -- --rennen` oder drücke im Spiel **8**. Mit **Enter** startest du drei Runden **Arcade** gegen sieben Gegner. Tippe **Shift** für Turbo an und ziehe in engen Kurven kurz die **Leertaste** zum Driften. Mit **E** setzt du ein Extra ein. Im Menü wechselt **←** beim Modus zum bisherigen freien Rennen. Die Pfeiltasten ändern auch Wagen, Richtung und Distanz. Die grünen Pfeile lassen dich über Kabeltrommeln springen. Bei der Schrottpresse rechts halten. [Fahrversuche und Aufnahmen](reports/0.0.10/README.md).
 
+**0.0.358 · [Autobahnauffahrten in World](game/world/README.md#auffahrten-abfahrten-und-verengungen)** – Auf der A 71 vor dem Tunnel Richtung Suhl läuft die Auffahrt seitlich in den Beschleunigungsstreifen. Die beiden Hauptspuren bleiben durchgehend befahrbar.
+
 **0.0.356 · [Querneigung und Unterbau](game/world/README.md#querneigung-und-unterbau)** – In World folgen Straßen am Hang weiter dem Anstieg in Fahrtrichtung. Seitlich entstehen ein Einschnitt und eine aufgeschüttete Böschung. Die Berechnung läuft beim Laden auch für bereits gespeicherte Abschnitte. Zum Testen eignet sich die Crawinkler Straße in Oberhof.
 
 **0.0.355 · [Tunnel in Thüringen](game/world/README.md#straßentunnel)** – Drücke in World **J** für den Jagdbergtunnel oder **K** für den Lobdeburgtunnel. Du startest auf der A 4 vor der Einfahrt. Grüne Pfeile kennzeichnen die Fahrtrichtung. Die Kamera senkt sich vor dem Portal und folgt dir unter dem Berg.

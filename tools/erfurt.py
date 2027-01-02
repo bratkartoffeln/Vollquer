@@ -25,7 +25,7 @@ from erfurt_decks import distribute_decks, tram_medians
 from erfurt_rails import distribute_rails
 from erfurt_structures import group_bridges
 from erfurt_stops import distribute_stops, symbols
-from erfurt_turns import fit_approaches, junction_profiles, lane_profiles, samples, smooth_widths
+from erfurt_turns import fit_approaches, junction_profiles, lane_profiles, samples, smooth_widths, split_acceleration_lanes
 from erfurt_widths import continuations, default_width, inherit_widths, lane_widths, metres
 from erfurt_roads import rings, surfaces
 from erfurt_heights import build_heights, NORTH, CENTER, METRES, EAST_SCALE, ORIGIN, SIZE
@@ -290,7 +290,7 @@ def road_parts(attrs, line, infer, waters):
         yield attrs, substring(line, start, line.length)
 
 
-def distribute(cells, counts, land, roads, profiles, grades, tags=None):
+def distribute(cells, counts, land, roads, profiles, grades, tags=None, originals=None):
     waters = geo.STRtree([p for kind, p in land if kind == "water"])
     for kind, polygon in land:
         for i, x, z in tiles(polygon):
@@ -304,7 +304,8 @@ def distribute(cells, counts, land, roads, profiles, grades, tags=None):
     bridges = []
     junctions = defaultdict(set)
     for attrs, line, infer in roads:
-        slope = crossfall((tags or {}).get(attrs[11], {}))
+        way = (originals or {}).get(attrs[11], attrs[11])
+        slope = crossfall((tags or {}).get(way, {}))
         # Field 16 is reserved for bridge levels in format 5.
         extra = [] if slope is None else [[], slope]
         for record, section in road_parts(attrs, line, infer, waters):
@@ -349,7 +350,7 @@ def distribute(cells, counts, land, roads, profiles, grades, tags=None):
                             if np.allclose(rows, default, rtol=0, atol=1e-6):
                                 rows = []
                         cells[i][0].append([*record[:10], coords, round(float(distance), 2),
-                                            *record[10:12], round(section.length, 2), rows, *extra])
+                                            record[10], way, round(section.length, 2), rows, *extra])
     for record, section, (a, b), profile in bridges:
         _, edges = samples(section, profile)
         for i, x, z in sorted(junctions[a] | junctions[b]):
@@ -414,6 +415,7 @@ def prepare(features, heights, *, allow_empty=False):
     # Live imports use the packaged DEM, which is quantised to 2 cm.
     # Matching it here also keeps the railway profiles identical.
     heights = np.rint(heights*50)/50
+    originals = split_acceleration_lanes(roads, measured)
     links = continuations(roads)
     counts["inherited_widths"] = inherit_widths(roads, measured, links)
     profiles = lane_profiles(roads, measured)
@@ -427,7 +429,7 @@ def prepare(features, heights, *, allow_empty=False):
     shared = {way for deck in structures for way in deck.ways}
     counts.update(decks=len(structures), shared_ways=len(shared),
                   inferred_decks=sum(deck.id < 0 for deck in structures))
-    distribute(cells, counts, land, roads, profiles, grades, tags)
+    distribute(cells, counts, land, roads, profiles, grades, tags, originals)
     tracks = [[] for _ in cells]
     signs = [[] for _ in cells]
     decks = [[] for _ in cells]

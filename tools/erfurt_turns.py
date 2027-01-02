@@ -441,7 +441,7 @@ def _lane_change(main, narrow, ramp, profiles, targets, shoulders):
         # centreline as the two road axes diverge.
         offset = abs(branch_edges[0]+branch_edges[-1])/2
         reach = min(90, max(15, 2.4*offset/abs(lateral)))
-        targets[link[11]][at] = (branch_edges[::sign]*sign, reach, None, -outward)
+        targets[link[11]][at] = (branch_edges[::sign]*sign, reach, None, (-outward, axis))
     fast = wide[0] in ("motorway", "trunk")
     target = full if ramp else collapsed
     # Preserve the through lanes as the taper opens. Explicit placement
@@ -449,6 +449,104 @@ def _lane_change(main, narrow, ramp, profiles, targets, shoulders):
     anchor = None if wide[11] in profiles else full[::direction]*direction
     targets[wide[11]][end] = (target[::direction]*direction, 60 if fast else 32, anchor, None)
     return "ramp_joins" if ramp else ("lane_drops" if exiting else "lane_gains")
+
+
+def split_acceleration_lanes(roads, measured):
+    """Move a premature lane gain to the actual slip-road node.
+
+    Some divided roads count the acceleration lane from the beginning of
+    the gore. The slip road still occupies that lane up to the merge.
+    Resolve this before computing widths, tangents and tile boundaries.
+    """
+    incoming = defaultdict(list)
+    outgoing = defaultdict(list)
+    links = defaultdict(list)
+    for r, line, _ in roads:
+        if not r[5] or r[3] or r[4]:
+            continue
+        if r[0] in ("motorway_link", "trunk_link"):
+            links[line.coords[-1 if r[5] > 0 else 0]].append((r, line))
+        elif r[0] in ("motorway", "trunk"):
+            incoming[line.coords[-1 if r[5] > 0 else 0]].append(r)
+            outgoing[line.coords[0 if r[5] > 0 else -1]].append((r, line))
+
+    originals = {}
+    for index in range(len(roads)):
+        road, line, infer = roads[index]
+        if road[0] not in ("motorway", "trunk") or not road[5] or road[3] or road[4]:
+            continue
+        sign = road[5]
+        lanes = sum(road[7:10])
+        points = list(line.coords)[::sign]
+        previous = incoming.get(points[0], [])
+        if lanes < 2 or len(previous) != 1 or points[0] in links:
+            continue
+        before = previous[0]
+        if before[0] != road[0] or before[6] != road[6] or sum(before[7:10]) != lanes-1:
+            continue
+        joins = [i for i in range(1, len(points)) if points[i] in links]
+        if len(joins) != 1:
+            continue
+        i = joins[0]
+        node = points[i]
+        if len(links[node]) != 1:
+            continue
+        link, branch = links[node][0]
+        if sum(link[7:10]) != 1 or branch.length < 12:
+            continue
+        interior = i < len(points)-1
+        if interior:
+            if node in incoming or node in outgoing:
+                continue
+            after, next_point = road, points[i+1]
+        else:
+            if len(incoming[node]) != 1 or len(outgoing.get(node, [])) != 1:
+                continue
+            after, continuation = outgoing[node][0]
+            next_point = continuation.coords[1 if after[5] > 0 else -2]
+            if after[0] != road[0] or after[6] != road[6] or sum(after[7:10]) != lanes:
+                continue
+        lead = geo.LineString(points[:i+1][::sign])
+        tail = geo.LineString(points[i:][::sign]) if interior else continuation
+        if not 5 <= lead.length <= 120 or tail.length < 5:
+            continue
+        axis = _unit(node, points[i-1])
+        arm = _unit(node, branch.coords[-2 if link[5] > 0 else 1])
+        if axis.dot(_unit(node, next_point)) > -0.9 or axis.dot(arm) < 0.8:
+            continue
+        lateral = arm[1]*axis[0]-arm[0]*axis[1]
+        if abs(lateral) < 0.025:
+            continue
+        # A collecting lane or a turn pocket must not be stolen by a
+        # nearby ramp. Require matching placement or a merge arrow.
+        shift = placement(road, measured)
+        turn = after[10][0 if after[5] > 0 else 1].split("|")
+        merge = turn[0] == "merge_to_right" if lateral > 0 else turn[-1] == "merge_to_left"
+        if any(c.startswith("merge_to_") for c in turn) and not merge:
+            continue
+        if shift is not None:
+            if shift*sign*lateral <= 0:
+                continue
+        elif not merge:
+            continue
+        if any(c not in ("", "none", "through", "merge_to_left", "merge_to_right")
+               for c in road[10][0 if sign > 0 else 1].split("|")):
+            continue
+        narrow = road.copy()
+        narrow[1] = before[1]
+        narrow[7 if sign > 0 else 8] -= 1
+        narrow[10] = ["", "", ""]
+        narrow[12] = ["", "", ""]
+        if interior:
+            # Give each half independent profiles, retaining the original
+            # positive OSM ID when serializing both halves.
+            narrow[11] = -road[11]
+            originals[narrow[11]] = road[11]
+            roads.append((road, tail, infer))
+        else:
+            measured.pop(road[11], None)
+        roads[index] = (narrow, lead, infer)
+    return originals
 
 
 def junction_profiles(roads, profiles):
@@ -639,10 +737,23 @@ def samples(line, profile):
         # Equal offsets alone leave a kink: the ramp normal at the end of
         # a diagonal OSM way points across the lane. Line up the first bay
         # with the main carriageway and ease back to the mapped centreline.
-        for end, reach, tangent in profile.tangents:
+        for end, reach, (tangent, through) in profile.tangents:
             s = (along[-1]-distance if end else distance)[:, None]
             weight = np.clip((reach-s)/(reach-3), 0, 1)**2
             points += weight*(original[end]+s*tangent-points)
+            # On shallow merges the offset can decay faster than the axes
+            # diverge. Keep the inside edge outside the through lane during
+            # the blend. Leave the far end and the common tangent untouched.
+            rows = boundaries(profile, distance, along[-1])
+            inside = np.argmin(np.abs(rows[end]))
+            side = np.sign(rows[end, inside])
+            normal = through[::-1]*[1, -1]
+            normal *= side * (1 if end == 0 else -1)
+            gap = (points-original[end])@normal + side*(rows[:, inside]-rows[end, inside])
+            fade = np.clip((reach-s)/5, 0, 1)*np.clip((s-3)/3, 0, 1)
+            # A local tangent cannot predict a distant bend. Never pull
+            # the ramp across a whole lane on the strength of this estimate.
+            points += fade*np.clip(-gap[:, None], 0, 0.8)*normal
     return np.round(points, 1), np.rint(boundaries(profile, distance, along[-1])*100).astype(int).tolist()
 
 

@@ -268,6 +268,31 @@ static func _normal(arms: Array, dir: Vector2) -> Vector2:
 			return tangent.orthogonal()/dot
 	return dir.orthogonal()
 
+# At an aligned motorway fork one arm lies entirely outside the axis.
+# Its inner edge and the through road's outer edge share one divider.
+# Work in the frame pointing away from the node, even on reversed ways.
+static func _merge_gaps(gaps: Array[Vector2], arms: Array, axis: Vector2, side: float,
+		distance: float, sign_along: float, link: bool) -> void:
+	for arm: Vector4 in arms:
+		if axis.dot(Vector2(arm.x,arm.y))<0.995:
+			continue
+		var shared := -arm.z if arm.z<0 else arm.w
+		if arm.z>=0 and arm.w>=0:
+			continue
+		# The two edge lines are inset 26 cm on opposite sides.
+		var inset := 0.26 if link else -0.26
+		if absf(side-shared-signf(shared)*inset)>0.08:
+			continue
+		var far := distance+sign_along*12.0
+		if link:
+			gaps.append(Vector2(minf(distance,far),maxf(distance,far)))
+		else:
+			for offset in [0.0,8.0]:
+				var a: float = distance+sign_along*offset
+				var b: float = a+sign_along*4
+				gaps.append(Vector2(minf(a,b),maxf(a,b)))
+		return
+
 static func _stripe(result: Array[PackedVector2Array], road: Dictionary, nodes: Dictionary,
 		bounds: Rect2, stripe: Stripe) -> void:
 	var line: PackedVector2Array = road.points
@@ -281,6 +306,12 @@ static func _stripe(result: Array[PackedVector2Array], road: Dictionary, nodes: 
 		var arms: Array = nodes.get(line[i],[])
 		if arms.size()>2:
 			var side := stripe.lateral(profile,i)
+			if not stripe.interior and road.kind.trim_suffix("_link") in ["motorway","trunk"]:
+				var link: bool = road.kind.ends_with("_link")
+				if i==0:
+					_merge_gaps(gaps,arms,line[i].direction_to(line[1]),side,distance,1,link)
+				elif i==line.size()-1:
+					_merge_gaps(gaps,arms,line[i].direction_to(line[i-1]),-side,distance,-1,link)
 			var left := distance
 			var right := distance
 			if i>0:

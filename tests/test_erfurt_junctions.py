@@ -9,7 +9,7 @@ try:
 except ImportError:
     LineString = None
 else:
-    from tools.erfurt_turns import junction_profiles, lane_profiles, samples, smooth_widths
+    from tools.erfurt_turns import junction_profiles, lane_profiles, samples, smooth_widths, split_acceleration_lanes
 
 
 def way(index, a, b, count, reverse=False, ramp=False, arrows="", width=None):
@@ -35,6 +35,44 @@ def profiles(roads):
 
 @unittest.skipIf(LineString is None, "Install the Erfurt map dependencies")
 class Junctions(unittest.TestCase):
+    def test_acceleration_lane_starts_at_link_even_inside_way(self):
+        for split in (False, True):
+            for reverse in (False, True):
+                roads = [way(1, (-150, 0), (-48, 0), 2),
+                         way(2, (-48, 0), (0, 0), 3, reverse, width=11.5),
+                         way(3, (-125, 13), (0, 0), 1, not reverse, ramp=True)]
+                lead, _, infer = roads[1]
+                lead[12] = ["", "", "right_of:1"] if reverse else ["right_of:1", "", ""]
+                if split:
+                    roads.append(way(4, (0, 0), (120, 0), 3, arrows="none|none|merge_to_left", width=11.5))
+                else:
+                    line = LineString([(-48, 0), (0, 0), (3, 0), (12, 0)])
+                    roads[1] = lead, line.reverse() if reverse else line, infer
+                originals = split_acceleration_lanes(roads, {})
+                narrow = roads[1][0]
+                self.assertEqual(sum(narrow[7:10]), 2)
+                self.assertEqual(originals.get(narrow[11], narrow[11]), 2)
+                stats, rows = profiles(roads)
+                self.assertEqual(stats["ramp_joins"], 1)
+                np.testing.assert_array_equal(rows[4 if split else 2][0], [-733, -350, 0, 350])
+                np.testing.assert_array_equal(rows[3][-1], [-733, -350])
+                result = {}
+                junction_profiles(roads, result)
+                points, edges = samples(roads[2][1], result[3])
+                # The ramp's inner boundary must stay off the through lanes.
+                inner = np.asarray(edges)[:, -1 if reverse else 0] * (1 if reverse else -1)
+                self.assertGreaterEqual(np.min(points[:, 1]-inner/100), 3.44)
+
+    def test_ambiguous_or_crossing_ramps_keep_the_existing_lanes(self):
+        for start in [(0, 50), (-100, -30), (-100, 30)]:
+            roads = [way(1, (-150, 0), (-48, 0), 2), way(2, (-48, 0), (0, 0), 3),
+                     way(3, start, (0, 0), 1, ramp=True), way(4, (0, 0), (120, 0), 3)]
+            if start != (-100, 30):
+                roads[1][0][12][0] = "right_of:1"
+            before = list(roads)
+            split_acceleration_lanes(roads, {})
+            self.assertEqual(roads, before)
+
     def test_ramp_tangent_follows_the_outer_lane(self):
         for reverse in (False, True):
             roads = [way(1, (-80, 0), (0, 0), 2), way(2, (0, 0), (180, 0), 3),
